@@ -1,0 +1,282 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import type { DatabaseConfig, NoteSummary, ThemeMode } from '@shared/types';
+import {
+  Database,
+  FilePlus,
+  FileText,
+  FolderSync,
+  Moon,
+  Network,
+  Search,
+  Sun,
+  CornerDownLeft,
+} from 'lucide-react';
+
+interface CommandPaletteProps {
+  open: boolean;
+  notes: NoteSummary[];
+  databases: DatabaseConfig[];
+  theme: ThemeMode;
+  onClose: () => void;
+  onSelectNote: (noteId: string) => void;
+  onSelectDatabase: (dbId: string) => void;
+  onCreateNoteWithTitle: (title: string) => void;
+  onCreateDatabase: () => void;
+  onOpenGraph: () => void;
+  onToggleTheme: () => void;
+  onSwitchVault: () => void;
+}
+
+interface PaletteItem {
+  id: string;
+  kind: 'note' | 'database' | 'action';
+  title: string;
+  subtitle: string;
+  icon: React.ReactNode;
+  run: () => void;
+}
+
+export const CommandPalette: React.FC<CommandPaletteProps> = ({
+  open,
+  notes,
+  databases,
+  theme,
+  onClose,
+  onSelectNote,
+  onSelectDatabase,
+  onCreateNoteWithTitle,
+  onCreateDatabase,
+  onOpenGraph,
+  onToggleTheme,
+  onSwitchVault,
+}) => {
+  const [query, setQuery] = useState('');
+  const [selectedIndex, setSelectedIndex] = useState(0);
+
+  useEffect(() => {
+    if (open) {
+      setQuery('');
+      setSelectedIndex(0);
+    }
+  }, [open]);
+
+  const items = useMemo<PaletteItem[]>(() => {
+    const q = query.trim().toLowerCase();
+    const list: PaletteItem[] = [];
+
+    // Databases
+    for (const db of databases) {
+      if (!q || db.name.toLowerCase().includes(q) || 'veritabanı database kanban tablo'.includes(q)) {
+        list.push({
+          id: `db:${db.id}`,
+          kind: 'database',
+          title: db.name,
+          subtitle: 'Veritabanı · Tablo / Kanban / Takvim',
+          icon: <span className="text-sm">{db.icon}</span>,
+          run: () => {
+            onSelectDatabase(db.id);
+            onClose();
+          },
+        });
+      }
+    }
+
+    // Notes
+    for (const note of notes) {
+      const hay = `${note.title} ${note.name} ${note.folder} ${note.excerpt} ${note.tags.join(' ')}`.toLowerCase();
+      if (!q || hay.includes(q)) {
+        list.push({
+          id: `note:${note.id}`,
+          kind: 'note',
+          title: note.title,
+          subtitle: `${note.folder || 'Kök Vault'}${note.tags.length ? ` · #${note.tags.slice(0, 3).join(' #')}` : ''}`,
+          icon: note.icon ? <span className="text-sm">{note.icon}</span> : <FileText size={14} />,
+          run: () => {
+            onSelectNote(note.id);
+            onClose();
+          },
+        });
+      }
+    }
+
+    // Quick Create Note if query is typed
+    if (q) {
+      list.push({
+        id: 'action:create-from-query',
+        kind: 'action',
+        title: `"${query.trim()}" adında yeni not oluştur`,
+        subtitle: 'Vault kök klasöründe .md dosyası oluşturur',
+        icon: <FilePlus size={14} className="text-[var(--accent)]" />,
+        run: () => {
+          onCreateNoteWithTitle(query.trim());
+          onClose();
+        },
+      });
+    }
+
+    // Global Actions
+    const actions: PaletteItem[] = [
+      {
+        id: 'action:graph',
+        kind: 'action',
+        title: 'Graph View Aç',
+        subtitle: 'Tüm notlar ve bağlantılar bilgi ağı haritası',
+        icon: <Network size={14} className="text-[var(--accent)]" />,
+        run: () => {
+          onOpenGraph();
+          onClose();
+        },
+      },
+      {
+        id: 'action:new-db',
+        kind: 'action',
+        title: 'Yeni Veritabanı Oluştur',
+        subtitle: 'Tablo, Kanban ve Takvim destekli Vault klasörü',
+        icon: <Database size={14} className="text-[var(--sage)]" />,
+        run: () => {
+          onClose();
+          onCreateDatabase();
+        },
+      },
+      {
+        id: 'action:theme',
+        kind: 'action',
+        title: theme === 'dark' ? 'Açık Temaya Geç (Warm Parchment)' : 'Koyu Temaya Geç (Kiln Charcoal)',
+        subtitle: 'Terracotta tema modunu değiştir',
+        icon: theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />,
+        run: () => {
+          onToggleTheme();
+          onClose();
+        },
+      },
+      {
+        id: 'action:vault',
+        kind: 'action',
+        title: 'Yerel Vault Klasörü Değiştir',
+        subtitle: 'Diskte başka bir Markdown klasörü aç',
+        icon: <FolderSync size={14} />,
+        run: () => {
+          onClose();
+          onSwitchVault();
+        },
+      },
+    ];
+
+    for (const act of actions) {
+      if (!q || `${act.title} ${act.subtitle}`.toLowerCase().includes(q)) {
+        list.push(act);
+      }
+    }
+
+    return list.slice(0, 14);
+  }, [
+    query,
+    notes,
+    databases,
+    theme,
+    onClose,
+    onSelectNote,
+    onSelectDatabase,
+    onCreateNoteWithTitle,
+    onCreateDatabase,
+    onOpenGraph,
+    onToggleTheme,
+    onSwitchVault,
+  ]);
+
+  useEffect(() => {
+    setSelectedIndex(0);
+  }, [query]);
+
+  if (!open) return null;
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      onClose();
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (items.length > 0) setSelectedIndex((i) => (i + 1) % items.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (items.length > 0) setSelectedIndex((i) => (i - 1 + items.length) % items.length);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      items[selectedIndex]?.run();
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[13vh] bg-black/45 backdrop-blur-[2px] px-4"
+      onMouseDown={onClose}
+    >
+      <div
+        className="w-full max-w-xl rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] overflow-hidden"
+        style={{ boxShadow: 'var(--shadow-lg)' }}
+        onMouseDown={(e) => e.stopPropagation()}
+        onKeyDown={handleKeyDown}
+      >
+        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[var(--border-subtle)]">
+          <Search size={17} className="text-[var(--accent)] shrink-0" />
+          <input
+            autoFocus
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Not, etiket (#), veritabanı veya komut ara..."
+            className="flex-1 bg-transparent border-none outline-none text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+          />
+          <kbd className="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--text-muted)]">
+            ESC
+          </kbd>
+        </div>
+
+        <div className="max-h-[380px] overflow-y-auto p-2 space-y-0.5">
+          {items.length === 0 ? (
+            <div className="py-10 text-center text-xs text-[var(--text-muted)]">
+              Sonuç bulunamadı.
+            </div>
+          ) : (
+            items.map((item, idx) => {
+              const active = idx === selectedIndex;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={item.run}
+                  onMouseEnter={() => setSelectedIndex(idx)}
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition cursor-pointer ${
+                    active
+                      ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+                  }`}
+                >
+                  <span className="w-7 h-7 rounded-lg bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
+                    {item.icon}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium text-[var(--text-primary)] truncate">
+                      {item.title}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)] truncate">
+                      {item.subtitle}
+                    </div>
+                  </div>
+                  {active && (
+                    <CornerDownLeft size={13} className="text-[var(--accent)] shrink-0" />
+                  )}
+                </button>
+              );
+            })
+          )}
+        </div>
+
+        <div className="px-4 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)]/60 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+          <span>↑↓ gezin · Enter aç</span>
+          <span>Terracota Hızlı Komut Paleti</span>
+        </div>
+      </div>
+    </div>
+  );
+};

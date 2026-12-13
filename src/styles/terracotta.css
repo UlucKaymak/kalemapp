@@ -1,0 +1,387 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="light"] {
+  --bg-canvas: #faf6f1;
+  --bg-sidebar: #f2ebe2;
+  --bg-elevated: #fffdf9;
+  --bg-subtle: #ebe2d6;
+  --bg-hover: rgba(139, 86, 56, 0.08);
+  --bg-active: rgba(198, 88, 51, 0.13);
+  --border-subtle: #e5d9ca;
+  --border-strong: #d4c3b0;
+
+  --text-primary: #241c17;
+  --text-secondary: #68584d;
+  --text-muted: #98877a;
+
+  --accent: #c65833;
+  --accent-hover: #ab4725;
+  --accent-soft: rgba(198, 88, 51, 0.12);
+  --accent-border: rgba(198, 88, 51, 0.3);
+
+  --sage: #547357;
+  --sage-soft: rgba(84, 115, 87, 0.14);
+  --ochre: #b97d22;
+  --ochre-soft: rgba(185, 125, 34, 0.14);
+  --slate: #4f6b82;
+  --slate-soft: rgba(79, 107, 130, 0.14);
+  --plum: #85526e;
+  --plum-soft: rgba(133, 82, 110, 0.14);
+  --crimson: #b8423a;
+  --crimson-soft: rgba(184, 66, 58, 0.14);
+
+  --shadow-sm: 0 1px 2px rgba(36, 28, 23, 0.05);
+  --shadow-md: 0 8px 24px rgba(36, 28, 23, 0.09);
+  --shadow-lg: 0 20px 50px rgba(36, 28, 23, 0.16);
+}
+
+[data-theme="dark"] {
+  --bg-canvas: #161311;
+  --bg-sidebar: #1d1916;
+  --bg-elevated: #241f1c;
+  --bg-subtle: #2d2723;
+  --bg-hover: rgba(244, 236, 228, 0.06);
+  --bg-active: rgba(224, 115, 77, 0.16);
+  --border-subtle: #322b26;
+  --border-strong: #463c35;
+
+  --text-primary: #f4ece4;
+  --text-secondary: #b4a599;
+  --text-muted: #7d6f65;
+
+  --accent: #e0734d;
+  --accent-hover: #ee8561;
+  --accent-soft: rgba(224, 115, 77, 0.16);
+  --accent-border: rgba(224, 115, 77, 0.36);
+
+  --sage: #7ea881;
+  --sage-soft: rgba(126, 168, 129, 0.16);
+  --ochre: #e0a748;
+  --ochre-soft: rgba(224, 167, 72, 0.16);
+  --slate: #7fa3be;
+  --slate-soft: rgba(127, 163, 190, 0.16);
+  --plum: #bd83a2;
+  --plum-soft: rgba(189, 131, 162, 0.16);
+  --crimson: #e06c64;
+  --crimson-soft: rgba(224, 108, 100, 0.16);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+/* macOS custom draggable titlebar region */
+.titlebar-drag {
+  -webkit-app-region: drag;
+}
+
+.titlebar-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* Refined scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+.font-serif-display {
+  font-family: 'Instrument Serif', Georgia, Cambria, serif;
+}
+
+.font-mono-code {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* TipTap / ProseMirror Hybrid Block Editor Styling */
+.terracota-editor .ProseMirror {
+  outline: none;
+  min-height: 420px;
+  padding-bottom: 140px;
+  font-size: 15.5px;
+  line-height: 1.72;
+  color: var(--text-primary);
+}
+
+.terracota-editor .ProseMirror > * + * {
+  margin-top: 0.55em;
+}
+
+.terracota-editor .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: var(--text-muted);
+  pointer-events: none;
+  height: 0;
+}
+
+.terracota-editor .ProseMirror h1 {
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-size: 2.25rem;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  margin-top: 1.2em;
+  margin-bottom: 0.35em;
+  color: var(--text-primary);
+}
+
+.terracota-editor .ProseMirror h2 {
+  font-size: 1.45rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  margin-top: 1.25em;
+  margin-bottom: 0.3em;
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.terracota-editor .ProseMirror h3 {
+  font-size: 1.15rem;
+  font-weight: 600;
+  line-height: 1.4;
+  margin-top: 1em;
+  margin-bottom: 0.2em;
+  color: var(--text-primary);
+}
+
+.terracota-editor .ProseMirror ul {
+  list-style-type: disc;
+  padding-left: 1.45rem;
+}
+
+.terracota-editor .ProseMirror ol {
+  list-style-type: decimal;
+  padding-left: 1.45rem;
+}
+
+.terracota-editor .ProseMirror li {
+  margin: 0.22rem 0;
+}
+
+.terracota-editor .ProseMirror ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0;
+}
+
+.terracota-editor .ProseMirror ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin: 0.35rem 0;
+}
+
+.terracota-editor .ProseMirror ul[data-type="taskList"] li > label {
+  flex: 0 0 auto;
+  margin-top: 0.28rem;
+  user-select: none;
+}
+
+.terracota-editor .ProseMirror ul[data-type="taskList"] li > label input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.terracota-editor .ProseMirror ul[data-type="taskList"] li[data-checked="true"] > div {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.terracota-editor .ProseMirror blockquote {
+  border-left: 3px solid var(--accent);
+  padding: 0.35rem 1rem;
+  margin: 0.85rem 0;
+  color: var(--text-secondary);
+  background: var(--accent-soft);
+  border-radius: 0 8px 8px 0;
+}
+
+.terracota-editor .ProseMirror code {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.86em;
+  background: var(--bg-subtle);
+  color: var(--accent);
+  padding: 0.14rem 0.38rem;
+  border-radius: 5px;
+}
+
+.terracota-editor .ProseMirror pre {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.86rem;
+  line-height: 1.6;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 0.95rem 1.15rem;
+  overflow-x: auto;
+  margin: 0.9rem 0;
+}
+
+.terracota-editor .ProseMirror pre code {
+  background: transparent;
+  color: var(--text-primary);
+  padding: 0;
+}
+
+.terracota-editor .ProseMirror hr {
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+  margin: 1.5rem 0;
+}
+
+.terracota-editor .ProseMirror mark {
+  background-color: var(--ochre-soft);
+  color: var(--text-primary);
+  padding: 0.08rem 0.25rem;
+  border-radius: 4px;
+}
+
+.terracota-editor .ProseMirror a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Wikilink chip inside editor */
+.terracota-wikilink {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0.04rem 0.45rem;
+  margin: 0 1px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+  font-weight: 500;
+  font-size: 0.93em;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-decoration: none;
+  vertical-align: baseline;
+}
+
+.terracota-wikilink:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+.terracota-wikilink::before {
+  content: '↗';
+  font-size: 0.78em;
+  opacity: 0.78;
+}
+
+/* Callout block */
+.terracota-callout {
+  border-radius: 12px;
+  padding: 0.85rem 1rem;
+  margin: 0.9rem 0;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.terracota-callout[data-callout-type="info"] {
+  border-color: rgba(79, 107, 130, 0.35);
+  background: var(--slate-soft);
+}
+
+.terracota-callout[data-callout-type="tip"] {
+  border-color: rgba(84, 115, 87, 0.35);
+  background: var(--sage-soft);
+}
+
+.terracota-callout[data-callout-type="warning"] {
+  border-color: rgba(185, 125, 34, 0.38);
+  background: var(--ochre-soft);
+}
+
+/* Toggle block */
+.terracota-toggle {
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  padding: 0.55rem 0.85rem;
+  margin: 0.75rem 0;
+}
+
+/* Tables inside TipTap */
+.terracota-editor .ProseMirror table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  margin: 1rem 0;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+}
+
+.terracota-editor .ProseMirror td,
+.terracota-editor .ProseMirror th {
+  min-width: 1em;
+  border: 1px solid var(--border-subtle);
+  padding: 0.55rem 0.75rem;
+  vertical-align: top;
+  position: relative;
+}
+
+.terracota-editor .ProseMirror th {
+  font-weight: 600;
+  text-align: left;
+  background-color: var(--bg-sidebar);
+  color: var(--text-secondary);
+  font-size: 0.86rem;
+}
+
+/* Cover banner gradients */
+.cover-terracotta {
+  background: linear-gradient(125deg, #c65833 0%, #e08d58 48%, #d9b48f 100%);
+}
+.cover-kiln {
+  background: linear-gradient(125deg, #4b2c20 0%, #8c3f27 52%, #c65833 100%);
+}
+.cover-sage {
+  background: linear-gradient(125deg, #3e5842 0%, #6f8f71 55%, #c5d1b8 100%);
+}
+.cover-desert {
+  background: linear-gradient(125deg, #9f6a3b 0%, #d49c59 55%, #f0d7b5 100%);
+}
+.cover-mediterranean {
+  background: linear-gradient(125deg, #314c63 0%, #5a7d96 55%, #c8a282 100%);
+}

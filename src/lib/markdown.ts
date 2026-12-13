@@ -1,0 +1,379 @@
+import { marked } from 'marked';
+import type { Node as PMNode } from '@tiptap/pm/model';
+
+marked.setOptions({
+  gfm: true,
+  breaks: false,
+});
+
+function escapeAttr(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function preprocessObsidianSyntax(markdown: string): string {
+  const lines = markdown.split(/\r?\n/);
+  const output: string[] = [];
+  let i = 0;
+  let inCodeFence = false;
+
+  while (i < lines.length) {
+    const line = lines[i];
+
+    if (line.trim().startsWith('```')) {
+      inCodeFence = !inCodeFence;
+      output.push(line);
+      i += 1;
+      continue;
+    }
+
+    if (inCodeFence) {
+      output.push(line);
+      i += 1;
+      continue;
+    }
+
+    // Obsidian Callout: > [!tip] Optional Title
+    const calloutMatch = line.match(/^>\s*\[!(note|info|tip|warning)\]\s*(.*)$/i);
+    if (calloutMatch) {
+      const calloutType = calloutMatch[1].toLowerCase();
+      const title = calloutMatch[2].trim() || (
+        calloutType === 'tip'
+          ? 'İpucu'
+          : calloutType === 'warning'
+            ? 'Uyarı'
+            : calloutType === 'info'
+              ? 'Bilgi'
+              : 'Not'
+      );
+      const bodyLines: string[] = [];
+      i += 1;
+      while (i < lines.length && /^>\s?/.test(lines[i])) {
+        bodyLines.push(lines[i].replace(/^>\s?/, ''));
+        i += 1;
+      }
+      const innerHtml = marked.parse(bodyLines.join('\n') || ' ') as string;
+      output.push(
+        `<div data-type="callout" data-callout-type="${escapeAttr(calloutType)}" data-title="${escapeAttr(title)}">${innerHtml}</div>`
+      );
+      continue;
+    }
+
+    // Toggle block: <details><summary>Title</summary> ... </details>
+    if (line.trim().toLowerCase().startsWith('<details')) {
+      const blockLines: string[] = [line];
+      i += 1;
+      while (i < lines.length && !lines[i].trim().toLowerCase().includes('</details>')) {
+        blockLines.push(lines[i]);
+        i += 1;
+      }
+      if (i < lines.length) {
+        blockLines.push(lines[i]);
+        i += 1;
+      }
+      const joined = blockLines.join('\n');
+      const summaryMatch = joined.match(/<summary>([\s\S]*?)<\/summary>/i);
+      const summary = summaryMatch ? summaryMatch[1].trim() : 'Detaylar';
+      const innerMd = joined
+        .replace(/<details[^>]*>/i, '')
+        .replace(/<\/details>/i, '')
+        .replace(/<summary>[\s\S]*?<\/summary>/i, '')
+        .trim();
+      const innerHtml = marked.parse(innerMd || ' ') as string;
+      output.push(
+        `<div data-type="toggle" data-summary="${escapeAttr(summary)}">${innerHtml}</div>`
+      );
+      continue;
+    }
+
+    output.push(line);
+    i += 1;
+  }
+
+  return output.join('\n');
+}
+
+function transformInlineTokensInHtml(html: string): string {
+  // Replace wikilinks and ==highlight== only outside HTML tags and <code>/<pre> blocks
+  const parts = html.split(/(<pre[\s\S]*?<\/pre>|<code[\s\S]*?<\/code>|<[^>]+>)/gi);
+  return parts
+    .map((part) => {
+      if (part.startsWith('<')) return part;
+      let next = part.replace(
+        /\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]/g,
+        (_m, target: string, alias?: string) => {
+          const cleanTarget = target.trim();
+          const cleanLabel = (alias || cleanTarget).trim();
+          return `<span data-type="wikilink" data-target="${escapeAttr(cleanTarget)}" data-label="${escapeAttr(cleanLabel)}">${cleanLabel}</span>`;
+        }
+      );
+      next = next.replace(/==([^=\n]+)==/g, '<mark>$1</mark>');
+      return next;
+    })
+    .join('');
+}
+
+function convertMarkedTaskListsToTipTap(html: string): string {
+  // Marked outputs: <ul><li><input checked="" disabled="" type="checkbox"> Text</li></ul>
+  if (!html.includes('type="checkbox"')) return html;
+
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(html, 'text/html');
+
+  const checkboxes = doc.querySelectorAll('li > input[type="checkbox"], li > p > input[type="checkbox"]');
+  checkboxes.forEach((input) => {
+    const li = input.closest('li');
+    const ul = li?.parentElement;
+    if (!li || !ul || ul.tagName !== 'UL') return;
+
+    ul.setAttribute('data-type', 'taskList');
+    const isChecked = input.hasAttribute('checked');
+    li.setAttribute('data-type', 'taskItem');
+    li.setAttribute('data-checked', isChecked ? 'true' : 'false');
+    input.remove();
+
+    // Trim leading whitespace left after removing checkbox
+    if (li.firstChild && li.firstChild.nodeType === Node.TEXT_NODE) {
+      li.firstChild.textContent = (li.firstChild.textContent || '').replace(/^\s+/, '');
+    } else if (
+      li.firstElementChild?.tagName === 'P' &&
+      li.firstElementChild.firstChild?.nodeType === Node.TEXT_NODE
+    ) {
+      li.firstElementChild.firstChild.textContent = (
+        li.firstElementChild.firstChild.textContent || ''
+      ).replace(/^\s+/, '');
+    }
+  });
+
+  return doc.body.innerHTML;
+}
+
+export function markdownToHtml(markdown: string): string {
+  if (!markdown || !markdown.trim()) return '<p></p>';
+  const preprocessed = preprocessObsidianSyntax(markdown);
+  const rawHtml = marked.parse(preprocessed) as string;
+  const withInline = transformInlineTokensInHtml(rawHtml);
+  return convertMarkedTaskListsToTipTap(withInline);
+}
+
+// ---------- ProseMirror Document -> Clean Markdown Serializer ----------
+
+function serializeInlineContent(node: PMNode): string {
+  let result = '';
+  node.forEach((child) => {
+    if (child.type.name === 'text') {
+      let text = child.text || '';
+      const marks = child.marks;
+
+      // Apply code mark first (do not nest formatting inside inline code)
+      const hasCode = marks.some((m) => m.type.name === 'code');
+      if (hasCode) {
+        result += `\`${text}\``;
+        return;
+      }
+
+      for (const mark of marks) {
+        switch (mark.type.name) {
+          case 'bold':
+            text = `**${text}**`;
+            break;
+          case 'italic':
+            text = `*${text}*`;
+            break;
+          case 'strike':
+            text = `~~${text}~~`;
+            break;
+          case 'highlight':
+            text = `==${text}==`;
+            break;
+          case 'link':
+            text = `[${text}](${mark.attrs.href || ''})`;
+            break;
+          default:
+            break;
+        }
+      }
+      result += text;
+    } else if (child.type.name === 'wikilink') {
+      const target = String(child.attrs.target || '').trim();
+      const label = String(child.attrs.label || '').trim();
+      if (label && label !== target) {
+        result += `[[${target}|${label}]]`;
+      } else {
+        result += `[[${target}]]`;
+      }
+    } else if (child.type.name === 'hardBreak') {
+      result += '  \n';
+    }
+  });
+  return result;
+}
+
+function serializeBlocks(node: PMNode, indent = ''): string {
+  const blocks: string[] = [];
+
+  node.forEach((child) => {
+    switch (child.type.name) {
+      case 'paragraph': {
+        const text = serializeInlineContent(child);
+        blocks.push(indent + text);
+        break;
+      }
+      case 'heading': {
+        const level = Math.min(Math.max(Number(child.attrs.level) || 1, 1), 6);
+        blocks.push(`${indent}${'#'.repeat(level)} ${serializeInlineContent(child)}`);
+        break;
+      }
+      case 'bulletList': {
+        const items: string[] = [];
+        child.forEach((li) => {
+          items.push(serializeListItem(li, `${indent}- `, `${indent}  `));
+        });
+        blocks.push(items.join('\n'));
+        break;
+      }
+      case 'orderedList': {
+        const items: string[] = [];
+        let idx = Number(child.attrs.start) || 1;
+        child.forEach((li) => {
+          items.push(serializeListItem(li, `${indent}${idx}. `, `${indent}   `));
+          idx += 1;
+        });
+        blocks.push(items.join('\n'));
+        break;
+      }
+      case 'taskList': {
+        const items: string[] = [];
+        child.forEach((ti) => {
+          const check = ti.attrs.checked ? 'x' : ' ';
+          items.push(serializeListItem(ti, `${indent}- [${check}] `, `${indent}  `));
+        });
+        blocks.push(items.join('\n'));
+        break;
+      }
+      case 'blockquote': {
+        const inner = serializeBlocks(child, '');
+        const quoted = inner
+          .split('\n')
+          .map((l) => `${indent}> ${l}`)
+          .join('\n');
+        blocks.push(quoted);
+        break;
+      }
+      case 'callout': {
+        const calloutType = String(child.attrs.calloutType || 'note');
+        const title = String(child.attrs.title || '');
+        const inner = serializeBlocks(child, '');
+        const bodyLines = inner
+          .split('\n')
+          .map((l) => `${indent}> ${l}`)
+          .join('\n');
+        blocks.push(`${indent}> [!${calloutType}] ${title}\n${bodyLines}`);
+        break;
+      }
+      case 'toggle': {
+        const summary = String(child.attrs.summary || 'Detaylar');
+        const inner = serializeBlocks(child, '');
+        blocks.push(`${indent}<details>\n<summary>${summary}</summary>\n\n${inner}\n\n</details>`);
+        break;
+      }
+      case 'codeBlock': {
+        const lang = String(child.attrs.language || '');
+        const code = child.textContent;
+        blocks.push(`${indent}\`\`\`${lang}\n${code}\n${indent}\`\`\``);
+        break;
+      }
+      case 'horizontalRule': {
+        blocks.push(`${indent}---`);
+        break;
+      }
+      case 'table': {
+        blocks.push(serializeTable(child));
+        break;
+      }
+      default: {
+        const fallback = serializeInlineContent(child);
+        if (fallback) blocks.push(indent + fallback);
+        break;
+      }
+    }
+  });
+
+  return blocks.join('\n\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function serializeListItem(li: PMNode, prefix: string, nestedIndent: string): string {
+  const parts: string[] = [];
+  let isFirst = true;
+
+  li.forEach((child) => {
+    if (child.type.name === 'paragraph') {
+      const text = serializeInlineContent(child);
+      if (isFirst) {
+        parts.push(`${prefix}${text}`);
+        isFirst = false;
+      } else {
+        parts.push(`${nestedIndent}${text}`);
+      }
+    } else if (
+      child.type.name === 'bulletList' ||
+      child.type.name === 'orderedList' ||
+      child.type.name === 'taskList'
+    ) {
+      const nested = serializeBlocks(
+        // Wrap single list in pseudo-iteration
+        {
+          forEach: (cb: (n: PMNode) => void) => cb(child),
+        } as unknown as PMNode,
+        nestedIndent
+      );
+      parts.push(nested);
+    } else {
+      const other = serializeInlineContent(child);
+      if (isFirst) {
+        parts.push(`${prefix}${other}`);
+        isFirst = false;
+      } else {
+        parts.push(`${nestedIndent}${other}`);
+      }
+    }
+  });
+
+  return parts.join('\n');
+}
+
+function serializeTable(table: PMNode): string {
+  const rows: string[][] = [];
+  table.forEach((row) => {
+    if (row.type.name !== 'tableRow') return;
+    const cells: string[] = [];
+    row.forEach((cell) => {
+      const cellText = serializeBlocks(cell, '')
+        .replace(/\n+/g, ' ')
+        .replace(/\|/g, '\\|')
+        .trim();
+      cells.push(cellText);
+    });
+    rows.push(cells);
+  });
+
+  if (rows.length === 0) return '';
+  const colCount = Math.max(...rows.map((r) => r.length));
+  const normalize = (row: string[]) => {
+    const padded = [...row];
+    while (padded.length < colCount) padded.push('');
+    return `| ${padded.join(' | ')} |`;
+  };
+
+  const header = normalize(rows[0]);
+  const separator = `| ${Array(colCount).fill('---').join(' | ')} |`;
+  const body = rows.slice(1).map(normalize);
+  return [header, separator, ...body].join('\n');
+}
+
+export function tiptapDocToMarkdown(doc: PMNode): string {
+  return serializeBlocks(doc);
+}

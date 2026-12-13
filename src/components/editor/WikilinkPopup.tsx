@@ -1,0 +1,127 @@
+import React, { useMemo } from 'react';
+import type { NoteSummary } from '@shared/types';
+import { FileText, PlusCircle } from 'lucide-react';
+
+export interface WikilinkChoice {
+  target: string;
+  label: string;
+  subtitle: string;
+  icon?: string;
+  isNew?: boolean;
+}
+
+export function getWikilinkChoices(notes: NoteSummary[], query: string): WikilinkChoice[] {
+  const q = query.trim().toLowerCase();
+  const matched = notes
+    .filter(
+      (n) =>
+        !q ||
+        n.title.toLowerCase().includes(q) ||
+        n.name.toLowerCase().includes(q) ||
+        n.folder.toLowerCase().includes(q)
+    )
+    .slice(0, 8)
+    .map<WikilinkChoice>((n) => ({
+      target: n.name,
+      label: n.title,
+      subtitle: n.folder || 'Kök Vault',
+      icon: n.icon,
+    }));
+
+  if (
+    q &&
+    !notes.some(
+      (n) => n.name.toLowerCase() === q || n.title.toLowerCase() === q
+    )
+  ) {
+    matched.push({
+      target: query.trim(),
+      label: `"${query.trim()}" bağlantısı oluştur`,
+      subtitle: 'Tıklandığında yeni not oluşturulur',
+      isNew: true,
+    });
+  }
+
+  return matched;
+}
+
+interface WikilinkPopupProps {
+  notes: NoteSummary[];
+  query: string;
+  position: { top: number; left: number };
+  selectedIndex: number;
+  onSelect: (choice: WikilinkChoice) => void;
+  onHoverIndex: (index: number) => void;
+}
+
+export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
+  notes,
+  query,
+  position,
+  selectedIndex,
+  onSelect,
+  onHoverIndex,
+}) => {
+  const choices = useMemo(() => getWikilinkChoices(notes, query), [notes, query]);
+
+  const clampedLeft = Math.min(position.left, window.innerWidth - 300);
+  const clampedTop = Math.min(position.top + 8, window.innerHeight - 280);
+
+  return (
+    <div
+      className="fixed z-50 w-[285px] max-h-[260px] overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1.5"
+      style={{
+        top: Math.max(12, clampedTop),
+        left: Math.max(12, clampedLeft),
+        boxShadow: 'var(--shadow-lg)',
+      }}
+      onMouseDown={(e) => e.preventDefault()}
+    >
+      <div className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] flex items-center justify-between">
+        <span>Not Bağla</span>
+        <span className="font-mono-code text-[var(--accent)]">[[{query}]]</span>
+      </div>
+
+      {choices.length === 0 ? (
+        <div className="px-3 py-4 text-center text-xs text-[var(--text-muted)]">
+          Bağlanacak not adı yaz...
+        </div>
+      ) : (
+        choices.map((choice, idx) => {
+          const isActive = idx === selectedIndex;
+          return (
+            <button
+              key={`${choice.target}-${idx}`}
+              type="button"
+              onClick={() => onSelect(choice)}
+              onMouseEnter={() => onHoverIndex(idx)}
+              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition cursor-pointer ${
+                isActive
+                  ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+              }`}
+            >
+              <span className="w-6 h-6 rounded-md bg-[var(--bg-sidebar)] flex items-center justify-center text-xs shrink-0">
+                {choice.isNew ? (
+                  <PlusCircle size={14} className="text-[var(--accent)]" />
+                ) : choice.icon ? (
+                  choice.icon
+                ) : (
+                  <FileText size={13} />
+                )}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-medium text-[var(--text-primary)] truncate">
+                  {choice.label}
+                </div>
+                <div className="text-[10px] text-[var(--text-muted)] truncate">
+                  {choice.subtitle}
+                </div>
+              </div>
+            </button>
+          );
+        })
+      )}
+    </div>
+  );
+};
