@@ -1,19 +1,13 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { useDismissable } from '@/hooks/useDismissable';
+import React, { useMemo, useState } from 'react';
 import type {
-  BaseCalculationType,
   BaseConfig,
-  BaseNumberFormat,
   BaseOption,
-  BasePropertyDef,
-  BasePropertyType,
   BaseViewConfig,
   NoteFrontmatter,
   NoteSummary,
 } from '@shared/types';
 import {
   applyBaseFiltersAndSorts,
-  computeColumnCalculation,
   toStringList,
 } from '@shared/baseEngine';
 import {
@@ -21,27 +15,15 @@ import {
   BasePropertyCell,
   getOptionColors,
 } from './BasePropertyCell';
-import {
-  FilterSortTriggers,
-  toggleColumnSort,
-} from './BaseFilterSortBar';
+import { FilterSortTriggers } from './BaseFilterSortBar';
 import { BaseViewsBar } from './BaseViewsBar';
+import { BasePropertiesTrigger } from './BasePropertiesMenu';
+import { BaseTableView } from './BaseTableView';
 import {
-  BasePropertiesTrigger,
-  reorderBaseProperties,
-} from './BasePropertiesMenu';
-import {
-  ArrowDown,
-  ArrowUp,
   ChevronLeft,
   ChevronRight,
-  Eye,
-  EyeOff,
   Plus,
   Search,
-  SlidersHorizontal,
-  Trash2,
-  X,
 } from 'lucide-react';
 
 interface BaseViewProps {
@@ -60,35 +42,6 @@ interface BaseViewProps {
   ) => Promise<void>;
   onUpdateBaseConfig: (config: BaseConfig) => Promise<void>;
 }
-
-const PROPERTY_TYPE_OPTIONS: { type: BasePropertyType; label: string }[] = [
-  { type: 'text', label: 'Metin (Text)' },
-  { type: 'number', label: 'Sayı (Number)' },
-  { type: 'select', label: 'Tekli Seçim (Select)' },
-  { type: 'multi_select', label: 'Çoklu Seçim (Multi-select)' },
-  { type: 'status', label: 'Durum (Status)' },
-  { type: 'priority', label: 'Öncelik (Priority)' },
-  { type: 'person', label: 'Kişi (Person)' },
-  { type: 'date', label: 'Tarih (Date)' },
-  { type: 'checkbox', label: 'Onay Kutusu (Checkbox)' },
-  { type: 'url', label: 'Bağlantı (URL)' },
-  { type: 'files', label: 'Dosya & Medya (Files)' },
-  { type: 'relation', label: 'İlişki (Relation)' },
-  { type: 'formula', label: 'Formül (Formula)' },
-  { type: 'created_time', label: 'Oluşturulma Tarihi' },
-  { type: 'tags', label: 'Etiketler (#tags)' },
-];
-
-const CALC_OPTIONS: { value: BaseCalculationType; label: string }[] = [
-  { value: 'none', label: 'Hesapla...' },
-  { value: 'count', label: 'Toplam Satır' },
-  { value: 'count_values', label: 'Dolu Sayısı' },
-  { value: 'sum', label: 'Toplam (Sum)' },
-  { value: 'avg', label: 'Ortalama' },
-  { value: 'min', label: 'En Küçük' },
-  { value: 'max', label: 'En Büyük' },
-  { value: 'percent_checked', label: '% İşaretli' },
-];
 
 const TR_MONTHS = [
   'Ocak',
@@ -120,30 +73,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
     base.activeViewId || base.views[0]?.id || 'view-table'
   );
   const [search, setSearch] = useState('');
-  const [openPopover, setOpenPopover] = useState<
-    null | 'properties' | 'add-prop'
-  >(null);
-  const toolbarRef = useRef<HTMLDivElement | null>(null);
-  const closePopover = useCallback(() => setOpenPopover(null), []);
-  useDismissable(openPopover !== null, closePopover, toolbarRef);
-
-  // Add Property draft state
-  const [newPropLabel, setNewPropLabel] = useState('');
-  const [newPropType, setNewPropType] = useState<BasePropertyType>('text');
-  const [newPropNumberFmt, setNewPropNumberFmt] = useState<BaseNumberFormat>('plain');
-  const [newPropRelation, setNewPropRelation] = useState('');
-  const [newPropFormula, setNewPropFormula] = useState('');
-
-  // Table sub-items expansion state
-  const [expandedParents, setExpandedParents] = useState<Record<string, boolean>>({});
 
   // Kanban drag state
   const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
-
-  // Table column drag-reorder state
-  const [dragPropKey, setDragPropKey] = useState<string | null>(null);
-  const [overPropKey, setOverPropKey] = useState<string | null>(null);
 
   // Calendar month state
   const now = new Date();
@@ -199,73 +132,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const handleSelectView = (viewId: string) => {
     setActiveViewId(viewId);
     onUpdateBaseConfig({ ...base, activeViewId: viewId });
-  };
-
-  const handleAddProperty = (e: React.FormEvent) => {
-    e.preventDefault();
-    const label = newPropLabel.trim();
-    if (!label) return;
-    const rawKey = label
-      .toLowerCase()
-      .replace(/ğ/g, 'g')
-      .replace(/ü/g, 'u')
-      .replace(/ş/g, 's')
-      .replace(/ı/g, 'i')
-      .replace(/ö/g, 'o')
-      .replace(/ç/g, 'c')
-      .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '');
-    const key =
-      rawKey && !base.properties.some((p) => p.key === rawKey)
-        ? rawKey
-        : `${rawKey || 'prop'}_${Date.now().toString().slice(-3)}`;
-
-    const newProp: BasePropertyDef = {
-      key,
-      label,
-      type: newPropType,
-      ...(newPropType === 'number' || newPropType === 'formula'
-        ? { numberFormat: newPropNumberFmt }
-        : {}),
-      ...(newPropType === 'relation' && newPropRelation
-        ? { relationTarget: newPropRelation }
-        : {}),
-      ...(newPropType === 'formula' ? { formulaExpr: newPropFormula.trim() } : {}),
-      ...(newPropType === 'status'
-        ? {
-            options: [
-              { value: 'Not started', color: 'slate', group: 'not_started' as const },
-              { value: 'In progress', color: 'blue', group: 'in_progress' as const },
-              { value: 'Finished', color: 'sage', group: 'finished' as const },
-            ],
-          }
-        : newPropType === 'select' ||
-            newPropType === 'multi_select' ||
-            newPropType === 'priority'
-          ? {
-              options: [
-                { value: 'Seçenek 1', color: 'slate' },
-                { value: 'Seçenek 2', color: 'blue' },
-                { value: 'Seçenek 3', color: 'sage' },
-              ],
-            }
-          : {}),
-    };
-
-    onUpdateBaseConfig({
-      ...base,
-      properties: [...base.properties, newProp],
-    });
-    setNewPropLabel('');
-    setNewPropFormula('');
-    setOpenPopover(null);
-  };
-
-  const handleDeleteProperty = (propKey: string) => {
-    onUpdateBaseConfig({
-      ...base,
-      properties: base.properties.filter((p) => p.key !== propKey),
-    });
   };
 
   const handleAddOptionToProperty = (propKey: string, option: BaseOption) => {
@@ -345,43 +211,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
     return Array.from(seen.values());
   }, [activeGroupProp, visibleRecords]);
 
-  // Sub-item hierarchy computation for Table view
-  const { rootTableRecords, childrenByParent } = useMemo(() => {
-    const subKey = activeView.subItemProperty;
-    if (!subKey) {
-      return {
-        rootTableRecords: visibleRecords,
-        childrenByParent: new Map<string, NoteSummary[]>(),
-      };
-    }
-
-    const byName = new Map<string, NoteSummary>();
-    for (const r of visibleRecords) {
-      byName.set(r.name.toLowerCase(), r);
-      byName.set(r.title.toLowerCase(), r);
-    }
-
-    const childMap = new Map<string, NoteSummary[]>();
-    const childIds = new Set<string>();
-
-    for (const r of visibleRecords) {
-      const parentRef = String(r.frontmatter[subKey] || '').trim().toLowerCase();
-      if (!parentRef) continue;
-      const parent = byName.get(parentRef);
-      if (parent && parent.id !== r.id) {
-        childIds.add(r.id);
-        const list = childMap.get(parent.id) || [];
-        list.push(r);
-        childMap.set(parent.id, list);
-      }
-    }
-
-    return {
-      rootTableRecords: visibleRecords.filter((r) => !childIds.has(r.id)),
-      childrenByParent: childMap,
-    };
-  }, [visibleRecords, activeView.subItemProperty]);
-
   // Calendar grid computation
   const dateProps = useMemo(
     () => base.properties.filter((p) => p.type === 'date' || p.type === 'created_time'),
@@ -428,104 +257,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
   const todayStr = new Date().toISOString().slice(0, 10);
 
-  // Render a single table row (reused for parent & indented sub-items)
-  const renderTableRow = (rec: NoteSummary, isSubItem = false) => {
-    const children = childrenByParent.get(rec.id) || [];
-    const isExpanded = expandedParents[rec.id] ?? true;
-
-    return (
-      <React.Fragment key={rec.id}>
-        <tr className="border-b border-[var(--vsc-border)]/70 hover:bg-[var(--notion-hover)] transition group">
-          <td className="py-2 px-3 min-w-[230px]">
-            <div
-              className="flex items-center gap-1.5"
-              style={{ paddingLeft: isSubItem ? '22px' : '0px' }}
-            >
-              {activeView.subItemProperty && !isSubItem && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setExpandedParents((prev) => ({
-                      ...prev,
-                      [rec.id]: !isExpanded,
-                    }))
-                  }
-                  className={`w-4 h-4 rounded flex items-center justify-center text-[var(--text-muted)] hover:bg-[var(--vsc-subtle)] cursor-pointer shrink-0 ${
-                    children.length === 0 ? 'opacity-0 pointer-events-none' : ''
-                  }`}
-                >
-                  <ChevronRight
-                    size={12}
-                    style={{
-                      transform: isExpanded ? 'rotate(90deg)' : 'rotate(0deg)',
-                    }}
-                    className="transition-transform"
-                  />
-                </button>
-              )}
-
-              {isSubItem && (
-                <span className="text-[var(--text-muted)] text-[10px]">↳</span>
-              )}
-
-              <button
-                type="button"
-                onClick={() => onOpenNote(rec.id)}
-                className="flex items-center gap-1.5 font-medium text-[var(--text-primary)] hover:text-[var(--accent)] cursor-pointer text-left truncate flex-1"
-              >
-                <span className="shrink-0">{rec.icon || '📄'}</span>
-                <span
-                  className={`truncate ${
-                    rec.frontmatter.done ? 'line-through opacity-55' : ''
-                  }`}
-                >
-                  {rec.title}
-                </span>
-              </button>
-
-              {children.length > 0 && (
-                <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)] shrink-0">
-                  {children.length}
-                </span>
-              )}
-
-              {activeView.subItemProperty && !isSubItem && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleQuickAdd({
-                      [activeView.subItemProperty!]: rec.name,
-                    })
-                  }
-                  className="opacity-0 group-hover:opacity-100 px-1.5 py-0.5 rounded text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-subtle)] cursor-pointer shrink-0"
-                  title="Alt görev ekle"
-                >
-                  + Alt
-                </button>
-              )}
-            </div>
-          </td>
-
-          {visibleProps.map((prop) => (
-            <td key={prop.key} className="py-2 px-3 align-middle">
-              <BasePropertyCell
-                note={rec}
-                prop={prop}
-                allNotes={allNotes}
-                onUpdate={(patch) => onUpdateNoteFrontmatter(rec.id, patch)}
-                onAddOption={handleAddOptionToProperty}
-                onOpenNote={onOpenNote}
-              />
-            </td>
-          ))}
-          <td className="w-8" />
-        </tr>
-
-        {isExpanded && children.map((child) => renderTableRow(child, true))}
-      </React.Fragment>
-    );
-  };
-
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-[var(--vsc-editor-bg)] notion-font-sans">
       {/* Notion-style Base Header */}
@@ -560,8 +291,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
           </button>
         </div>
 
-        {/* Saved Views Tabs + Notion Database Toolbar */}
-        <div ref={toolbarRef} className="flex items-center justify-between gap-3 flex-wrap">
+        {/* Saved Views Tabs + Database Toolbar */}
+        <div className="flex items-center justify-between gap-3 flex-wrap">
           <BaseViewsBar
             base={base}
             activeViewId={activeView.id}
@@ -580,6 +311,29 @@ export const BaseView: React.FC<BaseViewProps> = ({
               view={activeView}
               onChangeView={patchActiveView}
             />
+
+            {/* Group By selector for Table view (collapsible groups) */}
+            {activeView.type === 'table' && groupableProps.length > 0 && (
+              <select
+                value={activeView.tableGroupBy || ''}
+                onChange={(e) =>
+                  patchActiveView({ tableGroupBy: e.target.value || undefined })
+                }
+                title="Tablo satırlarını grupla"
+                className={`rounded-md px-2 py-1 text-xs outline-none cursor-pointer transition ${
+                  activeView.tableGroupBy
+                    ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
+                    : 'bg-transparent hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <option value="">Grupla</option>
+                {groupableProps.map((p) => (
+                  <option key={p.key} value={p.key}>
+                    Grup: {p.label}
+                  </option>
+                ))}
+              </select>
+            )}
 
             {/* Group By selector for Board view */}
             {activeView.type === 'board' && groupableProps.length > 0 && (
@@ -628,174 +382,20 @@ export const BaseView: React.FC<BaseViewProps> = ({
       <div className="flex-1 overflow-auto px-8 py-6">
         {/* ---------- 1. TABLE VIEW ---------- */}
         {activeView.type === 'table' && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-[var(--vsc-border)] text-[var(--text-muted)]">
-                  <th className="py-2 px-3 font-medium min-w-[230px]">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        patchActiveView({
-                          sorts: toggleColumnSort(activeView.sorts, 'title'),
-                        })
-                      }
-                      className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                    >
-                      <span>Not Adı</span>
-                      {activeView.sorts.find((s) => s.property === 'title')
-                        ?.direction === 'asc' && <ArrowUp size={11} />}
-                      {activeView.sorts.find((s) => s.property === 'title')
-                        ?.direction === 'desc' && <ArrowDown size={11} />}
-                    </button>
-                  </th>
-                  {visibleProps.map((prop) => {
-                    const colSort = activeView.sorts.find(
-                      (s) => s.property === prop.key
-                    );
-                    const isDropTarget =
-                      overPropKey === prop.key && dragPropKey && dragPropKey !== prop.key;
-                    return (
-                      <th
-                        key={prop.key}
-                        draggable
-                        onDragStart={(e) => {
-                          setDragPropKey(prop.key);
-                          e.dataTransfer.setData('text/plain', prop.key);
-                          e.dataTransfer.effectAllowed = 'move';
-                        }}
-                        onDragOver={(e) => {
-                          if (!dragPropKey || dragPropKey === prop.key) return;
-                          e.preventDefault();
-                          setOverPropKey(prop.key);
-                        }}
-                        onDragLeave={() => {
-                          setOverPropKey((curr) => (curr === prop.key ? null : curr));
-                        }}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          const fromKey =
-                            dragPropKey || e.dataTransfer.getData('text/plain');
-                          setDragPropKey(null);
-                          setOverPropKey(null);
-                          if (fromKey && fromKey !== prop.key) {
-                            onUpdateBaseConfig({
-                              ...base,
-                              properties: reorderBaseProperties(
-                                base.properties,
-                                fromKey,
-                                prop.key
-                              ),
-                            });
-                          }
-                        }}
-                        onDragEnd={() => {
-                          setDragPropKey(null);
-                          setOverPropKey(null);
-                        }}
-                        title="Sıralamak için tıkla · Sütun sırasını değiştirmek için sürükle"
-                        className={`py-2 px-3 font-medium whitespace-nowrap select-none cursor-grab active:cursor-grabbing transition ${
-                          prop.type === 'multi_select' || prop.type === 'relation'
-                            ? 'min-w-[175px]'
-                            : 'min-w-[125px]'
-                        } ${dragPropKey === prop.key ? 'opacity-40' : ''} ${
-                          isDropTarget ? 'border-l-2 border-l-[var(--text-primary)]' : ''
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            patchActiveView({
-                              sorts: toggleColumnSort(activeView.sorts, prop.key),
-                            })
-                          }
-                          className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                        >
-                          <span>{prop.label}</span>
-                          {colSort?.direction === 'asc' && <ArrowUp size={11} />}
-                          {colSort?.direction === 'desc' && <ArrowDown size={11} />}
-                        </button>
-                      </th>
-                    );
-                  })}
-                  <th className="py-2 px-2 w-8">
-                    <BasePropertiesTrigger
-                      base={base}
-                      allBases={allBases}
-                      view={activeView}
-                      addOnly
-                      onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
-                      onChangeView={patchActiveView}
-                    />
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {rootTableRecords.map((rec) => renderTableRow(rec, false))}
-
-                {/* Inline + New Row */}
-                <tr>
-                  <td colSpan={visibleProps.length + 2} className="py-1.5 px-3">
-                    <button
-                      type="button"
-                      onClick={() => handleQuickAdd()}
-                      className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] py-1 cursor-pointer"
-                    >
-                      <Plus size={13} /> Yeni
-                    </button>
-                  </td>
-                </tr>
-              </tbody>
-
-              {/* Notion Column Footer Calculations Row */}
-              <tfoot>
-                <tr className="border-t border-[var(--vsc-border)] text-[11px] text-[var(--text-muted)]">
-                  <td className="py-2 px-3 font-mono-code">
-                    SAYI {visibleRecords.length}
-                  </td>
-                  {visibleProps.map((prop) => {
-                    const calcType = activeView.calculations[prop.key] || 'none';
-                    const result = computeColumnCalculation(
-                      visibleRecords,
-                      prop,
-                      calcType
-                    );
-                    return (
-                      <td key={prop.key} className="py-1.5 px-3">
-                        <div className="flex items-center gap-1.5">
-                          <select
-                            value={calcType}
-                            onChange={(e) =>
-                              patchActiveView({
-                                calculations: {
-                                  ...activeView.calculations,
-                                  [prop.key]: e.target.value as BaseCalculationType,
-                                },
-                              })
-                            }
-                            className="bg-transparent hover:bg-[var(--notion-hover)] rounded px-1 py-0.5 text-[11px] text-[var(--text-muted)] outline-none cursor-pointer max-w-[92px]"
-                          >
-                            {CALC_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                          {result && (
-                            <span className="font-mono-code font-semibold text-[var(--text-primary)]">
-                              {result}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                    );
-                  })}
-                  <td />
-                </tr>
-              </tfoot>
-            </table>
-          </div>
+          <BaseTableView
+            base={base}
+            allBases={allBases}
+            allNotes={allNotes}
+            view={activeView}
+            records={visibleRecords}
+            visibleProps={visibleProps}
+            onOpenRecord={(id) => onOpenNote(id)}
+            onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
+            onCreateRecord={(overrides) => handleQuickAdd(overrides)}
+            onAddOption={handleAddOptionToProperty}
+            onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
+            onChangeView={patchActiveView}
+          />
         )}
 
         {/* ---------- 2. BOARD (KANBAN) VIEW ---------- */}

@@ -9,18 +9,11 @@ import { useWorkspace } from '@/context/WorkspaceContext';
 import { applyBaseFiltersAndSorts } from '@shared/baseEngine';
 import type { BaseFilterRule, BaseOption, NoteFrontmatter } from '@shared/types';
 import { BasePropertyCell, getOptionColors } from '@/components/database/BasePropertyCell';
-import {
-  FilterSortTriggers,
-  toggleColumnSort,
-} from '@/components/database/BaseFilterSortBar';
+import { FilterSortTriggers } from '@/components/database/BaseFilterSortBar';
 import { BaseViewsBar } from '@/components/database/BaseViewsBar';
+import { BasePropertiesTrigger } from '@/components/database/BasePropertiesMenu';
+import { BaseTableView } from '@/components/database/BaseTableView';
 import {
-  BasePropertiesTrigger,
-  reorderBaseProperties,
-} from '@/components/database/BasePropertiesMenu';
-import {
-  ArrowDown,
-  ArrowUp,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -84,8 +77,6 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
   const [search, setSearch] = useState('');
   const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
-  const [dragPropKey, setDragPropKey] = useState<string | null>(null);
-  const [overPropKey, setOverPropKey] = useState<string | null>(null);
   const now = new Date();
   const [calYear, setCalYear] = useState(now.getFullYear());
   const [calMonth, setCalMonth] = useState(now.getMonth());
@@ -296,6 +287,28 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               />
             )}
 
+            {activeView?.type === 'table' && groupableProps.length > 0 && (
+              <select
+                value={activeView.tableGroupBy || ''}
+                onChange={(e) =>
+                  patchActiveView({ tableGroupBy: e.target.value || undefined })
+                }
+                title="Tablo satırlarını grupla"
+                className={`rounded-md px-1.5 py-1 text-xs outline-none cursor-pointer transition ${
+                  activeView.tableGroupBy
+                    ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
+                    : 'bg-transparent hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <option value="">Grupla</option>
+                {groupableProps.map((p) => (
+                  <option key={p.key} value={p.key}>
+                    Grup: {p.label}
+                  </option>
+                ))}
+              </select>
+            )}
+
             {activeView?.type === 'board' && groupableProps.length > 0 && (
               <select
                 value={activeView.groupBy || groupableProps[0]?.key || ''}
@@ -354,7 +367,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
         </div>
 
         {/* Inline View Body */}
-        <div className="p-3">
+        <div className={activeView?.type === 'table' || !activeView ? 'p-0' : 'p-3'}>
           {activeView?.type === 'gallery' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
               {records.map((rec) => (
@@ -693,147 +706,23 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                 </div>
               );
             })()
-          ) : (
-            /* Full-width clean Table */
-            <div className="overflow-x-auto">
-              <table className="terracota-base-table text-left text-xs">
-                <thead>
-                  <tr className="text-[var(--text-muted)]">
-                    <th className="py-2 px-3 font-medium min-w-[280px] whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          activeView &&
-                          patchActiveView({
-                            sorts: toggleColumnSort(activeView.sorts, 'title'),
-                          })
-                        }
-                        className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                      >
-                        <span>Not</span>
-                        {activeView?.sorts.find((s) => s.property === 'title')
-                          ?.direction === 'asc' && <ArrowUp size={11} />}
-                        {activeView?.sorts.find((s) => s.property === 'title')
-                          ?.direction === 'desc' && <ArrowDown size={11} />}
-                      </button>
-                    </th>
-                    {visibleProps.map((p) => {
-                      const colSort = activeView?.sorts.find(
-                        (s) => s.property === p.key
-                      );
-                      const isDropTarget =
-                        overPropKey === p.key && dragPropKey && dragPropKey !== p.key;
-                      return (
-                        <th
-                          key={p.key}
-                          draggable
-                          onDragStart={(e) => {
-                            setDragPropKey(p.key);
-                            e.dataTransfer.setData('text/plain', p.key);
-                            e.dataTransfer.effectAllowed = 'move';
-                          }}
-                          onDragOver={(e) => {
-                            if (!dragPropKey || dragPropKey === p.key) return;
-                            e.preventDefault();
-                            setOverPropKey(p.key);
-                          }}
-                          onDragLeave={() => {
-                            setOverPropKey((curr) => (curr === p.key ? null : curr));
-                          }}
-                          onDrop={(e) => {
-                            e.preventDefault();
-                            const fromKey =
-                              dragPropKey || e.dataTransfer.getData('text/plain');
-                            setDragPropKey(null);
-                            setOverPropKey(null);
-                            if (fromKey && fromKey !== p.key) {
-                              onUpdateBaseConfig({
-                                ...base,
-                                properties: reorderBaseProperties(
-                                  base.properties,
-                                  fromKey,
-                                  p.key
-                                ),
-                              });
-                            }
-                          }}
-                          onDragEnd={() => {
-                            setDragPropKey(null);
-                            setOverPropKey(null);
-                          }}
-                          title="Sıralamak için tıkla · Sütun sırasını değiştirmek için sürükle"
-                          className={`py-2 px-3 font-medium whitespace-nowrap select-none cursor-grab active:cursor-grabbing transition ${
-                            p.type === 'multi_select' || p.type === 'relation'
-                              ? 'min-w-[180px]'
-                              : 'min-w-[120px]'
-                          } ${dragPropKey === p.key ? 'opacity-40' : ''} ${
-                            isDropTarget ? 'border-l-2 border-l-[var(--text-primary)]' : ''
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() =>
-                              activeView &&
-                              patchActiveView({
-                                sorts: toggleColumnSort(activeView.sorts, p.key),
-                              })
-                            }
-                            className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                          >
-                            <span>{p.label}</span>
-                            {colSort?.direction === 'asc' && <ArrowUp size={11} />}
-                            {colSort?.direction === 'desc' && <ArrowDown size={11} />}
-                          </button>
-                        </th>
-                      );
-                    })}
-                  </tr>
-                </thead>
-                <tbody>
-                  {records.map((rec) => (
-                    <tr
-                      key={rec.id}
-                      className="hover:bg-[var(--notion-hover)] transition"
-                    >
-                      <td className="py-2 px-3 min-w-[280px] max-w-[420px]">
-                        <button
-                          type="button"
-                          onClick={(e) => openRecord(rec.id, e)}
-                          className="flex items-center gap-2 font-medium text-[var(--text-primary)] hover:opacity-80 cursor-pointer text-left w-full outline-none"
-                        >
-                          <span className="shrink-0">{rec.icon || '📄'}</span>
-                          <span className="truncate">{rec.title}</span>
-                        </button>
-                      </td>
-                      {visibleProps.map((p) => (
-                        <td key={p.key} className="py-2 px-3 whitespace-nowrap">
-                          <BasePropertyCell
-                            note={rec}
-                            prop={p}
-                            allNotes={notes}
-                            onUpdate={(patch) => onUpdateNoteFrontmatter(rec.id, patch)}
-                            onAddOption={handleAddOptionToProperty}
-                            onOpenNote={(id) => openRecord(id)}
-                          />
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                  <tr>
-                    <td colSpan={visibleProps.length + 1} className="py-1.5 px-3">
-                      <button
-                        type="button"
-                        onClick={() => handleQuickAdd()}
-                        className="inline-flex items-center gap-1 text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                      >
-                        <Plus size={12} /> Yeni
-                      </button>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          )}
+          ) : activeView ? (
+            <BaseTableView
+              base={base}
+              allBases={bases}
+              allNotes={notes}
+              view={activeView}
+              records={records}
+              visibleProps={visibleProps}
+              inline
+              onOpenRecord={openRecord}
+              onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
+              onCreateRecord={(overrides) => handleQuickAdd(overrides)}
+              onAddOption={handleAddOptionToProperty}
+              onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
+              onChangeView={patchActiveView}
+            />
+          ) : null}
         </div>
       </div>
     </NodeViewWrapper>

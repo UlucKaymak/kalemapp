@@ -1,0 +1,744 @@
+import React, { useMemo, useRef, useState } from 'react';
+import type {
+  BaseCalculationType,
+  BaseConfig,
+  BaseOption,
+  BasePropertyDef,
+  BaseViewConfig,
+  NoteFrontmatter,
+  NoteSummary,
+} from '@shared/types';
+import { computeColumnCalculation, toStringList } from '@shared/baseEngine';
+import {
+  BasePropertyCell,
+  PropertyTypeIcon,
+  TagPill,
+  getOptionColors,
+} from './BasePropertyCell';
+import { toggleColumnSort } from './BaseFilterSortBar';
+import {
+  BasePropertiesTrigger,
+  reorderBaseProperties,
+} from './BasePropertiesMenu';
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronRight,
+  PanelRightOpen,
+  Plus,
+} from 'lucide-react';
+
+const CALC_OPTIONS: { value: BaseCalculationType; label: string }[] = [
+  { value: 'none', label: 'Hesapla' },
+  { value: 'count', label: 'Satır Sayısı' },
+  { value: 'count_values', label: 'Dolu' },
+  { value: 'sum', label: 'Toplam' },
+  { value: 'avg', label: 'Ortalama' },
+  { value: 'min', label: 'En Küçük' },
+  { value: 'max', label: 'En Büyük' },
+  { value: 'percent_checked', label: '% İşaretli' },
+];
+
+function defaultColumnWidth(prop: BasePropertyDef): number {
+  if (prop.width && prop.width >= 90) return prop.width;
+  switch (prop.type) {
+    case 'multi_select':
+    case 'relation':
+    case 'tags':
+      return 200;
+    case 'text':
+    case 'url':
+    case 'files':
+      return 185;
+    case 'person':
+      return 155;
+    case 'status':
+      return 145;
+    case 'date':
+    case 'created_time':
+      return 125;
+    case 'priority':
+    case 'select':
+      return 125;
+    case 'checkbox':
+      return 96;
+    case 'number':
+    case 'formula':
+      return 115;
+  }
+}
+
+interface BaseTableViewProps {
+  base: BaseConfig;
+  allBases: BaseConfig[];
+  allNotes: NoteSummary[];
+  view: BaseViewConfig;
+  records: NoteSummary[];
+  visibleProps: BasePropertyDef[];
+  inline?: boolean;
+  onOpenRecord: (noteId: string, e?: React.MouseEvent) => void;
+  onUpdateNoteFrontmatter: (
+    noteId: string,
+    patch: Partial<NoteFrontmatter>
+  ) => Promise<void>;
+  onCreateRecord: (overrides?: Partial<NoteFrontmatter>) => Promise<void>;
+  onAddOption: (propKey: string, option: BaseOption) => void;
+  onUpdateBase: (nextBase: BaseConfig) => void;
+  onChangeView: (patch: Partial<BaseViewConfig>) => void;
+}
+
+export const BaseTableView: React.FC<BaseTableViewProps> = ({
+  base,
+  allBases,
+  allNotes,
+  view,
+  records,
+  visibleProps,
+  inline = false,
+  onOpenRecord,
+  onUpdateNoteFrontmatter,
+  onCreateRecord,
+  onAddOption,
+  onUpdateBase,
+  onChangeView,
+}) => {
+  const [expandedParents, setExpandedParents] = useState<Record<string, boolean>>({});
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [addingGroup, setAddingGroup] = useState(false);
+  const [newGroupName, setNewGroupName] = useState('');
+  const [dragPropKey, setDragPropKey] = useState<string | null>(null);
+  const [overPropKey, setOverPropKey] = useState<string | null>(null);
+  const [titleWidth, setTitleWidth] = useState<number>(inline ? 280 : 310);
+  const [liveColWidths, setLiveColWidths] = useState<Record<string, number>>({});
+  const resizingRef = useRef(false);
+
+  // Sub-item hierarchy computation
+  const { rootRecords, childrenByParent } = useMemo(() => {
+    const subKey = view.subItemProperty;
+    if (!subKey) {
+      return {
+        rootRecords: records,
+        childrenByParent: new Map<string, NoteSummary[]>(),
+      };
+    }
+
+    const byName = new Map<string, NoteSummary>();
+    for (const r of records) {
+      byName.set(r.name.toLowerCase(), r);
+      byName.set(r.title.toLowerCase(), r);
+    }
+
+    const childrenMap = new Map<string, NoteSummary[]>();
+    const roots: NoteSummary[] = [];
+
+    for (const r of records) {
+      const parentVal = String(r.frontmatter[subKey] || '').trim().toLowerCase();
+      const parent = parentVal ? byName.get(parentVal) : undefined;
+      if (parent && parent.id !== r.id) {
+        const list = childrenMap.get(parent.id) || [];
+        list.push(r);
+        childrenMap.set(parent.id, list);
+      } else {
+        roots.push(r);
+      }
+    }
+
+    return { rootRecords: roots, childrenByParent: childrenMap };
+  }, [records, view.subItemProperty]);
+
+  // Optional Table Grouping (e.g. Group by Status, Priority, Project)
+  const tableGroupProp = useMemo(() => {
+    if (!view.tableGroupBy) return null;
+    return base.properties.find((p) => p.key === view.tableGroupBy) || null;
+  }, [base.properties, view.tableGroupBy]);
+
+  const groupedSections = useMemo(() => {
+    if (!tableGroupProp) return null;
+
+    const bucketOrder: { value: string; color: string }[] = [];
+    const buckets = new Map<string, NoteSummary[]>();
+
+    for (const opt of tableGroupProp.options || []) {
+      bucketOrder.push(opt);
+      buckets.set(opt.value, []);
+    }
+
+    for (const rec of rootRecords) {
+      const raw = rec.frontmatter[tableGroupProp.key];
+      const vals = Array.isArray(raw)
+        ? toStringList(raw)
+        : raw !== undefined && raw !== null && String(raw).trim() !== ''
+          ? [String(raw)]
+          : ['Boş'];
+      const primary = vals[0] || 'Boş';
+      if (!buckets.has(primary)) {
+        bucketOrder.push({ value: primary, color: 'slate' });
+        buckets.set(primary, []);
+      }
+      buckets.get(primary)!.push(rec);
+    }
+
+    // Show non-empty groups cleanly (or all if total is 0)
+    return bucketOrder
+      .map((b) => ({
+        ...b,
+        items: buckets.get(b.value) || [],
+      }))
+      .filter((g) => g.items.length > 0);
+  }, [tableGroupProp, rootRecords]);
+
+  // Column resize handler (persists width into base.properties)
+  const startColumnResize = (
+    e: React.MouseEvent,
+    propKey: string | '__title__',
+    currentWidth: number
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    resizingRef.current = true;
+    const startX = e.clientX;
+    let latestWidth = currentWidth;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    const onMove = (ev: MouseEvent) => {
+      if (!resizingRef.current) return;
+      const minW = propKey === '__title__' ? 180 : 90;
+      const maxW = propKey === '__title__' ? 620 : 480;
+      latestWidth = Math.min(Math.max(currentWidth + (ev.clientX - startX), minW), maxW);
+      if (propKey === '__title__') {
+        setTitleWidth(latestWidth);
+      } else {
+        setLiveColWidths((prev) => ({ ...prev, [propKey]: latestWidth }));
+      }
+    };
+
+    const onUp = () => {
+      resizingRef.current = false;
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+
+      if (propKey !== '__title__' && latestWidth !== currentWidth) {
+        onUpdateBase({
+          ...base,
+          properties: base.properties.map((p) =>
+            p.key === propKey ? { ...p, width: Math.round(latestWidth) } : p
+          ),
+        });
+        setLiveColWidths((prev) => {
+          const next = { ...prev };
+          delete next[propKey];
+          return next;
+        });
+      }
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  const getColWidth = (prop: BasePropertyDef) =>
+    liveColWidths[prop.key] ?? defaultColumnWidth(prop);
+
+  const renderRow = (rec: NoteSummary, isChild = false) => {
+    const children = childrenByParent.get(rec.id) || [];
+    const hasChildren = children.length > 0;
+    const isExpanded = expandedParents[rec.id] ?? false;
+
+    return (
+      <React.Fragment key={rec.id}>
+        <tr className="group/row border-b border-[var(--vsc-border)]/75 hover:bg-[var(--notion-hover)] transition-colors">
+          {/* Sticky Title Cell with Hover "AÇ" Button */}
+          <td
+            style={{ width: titleWidth, minWidth: titleWidth, maxWidth: titleWidth }}
+            className="sticky left-0 z-10 bg-[var(--vsc-editor-bg)] group-hover/row:bg-[var(--vsc-sidebar-bg)] border-r border-[var(--vsc-border)]/75 py-1.5 px-2.5 align-middle transition-colors"
+          >
+            <div
+              className="flex items-center gap-1.5 min-w-0"
+              style={{ paddingLeft: isChild ? 20 : 0 }}
+            >
+              {view.subItemProperty && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (hasChildren) {
+                      setExpandedParents((prev) => ({
+                        ...prev,
+                        [rec.id]: !prev[rec.id],
+                      }));
+                    }
+                  }}
+                  className={`w-4 h-4 flex items-center justify-center rounded text-[var(--text-muted)] shrink-0 outline-none ${
+                    hasChildren
+                      ? 'hover:bg-[var(--vsc-subtle)] cursor-pointer'
+                      : 'opacity-0 pointer-events-none'
+                  }`}
+                  title={hasChildren ? `${children.length} alt öğe` : undefined}
+                >
+                  <ChevronRight
+                    size={11}
+                    className="transition-transform"
+                    style={{ transform: isExpanded ? 'rotate(90deg)' : 'rotate(0deg)' }}
+                  />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={(e) => onOpenRecord(rec.id, e)}
+                className="flex items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer outline-none"
+                title={rec.title}
+              >
+                <span className="text-[13px] leading-none shrink-0">
+                  {rec.icon || '📄'}
+                </span>
+                <span className="font-medium text-[12.5px] text-[var(--text-primary)] truncate">
+                  {rec.title}
+                </span>
+                {hasChildren && (
+                  <span className="text-[10px] font-mono-code px-1 py-0.2 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)] shrink-0">
+                    {children.length}
+                  </span>
+                )}
+              </button>
+
+              {/* Signature Notion Row-Hover "AÇ" (Side Peek) Pill */}
+              <div className="opacity-0 group-hover/row:opacity-100 flex items-center gap-1 shrink-0 transition-opacity">
+                {view.subItemProperty && !isChild && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setExpandedParents((prev) => ({ ...prev, [rec.id]: true }));
+                      onCreateRecord({ [view.subItemProperty!]: rec.name });
+                    }}
+                    className="px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                    title="Alt öğe ekle"
+                  >
+                    + Alt
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenRecord(rec.id, e);
+                  }}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/90 bg-[var(--vsc-elevated)] text-[10px] font-medium uppercase tracking-wide text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer outline-none"
+                  title="Yan panelde aç (⌘+Tık: tam sayfa)"
+                >
+                  <PanelRightOpen size={10} />
+                  <span>Aç</span>
+                </button>
+              </div>
+            </div>
+          </td>
+
+          {/* Property Cells with Crisp Vertical Hairline Dividers */}
+          {visibleProps.map((prop) => {
+            const w = getColWidth(prop);
+            return (
+              <td
+                key={prop.key}
+                style={{ width: w, minWidth: w, maxWidth: w }}
+                className="py-1.5 px-2.5 align-middle border-r border-[var(--vsc-border)]/55 overflow-hidden"
+              >
+                <BasePropertyCell
+                  note={rec}
+                  prop={prop}
+                  allNotes={allNotes}
+                  onUpdate={(patch) => onUpdateNoteFrontmatter(rec.id, patch)}
+                  onAddOption={onAddOption}
+                  onUpdateOptions={(propKey, nextOptions) => {
+                    onUpdateBase({
+                      ...base,
+                      properties: base.properties.map((p) =>
+                        p.key === propKey ? { ...p, options: nextOptions } : p
+                      ),
+                    });
+                  }}
+                  onOpenNote={(id) => onOpenRecord(id)}
+                />
+              </td>
+            );
+          })}
+
+          <td className="w-9" />
+        </tr>
+
+        {isExpanded && children.map((child) => renderRow(child, true))}
+      </React.Fragment>
+    );
+  };
+
+  const renderTableHeader = () => (
+    <thead>
+      <tr className="border-b border-[var(--vsc-border)]/80 text-[var(--text-muted)] text-[12px]">
+        {/* Sticky Left Name Column Header */}
+        <th
+          style={{ width: titleWidth, minWidth: titleWidth, maxWidth: titleWidth }}
+          className="sticky left-0 z-20 bg-[var(--vsc-editor-bg)] border-r border-[var(--vsc-border)]/60 py-1.5 px-2.5 font-normal whitespace-nowrap select-none relative"
+        >
+          <button
+            type="button"
+            onClick={() =>
+              onChangeView({
+                sorts: toggleColumnSort(view.sorts, 'title'),
+              })
+            }
+            className="inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] cursor-pointer outline-none"
+          >
+            <PropertyTypeIcon type="title" />
+            <span>Not</span>
+            {view.sorts.find((s) => s.property === 'title')?.direction === 'asc' && (
+              <ArrowUp size={11} className="text-[var(--text-primary)]" />
+            )}
+            {view.sorts.find((s) => s.property === 'title')?.direction === 'desc' && (
+              <ArrowDown size={11} className="text-[var(--text-primary)]" />
+            )}
+          </button>
+
+          {/* Column Resize Handle */}
+          <div
+            onMouseDown={(e) => startColumnResize(e, '__title__', titleWidth)}
+            title="Genişliği ayarla"
+            className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-[var(--accent)]/50 transition-colors"
+          />
+        </th>
+
+        {/* Property Column Headers (Type Icon + Drag Reorder + Drag Resize + Sort) */}
+        {visibleProps.map((prop) => {
+          const w = getColWidth(prop);
+          const colSort = view.sorts.find((s) => s.property === prop.key);
+          const isDropTarget =
+            overPropKey === prop.key && dragPropKey && dragPropKey !== prop.key;
+
+          return (
+            <th
+              key={prop.key}
+              draggable
+              onDragStart={(e) => {
+                if (resizingRef.current) {
+                  e.preventDefault();
+                  return;
+                }
+                setDragPropKey(prop.key);
+                e.dataTransfer.setData('text/plain', prop.key);
+                e.dataTransfer.effectAllowed = 'move';
+              }}
+              onDragOver={(e) => {
+                if (!dragPropKey || dragPropKey === prop.key) return;
+                e.preventDefault();
+                setOverPropKey(prop.key);
+              }}
+              onDragLeave={() => {
+                setOverPropKey((curr) => (curr === prop.key ? null : curr));
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const fromKey = dragPropKey || e.dataTransfer.getData('text/plain');
+                setDragPropKey(null);
+                setOverPropKey(null);
+                if (fromKey && fromKey !== prop.key) {
+                  onUpdateBase({
+                    ...base,
+                    properties: reorderBaseProperties(base.properties, fromKey, prop.key),
+                  });
+                }
+              }}
+              onDragEnd={() => {
+                setDragPropKey(null);
+                setOverPropKey(null);
+              }}
+              style={{ width: w, minWidth: w, maxWidth: w }}
+              title="Sıralamak için tıkla · Sütun sırasını değiştirmek için sürükle"
+              className={`py-1.5 px-2.5 font-normal whitespace-nowrap select-none border-r border-[var(--vsc-border)]/55 relative cursor-grab active:cursor-grabbing transition-colors hover:bg-[var(--notion-hover)] ${
+                dragPropKey === prop.key ? 'opacity-40' : ''
+              } ${isDropTarget ? 'border-l-2 border-l-[var(--text-primary)]' : ''}`}
+            >
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeView({
+                    sorts: toggleColumnSort(view.sorts, prop.key),
+                  })
+                }
+                className="inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] cursor-pointer outline-none max-w-full"
+              >
+                <PropertyTypeIcon type={prop.type} />
+                <span className="truncate">{prop.label}</span>
+                {colSort?.direction === 'asc' && (
+                  <ArrowUp size={11} className="text-[var(--text-primary)] shrink-0" />
+                )}
+                {colSort?.direction === 'desc' && (
+                  <ArrowDown size={11} className="text-[var(--text-primary)] shrink-0" />
+                )}
+              </button>
+
+              {/* Column Resize Handle */}
+              <div
+                onMouseDown={(e) => startColumnResize(e, prop.key, w)}
+                onClick={(e) => e.stopPropagation()}
+                title="Sütun genişliğini ayarla"
+                className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-[var(--accent)]/50 transition-colors"
+              />
+            </th>
+          );
+        })}
+
+        {/* + Add Column Header */}
+        <th className="py-1.5 px-1.5 w-9 text-center">
+          <BasePropertiesTrigger
+            base={base}
+            allBases={allBases}
+            view={view}
+            addOnly
+            onUpdateBase={onUpdateBase}
+            onChangeView={onChangeView}
+          />
+        </th>
+      </tr>
+    </thead>
+  );
+
+  const renderFooter = (rowSubset: NoteSummary[]) => (
+    <tfoot>
+      <tr className="text-[11px] text-[var(--text-muted)]">
+        <td className="sticky left-0 z-10 bg-[var(--vsc-editor-bg)] py-2 px-2.5 text-right border-r border-[var(--vsc-border)]/40 font-mono-code">
+          <span className="opacity-70">SAYI</span>{' '}
+          <span className="text-[var(--text-secondary)] font-semibold">
+            {rowSubset.length}
+          </span>
+        </td>
+        {visibleProps.map((prop) => {
+          const calcType = view.calculations?.[prop.key] || 'none';
+          const result = computeColumnCalculation(rowSubset, prop, calcType);
+          return (
+            <td
+              key={prop.key}
+              className="group/calc py-1.5 px-2.5 border-r border-[var(--vsc-border)]/40"
+            >
+              <div className="flex items-center justify-end gap-1.5">
+                {result && (
+                  <span className="font-mono-code font-medium text-[var(--text-primary)]">
+                    {result}
+                  </span>
+                )}
+                <select
+                  value={calcType}
+                  onChange={(e) =>
+                    onChangeView({
+                      calculations: {
+                        ...(view.calculations || {}),
+                        [prop.key]: e.target.value as BaseCalculationType,
+                      },
+                    })
+                  }
+                  className={`bg-transparent text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] outline-none cursor-pointer transition-opacity ${
+                    calcType === 'none'
+                      ? 'opacity-0 group-hover/calc:opacity-100 focus:opacity-100'
+                      : 'opacity-70 hover:opacity-100'
+                  }`}
+                >
+                  {CALC_OPTIONS.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </td>
+          );
+        })}
+        <td />
+      </tr>
+    </tfoot>
+  );
+
+  // ---------- GROUPED TABLE RENDERING (Exact Notion Collapsible Groups) ----------
+  if (tableGroupProp && groupedSections) {
+    const canAddNewGroupOption =
+      tableGroupProp.type === 'select' ||
+      tableGroupProp.type === 'multi_select' ||
+      tableGroupProp.type === 'status' ||
+      tableGroupProp.type === 'priority';
+
+    return (
+      <div className={inline ? 'px-3 py-2.5 space-y-4' : 'space-y-5'}>
+        {groupedSections.length === 0 ? (
+          <div className="py-8 text-center text-xs text-[var(--text-muted)]">
+            Eşleşen kayıt bulunamadı.
+          </div>
+        ) : (
+          groupedSections.map((grp) => {
+            const isCollapsed = collapsedGroups[grp.value] ?? false;
+            const colors = getOptionColors(tableGroupProp.options, grp.value);
+            return (
+              <div key={grp.value} className="space-y-1">
+                <div className="flex items-center gap-2 py-0.5 select-none">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCollapsedGroups((prev) => ({
+                        ...prev,
+                        [grp.value]: !prev[grp.value],
+                      }))
+                    }
+                    className="p-0.5 rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                  >
+                    <ChevronRight
+                      size={13}
+                      className="transition-transform"
+                      style={{ transform: isCollapsed ? 'rotate(0deg)' : 'rotate(90deg)' }}
+                    />
+                  </button>
+                  <TagPill
+                    label={grp.value}
+                    colors={grp.value === 'Boş' ? null : colors}
+                    pill={tableGroupProp.type === 'status'}
+                  />
+                  <span className="text-[11.5px] font-mono-code text-[var(--text-muted)]">
+                    {grp.items.length}
+                  </span>
+                </div>
+
+                {!isCollapsed && (
+                  <div className="overflow-x-auto">
+                    <table className="terracota-base-table text-left text-xs">
+                      {renderTableHeader()}
+                      <tbody>
+                        {grp.items.map((rec) => renderRow(rec, false))}
+                        <tr className="border-b border-[var(--vsc-border)]/40">
+                          <td
+                            colSpan={visibleProps.length + 2}
+                            className="py-1.5 px-2.5"
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onCreateRecord(
+                                  grp.value === 'Boş'
+                                    ? {}
+                                    : {
+                                        [tableGroupProp.key]:
+                                          tableGroupProp.type === 'multi_select'
+                                            ? [grp.value]
+                                            : grp.value,
+                                      }
+                                )
+                              }
+                              className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                            >
+                              <Plus size={12} /> Yeni kayıt
+                            </button>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+
+        {canAddNewGroupOption && (
+          <div className="pt-1">
+            {addingGroup ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const clean = newGroupName.trim();
+                  if (clean) {
+                    const colors = ['blue', 'sage', 'ochre', 'plum', 'terracotta', 'crimson'];
+                    const color = colors[(tableGroupProp.options?.length || 0) % colors.length];
+                    onAddOption(tableGroupProp.key, { value: clean, color });
+                    void onCreateRecord({
+                      [tableGroupProp.key]:
+                        tableGroupProp.type === 'multi_select' ? [clean] : clean,
+                    });
+                  }
+                  setNewGroupName('');
+                  setAddingGroup(false);
+                }}
+                className="inline-flex items-center gap-1.5"
+              >
+                <input
+                  autoFocus
+                  type="text"
+                  value={newGroupName}
+                  onChange={(e) => setNewGroupName(e.target.value)}
+                  onBlur={() => {
+                    if (!newGroupName.trim()) setAddingGroup(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      setNewGroupName('');
+                      setAddingGroup(false);
+                    }
+                  }}
+                  placeholder="Yeni grup adı..."
+                  className="px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                />
+                <button
+                  type="submit"
+                  className="px-2.5 py-1 rounded-md bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer"
+                >
+                  Ekle
+                </button>
+              </form>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAddingGroup(true)}
+                className="inline-flex items-center gap-1.5 px-1.5 py-1 rounded text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] cursor-pointer outline-none"
+              >
+                <Plus size={12} /> Yeni grup
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ---------- FLAT NOTION TABLE RENDERING ----------
+  return (
+    <div className="overflow-x-auto">
+      <table className="terracota-base-table text-left text-xs">
+        {renderTableHeader()}
+        <tbody>
+          {rootRecords.length === 0 ? (
+            <tr className="border-b border-[var(--vsc-border)]/60">
+              <td
+                colSpan={visibleProps.length + 2}
+                className="py-6 text-center text-xs text-[var(--text-muted)]"
+              >
+                Bu görünümde kayıt yok.
+              </td>
+            </tr>
+          ) : (
+            rootRecords.map((rec) => renderRow(rec, false))
+          )}
+
+          {/* Inline + New Row */}
+          <tr className="border-b border-[var(--vsc-border)]/60">
+            <td colSpan={visibleProps.length + 2} className="py-1.5 px-2.5">
+              <button
+                type="button"
+                onClick={() => onCreateRecord()}
+                className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] py-0.5 cursor-pointer outline-none"
+              >
+                <Plus size={12} /> Yeni
+              </button>
+            </td>
+          </tr>
+        </tbody>
+        {renderFooter(records)}
+      </table>
+    </div>
+  );
+};

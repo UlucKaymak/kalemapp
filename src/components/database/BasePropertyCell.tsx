@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type {
   BaseOption,
   BasePropertyDef,
+  BasePropertyType,
   BaseStatusGroup,
   NoteFrontmatter,
   NoteSummary,
@@ -15,24 +16,130 @@ import {
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
+  AlignLeft,
+  ArrowUpRight,
+  Calendar,
   Check,
+  CheckSquare,
+  ChevronDownCircle,
+  CircleDot,
+  Clock,
   ExternalLink,
+  Flag,
+  GripVertical,
+  Hash,
   Link2,
+  ListChecks,
+  MoreHorizontal,
   Paperclip,
   Plus,
   Sigma,
+  Trash2,
+  Type,
+  User,
   X,
 } from 'lucide-react';
 
-export const BADGE_STYLES: Record<string, { bg: string; fg: string; dot: string }> = {
-  terracotta: { bg: 'var(--pill-orange-bg)', fg: 'var(--pill-orange-fg)', dot: 'var(--pill-orange-fg)' },
-  sage: { bg: 'var(--pill-green-bg)', fg: 'var(--pill-green-fg)', dot: 'var(--pill-green-fg)' },
-  ochre: { bg: 'var(--pill-yellow-bg)', fg: 'var(--pill-yellow-fg)', dot: 'var(--pill-yellow-fg)' },
-  slate: { bg: 'var(--pill-gray-bg)', fg: 'var(--pill-gray-fg)', dot: 'var(--pill-gray-fg)' },
-  blue: { bg: 'var(--pill-blue-bg)', fg: 'var(--pill-blue-fg)', dot: 'var(--pill-blue-fg)' },
-  plum: { bg: 'var(--pill-purple-bg)', fg: 'var(--pill-purple-fg)', dot: 'var(--pill-purple-fg)' },
-  crimson: { bg: 'var(--pill-red-bg)', fg: 'var(--pill-red-fg)', dot: 'var(--pill-red-fg)' },
+export const PropertyTypeIcon: React.FC<{
+  type: BasePropertyType | 'title';
+  size?: number;
+  className?: string;
+}> = ({ type, size = 12, className = 'shrink-0 opacity-70' }) => {
+  switch (type) {
+    case 'title':
+      return <Type size={size} className={className} />;
+    case 'text':
+      return <AlignLeft size={size} className={className} />;
+    case 'number':
+      return <Hash size={size} className={className} />;
+    case 'select':
+      return <ChevronDownCircle size={size} className={className} />;
+    case 'multi_select':
+      return <ListChecks size={size} className={className} />;
+    case 'status':
+      return <CircleDot size={size} className={className} />;
+    case 'priority':
+      return <Flag size={size} className={className} />;
+    case 'person':
+      return <User size={size} className={className} />;
+    case 'date':
+      return <Calendar size={size} className={className} />;
+    case 'checkbox':
+      return <CheckSquare size={size} className={className} />;
+    case 'url':
+      return <Link2 size={size} className={className} />;
+    case 'files':
+      return <Paperclip size={size} className={className} />;
+    case 'relation':
+      return <ArrowUpRight size={size} className={className} />;
+    case 'formula':
+      return <Sigma size={size} className={className} />;
+    case 'created_time':
+      return <Clock size={size} className={className} />;
+    case 'tags':
+      return <Hash size={size} className={className} />;
+  }
 };
+
+const TR_SHORT_MONTHS = [
+  'Oca',
+  'Şub',
+  'Mar',
+  'Nis',
+  'May',
+  'Haz',
+  'Tem',
+  'Ağu',
+  'Eyl',
+  'Eki',
+  'Kas',
+  'Ara',
+];
+
+function formatHumanDate(iso: string): { label: string; isOverdue: boolean; isToday: boolean } {
+  const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return { label: iso, isOverdue: false, isToday: false };
+  const year = Number(match[1]);
+  const month = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const now = new Date();
+  const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const targetMid = new Date(year, month, day).getTime();
+  const diffDays = Math.round((targetMid - todayMid) / 86400000);
+
+  if (diffDays === 0) return { label: 'Bugün', isOverdue: false, isToday: true };
+  if (diffDays === 1) return { label: 'Yarın', isOverdue: false, isToday: false };
+  if (diffDays === -1) return { label: 'Dün', isOverdue: true, isToday: false };
+
+  const monthStr = TR_SHORT_MONTHS[month] || '';
+  const label =
+    year === now.getFullYear() ? `${day} ${monthStr}` : `${day} ${monthStr} ${year}`;
+  return { label, isOverdue: diffDays < 0, isToday: false };
+}
+
+export const BADGE_STYLES: Record<string, { bg: string; fg: string; dot: string }> = {
+  terracotta: { bg: 'var(--pill-orange-bg)', fg: 'var(--pill-orange-fg)', dot: 'var(--pill-orange-dot)' },
+  sage: { bg: 'var(--pill-green-bg)', fg: 'var(--pill-green-fg)', dot: 'var(--pill-green-dot)' },
+  ochre: { bg: 'var(--pill-yellow-bg)', fg: 'var(--pill-yellow-fg)', dot: 'var(--pill-yellow-dot)' },
+  slate: { bg: 'var(--pill-gray-bg)', fg: 'var(--pill-gray-fg)', dot: 'var(--pill-gray-dot)' },
+  blue: { bg: 'var(--pill-blue-bg)', fg: 'var(--pill-blue-fg)', dot: 'var(--pill-blue-dot)' },
+  plum: { bg: 'var(--pill-purple-bg)', fg: 'var(--pill-purple-fg)', dot: 'var(--pill-purple-dot)' },
+  crimson: { bg: 'var(--pill-red-bg)', fg: 'var(--pill-red-fg)', dot: 'var(--pill-red-dot)' },
+  brown: { bg: 'var(--pill-brown-bg)', fg: 'var(--pill-brown-fg)', dot: 'var(--pill-brown-dot)' },
+  pink: { bg: 'var(--pill-pink-bg)', fg: 'var(--pill-pink-fg)', dot: 'var(--pill-pink-dot)' },
+};
+
+const PALETTE_SWATCHES = [
+  { key: 'slate', label: 'Gri' },
+  { key: 'brown', label: 'Kahve' },
+  { key: 'terracotta', label: 'Turuncu' },
+  { key: 'ochre', label: 'Sarı' },
+  { key: 'sage', label: 'Yeşil' },
+  { key: 'blue', label: 'Mavi' },
+  { key: 'plum', label: 'Mor' },
+  { key: 'pink', label: 'Pembe' },
+  { key: 'crimson', label: 'Kırmızı' },
+];
 
 const STATUS_GROUPS: {
   id: BaseStatusGroup;
@@ -78,7 +185,7 @@ const DEFAULT_STATUS_OPTIONS: BaseOption[] = [
   { value: 'Finished', color: 'sage', group: 'finished' },
 ];
 
-const COLOR_CYCLE = ['terracotta', 'blue', 'sage', 'ochre', 'plum', 'crimson', 'slate'];
+const COLOR_CYCLE = ['blue', 'ochre', 'slate', 'crimson', 'plum', 'terracotta', 'sage', 'pink', 'brown'];
 
 export function getOptionColors(
   options: BaseOption[] | undefined,
@@ -157,17 +264,31 @@ const FloatingPopover: React.FC<FloatingPopoverProps> = ({
   );
 };
 
-/** Clean monochrome bordered pill matching the right-click menu aesthetic */
-const TagPill: React.FC<{
+/** Expressive semantic pill (Notion-calibrated soft tint + crisp dot for Status) */
+export const TagPill: React.FC<{
   label: string;
-  dotColor?: string;
+  colors?: { bg: string; fg: string; dot: string } | null;
+  pill?: boolean;
   onRemove?: () => void;
-}> = ({ label, dotColor, onRemove }) => (
-  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-primary)] text-[11.5px] font-medium whitespace-nowrap leading-tight">
-    {dotColor && (
+}> = ({ label, colors, pill = false, onRemove }) => (
+  <span
+    style={
+      colors
+        ? { backgroundColor: colors.bg, color: colors.fg }
+        : undefined
+    }
+    className={`inline-flex items-center gap-1.5 text-[11.5px] font-medium whitespace-nowrap leading-tight ${
+      pill ? 'px-2.5 py-0.5 rounded-full' : 'px-2 py-0.5 rounded-[5px]'
+    } ${
+      colors
+        ? ''
+        : 'border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-primary)]'
+    }`}
+  >
+    {pill && colors && (
       <span
         className="w-1.5 h-1.5 rounded-full shrink-0"
-        style={{ backgroundColor: dotColor }}
+        style={{ backgroundColor: colors.dot }}
       />
     )}
     <span>{label}</span>
@@ -178,7 +299,7 @@ const TagPill: React.FC<{
           e.stopPropagation();
           onRemove();
         }}
-        className="opacity-55 hover:opacity-100 cursor-pointer outline-none -mr-0.5"
+        className="opacity-60 hover:opacity-100 cursor-pointer outline-none -mr-0.5"
         title="Kaldır"
       >
         <X size={10} />
@@ -194,6 +315,7 @@ interface BasePropertyCellProps {
   compact?: boolean;
   onUpdate: (patch: Partial<NoteFrontmatter>) => void;
   onAddOption?: (propKey: string, option: BaseOption) => void;
+  onUpdateOptions?: (propKey: string, nextOptions: BaseOption[]) => void;
   onOpenNote?: (noteId: string) => void;
 }
 
@@ -204,6 +326,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   compact = false,
   onUpdate,
   onAddOption,
+  onUpdateOptions,
   onOpenNote,
 }) => {
   const { members, pickAssetFile, openAsset } = useWorkspace();
@@ -212,12 +335,45 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   const [newStatusGroup, setNewStatusGroup] = useState<BaseStatusGroup>('in_progress');
   const [editingNumber, setEditingNumber] = useState(false);
   const [editingUrl, setEditingUrl] = useState(false);
+  const [dragOptVal, setDragOptVal] = useState<string | null>(null);
+  const [overOptVal, setOverOptVal] = useState<string | null>(null);
+  const [editingOptVal, setEditingOptVal] = useState<string | null>(null);
 
   const triggerRef = useRef<HTMLElement | null>(null);
   const closePopover = useCallback(() => {
     setPopoverOpen(false);
     setDraftInput('');
+    setEditingOptVal(null);
   }, []);
+
+  const reorderOption = (options: BaseOption[], fromVal: string, toVal: string) => {
+    if (!onUpdateOptions || fromVal === toVal) return;
+    const fromIdx = options.findIndex((o) => o.value === fromVal);
+    const toIdx = options.findIndex((o) => o.value === toVal);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const next = [...options];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    onUpdateOptions(prop.key, next);
+  };
+
+  const recolorOption = (options: BaseOption[], optVal: string, color: string) => {
+    if (!onUpdateOptions) return;
+    onUpdateOptions(
+      prop.key,
+      options.map((o) => (o.value === optVal ? { ...o, color } : o))
+    );
+    setEditingOptVal(null);
+  };
+
+  const deleteOption = (options: BaseOption[], optVal: string) => {
+    if (!onUpdateOptions) return;
+    onUpdateOptions(
+      prop.key,
+      options.filter((o) => o.value !== optVal)
+    );
+    setEditingOptVal(null);
+  };
 
   const rawVal = note.frontmatter[prop.key];
 
@@ -304,12 +460,14 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
           e.stopPropagation();
           setEditingNumber(true);
         }}
-        className="text-left min-w-[48px] min-h-[22px] font-mono-code text-[12px] text-[var(--text-primary)] hover:bg-[var(--notion-hover)] px-1.5 py-0.5 rounded cursor-pointer transition outline-none"
+        className="w-full text-left min-w-[48px] min-h-[24px] font-mono-code text-[12px] text-[var(--text-primary)] hover:bg-[var(--notion-hover)] px-1.5 py-0.5 rounded cursor-pointer transition outline-none"
       >
         {rawVal !== undefined && rawVal !== null && rawVal !== '' ? (
           formatNumberValue(Number(rawVal), prop.numberFormat || 'plain')
         ) : (
-          <span className="text-[var(--text-muted)]">—</span>
+          <span className="text-[var(--text-muted)] opacity-0 group-hover/row:opacity-45">
+            0
+          </span>
         )}
       </button>
     );
@@ -327,7 +485,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
 
     if (compact) {
       if (!val) return null;
-      return <TagPill label={val} dotColor={colors?.dot} />;
+      return <TagPill label={val} colors={colors} pill={isStatus} />;
     }
 
     const q = draftInput.trim().toLowerCase();
@@ -371,20 +529,32 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
           }}
           type="button"
           onClick={() => setPopoverOpen((v) => !v)}
-          className="inline-flex items-center cursor-pointer transition outline-none focus:outline-none rounded-md hover:opacity-85"
+          className="w-full min-h-[24px] inline-flex items-center cursor-pointer transition outline-none focus:outline-none rounded-md hover:opacity-85 text-left"
         >
           {val ? (
-            <TagPill label={val} dotColor={colors?.dot} />
+            <TagPill label={val} colors={colors} pill={isStatus} />
           ) : (
-            <span className="px-1.5 py-0.5 text-[11.5px] text-[var(--text-muted)] hover:bg-[var(--notion-hover)] rounded-md">
-              Seç...
+            <span className="px-1.5 py-0.5 text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100 rounded-md">
+              Seç…
             </span>
           )}
         </button>
 
         {popoverOpen && (
-          <FloatingPopover anchorEl={triggerRef.current} width={224} onClose={closePopover}>
-            <div className="px-2 py-1.5 border-b border-[var(--vsc-border)] mb-1">
+          <FloatingPopover anchorEl={triggerRef.current} width={256} onClose={closePopover}>
+            {/* Top Combined Selected Pill + Search/Create Bar */}
+            <div className="px-2 py-1.5 border-b border-[var(--vsc-border)] flex flex-wrap items-center gap-1.5 bg-[var(--vsc-sidebar-bg)]/50 rounded-t-md">
+              {val && (
+                <TagPill
+                  label={val}
+                  colors={colors}
+                  pill={isStatus}
+                  onRemove={() => {
+                    onUpdate({ [prop.key]: null });
+                    if (isStatus) closePopover();
+                  }}
+                />
+              )}
               <input
                 autoFocus
                 type="text"
@@ -400,49 +570,108 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                     }
                   }
                 }}
-                placeholder="Ara veya oluştur..."
-                className="w-full bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                placeholder={val ? '' : 'Ara veya oluştur...'}
+                className="flex-1 min-w-[60px] bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none py-0.5"
               />
             </div>
 
-            <div className="max-h-60 overflow-y-auto space-y-0.5">
+            {!isStatus && (
+              <div className="px-2.5 pt-2 pb-1 text-[11px] text-[var(--text-muted)]">
+                Bir seçenek seç veya oluştur
+              </div>
+            )}
+
+            <div className="max-h-72 overflow-y-auto py-1 space-y-0.5">
               {isStatus ? (
-                STATUS_GROUPS.map((grp) => {
+                STATUS_GROUPS.map((grp, grpIdx) => {
                   const grpOpts = filteredOptions.filter(
                     (o) => inferStatusGroup(o) === grp.id
                   );
                   if (grpOpts.length === 0) return null;
                   return (
-                    <div key={grp.id} className="pb-1 last:pb-0">
-                      <div className="px-2.5 pt-1.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    <div
+                      key={grp.id}
+                      className={
+                        grpIdx > 0
+                          ? 'mt-1.5 pt-1.5 border-t border-[var(--vsc-border)]/80'
+                          : ''
+                      }
+                    >
+                      <div className="px-2.5 pt-0.5 pb-1 text-[11px] font-medium text-[var(--text-muted)]">
                         {grp.label}
                       </div>
-                      <div className="space-y-0.5">
+                      <div className="space-y-0.5 px-1">
                         {grpOpts.map((opt) => {
                           const c = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
                           const isSelected = opt.value === val;
                           return (
-                            <button
-                              key={opt.value}
-                              type="button"
-                              onClick={() => selectOption(opt)}
-                              className={`w-full text-left px-2.5 py-1.5 rounded-md flex items-center justify-between gap-2 cursor-pointer transition outline-none ${
-                                isSelected
-                                  ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
-                                  : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-                              }`}
-                            >
-                              <span className="flex items-center gap-2 truncate">
-                                <span
-                                  className="w-1.5 h-1.5 rounded-full shrink-0"
-                                  style={{ backgroundColor: c.dot }}
-                                />
-                                <span className="truncate">{opt.value}</span>
-                              </span>
-                              {isSelected && (
-                                <Check size={12} className="text-[var(--text-secondary)] shrink-0" />
+                            <div key={opt.value}>
+                              <div className="group/opt flex items-center justify-between gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--vsc-hover)] transition">
+                                <button
+                                  type="button"
+                                  onClick={() => selectOption(opt)}
+                                  className="flex-1 flex items-center gap-2 text-left cursor-pointer outline-none"
+                                >
+                                  <TagPill label={opt.value} colors={c} pill />
+                                </button>
+                                <div className="flex items-center gap-0.5 shrink-0">
+                                  {isSelected && (
+                                    <Check
+                                      size={12}
+                                      className="text-[var(--text-secondary)] mr-0.5"
+                                    />
+                                  )}
+                                  {onUpdateOptions && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setEditingOptVal((curr) =>
+                                          curr === opt.value ? null : opt.value
+                                        );
+                                      }}
+                                      className="opacity-0 group-hover/opt:opacity-70 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] cursor-pointer outline-none"
+                                      title="Renk / Sil"
+                                    >
+                                      <MoreHorizontal size={12} />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+
+                              {editingOptVal === opt.value && onUpdateOptions && (
+                                <div className="px-2 py-1.5 mb-1 mx-1 rounded-md bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] flex items-center justify-between gap-1">
+                                  <div className="flex items-center gap-1 flex-wrap">
+                                    {PALETTE_SWATCHES.map((sw) => (
+                                      <button
+                                        key={sw.key}
+                                        type="button"
+                                        title={sw.label}
+                                        onClick={() =>
+                                          recolorOption(effectiveOptions, opt.value, sw.key)
+                                        }
+                                        style={{
+                                          backgroundColor: BADGE_STYLES[sw.key].bg,
+                                        }}
+                                        className={`w-4 h-4 rounded-full cursor-pointer border ${
+                                          opt.color === sw.key
+                                            ? 'border-[var(--text-primary)] scale-110'
+                                            : 'border-transparent hover:scale-110'
+                                        } transition`}
+                                      />
+                                    ))}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteOption(effectiveOptions, opt.value)}
+                                    className="p-1 rounded hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer outline-none"
+                                    title="Seçeneği sil"
+                                  >
+                                    <Trash2 size={11} />
+                                  </button>
+                                </div>
                               )}
-                            </button>
+                            </div>
                           );
                         })}
                       </div>
@@ -450,39 +679,126 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                   );
                 })
               ) : (
-                filteredOptions.map((opt) => {
-                  const c = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
-                  const isSelected = opt.value === val;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => selectOption(opt)}
-                      className={`w-full text-left px-2.5 py-1.5 rounded-md flex items-center justify-between gap-2 cursor-pointer transition outline-none ${
-                        isSelected
-                          ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
-                          : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2 truncate">
-                        <span
-                          className="w-1.5 h-1.5 rounded-full shrink-0"
-                          style={{ backgroundColor: c.dot }}
-                        />
-                        <span className="truncate">{opt.value}</span>
-                      </span>
-                      {isSelected && (
-                        <Check size={12} className="text-[var(--text-secondary)] shrink-0" />
-                      )}
-                    </button>
-                  );
-                })
+                <div className="px-1 space-y-0.5">
+                  {filteredOptions.map((opt) => {
+                    const c = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
+                    const isSelected = opt.value === val;
+                    const isOver =
+                      overOptVal === opt.value && dragOptVal && dragOptVal !== opt.value;
+                    return (
+                      <div key={opt.value}>
+                        <div
+                          draggable={Boolean(onUpdateOptions)}
+                          onDragStart={(e) => {
+                            setDragOptVal(opt.value);
+                            e.dataTransfer.setData('text/plain', opt.value);
+                            e.dataTransfer.effectAllowed = 'move';
+                          }}
+                          onDragOver={(e) => {
+                            if (!dragOptVal || dragOptVal === opt.value) return;
+                            e.preventDefault();
+                            setOverOptVal(opt.value);
+                          }}
+                          onDragLeave={() => {
+                            setOverOptVal((curr) => (curr === opt.value ? null : curr));
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            const from = dragOptVal || e.dataTransfer.getData('text/plain');
+                            setDragOptVal(null);
+                            setOverOptVal(null);
+                            if (from && from !== opt.value) {
+                              reorderOption(effectiveOptions, from, opt.value);
+                            }
+                          }}
+                          onDragEnd={() => {
+                            setDragOptVal(null);
+                            setOverOptVal(null);
+                          }}
+                          className={`group/opt flex items-center gap-1.5 px-1.5 py-1 rounded-md hover:bg-[var(--vsc-hover)] transition ${
+                            dragOptVal === opt.value ? 'opacity-40' : ''
+                          } ${isOver ? 'border-t-2 border-[var(--text-primary)]' : ''}`}
+                        >
+                          <span
+                            className="text-[var(--text-muted)] opacity-55 group-hover/opt:opacity-100 cursor-grab active:cursor-grabbing shrink-0"
+                            title="Sırayı değiştirmek için sürükle"
+                          >
+                            <GripVertical size={12} />
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => selectOption(opt)}
+                            className="flex-1 flex items-center text-left cursor-pointer outline-none"
+                          >
+                            <TagPill label={opt.value} colors={c} />
+                          </button>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            {isSelected && (
+                              <Check
+                                size={12}
+                                className="text-[var(--text-secondary)] mr-0.5"
+                              />
+                            )}
+                            {onUpdateOptions && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setEditingOptVal((curr) =>
+                                    curr === opt.value ? null : opt.value
+                                  );
+                                }}
+                                className="opacity-0 group-hover/opt:opacity-70 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] cursor-pointer outline-none"
+                                title="Renk / Sil"
+                              >
+                                <MoreHorizontal size={12} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {editingOptVal === opt.value && onUpdateOptions && (
+                          <div className="px-2 py-1.5 mb-1 mx-1 rounded-md bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] flex items-center justify-between gap-1">
+                            <div className="flex items-center gap-1 flex-wrap">
+                              {PALETTE_SWATCHES.map((sw) => (
+                                <button
+                                  key={sw.key}
+                                  type="button"
+                                  title={sw.label}
+                                  onClick={() =>
+                                    recolorOption(effectiveOptions, opt.value, sw.key)
+                                  }
+                                  style={{
+                                    backgroundColor: BADGE_STYLES[sw.key].bg,
+                                  }}
+                                  className={`w-4 h-4 rounded-full cursor-pointer border ${
+                                    opt.color === sw.key
+                                      ? 'border-[var(--text-primary)] scale-110'
+                                      : 'border-transparent hover:scale-110'
+                                  } transition`}
+                                />
+                              ))}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => deleteOption(effectiveOptions, opt.value)}
+                              className="p-1 rounded hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer outline-none"
+                              title="Seçeneği sil"
+                            >
+                              <Trash2 size={11} />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               )}
 
               {q && !exactExists && onAddOption && (
-                <div className="pt-1 border-t border-[var(--vsc-border)] space-y-1">
+                <div className="pt-1.5 px-1 border-t border-[var(--vsc-border)] space-y-1.5">
                   {isStatus && (
-                    <div className="px-2 flex items-center gap-1">
+                    <div className="px-1 flex items-center gap-1">
                       {STATUS_GROUPS.map((g) => (
                         <button
                           key={g.id}
@@ -502,28 +818,17 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                   <button
                     type="button"
                     onClick={createNewOption}
-                    className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] flex items-center gap-1.5 text-xs text-[var(--text-secondary)] cursor-pointer outline-none"
+                    className="w-full text-left px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] flex items-center gap-1.5 text-xs text-[var(--text-secondary)] cursor-pointer outline-none"
                   >
                     <Plus size={12} />
-                    <span>&ldquo;{draftInput.trim()}&rdquo; oluştur</span>
+                    <span>Oluştur:</span>
+                    <TagPill
+                      label={draftInput.trim()}
+                      colors={BADGE_STYLES[COLOR_CYCLE[effectiveOptions.length % COLOR_CYCLE.length]]}
+                      pill={isStatus}
+                    />
                   </button>
                 </div>
-              )}
-
-              {val && (
-                <>
-                  <div className="my-1 border-t border-[var(--vsc-border)]" />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onUpdate({ [prop.key]: null });
-                      closePopover();
-                    }}
-                    className="w-full text-left px-2.5 py-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
-                  >
-                    Temizle
-                  </button>
-                </>
               )}
             </div>
           </FloatingPopover>
@@ -546,7 +851,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
               <TagPill
                 key={item}
                 label={prop.type === 'tags' ? `#${item}` : item}
-                dotColor={prop.type === 'tags' ? undefined : c.dot}
+                colors={prop.type === 'tags' ? null : c}
               />
             );
           })}
@@ -577,11 +882,11 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
           }}
           type="button"
           onClick={() => setPopoverOpen((v) => !v)}
-          className="flex items-center flex-wrap gap-1 min-h-[24px] text-left rounded-md px-0.5 py-0.5 hover:opacity-90 cursor-pointer outline-none focus:outline-none"
+          className="w-full flex items-center flex-wrap gap-1 min-h-[24px] text-left rounded-md py-0.5 hover:opacity-90 cursor-pointer outline-none focus:outline-none"
         >
           {selected.length === 0 ? (
-            <span className="text-[11.5px] text-[var(--text-muted)] px-1.5 py-0.5 hover:bg-[var(--notion-hover)] rounded-md">
-              —
+            <span className="text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100 px-1 py-0.5 rounded-md">
+              Seç…
             </span>
           ) : (
             selected.map((item) => {
@@ -590,7 +895,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                 <TagPill
                   key={item}
                   label={prop.type === 'tags' ? `#${item}` : item}
-                  dotColor={prop.type === 'tags' ? undefined : c.dot}
+                  colors={prop.type === 'tags' ? null : c}
                 />
               );
             })
@@ -598,30 +903,29 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
         </button>
 
         {popoverOpen && (
-          <FloatingPopover anchorEl={triggerRef.current} width={228} onClose={closePopover}>
-            {selected.length > 0 && (
-              <div className="px-2 pt-1.5 pb-1.5 flex flex-wrap gap-1 border-b border-[var(--vsc-border)]">
-                {selected.map((item) => {
-                  const c = getOptionColors(prop.options, item);
-                  return (
-                    <TagPill
-                      key={item}
-                      label={prop.type === 'tags' ? `#${item}` : item}
-                      dotColor={prop.type === 'tags' ? undefined : c.dot}
-                      onRemove={() => toggleItem(item)}
-                    />
-                  );
-                })}
-              </div>
-            )}
-
-            <div className="px-2 py-1.5 border-b border-[var(--vsc-border)] mb-1">
+          <FloatingPopover anchorEl={triggerRef.current} width={264} onClose={closePopover}>
+            {/* Combined Selected Pills + Inline Search/Create Input */}
+            <div className="px-2 py-1.5 border-b border-[var(--vsc-border)] flex flex-wrap items-center gap-1 bg-[var(--vsc-sidebar-bg)]/50 rounded-t-md">
+              {selected.map((item) => {
+                const c = getOptionColors(prop.options, item);
+                return (
+                  <TagPill
+                    key={item}
+                    label={prop.type === 'tags' ? `#${item}` : item}
+                    colors={prop.type === 'tags' ? null : c}
+                    onRemove={() => toggleItem(item)}
+                  />
+                );
+              })}
               <input
                 autoFocus
                 type="text"
                 value={draftInput}
                 onChange={(e) => setDraftInput(e.target.value)}
                 onKeyDown={(e) => {
+                  if (e.key === 'Backspace' && !draftInput && selected.length > 0) {
+                    toggleItem(selected[selected.length - 1]);
+                  }
                   if (e.key === 'Enter' && draftInput.trim()) {
                     const clean =
                       prop.type === 'tags'
@@ -638,35 +942,128 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                     setDraftInput('');
                   }
                 }}
-                placeholder="Ara veya oluştur..."
-                className="w-full bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                placeholder={selected.length === 0 ? 'Ara veya oluştur...' : ''}
+                className="flex-1 min-w-[60px] bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none py-0.5"
               />
             </div>
 
-            <div className="max-h-48 overflow-y-auto space-y-0.5">
+            <div className="px-2.5 pt-2 pb-1 text-[11px] text-[var(--text-muted)]">
+              Bir seçenek seç veya oluştur
+            </div>
+
+            <div className="max-h-72 overflow-y-auto px-1 pb-1 space-y-0.5">
               {filteredOptions.map((opt) => {
                 const active = selected.includes(opt.value);
                 const c = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
+                const isOver =
+                  overOptVal === opt.value && dragOptVal && dragOptVal !== opt.value;
                 return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => toggleItem(opt.value)}
-                    className={`w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] flex items-center justify-between gap-2 cursor-pointer outline-none ${
-                      active ? 'bg-[var(--vsc-hover)] font-medium' : ''
-                    }`}
-                  >
-                    <span className="flex items-center gap-2 truncate text-[var(--text-primary)]">
+                  <div key={opt.value}>
+                    <div
+                      draggable={Boolean(onUpdateOptions && prop.type === 'multi_select')}
+                      onDragStart={(e) => {
+                        setDragOptVal(opt.value);
+                        e.dataTransfer.setData('text/plain', opt.value);
+                        e.dataTransfer.effectAllowed = 'move';
+                      }}
+                      onDragOver={(e) => {
+                        if (!dragOptVal || dragOptVal === opt.value) return;
+                        e.preventDefault();
+                        setOverOptVal(opt.value);
+                      }}
+                      onDragLeave={() => {
+                        setOverOptVal((curr) => (curr === opt.value ? null : curr));
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const from = dragOptVal || e.dataTransfer.getData('text/plain');
+                        setDragOptVal(null);
+                        setOverOptVal(null);
+                        if (from && from !== opt.value && prop.options) {
+                          reorderOption(prop.options, from, opt.value);
+                        }
+                      }}
+                      onDragEnd={() => {
+                        setDragOptVal(null);
+                        setOverOptVal(null);
+                      }}
+                      className={`group/opt flex items-center gap-1.5 px-1.5 py-1 rounded-md hover:bg-[var(--vsc-hover)] transition ${
+                        dragOptVal === opt.value ? 'opacity-40' : ''
+                      } ${isOver ? 'border-t-2 border-[var(--text-primary)]' : ''}`}
+                    >
                       <span
-                        className="w-1.5 h-1.5 rounded-full shrink-0"
-                        style={{ backgroundColor: c.dot }}
-                      />
-                      <span className="truncate">{opt.value}</span>
-                    </span>
-                    {active && (
-                      <Check size={12} className="text-[var(--text-secondary)] shrink-0" />
-                    )}
-                  </button>
+                        className="text-[var(--text-muted)] opacity-55 group-hover/opt:opacity-100 cursor-grab active:cursor-grabbing shrink-0"
+                        title="Sırayı değiştirmek için sürükle"
+                      >
+                        <GripVertical size={12} />
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => toggleItem(opt.value)}
+                        className="flex-1 flex items-center text-left cursor-pointer outline-none"
+                      >
+                        <TagPill label={opt.value} colors={c} />
+                      </button>
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        {active && (
+                          <Check
+                            size={12}
+                            className="text-[var(--text-secondary)] mr-0.5"
+                          />
+                        )}
+                        {onUpdateOptions && prop.type === 'multi_select' && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingOptVal((curr) =>
+                                curr === opt.value ? null : opt.value
+                              );
+                            }}
+                            className="opacity-0 group-hover/opt:opacity-70 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] cursor-pointer outline-none"
+                            title="Renk / Sil"
+                          >
+                            <MoreHorizontal size={12} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {editingOptVal === opt.value &&
+                      onUpdateOptions &&
+                      prop.options && (
+                        <div className="px-2 py-1.5 mb-1 mx-1 rounded-md bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] flex items-center justify-between gap-1">
+                          <div className="flex items-center gap-1 flex-wrap">
+                            {PALETTE_SWATCHES.map((sw) => (
+                              <button
+                                key={sw.key}
+                                type="button"
+                                title={sw.label}
+                                onClick={() =>
+                                  recolorOption(prop.options!, opt.value, sw.key)
+                                }
+                                style={{
+                                  backgroundColor: BADGE_STYLES[sw.key].bg,
+                                }}
+                                className={`w-4 h-4 rounded-full cursor-pointer border ${
+                                  opt.color === sw.key
+                                    ? 'border-[var(--text-primary)] scale-110'
+                                    : 'border-transparent hover:scale-110'
+                                } transition`}
+                              />
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => deleteOption(prop.options!, opt.value)}
+                            className="p-1 rounded hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer outline-none"
+                            title="Seçeneği sil"
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        </div>
+                      )}
+                  </div>
                 );
               })}
 
@@ -688,10 +1085,20 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                     }
                     setDraftInput('');
                   }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] flex items-center gap-1.5 text-xs text-[var(--text-secondary)] cursor-pointer outline-none"
+                  className="w-full text-left px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] flex items-center gap-1.5 text-xs text-[var(--text-secondary)] cursor-pointer outline-none"
                 >
                   <Plus size={12} />
-                  <span>&ldquo;{draftInput.trim()}&rdquo; oluştur</span>
+                  <span>Oluştur:</span>
+                  <TagPill
+                    label={draftInput.trim()}
+                    colors={
+                      prop.type === 'tags'
+                        ? null
+                        : BADGE_STYLES[
+                            COLOR_CYCLE[(prop.options?.length || 0) % COLOR_CYCLE.length]
+                          ]
+                    }
+                  />
                 </button>
               )}
             </div>
@@ -757,7 +1164,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
               <button
                 type="button"
                 onClick={() => setPopoverOpen((v) => !v)}
-                className="p-0.5 rounded text-[var(--text-muted)] hover:bg-[var(--notion-hover)] cursor-pointer outline-none"
+                className="opacity-0 group-hover/row:opacity-60 hover:!opacity-100 p-0.5 rounded text-[var(--text-muted)] hover:bg-[var(--notion-hover)] cursor-pointer outline-none"
                 title="Bağlantıyı değiştir"
               >
                 <Plus size={11} />
@@ -767,9 +1174,9 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             <button
               type="button"
               onClick={() => setPopoverOpen((v) => !v)}
-              className="text-[11.5px] text-[var(--text-muted)] hover:bg-[var(--notion-hover)] px-1.5 py-0.5 rounded cursor-pointer outline-none"
+              className="w-full text-left text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100 px-1 py-0.5 rounded cursor-pointer outline-none min-h-[24px]"
             >
-              Bağla...
+              Bağla…
             </button>
           )}
         </div>
@@ -859,17 +1266,19 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
           }}
           type="button"
           onClick={() => setPopoverOpen((v) => !v)}
-          className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 hover:bg-[var(--notion-hover)] cursor-pointer transition min-h-[24px] outline-none focus:outline-none"
+          className="w-full flex items-center gap-1.5 rounded-md px-1 py-0.5 hover:bg-[var(--notion-hover)] cursor-pointer transition min-h-[24px] outline-none focus:outline-none text-left"
         >
           {display ? (
             <>
               <span className="w-5 h-5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-primary)] text-[10px] font-bold flex items-center justify-center shrink-0">
                 {matchedMember?.icon || initials}
               </span>
-              <span className="text-xs text-[var(--text-primary)]">{display}</span>
+              <span className="text-xs text-[var(--text-primary)] truncate">{display}</span>
             </>
           ) : (
-            <span className="text-[11.5px] text-[var(--text-muted)]">@kişi...</span>
+            <span className="text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100">
+              @kişi…
+            </span>
           )}
         </button>
 
@@ -939,23 +1348,131 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   // ---------- DATE ----------
   if (prop.type === 'date') {
     const val = String(rawVal || '');
+    const formatted = val ? formatHumanDate(val) : null;
+    const isFinished =
+      Boolean(note.frontmatter.done) ||
+      String(note.frontmatter.status || '')
+        .toLowerCase()
+        .includes('finish') ||
+      String(note.frontmatter.status || '')
+        .toLowerCase()
+        .includes('done');
+    const overdue = Boolean(formatted?.isOverdue && !isFinished);
+
     if (compact) {
-      if (!val) return null;
+      if (!formatted) return null;
       return (
-        <span className="font-mono-code text-[11px] text-[var(--text-muted)]">
-          {val}
+        <span
+          className={`text-[11px] font-medium ${
+            overdue
+              ? 'text-[var(--crimson)]'
+              : formatted.isToday
+                ? 'text-[var(--text-primary)]'
+                : 'text-[var(--text-muted)]'
+          }`}
+        >
+          {formatted.label}
         </span>
       );
     }
 
+    const offsetIso = (days: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + days);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+
     return (
-      <input
-        type="date"
-        value={val}
-        onClick={(e) => e.stopPropagation()}
-        onChange={(e) => onUpdate({ [prop.key]: e.target.value || null })}
-        className="bg-transparent text-xs text-[var(--text-secondary)] focus:text-[var(--text-primary)] outline-none cursor-pointer"
-      />
+      <div onClick={(e) => e.stopPropagation()}>
+        <button
+          ref={(el) => {
+            triggerRef.current = el;
+          }}
+          type="button"
+          onClick={() => setPopoverOpen((v) => !v)}
+          className="w-full min-h-[24px] inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 hover:bg-[var(--notion-hover)] cursor-pointer transition outline-none text-left"
+        >
+          {formatted ? (
+            <span
+              className={`text-xs ${
+                overdue
+                  ? 'text-[var(--crimson)] font-medium'
+                  : formatted.isToday
+                    ? 'text-[var(--text-primary)] font-medium'
+                    : 'text-[var(--text-secondary)]'
+              }`}
+              title={val}
+            >
+              {formatted.label}
+            </span>
+          ) : (
+            <span className="text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100">
+              Tarih…
+            </span>
+          )}
+        </button>
+
+        {popoverOpen && (
+          <FloatingPopover anchorEl={triggerRef.current} width={220} onClose={closePopover}>
+            <div className="p-1.5 space-y-2">
+              <input
+                autoFocus
+                type="date"
+                value={val}
+                onChange={(e) => {
+                  onUpdate({ [prop.key]: e.target.value || null });
+                  closePopover();
+                }}
+                className="w-full px-2 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none"
+              />
+              <div className="grid grid-cols-3 gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdate({ [prop.key]: offsetIso(0) });
+                    closePopover();
+                  }}
+                  className="px-1.5 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer outline-none"
+                >
+                  Bugün
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdate({ [prop.key]: offsetIso(1) });
+                    closePopover();
+                  }}
+                  className="px-1.5 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer outline-none"
+                >
+                  Yarın
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdate({ [prop.key]: offsetIso(7) });
+                    closePopover();
+                  }}
+                  className="px-1.5 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer outline-none"
+                >
+                  +1 Hafta
+                </button>
+              </div>
+              {val && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdate({ [prop.key]: null });
+                    closePopover();
+                  }}
+                  className="w-full text-left px-2 py-1 rounded-md text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                >
+                  Temizle
+                </button>
+              )}
+            </div>
+          </FloatingPopover>
+        )}
+      </div>
     );
   }
 
@@ -1110,8 +1627,8 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
           onUpdate({ [prop.key]: e.target.value || null });
         }
       }}
-      placeholder="—"
-      className="bg-transparent text-xs text-[var(--text-primary)] outline-none w-full min-w-[80px] placeholder:text-[var(--text-muted)]"
+      placeholder=""
+      className="bg-transparent text-xs text-[var(--text-primary)] outline-none w-full min-w-[80px] min-h-[24px] px-1 rounded focus:bg-[var(--vsc-elevated)]"
     />
   );
 };

@@ -77,6 +77,7 @@ export interface BaseViewConfig {
   name: string;
   type: BaseViewType;
   groupBy?: string;
+  tableGroupBy?: string;
   dateProperty?: string;
   filters: BaseFilterRule[];
   sorts: BaseSortRule[];
