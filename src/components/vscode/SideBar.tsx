@@ -152,7 +152,6 @@ export const SideBar: React.FC<SideBarProps> = ({
   // VS Code Explorer collapsible accordion sections
   const [secOpenEditors, setSecOpenEditors] = useState(true);
   const [secVault, setSecVault] = useState(true);
-  const [secOutline, setSecOutline] = useState(false);
   const [secBacklinks, setSecBacklinks] = useState(true);
 
   // Search panel state
@@ -571,43 +570,7 @@ export const SideBar: React.FC<SideBarProps> = ({
             )}
           </div>
 
-          {/* Section 3: OUTLINE (VS Code bottom collapsible accordion) */}
-          <div className="border-t border-[var(--vsc-border)] shrink-0">
-            <button
-              type="button"
-              onClick={() => setSecOutline((v) => !v)}
-              className="w-full h-[22px] px-1.5 flex items-center gap-1 text-[11px] font-bold tracking-wider uppercase text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] cursor-pointer"
-            >
-              <ChevronRight
-                size={13}
-                className="transition-transform duration-100"
-                style={{ transform: secOutline ? 'rotate(90deg)' : 'rotate(0deg)' }}
-              />
-              <span>İÇİNDEKİLER (OUTLINE)</span>
-            </button>
-            {secOutline && (
-              <div className="max-h-36 overflow-y-auto px-3 py-1.5 space-y-1">
-                {!activeNote || activeNote.headings.length === 0 ? (
-                  <div className="text-[11px] text-[var(--text-muted)] italic">
-                    Başlık bulunamadı.
-                  </div>
-                ) : (
-                  activeNote.headings.map((h, idx) => (
-                    <div
-                      key={`${h.text}-${idx}`}
-                      className="text-[12px] text-[var(--text-secondary)] truncate"
-                      style={{ paddingLeft: `${(h.level - 1) * 10}px` }}
-                    >
-                      <span className="text-[var(--accent)] opacity-70 mr-1.5">#</span>
-                      {h.text}
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Section 4: BACKLINKS & LINKS (VS Code bottom collapsible accordion) */}
+          {/* Section 3: BACKLINKS & LINKS (VS Code bottom collapsible accordion) */}
           <div className="border-t border-[var(--vsc-border)] shrink-0">
             <div className="w-full h-[22px] px-1.5 flex items-center gap-1 text-[11px] font-bold tracking-wider uppercase text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]">
               <button
