@@ -792,9 +792,9 @@ body,
   color: var(--text-primary);
 }
 
-/* Material Symbols Rounded base refinement */
+/* Material Symbols Rounded base refinement (filled style) */
 .terracota-ms-icon {
-  font-variation-settings: 'FILL' 0, 'wght' 380, 'GRAD' 0, 'opsz' 24;
+  font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
   display: inline-flex;
   align-items: center;
   justify-content: center;

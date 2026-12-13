@@ -258,7 +258,7 @@ export const AppIcon: React.FC<AppIconProps> = ({
   const { symbol, colorVar } = resolveMaterialSymbol(icon, fallback);
   // Material Symbols render optically slightly tighter than Lucide's 24px viewBox with padding
   const glyphSize = Math.round(size * 1.12);
-  const weight = strokeWidth && strokeWidth >= 2 ? 450 : 380;
+  const weight = strokeWidth && strokeWidth >= 2 ? 500 : 400;
 
   return (
     <span
@@ -269,7 +269,7 @@ export const AppIcon: React.FC<AppIconProps> = ({
         width: size,
         height: size,
         color: colorVar,
-        fontVariationSettings: `'FILL' 0, 'wght' ${weight}, 'GRAD' 0, 'opsz' ${Math.min(48, Math.max(20, glyphSize))}`,
+        fontVariationSettings: `'FILL' 1, 'wght' ${weight}, 'GRAD' 0, 'opsz' ${Math.min(48, Math.max(20, glyphSize))}`,
       }}
     >
       {symbol}

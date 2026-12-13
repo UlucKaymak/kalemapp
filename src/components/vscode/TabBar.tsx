@@ -11,10 +11,8 @@ import {
   FilePlus,
   FolderPlus,
   LayoutDashboard,
-  Network,
   PenTool,
   Plus,
-  Settings,
   X,
 } from 'lucide-react';
 import type {
@@ -277,11 +275,26 @@ export const TabBar: React.FC<TabBarProps> = ({
 
                 <span className="leading-none shrink-0 flex items-center">
                   {tab.kind === 'graph' ? (
-                    <Network size={13} className="text-[var(--accent)]" />
+                    <AppIcon
+                      icon="ms:hub"
+                      fallback="network"
+                      size={13}
+                      className="text-[var(--accent)]"
+                    />
                   ) : tab.kind === 'canvas' ? (
-                    <LayoutDashboard size={13} className="text-[var(--accent)]" />
+                    <AppIcon
+                      icon="ms:dashboard"
+                      fallback="layers"
+                      size={13}
+                      className="text-[var(--accent)]"
+                    />
                   ) : tab.kind === 'settings' ? (
-                    <Settings size={13} className="text-[var(--text-secondary)]" />
+                    <AppIcon
+                      icon="ms:settings"
+                      fallback="sparkles"
+                      size={13}
+                      className="text-[var(--text-secondary)]"
+                    />
                   ) : tab.kind === 'database' ? (
                     <AppIcon
                       icon={tab.icon}

@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — İçi Dolu (Filled) Material İkonlar
+- **Dolu İkon Stili (`src/styles/terracotta.css`, `src/components/common/AppIcon.tsx`, `src/components/vscode/SideBar.tsx`, `src/components/vscode/TabBar.tsx`):**
+  - Material Symbols Rounded değişken font ekseni `'FILL' 1, 'wght' 400` olarak güncellendi; tüm sayfa, Base, şablon, callout, komut paleti ve ikon seçici (`IconPickerPopover`) ikonları artık içi dolu (filled) görünür.
+  - Sol Gezgin klasör/canvas ikonları ve Sekme Çubuğu (`TabBar`) sekme ikonları da tutarlı biçimde dolu Material ikonlarıyla eşleştirildi.
+
 ### 2026-12-14 — İşletim Sistemi "Open With Kalem" (Birlikte Aç) & Dosya Aç (`⌘O`)
 - **Dosya İlişkilendirmeleri (`package.json`, `scripts/patch-macos-dev-bundle.mjs`):**
   - `electron-builder` yapılandırmasına ve macOS geliştirme paketi yamasına `.md`, `.markdown`, `.mdown`, `.mkd`, `.canvas`, `.base` dosyaları ile klasörler için `fileAssociations` ve `CFBundleDocumentTypes` tanımları eklendi; Finder'da sağ tık → **Birlikte Aç (Open With) → Kalem** ve Dock üzerine bırakma desteklenir.
@@ -33,6 +38,17 @@
   - Açılan dosya aktif Vault içindeyse doğrudan sekmede açılır; kayıtlı başka bir Vault içindeyse ilgili Vault'a geçilip açılır; herhangi bir Vault dışındaki bağımsız `.md`/`.markdown`/`.canvas` dosyaları ise yalnızca main sürecinin yetkilendirdiği `ext::` kimliğiyle aktif Vault'u bozmadan ayrı sekmede düzenlenip atomik olarak diske kaydedilir.
 - **Menü & Kısayol (`electron/appMenu.ts`, `src/App.tsx`, `SettingsView.tsx`):**
   - **Dosya → Dosya Aç… (`⌘O`)** menü öğesi ve klavye kısayolu eklendi; `tests/core.test.ts` içinde hedef sınıflandırma, Vault kapsama ve harici dosya okuma/yazma testleri eklendi.
+
+### 2026-12-14 — Ayarlarda Yeni Not Şablonları & Native Zaman/Özellik Motoru
+- **Şablon Motoru ve Hazır Şablonlar (`src/lib/noteTemplates.ts`):**
+  - 6 hazır şablon eklendi: **Boş Not**, **Haftalık Toplantı Notu** (ISO hafta `YYYY-Wxx`), **Anlık Not** (günlük & saatlik `YYYY-AA-GG SS:DD`), **Hatırlatma** (hedef tarih + öncelik + tamamlandı kutusu), **Günlük Not** (hafta günü + enerji + gün sonu toggle) ve **Saatlik Odak Kaydı** (saat dilimi `YYYY-AA-GG SS:00` + süre).
+  - **7 Oluşturulma Zamanı (`created`) Formatı:** `Günlük`, `Günlük & Saatlik`, `Saat Dilimi`, `Haftalık (ISO)`, `Aylık`, `Okunabilir Tarih` ve `Ekleme (none)`; dinamik başlık/içerik/özellik değişkenleri (`{{date}}`, `{{time}}`, `{{hour}}`, `{{datetime}}`, `{{week}}`, `{{weekday}}`, `{{month}}`, `{{tomorrow}}`, `{{next_week}}`).
+  - Şablonlar otomatik `#etiket` ve native sayfa özelliklerini (`_props`: `created_time`, `status`, `priority`, `select`, `date`, `checkbox`, `person`, `url`, `number`, `relation`) doğrudan `PropertiesBar` içinde yerel olarak açar.
+- **Ayarlar & Hızlı Erişim (`SettingsView.tsx`, `TemplateSettingsSection.tsx`, `NewPageQuickMenu.tsx`, `CommandPalette.tsx`, `App.tsx`):**
+  - Ayarlara **Not Şablonları** sekmesi eklendi: varsayılan `⌘N` şablonu seçimi, özel şablon oluşturma/çoğaltma/silme, ikon seçici, dinamik değişken çipleri, etiket ve native özellik düzenleyici, canlı çıktı önizleme ve tek tıkla **"Not Aç"** düğmesi.
+  - Şablonlar ayrıca Yeni Sayfa açılır menüsünden (`NewPageQuickMenu`), Komut Paletinden (`⌘⇧P`) ve boş sekme kısayollarından tek tıkla başlatılabilir.
+- **Testler (`tests/core.test.ts`):**
+  - Tüm `created` zaman biçimleri, hazır şablon değişken/özellik üretimi ve disk üzerinde frontmatter kalıcılığı birim testleriyle doğrulandı.
 
 ### 2026-12-14 — Birinci Sınıf `.base` YAML Veritabanı Dosyaları
 - **`.base` Dosya Motoru (`shared/types.ts`, `shared/baseEngine.ts`, `electron/vaultService.ts`, `electron/main.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
