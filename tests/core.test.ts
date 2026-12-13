@@ -12,7 +12,9 @@ import {
   extractTags,
   extractWikilinks,
   parseFrontmatter,
+  parsePageCustomProps,
   serializeFrontmatter,
+  serializePageCustomProps,
 } from '../shared/frontmatter';
 import {
   clearVaultCache,
@@ -377,5 +379,32 @@ describe('Notion Pro Base Column Calculations', () => {
     expect(computeColumnCalculation(sampleNotes, dateProp, 'earliest_date')).toBe('2026-05-01');
     expect(computeColumnCalculation(sampleNotes, dateProp, 'latest_date')).toBe('2026-05-21');
     expect(computeColumnCalculation(sampleNotes, dateProp, 'date_range')).toBe('20 gün');
+  });
+
+  it('persists standalone page custom properties (_props) losslessly through YAML frontmatter', () => {
+    const customDefs = [
+      { key: 'eposta', label: 'E-posta', type: 'email' as const },
+      { key: 'konum', label: 'Konum', type: 'place' as const },
+      {
+        key: 'kategori',
+        label: 'Kategori',
+        type: 'select' as const,
+        options: [{ value: 'Tasarım', color: 'blue' }],
+      },
+    ];
+    const serialized = serializeFrontmatter(
+      {
+        title: 'Özel Sayfa',
+        eposta: 'ekip@terracota.app',
+        konum: 'İstanbul',
+        _props: serializePageCustomProps(customDefs),
+      },
+      'Gövde metni'
+    );
+    const reparsed = parseFrontmatter(serialized);
+    const restoredDefs = parsePageCustomProps(reparsed.frontmatter);
+    expect(restoredDefs).toEqual(customDefs);
+    expect(reparsed.frontmatter.eposta).toBe('ekip@terracota.app');
+    expect(reparsed.frontmatter.konum).toBe('İstanbul');
   });
 });

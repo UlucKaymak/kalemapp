@@ -309,6 +309,22 @@ export function getRawPropertyValue(
       new Date(note.createdAt).toISOString().slice(0, 10)
     );
   }
+  if (propDef?.type === 'last_edited_time') {
+    return new Date(note.updatedAt).toISOString().slice(0, 16).replace('T', ' ');
+  }
+  if (propDef?.type === 'created_by' || propDef?.type === 'last_edited_by') {
+    return note.frontmatter[propKey] || 'Sen';
+  }
+  if (propDef?.type === 'id') {
+    if (note.frontmatter[propKey]) return note.frontmatter[propKey];
+    const prefix = (propDef.idPrefix || 'TC').toUpperCase();
+    let hash = 0;
+    for (let i = 0; i < note.id.length; i++) {
+      hash = (hash * 31 + note.id.charCodeAt(i)) | 0;
+    }
+    const num = (Math.abs(hash) % 900) + 100;
+    return `${prefix}-${num}`;
+  }
   if (propDef?.type === 'tags') {
     return note.tags;
   }

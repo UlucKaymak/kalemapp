@@ -42,10 +42,19 @@ export type BasePropertyType =
   | 'date'
   | 'checkbox'
   | 'url'
+  | 'email'
+  | 'phone'
   | 'files'
   | 'relation'
+  | 'rollup'
   | 'formula'
   | 'created_time'
+  | 'created_by'
+  | 'last_edited_time'
+  | 'last_edited_by'
+  | 'button'
+  | 'place'
+  | 'id'
   | 'tags';
 
 export type BaseNumberFormat = 'plain' | 'currency_try' | 'currency_usd' | 'percent';
@@ -103,6 +112,8 @@ export interface BasePropertyDef {
   relationTarget?: string; // Target Base folder ID (empty = any vault note or same Base)
   multiRelation?: boolean;
   formulaExpr?: string; // e.g. "adet * fiyat"
+  idPrefix?: string; // e.g. "TC" for ID properties
+  buttonLabel?: string; // Custom label for button properties
   width?: number;
   wrap?: boolean;
 }

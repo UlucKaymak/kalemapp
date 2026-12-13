@@ -1,4 +1,4 @@
-import type { FrontmatterValue, NoteFrontmatter, NoteHeading } from './types';
+import type { BasePropertyDef, FrontmatterValue, NoteFrontmatter, NoteHeading } from './types';
 
 const FRONTMATTER_REGEX = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 
@@ -23,7 +23,7 @@ function parseScalar(raw: string): FrontmatterValue {
     (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
     (trimmed.startsWith("'") && trimmed.endsWith("'"))
   ) {
-    return trimmed.slice(1, -1).replace(/\\"/g, '"');
+    return trimmed.slice(1, -1).replace(/\\(["\\])/g, '$1');
   }
 
   // Number (but preserve ISO dates like 2026-12-13)
@@ -127,6 +127,30 @@ export function serializeFrontmatter(
   const lines = entries.map(([key, val]) => `${key}: ${serializeScalar(val)}`);
   const normalizedBody = content.replace(/^\r?\n/, '');
   return `---\n${lines.join('\n')}\n---\n\n${normalizedBody}`;
+}
+
+export function parsePageCustomProps(frontmatter: NoteFrontmatter): BasePropertyDef[] {
+  const raw = frontmatter._props;
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is BasePropertyDef =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof (item as BasePropertyDef).key === 'string' &&
+        typeof (item as BasePropertyDef).label === 'string' &&
+        typeof (item as BasePropertyDef).type === 'string'
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function serializePageCustomProps(defs: BasePropertyDef[]): string | null {
+  if (!defs || defs.length === 0) return null;
+  return JSON.stringify(defs);
 }
 
 export function extractWikilinks(markdown: string): string[] {

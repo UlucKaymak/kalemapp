@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type {
   BaseOption,
   BasePropertyDef,
@@ -6,16 +6,17 @@ import type {
   NoteFrontmatter,
   NoteSummary,
 } from '@shared/types';
+import {
+  parsePageCustomProps,
+  serializePageCustomProps,
+} from '@shared/frontmatter';
 import { useWorkspace } from '@/context/WorkspaceContext';
-import { useDismissable } from '@/hooks/useDismissable';
 import {
   BasePropertyCell,
   PropertyTypeIcon,
 } from '@/components/database/BasePropertyCell';
-import {
-  BasePropertiesTrigger,
-  reorderBaseProperties,
-} from '@/components/database/BasePropertiesMenu';
+import { reorderBaseProperties } from '@/components/database/BasePropertiesMenu';
+import { AddPropertyPopover } from '@/components/database/AddPropertyPopover';
 import { GripVertical, Hash, Plus, X } from 'lucide-react';
 
 interface PropertiesBarProps {
@@ -91,14 +92,17 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
 
   const [newTag, setNewTag] = useState('');
   const [addingTag, setAddingTag] = useState(false);
-  const [showAddMenu, setShowAddMenu] = useState(false);
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [overKey, setOverKey] = useState<string | null>(null);
-  const addMenuContainerRef = useRef<HTMLDivElement | null>(null);
 
   const ownerBase = useMemo(
     () => (note.folder ? bases.find((b) => b.id === note.folder) || null : null),
     [bases, note.folder]
+  );
+
+  const customPageProps = useMemo(
+    () => parsePageCustomProps(frontmatter),
+    [frontmatter]
   );
 
   // Live NoteSummary view of current page with latest unsaved frontmatter
@@ -140,13 +144,86 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
   };
 
   const removeKey = (key: string) => {
-    const next = { ...frontmatter };
+    const next: NoteFrontmatter = { ...frontmatter };
     delete next[key];
+    const nextCustom = customPageProps.filter((p) => p.key !== key);
+    const serialized = serializePageCustomProps(nextCustom);
+    if (serialized) next._props = serialized;
+    else delete next._props;
     onChange(next);
+  };
+
+  const handleStandaloneAddOption = (propKey: string, option: BaseOption) => {
+    const baseDef =
+      customPageProps.find((p) => p.key === propKey) ||
+      STANDALONE_PROP_DEFS[propKey];
+    if (!baseDef) return;
+    const existing = baseDef.options || [];
+    if (existing.some((o) => o.value === option.value)) return;
+    const updatedDef: BasePropertyDef = {
+      ...baseDef,
+      options: [...existing, option],
+    };
+    const nextCustom = customPageProps.some((p) => p.key === propKey)
+      ? customPageProps.map((p) => (p.key === propKey ? updatedDef : p))
+      : [...customPageProps, updatedDef];
+    const serialized = serializePageCustomProps(nextCustom);
+    patchFrontmatter({ _props: serialized });
+  };
+
+  const handleStandaloneUpdateOptions = (
+    propKey: string,
+    nextOptions: BaseOption[]
+  ) => {
+    const baseDef =
+      customPageProps.find((p) => p.key === propKey) ||
+      STANDALONE_PROP_DEFS[propKey];
+    if (!baseDef) return;
+    const updatedDef: BasePropertyDef = { ...baseDef, options: nextOptions };
+    const nextCustom = customPageProps.some((p) => p.key === propKey)
+      ? customPageProps.map((p) => (p.key === propKey ? updatedDef : p))
+      : [...customPageProps, updatedDef];
+    const serialized = serializePageCustomProps(nextCustom);
+    patchFrontmatter({ _props: serialized });
+  };
+
+  const handleCreateStandaloneProperty = (prop: BasePropertyDef) => {
+    const nextCustom = [...customPageProps.filter((p) => p.key !== prop.key), prop];
+    const serialized = serializePageCustomProps(nextCustom);
+    const patch: Partial<NoteFrontmatter> = { _props: serialized };
+
+    if (prop.type === 'status') {
+      patch[prop.key] = 'Not started';
+    } else if (prop.type === 'checkbox') {
+      patch[prop.key] = false;
+    } else if (prop.type === 'date') {
+      patch[prop.key] = new Date().toISOString().slice(0, 10);
+    } else if (prop.type === 'created_time') {
+      patch[prop.key] = new Date(note.createdAt).toISOString().slice(0, 10);
+    } else if (prop.type === 'created_by' || prop.type === 'last_edited_by') {
+      patch[prop.key] = 'Sen';
+    } else if (prop.type === 'id') {
+      const prefix = (prop.idPrefix || 'TC').toUpperCase();
+      let hash = 0;
+      for (let i = 0; i < note.id.length; i++) hash = (hash * 31 + note.id.charCodeAt(i)) | 0;
+      patch[prop.key] = `${prefix}-${(Math.abs(hash) % 900) + 100}`;
+    } else if (prop.type === 'tags') {
+      setAddingTag(true);
+    }
+
+    patchFrontmatter(patch);
   };
 
   const reorderStandaloneKey = (fromKey: string, toKey: string) => {
     if (fromKey === toKey) return;
+    // Reorder custom defs if both are in customPageProps
+    const customKeys = customPageProps.map((p) => p.key);
+    if (customKeys.includes(fromKey) && customKeys.includes(toKey)) {
+      const nextCustom = reorderBaseProperties(customPageProps, fromKey, toKey);
+      const serialized = serializePageCustomProps(nextCustom);
+      patchFrontmatter({ _props: serialized });
+      return;
+    }
     const keys = Object.keys(frontmatter);
     const fromIdx = keys.indexOf(fromKey);
     const toIdx = keys.indexOf(toKey);
@@ -196,18 +273,9 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
     else patchFrontmatter({ tags: remaining });
   };
 
-  const isMenuOpen = showAddMenu || forceShowAddMenu;
-  const closeMenu = useCallback(() => {
-    setShowAddMenu(false);
-    onCloseForceAddMenu?.();
-  }, [onCloseForceAddMenu]);
-
-  useDismissable(isMenuOpen, closeMenu, addMenuContainerRef);
-
   // ---------- MODE 1: PAGE BELONGS TO A BASE (100% Unified with Base Table!) ----------
   if (ownerBase) {
     const baseProps = ownerBase.properties;
-    const defaultView = ownerBase.views[0];
 
     return (
       <div className="mb-6 pb-3 border-b border-[var(--vsc-border)]/70 text-[13px] space-y-0.5">
@@ -256,7 +324,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
             >
               <div
                 className="w-40 shrink-0 flex items-center gap-1.5 text-[var(--text-muted)] px-1 cursor-grab active:cursor-grabbing select-none"
-                title="Sırayı değiştirmek için sürükle"
+                title={prop.description || 'Sırayı değiştirmek için sürükle'}
               >
                 <GripVertical
                   size={12}
@@ -281,62 +349,68 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
           );
         })}
 
-        {/* Add new Base property directly from inside the page */}
-        {defaultView && (
-          <div className="pt-1 flex items-center gap-1">
-            <BasePropertiesTrigger
-              base={ownerBase}
-              allBases={bases}
-              view={defaultView}
-              addOnly
-              onUpdateBase={(nextBase) => void onUpdateBaseConfig(nextBase)}
-              onChangeView={(patch) => {
-                const nextViews = ownerBase.views.map((v) =>
-                  v.id === defaultView.id ? { ...v, ...patch } : v
-                );
-                void onUpdateBaseConfig({ ...ownerBase, views: nextViews });
-              }}
-            />
-            <span className="text-[11.5px] text-[var(--text-muted)] select-none">
-              Özellik ekle
-            </span>
-          </div>
-        )}
+        {/* Notion-style "+ Özellik ekle" panel directly inside the Base page */}
+        <div className="pt-1">
+          <AddPropertyPopover
+            existingKeys={ownerBase.properties.map((p) => p.key)}
+            forceOpen={forceShowAddMenu}
+            onCloseForceOpen={onCloseForceAddMenu}
+            onCreateProperty={(newProp) => {
+              void onUpdateBaseConfig({
+                ...ownerBase,
+                properties: [...ownerBase.properties, newProp],
+              });
+            }}
+          />
+        </div>
       </div>
     );
   }
 
-  // ---------- MODE 2: STANDALONE PAGE (Same Unified BasePropertyCell Visuals!) ----------
+  // ---------- MODE 2: STANDALONE PAGE (Full 22 Notion Property Types!) ----------
   const isPropVisible = (k: string) => {
     if (k === 'tags') return hasTagsProp || addingTag;
     return frontmatter[k] !== undefined && frontmatter[k] !== null;
   };
 
-  const orderedVisibleKeys = [
-    ...Object.keys(frontmatter).filter(
-      (k) => k in STANDALONE_PROP_DEFS && isPropVisible(k)
-    ),
-    ...STANDALONE_ORDER.filter((k) => isPropVisible(k) && !(k in frontmatter)),
-  ];
+  const standalonePropMap = new Map<string, BasePropertyDef>();
+  for (const [k, def] of Object.entries(STANDALONE_PROP_DEFS)) {
+    standalonePropMap.set(k, def);
+  }
+  for (const def of customPageProps) {
+    standalonePropMap.set(def.key, def);
+  }
 
-  const availableToAdd = [
-    { key: 'tags', label: 'Etiketler', defaultVal: [] as string[] },
-    { key: 'status', label: 'Durum', defaultVal: 'Not started' },
-    { key: 'priority', label: 'Öncelik', defaultVal: 'Medium' },
-    { key: 'dueDate', label: 'Hedef Tarih', defaultVal: new Date().toISOString().slice(0, 10) },
-    { key: 'assignee', label: 'Sorumlu', defaultVal: '' },
-    { key: 'done', label: 'Tamamlandı', defaultVal: false },
-  ].filter((item) => !isPropVisible(item.key));
+  const orderedVisibleKeys: string[] = [];
+  const seen = new Set<string>();
+  const pushKey = (k: string) => {
+    if (seen.has(k) || !standalonePropMap.has(k)) return;
+    seen.add(k);
+    orderedVisibleKeys.push(k);
+  };
 
-  // Clean page rule: if no properties and add menu isn't open, render nothing
-  if (orderedVisibleKeys.length === 0 && !isMenuOpen) {
+  // Preserve frontmatter order for existing standard properties
+  for (const k of Object.keys(frontmatter)) {
+    if (k === '_props') continue;
+    if (k in STANDALONE_PROP_DEFS && isPropVisible(k)) pushKey(k);
+  }
+  for (const k of STANDALONE_ORDER) {
+    if (isPropVisible(k)) pushKey(k);
+  }
+  // Always show user-added custom page properties (even while empty)
+  for (const def of customPageProps) {
+    pushKey(def.key);
+  }
+
+  // Clean page rule: if no properties and add menu isn't forced open, render nothing
+  if (orderedVisibleKeys.length === 0 && !forceShowAddMenu) {
     return null;
   }
 
   return (
     <div className="mb-6 pb-3 border-b border-[var(--vsc-border)]/70 text-[13px] space-y-0.5">
       {orderedVisibleKeys.map((propKey) => {
-        const prop = STANDALONE_PROP_DEFS[propKey];
+        const prop = standalonePropMap.get(propKey);
         if (!prop) return null;
         const isOver = overKey === propKey && dragKey && dragKey !== propKey;
 
@@ -448,6 +522,8 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
                   prop={prop}
                   allNotes={notes}
                   onUpdate={patchFrontmatter}
+                  onAddOption={handleStandaloneAddOption}
+                  onUpdateOptions={handleStandaloneUpdateOptions}
                   onOpenNote={(id) => onOpenNote(id)}
                 />
               </div>
@@ -468,46 +544,18 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
         );
       })}
 
-      {/* Standalone "+ Özellik ekle" row */}
-      {availableToAdd.length > 0 && (
-        <div ref={addMenuContainerRef} className="relative pt-1">
-          <button
-            type="button"
-            onClick={() => {
-              if (isMenuOpen) closeMenu();
-              else setShowAddMenu(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] transition cursor-pointer outline-none"
-          >
-            <Plus size={13} />
-            Özellik ekle
-          </button>
-          {isMenuOpen && (
-            <div
-              className="absolute left-0 top-8 z-30 w-44 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1"
-              style={{ boxShadow: 'var(--shadow-lg)' }}
-            >
-              {availableToAdd.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => {
-                    if (item.key === 'tags') {
-                      setAddingTag(true);
-                    } else {
-                      patchFrontmatter({ [item.key]: item.defaultVal });
-                    }
-                    closeMenu();
-                  }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-md text-xs text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+      {/* Standalone Notion-style "+ Özellik ekle" panel */}
+      <div className="pt-1">
+        <AddPropertyPopover
+          existingKeys={[
+            ...orderedVisibleKeys,
+            ...customPageProps.map((p) => p.key),
+          ]}
+          forceOpen={forceShowAddMenu}
+          onCloseForceOpen={onCloseForceAddMenu}
+          onCreateProperty={handleCreateStandaloneProperty}
+        />
+      </div>
     </div>
   );
 };

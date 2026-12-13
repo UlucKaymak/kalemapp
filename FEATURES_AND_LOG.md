@@ -25,6 +25,14 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Notion Tarzı Sayfa & Tablo "+ Özellik Ekle" Paneli (22 Özellik Tipi)
+- **Birleşik Notion "+ Özellik ekle" Paneli (`AddPropertyPopover.tsx`, `PropertiesBar.tsx`, `BaseTableView.tsx`):**
+  - Sayfalardaki (hem Base sayfaları hem bağımsız `.md` notlar) `+ Özellik ekle` ve tablolardaki `+` sütun ekle düğmesi, üstte canlı tip ikon kutusu + odaklanmış `Özellik adı` alanı, altında açılır arama ikonlu `Tür 🔍` satırı ve **22 Notion özellik tipini** içeren klavye destekli (`↑/↓`, `Enter`, `Esc`) panelle yenilendi.
+- **22 Özellik Tipi & Hücre Motoru (`shared/types.ts`, `shared/baseEngine.ts`, `BasePropertyCell.tsx`):**
+  - `E-posta` (`mailto:`), `Telefon` (`tel:`), `Özet (Rollup)`, `Oluşturan`, `Son düzenleme zamanı`, `Son düzenleyen`, `Düğme` (tıklanabilir sayaçlı aksiyon), `Konum` (harita bağlantılı) ve `ID` (`TC-xxx` otomatik benzersiz kimlik) tipleri ve ikonları eklendi.
+- **Bağımsız Sayfalarda Özel Özellik Kalıcılığı (`shared/frontmatter.ts`, `tests/core.test.ts`):**
+  - Bağımsız Markdown notlarına eklenen özel özellikler değerleriyle birlikte YAML frontmatter'da kayıpsız saklanır (`_props` şema meta verisi), boşken dahi görünür kalır ve Select/Multi-select/Status seçenekleri doğrudan sayfadan düzenlenebilir (**18/18 test geçti**).
+
 ### 2026-12-14 — Notion Pro Veritabanı Sütun Menüsü, 19 Hesaplama, Freeze, Wrap, Progress Bar/Ring & Çoklu Relation
 - **Sütun Başlığı Sağ Tık / Sol Tık Menüsü (`BaseColumnHeaderMenu.tsx`, `BaseTableView.tsx`):**
   - Hem Başlık (`Title`) hem de tüm özellik sütunlarının başlığına sol veya sağ tıklandığında Notion Pro tarzı bağlam menüsü açılır: satır içi yeniden adlandırma, `(i)` açıklama/tooltip düzenleyici, Başlık sütunu için **Sayfa ikonunu göster** (`Show page icon`) anahtarı, **Özelliği düzenle** alt menüsü (15 özellik tipi, sayı formatı, formül ifadesi, hedef Base), **Filtrele**, **Sırala >**, **Grupla**, **Hesapla >**, **Sütuna kadar sabitle (Freeze)**, **Metni kaydır / Tek satır (Wrap / Unwrap)**, **Sola / Sağa sütun ekle**, **Görünümde gizle**, **Özelliği çoğalt** ve **Özelliği sil**.

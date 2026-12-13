@@ -15,10 +15,8 @@ import {
   TagPill,
   getOptionColors,
 } from './BasePropertyCell';
-import {
-  BasePropertiesTrigger,
-  reorderBaseProperties,
-} from './BasePropertiesMenu';
+import { reorderBaseProperties } from './BasePropertiesMenu';
+import { AddPropertyPopover } from './AddPropertyPopover';
 import {
   BaseCalcPopoverButton,
   BaseColumnHeaderMenu,
@@ -42,19 +40,28 @@ function defaultColumnWidth(prop: BasePropertyDef): number {
       return 200;
     case 'text':
     case 'url':
+    case 'email':
+    case 'phone':
+    case 'place':
     case 'files':
       return 185;
     case 'person':
+    case 'created_by':
+    case 'last_edited_by':
       return 155;
     case 'status':
       return 145;
     case 'date':
     case 'created_time':
+    case 'last_edited_time':
       return 125;
     case 'priority':
     case 'select':
+    case 'button':
+    case 'rollup':
       return 125;
     case 'checkbox':
+    case 'id':
       return 96;
     case 'number':
     case 'formula':
@@ -578,13 +585,15 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
 
         {/* + Add Column Header */}
         <th className="py-1.5 px-1.5 w-9 text-center">
-          <BasePropertiesTrigger
-            base={base}
-            allBases={allBases}
-            view={view}
-            addOnly
-            onUpdateBase={onUpdateBase}
-            onChangeView={onChangeView}
+          <AddPropertyPopover
+            iconOnly
+            existingKeys={base.properties.map((p) => p.key)}
+            onCreateProperty={(newProp) =>
+              onUpdateBase({
+                ...base,
+                properties: [...base.properties, newProp],
+              })
+            }
           />
         </th>
       </tr>

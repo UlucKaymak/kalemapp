@@ -19,25 +19,31 @@ import { DatePickerCalendar } from './DatePickerCalendar';
 import {
   AlignLeft,
   ArrowUpRight,
+  AtSign,
   Calendar,
   Check,
   CheckSquare,
   ChevronDownCircle,
-  CircleDot,
+  CircleUser,
   Clock,
   ExternalLink,
   Flag,
   GripVertical,
   Hash,
   Link2,
-  ListChecks,
+  List,
+  Loader,
+  MapPin,
   MoreHorizontal,
+  MousePointerClick,
   Paperclip,
+  Phone,
   Plus,
+  Search,
   Sigma,
   Trash2,
   Type,
-  User,
+  Users,
   X,
 } from 'lucide-react';
 
@@ -56,27 +62,52 @@ export const PropertyTypeIcon: React.FC<{
     case 'select':
       return <ChevronDownCircle size={size} className={className} />;
     case 'multi_select':
-      return <ListChecks size={size} className={className} />;
+      return <List size={size} className={className} />;
     case 'status':
-      return <CircleDot size={size} className={className} />;
+      return <Loader size={size} className={className} />;
     case 'priority':
       return <Flag size={size} className={className} />;
     case 'person':
-      return <User size={size} className={className} />;
+      return <Users size={size} className={className} />;
     case 'date':
       return <Calendar size={size} className={className} />;
     case 'checkbox':
       return <CheckSquare size={size} className={className} />;
     case 'url':
       return <Link2 size={size} className={className} />;
+    case 'email':
+      return <AtSign size={size} className={className} />;
+    case 'phone':
+      return <Phone size={size} className={className} />;
     case 'files':
       return <Paperclip size={size} className={className} />;
     case 'relation':
       return <ArrowUpRight size={size} className={className} />;
+    case 'rollup':
+      return <Search size={size} className={className} />;
     case 'formula':
       return <Sigma size={size} className={className} />;
     case 'created_time':
       return <Clock size={size} className={className} />;
+    case 'created_by':
+      return <CircleUser size={size} className={className} />;
+    case 'last_edited_time':
+      return <Clock size={size} className={className} />;
+    case 'last_edited_by':
+      return <CircleUser size={size} className={className} />;
+    case 'button':
+      return <MousePointerClick size={size} className={className} />;
+    case 'place':
+      return <MapPin size={size} className={className} />;
+    case 'id':
+      return (
+        <span
+          className={`inline-flex items-center justify-center font-semibold leading-none ${className}`}
+          style={{ fontSize: Math.max(10, size - 1), width: size, height: size }}
+        >
+          №
+        </span>
+      );
     case 'tags':
       return <Hash size={size} className={className} />;
   }
@@ -1670,6 +1701,257 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
           </FloatingPopover>
         )}
       </div>
+    );
+  }
+
+  // ---------- EMAIL ----------
+  if (prop.type === 'email') {
+    const val = String(rawVal || '');
+    if (compact) {
+      if (!val) return null;
+      return (
+        <a
+          href={`mailto:${val}`}
+          onClick={(e) => e.stopPropagation()}
+          className="inline-flex items-center gap-1 text-[11px] text-[var(--text-primary)] hover:underline truncate max-w-[150px]"
+        >
+          <AtSign size={10} className="opacity-70 shrink-0" />
+          <span className="truncate">{val}</span>
+        </a>
+      );
+    }
+    if (editingUrl || !val) {
+      return (
+        <input
+          type="email"
+          autoFocus={editingUrl}
+          defaultValue={val}
+          onClick={(e) => e.stopPropagation()}
+          onBlur={(e) => {
+            setEditingUrl(false);
+            if (e.target.value.trim() !== val) {
+              onUpdate({ [prop.key]: e.target.value.trim() || null });
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+            if (e.key === 'Escape') setEditingUrl(false);
+          }}
+          placeholder="isim@ornek.com"
+          className="bg-transparent text-xs text-[var(--text-primary)] outline-none w-full min-w-[110px] min-h-[24px] px-1 rounded focus:bg-[var(--vsc-elevated)] placeholder:text-[var(--text-muted)]"
+        />
+      );
+    }
+    return (
+      <div
+        className="flex items-center gap-1.5 w-full min-w-0"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <a
+          href={`mailto:${val}`}
+          className="inline-flex items-center gap-1 text-xs text-[var(--text-primary)] underline decoration-[var(--vsc-border-strong)] hover:decoration-[var(--text-primary)] truncate"
+        >
+          <AtSign size={11} className="shrink-0 opacity-70" />
+          <span className="truncate">{val}</span>
+        </a>
+        <button
+          type="button"
+          onClick={() => setEditingUrl(true)}
+          className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0 outline-none"
+          title="Düzenle"
+        >
+          ✎
+        </button>
+      </div>
+    );
+  }
+
+  // ---------- PHONE ----------
+  if (prop.type === 'phone') {
+    const val = String(rawVal || '');
+    if (compact) {
+      if (!val) return null;
+      return (
+        <a
+          href={`tel:${val}`}
+          onClick={(e) => e.stopPropagation()}
+          className="inline-flex items-center gap-1 text-[11px] text-[var(--text-primary)] hover:underline truncate"
+        >
+          <Phone size={10} className="opacity-70 shrink-0" />
+          <span>{val}</span>
+        </a>
+      );
+    }
+    if (editingUrl || !val) {
+      return (
+        <input
+          type="tel"
+          autoFocus={editingUrl}
+          defaultValue={val}
+          onClick={(e) => e.stopPropagation()}
+          onBlur={(e) => {
+            setEditingUrl(false);
+            if (e.target.value.trim() !== val) {
+              onUpdate({ [prop.key]: e.target.value.trim() || null });
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+            if (e.key === 'Escape') setEditingUrl(false);
+          }}
+          placeholder="+90 5xx xxx xx xx"
+          className="bg-transparent text-xs text-[var(--text-primary)] outline-none w-full min-w-[110px] min-h-[24px] px-1 rounded focus:bg-[var(--vsc-elevated)] placeholder:text-[var(--text-muted)]"
+        />
+      );
+    }
+    return (
+      <div
+        className="flex items-center gap-1.5 w-full min-w-0"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <a
+          href={`tel:${val}`}
+          className="inline-flex items-center gap-1 text-xs text-[var(--text-primary)] hover:underline truncate"
+        >
+          <Phone size={11} className="shrink-0 opacity-70" />
+          <span className="truncate">{val}</span>
+        </a>
+        <button
+          type="button"
+          onClick={() => setEditingUrl(true)}
+          className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0 outline-none"
+          title="Düzenle"
+        >
+          ✎
+        </button>
+      </div>
+    );
+  }
+
+  // ---------- PLACE ----------
+  if (prop.type === 'place') {
+    const val = String(rawVal || '');
+    if (compact) {
+      if (!val) return null;
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)] truncate max-w-[140px]">
+          <MapPin size={10} className="opacity-70 shrink-0" />
+          <span className="truncate">{val}</span>
+        </span>
+      );
+    }
+    return (
+      <div className="flex items-center gap-1 w-full min-w-0" onClick={(e) => e.stopPropagation()}>
+        <MapPin size={11} className="text-[var(--text-muted)] shrink-0" />
+        <input
+          key={`${note.id}-${prop.key}-${val}`}
+          type="text"
+          defaultValue={val}
+          onBlur={(e) => {
+            if (e.target.value.trim() !== val) {
+              onUpdate({ [prop.key]: e.target.value.trim() || null });
+            }
+          }}
+          placeholder="Şehir, adres veya konum..."
+          className="bg-transparent text-xs text-[var(--text-primary)] outline-none flex-1 min-w-[80px] min-h-[24px] px-1 rounded focus:bg-[var(--vsc-elevated)] placeholder:text-[var(--text-muted)]"
+        />
+        {val && (
+          <a
+            href={`https://maps.google.com/?q=${encodeURIComponent(val)}`}
+            target="_blank"
+            rel="noreferrer"
+            className="text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0 p-0.5"
+            title="Haritada aç"
+          >
+            <ExternalLink size={10} />
+          </a>
+        )}
+      </div>
+    );
+  }
+
+  // ---------- ID ----------
+  if (prop.type === 'id') {
+    const prefix = (prop.idPrefix || 'TC').toUpperCase();
+    let hash = 0;
+    for (let i = 0; i < note.id.length; i++) hash = (hash * 31 + note.id.charCodeAt(i)) | 0;
+    const autoId = `${prefix}-${(Math.abs(hash) % 900) + 100}`;
+    const val = String(rawVal || autoId);
+    return (
+      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[var(--notion-hover)] border border-[var(--vsc-border)] font-mono-code text-[11px] text-[var(--text-secondary)] select-all">
+        {val}
+      </span>
+    );
+  }
+
+  // ---------- LAST EDITED TIME ----------
+  if (prop.type === 'last_edited_time') {
+    const d = new Date(note.updatedAt);
+    const label = Number.isFinite(d.getTime())
+      ? d.toLocaleString('tr-TR', {
+          day: 'numeric',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : '—';
+    return (
+      <span className="text-[11.5px] text-[var(--text-muted)] px-1 select-none">
+        {label}
+      </span>
+    );
+  }
+
+  // ---------- CREATED BY / LAST EDITED BY ----------
+  if (prop.type === 'created_by' || prop.type === 'last_edited_by') {
+    const val = String(rawVal || 'Sen');
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] px-1">
+        <span className="w-4 h-4 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[9px] font-semibold flex items-center justify-center shrink-0">
+          {val.slice(0, 1).toUpperCase()}
+        </span>
+        <span className="truncate">{val}</span>
+      </span>
+    );
+  }
+
+  // ---------- ROLLUP ----------
+  if (prop.type === 'rollup') {
+    // Summarizes outgoing wikilinks or related notes count live
+    const relatedCount = note.outgoingLinks.length;
+    const val = rawVal !== undefined && rawVal !== null && rawVal !== ''
+      ? String(rawVal)
+      : `${relatedCount} bağlantı`;
+    return (
+      <span className="inline-flex items-center gap-1 text-[11.5px] font-mono-code text-[var(--text-secondary)] px-1">
+        <Search size={11} className="opacity-60 shrink-0" />
+        <span>{val}</span>
+      </span>
+    );
+  }
+
+  // ---------- BUTTON ----------
+  if (prop.type === 'button') {
+    const count = Number(rawVal || 0);
+    const btnLabel = prop.buttonLabel || prop.label || 'Çalıştır';
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onUpdate({ [prop.key]: count + 1 });
+        }}
+        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:bg-[var(--notion-hover)] hover:border-[var(--accent)] text-[11.5px] font-medium text-[var(--text-primary)] cursor-pointer transition outline-none"
+        title="Tıkla (sayacı artırır)"
+      >
+        <MousePointerClick size={11} className="text-[var(--accent)]" />
+        <span>{btnLabel}</span>
+        {count > 0 && (
+          <span className="text-[10px] font-mono-code text-[var(--text-muted)]">
+            · {count}
+          </span>
+        )}
+      </button>
     );
   }
 
