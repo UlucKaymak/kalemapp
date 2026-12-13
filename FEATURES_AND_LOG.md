@@ -25,6 +25,17 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Canvas Zengin Metin Editörü (`@`/`#`/`[[`/`/` + Bubble Toolbar), Gerçekçi Sticky Note, `⌘V` Görsel Yapıştırma & Sade Tahta
+- **Tam Sayfa Özellikli Canvas Metin Editörü (`src/components/canvas/CanvasRichTextEditor.tsx`, `src/components/canvas/CanvasView.tsx`, `src/App.tsx`):**
+  - Canvas içindeki metin kartları, yapışkan notlar ve şekiller düz `<textarea>` yerine tüm `NoteEditor` eklentilerini taşıyan TipTap zengin editöre yükseltildi (`StarterKit`, `CodeBlock`, `TaskList`, `Callout`, `Toggle`, `ImageBlock`, `FileAttachment`, `TextColor`/`TextBg`, `BlockColor`, `Wikilink`, `Mention`).
+  - Metin seçildiğinde (`highlight`) normal sayfalardakiyle birebir aynı yüzer biçimlendirme araç çubuğu (`H1`, `H2`, `B`, `I`, `S`, `<>`, `A` Metin/Arka Plan Renk Seçici, `Link`, `Sayfa Haline Getir`) Canvas yakınlaştırmasından etkilenmeden (`createPortal`) açılır.
+  - `/` (Slash komutları), `@` (Kişi/Tarih/Veritabanı bahsetme), `[[` (Wikilink sayfa bağlama) ve `#` (Vault etiket otomatik tamamlama + `# ` başlık kısayolu) tetikleyicileri kart içinde eksiksiz çalışır; dinlenme halinde `[[Wikilink]]`, `@mention` ve `#tag` çipleri tıklanabilir/vurgulu görünür.
+- **Gerçekçi Post-it Yapışkan Notlar (`CanvasView.tsx`, `src/styles/terracotta.css`):**
+  - Yapışkan notlar opak pastel kağıt tonları (`#fef08a`, `#fecdd3`, `#fed7aa`, `#bbf7d0`, `#bfdbfe`, `#ddd6fe`), koyu mürekkep (`#1f1c14`), üst yapışkan şerit parlaklığı, sağ alt kıvrık köşe efekti ve gerçekçi kağıt gölgesiyle yenilendi.
+- **`⌘V` ve Sürükle-Bırak ile Görsel Yapıştırma (`shared/types.ts`, `CanvasView.tsx`, `CanvasRichTextEditor.tsx`):**
+  - Panodaki görseller `⌘V` ile doğrudan Canvas tuvaline (`image` düğümü olarak, orijinal en-boy oranını koruyup Vault `_assets/` klasörüne atomik kaydedilerek) veya aktif bir kartın içine yapıştırılabilir; Finder'dan görsel sürükleyip bırakma da desteklenir.
+- **Temiz Boş Canvas:** Boş Canvas ortasındaki *"Sonsuz Canvas Hazır"* filigran yazısı kaldırıldı (**typecheck, 19/19 test ve production build geçti**).
+
 ### 2026-12-14 — Obsidian JSON Canvas 1.0 + Miro Hibrit Sonsuz Canvas Sistemi (`.canvas`)
 - **Yerel `.canvas` Motoru (`shared/types.ts`, `electron/vaultService.ts`, `electron/main.ts`, `preload.ts`, `vaultClient.ts`):**
   - Obsidian **JSON Canvas 1.0** uyumlu `.canvas` dosyaları Vault içinde otomatik taranır, atomik olarak okunur/yazılır, yeniden adlandırılır ve silinir (`canvas:read`, `canvas:write`, `canvas:create`, `canvas:rename`, `canvas:delete`).

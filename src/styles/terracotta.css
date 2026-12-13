@@ -940,31 +940,31 @@ body,
    Notion-style Inline Text Color, Text Background & Block Color Styling
    ============================================================================ */
 
-.ProseMirror [data-text-color="gray"] { color: var(--notion-fg-gray); }
-.ProseMirror [data-text-color="brown"] { color: var(--notion-fg-brown); }
-.ProseMirror [data-text-color="orange"] { color: var(--notion-fg-orange); }
-.ProseMirror [data-text-color="yellow"] { color: var(--notion-fg-yellow); }
-.ProseMirror [data-text-color="green"] { color: var(--notion-fg-green); }
-.ProseMirror [data-text-color="blue"] { color: var(--notion-fg-blue); }
-.ProseMirror [data-text-color="purple"] { color: var(--notion-fg-purple); }
-.ProseMirror [data-text-color="pink"] { color: var(--notion-fg-pink); }
-.ProseMirror [data-text-color="red"] { color: var(--notion-fg-red); }
+.ProseMirror [data-text-color="gray"], .terracota-canvas-richtext [data-text-color="gray"] { color: var(--notion-fg-gray); }
+.ProseMirror [data-text-color="brown"], .terracota-canvas-richtext [data-text-color="brown"] { color: var(--notion-fg-brown); }
+.ProseMirror [data-text-color="orange"], .terracota-canvas-richtext [data-text-color="orange"] { color: var(--notion-fg-orange); }
+.ProseMirror [data-text-color="yellow"], .terracota-canvas-richtext [data-text-color="yellow"] { color: var(--notion-fg-yellow); }
+.ProseMirror [data-text-color="green"], .terracota-canvas-richtext [data-text-color="green"] { color: var(--notion-fg-green); }
+.ProseMirror [data-text-color="blue"], .terracota-canvas-richtext [data-text-color="blue"] { color: var(--notion-fg-blue); }
+.ProseMirror [data-text-color="purple"], .terracota-canvas-richtext [data-text-color="purple"] { color: var(--notion-fg-purple); }
+.ProseMirror [data-text-color="pink"], .terracota-canvas-richtext [data-text-color="pink"] { color: var(--notion-fg-pink); }
+.ProseMirror [data-text-color="red"], .terracota-canvas-richtext [data-text-color="red"] { color: var(--notion-fg-red); }
 
-.ProseMirror [data-bg-color] {
+.ProseMirror [data-bg-color], .terracota-canvas-richtext [data-bg-color] {
   border-radius: 4px;
   padding: 0.08em 0.22em;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
-.ProseMirror [data-bg-color="gray"] { background-color: var(--notion-bg-gray); }
-.ProseMirror [data-bg-color="brown"] { background-color: var(--notion-bg-brown); }
-.ProseMirror [data-bg-color="orange"] { background-color: var(--notion-bg-orange); }
-.ProseMirror [data-bg-color="yellow"] { background-color: var(--notion-bg-yellow); }
-.ProseMirror [data-bg-color="green"] { background-color: var(--notion-bg-green); }
-.ProseMirror [data-bg-color="blue"] { background-color: var(--notion-bg-blue); }
-.ProseMirror [data-bg-color="purple"] { background-color: var(--notion-bg-purple); }
-.ProseMirror [data-bg-color="pink"] { background-color: var(--notion-bg-pink); }
-.ProseMirror [data-bg-color="red"] { background-color: var(--notion-bg-red); }
+.ProseMirror [data-bg-color="gray"], .terracota-canvas-richtext [data-bg-color="gray"] { background-color: var(--notion-bg-gray); }
+.ProseMirror [data-bg-color="brown"], .terracota-canvas-richtext [data-bg-color="brown"] { background-color: var(--notion-bg-brown); }
+.ProseMirror [data-bg-color="orange"], .terracota-canvas-richtext [data-bg-color="orange"] { background-color: var(--notion-bg-orange); }
+.ProseMirror [data-bg-color="yellow"], .terracota-canvas-richtext [data-bg-color="yellow"] { background-color: var(--notion-bg-yellow); }
+.ProseMirror [data-bg-color="green"], .terracota-canvas-richtext [data-bg-color="green"] { background-color: var(--notion-bg-green); }
+.ProseMirror [data-bg-color="blue"], .terracota-canvas-richtext [data-bg-color="blue"] { background-color: var(--notion-bg-blue); }
+.ProseMirror [data-bg-color="purple"], .terracota-canvas-richtext [data-bg-color="purple"] { background-color: var(--notion-bg-purple); }
+.ProseMirror [data-bg-color="pink"], .terracota-canvas-richtext [data-bg-color="pink"] { background-color: var(--notion-bg-pink); }
+.ProseMirror [data-bg-color="red"], .terracota-canvas-richtext [data-bg-color="red"] { background-color: var(--notion-bg-red); }
 
 /* Block-level foreground text color */
 .ProseMirror [data-block-color="gray"] { color: var(--notion-fg-gray); }
@@ -1007,4 +1007,147 @@ body,
 .terracota-editor .ProseMirror > [data-block-selected="true"]::selection,
 .terracota-editor .ProseMirror > [data-block-selected="true"] *::selection {
   background: transparent;
+}
+
+/* Canvas Card Rich Text Typography */
+.terracota-canvas-richtext h1 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 0.15rem 0 0.3rem;
+}
+.terracota-canvas-richtext h2 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 0.12rem 0 0.25rem;
+}
+.terracota-canvas-richtext p {
+  margin: 0.15rem 0;
+}
+.terracota-canvas-richtext ul,
+.terracota-canvas-richtext ol {
+  padding-left: 1.15rem;
+  margin: 0.2rem 0;
+}
+.terracota-canvas-richtext code {
+  font-family: var(--font-mono);
+  font-size: 85%;
+  padding: 0.1em 0.32em;
+  border-radius: 4px;
+  background: var(--notion-hover);
+  border: 1px solid var(--vsc-border);
+}
+.terracota-canvas-richtext a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.terracota-canvas-richtext .terracota-inline-tag {
+  display: inline-block;
+  padding: 0 0.35em;
+  border-radius: 4px;
+  font-size: 0.9em;
+  font-weight: 500;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.terracota-canvas-richtext [data-type="wikilink"] {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.32em;
+  border-radius: 4px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 500;
+  cursor: pointer;
+}
+.terracota-canvas-richtext [data-type="mention"] {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.32em;
+  border-radius: 4px;
+  color: var(--text-primary);
+  background: var(--notion-hover);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* Authentic Tactile Miro / Post-it Sticky Note */
+.terracota-sticky-note {
+  border: none !important;
+  border-radius: 2px 2px 2px 2px !important;
+  color: #1f1c14 !important;
+  box-shadow:
+    0 14px 26px -10px rgba(0, 0, 0, 0.45),
+    0 4px 10px -2px rgba(0, 0, 0, 0.22),
+    inset 0 22px 24px -18px rgba(0, 0, 0, 0.08) !important;
+}
+.terracota-sticky-note::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 18px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.055) 0%, transparent 100%);
+  pointer-events: none;
+}
+.terracota-sticky-note::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 22px;
+  height: 22px;
+  background: linear-gradient(
+    135deg,
+    rgba(0, 0, 0, 0.12) 0%,
+    rgba(0, 0, 0, 0.06) 46%,
+    rgba(0, 0, 0, 0.22) 50%,
+    transparent 52%
+  );
+  pointer-events: none;
+  border-top-left-radius: 3px;
+}
+.terracota-sticky-note .terracota-canvas-richtext,
+.terracota-sticky-note .terracota-canvas-richtext .ProseMirror,
+.terracota-sticky-note .terracota-canvas-richtext p,
+.terracota-sticky-note .terracota-canvas-richtext h1,
+.terracota-sticky-note .terracota-canvas-richtext h2,
+.terracota-sticky-note .terracota-canvas-richtext li {
+  color: #1f1c14;
+}
+.terracota-canvas-richtext .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: var(--text-muted);
+  pointer-events: none;
+  height: 0;
+  font-style: italic;
+}
+.terracota-canvas-richtext ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0;
+}
+.terracota-canvas-richtext ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.terracota-sticky-note .terracota-canvas-richtext .is-editor-empty::before {
+  color: rgba(31, 28, 20, 0.45) !important;
+}
+.terracota-sticky-note .terracota-sticky-placeholder {
+  color: rgba(31, 28, 20, 0.48) !important;
+}
+.terracota-sticky-note .terracota-canvas-richtext code,
+.terracota-sticky-note .terracota-canvas-richtext [data-type="mention"] {
+  color: #1f1c14;
+  background: rgba(31, 28, 20, 0.08);
+  border-color: rgba(31, 28, 20, 0.14);
+}
+.terracota-sticky-note .terracota-canvas-richtext .terracota-inline-tag,
+.terracota-sticky-note .terracota-canvas-richtext [data-type="wikilink"] {
+  color: #1f1c14;
+  background: rgba(31, 28, 20, 0.1);
 }

@@ -11,6 +11,8 @@ import type {
   NoteSummary,
 } from '@shared/types';
 import { AppIcon } from '@/components/common/AppIcon';
+import { CanvasRichText } from './CanvasRichTextEditor';
+import { useWorkspace } from '@/context/WorkspaceContext';
 import {
   ArrowRight,
   Copy,
@@ -52,6 +54,7 @@ interface CanvasViewProps {
   onSave: (canvasId: string, data: CanvasData) => Promise<void>;
   onRename: (canvasId: string, newName: string) => Promise<void>;
   onOpenNote: (noteId: string) => void;
+  onTurnIntoPage?: (title: string) => void;
 }
 
 const CANVAS_COLORS: {
@@ -119,6 +122,16 @@ const CANVAS_COLORS: {
     stroke: 'var(--notion-fg-purple)',
   },
 ];
+
+const STICKY_PAPER_COLORS: Record<string, string> = {
+  default: '#fef08a', // Classic Post-it Yellow
+  '1': '#fecdd3', // Rose Pink
+  '2': '#fed7aa', // Warm Apricot Orange
+  '3': '#fef08a', // Classic Post-it Yellow
+  '4': '#bbf7d0', // Mint Green
+  '5': '#bfdbfe', // Sky Blue
+  '6': '#ddd6fe', // Soft Lavender
+};
 
 function getColorMeta(code?: string) {
   return CANVAS_COLORS.find((c) => c.code === code) || CANVAS_COLORS[0];
@@ -215,8 +228,11 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   allNotes,
   onSave,
   onOpenNote,
+  onTurnIntoPage,
 }) => {
+  const { saveAsset, resolveAssetUrl } = useWorkspace();
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const lastCursorWorldRef = useRef<{ x: number; y: number } | null>(null);
 
   const [data, setData] = useState<CanvasData>(canvas.data);
   const [tool, setTool] = useState<CanvasTool>('select');
@@ -641,7 +657,104 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     }
   };
 
-  // Drag-and-drop notes directly from SideBar onto Canvas!
+  const addImageFileToCanvas = useCallback(
+    (file: File, targetWorld?: { x: number; y: number }) => {
+      const reader = new FileReader();
+      reader.onload = async () => {
+        if (typeof reader.result !== 'string') return;
+        const saved = await saveAsset({
+          fileName: file.name || `canvas-${Date.now()}.png`,
+          base64Data: reader.result,
+        });
+        const imgUrl = resolveAssetUrl(saved.relativePath);
+        const placeWithDims = (natW: number, natH: number) => {
+          const maxW = 380;
+          const maxH = 340;
+          const scale = Math.min(1, maxW / Math.max(1, natW), maxH / Math.max(1, natH));
+          const w = Math.max(140, Math.round(natW * scale));
+          const h = Math.max(100, Math.round(natH * scale));
+          let cx = targetWorld?.x;
+          let cy = targetWorld?.y;
+          if (cx === undefined || cy === undefined) {
+            if (lastCursorWorldRef.current) {
+              cx = lastCursorWorldRef.current.x;
+              cy = lastCursorWorldRef.current.y;
+            } else {
+              const rect = viewportRef.current?.getBoundingClientRect();
+              const cam = cameraRef.current;
+              cx = rect ? (rect.width / 2 - cam.x) / cam.zoom : 0;
+              cy = rect ? (rect.height / 2 - cam.y) / cam.zoom : 0;
+            }
+          }
+          const node: CanvasNode = {
+            id: genId('image'),
+            type: 'image',
+            src: saved.relativePath,
+            label: saved.fileName,
+            x: Math.round(cx - w / 2),
+            y: Math.round(cy - h / 2),
+            width: w,
+            height: h,
+            color: 'default',
+          };
+          commitData((prev) => ({
+            ...prev,
+            nodes: [...prev.nodes, node],
+          }));
+          setSelectedNodeIds([node.id]);
+          setSelectedEdgeId(null);
+          setTool('select');
+        };
+
+        const probe = new Image();
+        probe.onload = () =>
+          placeWithDims(probe.naturalWidth || 320, probe.naturalHeight || 220);
+        probe.onerror = () => placeWithDims(320, 220);
+        probe.src = imgUrl;
+      };
+      reader.readAsDataURL(file);
+    },
+    [saveAsset, resolveAssetUrl, commitData]
+  );
+
+  // Cmd+V / Ctrl+V image paste directly onto the Canvas!
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (editingNodeId) return; // let active TipTap card handle its own paste
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      const imageFiles: File[] = [];
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.kind === 'file' && item.type.startsWith('image/')) {
+          const f = item.getAsFile();
+          if (f) imageFiles.push(f);
+        }
+      }
+      if (imageFiles.length === 0) return;
+      e.preventDefault();
+      imageFiles.forEach((file, idx) => {
+        const basePt = lastCursorWorldRef.current;
+        addImageFileToCanvas(
+          file,
+          basePt ? { x: basePt.x + idx * 28, y: basePt.y + idx * 28 } : undefined
+        );
+      });
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [editingNodeId, addImageFileToCanvas]);
+
+  // Drag-and-drop notes from SideBar OR image files from Finder onto Canvas!
   const handleCanvasDragOver = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
@@ -649,11 +762,21 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
   const handleCanvasDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
+    const pt = screenToWorld(e.clientX, e.clientY);
+    const files = e.dataTransfer.files;
+    if (files && files.length > 0) {
+      const imgs = Array.from(files).filter((f) => f.type.startsWith('image/'));
+      if (imgs.length > 0) {
+        imgs.forEach((f, idx) =>
+          addImageFileToCanvas(f, { x: pt.x + idx * 28, y: pt.y + idx * 28 })
+        );
+        return;
+      }
+    }
     const noteId = e.dataTransfer.getData('text/plain');
     if (!noteId) return;
     const found = allNotes.find((n) => n.id === noteId);
     if (!found) return;
-    const pt = screenToWorld(e.clientX, e.clientY);
     addVaultNoteCard(found, pt.x, pt.y);
   };
 
@@ -1090,6 +1213,9 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       <div
         ref={viewportRef}
         onPointerDown={handleCanvasPointerDown}
+        onPointerMove={(e) => {
+          lastCursorWorldRef.current = screenToWorld(e.clientX, e.clientY);
+        }}
         onWheel={handleWheel}
         onDragOver={handleCanvasDragOver}
         onDrop={handleCanvasDrop}
@@ -1287,6 +1413,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
             const isShape = node.type === 'shape';
             const isFile = node.type === 'file';
             const isLink = node.type === 'link';
+            const isImage = node.type === 'image';
+            const isSticky = Boolean(node.sticky);
             const linkedNote = isFile && node.file ? noteLookup.get(node.file) : undefined;
 
             const shapeRadius =
@@ -1296,9 +1424,12 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   ? '9999px'
                   : isShape && node.shape === 'rect'
                     ? '4px'
-                    : node.sticky
-                      ? '4px'
+                    : isSticky
+                      ? '2px'
                       : '12px';
+
+            const stickyBg =
+              STICKY_PAPER_COLORS[node.color || '3'] || STICKY_PAPER_COLORS['3'];
 
             return (
               <div
@@ -1308,7 +1439,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   e.stopPropagation();
                   if (isFile && linkedNote) {
                     onOpenNote(linkedNote.id);
-                  } else {
+                  } else if (!isImage) {
                     setEditingNodeId(node.id);
                     setSelectedNodeIds([node.id]);
                   }
@@ -1319,21 +1450,27 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   width: node.width,
                   height: node.height,
                   borderRadius: isShape && node.shape === 'diamond' ? '10px' : shapeRadius,
-                  backgroundColor: isGroup
-                    ? node.color && node.color !== 'default'
-                      ? colorMeta.bg
-                      : 'var(--vsc-sidebar-bg)'
-                    : colorMeta.bg,
+                  backgroundColor: isSticky
+                    ? stickyBg
+                    : isImage
+                      ? 'var(--vsc-elevated)'
+                      : isGroup
+                        ? node.color && node.color !== 'default'
+                          ? colorMeta.bg
+                          : 'var(--vsc-sidebar-bg)'
+                        : colorMeta.bg,
                   borderColor: isSelected ? 'var(--accent)' : colorMeta.border,
-                  boxShadow: node.sticky
-                    ? '0 10px 24px -8px rgba(0,0,0,0.32)'
+                  boxShadow: isSticky
+                    ? undefined
                     : isSelected
                       ? '0 0 0 1px var(--accent)'
                       : 'var(--shadow-sm)',
                 }}
                 className={`group/node absolute pointer-events-auto border transition-shadow ${
-                  isGroup ? 'border-dashed opacity-90' : 'border-solid'
-                } ${isSelected ? 'ring-2 ring-[var(--accent)]/35' : ''}`}
+                  isSticky ? 'terracota-sticky-note' : ''
+                } ${isGroup ? 'border-dashed opacity-90' : 'border-solid'} ${
+                  isSelected ? 'ring-2 ring-[var(--accent)]/45' : ''
+                }`}
               >
                 {/* GROUP / MIRO FRAME */}
                 {isGroup && (
@@ -1411,6 +1548,18 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   </div>
                 )}
 
+                {/* PASTED / DROPPED IMAGE CARD */}
+                {isImage && node.src && (
+                  <div className="w-full h-full rounded-[11px] overflow-hidden bg-[var(--vsc-sidebar-bg)] flex items-center justify-center">
+                    <img
+                      src={resolveAssetUrl(node.src)}
+                      alt={node.label || 'Canvas görseli'}
+                      draggable={false}
+                      className="w-full h-full object-contain pointer-events-none select-none"
+                    />
+                  </div>
+                )}
+
                 {/* WEB LINK CARD */}
                 {isLink && (
                   <div className="w-full h-full p-3 flex flex-col justify-between gap-1.5">
@@ -1473,10 +1622,12 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   </div>
                 )}
 
-                {/* TEXT CARD / MIRO STICKY NOTE / MIRO DIAGRAM SHAPE */}
+                {/* TEXT CARD / MIRO STICKY NOTE / MIRO DIAGRAM SHAPE (Rich TipTap + Selection Bubble) */}
                 {(node.type === 'text' || isShape) && (
                   <div
-                    className={`w-full h-full p-3 flex ${
+                    className={`w-full h-full flex ${
+                      isSticky ? 'px-3.5 pt-5 pb-4' : 'p-3'
+                    } ${
                       isShape
                         ? 'items-center justify-center text-center'
                         : 'flex-col items-stretch'
@@ -1488,42 +1639,29 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         className="absolute top-2 left-2 text-[var(--text-muted)] opacity-50 pointer-events-none"
                       />
                     )}
-                    {isEditing ? (
-                      <textarea
-                        autoFocus
-                        value={node.text || ''}
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onChange={(e) =>
-                          commitData(
-                            (prev) => ({
-                              ...prev,
-                              nodes: prev.nodes.map((n) =>
-                                n.id === node.id ? { ...n, text: e.target.value } : n
-                              ),
-                            }),
-                            false
-                          )
-                        }
-                        onBlur={() => setEditingNodeId(null)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Escape') setEditingNodeId(null);
-                        }}
-                        placeholder={node.sticky ? 'Fikir yaz...' : 'Not yaz...'}
-                        className={`w-full h-full bg-transparent resize-none outline-none text-[13px] leading-snug text-[var(--text-primary)] placeholder:text-[var(--text-muted)] ${
-                          isShape ? 'text-center font-medium' : ''
-                        }`}
-                      />
-                    ) : (
-                      <div
-                        className={`w-full h-full overflow-hidden whitespace-pre-wrap break-words text-[13px] leading-snug ${
-                          node.text
-                            ? 'text-[var(--text-primary)]'
-                            : 'text-[var(--text-muted)] italic'
-                        } ${isShape ? 'flex items-center justify-center font-medium' : ''}`}
-                      >
-                        {node.text || (node.sticky ? 'Çift tıkla yaz…' : 'Metin yazmak için çift tıkla…')}
-                      </div>
-                    )}
+                    <CanvasRichText
+                      value={node.text || ''}
+                      isEditing={isEditing}
+                      centered={isShape}
+                      placeholder={
+                        node.sticky
+                          ? 'Çift tıkla yaz…'
+                          : 'Metin yazmak için çift tıkla…'
+                      }
+                      onChange={(nextMd) =>
+                        commitData(
+                          (prev) => ({
+                            ...prev,
+                            nodes: prev.nodes.map((n) =>
+                              n.id === node.id ? { ...n, text: nextMd } : n
+                            ),
+                          }),
+                          false
+                        )
+                      }
+                      onExitEdit={() => setEditingNodeId(null)}
+                      onTurnIntoPage={onTurnIntoPage}
+                    />
                   </div>
                 )}
 
@@ -1577,20 +1715,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
             />
           )}
         </div>
-
-        {/* Empty Canvas Helpful Subtle Watermark */}
-        {data.nodes.length === 0 && (data.strokes || []).length === 0 && (
-          <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-            <div className="text-center space-y-1.5 opacity-55">
-              <div className="text-sm font-medium text-[var(--text-secondary)]">
-                Sonsuz Canvas Hazır
-              </div>
-              <div className="text-xs text-[var(--text-muted)]">
-                Sol araç çubuğundan kart, yapışkan not, şekil veya Vault notu ekle · Notları kenar çubuğundan sürükleyip bırak
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* Miro-Style Left Vertical Floating Tool Dock */}
         <div

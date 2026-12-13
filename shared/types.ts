@@ -222,7 +222,7 @@ export interface BacklinkEntry {
   context: string;
 }
 
-export type CanvasNodeType = 'text' | 'file' | 'group' | 'shape' | 'link';
+export type CanvasNodeType = 'text' | 'file' | 'group' | 'shape' | 'link' | 'image';
 export type CanvasEdgeSide = 'top' | 'right' | 'bottom' | 'left';
 export type CanvasShapeKind = 'rect' | 'rounded' | 'diamond' | 'pill' | 'circle';
 export type CanvasColorCode = 'default' | '1' | '2' | '3' | '4' | '5' | '6';
@@ -241,8 +241,9 @@ export interface CanvasNode {
   shape?: CanvasShapeKind;
   // file (Obsidian JSON Canvas 1.0 embedded Vault note)
   file?: string;
-  // link
+  // link & image
   url?: string;
+  src?: string;
   // group (Miro Frame / Obsidian Group)
   label?: string;
 }

@@ -1748,6 +1748,7 @@ export const App: React.FC = () => {
                     onSave={handleSaveCanvas}
                     onRename={handleRenameCanvas}
                     onOpenNote={openPeekNote}
+                    onTurnIntoPage={handleNavigateWikilink}
                   />
                 )}
 
@@ -1949,6 +1950,7 @@ export const App: React.FC = () => {
                           onSave={handleSaveCanvas}
                           onRename={handleRenameCanvas}
                           onOpenNote={openPeekNote}
+                          onTurnIntoPage={handleNavigateWikilink}
                         />
                       )}
                       {splitTab.kind === 'graph' && (
