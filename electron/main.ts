@@ -4,6 +4,7 @@ import {
   dialog,
   ipcMain,
   Menu,
+  nativeImage,
   net,
   protocol,
   safeStorage,
@@ -35,6 +36,7 @@ import {
   ensureStarterVault,
   moveNote,
   readCanvas,
+  readInk,
   readNote,
   renameCanvas,
   renameNote,
@@ -43,11 +45,21 @@ import {
   scanVault,
   updateDatabaseConfig,
   writeCanvas,
+  writeInk,
   writeNote,
   writeNoteRaw,
 } from './vaultService';
 
 protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'kalem-asset',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+    },
+  },
   {
     scheme: 'terracota-asset',
     privileges: {
@@ -73,20 +85,39 @@ interface AppConfig {
 }
 
 function getConfigPath(): string {
-  return path.join(app.getPath('userData'), 'terracota-config.json');
+  return path.join(app.getPath('userData'), 'kalem-config.json');
+}
+
+function getLegacyConfigPaths(): string[] {
+  return [
+    path.join(app.getPath('userData'), 'terracota-config.json'),
+    path.join(app.getPath('appData'), 'Terracota', 'terracota-config.json'),
+    path.join(app.getPath('appData'), 'terracota', 'terracota-config.json'),
+  ];
 }
 
 function getSecretsPath(): string {
-  return path.join(app.getPath('userData'), 'terracota-secrets.json');
+  return path.join(app.getPath('userData'), 'kalem-secrets.json');
+}
+
+function getLegacySecretsPaths(): string[] {
+  return [
+    path.join(app.getPath('userData'), 'terracota-secrets.json'),
+    path.join(app.getPath('appData'), 'Terracota', 'terracota-secrets.json'),
+    path.join(app.getPath('appData'), 'terracota', 'terracota-secrets.json'),
+  ];
 }
 
 async function loadConfig(): Promise<AppConfig> {
-  try {
-    const raw = await fs.readFile(getConfigPath(), 'utf8');
-    return JSON.parse(raw) as AppConfig;
-  } catch {
-    return {};
+  for (const cfgPath of [getConfigPath(), ...getLegacyConfigPaths()]) {
+    try {
+      const raw = await fs.readFile(cfgPath, 'utf8');
+      return JSON.parse(raw) as AppConfig;
+    } catch {
+      // try next
+    }
   }
+  return {};
 }
 
 async function saveConfig(config: AppConfig): Promise<void> {
@@ -104,7 +135,7 @@ async function recordVaultProfile(
   const resolvedKind: VaultKind = kind ?? prev?.kind ?? 'personal';
   const profile: VaultProfile = {
     id: `${resolvedKind}:${vaultPath}`,
-    name: prev?.name || path.basename(vaultPath) || 'Terracota Vault',
+    name: prev?.name || path.basename(vaultPath) || 'Kalem Vault',
     kind: resolvedKind,
     path: vaultPath,
     lastOpenedAt: Date.now(),
@@ -123,13 +154,16 @@ async function recordVaultProfile(
 }
 
 async function loadSecretsMap(): Promise<Record<string, string>> {
-  try {
-    const raw = await fs.readFile(getSecretsPath(), 'utf8');
-    const parsed = JSON.parse(raw) as Record<string, string>;
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
+  for (const secPath of [getSecretsPath(), ...getLegacySecretsPaths()]) {
+    try {
+      const raw = await fs.readFile(secPath, 'utf8');
+      const parsed = JSON.parse(raw) as Record<string, string>;
+      if (parsed && typeof parsed === 'object') return parsed;
+    } catch {
+      // try next
+    }
   }
+  return {};
 }
 
 async function saveSecretsMap(map: Record<string, string>): Promise<void> {
@@ -148,7 +182,7 @@ async function startWatcher(vaultPath: string) {
   }
 
   vaultWatcher = chokidar.watch(vaultPath, {
-    ignored: /(^|[\/\\])\.(?!terracota-(base|db)\.json)|node_modules/,
+    ignored: /(^|[\/\\])\.(?!(kalem-base|terracota-(base|db))\.json)|node_modules/,
     ignoreInitial: true,
     persistent: true,
     depth: 10,
@@ -172,7 +206,7 @@ async function startWatcher(vaultPath: string) {
 
 async function initVault() {
   const cfg = await loadConfig();
-  const defaultVault = path.join(app.getPath('documents'), 'Terracota Vault');
+  const defaultVault = path.join(app.getPath('documents'), 'Kalem Vault');
   activeVaultPath = cfg.vaultPath || defaultVault;
   activeVaultKind = cfg.vaultKind || 'personal';
 
@@ -188,7 +222,7 @@ function installProductionCSP() {
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
-    "img-src 'self' data: blob: terracota-asset: https:",
+    "img-src 'self' data: blob: kalem-asset: terracota-asset: https:",
     "connect-src 'self' https: wss:",
     "object-src 'none'",
     "base-uri 'self'",
@@ -205,13 +239,35 @@ function installProductionCSP() {
   });
 }
 
+function resolveAppIcon() {
+  const candidates = [
+    path.join(__dirname, '../public/icon.png'),
+    path.join(__dirname, '../dist/icon.png'),
+    path.join(__dirname, '../build/icon.png'),
+    path.join(app.getAppPath(), 'public/icon.png'),
+    path.join(app.getAppPath(), 'dist/icon.png'),
+    path.join(app.getAppPath(), 'build/icon.png'),
+  ];
+  for (const iconPath of candidates) {
+    try {
+      const img = nativeImage.createFromPath(iconPath);
+      if (!img.isEmpty()) return img;
+    } catch {
+      // try next
+    }
+  }
+  return undefined;
+}
+
 function createWindow() {
+  const appIcon = resolveAppIcon();
   mainWindow = new BrowserWindow({
     width: 1380,
     height: 880,
     minWidth: 960,
     minHeight: 620,
-    title: 'Terracota',
+    title: 'Kalem',
+    icon: appIcon,
     backgroundColor: '#111111',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     trafficLightPosition: process.platform === 'darwin' ? { x: 12, y: 11 } : undefined,
@@ -345,7 +401,7 @@ function registerIpcHandlers() {
   ipcMain.handle('vault:select-folder', async () => {
     if (!mainWindow) return null;
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: 'Terracota Vault Klasörü Seç',
+      title: 'Kalem Vault Klasörü Seç',
       properties: ['openDirectory', 'createDirectory'],
     });
     if (result.canceled || result.filePaths.length === 0) return null;
@@ -521,6 +577,17 @@ function registerIpcHandlers() {
     }
   });
 
+  ipcMain.handle('ink:read', async (_event, docKey: string) =>
+    readInk(activeVaultPath, docKey)
+  );
+
+  ipcMain.handle(
+    'ink:write',
+    async (_event, docKey: string, strokes: import('../shared/types').CanvasStroke[]) => {
+      return writeInk(activeVaultPath, docKey, strokes);
+    }
+  );
+
   ipcMain.handle(
     'asset:save',
     async (_event, payload: { fileName: string; base64Data: string }) => {
@@ -532,7 +599,7 @@ function registerIpcHandlers() {
       const saved = await saveAssetBuffer(activeVaultPath, payload.fileName, buf);
       return {
         ...saved,
-        url: `terracota-asset://vault/${encodeURI(saved.relativePath)}`,
+        url: `kalem-asset://vault/${encodeURI(saved.relativePath)}`,
       };
     }
   );
@@ -566,7 +633,7 @@ function registerIpcHandlers() {
       );
       return {
         ...saved,
-        url: `terracota-asset://vault/${encodeURI(saved.relativePath)}`,
+        url: `kalem-asset://vault/${encodeURI(saved.relativePath)}`,
       };
     }
   );
@@ -692,11 +759,16 @@ function subscribeSystemAccentChanges() {
   }
 }
 
-app.setName('Terracota');
+app.setName('Kalem');
 
 app.whenReady().then(async () => {
   await initVault();
   installProductionCSP();
+
+  if (process.platform === 'darwin' && app.dock) {
+    const dockIcon = resolveAppIcon();
+    if (dockIcon) app.dock.setIcon(dockIcon);
+  }
 
   Menu.setApplicationMenu(
     buildApplicationMenu({
@@ -705,7 +777,7 @@ app.whenReady().then(async () => {
     })
   );
 
-  protocol.handle('terracota-asset', (request) => {
+  const handleAssetProtocol = (request: Request) => {
     try {
       const url = new URL(request.url);
       const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '');
@@ -714,7 +786,9 @@ app.whenReady().then(async () => {
     } catch {
       return new Response('Not found', { status: 404 });
     }
-  });
+  };
+  protocol.handle('kalem-asset', handleAssetProtocol);
+  protocol.handle('terracota-asset', handleAssetProtocol);
 
   registerIpcHandlers();
   subscribeSystemAccentChanges();

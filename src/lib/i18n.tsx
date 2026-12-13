@@ -3,7 +3,7 @@ import type { LocaleSetting, ResolvedLocale } from '@shared/types';
 
 export const TR_STRINGS = {
   // General
-  'app.loading': 'Terracota Vault açılıyor…',
+  'app.loading': 'Kalem Vault açılıyor…',
   'common.cancel': 'İptal',
   'common.create': 'Oluştur',
   'common.open': 'Aç',
@@ -50,6 +50,8 @@ export const TR_STRINGS = {
   'tab.preview': 'Önizleme',
   'tab.toSource': 'Ham Markdown Kaynağına Geç',
   'tab.toRich': 'Sayfa Görünümüne Geç',
+  'tab.penMode': 'Kalem Modu (⇧⌘D)',
+  'tab.penModeExit': 'Kalem Modundan Çık (Esc / ⇧⌘D)',
   'tab.splitEditor': 'Editörü Sağda Böl (⌘\\)',
   'tab.newPage': 'Yeni Sayfa (⌘N)',
   'tab.close': 'Kapat (⌘W)',
@@ -111,7 +113,7 @@ export const TR_STRINGS = {
   'settings.panels.bottomPanelTitle': 'Alt Panel — Problems & Output',
   'settings.panels.bottomPanelDesc': 'Kırık [[Wikilink]] listesi ve çalışma alanı çıktı günlüğünü gösteren açılır-kapanır alt panel (⌘J).',
   'settings.panels.sidebarTitle': 'Sol Gezgin Paneli (Primary Side Bar)',
-  'settings.panels.sidebarDesc': 'Açık sekmeler, Vault ağacı, Outline ve Backlinks panelini göster/gizle (⌘B).',
+  'settings.panels.sidebarDesc': 'Açık sekmeler ve Vault dosya ağacı panelini göster/gizle (⌘B).',
   'settings.vaults.title': 'Kayıtlı Vaultlar',
   'settings.vaults.personalBadge': 'Kişisel Vault · Yerel Disk',
   'settings.vaults.teamBadge': 'Ekip Vault · Gerçek Zamanlı',
@@ -129,7 +131,7 @@ export const TR_STRINGS = {
   'settings.security.safeStorageActive': 'Aktif — OAuth token ve bağlantı sırları macOS Keychain / Windows DPAPI ile şifrelenir.',
   'settings.security.safeStorageBrowser': 'Tarayıcı önizleme modunda devre dışı (Electron masaüstünde otomatik aktiftir).',
   'settings.security.atomicTitle': 'Atomik Dosya Yazımı & Artımlı Vault Önbelleği',
-  'settings.security.atomicDesc': 'Tüm .md ve .terracota-base.json kayıtları geçici dosya + atomik yeniden adlandırma ile yazılır; değişmeyen dosyalar tekrar parse edilmez.',
+  'settings.security.atomicDesc': 'Tüm .md ve .kalem-base.json kayıtları geçici dosya + atomik yeniden adlandırma ile yazılır; değişmeyen dosyalar tekrar parse edilmez.',
   'settings.security.cspTitle': 'CSP-Uyumlu AST Formül Motoru & Sandbox',
   'settings.security.cspDesc': 'Base formülleri eval()/Function() kullanmadan güvenli aritmetik parser ile çalışır; Renderer süreci sandbox + contextIsolation altındadır.',
   'settings.shortcuts.title': 'VS Code Klavye Kısayolları',
@@ -186,7 +188,7 @@ export const TR_STRINGS = {
 
   // ErrorBoundary
   'error.defaultTitle': 'Beklenmeyen bir arayüz hatası oluştu',
-  'error.appTitle': 'Terracota çalışma alanında bir hata oluştu',
+  'error.appTitle': 'Kalem çalışma alanında bir hata oluştu',
   'error.viewTitle': 'Aktif görünüm yüklenirken hata oluştu',
   'error.splitTitle': 'Bölünmüş görünüm yüklenirken hata oluştu',
   'error.safeNote': 'Yerel Vault dosyalarınız güvendedir. Aşağıdaki seçeneklerle görünümü kurtarabilirsiniz.',
@@ -198,7 +200,7 @@ export type TranslationKey = keyof typeof TR_STRINGS;
 
 export const EN_STRINGS: Record<TranslationKey, string> = {
   // General
-  'app.loading': 'Opening Terracota Vault…',
+  'app.loading': 'Opening Kalem Vault…',
   'common.cancel': 'Cancel',
   'common.create': 'Create',
   'common.open': 'Open',
@@ -245,6 +247,8 @@ export const EN_STRINGS: Record<TranslationKey, string> = {
   'tab.preview': 'Preview',
   'tab.toSource': 'Switch to Raw Markdown Source',
   'tab.toRich': 'Switch to Rich Page View',
+  'tab.penMode': 'Pen Mode (⇧⌘D)',
+  'tab.penModeExit': 'Exit Pen Mode (Esc / ⇧⌘D)',
   'tab.splitEditor': 'Split Editor Right (⌘\\)',
   'tab.newPage': 'New Page (⌘N)',
   'tab.close': 'Close (⌘W)',
@@ -306,7 +310,7 @@ export const EN_STRINGS: Record<TranslationKey, string> = {
   'settings.panels.bottomPanelTitle': 'Bottom Panel — Problems & Output',
   'settings.panels.bottomPanelDesc': 'Collapsible bottom panel showing unresolved [[Wikilink]]s and workspace output logs (⌘J).',
   'settings.panels.sidebarTitle': 'Primary Side Bar',
-  'settings.panels.sidebarDesc': 'Show or hide Open Editors, Vault tree, Outline, and Backlinks (⌘B).',
+  'settings.panels.sidebarDesc': 'Show or hide Open Editors and Vault file tree (⌘B).',
   'settings.vaults.title': 'Saved Vaults',
   'settings.vaults.personalBadge': 'Personal Vault · Local Disk',
   'settings.vaults.teamBadge': 'Team Vault · Real-Time',
@@ -324,7 +328,7 @@ export const EN_STRINGS: Record<TranslationKey, string> = {
   'settings.security.safeStorageActive': 'Active — OAuth tokens and integration secrets are encrypted via macOS Keychain / Windows DPAPI.',
   'settings.security.safeStorageBrowser': 'Disabled in browser preview mode (automatically active in Electron desktop app).',
   'settings.security.atomicTitle': 'Atomic File Writes & Incremental Vault Cache',
-  'settings.security.atomicDesc': 'All .md and .terracota-base.json writes use temp file + atomic rename; unchanged files are never re-parsed.',
+  'settings.security.atomicDesc': 'All .md and .kalem-base.json writes use temp file + atomic rename; unchanged files are never re-parsed.',
   'settings.security.cspTitle': 'CSP-Safe AST Formula Engine & Sandbox',
   'settings.security.cspDesc': 'Base formulas run via a safe arithmetic parser without eval()/Function(); Renderer runs under sandbox + contextIsolation.',
   'settings.shortcuts.title': 'VS Code Keyboard Shortcuts',
@@ -381,7 +385,7 @@ export const EN_STRINGS: Record<TranslationKey, string> = {
 
   // ErrorBoundary
   'error.defaultTitle': 'An unexpected UI error occurred',
-  'error.appTitle': 'An error occurred in Terracota workspace',
+  'error.appTitle': 'An error occurred in Kalem workspace',
   'error.viewTitle': 'Failed to render the active view',
   'error.splitTitle': 'Failed to render the split view',
   'error.safeNote': 'Your local Vault files are safe. Use the options below to recover the view.',

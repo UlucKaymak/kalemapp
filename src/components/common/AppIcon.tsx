@@ -150,6 +150,7 @@ export function isImageIconPath(icon?: string | null): boolean {
     icon.startsWith('http://') ||
     icon.startsWith('https://') ||
     icon.startsWith('data:') ||
+    icon.startsWith('kalem-asset:') ||
     icon.startsWith('terracota-asset:')
   );
 }

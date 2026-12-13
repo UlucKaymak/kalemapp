@@ -159,7 +159,7 @@ describe('Vault Service (Atomic Writes, Incremental Cache & Link Refactoring)', 
   let tmpVault: string;
 
   beforeEach(async () => {
-    tmpVault = await fs.mkdtemp(path.join(os.tmpdir(), 'terracota-vault-test-'));
+    tmpVault = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-vault-test-'));
     clearVaultCache();
   });
 
@@ -452,7 +452,7 @@ describe('Notion Pro Base Column Calculations', () => {
     const serialized = serializeFrontmatter(
       {
         title: 'Özel Sayfa',
-        eposta: 'ekip@terracota.app',
+        eposta: 'ekip@kalem.app',
         konum: 'İstanbul',
         _props: serializePageCustomProps(customDefs),
       },
@@ -461,7 +461,7 @@ describe('Notion Pro Base Column Calculations', () => {
     const reparsed = parseFrontmatter(serialized);
     const restoredDefs = parsePageCustomProps(reparsed.frontmatter);
     expect(restoredDefs).toEqual(customDefs);
-    expect(reparsed.frontmatter.eposta).toBe('ekip@terracota.app');
+    expect(reparsed.frontmatter.eposta).toBe('ekip@kalem.app');
     expect(reparsed.frontmatter.konum).toBe('İstanbul');
   });
 
@@ -486,5 +486,14 @@ describe('Notion Pro Base Column Calculations', () => {
     expect(tags).not.toContain('anchor');
     expect(tags).not.toContain('kodici');
     expect(tags).not.toContain('fencedkod');
+  });
+
+  it('supports Kalem inline-base fences and legacy terracota-base fences seamlessly', () => {
+    const htmlKalem = markdownToHtml('```kalem-base\nsource: Projeler\nview: proj-gallery\n```');
+    const htmlLegacy = markdownToHtml('```terracota-base\nsource: Projeler\nview: proj-gallery\n```');
+    expect(htmlKalem).toContain('data-type="inline-base"');
+    expect(htmlKalem).toContain('data-source="Projeler"');
+    expect(htmlLegacy).toContain('data-type="inline-base"');
+    expect(htmlLegacy).toContain('data-source="Projeler"');
   });
 });

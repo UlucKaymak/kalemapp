@@ -11,6 +11,12 @@ import type {
   NoteSummary,
 } from '@shared/types';
 import { AppIcon } from '@/components/common/AppIcon';
+import { InkStrokePath, InkToolbar } from '@/components/common/InkToolbar';
+import {
+  HIGHLIGHTER_OPACITY,
+  hitTestStroke,
+  resolveStrokeColor,
+} from '@/lib/inkEngine';
 import { CanvasRichText } from './CanvasRichTextEditor';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import {
@@ -51,6 +57,8 @@ type CanvasTool =
 interface CanvasViewProps {
   canvas: CanvasDocument;
   allNotes: NoteSummary[];
+  inkActive?: boolean;
+  onSetInkActive?: (active: boolean) => void;
   onSave: (canvasId: string, data: CanvasData) => Promise<void>;
   onRename: (canvasId: string, newName: string) => Promise<void>;
   onOpenNote: (noteId: string) => void;
@@ -199,22 +207,6 @@ function buildBezierEdgePath(
   return { path, midX, midY };
 }
 
-function strokeToSvgPath(points: [number, number][]): string {
-  if (points.length === 0) return '';
-  if (points.length === 1) {
-    return `M ${points[0][0]} ${points[0][1]} L ${points[0][0] + 0.5} ${points[0][1] + 0.5}`;
-  }
-  let d = `M ${points[0][0]} ${points[0][1]}`;
-  for (let i = 1; i < points.length - 1; i++) {
-    const mx = (points[i][0] + points[i + 1][0]) / 2;
-    const my = (points[i][1] + points[i + 1][1]) / 2;
-    d += ` Q ${points[i][0]} ${points[i][1]}, ${mx} ${my}`;
-  }
-  const last = points[points.length - 1];
-  d += ` L ${last[0]} ${last[1]}`;
-  return d;
-}
-
 const SHAPE_OPTIONS: { id: CanvasShapeKind; label: string }[] = [
   { id: 'rounded', label: 'Kart' },
   { id: 'rect', label: 'Kare' },
@@ -226,16 +218,24 @@ const SHAPE_OPTIONS: { id: CanvasShapeKind; label: string }[] = [
 export const CanvasView: React.FC<CanvasViewProps> = ({
   canvas,
   allNotes,
+  inkActive,
+  onSetInkActive,
   onSave,
   onOpenNote,
   onTurnIntoPage,
 }) => {
-  const { saveAsset, resolveAssetUrl } = useWorkspace();
+  const {
+    saveAsset,
+    resolveAssetUrl,
+    inkSettings,
+    updateInkSettings,
+    reportInkStrokeCount,
+  } = useWorkspace();
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const lastCursorWorldRef = useRef<{ x: number; y: number } | null>(null);
 
   const [data, setData] = useState<CanvasData>(canvas.data);
-  const [tool, setTool] = useState<CanvasTool>('select');
+  const [tool, setTool] = useState<CanvasTool>(() => (inkActive ? 'draw' : 'select'));
   const [spacePressed, setSpacePressed] = useState(false);
 
   // Camera state (world -> screen: screen = world * zoom + pan)
@@ -264,7 +264,32 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     cursorY: number;
   } | null>(null);
   const [activeStroke, setActiveStroke] = useState<CanvasStroke | null>(null);
-  const [penColor, setPenColor] = useState<CanvasColorCode>('default');
+  const [erasingStrokeIds, setErasingStrokeIds] = useState<Set<string>>(() => new Set());
+  const dataRef = useRef(data);
+  dataRef.current = data;
+
+  // Keep Canvas draw tool synced with TabBar/global Pen Mode toggle
+  const prevToolRef = useRef<CanvasTool>(tool);
+
+  useEffect(() => {
+    if (inkActive === undefined) return;
+    if (inkActive) {
+      setTool('draw');
+    } else {
+      setTool((curr) => (curr === 'draw' ? 'select' : curr));
+    }
+  }, [inkActive]);
+
+  useEffect(() => {
+    if (prevToolRef.current === tool) return;
+    prevToolRef.current = tool;
+    if (inkActive !== undefined && (tool === 'draw') === inkActive) return;
+    onSetInkActive?.(tool === 'draw');
+  }, [tool, inkActive, onSetInkActive]);
+
+  useEffect(() => {
+    reportInkStrokeCount(`canvas:${canvas.id}`, (data.strokes || []).length);
+  }, [canvas.id, data.strokes, reportInkStrokeCount]);
 
   // Undo / Redo history stacks
   const historyRef = useRef<{ past: CanvasData[]; future: CanvasData[] }>({
@@ -464,7 +489,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         return;
       }
 
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd' && !inInput) {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'd' && !inInput) {
         if (selectedNodeIds.length > 0) {
           e.preventDefault();
           duplicateSelection();
@@ -489,6 +514,23 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         fitAllToView();
       } else if (!e.metaKey && !e.ctrlKey && !e.altKey) {
         const k = e.key.toLowerCase();
+        if (tool === 'draw') {
+          if (k === 'p' || k === '1') {
+            e.preventDefault();
+            updateInkSettings({ tool: 'pen', lastDrawTool: 'pen', visible: true });
+            return;
+          }
+          if (k === 'h' || k === '2') {
+            e.preventDefault();
+            updateInkSettings({ tool: 'highlighter', lastDrawTool: 'highlighter', visible: true });
+            return;
+          }
+          if (k === 'e' || k === '3') {
+            e.preventDefault();
+            updateInkSettings({ tool: 'eraser', visible: true });
+            return;
+          }
+        }
         if (k === 'v') setTool('select');
         else if (k === 'h') setTool('pan');
         else if (k === 't') setTool('text');
@@ -513,6 +555,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       window.removeEventListener('keyup', onKeyUp);
     };
   }, [
+    tool,
+    updateInkSettings,
     handleUndo,
     handleRedo,
     deleteSelection,
@@ -824,32 +868,108 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
     if (tool === 'draw') {
       e.preventDefault();
-      const colorMeta = getColorMeta(penColor);
+      if (!inkSettings.visible) {
+        updateInkSettings({ visible: true });
+      }
+
+      // Object Eraser in world space
+      if (inkSettings.tool === 'eraser') {
+        const hitSet = new Set<string>();
+        const checkErase = (wx: number, wy: number) => {
+          const radiusWorld = 14 / Math.max(0.25, cameraRef.current.zoom);
+          let changed = false;
+          for (const st of dataRef.current.strokes || []) {
+            if (!hitSet.has(st.id) && hitTestStroke(st, wx, wy, radiusWorld)) {
+              hitSet.add(st.id);
+              changed = true;
+            }
+          }
+          if (changed) {
+            setErasingStrokeIds(new Set(hitSet));
+          }
+        };
+
+        checkErase(world.x, world.y);
+
+        const onMove = (ev: PointerEvent) => {
+          const pt = screenToWorld(ev.clientX, ev.clientY);
+          checkErase(pt.x, pt.y);
+        };
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          setErasingStrokeIds(new Set());
+          if (hitSet.size > 0) {
+            commitData((prev) => ({
+              ...prev,
+              strokes: (prev.strokes || []).filter((st) => !hitSet.has(st.id)),
+            }));
+          }
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        return;
+      }
+
+      // Pen or Highlighter with Stylus Pressure Support
+      const drawTool: 'pen' | 'highlighter' =
+        inkSettings.tool === 'highlighter' ? 'highlighter' : 'pen';
       const strokeId = genId('stroke');
-      let points: [number, number][] = [[Math.round(world.x), Math.round(world.y)]];
+      const isStylus = e.pointerType === 'pen';
+      let points: [number, number][] = [
+        [Math.round(world.x * 10) / 10, Math.round(world.y * 10) / 10],
+      ];
+      let pressures: number[] | undefined = isStylus
+        ? [e.pressure > 0 ? Math.round(e.pressure * 100) / 100 : 0.5]
+        : undefined;
+
       const strokeObj: CanvasStroke = {
         id: strokeId,
-        color: colorMeta.stroke,
-        width: 2.5,
+        color: resolveStrokeColor(inkSettings.colorCode, drawTool),
+        width:
+          drawTool === 'highlighter'
+            ? inkSettings.highlighterWidth
+            : inkSettings.penWidth,
+        tool: drawTool,
+        ...(drawTool === 'highlighter' ? { opacity: HIGHLIGHTER_OPACITY } : {}),
         points,
+        ...(pressures ? { pressures } : {}),
       };
       setActiveStroke(strokeObj);
 
       const onMove = (ev: PointerEvent) => {
         const pt = screenToWorld(ev.clientX, ev.clientY);
         const last = points[points.length - 1];
-        if (Math.hypot(pt.x - last[0], pt.y - last[1]) < 3) return;
-        points = [...points, [Math.round(pt.x), Math.round(pt.y)]];
-        setActiveStroke({ ...strokeObj, points });
+        if (Math.hypot(pt.x - last[0], pt.y - last[1]) < 2.5) return;
+        points = [
+          ...points,
+          [Math.round(pt.x * 10) / 10, Math.round(pt.y * 10) / 10],
+        ];
+        if (pressures) {
+          const p = ev.pressure > 0 ? ev.pressure : 0.5;
+          pressures = [...pressures, Math.round(p * 100) / 100];
+        }
+        setActiveStroke({
+          ...strokeObj,
+          points,
+          ...(pressures ? { pressures } : {}),
+        });
       };
       const onUp = () => {
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
         setActiveStroke(null);
-        if (points.length >= 2) {
+        if (points.length >= 1) {
           commitData((prev) => ({
             ...prev,
-            strokes: [...(prev.strokes || []), { ...strokeObj, points }],
+            strokes: [
+              ...(prev.strokes || []),
+              {
+                ...strokeObj,
+                points,
+                ...(pressures ? { pressures } : {}),
+              },
+            ],
           }));
         }
       };
@@ -1270,29 +1390,29 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
               </marker>
             </defs>
 
-            {/* Saved Freehand Strokes */}
-            {(data.strokes || []).map((st) => (
-              <path
-                key={st.id}
-                d={strokeToSvgPath(st.points)}
-                fill="none"
-                stroke={st.color}
-                strokeWidth={st.width}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            ))}
-
-            {/* Active Pen Stroke */}
-            {activeStroke && (
-              <path
-                d={strokeToSvgPath(activeStroke.points)}
-                fill="none"
-                stroke={activeStroke.color}
-                strokeWidth={activeStroke.width}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
+            {/* Saved Freehand Strokes (Highlighters first, then Pen strokes) */}
+            {inkSettings.visible && (
+              <>
+                {(data.strokes || [])
+                  .filter((st) => st.tool === 'highlighter')
+                  .map((st) => (
+                    <InkStrokePath
+                      key={st.id}
+                      stroke={st}
+                      dimmed={erasingStrokeIds.has(st.id)}
+                    />
+                  ))}
+                {(data.strokes || [])
+                  .filter((st) => st.tool !== 'highlighter')
+                  .map((st) => (
+                    <InkStrokePath
+                      key={st.id}
+                      stroke={st}
+                      dimmed={erasingStrokeIds.has(st.id)}
+                    />
+                  ))}
+                {activeStroke && <InkStrokePath stroke={activeStroke} />}
+              </>
             )}
 
             {/* Connectors (Edges) */}
@@ -1760,43 +1880,22 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           })}
         </div>
 
-        {/* Floating Pen Color Bar when Draw Tool is Active */}
+        {/* Unified Floating Ink Toolbar when Draw Tool is Active */}
         {tool === 'draw' && (
-          <div
-            onPointerDown={(e) => e.stopPropagation()}
-            style={{ boxShadow: 'var(--shadow-md)' }}
-            className="absolute top-3.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 backdrop-blur-md text-xs"
-          >
-            <PenTool size={12} className="text-[var(--accent)]" />
-            <span className="text-[11px] text-[var(--text-secondary)] mr-1">Kalem</span>
-            {CANVAS_COLORS.map((c) => (
-              <button
-                key={c.code}
-                type="button"
-                onClick={() => setPenColor(c.code)}
-                title={c.label}
-                style={{ backgroundColor: c.swatch }}
-                className={`w-4 h-4 rounded-full cursor-pointer transition ${
-                  penColor === c.code
-                    ? 'ring-2 ring-offset-2 ring-offset-[var(--vsc-elevated)] ring-[var(--accent)] scale-110'
-                    : 'opacity-80 hover:opacity-100'
-                }`}
-              />
-            ))}
-            {(data.strokes || []).length > 0 && (
-              <>
-                <span className="w-px h-3.5 bg-[var(--vsc-border)] mx-0.5" />
-                <button
-                  type="button"
-                  onClick={() =>
-                    commitData((prev) => ({ ...prev, strokes: [] }))
-                  }
-                  className="text-[11px] text-[var(--crimson)] hover:underline cursor-pointer outline-none"
-                >
-                  Çizimleri Temizle
-                </button>
-              </>
-            )}
+          <div className="absolute top-3.5 left-1/2 -translate-x-1/2 z-30">
+            <InkToolbar
+              settings={inkSettings}
+              onUpdateSettings={updateInkSettings}
+              strokeCount={(data.strokes || []).length}
+              canUndo={historyVersion >= 0 && historyRef.current.past.length > 0}
+              canRedo={historyVersion >= 0 && historyRef.current.future.length > 0}
+              onUndo={handleUndo}
+              onRedo={handleRedo}
+              onClearAll={() =>
+                commitData((prev) => ({ ...prev, strokes: [] }))
+              }
+              onClose={() => setTool('select')}
+            />
           </div>
         )}
 

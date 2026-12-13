@@ -26,7 +26,7 @@ export class ErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
-    console.error('[terracota] Uncaught UI error:', error, info.componentStack);
+    console.error('[kalem] Uncaught UI error:', error, info.componentStack);
   }
 
   handleReset = () => {

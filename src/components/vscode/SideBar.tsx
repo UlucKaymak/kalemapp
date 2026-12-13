@@ -1,11 +1,9 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type {
-  BacklinkEntry,
   DatabaseConfig,
   MemberProfile,
   MentionEntry,
-  NoteDocument,
   NoteSummary,
   TagCount,
   VaultProfile,
@@ -16,8 +14,6 @@ import { useDismissable } from '@/hooks/useDismissable';
 import { useI18n } from '@/lib/i18n';
 import { AppIcon } from '@/components/common/AppIcon';
 import {
-  ArrowDownLeft,
-  ArrowUpRight,
   AtSign,
   Check,
   CheckCheck,
@@ -69,8 +65,6 @@ interface SideBarProps {
   readMentionIds: Set<string>;
   openTabs: EditorTab[];
   activeTabId: string | null;
-  activeNote: NoteDocument | null;
-  activeBacklinks: BacklinkEntry[];
   onSelectNote: (noteId: string) => void;
   onSelectDatabase: (dbId: string) => void;
   onSelectCanvas?: (canvasId: string) => void;
@@ -89,8 +83,6 @@ interface SideBarProps {
   onDeleteFolder: (folderPath: string) => Promise<void>;
   onRevealInFileManager: (relativePath: string) => Promise<boolean>;
   platform: string;
-  onNavigateWikilink: (target: string) => void;
-  onOpenLocalGraph: () => void;
   onSelectCurrentUser: (handle: string) => void;
   onMarkMentionRead: (mentionId: string) => void;
   onMarkAllMentionsRead: () => void;
@@ -116,8 +108,6 @@ export const SideBar: React.FC<SideBarProps> = ({
   readMentionIds,
   openTabs,
   activeTabId,
-  activeNote,
-  activeBacklinks,
   onSelectNote,
   onSelectDatabase,
   onSelectCanvas,
@@ -136,8 +126,6 @@ export const SideBar: React.FC<SideBarProps> = ({
   onDeleteFolder,
   onRevealInFileManager,
   platform,
-  onNavigateWikilink,
-  onOpenLocalGraph,
   onSelectCurrentUser,
   onMarkMentionRead,
   onMarkAllMentionsRead,
@@ -162,7 +150,6 @@ export const SideBar: React.FC<SideBarProps> = ({
   // VS Code Explorer collapsible accordion sections
   const [secOpenEditors, setSecOpenEditors] = useState(true);
   const [secVault, setSecVault] = useState(true);
-  const [secBacklinks, setSecBacklinks] = useState(true);
 
   // Search panel state
   const { t } = useI18n();
@@ -625,81 +612,6 @@ export const SideBar: React.FC<SideBarProps> = ({
             {secVault && (
               <div className="flex-1 overflow-y-auto py-1">
                 {tree.map((node) => renderTreeNode(node))}
-              </div>
-            )}
-          </div>
-
-          {/* Section 3: BACKLINKS & LINKS (VS Code bottom collapsible accordion) */}
-          <div className="border-t border-[var(--vsc-border)] shrink-0">
-            <div className="w-full h-[22px] px-1.5 flex items-center gap-1 text-[11px] font-bold tracking-wider uppercase text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]">
-              <button
-                type="button"
-                onClick={() => setSecBacklinks((v) => !v)}
-                className="flex items-center gap-1 flex-1 text-left cursor-pointer"
-              >
-                <ChevronRight
-                  size={13}
-                  className="transition-transform duration-100"
-                  style={{ transform: secBacklinks ? 'rotate(90deg)' : 'rotate(0deg)' }}
-                />
-                <span>BAĞLANTILAR</span>
-                <span className="text-[10px] font-mono-code text-[var(--text-muted)] ml-1">
-                  ({activeBacklinks.length})
-                </span>
-              </button>
-              {activeNote && (
-                <button
-                  type="button"
-                  onClick={onOpenLocalGraph}
-                  className="p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--accent)] cursor-pointer mr-1"
-                  title="Yerel Graph Görünümünü Aç"
-                >
-                  <Network size={12} />
-                </button>
-              )}
-            </div>
-            {secBacklinks && (
-              <div className="max-h-44 overflow-y-auto px-2 py-1.5 space-y-1">
-                {!activeNote ? (
-                  <div className="px-2 text-[11px] text-[var(--text-muted)] italic">
-                    Bir sayfa seçili değil.
-                  </div>
-                ) : (
-                  <>
-                    {activeBacklinks.length === 0 && activeNote.outgoingLinks.length === 0 && (
-                      <div className="px-2 text-[11px] text-[var(--text-muted)] italic">
-                        Henüz bağlantı yok. <code className="font-mono-code">[[Not]]</code> ile bağla.
-                      </div>
-                    )}
-                    {activeBacklinks.map((b) => (
-                      <button
-                        key={b.sourceId}
-                        type="button"
-                        onClick={() => onSelectNote(b.sourceId)}
-                        className="w-full text-left px-2 py-1 rounded hover:bg-[var(--vsc-hover)] transition cursor-pointer"
-                      >
-                        <div className="flex items-center gap-1.5 text-[12px] text-[var(--text-primary)]">
-                          <ArrowDownLeft size={11} className="text-[var(--accent)] shrink-0" />
-                          <span className="truncate font-medium">{b.sourceTitle}</span>
-                        </div>
-                        <div className="text-[11px] text-[var(--text-muted)] truncate pl-4">
-                          {b.context}
-                        </div>
-                      </button>
-                    ))}
-                    {activeNote.outgoingLinks.map((target) => (
-                      <button
-                        key={target}
-                        type="button"
-                        onClick={() => onNavigateWikilink(target)}
-                        className="w-full text-left px-2 py-1 rounded hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]"
-                      >
-                        <ArrowUpRight size={11} className="text-[var(--sage)] shrink-0" />
-                        <span className="truncate">{target}</span>
-                      </button>
-                    ))}
-                  </>
-                )}
               </div>
             )}
           </div>

@@ -20,6 +20,11 @@ import {
   resolveAppearanceMode,
 } from '@/lib/themeEngine';
 import {
+  loadInkSettings,
+  saveInkSettings,
+  type InkToolSettings,
+} from '@/lib/inkEngine';
+import {
   I18nProvider,
   resolveLocale,
   translate,
@@ -29,6 +34,7 @@ import { WorkspaceProvider } from '@/context/WorkspaceContext';
 import { useDismissable } from '@/hooks/useDismissable';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { AppIcon, MODAL_BASE_ICON_PRESETS } from '@/components/common/AppIcon';
+import { KalemLogo } from '@/components/common/KalemLogo';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { ActivityBar, type ActivityPanel } from '@/components/vscode/ActivityBar';
 import { SideBar, type EditorTab } from '@/components/vscode/SideBar';
@@ -221,6 +227,35 @@ export const App: React.FC = () => {
   const [editorMode, setEditorMode] = useState<'rich' | 'source'>('rich');
   const [splitEditorMode, setSplitEditorMode] = useState<'rich' | 'source'>('rich');
   const [graphLocalMode, setGraphLocalMode] = useState(false);
+
+  // Global Pen / Ink Everywhere state (shared across Notes, Bases, Graph, and Canvas)
+  const [inkSettings, setInkSettings] = useState<InkToolSettings>(() => loadInkSettings());
+  const [primaryInkActive, setPrimaryInkActive] = useState(false);
+  const [splitInkActive, setSplitInkActive] = useState(false);
+  const [inkStrokeCounts, setInkStrokeCounts] = useState<Record<string, number>>({});
+
+  const updateInkSettings = useCallback((patch: Partial<InkToolSettings>) => {
+    setInkSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveInkSettings(next);
+      return next;
+    });
+  }, []);
+
+  const reportInkStrokeCount = useCallback((docKey: string, count: number) => {
+    setInkStrokeCounts((prev) => {
+      if ((prev[docKey] || 0) === count) return prev;
+      return { ...prev, [docKey]: count };
+    });
+  }, []);
+
+  const toggleFocusedInkMode = useCallback(() => {
+    if (isSplitOpenRef.current && focusedGroupRef.current === 'split') {
+      setSplitInkActive((v) => !v);
+    } else {
+      setPrimaryInkActive((v) => !v);
+    }
+  }, []);
 
   const isSplitOpen = splitTabs.length > 0;
   const focusedGroupRef = useRef<'primary' | 'split'>('primary');
@@ -882,6 +917,9 @@ export const App: React.FC = () => {
         e.preventDefault();
         setActivePanel('search');
         setSidebarOpen(true);
+      } else if (key === 'd' && e.shiftKey) {
+        e.preventDefault();
+        toggleFocusedInkMode();
       } else if (key === 'g') {
         e.preventDefault();
         openGraphTab(false);
@@ -914,6 +952,7 @@ export const App: React.FC = () => {
     activeTabId,
     splitActiveTabId,
     focusedGroup,
+    toggleFocusedInkMode,
   ]);
 
   const handleSaveNote = useCallback(
@@ -1553,6 +1592,9 @@ export const App: React.FC = () => {
         client.saveAsset(payload),
       showEmojiPanel: () =>
         client.showEmojiPanel ? client.showEmojiPanel() : Promise.resolve(false),
+      inkSettings,
+      updateInkSettings,
+      reportInkStrokeCount,
     }),
     [
       vault,
@@ -1565,8 +1607,40 @@ export const App: React.FC = () => {
       handleUpdateDatabaseConfig,
       handleCreateBaseInline,
       client,
+      inkSettings,
+      updateInkSettings,
+      reportInkStrokeCount,
     ]
   );
+
+  const isDrawableTab = (tab: EditorTab | null) =>
+    Boolean(
+      tab &&
+        (tab.kind === 'note' ||
+          tab.kind === 'database' ||
+          tab.kind === 'canvas' ||
+          tab.kind === 'graph')
+    );
+
+  const tabHasInkStrokes = (tab: EditorTab | null) => {
+    if (!tab) return false;
+    if (tab.kind === 'note' || tab.kind === 'canvas') {
+      return (inkStrokeCounts[tab.id] || 0) > 0;
+    }
+    if (tab.kind === 'database') {
+      const baseId = tab.id.replace(/^db:/, '');
+      const prefix = `base:${baseId}:`;
+      return Object.entries(inkStrokeCounts).some(
+        ([k, v]) => k.startsWith(prefix) && v > 0
+      );
+    }
+    if (tab.kind === 'graph') {
+      return Object.entries(inkStrokeCounts).some(
+        ([k, v]) => k.startsWith('graph:') && v > 0
+      );
+    }
+    return false;
+  };
 
   // VS Code Breadcrumbs segments
   const breadcrumbSegments = useMemo(() => {
@@ -1653,9 +1727,7 @@ export const App: React.FC = () => {
     return (
       <div className="h-screen w-screen flex items-center justify-center bg-[var(--vsc-editor-bg)] text-[var(--text-secondary)]">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center font-bold text-lg">
-            T
-          </div>
+          <KalemLogo size={44} />
           <span className="text-xs text-[var(--text-muted)]">
             {t('app.loading')}
           </span>
@@ -1718,8 +1790,6 @@ export const App: React.FC = () => {
             readMentionIds={readMentionIds}
             openTabs={openTabs}
             activeTabId={activeTabId}
-            activeNote={activeNote}
-            activeBacklinks={activeBacklinks}
             onSelectNote={openNote}
             onSelectDatabase={(dbId) => openDatabase(dbId)}
             onSelectCanvas={(canvasId) => openCanvas(canvasId)}
@@ -1745,8 +1815,6 @@ export const App: React.FC = () => {
             onDeleteFolder={handleDeleteFolder}
             onRevealInFileManager={(relPath) => client.revealInFileManager(relPath)}
             platform={client.platform}
-            onNavigateWikilink={handleNavigateWikilink}
-            onOpenLocalGraph={() => openGraphTab(true)}
             onSelectCurrentUser={setCurrentUserHandle}
             onMarkMentionRead={markMentionRead}
             onMarkAllMentionsRead={markAllMentionsRead}
@@ -1773,6 +1841,9 @@ export const App: React.FC = () => {
                 breadcrumbSegments={breadcrumbSegments}
                 editorMode={editorMode}
                 isNoteActive={activeTab?.kind === 'note'}
+                canDraw={isDrawableTab(activeTab)}
+                isDrawActive={primaryInkActive && isDrawableTab(activeTab)}
+                hasInkStrokes={tabHasInkStrokes(activeTab)}
                 isSplitOpen={isSplitOpen}
                 isGroupFocused={!isSplitOpen || focusedGroup === 'primary'}
                 draggingTab={draggingTab}
@@ -1784,6 +1855,7 @@ export const App: React.FC = () => {
                   setActiveTabId(id);
                 }}
                 onCloseTab={closeTab}
+                onToggleDraw={() => setPrimaryInkActive((v) => !v)}
                 onToggleSplit={handleToggleSplit}
                 onNewNote={() => handleCreateNote('', 'Adsız', undefined, 'primary')}
                 onToggleEditorMode={() =>
@@ -1853,6 +1925,8 @@ export const App: React.FC = () => {
                     note={activeNote}
                     allNotes={vault.notes}
                     mode={editorMode}
+                    inkActive={primaryInkActive}
+                    onSetInkActive={setPrimaryInkActive}
                     onSave={handleSaveNote}
                     onSaveRaw={handleSaveNoteRaw}
                     onRename={handleRenameNote}
@@ -1870,6 +1944,8 @@ export const App: React.FC = () => {
                     base={activeDatabase}
                     allBases={vault.bases}
                     allNotes={vault.notes}
+                    inkActive={primaryInkActive}
+                    onSetInkActive={setPrimaryInkActive}
                     onOpenNote={openPeekNote}
                     onUpdateNoteFrontmatter={handleUpdateRecordFrontmatter}
                     onCreateRecord={handleCreateDatabaseRecord}
@@ -1881,6 +1957,8 @@ export const App: React.FC = () => {
                   <CanvasView
                     canvas={activeCanvas}
                     allNotes={vault.notes}
+                    inkActive={primaryInkActive}
+                    onSetInkActive={setPrimaryInkActive}
                     onSave={handleSaveCanvas}
                     onRename={handleRenameCanvas}
                     onOpenNote={openPeekNote}
@@ -1894,6 +1972,8 @@ export const App: React.FC = () => {
                     activeNoteId={activeNoteId}
                     initialLocalMode={graphLocalMode}
                     theme={theme}
+                    inkActive={primaryInkActive}
+                    onSetInkActive={setPrimaryInkActive}
                     onOpenNote={openNote}
                     onSelectTagFilter={() => {
                       setActivePanel('tags');
@@ -1939,6 +2019,12 @@ export const App: React.FC = () => {
                 {/* Minimalist Obsidian-style Empty Tab Actions */}
                 {!activeTab && (
                   <div className="flex-1 flex flex-col items-center justify-center p-8 select-none">
+                    <div className="flex flex-col items-center gap-2 mb-6">
+                      <KalemLogo size={44} className="drop-shadow-sm" />
+                      <span className="text-[13px] font-medium tracking-tight text-[var(--text-muted)]">
+                        Kalem
+                      </span>
+                    </div>
                     <div className="flex flex-col gap-2.5 w-[216px]">
                       <button
                         type="button"
@@ -2049,6 +2135,9 @@ export const App: React.FC = () => {
                     breadcrumbSegments={splitBreadcrumbSegments}
                     editorMode={splitEditorMode}
                     isNoteActive={splitTab.kind === 'note'}
+                    canDraw={isDrawableTab(splitTab)}
+                    isDrawActive={splitInkActive && isDrawableTab(splitTab)}
+                    hasInkStrokes={tabHasInkStrokes(splitTab)}
                     isGroupFocused={focusedGroup === 'split'}
                     draggingTab={draggingTab}
                     onDragTabStart={setDraggingTab}
@@ -2059,6 +2148,7 @@ export const App: React.FC = () => {
                       setSplitActiveTabId(id);
                     }}
                     onCloseTab={closeSplitTab}
+                    onToggleDraw={() => setSplitInkActive((v) => !v)}
                     onCloseGroup={closeSplitGroup}
                     onNewNote={() => handleCreateNote('', 'Adsız', undefined, 'split')}
                     onToggleEditorMode={() =>
@@ -2099,6 +2189,8 @@ export const App: React.FC = () => {
                           note={splitNote}
                           allNotes={vault.notes}
                           mode={splitEditorMode}
+                          inkActive={splitInkActive}
+                          onSetInkActive={setSplitInkActive}
                           onSave={handleSaveNote}
                           onSaveRaw={handleSaveNoteRaw}
                           onRename={handleRenameNote}
@@ -2115,6 +2207,8 @@ export const App: React.FC = () => {
                           base={splitDatabase}
                           allBases={vault.bases}
                           allNotes={vault.notes}
+                          inkActive={splitInkActive}
+                          onSetInkActive={setSplitInkActive}
                           onOpenNote={openPeekNote}
                           onUpdateNoteFrontmatter={handleUpdateRecordFrontmatter}
                           onCreateRecord={handleCreateDatabaseRecord}
@@ -2125,6 +2219,8 @@ export const App: React.FC = () => {
                         <CanvasView
                           canvas={splitCanvas}
                           allNotes={vault.notes}
+                          inkActive={splitInkActive}
+                          onSetInkActive={setSplitInkActive}
                           onSave={handleSaveCanvas}
                           onRename={handleRenameCanvas}
                           onOpenNote={openPeekNote}
@@ -2137,6 +2233,8 @@ export const App: React.FC = () => {
                           activeNoteId={splitNoteId || activeNoteId}
                           initialLocalMode={graphLocalMode}
                           theme={theme}
+                          inkActive={splitInkActive}
+                          onSetInkActive={setSplitInkActive}
                           onOpenNote={(id) => openNote(id, 'split')}
                           onSelectTagFilter={() => {
                             setActivePanel('tags');
@@ -2291,6 +2389,11 @@ export const App: React.FC = () => {
         accentPreset={accentPreset}
         showStatusBar={showStatusBar}
         bottomPanelOpen={bottomPanelOpen}
+        isDrawActive={
+          isSplitOpen && focusedGroup === 'split'
+            ? splitInkActive
+            : primaryInkActive
+        }
         onClose={() => setSearchOpen(false)}
         onSelectNote={openNote}
         onSelectCanvas={(canvasId) => openCanvas(canvasId)}
@@ -2311,6 +2414,7 @@ export const App: React.FC = () => {
         onSelectAccentPreset={setAccentPreset}
         onToggleStatusBar={() => setShowStatusBar((v) => !v)}
         onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
+        onToggleDraw={toggleFocusedInkMode}
         onSwitchVault={handleSwitchVault}
       />
 

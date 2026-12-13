@@ -1,0 +1,355 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  MET_COVER_CATEGORIES,
+  MET_MUSEUM_TOP_100,
+  type MetCoverCategory,
+  type MetMuseumCover,
+} from './metMuseumCovers';
+import { useWorkspace } from '@/context/WorkspaceContext';
+import {
+  Landmark,
+  Link2,
+  Palette,
+  RotateCcw,
+  Search,
+  Shuffle,
+  Upload,
+  X,
+} from 'lucide-react';
+
+export const COVER_GRADIENT_PRESETS = [
+  { id: 'terracotta', label: 'Kömür' },
+  { id: 'kiln', label: 'Obsidyen' },
+  { id: 'sage', label: 'Grafit' },
+  { id: 'desert', label: 'Gümüş' },
+  { id: 'mediterranean', label: 'Bazalt' },
+];
+
+type CoverTab = 'met' | 'gradients' | 'upload';
+
+interface CoverPickerPopoverProps {
+  currentCover?: string | null;
+  onSelect: (coverValue: string) => void;
+  onClear?: () => void;
+}
+
+export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
+  currentCover,
+  onSelect,
+  onClear,
+}) => {
+  const { pickAssetFile, saveAsset } = useWorkspace();
+
+  const [tab, setTab] = useState<CoverTab>('met');
+  const [category, setCategory] = useState<MetCoverCategory>('all');
+  const [query, setQuery] = useState('');
+  const [urlInput, setUrlInput] = useState(
+    currentCover && /^https?:\/\//i.test(currentCover) ? currentCover : ''
+  );
+  const [dragOver, setDragOver] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
+  const searchRef = useRef<HTMLInputElement | null>(null);
+
+  const filteredArtworks = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return MET_MUSEUM_TOP_100.filter((art) => {
+      if (category !== 'all' && art.category !== category) return false;
+      if (!q) return true;
+      return (
+        art.title.toLowerCase().includes(q) ||
+        art.artist.toLowerCase().includes(q) ||
+        art.date.toLowerCase().includes(q)
+      );
+    });
+  }, [category, query]);
+
+  const pickRandomMet = () => {
+    const pool = filteredArtworks.length > 0 ? filteredArtworks : MET_MUSEUM_TOP_100;
+    const candidates = pool.filter((a) => a.imageUrl !== currentCover);
+    const list = candidates.length > 0 ? candidates : pool;
+    const chosen = list[Math.floor(Math.random() * list.length)];
+    if (chosen) onSelect(chosen.imageUrl);
+  };
+
+  const handleUploadFile = async (file: File) => {
+    if (!file.type.startsWith('image/')) return;
+    setUploading(true);
+    try {
+      const base64Data = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () =>
+          typeof reader.result === 'string'
+            ? resolve(reader.result)
+            : reject(new Error('Read failed'));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      const saved = await saveAsset({
+        fileName: file.name || `cover-${Date.now()}.png`,
+        base64Data,
+      });
+      onSelect(saved.relativePath);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div
+      style={{ width: 440, maxWidth: 'calc(100vw - 32px)', boxShadow: 'var(--shadow-lg)' }}
+      className="rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] overflow-hidden text-xs select-none notion-font-sans"
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+    >
+      {/* Top Tabs + Shuffle & Clear */}
+      <div className="flex items-center justify-between px-2 pt-1.5 border-b border-[var(--vsc-border)]">
+        <div className="flex items-center gap-0.5">
+          {(
+            [
+              { id: 'met', label: 'The Met (100)', Icon: Landmark },
+              { id: 'gradients', label: 'Gradyan', Icon: Palette },
+              { id: 'upload', label: 'Yükle / URL', Icon: Upload },
+            ] as const
+          ).map((item) => {
+            const active = tab === item.id;
+            const TabIcon = item.Icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11.5px] font-medium border-b-2 -mb-px transition cursor-pointer outline-none ${
+                  active
+                    ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                    : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                }`}
+              >
+                <TabIcon size={12} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-1 mb-1">
+          {tab === 'met' && (
+            <button
+              type="button"
+              onClick={pickRandomMet}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] text-[var(--text-secondary)] hover:text-[var(--accent)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+              title="The Met koleksiyonundan rastgele eser seç"
+            >
+              <Shuffle size={11} />
+              <span>Rastgele</span>
+            </button>
+          )}
+          {onClear && currentCover && (
+            <button
+              type="button"
+              onClick={onClear}
+              className="inline-flex items-center gap-1 px-1.5 py-1 rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+              title="Kapağı kaldır"
+            >
+              <RotateCcw size={10} />
+              <span>Kaldır</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* TAB 1: The Metropolitan Museum of Art — Top 100 Masterpieces */}
+      {tab === 'met' && (
+        <div className="p-2.5 space-y-2">
+          {/* Search Bar */}
+          <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border border-[var(--vsc-border-strong)] focus-within:border-[var(--accent)] bg-[var(--vsc-bg)]/50">
+            <Search size={12} className="text-[var(--text-muted)] shrink-0" />
+            <input
+              ref={searchRef}
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Eser, sanatçı veya yıl ara (Van Gogh, Monet, Hokusai...)"
+              className="flex-1 min-w-0 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+              >
+                <X size={11} />
+              </button>
+            )}
+          </div>
+
+          {/* Category Filter Pills */}
+          <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+            {MET_COVER_CATEGORIES.map((cat) => {
+              const active = category === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setCategory(cat.id)}
+                  className={`px-2 py-1 rounded-md text-[10.5px] font-medium whitespace-nowrap transition cursor-pointer outline-none ${
+                    active
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* 3-Column Artwork Grid */}
+          <div className="max-h-72 overflow-y-auto pr-0.5">
+            {filteredArtworks.length === 0 ? (
+              <div className="py-8 text-center text-xs text-[var(--text-muted)]">
+                Eşleşen eser bulunamadı.
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-1.5">
+                {filteredArtworks.map((art: MetMuseumCover) => {
+                  const isActive = currentCover === art.imageUrl;
+                  return (
+                    <button
+                      key={art.id}
+                      type="button"
+                      onClick={() => onSelect(art.imageUrl)}
+                      title={`${art.title} — ${art.artist}${art.date ? ` (${art.date})` : ''}`}
+                      className={`group relative h-[76px] rounded-lg overflow-hidden border bg-[var(--vsc-sidebar-bg)] text-left cursor-pointer transition outline-none ${
+                        isActive
+                          ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/60'
+                          : 'border-[var(--vsc-border)] hover:border-[var(--accent)]'
+                      }`}
+                    >
+                      <img
+                        src={art.thumbUrl}
+                        alt={art.title}
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-1.5 pt-4 pb-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <div className="text-[10px] font-medium text-white truncate leading-tight">
+                          {art.title}
+                        </div>
+                        <div className="text-[9px] text-white/75 truncate leading-tight">
+                          {art.artist}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)] pt-0.5 px-0.5 border-t border-[var(--vsc-border)]">
+            <span>The Metropolitan Museum of Art · Open Access (CC0)</span>
+            <span className="font-mono-code">{filteredArtworks.length} eser</span>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: Minimalist Gradients */}
+      {tab === 'gradients' && (
+        <div className="p-3">
+          <div className="grid grid-cols-2 gap-2">
+            {COVER_GRADIENT_PRESETS.map((cov) => (
+              <button
+                key={cov.id}
+                type="button"
+                onClick={() => onSelect(cov.id)}
+                className={`group rounded-lg overflow-hidden border text-left cursor-pointer transition outline-none ${
+                  currentCover === cov.id
+                    ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]'
+                    : 'border-[var(--vsc-border)] hover:border-[var(--accent)]'
+                }`}
+              >
+                <div className={`h-12 w-full cover-${cov.id}`} />
+                <div className="px-2.5 py-1.5 text-[11px] text-[var(--text-primary)]">
+                  {cov.label}
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: Upload from Disk / Drag-and-Drop / URL */}
+      {tab === 'upload' && (
+        <div className="p-3 space-y-3">
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOver(true);
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOver(false);
+              const file = e.dataTransfer.files?.[0];
+              if (file) void handleUploadFile(file);
+            }}
+            onClick={async () => {
+              const picked = await pickAssetFile({ kind: 'image' });
+              if (picked) {
+                onSelect(picked.relativePath);
+              }
+            }}
+            className={`rounded-lg border border-dashed p-5 text-center space-y-1.5 cursor-pointer transition ${
+              dragOver
+                ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                : 'border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)]/60 hover:border-[var(--accent)] hover:bg-[var(--vsc-hover)]'
+            }`}
+          >
+            <div className="w-8 h-8 rounded-lg bg-[var(--vsc-elevated)] border border-[var(--vsc-border)] mx-auto flex items-center justify-center text-[var(--text-secondary)]">
+              <Upload size={14} />
+            </div>
+            <div className="text-xs font-medium text-[var(--text-primary)]">
+              {uploading ? 'Yükleniyor...' : 'Kapak Görseli Seç veya Sürükle-Bırak'}
+            </div>
+            <div className="text-[10.5px] text-[var(--text-muted)]">
+              PNG, JPG, WebP · Vault _assets klasörüne kaydedilir
+            </div>
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const trimmed = urlInput.trim();
+              if (!trimmed) return;
+              const normalized = /^https?:\/\//i.test(trimmed)
+                ? trimmed
+                : `https://${trimmed}`;
+              onSelect(normalized);
+            }}
+            className="flex items-center gap-1.5"
+          >
+            <div className="flex-1 flex items-center gap-1.5 px-2 py-1.5 rounded-lg border border-[var(--vsc-border-strong)] focus-within:border-[var(--accent)] bg-[var(--vsc-bg)]/50">
+              <Link2 size={12} className="text-[var(--text-muted)] shrink-0" />
+              <input
+                type="text"
+                value={urlInput}
+                onChange={(e) => setUrlInput(e.target.value)}
+                placeholder="Görsel URL yapıştır (https://...)"
+                className="flex-1 min-w-0 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={!urlInput.trim()}
+              className="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-medium disabled:opacity-40 cursor-pointer transition outline-none"
+            >
+              Uygula
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -203,7 +203,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
     } else if (prop.type === 'created_by' || prop.type === 'last_edited_by') {
       patch[prop.key] = 'Sen';
     } else if (prop.type === 'id') {
-      const prefix = (prop.idPrefix || 'TC').toUpperCase();
+      const prefix = (prop.idPrefix || 'KLM').toUpperCase();
       let hash = 0;
       for (let i = 0; i < note.id.length; i++) hash = (hash * 31 + note.id.charCodeAt(i)) | 0;
       patch[prop.key] = `${prefix}-${(Math.abs(hash) % 900) + 100}`;

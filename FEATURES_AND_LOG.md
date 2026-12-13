@@ -1,12 +1,12 @@
-# Terracota — Özellikler ve Geliştirme Günlüğü (Features & Log)
+# Kalem — Özellikler ve Geliştirme Günlüğü (Features & Log)
 
-**Terracota**, Obsidian.md'nin yerel Markdown Vault + `[[Wikilink]]` + Graph View felsefesini, Notion'ın blok tabanlı editör (`/`) ve Veritabanı (Tablo, Kanban, Takvim) gücüyle birleştiren **Electron** tabanlı masaüstü bilgi çalışma alanıdır.
+**Kalem**, Obsidian.md'nin yerel Markdown Vault + `[[Wikilink]]` + Graph View felsefesini, Notion'ın blok tabanlı editör (`/`) ve Bases (Tablo, Kanban, Takvim, Galeri, Liste) gücünü ve Miro tarzı sonsuz Canvas deneyimini tek diskte birleştiren **Electron** tabanlı masaüstü bilgi çalışma alanıdır.
 
 ---
 
 ## Mimari Kararlar
 - **Platform:** Electron + React 19 + TypeScript + Vite + Tailwind CSS v4
-- **Depolama (Local-First Vault):** Tüm notlar standart `.md` + YAML frontmatter dosyaları olarak yerel klasörde saklanır (`~/Documents/Terracota Vault` varsayılan, kullanıcı istediği klasörü seçebilir). Veritabanları `.terracota-db.json` şeması içeren Vault klasörleridir; her satır/kart/etkinlik aynı zamanda gerçek bir `.md` notudur.
+- **Depolama (Local-First Vault):** Tüm notlar standart `.md` + YAML frontmatter dosyaları olarak yerel klasörde saklanır (`~/Documents/Kalem Vault` varsayılan, kullanıcı istediği klasörü seçebilir). Veritabanları `.kalem-base.json` (eski `.terracota-base.json` / `.terracota-db.json` ile geriye uyumlu) şeması içeren Vault klasörleridir; her satır/kart/etkinlik aynı zamanda gerçek bir `.md` notudur.
 - **Editör:** TipTap (ProseMirror) tabanlı hibrit blok editör — Slash (`/`) komut menüsü, Callout blokları (`> [!note|tip|info|warning]`), katlanabilir Toggle blokları (`<details>`), görev listeleri, tablolar, `[[Wikilink]]` otomatik tamamlama/tıklanabilir çipler ve ham Markdown + YAML kaynak modu.
 - **Tasarım Sistemi:** Sıcak pişmiş toprak / kil (**Terracotta**) renk paleti, Açık (Warm Parchment) ve Koyu (Kiln Charcoal) tema desteği.
 
@@ -24,6 +24,52 @@
 ---
 
 ## Geliştirme Günlüğü
+
+### 2026-12-14 — Paralel Geliştirme Birleştirme & Uyumluluk Düzeltmeleri
+- **Eski `Terracota` `userData` & Varlık Geçişi (`electron/main.ts`, `electron/vaultService.ts`, `src/lib/vaultClient.ts`, `src/lib/inkEngine.ts`, `src/components/editor/PropertiesBar.tsx`):**
+  - `app.setName('Kalem')` sonrası eski `~/Library/Application Support/Terracota/terracota-config.json` ve `terracota-secrets.json` dosyalarının otomatik okunması sağlandı.
+  - Ink sidecar deposu `.kalem/ink/<hash>.json` yoluna taşındı (mevcut `.terracota/ink` dosyalarını şeffaf okuyup yazımda taşıyarak); tarayıcı önizleme asset ve ink ayar anahtarlarına eski `terracota_*` geriye uyumluluğu eklendi ve `PropertiesBar` varsayılan ID öneki `KLM` olarak eşitlendi.
+- **Editör, Kapak, Canvas & Çoklu `InkLayer` Düzeltmeleri (`NoteEditor.tsx`, `CanvasView.tsx`, `InkLayer.tsx`, `inkEngine.ts`):**
+  - `NoteEditor` Rich ↔ Source modlarında `InkLayer` koordinat ekseni (`center-x`) eşitlendi; not değişiminde `repositioningCover` sıfırlaması ve kapak denetimlerinde `onPointerDown` yayılım engeli eklendi.
+  - `CanvasView` ilk açılışta Kalem Modu'nu kapatan `useEffect` çakışması, `⇧⌘D` + kart kopyalama çakışması ve çizim modunda `P/H/E` kısayolları düzeltildi.
+  - Split View ve Side Peek'te birden fazla `InkLayer` aktifken `⌘Z` / `Esc` kısayollarının çakışmaması için aktif katman odak yığını (`registerActiveInkLayer`) eklendi.
+
+### 2026-12-14 — Base Filtre Operatör Menüsü Clipping Düzeltmesi
+- **Portallanmış Operatör Seçici (`src/components/database/BaseFilterSortBar.tsx`):**
+  - Base filtre panelindeki operatör açılır menüsü (`eşittir`, `eşit değildir`, `içerir`, `boş`, `boş değil` vb.) kaydırılabilir kural listesinin ve `FloatingPanel`'in `overflow-hidden` sınırına takılmaması için `createPortal(..., document.body)` ile üst katmana (`z-[160]`) taşındı ve pencere kenarına göre otomatik konumlandırma eklendi.
+
+### 2026-12-14 — Marka Kimliği & Rebrand: Terracota → Kalem ("Clay Tablet" App İkonu)
+- **Marka Kimliği & "02 — Clay Tablet" İkon Sistemi (`build/icon.png`, `build/icon.icns`, `public/icon.png`, `public/kalem-icon.svg`, `src/components/common/KalemLogo.tsx`):**
+  - Uygulamanın resmi adı, kil tabletlere yazı basan antik kamış kalem (*calamus*) ve yerel kalıcılık manifestosuyla **Kalem** olarak yenilendi.
+  - Pişmiş toprak kil tablet üzerine oyulmuş **K** kalem ucu ve 3 metin bloğunu taşıyan yüksek çözünürlüklü 1024×1024 şeffaf PNG, native macOS `.icns` ikonu ve uygulama içi vektör `<KalemLogo />` bileşeni üretildi; Electron Dock ikonu (`app.dock.setIcon`), `BrowserWindow`, `index.html` favicon, `TitleBar`, yükleme ekranı ve boş sekme ekranına entegre edildi.
+- **Geriye Uyumlu Kod Tabanı Geçişi (`package.json`, `electron/main.ts`, `preload.ts`, `appMenu.ts`, `vaultService.ts`, `starterVault.ts`, `shared/types.ts`, `shared/baseEngine.ts`, `src/lib/markdown.ts`, `src/lib/i18n.tsx`, `src/lib/vaultClient.ts`):**
+  - Uygulama adı, pencere başlığı, yerel macOS/masaüstü menüleri (`Kalem`), komut paleti, i18n metinleri ve varsayılan ID öneki (`KLM-xxx`) **Kalem** olarak güncellendi.
+  - Mevcut kullanıcı kasalarını korumak için tam geriye uyumluluk sağlandı: `.kalem-base.json` (+ `.terracota-base.json` / `.terracota-db.json`), `kalem-asset://` (+ `terracota-asset://`), `kalem-config.json` (+ `terracota-config.json` otomatik okuma), ```` ```kalem-base ```` (+ ```` ```terracota-base ````), `window.kalem` (+ `window.terracota`) ve `/__kalem/system-accent` (+ `/__terracota/system-accent`).
+
+### 2026-12-14 — Sol Panelden Bağlantılar Bölümü Kaldırıldı
+- **Daha Temiz Sol Gezgin (`src/components/vscode/SideBar.tsx`, `src/App.tsx`, `src/lib/i18n.tsx`):**
+  - Sol Gezgin (`SideBar`) altındaki `BAĞLANTILAR` (Backlinks / Outgoing Links) bölümü kaldırıldı; tüm geri bağlantılar ve giden bağlantılar yalnızca sağ `InspectorPanel` içinde gösterilmeye devam eder.
+
+### 2026-12-14 — The Met Museum En Popüler 100 Eser Sayfa Kapak Galerisi & Konumlandırma
+- **The Met Museum Top 100 Koleksiyonu (`src/components/editor/metMuseumCovers.ts`):**
+  - The Metropolitan Museum of Art Open Access (CC0 Public Domain) koleksiyonundan küresel popülerliğe göre seçilmiş **100 ikonik başyapıt** (Hokusai *The Great Wave*, Jacques-Louis David *The Death of Socrates*, El Greco *View of Toledo*, Van Gogh *Wheat Field with Cypresses* & *Irises*, Monet *Garden at Sainte-Adresse*, Bruegel *The Harvesters*, Sargent *Madame X*, Vermeer, Rembrandt, Caravaggio, Dürer vb.) eklendi.
+- **Yeni Kapak Seçici (`src/components/editor/CoverPickerPopover.tsx`, `src/components/editor/NoteEditor.tsx`):**
+  - **The Met (100)** sekmesi: eser/sanatçı/yıl araması, kategori filtreleri (`Tümü (100)`, `Empresyonizm`, `Avrupa Klasikleri`, `Amerikan`, `Asya & Dünya`), tembel yüklemeli (`loading="lazy"`) 3 sütunlu galeri ve tek tıkla **Rastgele** eser seçimi.
+  - **Gradyan** ve **Yükle / URL** (sürükle-bırak + diskten seçme + doğrudan URL) sekmeleri korundu.
+  - **Kapak Üzeri Denetimler & Atıf:** Kapak üzerine gelindiğinde sol altta The Met eser künyesi (`Eser · Sanatçı (Yıl) · The Met`), sağ altta `Rastgele`, dikey odak noktasını sürükleyerek ayarlayıp YAML frontmatter'a (`coverPosition`) kaydeden `Konumlandır`, `Kapağı değiştir` ve `Kaldır` düğmeleri eklendi.
+
+### 2026-12-14 — Her Yerde Kalem (Document Ink Overlay, Ortak Kalem Motoru & Sidecar Kayıt)
+- **Ortak Çizim Motoru & Tam Kalem Seti (`src/lib/inkEngine.ts`, `src/components/common/InkToolbar.tsx`, `src/components/common/InkLayer.tsx`):**
+  - Canvas dışındaki tüm görünümlerde (Notlar, Side Peek, Base görünümleri ve Graph View) doğrudan içerik üzerinde çizim yapılmasını sağlayan `InkLayer` bileşeni ve yüzer `InkToolbar` geliştirildi.
+  - **Araçlar:** Kalem (3 kalınlık seviyesi, `P`/`1`), Fosforlu Kalem (yarı saydam, 3 kalınlık, `H`/`2`), Nesne Silgisi (çizgiye dokunarak/sürükleyerek tek hamlede silme, `E`/`3`), 7 temaya duyarlı renk, Geri Al / İleri Al (`⌘Z` / `⇧⌘Z`), Çizimleri Gizle/Göster ve Tümünü Temizle.
+  - **Stylus / Tablet Desteği:** `PointerEvent.pressure` ile basınç duyarlı değişken kalınlıklı kaligrafik mürekkep şeridi (`strokeToPressureOutlinePath`) ve `pointerType === 'pen'` algılandığında kalem moduna otomatik geçiş.
+  - **İçeriğe Sabitlenmiş Koordinatlar & Canlı Senkron:** `NoteEditor` içinde sayfa merkez eksenine (`center-x`) sabitlenerek kaydırma ve pencere yeniden boyutlandırmada yerinden kaymaz; `BaseView`'da her görünüm (Tablo, Kanban, Galeri, Liste, Takvim) kendi ayrı çizim katmanını taşır; Split View ve Side Peek aynı notu açık tutarken çizimler anlık senkronlanır (`subscribeInkSync`).
+- **Local-First Sidecar Kalıcılığı (`shared/types.ts`, `electron/vaultService.ts`, `electron/main.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
+  - Çizimler `.md` dosyalarını kirletmeden (Obsidian uyumluluğunu bozmadan) Vault içi gizli `.kalem/ink/<hash>.json` (geriye dönük `.terracota/ink` uyumlu) dosyalarına atomik kaydedilir; tüm çizimler temizlendiğinde sidecar dosyası otomatik kaldırılır.
+  - Not yeniden adlandırıldığında (`renameNote`), taşındığında (`moveNote`) veya silindiğinde (`deleteNote`) ilgili ink sidecar dosyası da otomatik taşınır/temizlenir.
+- **Her Yerden Erişim & Birleşik Canvas Deneyimi (`TabBar.tsx`, `SidePeekPanel.tsx`, `CanvasView.tsx`, `CommandPalette.tsx`, `App.tsx`):**
+  - Sekme çubuğuna (`TabBar`) ve `SidePeekPanel` üst barına tek tıkla açılan **Kalem Modu** butonu (sayfada kayıtlı çizim varsa ince vurgu noktası göstergesiyle), global `⇧⌘D` kısayolu ve Komut Paleti (`⌘⇧P`) komutu eklendi.
+  - `CanvasView.tsx` aynı ortak `InkToolbar`, `InkStrokePath`, Fosforlu Kalem, Nesne Silgisi ve Stylus basınç motoruna yükseltildi.
 
 ### 2026-12-14 — Split View & Sekme Grupları Arası Sürükle-Bırak Sekme Taşıma
 - **Çapraz Grup Sekme Taşıma (`src/components/vscode/TabBar.tsx`, `src/App.tsx`, `src/components/canvas/CanvasView.tsx`):**

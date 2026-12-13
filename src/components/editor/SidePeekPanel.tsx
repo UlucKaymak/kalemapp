@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { NoteDocument, NoteFrontmatter, NoteSummary } from '@shared/types';
 import { NoteEditor } from './NoteEditor';
-import { ChevronsRight, Code2, Eye, Maximize2 } from 'lucide-react';
+import { ChevronsRight, Code2, Eye, Maximize2, PenTool } from 'lucide-react';
 
 interface SidePeekPanelProps {
   note: NoteDocument;
@@ -33,6 +33,7 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
     return Number.isFinite(saved) && saved >= 400 && saved <= 900 ? saved : 580;
   });
   const [mode, setMode] = useState<'rich' | 'source'>('rich');
+  const [inkActive, setInkActive] = useState(false);
   const resizingRef = useRef(false);
 
   useEffect(() => {
@@ -121,15 +122,30 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setMode((m) => (m === 'rich' ? 'source' : 'rich'))}
-          title={mode === 'rich' ? 'Markdown kaynağı' : 'Sayfa görünümü'}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] cursor-pointer transition outline-none shrink-0"
-        >
-          {mode === 'rich' ? <Code2 size={12} /> : <Eye size={12} />}
-          <span>{mode === 'rich' ? 'MD' : 'Önizleme'}</span>
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setInkActive((v) => !v)}
+            title={inkActive ? 'Kalem Modundan Çık (Esc)' : 'Kalem Modu'}
+            className={`p-1.5 rounded-md cursor-pointer transition outline-none ${
+              inkActive
+                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)]'
+            }`}
+          >
+            <PenTool size={13} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMode((m) => (m === 'rich' ? 'source' : 'rich'))}
+            title={mode === 'rich' ? 'Markdown kaynağı' : 'Sayfa görünümü'}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] cursor-pointer transition outline-none shrink-0"
+          >
+            {mode === 'rich' ? <Code2 size={12} /> : <Eye size={12} />}
+            <span>{mode === 'rich' ? 'MD' : 'Önizleme'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Full Live Notion Editor Inside Side Peek */}
@@ -139,6 +155,8 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
           allNotes={allNotes}
           mode={mode}
           compact
+          inkActive={inkActive}
+          onSetInkActive={setInkActive}
           onSave={onSave}
           onSaveRaw={onSaveRaw}
           onRename={onRename}

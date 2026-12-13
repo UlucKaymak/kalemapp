@@ -39,8 +39,8 @@ function preprocessObsidianSyntax(markdown: string): string {
   while (i < lines.length) {
     const line = lines[i];
 
-    // Embedded Inline/Linked Base: ```terracota-base\nsource: Projeler\nview: proj-gallery\n```
-    if (/^```terracota-base\s*$/i.test(line.trim())) {
+    // Embedded Inline/Linked Base: ```kalem-base (or legacy ```terracota-base)\nsource: Projeler\nview: proj-gallery\n```
+    if (/^```(?:kalem|terracota)-base\s*$/i.test(line.trim())) {
       const cfgLines: string[] = [];
       i += 1;
       while (i < lines.length && !lines[i].trim().startsWith('```')) {
@@ -68,11 +68,16 @@ function preprocessObsidianSyntax(markdown: string): string {
       continue;
     }
 
-    // Standalone image line: ![alt](src)
-    const imgMatch = line.trim().match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+    // Standalone image line: ![alt](src) or ![alt](src "crop=x,y,w,h")
+    const imgMatch = line
+      .trim()
+      .match(/^!\[([^\]]*)\]\(([^\s)]+)(?:\s+"crop=([^"]+)")?\)$/);
     if (imgMatch) {
+      const cropAttr = imgMatch[3]
+        ? ` data-crop="${escapeAttr(imgMatch[3].trim())}"`
+        : '';
       output.push(
-        `<div data-type="image-block" data-alt="${escapeAttr(imgMatch[1])}" data-src="${escapeAttr(imgMatch[2])}"></div>`
+        `<div data-type="image-block" data-alt="${escapeAttr(imgMatch[1])}" data-src="${escapeAttr(imgMatch[2])}"${cropAttr}></div>`
       );
       i += 1;
       continue;
@@ -483,13 +488,16 @@ function serializeBlocks(node: PMNode, indent = ''): string {
         if (child.attrs.viewId) lines.push(`view: ${child.attrs.viewId}`);
         if (child.attrs.filter) lines.push(`filter: ${child.attrs.filter}`);
         if (child.attrs.viewsJson) lines.push(`views: ${child.attrs.viewsJson}`);
-        blocks.push(`${indent}\`\`\`terracota-base\n${lines.join('\n')}\n${indent}\`\`\``);
+        blocks.push(`${indent}\`\`\`kalem-base\n${lines.join('\n')}\n${indent}\`\`\``);
         break;
       }
       case 'imageBlock': {
         const src = String(child.attrs.src || '');
         const alt = String(child.attrs.alt || '');
-        blocks.push(`${indent}![${alt}](${src})`);
+        const crop = String(child.attrs.crop || '').trim();
+        blocks.push(
+          crop ? `${indent}![${alt}](${src} "crop=${crop}")` : `${indent}![${alt}](${src})`
+        );
         break;
       }
       case 'fileAttachment': {

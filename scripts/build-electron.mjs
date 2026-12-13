@@ -34,7 +34,7 @@ export async function buildElectron() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   buildElectron()
-    .then(() => console.log('[terracota] Electron main & preload built successfully.'))
+    .then(() => console.log('[kalem] Electron main & preload built successfully.'))
     .catch((err) => {
       console.error(err);
       process.exit(1);

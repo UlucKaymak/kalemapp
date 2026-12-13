@@ -23,6 +23,8 @@ import { BaseTableView } from './BaseTableView';
 import { BaseListView } from './BaseListView';
 import { AppIcon } from '@/components/common/AppIcon';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
+import { InkLayer } from '@/components/common/InkLayer';
+import { useWorkspace } from '@/context/WorkspaceContext';
 import {
   ChevronLeft,
   ChevronRight,
@@ -34,6 +36,8 @@ interface BaseViewProps {
   base: BaseConfig;
   allBases: BaseConfig[];
   allNotes: NoteSummary[];
+  inkActive?: boolean;
+  onSetInkActive?: (active: boolean) => void;
   onOpenNote: (noteId: string) => void;
   onUpdateNoteFrontmatter: (
     noteId: string,
@@ -68,11 +72,15 @@ export const BaseView: React.FC<BaseViewProps> = ({
   base,
   allBases,
   allNotes,
+  inkActive = false,
+  onSetInkActive,
   onOpenNote,
   onUpdateNoteFrontmatter,
   onCreateRecord,
   onUpdateBaseConfig,
 }) => {
+  const { inkSettings, updateInkSettings, reportInkStrokeCount } = useWorkspace();
+  const contentScrollerRef = useRef<HTMLDivElement | null>(null);
   const [activeViewId, setActiveViewId] = useState<string>(
     base.activeViewId || base.views[0]?.id || 'view-table'
   );
@@ -489,7 +497,22 @@ export const BaseView: React.FC<BaseViewProps> = ({
       </div>
 
       {/* ================= ACTIVE BASE VIEW CONTENT ================= */}
-      <div className="flex-1 overflow-auto px-8 py-6">
+      <div
+        ref={contentScrollerRef}
+        className="flex-1 overflow-auto px-8 py-6 relative"
+      >
+        <InkLayer
+          docKey={`base:${base.id}:${activeView.id}`}
+          active={inkActive}
+          settings={inkSettings}
+          onUpdateSettings={updateInkSettings}
+          onDeactivate={() => onSetInkActive?.(false)}
+          onAutoActivate={() => onSetInkActive?.(true)}
+          coordOrigin="top-left"
+          hostRef={contentScrollerRef}
+          onStrokeCountChange={reportInkStrokeCount}
+        />
+
         {/* ---------- 1. TABLE VIEW ---------- */}
         {activeView.type === 'table' && (
           <BaseTableView

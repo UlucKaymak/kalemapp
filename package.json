@@ -1,7 +1,8 @@
 {
-  "name": "terracota",
+  "name": "kalem",
+  "productName": "Kalem",
   "version": "0.1.0",
-  "description": "Terracota — Local-first Markdown workspace uniting Obsidian wikilinks & Graph View with Notion blocks & databases.",
+  "description": "Kalem — Local-first Markdown workspace uniting Obsidian wikilinks & Graph View, Notion blocks & Bases, and Miro infinite Canvas.",
   "main": "dist-electron/main.cjs",
   "scripts": {
     "dev": "node scripts/dev.mjs",

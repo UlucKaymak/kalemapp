@@ -16,22 +16,24 @@ const MACOS_ACCENT_MAP: Record<string, string> = {
 };
 
 function devSystemAccentPlugin(): Plugin {
+  const handleAccent = (_req: unknown, res: { setHeader: (k: string, v: string) => void; end: (b: string) => void }) => {
+    if (process.platform !== 'darwin') {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ hex: null }));
+      return;
+    }
+    execFile('defaults', ['read', '-g', 'AppleAccentColor'], (err, stdout) => {
+      const code = err ? '' : stdout.trim();
+      const hex = MACOS_ACCENT_MAP[code] || '#007aff';
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ hex }));
+    });
+  };
   return {
-    name: 'terracota-dev-system-accent',
+    name: 'kalem-dev-system-accent',
     configureServer(server) {
-      server.middlewares.use('/__terracota/system-accent', (_req, res) => {
-        if (process.platform !== 'darwin') {
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ hex: null }));
-          return;
-        }
-        execFile('defaults', ['read', '-g', 'AppleAccentColor'], (err, stdout) => {
-          const code = err ? '' : stdout.trim();
-          const hex = MACOS_ACCENT_MAP[code] || '#007aff';
-          res.setHeader('Content-Type', 'application/json');
-          res.end(JSON.stringify({ hex }));
-        });
-      });
+      server.middlewares.use('/__kalem/system-accent', handleAccent);
+      server.middlewares.use('/__terracota/system-accent', handleAccent);
     },
   };
 }

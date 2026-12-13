@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { TerracotaAPI } from '../shared/types';
+import type { KalemAPI } from '../shared/types';
 
-const api: TerracotaAPI = {
+const api: KalemAPI = {
   platform: process.platform,
   getVaultInfo: () => ipcRenderer.invoke('vault:get-info'),
   getVaultProfiles: () => ipcRenderer.invoke('vault:get-profiles'),
@@ -31,15 +31,17 @@ const api: TerracotaAPI = {
   createCanvas: (options) => ipcRenderer.invoke('canvas:create', options),
   renameCanvas: (canvasId, newName) => ipcRenderer.invoke('canvas:rename', canvasId, newName),
   deleteCanvas: (canvasId) => ipcRenderer.invoke('canvas:delete', canvasId),
+  readInk: (docKey) => ipcRenderer.invoke('ink:read', docKey),
+  writeInk: (docKey, strokes) => ipcRenderer.invoke('ink:write', docKey, strokes),
   saveAsset: (payload) => ipcRenderer.invoke('asset:save', payload),
   pickAssetFile: (options) => ipcRenderer.invoke('asset:pick', options),
   openAsset: (relativePath) => ipcRenderer.invoke('asset:open', relativePath),
   resolveAssetUrl: (relativePath) => {
     if (!relativePath) return '';
-    if (/^(https?:|data:|blob:|terracota-asset:)/i.test(relativePath)) {
+    if (/^(https?:|data:|blob:|kalem-asset:|terracota-asset:)/i.test(relativePath)) {
       return relativePath;
     }
-    return `terracota-asset://vault/${encodeURI(relativePath.replace(/^\/+/, ''))}`;
+    return `kalem-asset://vault/${encodeURI(relativePath.replace(/^\/+/, ''))}`;
   },
   isSecretStorageAvailable: () => ipcRenderer.invoke('secrets:available'),
   setSecret: (key, value) => ipcRenderer.invoke('secrets:set', key, value),
@@ -73,4 +75,5 @@ const api: TerracotaAPI = {
   },
 };
 
+contextBridge.exposeInMainWorld('kalem', api);
 contextBridge.exposeInMainWorld('terracota', api);

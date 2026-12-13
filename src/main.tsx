@@ -7,7 +7,7 @@ import './styles/terracotta.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <ErrorBoundary fallbackTitle="Terracota çalışma alanında bir hata oluştu">
+    <ErrorBoundary fallbackTitle="Kalem çalışma alanında bir hata oluştu">
       <App />
     </ErrorBoundary>
   </React.StrictMode>

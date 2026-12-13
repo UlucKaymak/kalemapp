@@ -4,14 +4,24 @@ import {
   ReactNodeViewRenderer,
   type NodeViewProps,
 } from '@tiptap/react';
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useWorkspace } from '@/context/WorkspaceContext';
-import { ExternalLink, Trash2 } from 'lucide-react';
+import {
+  CroppedImage,
+  ImageCropModal,
+  parseImageCrop,
+  serializeImageCrop,
+} from '@/components/common/ImageCropModal';
+import { Crop, ExternalLink, Trash2, Type } from 'lucide-react';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     imageBlock: {
-      insertImageBlock: (attrs: { src: string; alt?: string }) => ReturnType;
+      insertImageBlock: (attrs: {
+        src: string;
+        alt?: string;
+        crop?: string;
+      }) => ReturnType;
     };
   }
 }
@@ -24,22 +34,85 @@ const ImageBlockView: React.FC<NodeViewProps> = ({
   const { resolveAssetUrl, openAsset } = useWorkspace();
   const src = String(node.attrs.src || '');
   const alt = String(node.attrs.alt || '');
+  const cropRaw = String(node.attrs.crop || '');
+  const parsedCrop = parseImageCrop(cropRaw);
   const resolved = resolveAssetUrl(src);
+
+  const [cropModalOpen, setCropModalOpen] = useState(false);
+  const [captionDraft, setCaptionDraft] = useState(alt);
+  const [editingCaption, setEditingCaption] = useState(false);
+  const captionInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!editingCaption) {
+      setCaptionDraft(alt);
+    }
+  }, [alt, editingCaption]);
+
+  const startCaptionEdit = () => {
+    setCaptionDraft(alt);
+    setEditingCaption(true);
+    window.setTimeout(() => {
+      captionInputRef.current?.focus();
+      captionInputRef.current?.select();
+    }, 10);
+  };
+
+  const commitCaption = () => {
+    setEditingCaption(false);
+    const trimmed = captionDraft.trim();
+    if (trimmed !== alt) {
+      updateAttributes({ alt: trimmed });
+    }
+  };
 
   return (
     <NodeViewWrapper className="my-4 group relative" contentEditable={false}>
       <div className="relative rounded-lg overflow-hidden border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/40">
-        <img
-          src={resolved}
-          alt={alt}
-          className="max-w-full max-h-[520px] mx-auto block object-contain"
-        />
-        <div className="absolute top-2 right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
+        <CroppedImage src={resolved} alt={alt} crop={parsedCrop} maxHeight={520} />
+
+        {/* Hover Action Toolbar */}
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute top-2 right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition"
+        >
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setCropModalOpen(true);
+            }}
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs backdrop-blur-sm cursor-pointer transition ${
+              parsedCrop
+                ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                : 'bg-black/60 hover:bg-black/80 text-white'
+            }`}
+            title="Görseli kırp"
+          >
+            <Crop size={12} />
+            <span>Kırp</span>
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              startCaptionEdit();
+            }}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-black/60 hover:bg-black/80 text-white text-xs backdrop-blur-sm cursor-pointer transition"
+            title="Alt metni düzenle"
+          >
+            <Type size={12} />
+            <span>Alt metin</span>
+          </button>
           {!src.startsWith('http') && (
             <button
               type="button"
-              onClick={() => openAsset(src)}
-              className="p-1.5 rounded-md bg-black/60 hover:bg-black/80 text-white cursor-pointer"
+              onClick={(e) => {
+                e.stopPropagation();
+                openAsset(src);
+              }}
+              className="p-1.5 rounded-md bg-black/60 hover:bg-black/80 text-white backdrop-blur-sm cursor-pointer transition"
               title="Sistem uygulamasında aç"
             >
               <ExternalLink size={13} />
@@ -47,21 +120,77 @@ const ImageBlockView: React.FC<NodeViewProps> = ({
           )}
           <button
             type="button"
-            onClick={deleteNode}
-            className="p-1.5 rounded-md bg-black/60 hover:bg-[var(--crimson)] text-white cursor-pointer"
+            onClick={(e) => {
+              e.stopPropagation();
+              deleteNode();
+            }}
+            className="p-1.5 rounded-md bg-black/60 hover:bg-[var(--crimson)] text-white backdrop-blur-sm cursor-pointer transition"
             title="Görseli sil"
           >
             <Trash2 size={13} />
           </button>
         </div>
       </div>
-      <input
-        type="text"
-        value={alt}
-        onChange={(e) => updateAttributes({ alt: e.target.value })}
-        placeholder="Açıklama ekle..."
-        className="w-full text-center text-xs text-[var(--text-muted)] bg-transparent border-none outline-none mt-1.5"
-      />
+
+      {/* Editable Caption Underneath Image (isolated from ProseMirror key/mouse events) */}
+      <div
+        className="mt-1.5 flex items-center justify-center"
+        onMouseDown={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {editingCaption ? (
+          <input
+            ref={captionInputRef}
+            type="text"
+            value={captionDraft}
+            onChange={(e) => {
+              setCaptionDraft(e.target.value);
+              updateAttributes({ alt: e.target.value });
+            }}
+            onBlur={commitCaption}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitCaption();
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setCaptionDraft(alt);
+                setEditingCaption(false);
+              }
+            }}
+            placeholder="Görsel altı açıklaması yaz..."
+            className="w-full max-w-[90%] text-center text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] bg-[var(--vsc-sidebar-bg)]/70 border border-[var(--accent)]/60 rounded-md px-2.5 py-1 outline-none"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={startCaptionEdit}
+            className={`px-2 py-0.5 rounded-md text-xs text-center cursor-text transition outline-none hover:bg-[var(--notion-hover)] ${
+              alt
+                ? 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                : 'text-[var(--text-muted)]/60 opacity-0 group-hover:opacity-100'
+            }`}
+            title="Alt metni düzenlemek için tıkla"
+          >
+            {alt || 'Alt metin ekle...'}
+          </button>
+        )}
+      </div>
+
+      {/* Interactive Crop Modal */}
+      {cropModalOpen && (
+        <ImageCropModal
+          src={resolved}
+          initialCrop={parsedCrop}
+          onApply={(nextCrop) => {
+            updateAttributes({ crop: serializeImageCrop(nextCrop) });
+            setCropModalOpen(false);
+          }}
+          onClose={() => setCropModalOpen(false)}
+        />
+      )}
     </NodeViewWrapper>
   );
 };
@@ -85,6 +214,11 @@ export const ImageBlockNode = Node.create({
         parseHTML: (el) =>
           el.getAttribute('data-alt') || el.getAttribute('alt') || '',
         renderHTML: (attrs) => ({ 'data-alt': attrs.alt }),
+      },
+      crop: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-crop') || '',
+        renderHTML: (attrs) => (attrs.crop ? { 'data-crop': attrs.crop } : {}),
       },
     };
   },
@@ -114,7 +248,11 @@ export const ImageBlockNode = Node.create({
         ({ commands }) => {
           return commands.insertContent({
             type: this.name,
-            attrs: { src: attrs.src, alt: attrs.alt || '' },
+            attrs: {
+              src: attrs.src,
+              alt: attrs.alt || '',
+              crop: attrs.crop || '',
+            },
           });
         },
     };

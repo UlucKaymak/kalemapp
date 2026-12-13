@@ -12,7 +12,7 @@ async function startDev() {
   const address = viteServer.httpServer?.address();
   const port = typeof address === 'object' && address ? address.port : 5173;
   const devUrl = `http://localhost:${port}`;
-  console.log(`[terracota] Renderer dev server running at ${devUrl}`);
+  console.log(`[kalem] Renderer dev server running at ${devUrl}`);
 
   const electronBin = process.platform === 'win32' ? 'npx.cmd' : 'npx';
   const electronProc = spawn(electronBin, ['electron', '.'], {

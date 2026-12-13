@@ -1,8 +1,10 @@
-import type { TerracotaAPI } from '@shared/types';
+import type { KalemAPI } from '@shared/types';
 
 declare global {
   interface Window {
-    terracota?: TerracotaAPI;
+    kalem?: KalemAPI;
+    /** @deprecated Legacy alias kept for backwards compatibility */
+    terracota?: KalemAPI;
   }
 }
 

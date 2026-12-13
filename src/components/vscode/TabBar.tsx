@@ -10,6 +10,7 @@ import {
   FilePlus,
   LayoutDashboard,
   Network,
+  PenTool,
   Settings,
   X,
 } from 'lucide-react';
@@ -30,6 +31,9 @@ interface TabBarProps {
   breadcrumbSegments: string[];
   editorMode?: 'rich' | 'source';
   isNoteActive: boolean;
+  canDraw?: boolean;
+  isDrawActive?: boolean;
+  hasInkStrokes?: boolean;
   isSplitOpen?: boolean;
   isGroupFocused?: boolean;
   draggingTab?: TabDragPayload | null;
@@ -43,6 +47,7 @@ interface TabBarProps {
   ) => void;
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
+  onToggleDraw?: () => void;
   onToggleSplit?: () => void;
   onCloseGroup?: () => void;
   onNewNote: () => void;
@@ -74,6 +79,9 @@ export const TabBar: React.FC<TabBarProps> = ({
   breadcrumbSegments,
   editorMode = 'rich',
   isNoteActive,
+  canDraw = false,
+  isDrawActive = false,
+  hasInkStrokes = false,
   isSplitOpen = false,
   isGroupFocused = true,
   draggingTab = null,
@@ -82,6 +90,7 @@ export const TabBar: React.FC<TabBarProps> = ({
   onDropTab,
   onSelectTab,
   onCloseTab,
+  onToggleDraw,
   onToggleSplit,
   onCloseGroup,
   onNewNote,
@@ -276,6 +285,23 @@ export const TabBar: React.FC<TabBarProps> = ({
 
         {/* Right-side VS Code Editor Group Actions */}
         <div className="flex items-center gap-1 px-2 shrink-0 border-l border-[var(--vsc-border)] h-full bg-[var(--vsc-tabbar-bg)]">
+          {canDraw && onToggleDraw && (
+            <button
+              type="button"
+              onClick={onToggleDraw}
+              className={`relative p-1.5 rounded transition cursor-pointer ${
+                isDrawActive
+                  ? 'text-[var(--accent)] bg-[var(--accent-soft)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+              }`}
+              title={isDrawActive ? t('tab.penModeExit') : t('tab.penMode')}
+            >
+              <PenTool size={13.5} />
+              {hasInkStrokes && !isDrawActive && (
+                <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
+              )}
+            </button>
+          )}
           {isNoteActive && onToggleEditorMode && (
             <button
               type="button"

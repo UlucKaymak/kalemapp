@@ -6,7 +6,9 @@ import type {
   BaseConfig,
   CanvasData,
   CanvasDocument,
+  CanvasStroke,
   CanvasSummary,
+  InkDocument,
   MemberProfile,
   MentionEntry,
   NoteDocument,
@@ -31,8 +33,8 @@ import {
 import { normalizeBaseConfig } from '../shared/baseEngine';
 import { DEFAULT_BASE_PROPERTIES, getStarterVaultFiles } from './starterVault';
 
-const BASE_CONFIG_FILENAME = '.terracota-base.json';
-const LEGACY_DB_CONFIG_FILENAME = '.terracota-db.json';
+const BASE_CONFIG_FILENAME = '.kalem-base.json';
+const LEGACY_BASE_CONFIG_FILENAMES = ['.terracota-base.json', '.terracota-db.json'];
 
 interface CachedNoteEntry {
   mtimeMs: number;
@@ -215,7 +217,7 @@ async function readBaseConfigInFolder(
   relPosix: string,
   folderName: string
 ): Promise<BaseConfig | null> {
-  for (const candidate of [BASE_CONFIG_FILENAME, LEGACY_DB_CONFIG_FILENAME]) {
+  for (const candidate of [BASE_CONFIG_FILENAME, ...LEGACY_BASE_CONFIG_FILENAMES]) {
     const cfgPath = ensureInsideVault(vaultPath, `${relPosix}/${candidate}`);
     try {
       const raw = await fs.readFile(cfgPath, 'utf8');
@@ -306,7 +308,7 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
             });
           }
         } catch (err) {
-          console.error('[terracota] Failed to parse canvas:', relPosix, err);
+          console.error('[kalem] Failed to parse canvas:', relPosix, err);
         }
       } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
         try {
@@ -348,7 +350,7 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
             icon: summary.icon,
           });
         } catch (err) {
-          console.error('[terracota] Failed to parse note:', relPosix, err);
+          console.error('[kalem] Failed to parse note:', relPosix, err);
         }
       }
     }
@@ -632,7 +634,7 @@ async function propagateNoteRename(
         updatedCount += 1;
       }
     } catch (err) {
-      console.error('[terracota] Failed to propagate rename to:', relPath, err);
+      console.error('[kalem] Failed to propagate rename to:', relPath, err);
     }
   }
 
@@ -687,6 +689,7 @@ export async function renameNote(
   await fs.unlink(oldAbs);
   invalidateCachedNote(vaultPath, noteId);
   invalidateCachedNote(vaultPath, targetRel);
+  await moveInkSidecar(vaultPath, `note:${noteId}`, `note:${targetRel}`);
 
   await propagateNoteRename(vaultPath, targetRel, oldTargets, cleanTitle);
   return parseNoteFile(vaultPath, targetRel);
@@ -723,6 +726,7 @@ export async function moveNote(
   await fs.rename(oldAbs, targetAbs);
   invalidateCachedNote(vaultPath, noteId);
   invalidateCachedNote(vaultPath, targetRel);
+  await moveInkSidecar(vaultPath, `note:${noteId}`, `note:${targetRel}`);
   return parseNoteFile(vaultPath, targetRel);
 }
 
@@ -733,6 +737,7 @@ export async function deleteNote(
   try {
     const absPath = ensureInsideVault(vaultPath, noteId);
     await fs.unlink(absPath);
+    await deleteInkSidecar(vaultPath, `note:${noteId}`);
     invalidateCachedNote(vaultPath, noteId);
     return true;
   } catch {
@@ -962,5 +967,135 @@ export async function deleteCanvas(
     return true;
   } catch {
     return false;
+  }
+}
+
+// ============================================================================
+// Document Ink Sidecar Storage (.kalem/ink/<hash>.json, legacy .terracota/ink)
+// Keeps Markdown files clean & Obsidian-compatible while persisting freehand
+// annotations for Notes, Bases, and Graph views.
+// ============================================================================
+
+function getInkHash(docKey: string): string {
+  return crypto.createHash('sha256').update(docKey).digest('hex').slice(0, 32);
+}
+
+function getInkSidecarRelPath(docKey: string): string {
+  return `.kalem/ink/${getInkHash(docKey)}.json`;
+}
+
+function getLegacyInkSidecarRelPath(docKey: string): string {
+  return `.terracota/ink/${getInkHash(docKey)}.json`;
+}
+
+function normalizeInkStrokes(raw: unknown): CanvasStroke[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CanvasStroke[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const st = item as Partial<CanvasStroke>;
+    if (typeof st.id !== 'string' || typeof st.color !== 'string') continue;
+    if (!Array.isArray(st.points) || st.points.length === 0) continue;
+    out.push({
+      id: st.id,
+      color: st.color,
+      width: typeof st.width === 'number' && Number.isFinite(st.width) ? st.width : 2.5,
+      points: st.points,
+      ...(st.tool === 'highlighter' || st.tool === 'pen' ? { tool: st.tool } : {}),
+      ...(typeof st.opacity === 'number' ? { opacity: st.opacity } : {}),
+      ...(Array.isArray(st.pressures) ? { pressures: st.pressures } : {}),
+    });
+  }
+  return out;
+}
+
+export async function readInk(
+  vaultPath: string,
+  docKey: string
+): Promise<InkDocument | null> {
+  if (!docKey.trim()) return null;
+  for (const rel of [getInkSidecarRelPath(docKey), getLegacyInkSidecarRelPath(docKey)]) {
+    try {
+      const abs = ensureInsideVault(vaultPath, rel);
+      const raw = await fs.readFile(abs, 'utf8');
+      const parsed = JSON.parse(raw) as Partial<InkDocument>;
+      const strokes = normalizeInkStrokes(parsed.strokes);
+      return {
+        version: 1,
+        docKey,
+        strokes,
+        updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+      };
+    } catch {
+      // try next path
+    }
+  }
+  return null;
+}
+
+export async function writeInk(
+  vaultPath: string,
+  docKey: string,
+  strokes: CanvasStroke[]
+): Promise<InkDocument> {
+  const clean = normalizeInkStrokes(strokes);
+  const rel = getInkSidecarRelPath(docKey);
+  const abs = ensureInsideVault(vaultPath, rel);
+  const legacyAbs = ensureInsideVault(vaultPath, getLegacyInkSidecarRelPath(docKey));
+  const updatedAt = Date.now();
+
+  if (clean.length === 0) {
+    for (const target of [abs, legacyAbs]) {
+      try {
+        await fs.unlink(target);
+      } catch {
+        // already absent
+      }
+    }
+    return { version: 1, docKey, strokes: [], updatedAt };
+  }
+
+  const doc: InkDocument = {
+    version: 1,
+    docKey,
+    strokes: clean,
+    updatedAt,
+  };
+  await atomicWriteFile(abs, JSON.stringify(doc));
+  try {
+    await fs.unlink(legacyAbs);
+  } catch {
+    // legacy file absent
+  }
+  return doc;
+}
+
+export async function moveInkSidecar(
+  vaultPath: string,
+  oldDocKey: string,
+  newDocKey: string
+): Promise<void> {
+  if (oldDocKey === newDocKey) return;
+  try {
+    const existing = await readInk(vaultPath, oldDocKey);
+    if (!existing || existing.strokes.length === 0) return;
+    await writeInk(vaultPath, newDocKey, existing.strokes);
+    await deleteInkSidecar(vaultPath, oldDocKey);
+  } catch {
+    // non-fatal
+  }
+}
+
+export async function deleteInkSidecar(
+  vaultPath: string,
+  docKey: string
+): Promise<void> {
+  for (const rel of [getInkSidecarRelPath(docKey), getLegacyInkSidecarRelPath(docKey)]) {
+    try {
+      const abs = ensureInsideVault(vaultPath, rel);
+      await fs.unlink(abs);
+    } catch {
+      // non-fatal
+    }
   }
 }

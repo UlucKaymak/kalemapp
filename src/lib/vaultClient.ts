@@ -3,14 +3,16 @@ import type {
   BaseConfig,
   CanvasData,
   CanvasDocument,
+  CanvasStroke,
   CanvasSummary,
+  InkDocument,
+  KalemAPI,
   MemberProfile,
   MentionEntry,
   NoteDocument,
   NoteFrontmatter,
   NoteSummary,
   TagCount,
-  TerracotaAPI,
   VaultIndex,
   VaultTreeNode,
 } from '@shared/types';
@@ -32,15 +34,37 @@ import {
   getStarterVaultFiles,
 } from '../../electron/starterVault';
 
-const STORAGE_KEY = 'terracota_browser_vault_v3';
-const ASSETS_STORAGE_KEY = 'terracota_browser_assets_v1';
+const STORAGE_KEY = 'kalem_browser_vault_v1';
+const LEGACY_STORAGE_KEY = 'terracota_browser_vault_v3';
+const ASSETS_STORAGE_KEY = 'kalem_browser_assets_v1';
+const LEGACY_ASSETS_STORAGE_KEY = 'terracota_browser_assets_v1';
+const INK_STORAGE_KEY = 'kalem_browser_ink_v1';
+
+function loadBrowserInkStore(): Record<string, InkDocument> {
+  try {
+    return JSON.parse(localStorage.getItem(INK_STORAGE_KEY) || '{}') as Record<
+      string,
+      InkDocument
+    >;
+  } catch {
+    return {};
+  }
+}
+
+function saveBrowserInkStore(store: Record<string, InkDocument>) {
+  try {
+    localStorage.setItem(INK_STORAGE_KEY, JSON.stringify(store));
+  } catch {
+    // ignore quota
+  }
+}
 
 function loadBrowserAssets(): Record<string, string> {
   try {
-    return JSON.parse(localStorage.getItem(ASSETS_STORAGE_KEY) || '{}') as Record<
-      string,
-      string
-    >;
+    const raw =
+      localStorage.getItem(ASSETS_STORAGE_KEY) ||
+      localStorage.getItem(LEGACY_ASSETS_STORAGE_KEY);
+    return JSON.parse(raw || '{}') as Record<string, string>;
   } catch {
     return {};
   }
@@ -63,7 +87,8 @@ interface MemoryStore {
 
 function loadMemoryStore(): MemoryStore {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
+    const saved =
+      localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
     if (saved) {
       return JSON.parse(saved) as MemoryStore;
     }
@@ -138,7 +163,7 @@ function parseDoc(
   };
 }
 
-function createBrowserFallbackAPI(): TerracotaAPI {
+function createBrowserFallbackAPI(): KalemAPI {
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((cb) => cb());
 
@@ -152,11 +177,12 @@ function createBrowserFallbackAPI(): TerracotaAPI {
 
     for (const [filePath, entry] of Object.entries(store.files)) {
       if (
+        filePath.endsWith('/.kalem-base.json') ||
         filePath.endsWith('/.terracota-base.json') ||
         filePath.endsWith('/.terracota-db.json')
       ) {
-        const folder = filePath.replace(/\/\.terracota-(base|db)\.json$/, '');
-        if (baseByFolder.has(folder) && filePath.endsWith('/.terracota-db.json')) {
+        const folder = filePath.replace(/\/\.(?:kalem-base|terracota-(?:base|db))\.json$/, '');
+        if (baseByFolder.has(folder) && !filePath.endsWith('/.kalem-base.json')) {
           continue;
         }
         try {
@@ -371,7 +397,7 @@ function createBrowserFallbackAPI(): TerracotaAPI {
 
     return {
       vaultPath: 'Tarayıcı Önizleme Vault',
-      vaultName: 'Terracota Vault',
+      vaultName: 'Kalem Vault',
       tree: roots,
       notes,
       canvases,
@@ -391,13 +417,13 @@ function createBrowserFallbackAPI(): TerracotaAPI {
         : 'darwin',
     getVaultInfo: async () => ({
       vaultPath: 'Tarayıcı Önizleme Vault',
-      vaultName: 'Terracota Vault',
+      vaultName: 'Kalem Vault',
       vaultKind: 'personal' as const,
     }),
     getVaultProfiles: async () => [
       {
         id: 'personal:browser',
-        name: 'Terracota Vault',
+        name: 'Kalem Vault',
         kind: 'personal' as const,
         path: 'Tarayıcı Önizleme Vault',
         lastOpenedAt: Date.now(),
@@ -407,7 +433,7 @@ function createBrowserFallbackAPI(): TerracotaAPI {
     updateVaultProfile: async (payload) => [
       {
         id: `personal:${payload.newPath || payload.path}`,
-        name: payload.name || 'Terracota Vault',
+        name: payload.name || 'Kalem Vault',
         kind: 'personal' as const,
         path: payload.newPath || payload.path,
         lastOpenedAt: Date.now(),
@@ -557,7 +583,7 @@ function createBrowserFallbackAPI(): TerracotaAPI {
         DEFAULT_BASE_PROPERTIES
       );
       const now = Date.now();
-      store.files[`${rel}/.terracota-base.json`] = {
+      store.files[`${rel}/.kalem-base.json`] = {
         raw: JSON.stringify(cfg, null, 2),
         updatedAt: now,
         createdAt: now,
@@ -582,7 +608,7 @@ function createBrowserFallbackAPI(): TerracotaAPI {
     updateDatabaseConfig: async (config) => {
       const store = loadMemoryStore();
       const now = Date.now();
-      store.files[`${config.id}/.terracota-base.json`] = {
+      store.files[`${config.id}/.kalem-base.json`] = {
         raw: JSON.stringify(config, null, 2),
         updatedAt: now,
         createdAt: now,
@@ -707,6 +733,23 @@ function createBrowserFallbackAPI(): TerracotaAPI {
       notify();
       return true;
     },
+    readInk: async (docKey) => {
+      const all = loadBrowserInkStore();
+      return all[docKey] || null;
+    },
+    writeInk: async (docKey, strokes: CanvasStroke[]) => {
+      const all = loadBrowserInkStore();
+      const updatedAt = Date.now();
+      if (strokes.length === 0) {
+        delete all[docKey];
+        saveBrowserInkStore(all);
+        return { version: 1, docKey, strokes: [], updatedAt };
+      }
+      const doc: InkDocument = { version: 1, docKey, strokes, updatedAt };
+      all[docKey] = doc;
+      saveBrowserInkStore(all);
+      return doc;
+    },
     saveAsset: async ({ fileName, base64Data }) => {
       const rel = `_assets/${Date.now().toString(36)}-${sanitizeName(fileName)}`;
       const dataUrl = base64Data.startsWith('data:')
@@ -731,7 +774,7 @@ function createBrowserFallbackAPI(): TerracotaAPI {
       if (typeof window === 'undefined') return null;
       // In Vite browser dev preview, ask the local dev server for the real macOS accent
       try {
-        const res = await fetch('/__terracota/system-accent');
+        const res = await fetch('/__kalem/system-accent');
         if (res.ok) {
           const data = (await res.json()) as { hex?: string | null };
           if (data?.hex) return data.hex;
@@ -769,11 +812,11 @@ function createBrowserFallbackAPI(): TerracotaAPI {
   };
 }
 
-let cachedClient: TerracotaAPI | null = null;
+let cachedClient: KalemAPI | null = null;
 
-export function getVaultClient(): TerracotaAPI {
-  if (typeof window !== 'undefined' && window.terracota) {
-    return window.terracota;
+export function getVaultClient(): KalemAPI {
+  if (typeof window !== 'undefined' && (window.kalem || window.terracota)) {
+    return (window.kalem || window.terracota)!;
   }
   if (!cachedClient) {
     cachedClient = createBrowserFallbackAPI();

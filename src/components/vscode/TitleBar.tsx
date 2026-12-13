@@ -1,5 +1,6 @@
 import React from 'react';
 import { PanelBottom, PanelLeft, PanelRight, Search } from 'lucide-react';
+import { KalemLogo } from '@/components/common/KalemLogo';
 import { useI18n } from '@/lib/i18n';
 
 interface TitleBarProps {
@@ -26,10 +27,11 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   const { t } = useI18n();
   return (
     <header className="titlebar-drag h-[36px] shrink-0 flex items-center justify-between px-3 border-b border-[var(--vsc-border)] bg-[var(--vsc-titlebar-bg)] select-none z-30">
-      {/* Left: clearance for macOS traffic lights + workspace label */}
-      <div className="flex items-center gap-2 pl-[68px] min-w-[140px]">
-        <span className="text-[11px] font-semibold tracking-wide text-[var(--text-muted)] truncate">
-          Terracota
+      {/* Left: clearance for macOS traffic lights + Kalem brand mark */}
+      <div className="flex items-center gap-1.5 pl-[68px] min-w-[140px]">
+        <KalemLogo size={16} />
+        <span className="text-[12px] font-semibold tracking-tight text-[var(--text-secondary)] truncate">
+          Kalem
         </span>
       </div>
 

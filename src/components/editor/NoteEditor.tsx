@@ -43,9 +43,12 @@ import {
   type MentionChoice,
 } from './MentionPopup';
 import { TagPopup, getTagChoices, type TagChoice } from './TagPopup';
+import { CoverPickerPopover } from './CoverPickerPopover';
+import { findMetCoverByUrl, MET_MUSEUM_TOP_100 } from './metMuseumCovers';
 import { PropertiesBar } from './PropertiesBar';
 import { AppIcon } from '@/components/common/AppIcon';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
+import { InkLayer } from '@/components/common/InkLayer';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
@@ -68,9 +71,11 @@ import {
   Link2,
   List,
   MoreHorizontal,
+  MoveVertical,
   Palette,
   Plus,
   Quote,
+  Shuffle,
   Smile,
   Strikethrough,
   Trash2,
@@ -84,6 +89,8 @@ interface NoteEditorProps {
   allNotes: NoteSummary[];
   mode: 'rich' | 'source';
   compact?: boolean;
+  inkActive?: boolean;
+  onSetInkActive?: (active: boolean) => void;
   onSave: (noteId: string, content: string, frontmatter: NoteFrontmatter) => Promise<void>;
   onSaveRaw: (noteId: string, raw: string) => Promise<void>;
   onRename: (noteId: string, newTitle: string) => Promise<void>;
@@ -93,14 +100,6 @@ interface NoteEditorProps {
 }
 
 type NotionFont = 'sans' | 'serif' | 'mono';
-
-const COVER_PRESETS = [
-  { id: 'terracotta', label: 'Kömür' },
-  { id: 'kiln', label: 'Obsidyen' },
-  { id: 'sage', label: 'Grafit' },
-  { id: 'desert', label: 'Gümüş' },
-  { id: 'mediterranean', label: 'Bazalt' },
-];
 
 interface TriggerState {
   type: 'slash' | 'wikilink' | 'mention' | 'tag';
@@ -137,6 +136,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   allNotes,
   mode,
   compact = false,
+  inkActive = false,
+  onSetInkActive,
   onSave,
   onSaveRaw,
   onRename,
@@ -152,6 +153,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     pickAssetFile,
     saveAsset,
     resolveAssetUrl,
+    inkSettings,
+    updateInkSettings,
+    reportInkStrokeCount,
   } = useWorkspace();
 
   const [titleInput, setTitleInput] = useState(note.title);
@@ -159,6 +163,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [rawText, setRawText] = useState(note.raw);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showCoverPicker, setShowCoverPicker] = useState(false);
+  const [repositioningCover, setRepositioningCover] = useState(false);
+  const [coverPosDraft, setCoverPosDraft] = useState<number>(50);
   const [showPageMenu, setShowPageMenu] = useState(false);
   const [forcePropertyMenu, setForcePropertyMenu] = useState(false);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
@@ -209,6 +215,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const isMarqueeDraggingRef = useRef(false);
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const sourceContainerRef = useRef<HTMLDivElement | null>(null);
   const suppressNextHandleClickRef = useRef(false);
 
   const clearBlockSelection = useCallback(() => {
@@ -818,6 +825,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setBlockMenuOpen(false);
     setShowEmojiPicker(false);
     setShowCoverPicker(false);
+    setRepositioningCover(false);
     setShowPageMenu(false);
     setForcePropertyMenu(false);
 
@@ -1239,7 +1247,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   // Notion-style Click-and-Drag Marquee Multi-Block Selection on the editor canvas & margins
   const handleScrollerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || mode !== 'rich' || !editor) return;
+    if (inkActive || e.button !== 0 || mode !== 'rich' || !editor) return;
     const target = e.target as HTMLElement | null;
     if (!target) return;
 
@@ -1601,6 +1609,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             if (bubble) setBubble(null);
           }}
         >
+          {/* Persistent Document Ink Overlay (scroll-synced & center-column anchored) */}
+          <InkLayer
+            docKey={`note:${note.id}`}
+            active={inkActive}
+            settings={inkSettings}
+            onUpdateSettings={updateInkSettings}
+            onDeactivate={() => onSetInkActive?.(false)}
+            onAutoActivate={() => onSetInkActive?.(true)}
+            coordOrigin="center-x"
+            hostRef={scrollerRef}
+            onStrokeCountChange={reportInkStrokeCount}
+          />
+
           {/* Top-right subtle Notion Page Style Menu (···) */}
           <div className="sticky top-2 right-3 z-20 flex justify-end px-4 pointer-events-none h-0">
             <div ref={pageMenuRef} className="relative pointer-events-auto">
@@ -1718,48 +1739,175 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             </div>
           </div>
 
-          {/* Signature Notion Full-Bleed Cover Banner (Gradient OR Custom Local Image) */}
-          {frontmatter.cover && (
-            <div
-              className={`group/cover h-48 w-full relative overflow-hidden ${
-                String(frontmatter.cover).includes('/') ||
-                String(frontmatter.cover).startsWith('http') ||
-                String(frontmatter.cover).startsWith('data:')
-                  ? 'bg-[var(--vsc-sidebar-bg)]'
-                  : `cover-${frontmatter.cover}`
-              }`}
-            >
-              {(String(frontmatter.cover).includes('/') ||
-                String(frontmatter.cover).startsWith('http') ||
-                String(frontmatter.cover).startsWith('data:')) && (
-                <img
-                  src={resolveAssetUrl(String(frontmatter.cover))}
-                  alt="Kapak"
-                  className="w-full h-full object-cover"
-                />
-              )}
-              <div className="absolute bottom-3 right-6 flex items-center gap-1.5 opacity-0 group-hover/cover:opacity-100 transition">
-                <button
-                  type="button"
-                  onClick={() => setShowCoverPicker((v) => !v)}
-                  className="px-2.5 py-1 rounded-md bg-black/55 hover:bg-black/75 text-white text-xs backdrop-blur-sm cursor-pointer transition"
+          {/* Signature Notion Full-Bleed Cover Banner (The Met Top 100 / Gradient / Custom Image) */}
+          {frontmatter.cover && (() => {
+            const coverVal = String(frontmatter.cover);
+            const isImgCover =
+              coverVal.includes('/') ||
+              coverVal.startsWith('http') ||
+              coverVal.startsWith('data:');
+            const metArtwork = isImgCover ? findMetCoverByUrl(coverVal) : undefined;
+            const savedPos =
+              typeof frontmatter.coverPosition === 'number'
+                ? Math.min(100, Math.max(0, frontmatter.coverPosition))
+                : 50;
+            const displayPos = repositioningCover ? coverPosDraft : savedPos;
+
+            return (
+              <div
+                onPointerDown={(e) => {
+                  if (!repositioningCover || !isImgCover) return;
+                  e.preventDefault();
+                  const startY = e.clientY;
+                  const startPos = coverPosDraft;
+                  const onMove = (ev: PointerEvent) => {
+                    const deltaPct = ((startY - ev.clientY) / 192) * 100;
+                    setCoverPosDraft(Math.round(Math.min(100, Math.max(0, startPos + deltaPct))));
+                  };
+                  const onUp = () => {
+                    window.removeEventListener('pointermove', onMove);
+                    window.removeEventListener('pointerup', onUp);
+                  };
+                  window.addEventListener('pointermove', onMove);
+                  window.addEventListener('pointerup', onUp);
+                }}
+                className={`group/cover h-52 w-full relative overflow-hidden ${
+                  isImgCover ? 'bg-[var(--vsc-sidebar-bg)]' : `cover-${coverVal}`
+                } ${repositioningCover ? 'cursor-ns-resize select-none' : ''}`}
+              >
+                {isImgCover && (
+                  <img
+                    src={resolveAssetUrl(coverVal)}
+                    alt={metArtwork ? `${metArtwork.title} — ${metArtwork.artist}` : 'Kapak'}
+                    draggable={false}
+                    style={{ objectPosition: `center ${displayPos}%` }}
+                    className="w-full h-full object-cover"
+                  />
+                )}
+
+                {/* Repositioning guidance pill */}
+                {repositioningCover && (
+                  <div className="absolute inset-0 bg-black/20 flex items-center justify-center pointer-events-none">
+                    <span className="px-3 py-1 rounded-full bg-black/65 text-white text-xs backdrop-blur-sm">
+                      Kapağı konumlandırmak için yukarı / aşağı sürükle
+                    </span>
+                  </div>
+                )}
+
+                {/* Subtle Met Museum Artwork Attribution on Hover */}
+                {metArtwork && !repositioningCover && (
+                  <div className="absolute bottom-3 left-6 max-w-[55%] px-2.5 py-1 rounded-md bg-black/55 text-white/95 text-[11px] backdrop-blur-sm opacity-0 group-hover/cover:opacity-100 transition truncate pointer-events-none">
+                    <span className="font-medium">{metArtwork.title}</span>
+                    {metArtwork.artist && (
+                      <span className="text-white/75">
+                        {' '}· {metArtwork.artist}
+                        {metArtwork.date ? ` (${metArtwork.date})` : ''}
+                      </span>
+                    )}
+                    <span className="text-white/55"> · The Met</span>
+                  </div>
+                )}
+
+                {/* Cover Action Controls */}
+                <div
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  className={`absolute bottom-3 right-6 flex items-center gap-1.5 transition ${
+                    repositioningCover
+                      ? 'opacity-100'
+                      : 'opacity-0 group-hover/cover:opacity-100'
+                  }`}
                 >
-                  Kapağı değiştir
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = { ...frontmatter };
-                    delete next.cover;
-                    handleFrontmatterChange(next);
-                  }}
-                  className="px-2.5 py-1 rounded-md bg-black/55 hover:bg-black/75 text-white text-xs backdrop-blur-sm cursor-pointer transition"
-                >
-                  Kaldır
-                </button>
+                  {repositioningCover ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleFrontmatterChange({
+                            ...frontmatter,
+                            coverPosition: coverPosDraft,
+                          });
+                          setRepositioningCover(false);
+                        }}
+                        className="px-2.5 py-1 rounded-md bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
+                      >
+                        Konumu kaydet
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCoverPosDraft(savedPos);
+                          setRepositioningCover(false);
+                        }}
+                        className="px-2.5 py-1 rounded-md bg-black/60 hover:bg-black/80 text-white text-xs backdrop-blur-sm cursor-pointer transition"
+                      >
+                        İptal
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const pool = MET_MUSEUM_TOP_100.filter((a) => a.imageUrl !== coverVal);
+                          const nextArt = pool[Math.floor(Math.random() * pool.length)];
+                          if (nextArt) {
+                            handleFrontmatterChange({
+                              ...frontmatter,
+                              cover: nextArt.imageUrl,
+                              coverPosition: 50,
+                            });
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-black/55 hover:bg-black/75 text-white text-xs backdrop-blur-sm cursor-pointer transition"
+                        title="The Met Top 100 koleksiyonundan rastgele kapak"
+                      >
+                        <Shuffle size={11} />
+                        <span>Rastgele</span>
+                      </button>
+                      {isImgCover && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCoverPosDraft(savedPos);
+                            setRepositioningCover(true);
+                            setShowCoverPicker(false);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-black/55 hover:bg-black/75 text-white text-xs backdrop-blur-sm cursor-pointer transition"
+                        >
+                          <MoveVertical size={11} />
+                          <span>Konumlandır</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowCoverPicker((v) => !v);
+                          setShowEmojiPicker(false);
+                        }}
+                        className="px-2.5 py-1 rounded-md bg-black/55 hover:bg-black/75 text-white text-xs backdrop-blur-sm cursor-pointer transition"
+                      >
+                        Kapağı değiştir
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = { ...frontmatter };
+                          delete next.cover;
+                          delete next.coverPosition;
+                          handleFrontmatterChange(next);
+                          setRepositioningCover(false);
+                        }}
+                        className="px-2.5 py-1 rounded-md bg-black/55 hover:bg-black/75 text-white text-xs backdrop-blur-sm cursor-pointer transition"
+                      >
+                        Kaldır
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Centered Notion Page Column */}
           <div
@@ -1857,52 +2005,27 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 </div>
               )}
 
-              {/* Cover Picker Popover */}
+              {/* The Met Top 100 / Gradient / Upload Cover Picker Popover */}
               {showCoverPicker && (
-                <div
-                  className="absolute left-24 top-full z-40 mt-1 p-2.5 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] w-72"
-                  style={{ boxShadow: 'var(--shadow-lg)' }}
-                >
-                  <div className="text-[11px] text-[var(--text-muted)] px-1 pb-2">
-                    Kapak Gradyanı veya Görsel
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {COVER_PRESETS.map((cov) => (
-                      <button
-                        key={cov.id}
-                        type="button"
-                        onClick={() => {
-                          handleFrontmatterChange({ ...frontmatter, cover: cov.id });
-                          setShowCoverPicker(false);
-                        }}
-                        className="group rounded-lg overflow-hidden border border-[var(--vsc-border)] hover:border-[var(--accent)] cursor-pointer text-left"
-                      >
-                        <div className={`h-10 w-full cover-${cov.id}`} />
-                        <div className="px-2 py-1 text-[11px] text-[var(--text-primary)]">
-                          {cov.label}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                  <div className="pt-2 mt-2 border-t border-[var(--vsc-border)]">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const picked = await pickAssetFile({ kind: 'image' });
-                        if (picked) {
-                          handleFrontmatterChange({
-                            ...frontmatter,
-                            cover: picked.relativePath,
-                          });
-                          setShowCoverPicker(false);
-                        }
-                      }}
-                      className="w-full py-1.5 rounded-md bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
-                    >
-                      <ImageIcon size={12} />
-                      <span>Diskten Kapak Görseli Seç</span>
-                    </button>
-                  </div>
+                <div className="absolute left-0 top-full z-40 mt-1">
+                  <CoverPickerPopover
+                    currentCover={frontmatter.cover ? String(frontmatter.cover) : undefined}
+                    onSelect={(coverValue) => {
+                      handleFrontmatterChange({
+                        ...frontmatter,
+                        cover: coverValue,
+                        coverPosition: 50,
+                      });
+                      setShowCoverPicker(false);
+                    }}
+                    onClear={() => {
+                      const next = { ...frontmatter };
+                      delete next.cover;
+                      delete next.coverPosition;
+                      handleFrontmatterChange(next);
+                      setShowCoverPicker(false);
+                    }}
+                  />
                 </div>
               )}
 
@@ -2231,7 +2354,21 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         </div>
       ) : (
         /* VS Code Monospace Raw Markdown Source View */
-        <div className="flex-1 flex flex-col p-6 overflow-hidden">
+        <div
+          ref={sourceContainerRef}
+          className="flex-1 flex flex-col p-6 overflow-hidden relative"
+        >
+          <InkLayer
+            docKey={`note:${note.id}`}
+            active={inkActive}
+            settings={inkSettings}
+            onUpdateSettings={updateInkSettings}
+            onDeactivate={() => onSetInkActive?.(false)}
+            onAutoActivate={() => onSetInkActive?.(true)}
+            coordOrigin="center-x"
+            hostRef={sourceContainerRef}
+            onStrokeCountChange={reportInkStrokeCount}
+          />
           <div className="text-[11px] font-mono-code text-[var(--text-muted)] mb-2 flex items-center justify-between">
             <span>YAML Frontmatter + Markdown Kaynağı</span>
             <span>{note.path}</span>

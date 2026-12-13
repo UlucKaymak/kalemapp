@@ -266,21 +266,21 @@ export function getStarterVaultFiles(): StarterFile[] {
     {
       relativePath: 'Hoş Geldin.md',
       content: `---
-title: Terracota'ya Hoş Geldin
+title: Kalem'e Hoş Geldin
 icon: layers
 cover: terracotta
-tags: [başlangıç, rehber, terracota]
+tags: [başlangıç, rehber, kalem]
 created: ${offsetDate(0)}
 ---
 
-Terracota, **VS Code** tarzı hızlı çalışma alanı kabuğu, **Obsidian** tarzı yerel Markdown Vault + **Bases** + Graph View felsefesi ve **Notion** kalitesinde sayfa deneyimini bir araya getirir.
+Kalem, **Obsidian** tarzı yerel Markdown Vault + **Bases** + Graph View felsefesini, **Notion** kalitesinde blok editör ve **Miro** tarzı sonsuz Canvas deneyimiyle tek diskte bir araya getirir.
 
 > [!tip] Hızlı İpucu
 > Sayfa içinde \`/\` yazarak blok veya gömülü Base (\`/base\`) ekleyebilir, \`@\` yazarak ekip arkadaşlarını (@[Uluç](member:uluc)) veya tarihleri (@[${offsetDate(0)}](date:${offsetDate(0)})) etiketleyebilir, \`[[\` ile çift yönlü not bağlayabilirsin.
 
 ## Aktif Projeler (Gömülü Base)
 
-\`\`\`terracota-base
+\`\`\`kalem-base
 source: Projeler
 view: proj-gallery
 \`\`\`
@@ -303,11 +303,11 @@ view: proj-gallery
 
 </details>
 
-#başlangıç #terracota
+#başlangıç #kalem
 `,
     },
     {
-      relativePath: 'Üyeler/.terracota-base.json',
+      relativePath: 'Üyeler/.kalem-base.json',
       content: JSON.stringify(DEFAULT_MEMBERS_BASE, null, 2),
     },
     {
@@ -324,7 +324,7 @@ tags: [ekip]
 created: ${offsetDate(-12)}
 ---
 
-Terracota ve oyun sistemleri mimarisi.
+Kalem ve oyun sistemleri mimarisi.
 `,
     },
     {
@@ -388,7 +388,7 @@ tags: [felsefe, zettelkasten, obsidian]
 created: ${offsetDate(-2)}
 ---
 
-Klasik hiyerarşik klasörler notları tek bir kutuya hapseder. Terracota'da hem düzenli klasörler ve **Bases** tabanlarını hem de organik \`[[Wikilink]]\` bağlantılarını birlikte kullanırsın.
+Klasik hiyerarşik klasörler notları tek bir kutuya hapseder. Kalem'de hem düzenli klasörler ve **Bases** tabanlarını hem de organik \`[[Wikilink]]\` bağlantılarını birlikte kullanırsın.
 
 > [!note] İki Dünyanın Birleşimi
 > Bir not hem **Görev Takibi** Base'inde bir Kanban kartı olabilir, hem de [[Hoş Geldin]] ve [[Tasarım Sistemi]] ile bağlantılı bir bilgi düğümü olarak Graph View'da parlayabilir.
@@ -401,7 +401,7 @@ Klasik hiyerarşik klasörler notları tek bir kutuya hapseder. Terracota'da hem
     {
       relativePath: 'Tasarım Sistemi.md',
       content: `---
-title: Terracotta Tasarım Sistemi
+title: Kalem Tasarım Sistemi
 icon: palette
 cover: desert
 tags: [tasarım, tema, ui]
@@ -412,7 +412,7 @@ VS Code'un üretken çoklu sekme + kenar çubuğu kabuğu, Notion'ın sade ve od
 
 İlgili notlar: [[Hoş Geldin]], [[Bilgi Ağı Felsefesi]], [[Graph View Fizik Motoru]].
 
-#tasarım #terracota
+#tasarım #kalem
 `,
     },
     {
@@ -428,7 +428,7 @@ created: ${offsetDate(0)}
 
 Bugünün odak noktalarını ve hızlı fikirleri burada topla.
 
-- [x] Terracota çalışma alanını kur
+- [x] Kalem çalışma alanını kur
 - [ ] [[Blok Editör Mimari]] notundaki görevleri gözden geçir
 - [ ] [[Graph View Fizik Motoru]] ayarlarını test et
 
@@ -436,13 +436,13 @@ Bugünün odak noktalarını ve hızlı fikirleri burada topla.
 `,
     },
     {
-      relativePath: 'Projeler/.terracota-base.json',
+      relativePath: 'Projeler/.kalem-base.json',
       content: JSON.stringify(DEFAULT_PROJECTS_BASE, null, 2),
     },
     {
-      relativePath: 'Projeler/Terracota Core.md',
+      relativePath: 'Projeler/Kalem Core.md',
       content: `---
-title: Terracota Core
+title: Kalem Core
 icon: layers
 cover: terracotta
 stage: [Geliştirmede, Playtest]
@@ -454,7 +454,7 @@ tags: [ürün, çekirdek]
 created: ${offsetDate(-10)}
 ---
 
-Terracota masaüstü uygulamasının çekirdek geliştirme projesi. İlgili görevler **Görev Takibi** Base'inde bu projeye bağlıdır.
+Kalem masaüstü uygulamasının çekirdek geliştirme projesi. İlgili görevler **Görev Takibi** Base'inde bu projeye bağlıdır.
 
 Bağlantılar: [[Hoş Geldin]], [[Tasarım Sistemi]]
 `,
@@ -480,7 +480,7 @@ Bağlantılar: [[Bilgi Ağı Felsefesi]]
 `,
     },
     {
-      relativePath: 'Görevler/.terracota-base.json',
+      relativePath: 'Görevler/.kalem-base.json',
       content: JSON.stringify(DEFAULT_TASKS_BASE, null, 2),
     },
     {
@@ -490,7 +490,7 @@ title: Blok Editör Mimari
 icon: pen-line
 status: Tamamlandı
 priority: Yüksek
-project: Terracota Core
+project: Kalem Core
 assignee: Uluç
 dueDate: ${offsetDate(-1)}
 hours: 8
@@ -511,7 +511,7 @@ title: Graph View Fizik Motoru
 icon: sparkles
 status: Devam Ediyor
 priority: Yüksek
-project: Terracota Core
+project: Kalem Core
 assignee: Uluç
 dueDate: ${offsetDate(2)}
 hours: 6
@@ -532,7 +532,7 @@ title: Obsidian Bases Motoru
 icon: database
 status: İncelemede
 priority: Yüksek
-project: Terracota Core
+project: Kalem Core
 assignee: Uluç
 dueDate: ${offsetDate(3)}
 hours: 10
@@ -553,7 +553,7 @@ title: Formül Hesaplayıcı Testi
 icon: calculator
 status: Devam Ediyor
 priority: Orta
-project: Terracota Core
+project: Kalem Core
 parentTask: Obsidian Bases Motoru
 assignee: Uluç
 dueDate: ${offsetDate(4)}

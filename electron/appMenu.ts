@@ -88,13 +88,13 @@ const MENU_TEXT: Record<
   }
 > = {
   tr: {
-    about: 'Terracota Hakkında',
+    about: 'Kalem Hakkında',
     settings: 'Ayarlar…',
     services: 'Hizmetler',
-    hide: "Terracota'yı Gizle",
+    hide: "Kalem'i Gizle",
     hideOthers: 'Diğerlerini Gizle',
     unhide: 'Tümünü Göster',
-    quit: "Terracota'dan Çık",
+    quit: "Kalem'den Çık",
     file: 'Dosya',
     newNote: 'Yeni Not',
     newBase: 'Yeni Base',
@@ -147,13 +147,13 @@ const MENU_TEXT: Record<
     openVaultFolder: "Vault Klasörünü Finder'da Göster",
   },
   en: {
-    about: 'About Terracota',
+    about: 'About Kalem',
     settings: 'Settings…',
     services: 'Services',
-    hide: 'Hide Terracota',
+    hide: 'Hide Kalem',
     hideOthers: 'Hide Others',
     unhide: 'Show All',
-    quit: 'Quit Terracota',
+    quit: 'Quit Kalem',
     file: 'File',
     newNote: 'New Note',
     newBase: 'New Base',
@@ -227,7 +227,7 @@ export function buildApplicationMenu(options: {
     ...(isMac
       ? [
           {
-            label: 'Terracota',
+            label: 'Kalem',
             submenu: [
               { role: 'about' as const, label: m.about },
               { type: 'separator' as const },

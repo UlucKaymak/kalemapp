@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { NoteSummary, ThemeMode } from '@shared/types';
 import { AppIcon } from '@/components/common/AppIcon';
+import { InkLayer } from '@/components/common/InkLayer';
+import { useWorkspace } from '@/context/WorkspaceContext';
 import {
   ArrowUpRight,
   Crosshair,
@@ -20,6 +22,8 @@ interface GraphViewProps {
   activeNoteId: string | null;
   initialLocalMode?: boolean;
   theme: ThemeMode;
+  inkActive?: boolean;
+  onSetInkActive?: (active: boolean) => void;
   onOpenNote: (noteId: string) => void;
   onSelectTagFilter: (tag: string) => void;
 }
@@ -85,9 +89,12 @@ export const GraphView: React.FC<GraphViewProps> = ({
   activeNoteId,
   initialLocalMode = false,
   theme,
+  inkActive = false,
+  onSetInkActive,
   onOpenNote,
   onSelectTagFilter,
 }) => {
+  const { inkSettings, updateInkSettings, reportInkStrokeCount } = useWorkspace();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -764,6 +771,19 @@ export const GraphView: React.FC<GraphViewProps> = ({
     <div className="flex-1 flex flex-col h-full w-full overflow-hidden bg-[var(--vsc-editor-bg)] relative select-none">
       {/* Full-bleed Interactive Canvas */}
       <div ref={containerRef} className="flex-1 relative overflow-hidden">
+        <InkLayer
+          docKey={localOnly && activeNoteId ? `graph:local:${activeNoteId}` : 'graph:main'}
+          active={inkActive}
+          settings={inkSettings}
+          onUpdateSettings={updateInkSettings}
+          onDeactivate={() => onSetInkActive?.(false)}
+          onAutoActivate={() => onSetInkActive?.(true)}
+          coordOrigin="center"
+          hostRef={containerRef}
+          onStrokeCountChange={reportInkStrokeCount}
+          toolbarTopClass="top-14"
+        />
+
         <canvas
           ref={canvasRef}
           onPointerDown={handlePointerDown}

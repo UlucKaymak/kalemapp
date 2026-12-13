@@ -112,7 +112,7 @@ export interface BasePropertyDef {
   relationTarget?: string; // Target Base folder ID (empty = any vault note or same Base)
   multiRelation?: boolean;
   formulaExpr?: string; // e.g. "adet * fiyat"
-  idPrefix?: string; // e.g. "TC" for ID properties
+  idPrefix?: string; // e.g. "KLM" for ID properties
   buttonLabel?: string; // Custom label for button properties
   width?: number;
   wrap?: boolean;
@@ -227,6 +227,13 @@ export type CanvasEdgeSide = 'top' | 'right' | 'bottom' | 'left';
 export type CanvasShapeKind = 'rect' | 'rounded' | 'diamond' | 'pill' | 'circle';
 export type CanvasColorCode = 'default' | '1' | '2' | '3' | '4' | '5' | '6';
 
+export interface ImageCropRect {
+  x: number; // left % (0..100)
+  y: number; // top % (0..100)
+  w: number; // width % (1..100)
+  h: number; // height % (1..100)
+}
+
 export interface CanvasNode {
   id: string;
   type: CanvasNodeType;
@@ -244,6 +251,8 @@ export interface CanvasNode {
   // link & image
   url?: string;
   src?: string;
+  crop?: ImageCropRect;
+  caption?: string;
   // group (Miro Frame / Obsidian Group)
   label?: string;
 }
@@ -261,11 +270,23 @@ export interface CanvasEdge {
   dashed?: boolean;
 }
 
+export type InkToolKind = 'pen' | 'highlighter' | 'eraser';
+
 export interface CanvasStroke {
   id: string;
   color: string;
   width: number;
   points: [number, number][];
+  tool?: 'pen' | 'highlighter';
+  opacity?: number;
+  pressures?: number[];
+}
+
+export interface InkDocument {
+  version: 1;
+  docKey: string;
+  strokes: CanvasStroke[];
+  updatedAt: number;
 }
 
 export interface CanvasData {
@@ -339,7 +360,7 @@ export interface VaultIndex {
   allTags: TagCount[];
 }
 
-export interface TerracotaAPI {
+export interface KalemAPI {
   platform: string;
   getVaultInfo: () => Promise<{ vaultPath: string; vaultName: string; vaultKind: VaultKind }>;
   getVaultProfiles: () => Promise<VaultProfile[]>;
@@ -388,6 +409,8 @@ export interface TerracotaAPI {
   }) => Promise<CanvasDocument>;
   renameCanvas: (canvasId: string, newName: string) => Promise<CanvasDocument | null>;
   deleteCanvas: (canvasId: string) => Promise<boolean>;
+  readInk: (docKey: string) => Promise<InkDocument | null>;
+  writeInk: (docKey: string, strokes: CanvasStroke[]) => Promise<InkDocument>;
   saveAsset: (payload: {
     fileName: string;
     base64Data: string;
@@ -408,3 +431,6 @@ export interface TerracotaAPI {
   onMenuAction?: (callback: (action: string) => void) => () => void;
   onVaultChanged: (callback: () => void) => () => void;
 }
+
+/** @deprecated Use KalemAPI */
+export type TerracotaAPI = KalemAPI;

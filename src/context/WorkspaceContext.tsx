@@ -5,6 +5,7 @@ import type {
   NoteFrontmatter,
   NoteSummary,
 } from '@shared/types';
+import type { InkToolSettings } from '@/lib/inkEngine';
 
 export interface WorkspaceContextValue {
   bases: BaseConfig[];
@@ -38,6 +39,9 @@ export interface WorkspaceContextValue {
     base64Data: string;
   }) => Promise<{ relativePath: string; fileName: string; url: string }>;
   showEmojiPanel: () => Promise<boolean>;
+  inkSettings: InkToolSettings;
+  updateInkSettings: (patch: Partial<InkToolSettings>) => void;
+  reportInkStrokeCount: (docKey: string, count: number) => void;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);

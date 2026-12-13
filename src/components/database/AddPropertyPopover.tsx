@@ -87,7 +87,7 @@ export function buildNewPropertyDef(
             ],
           }
         : {}),
-    ...(type === 'id' ? { idPrefix: 'TC' } : {}),
+    ...(type === 'id' ? { idPrefix: 'KLM' } : {}),
     ...(type === 'button' ? { buttonLabel: label } : {}),
   };
 }

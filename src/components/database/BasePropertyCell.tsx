@@ -1901,7 +1901,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
 
   // ---------- ID ----------
   if (prop.type === 'id') {
-    const prefix = (prop.idPrefix || 'TC').toUpperCase();
+    const prefix = (prop.idPrefix || 'KLM').toUpperCase();
     let hash = 0;
     for (let i = 0; i < note.id.length; i++) hash = (hash * 31 + note.id.charCodeAt(i)) | 0;
     const autoId = `${prefix}-${(Math.abs(hash) % 900) + 100}`;

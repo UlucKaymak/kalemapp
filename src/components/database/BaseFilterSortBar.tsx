@@ -207,7 +207,11 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
   const [pickingFilterProp, setPickingFilterProp] = useState(false);
   const [propQuery, setPropQuery] = useState('');
   const [expandedRuleId, setExpandedRuleId] = useState<string | null>(null);
-  const [openOpForRuleId, setOpenOpForRuleId] = useState<string | null>(null);
+  const [openOpMenu, setOpenOpMenu] = useState<{
+    ruleId: string;
+    anchorEl: HTMLElement;
+  } | null>(null);
+  const [opCoords, setOpCoords] = useState<{ top: number; left: number } | null>(null);
 
   // Sort sub-UI states
   const [pickingSortProp, setPickingSortProp] = useState(false);
@@ -223,10 +227,40 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
     setPickingFilterProp(false);
     setPickingSortProp(false);
     setExpandedRuleId(null);
-    setOpenOpForRuleId(null);
+    setOpenOpMenu(null);
+    setOpCoords(null);
     setPropQuery('');
     setSortPropQuery('');
   }, []);
+
+  // Position the portaled operator dropdown cleanly outside FloatingPanel's overflow clip
+  useEffect(() => {
+    if (!openOpMenu) {
+      setOpCoords(null);
+      return;
+    }
+    const menuWidth = 152;
+    const estHeight = 200;
+    const update = () => {
+      const rect = openOpMenu.anchorEl.getBoundingClientRect();
+      const left = Math.min(
+        Math.max(10, rect.left),
+        window.innerWidth - menuWidth - 10
+      );
+      const fitsBelow = rect.bottom + 4 + estHeight <= window.innerHeight - 10;
+      const top = fitsBelow
+        ? rect.bottom + 4
+        : Math.max(10, rect.top - estHeight - 4);
+      setOpCoords({ top, left });
+    };
+    update();
+    window.addEventListener('scroll', update, true);
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('resize', update);
+    };
+  }, [openOpMenu]);
 
   const propByKey = (key: string): BasePropertyDef | undefined =>
     base.properties.find((p) => p.key === key);
@@ -276,6 +310,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
       filters: view.filters.filter((r) => r.id !== ruleId),
     });
     if (expandedRuleId === ruleId) setExpandedRuleId(null);
+    if (openOpMenu?.ruleId === ruleId) setOpenOpMenu(null);
   };
 
   const addFilterForProperty = (propKey: string) => {
@@ -291,7 +326,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
     setPickingFilterProp(false);
     setPropQuery('');
     setExpandedRuleId(id);
-    setOpenOpForRuleId(null);
+    setOpenOpMenu(null);
   };
 
   const addSortForProperty = (propKey: string) => {
@@ -347,7 +382,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
         <button
           type="button"
           onClick={() => {
-            setOpenOpForRuleId(null);
+            setOpenOpMenu(null);
             setExpandedRuleId((curr) => (curr === rule.id ? null : rule.id));
           }}
           className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none min-h-[24px]"
@@ -378,7 +413,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
         <button
           type="button"
           onClick={() => {
-            setOpenOpForRuleId(null);
+            setOpenOpMenu(null);
             setExpandedRuleId((curr) => (curr === rule.id ? null : rule.id));
           }}
           className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none min-h-[24px]"
@@ -405,7 +440,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
         <button
           type="button"
           onClick={() => {
-            setOpenOpForRuleId(null);
+            setOpenOpMenu(null);
             setExpandedRuleId((curr) => (curr === rule.id ? null : rule.id));
           }}
           className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] hover:border-[var(--vsc-border-strong)] cursor-pointer outline-none min-h-[24px]"
@@ -423,7 +458,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
         <button
           type="button"
           onClick={() => {
-            setOpenOpForRuleId(null);
+            setOpenOpMenu(null);
             setExpandedRuleId((curr) => (curr === rule.id ? null : rule.id));
           }}
           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] hover:border-[var(--vsc-border-strong)] cursor-pointer outline-none min-h-[24px] max-w-[140px]"
@@ -607,7 +642,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
             setOpenMenu('filter');
             setPickingFilterProp(view.filters.length === 0);
             setExpandedRuleId(null);
-            setOpenOpForRuleId(null);
+            setOpenOpMenu(null);
           }
         }}
         title={filterTooltip}
@@ -706,12 +741,16 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
               </div>
             </div>
           ) : (
-            <div className="p-2 space-y-2">
+            <div
+              className="p-2 space-y-2"
+              onClick={() => {
+                if (openOpMenu) setOpenOpMenu(null);
+              }}
+            >
               <div className="space-y-1.5 max-h-[380px] overflow-y-auto">
                 {view.filters.map((rule, idx) => {
                   const prop = propByKey(rule.property);
-                  const ops = operatorsForProperty(prop);
-                  const isOpOpen = openOpForRuleId === rule.id;
+                  const isOpOpen = openOpMenu?.ruleId === rule.id;
 
                   return (
                     <div
@@ -734,47 +773,27 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
                           <span>{getPropLabel(rule.property)}</span>
                         </span>
 
-                        {/* Custom Operator Selector */}
+                        {/* Custom Operator Selector (portaled above overflow container) */}
                         <div className="relative">
                           <button
                             type="button"
-                            onClick={() => {
+                            onClick={(e) => {
+                              e.stopPropagation();
                               setExpandedRuleId(null);
-                              setOpenOpForRuleId((curr) =>
-                                curr === rule.id ? null : rule.id
+                              const anchorEl = e.currentTarget;
+                              setOpenOpMenu((curr) =>
+                                curr?.ruleId === rule.id ? null : { ruleId: rule.id, anchorEl }
                               );
                             }}
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11.5px] cursor-pointer outline-none transition ${
+                              isOpOpen
+                                ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)]'
+                                : 'hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                            }`}
                           >
                             <span>{opLabel(rule.operator)}</span>
                             <ChevronDown size={10} className="opacity-70" />
                           </button>
-
-                          {isOpOpen && (
-                            <div
-                              className="absolute left-0 top-7 z-40 w-36 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 space-y-0.5"
-                              style={{ boxShadow: 'var(--shadow-md)' }}
-                            >
-                              {ops.map((op) => (
-                                <button
-                                  key={op.value}
-                                  type="button"
-                                  onClick={() => {
-                                    updateRule(rule.id, { operator: op.value });
-                                    setOpenOpForRuleId(null);
-                                  }}
-                                  className={`w-full text-left px-2 py-1 rounded-md text-[11.5px] hover:bg-[var(--vsc-hover)] flex items-center justify-between cursor-pointer outline-none ${
-                                    rule.operator === op.value
-                                      ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
-                                      : 'text-[var(--text-secondary)]'
-                                  }`}
-                                >
-                                  <span>{op.label}</span>
-                                  {rule.operator === op.value && <Check size={11} />}
-                                </button>
-                              ))}
-                            </div>
-                          )}
                         </div>
 
                         {/* Value Summary / Trigger */}
@@ -805,7 +824,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
                   type="button"
                   onClick={() => {
                     setExpandedRuleId(null);
-                    setOpenOpForRuleId(null);
+                    setOpenOpMenu(null);
                     setPickingFilterProp(true);
                   }}
                   className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
@@ -828,6 +847,52 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
           )}
         </FloatingPanel>
       )}
+
+      {/* Portaled Filter Operator Dropdown (never clipped by scroll container or FloatingPanel) */}
+      {openMenu === 'filter' &&
+        openOpMenu &&
+        opCoords &&
+        (() => {
+          const activeRule = view.filters.find((r) => r.id === openOpMenu.ruleId);
+          if (!activeRule) return null;
+          const activeProp = propByKey(activeRule.property);
+          const ops = operatorsForProperty(activeProp);
+          return createPortal(
+            <div
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                top: opCoords.top,
+                left: opCoords.left,
+                width: 152,
+                boxShadow: 'var(--shadow-lg)',
+              }}
+              className="fixed z-[160] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 space-y-0.5 text-xs select-none notion-font-sans"
+            >
+              {ops.map((op) => (
+                <button
+                  key={op.value}
+                  type="button"
+                  onClick={() => {
+                    updateRule(activeRule.id, { operator: op.value });
+                    setOpenOpMenu(null);
+                  }}
+                  className={`w-full text-left px-2 py-1.5 rounded-md text-[11.5px] hover:bg-[var(--vsc-hover)] flex items-center justify-between cursor-pointer outline-none ${
+                    activeRule.operator === op.value
+                      ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
+                      : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  <span>{op.label}</span>
+                  {activeRule.operator === op.value && (
+                    <Check size={11} className="text-[var(--accent)]" />
+                  )}
+                </button>
+              ))}
+            </div>,
+            document.body
+          );
+        })()}
 
       {/* ==================== NOTION-STYLE SORT POPOVER ==================== */}
       {openMenu === 'sort' && (
@@ -877,7 +942,12 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
               </div>
             </div>
           ) : (
-            <div className="p-2 space-y-2">
+            <div
+              className="p-2 space-y-2"
+              onClick={() => {
+                if (openOpMenu) setOpenOpMenu(null);
+              }}
+            >
               <div className="space-y-1">
                 {view.sorts.map((sort, idx) => {
                   const prop = propByKey(sort.property);

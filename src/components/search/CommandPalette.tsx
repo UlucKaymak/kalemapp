@@ -23,6 +23,7 @@ import {
   Network,
   Palette,
   PanelBottom,
+  PenTool,
   Search,
   Settings,
   Sparkles,
@@ -42,6 +43,7 @@ interface CommandPaletteProps {
   accentPreset?: AccentColorPreset;
   showStatusBar?: boolean;
   bottomPanelOpen?: boolean;
+  isDrawActive?: boolean;
   onClose: () => void;
   onSelectNote: (noteId: string) => void;
   onSelectCanvas?: (canvasId: string) => void;
@@ -58,6 +60,7 @@ interface CommandPaletteProps {
   onSelectAccentPreset?: (preset: AccentColorPreset) => void;
   onToggleStatusBar?: () => void;
   onToggleBottomPanel?: () => void;
+  onToggleDraw?: () => void;
   onSwitchVault: () => void;
 }
 
@@ -82,6 +85,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   accentPreset,
   showStatusBar = false,
   bottomPanelOpen = false,
+  isDrawActive = false,
   onClose,
   onSelectNote,
   onSelectCanvas,
@@ -98,6 +102,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onSelectAccentPreset,
   onToggleStatusBar,
   onToggleBottomPanel,
+  onToggleDraw,
   onSwitchVault,
 }) => {
   const { t, locale, setLocaleSetting } = useI18n();
@@ -193,6 +198,30 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
     // Global Actions (shown in Command Mode `>` or when searching in Quick Open)
     const actions: PaletteItem[] = [
+      ...(onToggleDraw
+        ? [
+            {
+              id: 'action:toggle-pen-mode',
+              kind: 'action' as const,
+              title: isDrawActive
+                ? locale === 'en'
+                  ? 'Exit Pen Mode (⇧⌘D)'
+                  : 'Kalem Modundan Çık (⇧⌘D)'
+                : locale === 'en'
+                  ? 'Toggle Pen Mode — Draw Anywhere (⇧⌘D)'
+                  : 'Kalem Modunu Aç — Her Yerde Çiz (⇧⌘D)',
+              subtitle:
+                locale === 'en'
+                  ? 'Pen, highlighter, object eraser, and stylus pressure across Notes, Bases, Graph, and Canvas'
+                  : 'Notlar, Base, Graph ve Canvas üstünde kalem, fosforlu, silgi ve stylus basıncı',
+              icon: <PenTool size={14} className="text-[var(--accent)]" />,
+              run: () => {
+                onClose();
+                onToggleDraw();
+              },
+            },
+          ]
+        : []),
       {
         id: 'action:graph',
         kind: 'action',
@@ -502,7 +531,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
         <div className="px-4 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)]/60 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
           <span>{locale === 'en' ? '↑↓ navigate · Enter open' : '↑↓ gezin · Enter aç'}</span>
-          <span>{locale === 'en' ? 'Terracota Command Palette' : 'Terracota Hızlı Komut Paleti'}</span>
+          <span>{locale === 'en' ? 'Kalem Command Palette' : 'Kalem Hızlı Komut Paleti'}</span>
         </div>
       </div>
     </div>

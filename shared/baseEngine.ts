@@ -317,7 +317,7 @@ export function getRawPropertyValue(
   }
   if (propDef?.type === 'id') {
     if (note.frontmatter[propKey]) return note.frontmatter[propKey];
-    const prefix = (propDef.idPrefix || 'TC').toUpperCase();
+    const prefix = (propDef.idPrefix || 'KLM').toUpperCase();
     let hash = 0;
     for (let i = 0; i < note.id.length; i++) {
       hash = (hash * 31 + note.id.charCodeAt(i)) | 0;
