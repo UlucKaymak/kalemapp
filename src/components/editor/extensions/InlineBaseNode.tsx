@@ -7,7 +7,13 @@ import {
 import React, { useMemo, useState } from 'react';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { applyBaseFiltersAndSorts } from '@shared/baseEngine';
-import type { BaseFilterRule, BaseOption, NoteFrontmatter } from '@shared/types';
+import type {
+  BaseConfig,
+  BaseFilterRule,
+  BaseOption,
+  BaseViewConfig,
+  NoteFrontmatter,
+} from '@shared/types';
 import { BasePropertyCell, getOptionColors } from '@/components/database/BasePropertyCell';
 import { FilterSortTriggers } from '@/components/database/BaseFilterSortBar';
 import { BaseViewsBar } from '@/components/database/BaseViewsBar';
@@ -29,6 +35,7 @@ declare module '@tiptap/core' {
         source?: string;
         viewId?: string;
         filter?: string;
+        viewsJson?: string;
       }) => ReturnType;
     };
   }
@@ -71,6 +78,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
   const source = String(node.attrs.source || '');
   const viewId = String(node.attrs.viewId || '');
   const filterStr = String(node.attrs.filter || '');
+  const viewsJson = String(node.attrs.viewsJson || '');
 
   const [newBaseName, setNewBaseName] = useState('');
   const [creating, setCreating] = useState(false);
@@ -97,14 +105,65 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     [bases, source]
   );
 
+  // Per-instance independent views (100% isolated from the source Base & other linked views!)
+  const localViews = useMemo<BaseViewConfig[]>(() => {
+    if (!base) return [];
+    if (viewsJson.trim()) {
+      try {
+        const parsed = JSON.parse(viewsJson);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed as BaseViewConfig[];
+        }
+      } catch {
+        // fall back cleanly if JSON is malformed
+      }
+    }
+    // Legacy block without explicit `views:` line -> start with ONLY the requested view (cloned)
+    // so changes in the source Base's other views never leak here.
+    const matched =
+      base.views.find((v) => v.id === viewId || v.type === viewId) || base.views[0];
+    if (matched) {
+      return [
+        {
+          ...matched,
+          filters: matched.filters.map((f) => ({ ...f })),
+          sorts: matched.sorts.map((s) => ({ ...s })),
+          hiddenProperties: [...matched.hiddenProperties],
+          calculations: { ...(matched.calculations || {}) },
+        },
+      ];
+    }
+    return [
+      {
+        id: viewId || 'linked-table',
+        name: 'Tablo',
+        type: 'table',
+        filters: [],
+        sorts: [],
+        hiddenProperties: [],
+        calculations: {},
+      },
+    ];
+  }, [base, viewsJson, viewId]);
+
   const activeView = useMemo(() => {
-    if (!base) return null;
+    if (localViews.length === 0) return null;
     return (
-      base.views.find((v) => v.id === viewId || v.type === viewId) ||
-      base.views[0] ||
+      localViews.find((v) => v.id === viewId || v.type === viewId) ||
+      localViews[0] ||
       null
     );
-  }, [base, viewId]);
+  }, [localViews, viewId]);
+
+  // Virtual BaseConfig combining shared schema (base.properties) with THIS block's own localViews
+  const inlineBaseConfig = useMemo<BaseConfig | null>(() => {
+    if (!base) return null;
+    return {
+      ...base,
+      views: localViews,
+      activeViewId: activeView?.id || localViews[0]?.id,
+    };
+  }, [base, localViews, activeView]);
 
   const records = useMemo(() => {
     if (!base || !activeView) return [];
@@ -122,12 +181,36 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     );
   }, [base, activeView, notes, filterStr, search]);
 
-  const patchActiveView = (patch: Partial<NonNullable<typeof activeView>>) => {
-    if (!base || !activeView) return;
-    const nextViews = base.views.map((v) =>
+  // View changes (filter, sort, group, hide columns, calc) save ONLY to this Inline Base block!
+  const patchActiveView = (patch: Partial<BaseViewConfig>) => {
+    if (!activeView) return;
+    const nextViews = localViews.map((v) =>
       v.id === activeView.id ? { ...v, ...patch } : v
     );
-    onUpdateBaseConfig({ ...base, views: nextViews });
+    updateAttributes({
+      viewsJson: JSON.stringify(nextViews),
+      viewId: activeView.id,
+    });
+  };
+
+  // Separates shared schema edits (properties -> .terracota-base.json) from local view edits (views -> this block only)
+  const handleInlineBaseUpdate = (nextConfig: BaseConfig) => {
+    if (!base) return;
+    if (nextConfig.properties !== base.properties) {
+      void onUpdateBaseConfig({
+        ...base,
+        properties: nextConfig.properties,
+      });
+    }
+    const viewsChanged = nextConfig.views !== localViews;
+    const activeChanged =
+      Boolean(nextConfig.activeViewId) && nextConfig.activeViewId !== activeView?.id;
+    if (viewsChanged || activeChanged) {
+      updateAttributes({
+        viewsJson: JSON.stringify(nextConfig.views),
+        ...(nextConfig.activeViewId ? { viewId: nextConfig.activeViewId } : {}),
+      });
+    }
   };
 
   const visibleProps = useMemo(() => {
@@ -193,12 +276,36 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               <button
                 key={b.id}
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  const firstView = b.views.find((v) => v.id === b.activeViewId) || b.views[0];
+                  const initialViews: BaseViewConfig[] = firstView
+                    ? [
+                        {
+                          ...firstView,
+                          id: `lv-${Date.now()}`,
+                          filters: firstView.filters.map((f) => ({ ...f })),
+                          sorts: firstView.sorts.map((s) => ({ ...s })),
+                          hiddenProperties: [...firstView.hiddenProperties],
+                          calculations: { ...(firstView.calculations || {}) },
+                        },
+                      ]
+                    : [
+                        {
+                          id: `lv-${Date.now()}`,
+                          name: 'Tablo',
+                          type: 'table',
+                          filters: [],
+                          sorts: [],
+                          hiddenProperties: [],
+                          calculations: {},
+                        },
+                      ];
                   updateAttributes({
                     source: b.id,
-                    viewId: b.activeViewId || b.views[0]?.id || '',
-                  })
-                }
+                    viewId: initialViews[0].id,
+                    viewsJson: JSON.stringify(initialViews),
+                  });
+                }}
                 className="flex items-center gap-2.5 p-2.5 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] text-left transition cursor-pointer"
               >
                 <span className="text-lg">{b.icon}</span>
@@ -234,9 +341,24 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                     name: newBaseName.trim(),
                     icon: '🗂️',
                   });
+                  const firstView = created.views[0];
+                  const initialViews: BaseViewConfig[] = firstView
+                    ? [{ ...firstView, id: `lv-${Date.now()}` }]
+                    : [
+                        {
+                          id: `lv-${Date.now()}`,
+                          name: 'Tablo',
+                          type: 'table',
+                          filters: [],
+                          sorts: [],
+                          hiddenProperties: [],
+                          calculations: {},
+                        },
+                      ];
                   updateAttributes({
                     source: created.id,
-                    viewId: created.views[0]?.id || '',
+                    viewId: initialViews[0].id,
+                    viewsJson: JSON.stringify(initialViews),
                   });
                 } finally {
                   setCreating(false);
@@ -272,21 +394,23 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               <ExternalLink size={11} className="opacity-60" />
             </button>
 
-            <BaseViewsBar
-              base={base}
-              activeViewId={activeView?.id || base.views[0]?.id || ''}
-              variant="inline"
-              onSelectView={(nextId) => updateAttributes({ viewId: nextId })}
-              onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
-            />
+            {inlineBaseConfig && (
+              <BaseViewsBar
+                base={inlineBaseConfig}
+                activeViewId={activeView?.id || localViews[0]?.id || ''}
+                variant="inline"
+                onSelectView={(nextId) => updateAttributes({ viewId: nextId })}
+                onUpdateBase={handleInlineBaseUpdate}
+              />
+            )}
           </div>
 
           <div className="flex items-center gap-1 flex-wrap">
             {!toolsCollapsed && (
               <>
-                {activeView && (
+                {activeView && inlineBaseConfig && (
                   <FilterSortTriggers
-                    base={base}
+                    base={inlineBaseConfig}
                     view={activeView}
                     onChangeView={patchActiveView}
                   />
@@ -329,12 +453,12 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                   </select>
                 )}
 
-                {activeView && (
+                {activeView && inlineBaseConfig && (
                   <BasePropertiesTrigger
-                    base={base}
+                    base={inlineBaseConfig}
                     allBases={bases}
                     view={activeView}
-                    onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
+                    onUpdateBase={handleInlineBaseUpdate}
                     onChangeView={patchActiveView}
                   />
                 )}
@@ -736,9 +860,9 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                 </div>
               );
             })()
-          ) : activeView ? (
+          ) : activeView && inlineBaseConfig ? (
             <BaseTableView
-              base={base}
+              base={inlineBaseConfig}
               allBases={bases}
               allNotes={notes}
               view={activeView}
@@ -749,7 +873,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
               onCreateRecord={(overrides) => handleQuickAdd(overrides)}
               onAddOption={handleAddOptionToProperty}
-              onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
+              onUpdateBase={handleInlineBaseUpdate}
               onChangeView={patchActiveView}
             />
           ) : null}
@@ -782,6 +906,11 @@ export const InlineBaseNode = Node.create({
         parseHTML: (el) => el.getAttribute('data-filter') || '',
         renderHTML: (attrs) => ({ 'data-filter': attrs.filter }),
       },
+      viewsJson: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-views') || '',
+        renderHTML: (attrs) => ({ 'data-views': attrs.viewsJson }),
+      },
     };
   },
 
@@ -811,6 +940,7 @@ export const InlineBaseNode = Node.create({
               source: attrs?.source || '',
               viewId: attrs?.viewId || '',
               filter: attrs?.filter || '',
+              viewsJson: attrs?.viewsJson || '',
             },
           });
         },

@@ -51,17 +51,19 @@ function preprocessObsidianSyntax(markdown: string): string {
       let source = '';
       let viewId = '';
       let filter = '';
+      let viewsJson = '';
       for (const l of cfgLines) {
-        const m = l.match(/^\s*(source|view|filter)\s*:\s*(.*)$/i);
+        const m = l.match(/^\s*(source|view|filter|views)\s*:\s*(.*)$/i);
         if (!m) continue;
         const k = m[1].toLowerCase();
         const v = m[2].trim();
         if (k === 'source') source = v;
         else if (k === 'view') viewId = v;
         else if (k === 'filter') filter = v;
+        else if (k === 'views') viewsJson = v;
       }
       output.push(
-        `<div data-type="inline-base" data-source="${escapeAttr(source)}" data-view-id="${escapeAttr(viewId)}" data-filter="${escapeAttr(filter)}"></div>`
+        `<div data-type="inline-base" data-source="${escapeAttr(source)}" data-view-id="${escapeAttr(viewId)}" data-filter="${escapeAttr(filter)}" data-views="${escapeAttr(viewsJson)}"></div>`
       );
       continue;
     }
@@ -426,6 +428,7 @@ function serializeBlocks(node: PMNode, indent = ''): string {
         if (child.attrs.source) lines.push(`source: ${child.attrs.source}`);
         if (child.attrs.viewId) lines.push(`view: ${child.attrs.viewId}`);
         if (child.attrs.filter) lines.push(`filter: ${child.attrs.filter}`);
+        if (child.attrs.viewsJson) lines.push(`views: ${child.attrs.viewsJson}`);
         blocks.push(`${indent}\`\`\`terracota-base\n${lines.join('\n')}\n${indent}\`\`\``);
         break;
       }
