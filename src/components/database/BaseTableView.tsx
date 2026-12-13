@@ -15,29 +15,23 @@ import {
   TagPill,
   getOptionColors,
 } from './BasePropertyCell';
-import { toggleColumnSort } from './BaseFilterSortBar';
 import {
   BasePropertiesTrigger,
   reorderBaseProperties,
 } from './BasePropertiesMenu';
 import {
+  BaseCalcPopoverButton,
+  BaseColumnHeaderMenu,
+  type ColumnMenuTarget,
+} from './BaseColumnHeaderMenu';
+import {
   ArrowDown,
   ArrowUp,
   ChevronRight,
   PanelRightOpen,
+  Pin,
   Plus,
 } from 'lucide-react';
-
-const CALC_OPTIONS: { value: BaseCalculationType; label: string }[] = [
-  { value: 'none', label: 'Hesapla' },
-  { value: 'count', label: 'Satır Sayısı' },
-  { value: 'count_values', label: 'Dolu' },
-  { value: 'sum', label: 'Toplam' },
-  { value: 'avg', label: 'Ortalama' },
-  { value: 'min', label: 'En Küçük' },
-  { value: 'max', label: 'En Büyük' },
-  { value: 'percent_checked', label: '% İşaretli' },
-];
 
 function defaultColumnWidth(prop: BasePropertyDef): number {
   if (prop.width && prop.width >= 90) return prop.width;
@@ -110,7 +104,24 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   const [overPropKey, setOverPropKey] = useState<string | null>(null);
   const [titleWidth, setTitleWidth] = useState<number>(inline ? 280 : 310);
   const [liveColWidths, setLiveColWidths] = useState<Record<string, number>>({});
+  const [colMenuTarget, setColMenuTarget] = useState<ColumnMenuTarget | null>(null);
   const resizingRef = useRef(false);
+
+  const openColumnMenu = (
+    e: React.MouseEvent,
+    isTitle: boolean,
+    propKey: string
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const isRightClick = e.type === 'contextmenu';
+    if (isRightClick) {
+      setColMenuTarget({ isTitle, propKey, x: e.clientX, y: e.clientY });
+    } else {
+      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      setColMenuTarget({ isTitle, propKey, x: rect.left, y: rect.bottom + 4 });
+    }
+  };
 
   // Sub-item hierarchy computation
   const { rootRecords, childrenByParent } = useMemo(() => {
@@ -242,6 +253,28 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   const getColWidth = (prop: BasePropertyDef) =>
     liveColWidths[prop.key] ?? defaultColumnWidth(prop);
 
+  // Notion Pro Frozen Columns sticky left offset calculation
+  const frozenMeta = useMemo(() => {
+    const offsets = new Map<string, number>();
+    let lastFrozenKey: string | null = view.frozenColumnKey === 'title' ? 'title' : null;
+    if (view.frozenColumnKey && view.frozenColumnKey !== 'title') {
+      const targetIdx = visibleProps.findIndex((p) => p.key === view.frozenColumnKey);
+      if (targetIdx !== -1) {
+        let acc = titleWidth;
+        for (let i = 0; i <= targetIdx; i++) {
+          const p = visibleProps[i];
+          offsets.set(p.key, acc);
+          acc += liveColWidths[p.key] ?? defaultColumnWidth(p);
+        }
+        lastFrozenKey = view.frozenColumnKey;
+      }
+    }
+    return { offsets, lastFrozenKey };
+  }, [view.frozenColumnKey, visibleProps, titleWidth, liveColWidths]);
+
+  const showPageIcon = view.showPageIcon !== false;
+  const wrapTitle = Boolean(view.wrapTitle);
+
   const renderRow = (rec: NoteSummary, isChild = false) => {
     const children = childrenByParent.get(rec.id) || [];
     const hasChildren = children.length > 0;
@@ -253,7 +286,11 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
           {/* Sticky Title Cell with Hover "AÇ" Button */}
           <td
             style={{ width: titleWidth, minWidth: titleWidth, maxWidth: titleWidth }}
-            className="sticky left-0 z-10 bg-[var(--vsc-editor-bg)] group-hover/row:bg-[var(--vsc-sidebar-bg)] border-r border-[var(--vsc-border)]/75 py-1.5 px-2.5 align-middle transition-colors"
+            className={`sticky left-0 z-10 bg-[var(--vsc-editor-bg)] group-hover/row:bg-[var(--vsc-sidebar-bg)] border-r border-[var(--vsc-border)]/75 py-1.5 px-2.5 align-middle transition-colors ${
+              frozenMeta.lastFrozenKey === 'title'
+                ? 'border-r-[var(--accent)]/45 shadow-[2px_0_6px_rgba(0,0,0,0.12)]'
+                : ''
+            }`}
           >
             <div
               className="flex items-center gap-1.5 min-w-0"
@@ -292,10 +329,16 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                 className="flex items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer outline-none"
                 title={rec.title}
               >
-                <span className="text-[13px] leading-none shrink-0">
-                  {rec.icon || '📄'}
-                </span>
-                <span className="font-medium text-[12.5px] text-[var(--text-primary)] truncate">
+                {showPageIcon && (
+                  <span className="text-[13px] leading-none shrink-0">
+                    {rec.icon || '📄'}
+                  </span>
+                )}
+                <span
+                  className={`font-medium text-[12.5px] text-[var(--text-primary)] ${
+                    wrapTitle ? 'whitespace-normal break-words leading-snug' : 'truncate'
+                  }`}
+                >
                   {rec.title}
                 </span>
                 {hasChildren && (
@@ -337,14 +380,32 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
             </div>
           </td>
 
-          {/* Property Cells with Crisp Vertical Hairline Dividers */}
+          {/* Property Cells with Crisp Vertical Hairline Dividers + Freeze + Wrap */}
           {visibleProps.map((prop) => {
             const w = getColWidth(prop);
+            const frozenLeft = frozenMeta.offsets.get(prop.key);
+            const isFrozen = frozenLeft !== undefined;
+            const isLastFrozen = frozenMeta.lastFrozenKey === prop.key;
             return (
               <td
                 key={prop.key}
-                style={{ width: w, minWidth: w, maxWidth: w }}
-                className="py-1.5 px-2.5 align-middle border-r border-[var(--vsc-border)]/55 overflow-hidden"
+                style={{
+                  width: w,
+                  minWidth: w,
+                  maxWidth: w,
+                  ...(isFrozen ? { left: frozenLeft } : {}),
+                }}
+                className={`py-1.5 px-2.5 align-middle border-r border-[var(--vsc-border)]/55 ${
+                  prop.wrap ? 'whitespace-normal break-words' : 'overflow-hidden whitespace-nowrap'
+                } ${
+                  isFrozen
+                    ? 'sticky z-10 bg-[var(--vsc-editor-bg)] group-hover/row:bg-[var(--vsc-sidebar-bg)]'
+                    : ''
+                } ${
+                  isLastFrozen
+                    ? 'border-r-[var(--accent)]/45 shadow-[2px_0_6px_rgba(0,0,0,0.12)]'
+                    : ''
+                }`}
               >
                 <BasePropertyCell
                   note={rec}
@@ -377,49 +438,62 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   const renderTableHeader = () => (
     <thead>
       <tr className="border-b border-[var(--vsc-border)]/80 text-[var(--text-muted)] text-[12px]">
-        {/* Sticky Left Name Column Header */}
+        {/* Sticky Left Name Column Header (Click or Right-Click -> Notion Column Menu) */}
         <th
           style={{ width: titleWidth, minWidth: titleWidth, maxWidth: titleWidth }}
-          className="sticky left-0 z-20 bg-[var(--vsc-editor-bg)] border-r border-[var(--vsc-border)]/60 py-1.5 px-2.5 font-normal whitespace-nowrap select-none relative"
+          onContextMenu={(e) => openColumnMenu(e, true, 'title')}
+          className={`sticky left-0 z-20 bg-[var(--vsc-editor-bg)] border-r border-[var(--vsc-border)]/60 py-1.5 px-2.5 font-normal whitespace-nowrap select-none relative hover:bg-[var(--notion-hover)] transition-colors ${
+            frozenMeta.lastFrozenKey === 'title'
+              ? 'border-r-[var(--accent)]/45 shadow-[2px_0_6px_rgba(0,0,0,0.12)]'
+              : ''
+          }`}
         >
           <button
             type="button"
-            onClick={() =>
-              onChangeView({
-                sorts: toggleColumnSort(view.sorts, 'title'),
-              })
+            onClick={(e) => openColumnMenu(e, true, 'title')}
+            title={
+              base.titleDescription ||
+              'Sütun ayarları için tıkla veya sağ tıkla'
             }
-            className="inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] cursor-pointer outline-none"
+            className="w-full inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] cursor-pointer outline-none text-left"
           >
             <PropertyTypeIcon type="title" />
-            <span>Not</span>
+            <span className="truncate">{base.titleLabel || 'Not'}</span>
+            {view.frozenColumnKey === 'title' && (
+              <Pin size={10} className="text-[var(--accent)] shrink-0" />
+            )}
             {view.sorts.find((s) => s.property === 'title')?.direction === 'asc' && (
-              <ArrowUp size={11} className="text-[var(--text-primary)]" />
+              <ArrowUp size={11} className="text-[var(--text-primary)] shrink-0" />
             )}
             {view.sorts.find((s) => s.property === 'title')?.direction === 'desc' && (
-              <ArrowDown size={11} className="text-[var(--text-primary)]" />
+              <ArrowDown size={11} className="text-[var(--text-primary)] shrink-0" />
             )}
           </button>
 
           {/* Column Resize Handle */}
           <div
             onMouseDown={(e) => startColumnResize(e, '__title__', titleWidth)}
+            onClick={(e) => e.stopPropagation()}
             title="Genişliği ayarla"
             className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-[var(--accent)]/50 transition-colors"
           />
         </th>
 
-        {/* Property Column Headers (Type Icon + Drag Reorder + Drag Resize + Sort) */}
+        {/* Property Column Headers (Click/Right-Click Menu + Drag Reorder + Drag Resize) */}
         {visibleProps.map((prop) => {
           const w = getColWidth(prop);
           const colSort = view.sorts.find((s) => s.property === prop.key);
           const isDropTarget =
             overPropKey === prop.key && dragPropKey && dragPropKey !== prop.key;
+          const frozenLeft = frozenMeta.offsets.get(prop.key);
+          const isFrozen = frozenLeft !== undefined;
+          const isLastFrozen = frozenMeta.lastFrozenKey === prop.key;
 
           return (
             <th
               key={prop.key}
               draggable
+              onContextMenu={(e) => openColumnMenu(e, false, prop.key)}
               onDragStart={(e) => {
                 if (resizingRef.current) {
                   e.preventDefault();
@@ -453,23 +527,36 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                 setDragPropKey(null);
                 setOverPropKey(null);
               }}
-              style={{ width: w, minWidth: w, maxWidth: w }}
-              title="Sıralamak için tıkla · Sütun sırasını değiştirmek için sürükle"
+              style={{
+                width: w,
+                minWidth: w,
+                maxWidth: w,
+                ...(isFrozen ? { left: frozenLeft } : {}),
+              }}
+              title={
+                prop.description ||
+                'Düzenlemek / Hesaplamak için tıkla veya sağ tıkla · Sıralamak için sürükle'
+              }
               className={`py-1.5 px-2.5 font-normal whitespace-nowrap select-none border-r border-[var(--vsc-border)]/55 relative cursor-grab active:cursor-grabbing transition-colors hover:bg-[var(--notion-hover)] ${
                 dragPropKey === prop.key ? 'opacity-40' : ''
-              } ${isDropTarget ? 'border-l-2 border-l-[var(--text-primary)]' : ''}`}
+              } ${isDropTarget ? 'border-l-2 border-l-[var(--text-primary)]' : ''} ${
+                isFrozen ? 'sticky z-20 bg-[var(--vsc-editor-bg)]' : ''
+              } ${
+                isLastFrozen
+                  ? 'border-r-[var(--accent)]/45 shadow-[2px_0_6px_rgba(0,0,0,0.12)]'
+                  : ''
+              }`}
             >
               <button
                 type="button"
-                onClick={() =>
-                  onChangeView({
-                    sorts: toggleColumnSort(view.sorts, prop.key),
-                  })
-                }
-                className="inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] cursor-pointer outline-none max-w-full"
+                onClick={(e) => openColumnMenu(e, false, prop.key)}
+                className="w-full inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] cursor-pointer outline-none max-w-full text-left"
               >
                 <PropertyTypeIcon type={prop.type} />
                 <span className="truncate">{prop.label}</span>
+                {view.frozenColumnKey === prop.key && (
+                  <Pin size={10} className="text-[var(--accent)] shrink-0" />
+                )}
                 {colSort?.direction === 'asc' && (
                   <ArrowUp size={11} className="text-[var(--text-primary)] shrink-0" />
                 )}
@@ -504,59 +591,84 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     </thead>
   );
 
-  const renderFooter = (rowSubset: NoteSummary[]) => (
-    <tfoot>
-      <tr className="text-[11px] text-[var(--text-muted)]">
-        <td className="sticky left-0 z-10 bg-[var(--vsc-editor-bg)] py-2 px-2.5 text-right border-r border-[var(--vsc-border)]/40 font-mono-code">
-          <span className="opacity-70">SAYI</span>{' '}
-          <span className="text-[var(--text-secondary)] font-semibold">
-            {rowSubset.length}
-          </span>
-        </td>
-        {visibleProps.map((prop) => {
-          const calcType = view.calculations?.[prop.key] || 'none';
-          const result = computeColumnCalculation(rowSubset, prop, calcType);
-          return (
-            <td
-              key={prop.key}
-              className="group/calc py-1.5 px-2.5 border-r border-[var(--vsc-border)]/40"
-            >
-              <div className="flex items-center justify-end gap-1.5">
-                {result && (
-                  <span className="font-mono-code font-medium text-[var(--text-primary)]">
-                    {result}
-                  </span>
-                )}
-                <select
-                  value={calcType}
-                  onChange={(e) =>
+  const renderFooter = (rowSubset: NoteSummary[]) => {
+    const titleCalcType: BaseCalculationType =
+      view.calculations?.['title'] ?? 'count';
+    const titleProp: BasePropertyDef = {
+      key: 'title',
+      label: base.titleLabel || 'Not',
+      type: 'text',
+    };
+    const titleCalcResult = computeColumnCalculation(
+      rowSubset,
+      titleProp,
+      titleCalcType
+    );
+
+    return (
+      <tfoot>
+        <tr className="text-[11px] text-[var(--text-muted)]">
+          <td className="group/calc sticky left-0 z-10 bg-[var(--vsc-editor-bg)] py-1.5 px-2.5 border-r border-[var(--vsc-border)]/40">
+            <BaseCalcPopoverButton
+              propType="title"
+              calcType={titleCalcType}
+              result={titleCalcResult}
+              onChange={(next) =>
+                onChangeView({
+                  calculations: {
+                    ...(view.calculations || {}),
+                    title: next,
+                  },
+                })
+              }
+            />
+          </td>
+          {visibleProps.map((prop) => {
+            const calcType = view.calculations?.[prop.key] || 'none';
+            const result = computeColumnCalculation(rowSubset, prop, calcType);
+            const frozenLeft = frozenMeta.offsets.get(prop.key);
+            const isFrozen = frozenLeft !== undefined;
+            return (
+              <td
+                key={prop.key}
+                style={isFrozen ? { left: frozenLeft } : undefined}
+                className={`group/calc py-1.5 px-2 border-r border-[var(--vsc-border)]/40 ${
+                  isFrozen ? 'sticky z-10 bg-[var(--vsc-editor-bg)]' : ''
+                }`}
+              >
+                <BaseCalcPopoverButton
+                  propType={prop.type}
+                  calcType={calcType}
+                  result={result}
+                  onChange={(next) =>
                     onChangeView({
                       calculations: {
                         ...(view.calculations || {}),
-                        [prop.key]: e.target.value as BaseCalculationType,
+                        [prop.key]: next,
                       },
                     })
                   }
-                  className={`bg-transparent text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] outline-none cursor-pointer transition-opacity ${
-                    calcType === 'none'
-                      ? 'opacity-0 group-hover/calc:opacity-100 focus:opacity-100'
-                      : 'opacity-70 hover:opacity-100'
-                  }`}
-                >
-                  {CALC_OPTIONS.map((c) => (
-                    <option key={c.value} value={c.value}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </td>
-          );
-        })}
-        <td />
-      </tr>
-    </tfoot>
-  );
+                />
+              </td>
+            );
+          })}
+          <td />
+        </tr>
+      </tfoot>
+    );
+  };
+
+  const columnHeaderMenuEl = colMenuTarget ? (
+    <BaseColumnHeaderMenu
+      target={colMenuTarget}
+      base={base}
+      allBases={allBases}
+      view={view}
+      onClose={() => setColMenuTarget(null)}
+      onUpdateBase={onUpdateBase}
+      onChangeView={onChangeView}
+    />
+  ) : null;
 
   // ---------- GROUPED TABLE RENDERING (Exact Notion Collapsible Groups) ----------
   if (tableGroupProp && groupedSections) {
@@ -637,6 +749,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                           </td>
                         </tr>
                       </tbody>
+                      {renderFooter(grp.items)}
                     </table>
                   </div>
                 )}
@@ -701,6 +814,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
             )}
           </div>
         )}
+        {columnHeaderMenuEl}
       </div>
     );
   }
@@ -739,6 +853,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
         </tbody>
         {renderFooter(records)}
       </table>
+      {columnHeaderMenuEl}
     </div>
   );
 };

@@ -436,6 +436,53 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
       typeof computed === 'number'
         ? formatNumberValue(computed, prop.numberFormat || 'plain')
         : String(computed || '—');
+
+    if (
+      typeof computed === 'number' &&
+      (prop.numberDisplay === 'bar' || prop.numberDisplay === 'ring')
+    ) {
+      const target = prop.progressTarget && prop.progressTarget > 0 ? prop.progressTarget : 100;
+      const ratio = Math.max(0, Math.min(1, computed / target));
+      if (prop.numberDisplay === 'bar') {
+        return (
+          <div className="flex items-center gap-2 min-w-0" title={`Formül: ${prop.formulaExpr || ''}`}>
+            <span className="font-mono-code text-[11.5px] text-[var(--text-primary)] shrink-0">
+              {display}
+            </span>
+            <div className="flex-1 h-1.5 rounded-full bg-[var(--vsc-subtle)] overflow-hidden min-w-[40px]">
+              <div
+                className="h-full rounded-full bg-[var(--accent)] transition-all"
+                style={{ width: `${Math.round(ratio * 100)}%` }}
+              />
+            </div>
+          </div>
+        );
+      }
+      const r = 6;
+      const circ = 2 * Math.PI * r;
+      return (
+        <div className="inline-flex items-center gap-1.5" title={`Formül: ${prop.formulaExpr || ''}`}>
+          <svg width="16" height="16" viewBox="0 0 16 16" className="-rotate-90 shrink-0">
+            <circle cx="8" cy="8" r={r} fill="none" stroke="var(--vsc-subtle)" strokeWidth="2.2" />
+            <circle
+              cx="8"
+              cy="8"
+              r={r}
+              fill="none"
+              stroke="var(--accent)"
+              strokeWidth="2.2"
+              strokeDasharray={circ}
+              strokeDashoffset={circ * (1 - ratio)}
+              strokeLinecap="round"
+            />
+          </svg>
+          <span className="font-mono-code text-[12px] text-[var(--text-primary)]">
+            {display}
+          </span>
+        </div>
+      );
+    }
+
     return (
       <span
         className="inline-flex items-center gap-1 font-mono-code text-[12px] text-[var(--text-primary)]"
@@ -492,6 +539,12 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
       );
     }
 
+    const hasNumber = rawVal !== undefined && rawVal !== null && rawVal !== '';
+    const numericVal = hasNumber ? Number(rawVal) : null;
+    const formattedVal = hasNumber
+      ? formatNumberValue(Number(rawVal), prop.numberFormat || 'plain')
+      : '';
+
     return (
       <button
         type="button"
@@ -501,8 +554,53 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
         }}
         className="w-full text-left min-w-[48px] min-h-[24px] font-mono-code text-[12px] text-[var(--text-primary)] hover:bg-[var(--notion-hover)] px-1.5 py-0.5 rounded cursor-pointer transition outline-none"
       >
-        {rawVal !== undefined && rawVal !== null && rawVal !== '' ? (
-          formatNumberValue(Number(rawVal), prop.numberFormat || 'plain')
+        {hasNumber &&
+        numericVal !== null &&
+        Number.isFinite(numericVal) &&
+        (prop.numberDisplay === 'bar' || prop.numberDisplay === 'ring') ? (
+          (() => {
+            const target =
+              prop.progressTarget && prop.progressTarget > 0
+                ? prop.progressTarget
+                : 100;
+            const ratio = Math.max(0, Math.min(1, numericVal / target));
+            if (prop.numberDisplay === 'bar') {
+              return (
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="shrink-0 text-[11.5px]">{formattedVal}</span>
+                  <div className="flex-1 h-1.5 rounded-full bg-[var(--vsc-subtle)] overflow-hidden min-w-[36px]">
+                    <div
+                      className="h-full rounded-full bg-[var(--accent)] transition-all"
+                      style={{ width: `${Math.round(ratio * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            }
+            const r = 6;
+            const circ = 2 * Math.PI * r;
+            return (
+              <div className="inline-flex items-center gap-1.5">
+                <svg width="16" height="16" viewBox="0 0 16 16" className="-rotate-90 shrink-0">
+                  <circle cx="8" cy="8" r={r} fill="none" stroke="var(--vsc-subtle)" strokeWidth="2.2" />
+                  <circle
+                    cx="8"
+                    cy="8"
+                    r={r}
+                    fill="none"
+                    stroke="var(--accent)"
+                    strokeWidth="2.2"
+                    strokeDasharray={circ}
+                    strokeDashoffset={circ * (1 - ratio)}
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <span>{formattedVal}</span>
+              </div>
+            );
+          })()
+        ) : hasNumber ? (
+          formattedVal
         ) : (
           <span className="text-[var(--text-muted)] opacity-0 group-hover/row:opacity-45">
             0
@@ -1226,30 +1324,46 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     );
   }
 
-  // ---------- RELATION ----------
+  // ---------- RELATION (Single & Multi-Relation) ----------
   if (prop.type === 'relation') {
-    const linkedVal = String(rawVal || '');
+    const isMulti = Boolean(prop.multiRelation) || Array.isArray(rawVal);
+    const linkedList = Array.isArray(rawVal)
+      ? rawVal.map((v) => String(v).trim()).filter(Boolean)
+      : rawVal
+        ? [String(rawVal).trim()].filter(Boolean)
+        : [];
     const candidates = prop.relationTarget
       ? allNotes.filter(
           (n) => n.folder === prop.relationTarget && n.id !== note.id
         )
       : allNotes.filter((n) => n.id !== note.id);
 
-    const resolved = allNotes.find(
-      (n) =>
-        n.name.toLowerCase() === linkedVal.toLowerCase() ||
-        n.title.toLowerCase() === linkedVal.toLowerCase()
-    );
+    const resolveTarget = (val: string) =>
+      allNotes.find(
+        (n) =>
+          n.name.toLowerCase() === val.toLowerCase() ||
+          n.title.toLowerCase() === val.toLowerCase()
+      );
 
     if (compact) {
-      if (!linkedVal) return null;
+      if (linkedList.length === 0) return null;
       return (
-        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--notion-hover)] text-[11px] text-[var(--text-primary)]">
-          <Link2 size={10} className="text-[var(--text-muted)]" />
-          <span className="truncate max-w-[120px]">
-            {resolved?.title || linkedVal}
-          </span>
-        </span>
+        <div className="flex items-center gap-1 flex-wrap">
+          {linkedList.map((item) => {
+            const res = resolveTarget(item);
+            return (
+              <span
+                key={item}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--notion-hover)] text-[11px] text-[var(--text-primary)]"
+              >
+                <Link2 size={10} className="text-[var(--text-muted)]" />
+                <span className="truncate max-w-[120px]">
+                  {res?.title || item}
+                </span>
+              </span>
+            );
+          })}
+        </div>
       );
     }
 
@@ -1258,32 +1372,53 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
       (c) => !q || c.title.toLowerCase().includes(q)
     );
 
+    const toggleCandidate = (candName: string) => {
+      if (!isMulti) {
+        onUpdate({ [prop.key]: candName });
+        closePopover();
+        return;
+      }
+      const exists = linkedList.some(
+        (v) => v.toLowerCase() === candName.toLowerCase()
+      );
+      const next = exists
+        ? linkedList.filter((v) => v.toLowerCase() !== candName.toLowerCase())
+        : [...linkedList, candName];
+      onUpdate({ [prop.key]: next.length > 0 ? next : null });
+    };
+
     return (
       <div onClick={(e) => e.stopPropagation()}>
         <div
           ref={(el) => {
             triggerRef.current = el;
           }}
-          className="flex items-center gap-1"
+          className="flex items-center gap-1 flex-wrap"
         >
-          {linkedVal ? (
+          {linkedList.length > 0 ? (
             <>
-              <button
-                type="button"
-                onClick={() => {
-                  if (resolved && onOpenNote) onOpenNote(resolved.id);
-                  else setPopoverOpen((v) => !v);
-                }}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--notion-hover)] hover:bg-[var(--vsc-subtle)] text-[11.5px] text-[var(--text-primary)] transition cursor-pointer max-w-[170px] outline-none"
-              >
-                <span>{resolved?.icon || '↗'}</span>
-                <span className="truncate">{resolved?.title || linkedVal}</span>
-              </button>
+              {linkedList.map((item) => {
+                const resolved = resolveTarget(item);
+                return (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => {
+                      if (resolved && onOpenNote) onOpenNote(resolved.id);
+                      else setPopoverOpen((v) => !v);
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--notion-hover)] hover:bg-[var(--vsc-subtle)] text-[11.5px] text-[var(--text-primary)] transition cursor-pointer max-w-[170px] outline-none"
+                  >
+                    <span>{resolved?.icon || '↗'}</span>
+                    <span className="truncate">{resolved?.title || item}</span>
+                  </button>
+                );
+              })}
               <button
                 type="button"
                 onClick={() => setPopoverOpen((v) => !v)}
                 className="opacity-0 group-hover/row:opacity-60 hover:!opacity-100 p-0.5 rounded text-[var(--text-muted)] hover:bg-[var(--notion-hover)] cursor-pointer outline-none"
-                title="Bağlantıyı değiştir"
+                title={isMulti ? 'İlişki ekle / düzenle' : 'Bağlantıyı değiştir'}
               >
                 <Plus size={11} />
               </button>
@@ -1313,28 +1448,27 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             </div>
             <div className="p-1.5 max-h-52 overflow-y-auto space-y-0.5">
               {filteredCandidates.map((cand) => {
-                const isSelected =
-                  cand.name.toLowerCase() === linkedVal.toLowerCase() ||
-                  cand.title.toLowerCase() === linkedVal.toLowerCase();
+                const isSelected = linkedList.some(
+                  (v) =>
+                    cand.name.toLowerCase() === v.toLowerCase() ||
+                    cand.title.toLowerCase() === v.toLowerCase()
+                );
                 return (
                   <button
                     key={cand.id}
                     type="button"
-                    onClick={() => {
-                      onUpdate({ [prop.key]: cand.name });
-                      closePopover();
-                    }}
+                    onClick={() => toggleCandidate(cand.name)}
                     className="w-full text-left px-2 py-1.5 rounded-md text-xs text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] flex items-center justify-between gap-2 cursor-pointer outline-none"
                   >
                     <span className="flex items-center gap-1.5 min-w-0">
                       <span>{cand.icon || '📄'}</span>
                       <span className="truncate">{cand.title}</span>
                     </span>
-                    {isSelected && <Check size={12} className="shrink-0" />}
+                    {isSelected && <Check size={12} className="text-[var(--accent)] shrink-0" />}
                   </button>
                 );
               })}
-              {linkedVal && (
+              {linkedList.length > 0 && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1343,7 +1477,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                   }}
                   className="w-full text-left px-2 py-1.5 rounded-md text-[11px] text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer mt-1 outline-none"
                 >
-                  Bağlantıyı Kaldır
+                  {isMulti ? 'Tüm Bağlantıları Kaldır' : 'Bağlantıyı Kaldır'}
                 </button>
               )}
             </div>
@@ -1583,17 +1717,21 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
 
     return (
       <div
-        className="flex items-center gap-1.5 max-w-[170px]"
+        className={`flex items-center gap-1.5 ${prop.wrap ? 'w-full' : 'max-w-[170px]'}`}
         onClick={(e) => e.stopPropagation()}
       >
         <a
           href={val}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1 text-xs text-[var(--text-primary)] underline decoration-[var(--vsc-border-strong)] hover:decoration-[var(--text-primary)] truncate"
+          className={`inline-flex items-center gap-1 text-xs text-[var(--text-primary)] underline decoration-[var(--vsc-border-strong)] hover:decoration-[var(--text-primary)] ${
+            prop.wrap ? 'break-all whitespace-normal' : 'truncate'
+          }`}
         >
           <ExternalLink size={11} className="shrink-0" />
-          <span className="truncate">{val.replace(/^https?:\/\//, '')}</span>
+          <span className={prop.wrap ? 'break-all' : 'truncate'}>
+            {val.replace(/^https?:\/\//, '')}
+          </span>
         </a>
         <button
           type="button"
@@ -1680,8 +1818,28 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     );
   }
 
+  if (prop.wrap) {
+    const estRows = Math.min(5, Math.max(1, Math.ceil((val.length || 1) / 28)));
+    return (
+      <textarea
+        key={`${note.id}-${prop.key}-${val}`}
+        defaultValue={val}
+        rows={estRows}
+        onClick={(e) => e.stopPropagation()}
+        onBlur={(e) => {
+          if (e.target.value !== val) {
+            onUpdate({ [prop.key]: e.target.value || null });
+          }
+        }}
+        placeholder=""
+        className="bg-transparent text-xs text-[var(--text-primary)] outline-none w-full min-w-[80px] py-0.5 px-1 rounded focus:bg-[var(--vsc-elevated)] whitespace-pre-wrap break-words resize-none leading-snug"
+      />
+    );
+  }
+
   return (
     <input
+      key={`${note.id}-${prop.key}-${val}`}
       type="text"
       defaultValue={val}
       onClick={(e) => e.stopPropagation()}

@@ -44,6 +44,10 @@ export function normalizeBaseConfig(
       hiddenProperties: Array.isArray(v.hiddenProperties) ? v.hiddenProperties : [],
       calculations: v.calculations || {},
       subItemProperty: v.subItemProperty,
+      tableGroupBy: v.tableGroupBy,
+      showPageIcon: v.showPageIcon ?? true,
+      wrapTitle: v.wrapTitle ?? false,
+      frozenColumnKey: v.frozenColumnKey ?? null,
     }));
   } else {
     const legacyDefault: BaseViewType =
@@ -120,6 +124,8 @@ export function normalizeBaseConfig(
     name: raw.name || fallbackName,
     icon: raw.icon || '🗂️',
     description: raw.description,
+    titleLabel: raw.titleLabel,
+    titleDescription: raw.titleDescription,
     activeViewId: raw.activeViewId || views[0].id,
     groupBy,
     dateProperty,
@@ -438,6 +444,12 @@ export function applyBaseFiltersAndSorts(
   });
 }
 
+function isRawValueEmpty(v: unknown): boolean {
+  if (v === undefined || v === null || v === '') return true;
+  if (Array.isArray(v) && v.length === 0) return true;
+  return false;
+}
+
 export function computeColumnCalculation(
   notes: NoteSummary[],
   prop: BasePropertyDef,
@@ -450,14 +462,55 @@ export function computeColumnCalculation(
   }
 
   const rawValues = notes.map((n) => getRawPropertyValue(n, prop.key, prop));
+  const nonEmptyValues = rawValues.filter((v) => !isRawValueEmpty(v));
+  const emptyCount = notes.length - nonEmptyValues.length;
 
   if (calc === 'count_values') {
-    const filled = rawValues.filter((v) => {
-      if (v === undefined || v === null || v === '') return false;
-      if (Array.isArray(v) && v.length === 0) return false;
-      return true;
-    }).length;
-    return `${filled}`;
+    const totalValues = rawValues.reduce<number>((acc, v) => {
+      if (isRawValueEmpty(v)) return acc;
+      if (Array.isArray(v)) return acc + v.length;
+      return acc + 1;
+    }, 0);
+    return `${totalValues}`;
+  }
+
+  if (calc === 'count_not_empty') {
+    return `${nonEmptyValues.length}`;
+  }
+
+  if (calc === 'count_empty') {
+    return `${emptyCount}`;
+  }
+
+  if (calc === 'count_unique') {
+    const uniq = new Set<string>();
+    for (const v of nonEmptyValues) {
+      if (Array.isArray(v)) {
+        for (const item of v) {
+          const s = String(item).trim().toLowerCase();
+          if (s) uniq.add(s);
+        }
+      } else {
+        const s = String(v).trim().toLowerCase();
+        if (s) uniq.add(s);
+      }
+    }
+    return `${uniq.size}`;
+  }
+
+  if (calc === 'percent_empty') {
+    if (notes.length === 0) return '%0';
+    return `%${Math.round((emptyCount / notes.length) * 100)}`;
+  }
+
+  if (calc === 'percent_not_empty') {
+    if (notes.length === 0) return '%0';
+    return `%${Math.round((nonEmptyValues.length / notes.length) * 100)}`;
+  }
+
+  if (calc === 'count_checked') {
+    const checked = rawValues.filter((v) => Boolean(v) === true).length;
+    return `${checked}`;
   }
 
   if (calc === 'percent_checked') {
@@ -466,9 +519,32 @@ export function computeColumnCalculation(
     return `%${Math.round((checked / notes.length) * 100)}`;
   }
 
-  const nums = rawValues
+  if (
+    calc === 'earliest_date' ||
+    calc === 'latest_date' ||
+    calc === 'date_range'
+  ) {
+    const dates = nonEmptyValues
+      .map((v) => {
+        const s = String(v).trim();
+        const ms = Date.parse(s);
+        return Number.isFinite(ms) ? { s: s.slice(0, 10), ms } : null;
+      })
+      .filter((d): d is { s: string; ms: number } => d !== null)
+      .sort((a, b) => a.ms - b.ms);
+    if (dates.length === 0) return '—';
+    if (calc === 'earliest_date') return dates[0].s;
+    if (calc === 'latest_date') return dates[dates.length - 1].s;
+    const diffDays = Math.round(
+      (dates[dates.length - 1].ms - dates[0].ms) / (1000 * 60 * 60 * 24)
+    );
+    return `${diffDays} gün`;
+  }
+
+  const nums = nonEmptyValues
     .map((v) => Number(v))
-    .filter((n) => Number.isFinite(n));
+    .filter((n) => Number.isFinite(n))
+    .sort((a, b) => a - b);
   if (nums.length === 0) return '—';
 
   const fmt = prop.numberFormat || 'plain';
@@ -484,11 +560,20 @@ export function computeColumnCalculation(
       fmt
     );
   }
+  if (calc === 'median') {
+    const mid = Math.floor(nums.length / 2);
+    const med =
+      nums.length % 2 === 0 ? (nums[mid - 1] + nums[mid]) / 2 : nums[mid];
+    return formatNumberValue(med, fmt);
+  }
   if (calc === 'min') {
-    return formatNumberValue(Math.min(...nums), fmt);
+    return formatNumberValue(nums[0], fmt);
   }
   if (calc === 'max') {
-    return formatNumberValue(Math.max(...nums), fmt);
+    return formatNumberValue(nums[nums.length - 1], fmt);
+  }
+  if (calc === 'range') {
+    return formatNumberValue(nums[nums.length - 1] - nums[0], fmt);
   }
   return '';
 }

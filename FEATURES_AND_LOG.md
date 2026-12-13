@@ -25,6 +25,17 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Notion Pro Veritabanı Sütun Menüsü, 19 Hesaplama, Freeze, Wrap, Progress Bar/Ring & Çoklu Relation
+- **Sütun Başlığı Sağ Tık / Sol Tık Menüsü (`BaseColumnHeaderMenu.tsx`, `BaseTableView.tsx`):**
+  - Hem Başlık (`Title`) hem de tüm özellik sütunlarının başlığına sol veya sağ tıklandığında Notion Pro tarzı bağlam menüsü açılır: satır içi yeniden adlandırma, `(i)` açıklama/tooltip düzenleyici, Başlık sütunu için **Sayfa ikonunu göster** (`Show page icon`) anahtarı, **Özelliği düzenle** alt menüsü (15 özellik tipi, sayı formatı, formül ifadesi, hedef Base), **Filtrele**, **Sırala >**, **Grupla**, **Hesapla >**, **Sütuna kadar sabitle (Freeze)**, **Metni kaydır / Tek satır (Wrap / Unwrap)**, **Sola / Sağa sütun ekle**, **Görünümde gizle**, **Özelliği çoğalt** ve **Özelliği sil**.
+- **19 Notion Pro Hesaplama & Özel Popover (`shared/baseEngine.ts`, `BaseColumnHeaderMenu.tsx`):**
+  - Tablo altındaki yerel `<select>` kaldırılarak yerine Notion tarzı `∑ Hesapla` portal popover'ı eklendi (hem düz hem gruplu tablolarda per-group hesaplama desteği).
+  - Tüm Notion Pro hesaplamaları desteklenir: `Tümü`, `Değerler`, `Benzersiz`, `Boş`, `Dolu`, `Boş %`, `Dolu %`, `Toplam`, `Ortalama`, `Medyan`, `Minimum`, `Maksimum`, `Aralık`, `İşaretli`, `İşaretli %`, `En erken tarih`, `En geç tarih`, `Tarih aralığı`.
+- **Progress Bar / Ring & Çoklu Relation (`BasePropertyCell.tsx`, `shared/types.ts`):**
+  - Sayı (`number`) ve Formül (`formula`) sütunlarına Notion Pro **İlerleme Çubuğu (Bar)** ve **Daire (Ring)** görselleştirmesi + hedef değer (`progressTarget`) ayarı eklendi.
+  - İlişki (`relation`) sütunlarına **Çoklu ilişki** (`multiRelation`) desteği eklendi (birden fazla nota bağlanma ve çip olarak gösterim).
+- **Test & Derleme:** `tests/core.test.ts` içine Notion Pro hesaplama testleri eklendi — `npm run typecheck`, `npm test` (17/17 geçti) ve `npm run build` sıfır hata ile geçti.
+
 ### 2026-12-14 — Her Blok ve Yazı İçin Notion Renk Sistemi & Sadeleştirilmiş Callout
 - **Metin & Blok Renk Motoru (`ColorSystem.ts`, `terracotta.css`):**
   - 9 Notion kalibreli renk (`Gri`, `Kahverengi`, `Turuncu`, `Sarı`, `Yeşil`, `Mavi`, `Mor`, `Pembe`, `Kırmızı`) + `Varsayılan` desteği hem açık hem koyu temalara uyumlu şekilde eklendi.

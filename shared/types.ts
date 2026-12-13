@@ -60,15 +60,28 @@ export type BaseFilterOperator =
   | 'gt'
   | 'lt';
 
+export type BaseNumberDisplay = 'number' | 'bar' | 'ring';
+
 export type BaseCalculationType =
   | 'none'
   | 'count'
   | 'count_values'
+  | 'count_unique'
+  | 'count_empty'
+  | 'count_not_empty'
+  | 'percent_empty'
+  | 'percent_not_empty'
   | 'sum'
   | 'avg'
+  | 'median'
   | 'min'
   | 'max'
-  | 'percent_checked';
+  | 'range'
+  | 'count_checked'
+  | 'percent_checked'
+  | 'earliest_date'
+  | 'latest_date'
+  | 'date_range';
 
 export type BaseStatusGroup = 'not_started' | 'in_progress' | 'finished';
 
@@ -82,11 +95,16 @@ export interface BasePropertyDef {
   key: string;
   label: string;
   type: BasePropertyType;
+  description?: string;
   options?: BaseOption[];
   numberFormat?: BaseNumberFormat;
+  numberDisplay?: BaseNumberDisplay;
+  progressTarget?: number;
   relationTarget?: string; // Target Base folder ID (empty = any vault note or same Base)
+  multiRelation?: boolean;
   formulaExpr?: string; // e.g. "adet * fiyat"
   width?: number;
+  wrap?: boolean;
 }
 
 export interface BaseFilterRule {
@@ -113,6 +131,9 @@ export interface BaseViewConfig {
   hiddenProperties: string[];
   calculations: Record<string, BaseCalculationType>;
   subItemProperty?: string;
+  showPageIcon?: boolean;
+  wrapTitle?: boolean;
+  frozenColumnKey?: string | null;
 }
 
 export interface BaseConfig {
@@ -120,6 +141,8 @@ export interface BaseConfig {
   name: string;
   icon: string;
   description?: string;
+  titleLabel?: string;
+  titleDescription?: string;
   activeViewId?: string;
   // Legacy single-view fields preserved for smooth migration
   defaultView?: BaseViewType | 'kanban';

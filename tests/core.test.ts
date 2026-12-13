@@ -3,7 +3,11 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { NoteSummary } from '../shared/types';
-import { evaluateFormula, applyBaseFiltersAndSorts } from '../shared/baseEngine';
+import {
+  evaluateFormula,
+  applyBaseFiltersAndSorts,
+  computeColumnCalculation,
+} from '../shared/baseEngine';
 import {
   extractTags,
   extractWikilinks,
@@ -288,5 +292,90 @@ describe('Markdown Block & Inline Color Round-Trip', () => {
     expect(html).toContain('data-bg-color="pink"');
     expect(html).toContain('data-block-bg="green"');
     expect(html).toContain('data-type="callout"');
+  });
+});
+
+describe('Notion Pro Base Column Calculations', () => {
+  const sampleNotes: NoteSummary[] = [
+    {
+      ...makeNote({
+        score: 10,
+        done: true,
+        status: 'In progress',
+        dueDate: '2026-05-01',
+        tags: ['a', 'b'],
+      }),
+      id: '1.md',
+      title: 'Alpha',
+    },
+    {
+      ...makeNote({
+        score: 20,
+        done: false,
+        status: 'Finished',
+        dueDate: '2026-05-10',
+        tags: ['a'],
+      }),
+      id: '2.md',
+      title: 'Beta',
+    },
+    {
+      ...makeNote({
+        score: 40,
+        done: true,
+        status: 'In progress',
+        dueDate: '2026-05-21',
+        tags: [],
+      }),
+      id: '3.md',
+      title: 'Gamma',
+    },
+    {
+      ...makeNote({
+        score: null,
+        done: false,
+        status: null,
+        dueDate: null,
+      }),
+      id: '4.md',
+      title: 'Delta',
+    },
+  ];
+
+  const scoreProp = { key: 'score', label: 'Score', type: 'number' as const };
+  const statusProp = { key: 'status', label: 'Status', type: 'status' as const };
+  const doneProp = { key: 'done', label: 'Done', type: 'checkbox' as const };
+  const dateProp = { key: 'dueDate', label: 'Due', type: 'date' as const };
+  const tagsProp = { key: 'tags', label: 'Tags', type: 'multi_select' as const };
+
+  it('computes count, values, unique, empty/not-empty counts and percentages', () => {
+    expect(computeColumnCalculation(sampleNotes, statusProp, 'count')).toBe('4');
+    expect(computeColumnCalculation(sampleNotes, statusProp, 'count_values')).toBe('3');
+    expect(computeColumnCalculation(sampleNotes, statusProp, 'count_unique')).toBe('2');
+    expect(computeColumnCalculation(sampleNotes, statusProp, 'count_empty')).toBe('1');
+    expect(computeColumnCalculation(sampleNotes, statusProp, 'count_not_empty')).toBe('3');
+    expect(computeColumnCalculation(sampleNotes, statusProp, 'percent_empty')).toBe('%25');
+    expect(computeColumnCalculation(sampleNotes, statusProp, 'percent_not_empty')).toBe('%75');
+    // Multi-value property counts all individual entries for count_values
+    expect(computeColumnCalculation(sampleNotes, tagsProp, 'count_values')).toBe('3');
+    expect(computeColumnCalculation(sampleNotes, tagsProp, 'count_unique')).toBe('2');
+  });
+
+  it('computes numeric sum, avg, median (odd and even), min, max, and range', () => {
+    expect(computeColumnCalculation(sampleNotes, scoreProp, 'sum')).toBe('70');
+    expect(computeColumnCalculation(sampleNotes, scoreProp, 'min')).toBe('10');
+    expect(computeColumnCalculation(sampleNotes, scoreProp, 'max')).toBe('40');
+    expect(computeColumnCalculation(sampleNotes, scoreProp, 'median')).toBe('20');
+    expect(computeColumnCalculation(sampleNotes, scoreProp, 'range')).toBe('30');
+    // Even count median: [10, 20] -> 15
+    expect(computeColumnCalculation(sampleNotes.slice(0, 2), scoreProp, 'median')).toBe('15');
+  });
+
+  it('computes checkbox checked count/percent and date earliest, latest, and range', () => {
+    expect(computeColumnCalculation(sampleNotes, doneProp, 'count_checked')).toBe('2');
+    expect(computeColumnCalculation(sampleNotes, doneProp, 'percent_checked')).toBe('%50');
+    expect(computeColumnCalculation(sampleNotes, dateProp, 'earliest_date')).toBe('2026-05-01');
+    expect(computeColumnCalculation(sampleNotes, dateProp, 'latest_date')).toBe('2026-05-21');
+    expect(computeColumnCalculation(sampleNotes, dateProp, 'date_range')).toBe('20 gün');
   });
 });
