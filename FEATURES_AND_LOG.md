@@ -25,6 +25,10 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Sadeleştirilmiş Ayarlar Menüsü (`ActivityBar`)
+- **Minimal Ayarlar Popover'ı (`src/components/vscode/ActivityBar.tsx`):**
+  - Sol alt Ayarlar dişli ikonuna tıklandığında açılan 8 öğeli kalabalık menü sadeleştirilerek yalnızca 4 temel öğeye indirildi: **Ayarlar (`⌘,`)**, **Arayüz Düzenleme**, **Klavye Kısayolları** ve **Komut Paleti (`⌘⇧P`)**.
+
 ### 2026-12-14 — Sayfa Özelliklerine Tıklayıp Düzenleme ve Silme (`PropertiesBar`)
 - **Özellik Düzenleme & Silme Menüsü (`src/components/editor/PropertiesBar.tsx`):**
   - Hem Base sayfalarında hem bağımsız `.md` sayfalarında herhangi bir özellik adına tıklandığında (veya sağ tıklandığında) portallanmış Notion tarzı düzenleme paneli açılır (`PropertyEditPopover`).

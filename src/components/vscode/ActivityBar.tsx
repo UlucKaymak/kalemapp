@@ -8,16 +8,13 @@ import {
   Database,
   FilePlus,
   Files,
-  FolderSync,
-  Globe,
   Hash,
   Keyboard,
   Moon,
   Network,
-  Palette,
-  PanelBottom,
   Search,
   Settings,
+  SlidersHorizontal,
   Sun,
 } from 'lucide-react';
 
@@ -64,7 +61,12 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
   onSwitchVault,
   onToggleTheme,
 }) => {
-  const { t, locale, setLocaleSetting } = useI18n();
+  const { t, locale } = useI18n();
+  void showStatusBar;
+  void bottomPanelOpen;
+  void onToggleStatusBar;
+  void onToggleBottomPanel;
+  void onSwitchVault;
   const [manageOpen, setManageOpen] = useState(false);
   const manageMenuRef = useRef<HTMLDivElement | null>(null);
   const closeManage = useCallback(() => setManageOpen(false), []);
@@ -194,20 +196,13 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
           <Settings size={19} strokeWidth={1.7} />
         </button>
 
-        {/* VS Code Manage Gear Popover Menu */}
+        {/* Clean Simplified Settings Popover Menu */}
         {manageOpen && (
           <div
             role="menu"
             style={{ boxShadow: 'var(--shadow-lg)' }}
-            className="absolute left-[52px] bottom-1 z-50 w-60 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1.5 text-[12px] text-[var(--text-primary)]"
+            className="absolute left-[52px] bottom-1 z-50 w-52 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-[12px] text-[var(--text-primary)]"
           >
-            <MenuItem
-              icon={<Command size={13} />}
-              label={t('menu.commandPalette')}
-              shortcut="⌘⇧P"
-              onClick={() => runAndClose(onOpenCommandPalette)}
-            />
-            <div className="my-1 border-t border-[var(--vsc-border)]" />
             <MenuItem
               icon={<Settings size={13} />}
               label={t('menu.settings')}
@@ -215,16 +210,9 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
               onClick={() => runAndClose(() => onOpenSettings?.('workbench'))}
             />
             <MenuItem
-              icon={<Palette size={13} />}
-              label={t('menu.themeAndAccent')}
-              onClick={() => runAndClose(() => onOpenSettings?.('workbench'))}
-            />
-            <MenuItem
-              icon={<Globe size={13} />}
-              label={`${t('menu.language')} (${locale.toUpperCase()})`}
-              onClick={() =>
-                runAndClose(() => setLocaleSetting(locale === 'tr' ? 'en' : 'tr'))
-              }
+              icon={<SlidersHorizontal size={13} />}
+              label={locale === 'en' ? 'Interface Layout' : 'Arayüz Düzenleme'}
+              onClick={() => runAndClose(() => onOpenSettings?.('interface'))}
             />
             <MenuItem
               icon={<Keyboard size={13} />}
@@ -232,28 +220,11 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
               onClick={() => runAndClose(() => onOpenSettings?.('shortcuts'))}
             />
             <div className="my-1 border-t border-[var(--vsc-border)]" />
-            {onToggleStatusBar && (
-              <MenuItem
-                icon={<PanelBottom size={13} />}
-                label={showStatusBar ? t('menu.hideStatusBar') : t('menu.showStatusBar')}
-                shortcut="⌘⇧B"
-                onClick={() => runAndClose(onToggleStatusBar)}
-              />
-            )}
-            {onToggleBottomPanel && (
-              <MenuItem
-                icon={<PanelBottom size={13} />}
-                label={bottomPanelOpen ? t('menu.hideBottomPanel') : t('menu.showBottomPanel')}
-                shortcut="⌘J"
-                onClick={() => runAndClose(onToggleBottomPanel)}
-              />
-            )}
-            <div className="my-1 border-t border-[var(--vsc-border)]" />
             <MenuItem
-              icon={<FolderSync size={13} />}
-              label={t('menu.switchVault')}
-              shortcut="⌘⇧O"
-              onClick={() => runAndClose(onSwitchVault)}
+              icon={<Command size={13} />}
+              label={t('menu.commandPalette')}
+              shortcut="⌘⇧P"
+              onClick={() => runAndClose(onOpenCommandPalette)}
             />
           </div>
         )}
