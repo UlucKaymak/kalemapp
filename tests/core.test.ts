@@ -640,10 +640,11 @@ describe('Notion Pro Base Column Calculations', () => {
       const index = await scanVault(emptyVaultDir);
       expect(index.notes).toHaveLength(1);
       expect(index.notes[0].id).toBe('Hoş Geldin.md');
-      expect(index.folders).toEqual([]);
-      expect(index.databases).toEqual([]);
+      expect(index.notes[0].outgoingLinks).toEqual([]);
+      expect(index.tree).toHaveLength(1);
+      expect(index.bases).toEqual([]);
       expect(index.canvases).toEqual([]);
-      expect(index.brokenLinks).toEqual([]);
+      expect(index.members).toEqual([]);
     } finally {
       clearVaultCache(emptyVaultDir);
       await fs.rm(emptyVaultDir, { recursive: true, force: true });

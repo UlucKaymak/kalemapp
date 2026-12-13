@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Minimal Varsayılan Starter Vault (Tek Markdown Rehber)
+- **Tek Dosyalık Başlangıç Vault'u (`electron/starterVault.ts`):**
+  - Yeni / boş Vault kurulumunda oluşturulan çok klasörlü örnek veri seti (`Üyeler`, `Projeler`, `Görevler`, `Günlükler` ve demo notlar) kaldırılarak yalnızca tek bir sade başlangıç notuna (`Hoş Geldin.md`) indirildi.
+  - Başlangıç notu; yerel `.md` saklama, `/` blok menüsü, `[[Not]]` + Graph View (`⌘G`), `#etiket` & `@`, Bases & `.canvas`, Kalem Modu (`⇧⌘D`) ve temel kısayolları kırık bağlantı oluşturmadan birkaç satırda özetler.
+  - `tests/core.test.ts` içinde varsayılan Vault kurulumunun tek `.md` dosyası ve sıfır kırık bağlantı ürettiğini doğrulayan birim testi eklendi.
+
 ### 2026-12-14 — Arayüz Düzenleme: Yeni Canvas, Yeni Base & Yeni Klasör Buton Konumları
 - **Tüm Hızlı Oluşturma Butonları İçin Bağımsız Konum Dropdown'ları (`src/lib/interfacePrefs.ts`, `SettingsView.tsx`, `TitleBar.tsx`, `ActivityBar.tsx`, `SideBar.tsx`, `TabBar.tsx`, `App.tsx`):**
   - `Yeni Sayfa` butonuna ek olarak **Yeni Canvas**, **Yeni Base** ve **Yeni Klasör** butonları da 5 arayüz alanında (`Üst Başlık Çubuğu`, `Sol Aktivite Çubuğu`, `Sol Gezgin Üst Çubuğu`, `Sekme Çubuğu`, `Sağ Alt Yüzer Buton`) bağımsız olarak çoklu seçim dropdown'larıyla açılıp kapatılabilir.
