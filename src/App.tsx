@@ -554,6 +554,13 @@ export const App: React.FC = () => {
   const handleUpdateDatabaseConfig = useCallback(
     async (config: DatabaseConfig) => {
       await client.updateDatabaseConfig(config);
+      setOpenTabs((prev) =>
+        prev.map((t) =>
+          t.id === `db:${config.id}`
+            ? { ...t, title: config.name, icon: config.icon }
+            : t
+        )
+      );
       const index = await client.scanVault();
       setVault(index);
     },

@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useDismissable } from '@/hooks/useDismissable';
 import type {
   BaseConfig,
   BaseOption,
@@ -60,6 +61,11 @@ const TR_MONTHS = [
 
 const TR_WEEKDAYS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 
+const BASE_ICON_PRESETS = [
+  '🗂️', '🧠', '🎮', '👥', '📋', '🎯', '🚀', '✨',
+  '📚', '💡', '📅', '🛠️', '🎨', '🧪', '📌', '🌱',
+];
+
 export const BaseView: React.FC<BaseViewProps> = ({
   base,
   allBases,
@@ -73,6 +79,34 @@ export const BaseView: React.FC<BaseViewProps> = ({
     base.activeViewId || base.views[0]?.id || 'view-table'
   );
   const [search, setSearch] = useState('');
+  const [nameDraft, setNameDraft] = useState(base.name);
+  const [descDraft, setDescDraft] = useState(base.description || '');
+  const [iconPickerOpen, setIconPickerOpen] = useState(false);
+  const iconPickerRef = useRef<HTMLDivElement | null>(null);
+  const closeIconPicker = useCallback(() => setIconPickerOpen(false), []);
+  useDismissable(iconPickerOpen, closeIconPicker, iconPickerRef);
+
+  useEffect(() => {
+    setNameDraft(base.name);
+    setDescDraft(base.description || '');
+  }, [base.id, base.name, base.description]);
+
+  const commitName = () => {
+    const clean = nameDraft.trim() || base.name;
+    setNameDraft(clean);
+    if (clean !== base.name) {
+      onUpdateBaseConfig({ ...base, name: clean });
+    }
+  };
+
+  const commitDescription = () => {
+    const clean = descDraft.trim();
+    setDescDraft(clean);
+    if (clean !== (base.description || '')) {
+      onUpdateBaseConfig({ ...base, description: clean });
+    }
+  };
+
   const [toolsCollapsed, setToolsCollapsed] = useState<boolean>(
     () => localStorage.getItem('terracota_base_tools_collapsed') === 'true'
   );
@@ -265,22 +299,74 @@ export const BaseView: React.FC<BaseViewProps> = ({
       {/* Notion-style Base Header */}
       <div className="px-8 pt-7 pb-0 border-b border-[var(--vsc-border)] shrink-0">
         <div className="flex items-start justify-between gap-4 flex-wrap mb-4">
-          <div className="flex items-start gap-3">
-            <span className="text-4xl leading-none mt-0.5">{base.icon}</span>
-            <div>
+          <div className="flex items-start gap-3 flex-1 min-w-0">
+            <div ref={iconPickerRef} className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setIconPickerOpen((v) => !v)}
+                className="text-4xl leading-none mt-0.5 p-1 -m-1 rounded-lg hover:bg-[var(--notion-hover)] transition cursor-pointer outline-none"
+                title="Base ikonunu değiştir"
+              >
+                {base.icon}
+              </button>
+              {iconPickerOpen && (
+                <div
+                  className="absolute left-0 top-12 z-50 w-52 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2 grid grid-cols-8 gap-1"
+                  style={{ boxShadow: 'var(--shadow-lg)' }}
+                >
+                  {BASE_ICON_PRESETS.map((ic) => (
+                    <button
+                      key={ic}
+                      type="button"
+                      onClick={() => {
+                        onUpdateBaseConfig({ ...base, icon: ic });
+                        setIconPickerOpen(false);
+                      }}
+                      className="w-6 h-6 rounded hover:bg-[var(--vsc-hover)] flex items-center justify-center text-sm cursor-pointer outline-none"
+                    >
+                      {ic}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="text-3xl font-bold tracking-[-0.025em] leading-tight text-[var(--text-primary)]">
-                  {base.name}
-                </h1>
-                <span className="text-[10px] font-mono-code uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold">
+                <input
+                  type="text"
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  onBlur={commitName}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur();
+                    if (e.key === 'Escape') {
+                      setNameDraft(base.name);
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  placeholder="Base adı..."
+                  className="flex-1 min-w-0 bg-transparent border-none outline-none text-3xl font-bold tracking-[-0.025em] leading-tight text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                />
+                <span className="text-[10px] font-mono-code uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold shrink-0">
                   Base
                 </span>
               </div>
-              {base.description && (
-                <p className="text-xs text-[var(--text-muted)] mt-1 max-w-2xl">
-                  {base.description}
-                </p>
-              )}
+              <input
+                type="text"
+                value={descDraft}
+                onChange={(e) => setDescDraft(e.target.value)}
+                onBlur={commitDescription}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur();
+                  if (e.key === 'Escape') {
+                    setDescDraft(base.description || '');
+                    e.currentTarget.blur();
+                  }
+                }}
+                placeholder="Açıklama ekle..."
+                className="w-full max-w-3xl bg-transparent border-none outline-none text-xs text-[var(--text-muted)] focus:text-[var(--text-secondary)] placeholder:text-[var(--text-muted)]/50 mt-1 transition-colors"
+              />
             </div>
           </div>
 
