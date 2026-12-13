@@ -19,6 +19,7 @@ import { FilterSortTriggers } from '@/components/database/BaseFilterSortBar';
 import { BaseViewsBar } from '@/components/database/BaseViewsBar';
 import { BasePropertiesTrigger } from '@/components/database/BasePropertiesMenu';
 import { BaseTableView } from '@/components/database/BaseTableView';
+import { BaseListView } from '@/components/database/BaseListView';
 import {
   ChevronLeft,
   ChevronRight,
@@ -416,7 +417,8 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                   />
                 )}
 
-                {activeView?.type === 'table' && groupableProps.length > 0 && (
+                {(activeView?.type === 'table' || activeView?.type === 'list') &&
+                  groupableProps.length > 0 && (
                   <select
                     value={activeView.tableGroupBy || ''}
                     onChange={(e) =>
@@ -558,33 +560,19 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                 </div>
               ))}
             </div>
-          ) : activeView?.type === 'list' ? (
-            <div className="space-y-0.5">
-              {records.map((rec) => (
-                <div
-                  key={rec.id}
-                  onClick={(e) => openRecord(rec.id, e)}
-                  className="flex items-center justify-between gap-2 px-2 py-1.5 rounded hover:bg-[var(--notion-hover)] cursor-pointer"
-                >
-                  <span className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)] truncate">
-                    <span>{rec.icon || '📄'}</span>
-                    <span className="truncate">{rec.title}</span>
-                  </span>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {visibleProps.slice(0, 3).map((p) => (
-                      <BasePropertyCell
-                        key={p.key}
-                        note={rec}
-                        prop={p}
-                        allNotes={notes}
-                        compact
-                        onUpdate={(patch) => onUpdateNoteFrontmatter(rec.id, patch)}
-                      />
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
+          ) : activeView?.type === 'list' && inlineBaseConfig ? (
+            <BaseListView
+              base={inlineBaseConfig}
+              allNotes={notes}
+              view={activeView}
+              records={records}
+              visibleProps={visibleProps}
+              onOpenRecord={openRecord}
+              onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
+              onCreateRecord={(overrides) => handleQuickAdd(overrides)}
+              onAddOption={handleAddOptionToProperty}
+              onUpdateBase={handleInlineBaseUpdate}
+            />
           ) : activeView?.type === 'board' ? (
             <div className="flex gap-2.5 overflow-x-auto pb-1">
               {(() => {

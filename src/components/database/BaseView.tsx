@@ -20,6 +20,7 @@ import { FilterSortTriggers } from './BaseFilterSortBar';
 import { BaseViewsBar } from './BaseViewsBar';
 import { BasePropertiesTrigger } from './BasePropertiesMenu';
 import { BaseTableView } from './BaseTableView';
+import { BaseListView } from './BaseListView';
 import {
   ChevronLeft,
   ChevronRight,
@@ -403,8 +404,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   onChangeView={patchActiveView}
                 />
 
-                {/* Group By selector for Table view (collapsible groups) */}
-                {activeView.type === 'table' && groupableProps.length > 0 && (
+                {/* Group By selector for Table & List view (collapsible groups) */}
+                {(activeView.type === 'table' || activeView.type === 'list') &&
+                  groupableProps.length > 0 && (
                   <select
                     value={activeView.tableGroupBy || ''}
                     onChange={(e) =>
@@ -717,45 +719,18 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
         {/* ---------- 4. LIST VIEW ---------- */}
         {activeView.type === 'list' && (
-          <div className="max-w-4xl space-y-0.5">
-            {visibleRecords.map((rec) => (
-              <div
-                key={rec.id}
-                onClick={() => onOpenNote(rec.id)}
-                className="flex items-center justify-between gap-4 px-3 py-2 rounded-md hover:bg-[var(--notion-hover)] transition cursor-pointer group"
-              >
-                <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <span className="text-base leading-none shrink-0">
-                    {rec.icon || '📄'}
-                  </span>
-                  <span className="text-sm font-medium text-[var(--text-primary)] group-hover:text-[var(--accent)] truncate">
-                    {rec.title}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
-                  {visibleProps.slice(0, 4).map((prop) => (
-                    <BasePropertyCell
-                      key={prop.key}
-                      note={rec}
-                      prop={prop}
-                      allNotes={allNotes}
-                      compact
-                      onUpdate={(patch) => onUpdateNoteFrontmatter(rec.id, patch)}
-                    />
-                  ))}
-                </div>
-              </div>
-            ))}
-
-            <button
-              type="button"
-              onClick={() => handleQuickAdd()}
-              className="w-full text-left px-3 py-2 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus size={13} /> Yeni
-            </button>
-          </div>
+          <BaseListView
+            base={base}
+            allNotes={allNotes}
+            view={activeView}
+            records={visibleRecords}
+            visibleProps={visibleProps}
+            onOpenRecord={(id) => onOpenNote(id)}
+            onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
+            onCreateRecord={(overrides) => handleQuickAdd(overrides)}
+            onAddOption={handleAddOptionToProperty}
+            onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
+          />
         )}
 
         {/* ---------- 5. CALENDAR VIEW ---------- */}
