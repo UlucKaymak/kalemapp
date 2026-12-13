@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import type { NoteFrontmatter } from '@shared/types';
+import { useDismissable } from '@/hooks/useDismissable';
 import {
   Calendar,
   CheckSquare,
@@ -43,6 +44,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
   const [newTag, setNewTag] = useState('');
   const [addingTag, setAddingTag] = useState(false);
   const [showAddMenu, setShowAddMenu] = useState(false);
+  const addMenuContainerRef = useRef<HTMLDivElement | null>(null);
 
   const hasTagsProp =
     frontmatter.tags !== undefined &&
@@ -107,10 +109,12 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
 
   const isMenuOpen = showAddMenu || forceShowAddMenu;
 
-  const closeMenu = () => {
+  const closeMenu = useCallback(() => {
     setShowAddMenu(false);
     onCloseForceAddMenu?.();
-  };
+  }, [onCloseForceAddMenu]);
+
+  useDismissable(isMenuOpen, closeMenu, addMenuContainerRef);
 
   const availableToAdd = [
     { key: 'tags', label: 'Etiketler', defaultVal: [] as string[], exists: showTagsRow },
@@ -358,7 +362,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
 
       {/* Notion "+ Özellik ekle" row */}
       {availableToAdd.length > 0 && (
-        <div className="relative pt-1">
+        <div ref={addMenuContainerRef} className="relative pt-1">
           <button
             type="button"
             onClick={() => {

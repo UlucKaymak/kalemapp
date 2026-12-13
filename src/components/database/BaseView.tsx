@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { useDismissable } from '@/hooks/useDismissable';
 import type {
   BaseCalculationType,
   BaseConfig,
@@ -144,6 +145,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const [openPopover, setOpenPopover] = useState<
     null | 'filter' | 'sort' | 'properties' | 'add-view' | 'add-prop'
   >(null);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const closePopover = useCallback(() => setOpenPopover(null), []);
+  useDismissable(openPopover !== null, closePopover, toolbarRef);
 
   // Add View draft state
   const [newViewName, setNewViewName] = useState('');
@@ -605,7 +609,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
         </div>
 
         {/* Saved Views Tabs + Notion Database Toolbar */}
-        <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div ref={toolbarRef} className="flex items-center justify-between gap-3 flex-wrap">
           {/* Multi-View Tabs */}
           <div className="flex items-center gap-0.5 overflow-x-auto">
             {base.views.map((v) => {

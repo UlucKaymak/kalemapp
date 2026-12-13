@@ -33,6 +33,7 @@ import {
 } from './MentionPopup';
 import { PropertiesBar } from './PropertiesBar';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { useDismissable } from '@/hooks/useDismissable';
 import {
   ArrowDown,
   ArrowUp,
@@ -153,6 +154,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [showPageMenu, setShowPageMenu] = useState(false);
   const [forcePropertyMenu, setForcePropertyMenu] = useState(false);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const pageMenuRef = useRef<HTMLDivElement | null>(null);
+  const headerRef = useRef<HTMLDivElement | null>(null);
+  const blockMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Notion page style preferences (persisted)
   const [notionFont, setNotionFont] = useState<NotionFont>(() => {
@@ -185,6 +189,21 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   // Notion Floating Selection Bubble Toolbar
   const [bubble, setBubble] = useState<SelectionBubble | null>(null);
+
+  const closeHeaderPickers = useCallback(() => {
+    setShowEmojiPicker(false);
+    setShowCoverPicker(false);
+  }, []);
+  const closePageMenu = useCallback(() => setShowPageMenu(false), []);
+  const closeBlockMenu = useCallback(() => setBlockMenuOpen(false), []);
+  const closeBubble = useCallback(() => setBubble(null), []);
+  const closeTrigger = useCallback(() => setTrigger(null), []);
+
+  useDismissable(showEmojiPicker || showCoverPicker, closeHeaderPickers, headerRef);
+  useDismissable(showPageMenu, closePageMenu, pageMenuRef);
+  useDismissable(blockMenuOpen, closeBlockMenu, blockMenuRef);
+  useDismissable(Boolean(bubble), closeBubble);
+  useDismissable(Boolean(trigger), closeTrigger);
 
   const noteIdRef = useRef(note.id);
   const frontmatterRef = useRef(frontmatter);
@@ -704,7 +723,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         <div className="flex-1 overflow-y-auto relative">
           {/* Top-right subtle Notion Page Style Menu (···) */}
           <div className="sticky top-2 right-3 z-20 flex justify-end px-4 pointer-events-none h-0">
-            <div className="relative pointer-events-auto">
+            <div ref={pageMenuRef} className="relative pointer-events-auto">
               <button
                 type="button"
                 onClick={() => setShowPageMenu((v) => !v)}
@@ -839,7 +858,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             } ${frontmatter.cover ? 'pt-0' : 'pt-14'}`}
           >
             {/* Notion Page Header Block (Icon + Hover Action Row + Bold Title) */}
-            <div className="group/header relative">
+            <div ref={headerRef} className="group/header relative">
               {/* Overlapping Notion Icon (Emoji OR Custom Local Logo Image) */}
               {frontmatter.icon && (
                 <div className={frontmatter.cover ? '-mt-10 mb-3 relative z-10' : 'mb-3'}>
@@ -1070,7 +1089,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   >
                     <Plus size={14} />
                   </button>
-                  <div className="relative">
+                  <div ref={blockMenuRef} className="relative">
                     <button
                       type="button"
                       onClick={() => setBlockMenuOpen((v) => !v)}

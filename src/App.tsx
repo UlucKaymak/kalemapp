@@ -8,6 +8,7 @@ import type {
 } from '@shared/types';
 import { getVaultClient } from '@/lib/vaultClient';
 import { WorkspaceProvider } from '@/context/WorkspaceContext';
+import { useDismissable } from '@/hooks/useDismissable';
 import { ActivityBar, type ActivityPanel } from '@/components/vscode/ActivityBar';
 import { SideBar, type EditorTab } from '@/components/vscode/SideBar';
 import { TitleBar } from '@/components/vscode/TitleBar';
@@ -51,6 +52,8 @@ export const App: React.FC = () => {
   const [modal, setModal] = useState<PromptModalState | null>(null);
   const [modalInput, setModalInput] = useState('');
   const [modalIcon, setModalIcon] = useState('🗂️');
+  const closeModal = useCallback(() => setModal(null), []);
+  useDismissable(modal !== null, closeModal);
 
   // Local-first "Who am I?" user identity & read @mention tracking
   const [currentUserHandle, setCurrentUserHandle] = useState<string>(() => {

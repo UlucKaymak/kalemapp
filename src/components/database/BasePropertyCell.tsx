@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
+import { useDismissable } from '@/hooks/useDismissable';
 import type {
   BaseOption,
   BasePropertyDef,
@@ -65,6 +66,9 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
 }) => {
   const { members, pickAssetFile, openAsset } = useWorkspace();
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const cellPopoverRef = useRef<HTMLDivElement | null>(null);
+  const closeCellPopover = useCallback(() => setPopoverOpen(false), []);
+  useDismissable(popoverOpen, closeCellPopover, cellPopoverRef);
   const [draftInput, setDraftInput] = useState('');
   const [editingNumber, setEditingNumber] = useState(false);
   const [editingUrl, setEditingUrl] = useState(false);
@@ -181,7 +185,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     }
 
     return (
-      <div className="relative" onClick={(e) => e.stopPropagation()}>
+      <div ref={cellPopoverRef} className="relative" onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
           onClick={() => setPopoverOpen((v) => !v)}
@@ -298,7 +302,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     };
 
     return (
-      <div className="relative" onClick={(e) => e.stopPropagation()}>
+      <div ref={cellPopoverRef} className="relative" onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
           onClick={() => setPopoverOpen((v) => !v)}
@@ -443,7 +447,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     }
 
     return (
-      <div className="relative" onClick={(e) => e.stopPropagation()}>
+      <div ref={cellPopoverRef} className="relative" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-1">
           {linkedVal ? (
             <>
@@ -544,7 +548,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     }
 
     return (
-      <div className="relative" onClick={(e) => e.stopPropagation()}>
+      <div ref={cellPopoverRef} className="relative" onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
           onClick={() => setPopoverOpen((v) => !v)}
