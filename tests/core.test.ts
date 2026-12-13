@@ -18,11 +18,16 @@ import {
 } from '../shared/frontmatter';
 import {
   clearVaultCache,
+  createCanvas,
   createNote,
+  deleteCanvas,
+  readCanvas,
   readNote,
+  renameCanvas,
   renameNote,
   rewriteWikilinksInMarkdown,
   scanVault,
+  writeCanvas,
   writeNote,
 } from '../electron/vaultService';
 import {
@@ -215,6 +220,51 @@ describe('Vault Service (Atomic Writes, Incremental Cache & Link Refactoring)', 
     await expect(
       writeNote(tmpVault, '../escape.md', { frontmatter: {}, content: 'bad' })
     ).rejects.toThrow(/escapes the active Vault/i);
+  });
+
+  it('creates, updates, scans, renames, and deletes Obsidian/Miro .canvas files atomically', async () => {
+    const created = await createCanvas(tmpVault, {
+      name: 'Sistem Mimarisi',
+      initialData: {
+        nodes: [
+          { id: 'n1', type: 'text', x: 0, y: 0, width: 220, height: 120, text: 'Başlangıç', color: '3', sticky: true },
+          { id: 'n2', type: 'shape', shape: 'diamond', x: 300, y: 40, width: 160, height: 90, text: 'Karar', color: '5' },
+        ],
+        edges: [
+          { id: 'e1', fromNode: 'n1', fromSide: 'right', toNode: 'n2', toSide: 'left', label: 'akış', toEnd: 'arrow' },
+        ],
+        strokes: [
+          { id: 's1', color: '#ffffff', width: 2, points: [[0, 0], [50, 50]] },
+        ],
+      },
+    });
+    expect(created.id).toBe('Sistem Mimarisi.canvas');
+    expect(created.nodeCount).toBe(2);
+    expect(created.edgeCount).toBe(1);
+
+    const index = await scanVault(tmpVault);
+    expect(index.canvases).toHaveLength(1);
+    expect(index.canvases[0].name).toBe('Sistem Mimarisi');
+    expect(index.tree.some((node) => node.type === 'canvas' && node.id === created.id)).toBe(true);
+
+    const updated = await writeCanvas(tmpVault, created.id, {
+      ...created.data,
+      nodes: [
+        ...created.data.nodes,
+        { id: 'g1', type: 'group', x: -40, y: -40, width: 540, height: 240, label: 'Faz 1' },
+      ],
+    });
+    expect(updated.nodeCount).toBe(3);
+
+    const renamed = await renameCanvas(tmpVault, created.id, 'Ürün Haritası');
+    expect(renamed?.id).toBe('Ürün Haritası.canvas');
+    const reread = await readCanvas(tmpVault, 'Ürün Haritası.canvas');
+    expect(reread?.data.nodes).toHaveLength(3);
+    expect(reread?.data.strokes).toHaveLength(1);
+
+    const deleted = await deleteCanvas(tmpVault, 'Ürün Haritası.canvas');
+    expect(deleted).toBe(true);
+    expect(await readCanvas(tmpVault, 'Ürün Haritası.canvas')).toBeNull();
   });
 });
 

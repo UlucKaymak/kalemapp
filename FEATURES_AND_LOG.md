@@ -25,6 +25,14 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Obsidian JSON Canvas 1.0 + Miro Hibrit Sonsuz Canvas Sistemi (`.canvas`)
+- **Yerel `.canvas` Motoru (`shared/types.ts`, `electron/vaultService.ts`, `electron/main.ts`, `preload.ts`, `vaultClient.ts`):**
+  - Obsidian **JSON Canvas 1.0** uyumlu `.canvas` dosyaları Vault içinde otomatik taranır, atomik olarak okunur/yazılır, yeniden adlandırılır ve silinir (`canvas:read`, `canvas:write`, `canvas:create`, `canvas:rename`, `canvas:delete`).
+- **Miro + Obsidian Sonsuz Tahta Arayüzü (`src/components/canvas/CanvasView.tsx`):**
+  - İmlece odaklı yakınlaştırma, `Space + Sürükle` / El aracı / orta tuş ile kaydırma, tema uyumlu noktalı sonsuz ızgara, **Ekrana Sığdır (`Shift+1`)**, etkileşimli **Mini-Map** ve tam **Geri Al / Yinele (`⌘Z` / `⌘⇧Z`)**.
+  - **Sol Yüzer Araç Çubuğu:** `Seç (V)` (çoklu seçim dikdörtgeni + grup taşıma + köşe boyutlandırma), `El (H)`, `Metin Kartı (T)`, `Yapışkan Not (S)`, `Diyagram Şekli (R)` (Kart, Kare, Karar/Baklava, Kapsül, Daire), `Çerçeve / Grup (G)` (içindeki tüm kartları birlikte taşır), `Vault Notu Göm (N)` (canlı `.md` kartı + SideBar'dan sürükle-bırak), `Web Bağlantısı (L)`, `Bağlantı Oku (C)` (4 kenar bağlantı noktası + kübik Bézier + etiket + kesikli çizgi + renk) ve `Serbest Çizim Kalemi (P)`.
+- **Workbench Entegrasyonu (`SideBar.tsx`, `TabBar.tsx`, `CommandPalette.tsx`, `App.tsx`):** Dosya gezgini üst barından, klasör sağ tık menüsünden, boş sekmeden veya `⌘P / ⌘⇧P` üzerinden `.canvas` oluşturma/açma, Split View desteği ve SideBar'dan not sürükleyip Canvas'a bırakma eklendi (**19/19 test geçti**).
+
 ### 2026-12-14 — Baştan Tasarlanan Obsidian/VS Code Uyumlu Graph View & Native OS Emoji Seçici
 - **Baştan Tasarlanan Graph View (`src/components/graph/GraphView.tsx`):**
   - Eski/uyumsuz üst başlık ve sabit renkler kaldırılarak tam ekran (`--vsc-editor-bg`) tuval tasarımına geçildi.

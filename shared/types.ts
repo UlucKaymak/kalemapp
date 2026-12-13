@@ -222,11 +222,76 @@ export interface BacklinkEntry {
   context: string;
 }
 
+export type CanvasNodeType = 'text' | 'file' | 'group' | 'shape' | 'link';
+export type CanvasEdgeSide = 'top' | 'right' | 'bottom' | 'left';
+export type CanvasShapeKind = 'rect' | 'rounded' | 'diamond' | 'pill' | 'circle';
+export type CanvasColorCode = 'default' | '1' | '2' | '3' | '4' | '5' | '6';
+
+export interface CanvasNode {
+  id: string;
+  type: CanvasNodeType;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color?: CanvasColorCode | string;
+  // text / sticky / shape
+  text?: string;
+  sticky?: boolean;
+  shape?: CanvasShapeKind;
+  // file (Obsidian JSON Canvas 1.0 embedded Vault note)
+  file?: string;
+  // link
+  url?: string;
+  // group (Miro Frame / Obsidian Group)
+  label?: string;
+}
+
+export interface CanvasEdge {
+  id: string;
+  fromNode: string;
+  fromSide?: CanvasEdgeSide;
+  fromEnd?: 'none' | 'arrow';
+  toNode: string;
+  toSide?: CanvasEdgeSide;
+  toEnd?: 'none' | 'arrow';
+  color?: CanvasColorCode | string;
+  label?: string;
+  dashed?: boolean;
+}
+
+export interface CanvasStroke {
+  id: string;
+  color: string;
+  width: number;
+  points: [number, number][];
+}
+
+export interface CanvasData {
+  nodes: CanvasNode[];
+  edges: CanvasEdge[];
+  strokes?: CanvasStroke[];
+}
+
+export interface CanvasSummary {
+  id: string; // relative POSIX path, e.g. "Mimari.canvas"
+  path: string;
+  folder: string;
+  name: string; // filename without .canvas
+  nodeCount: number;
+  edgeCount: number;
+  updatedAt: number;
+}
+
+export interface CanvasDocument extends CanvasSummary {
+  data: CanvasData;
+}
+
 export interface VaultTreeNode {
   id: string;
   name: string;
   path: string;
-  type: 'folder' | 'note';
+  type: 'folder' | 'note' | 'canvas';
   icon?: string;
   isBase?: boolean;
   /** @deprecated use isBase */
@@ -263,6 +328,7 @@ export interface VaultIndex {
   vaultName: string;
   tree: VaultTreeNode[];
   notes: NoteSummary[];
+  canvases: CanvasSummary[];
   bases: BaseConfig[];
   /** @deprecated alias of bases */
   databases: BaseConfig[];
@@ -312,6 +378,15 @@ export interface TerracotaAPI {
     description?: string;
   }) => Promise<BaseConfig>;
   updateDatabaseConfig: (config: BaseConfig) => Promise<BaseConfig>;
+  readCanvas: (canvasId: string) => Promise<CanvasDocument | null>;
+  writeCanvas: (canvasId: string, data: CanvasData) => Promise<CanvasDocument>;
+  createCanvas: (options: {
+    folder?: string;
+    name: string;
+    initialData?: CanvasData;
+  }) => Promise<CanvasDocument>;
+  renameCanvas: (canvasId: string, newName: string) => Promise<CanvasDocument | null>;
+  deleteCanvas: (canvasId: string) => Promise<boolean>;
   saveAsset: (payload: {
     fileName: string;
     base64Data: string;

@@ -25,19 +25,24 @@ import type {
 } from '../shared/types';
 import {
   clearVaultCache,
+  createCanvas,
   createDatabase,
   createFolder,
   createNote,
+  deleteCanvas,
   deleteFolder,
   deleteNote,
   ensureStarterVault,
   moveNote,
+  readCanvas,
   readNote,
+  renameCanvas,
   renameNote,
   resolveSafeAssetAbsPath,
   saveAssetBuffer,
   scanVault,
   updateDatabaseConfig,
+  writeCanvas,
   writeNote,
   writeNoteRaw,
 } from './vaultService';
@@ -468,6 +473,52 @@ function registerIpcHandlers() {
   ipcMain.handle('db:update-config', async (_event, config: DatabaseConfig) => {
     suppressWatchBriefly();
     return updateDatabaseConfig(activeVaultPath, config);
+  });
+
+  ipcMain.handle('canvas:read', async (_event, canvasId: string) =>
+    readCanvas(activeVaultPath, canvasId)
+  );
+
+  ipcMain.handle(
+    'canvas:write',
+    async (_event, canvasId: string, data: import('../shared/types').CanvasData) => {
+      suppressWatchBriefly();
+      return writeCanvas(activeVaultPath, canvasId, data);
+    }
+  );
+
+  ipcMain.handle(
+    'canvas:create',
+    async (
+      _event,
+      options: {
+        folder?: string;
+        name: string;
+        initialData?: import('../shared/types').CanvasData;
+      }
+    ) => {
+      suppressWatchBriefly();
+      return createCanvas(activeVaultPath, options);
+    }
+  );
+
+  ipcMain.handle(
+    'canvas:rename',
+    async (_event, canvasId: string, newName: string) => {
+      suppressWatchBriefly();
+      return renameCanvas(activeVaultPath, canvasId, newName);
+    }
+  );
+
+  ipcMain.handle('canvas:delete', async (_event, canvasId: string) => {
+    suppressWatchBriefly();
+    try {
+      const absPath = resolveSafeAssetAbsPath(activeVaultPath, canvasId);
+      await shell.trashItem(absPath);
+      return true;
+    } catch {
+      return deleteCanvas(activeVaultPath, canvasId);
+    }
   });
 
   ipcMain.handle(

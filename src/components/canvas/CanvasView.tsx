@@ -1,0 +1,2040 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  CanvasColorCode,
+  CanvasData,
+  CanvasDocument,
+  CanvasEdge,
+  CanvasEdgeSide,
+  CanvasNode,
+  CanvasShapeKind,
+  CanvasStroke,
+  NoteSummary,
+} from '@shared/types';
+import { AppIcon } from '@/components/common/AppIcon';
+import {
+  ArrowRight,
+  Copy,
+  Diamond,
+  ExternalLink,
+  FileText,
+  Frame,
+  Hand,
+  Link2,
+  Maximize2,
+  Minus,
+  MousePointer2,
+  PenTool,
+  Plus,
+  Search,
+  Spline,
+  Square,
+  StickyNote,
+  Trash2,
+  Type,
+  X,
+} from 'lucide-react';
+
+type CanvasTool =
+  | 'select'
+  | 'pan'
+  | 'text'
+  | 'sticky'
+  | 'shape'
+  | 'group'
+  | 'note'
+  | 'link'
+  | 'connect'
+  | 'draw';
+
+interface CanvasViewProps {
+  canvas: CanvasDocument;
+  allNotes: NoteSummary[];
+  onSave: (canvasId: string, data: CanvasData) => Promise<void>;
+  onRename: (canvasId: string, newName: string) => Promise<void>;
+  onOpenNote: (noteId: string) => void;
+}
+
+const CANVAS_COLORS: {
+  code: CanvasColorCode;
+  label: string;
+  swatch: string;
+  bg: string;
+  border: string;
+  stroke: string;
+}[] = [
+  {
+    code: 'default',
+    label: 'Varsayılan',
+    swatch: 'var(--vsc-border-strong)',
+    bg: 'var(--vsc-elevated)',
+    border: 'var(--vsc-border-strong)',
+    stroke: 'var(--text-secondary)',
+  },
+  {
+    code: '1',
+    label: 'Kırmızı',
+    swatch: 'var(--notion-fg-red)',
+    bg: 'var(--notion-bg-red)',
+    border: 'var(--notion-fg-red)',
+    stroke: 'var(--notion-fg-red)',
+  },
+  {
+    code: '2',
+    label: 'Turuncu',
+    swatch: 'var(--notion-fg-orange)',
+    bg: 'var(--notion-bg-orange)',
+    border: 'var(--notion-fg-orange)',
+    stroke: 'var(--notion-fg-orange)',
+  },
+  {
+    code: '3',
+    label: 'Sarı',
+    swatch: 'var(--notion-fg-yellow)',
+    bg: 'var(--notion-bg-yellow)',
+    border: 'var(--notion-fg-yellow)',
+    stroke: 'var(--notion-fg-yellow)',
+  },
+  {
+    code: '4',
+    label: 'Yeşil',
+    swatch: 'var(--notion-fg-green)',
+    bg: 'var(--notion-bg-green)',
+    border: 'var(--notion-fg-green)',
+    stroke: 'var(--notion-fg-green)',
+  },
+  {
+    code: '5',
+    label: 'Mavi',
+    swatch: 'var(--notion-fg-blue)',
+    bg: 'var(--notion-bg-blue)',
+    border: 'var(--notion-fg-blue)',
+    stroke: 'var(--notion-fg-blue)',
+  },
+  {
+    code: '6',
+    label: 'Mor',
+    swatch: 'var(--notion-fg-purple)',
+    bg: 'var(--notion-bg-purple)',
+    border: 'var(--notion-fg-purple)',
+    stroke: 'var(--notion-fg-purple)',
+  },
+];
+
+function getColorMeta(code?: string) {
+  return CANVAS_COLORS.find((c) => c.code === code) || CANVAS_COLORS[0];
+}
+
+function genId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function getAnchorPoint(node: CanvasNode, side: CanvasEdgeSide): { x: number; y: number } {
+  switch (side) {
+    case 'top':
+      return { x: node.x + node.width / 2, y: node.y };
+    case 'right':
+      return { x: node.x + node.width, y: node.y + node.height / 2 };
+    case 'bottom':
+      return { x: node.x + node.width / 2, y: node.y + node.height };
+    case 'left':
+      return { x: node.x, y: node.y + node.height / 2 };
+  }
+}
+
+function pickBestSides(
+  from: CanvasNode,
+  to: CanvasNode
+): { fromSide: CanvasEdgeSide; toSide: CanvasEdgeSide } {
+  const fcx = from.x + from.width / 2;
+  const fcy = from.y + from.height / 2;
+  const tcx = to.x + to.width / 2;
+  const tcy = to.y + to.height / 2;
+  const dx = tcx - fcx;
+  const dy = tcy - fcy;
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    return dx >= 0
+      ? { fromSide: 'right', toSide: 'left' }
+      : { fromSide: 'left', toSide: 'right' };
+  }
+  return dy >= 0
+    ? { fromSide: 'bottom', toSide: 'top' }
+    : { fromSide: 'top', toSide: 'bottom' };
+}
+
+function buildBezierEdgePath(
+  p1: { x: number; y: number },
+  s1: CanvasEdgeSide,
+  p2: { x: number; y: number },
+  s2: CanvasEdgeSide
+): { path: string; midX: number; midY: number } {
+  const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+  const offset = Math.min(160, Math.max(44, dist * 0.38));
+  const dir = (s: CanvasEdgeSide) =>
+    s === 'right'
+      ? { x: offset, y: 0 }
+      : s === 'left'
+        ? { x: -offset, y: 0 }
+        : s === 'bottom'
+          ? { x: 0, y: offset }
+          : { x: 0, y: -offset };
+  const c1 = { x: p1.x + dir(s1).x, y: p1.y + dir(s1).y };
+  const c2 = { x: p2.x + dir(s2).x, y: p2.y + dir(s2).y };
+  const path = `M ${p1.x} ${p1.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${p2.x} ${p2.y}`;
+  // Cubic Bézier midpoint at t = 0.5
+  const midX = 0.125 * p1.x + 0.375 * c1.x + 0.375 * c2.x + 0.125 * p2.x;
+  const midY = 0.125 * p1.y + 0.375 * c1.y + 0.375 * c2.y + 0.125 * p2.y;
+  return { path, midX, midY };
+}
+
+function strokeToSvgPath(points: [number, number][]): string {
+  if (points.length === 0) return '';
+  if (points.length === 1) {
+    return `M ${points[0][0]} ${points[0][1]} L ${points[0][0] + 0.5} ${points[0][1] + 0.5}`;
+  }
+  let d = `M ${points[0][0]} ${points[0][1]}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const mx = (points[i][0] + points[i + 1][0]) / 2;
+    const my = (points[i][1] + points[i + 1][1]) / 2;
+    d += ` Q ${points[i][0]} ${points[i][1]}, ${mx} ${my}`;
+  }
+  const last = points[points.length - 1];
+  d += ` L ${last[0]} ${last[1]}`;
+  return d;
+}
+
+const SHAPE_OPTIONS: { id: CanvasShapeKind; label: string }[] = [
+  { id: 'rounded', label: 'Kart' },
+  { id: 'rect', label: 'Kare' },
+  { id: 'diamond', label: 'Karar' },
+  { id: 'pill', label: 'Kapsül' },
+  { id: 'circle', label: 'Daire' },
+];
+
+export const CanvasView: React.FC<CanvasViewProps> = ({
+  canvas,
+  allNotes,
+  onSave,
+  onOpenNote,
+}) => {
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+
+  const [data, setData] = useState<CanvasData>(canvas.data);
+  const [tool, setTool] = useState<CanvasTool>('select');
+  const [spacePressed, setSpacePressed] = useState(false);
+
+  // Camera state (world -> screen: screen = world * zoom + pan)
+  const [camera, setCamera] = useState({ x: 320, y: 200, zoom: 1 });
+  const cameraRef = useRef(camera);
+  cameraRef.current = camera;
+
+  // Selection & editing
+  const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
+  const [notePickerPos, setNotePickerPos] = useState<{ x: number; y: number } | null>(null);
+  const [notePickerQuery, setNotePickerQuery] = useState('');
+
+  // Transient interactive visuals
+  const [marquee, setMarquee] = useState<{
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  } | null>(null);
+  const [connecting, setConnecting] = useState<{
+    fromNodeId: string;
+    fromSide: CanvasEdgeSide;
+    cursorX: number;
+    cursorY: number;
+  } | null>(null);
+  const [activeStroke, setActiveStroke] = useState<CanvasStroke | null>(null);
+  const [penColor, setPenColor] = useState<CanvasColorCode>('default');
+
+  // Undo / Redo history stacks
+  const historyRef = useRef<{ past: CanvasData[]; future: CanvasData[] }>({
+    past: [],
+    future: [],
+  });
+  const [historyVersion, setHistoryVersion] = useState(0);
+
+  // Sync when switching to another .canvas document
+  const canvasIdRef = useRef(canvas.id);
+  const saveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (canvasIdRef.current !== canvas.id) {
+      canvasIdRef.current = canvas.id;
+      setData(canvas.data);
+      setSelectedNodeIds([]);
+      setSelectedEdgeId(null);
+      setEditingNodeId(null);
+      historyRef.current = { past: [], future: [] };
+      setHistoryVersion((v) => v + 1);
+    }
+  }, [canvas.id, canvas.data]);
+
+  // Debounced auto-save to disk (.canvas)
+  const scheduleSave = useCallback(
+    (nextData: CanvasData) => {
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+      const targetId = canvasIdRef.current;
+      saveTimerRef.current = window.setTimeout(() => {
+        void onSave(targetId, nextData);
+      }, 400);
+    },
+    [onSave]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    };
+  }, []);
+
+  const commitData = useCallback(
+    (updater: (prev: CanvasData) => CanvasData, recordHistory = true) => {
+      setData((prev) => {
+        const next = updater(prev);
+        if (recordHistory) {
+          historyRef.current.past = [...historyRef.current.past.slice(-49), prev];
+          historyRef.current.future = [];
+          setHistoryVersion((v) => v + 1);
+        }
+        scheduleSave(next);
+        return next;
+      });
+    },
+    [scheduleSave]
+  );
+
+  const handleUndo = useCallback(() => {
+    const past = historyRef.current.past;
+    if (past.length === 0) return;
+    const prev = past[past.length - 1];
+    historyRef.current.past = past.slice(0, -1);
+    historyRef.current.future = [data, ...historyRef.current.future.slice(0, 49)];
+    setData(prev);
+    scheduleSave(prev);
+    setHistoryVersion((v) => v + 1);
+  }, [data, scheduleSave]);
+
+  const handleRedo = useCallback(() => {
+    const future = historyRef.current.future;
+    if (future.length === 0) return;
+    const next = future[0];
+    historyRef.current.future = future.slice(1);
+    historyRef.current.past = [...historyRef.current.past.slice(-49), data];
+    setData(next);
+    scheduleSave(next);
+    setHistoryVersion((v) => v + 1);
+  }, [data, scheduleSave]);
+
+  // Coordinate conversions
+  const screenToWorld = useCallback((clientX: number, clientY: number) => {
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (!rect) return { x: 0, y: 0 };
+    const cam = cameraRef.current;
+    return {
+      x: (clientX - rect.left - cam.x) / cam.zoom,
+      y: (clientY - rect.top - cam.y) / cam.zoom,
+    };
+  }, []);
+
+  const fitAllToView = useCallback(() => {
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    if (data.nodes.length === 0) {
+      setCamera({ x: rect.width / 2, y: rect.height / 2, zoom: 1 });
+      return;
+    }
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const n of data.nodes) {
+      minX = Math.min(minX, n.x);
+      minY = Math.min(minY, n.y);
+      maxX = Math.max(maxX, n.x + n.width);
+      maxY = Math.max(maxY, n.y + n.height);
+    }
+    const pad = 80;
+    const spanW = Math.max(200, maxX - minX + pad * 2);
+    const spanH = Math.max(200, maxY - minY + pad * 2);
+    const zoom = Math.min(1.4, Math.max(0.25, Math.min(rect.width / spanW, rect.height / spanH)));
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    setCamera({
+      x: rect.width / 2 - cx * zoom,
+      y: rect.height / 2 - cy * zoom,
+      zoom,
+    });
+  }, [data.nodes]);
+
+  // Center on initial mount
+  useEffect(() => {
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    if (data.nodes.length > 0) {
+      fitAllToView();
+    } else {
+      setCamera({ x: rect.width / 2, y: rect.height / 2, zoom: 1 });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canvas.id]);
+
+  // Delete & Duplicate selected items
+  const deleteSelection = useCallback(() => {
+    if (selectedNodeIds.length > 0) {
+      const dropSet = new Set(selectedNodeIds);
+      commitData((prev) => ({
+        ...prev,
+        nodes: prev.nodes.filter((n) => !dropSet.has(n.id)),
+        edges: prev.edges.filter(
+          (e) => !dropSet.has(e.fromNode) && !dropSet.has(e.toNode)
+        ),
+      }));
+      setSelectedNodeIds([]);
+      setEditingNodeId(null);
+    } else if (selectedEdgeId) {
+      commitData((prev) => ({
+        ...prev,
+        edges: prev.edges.filter((e) => e.id !== selectedEdgeId),
+      }));
+      setSelectedEdgeId(null);
+    }
+  }, [selectedNodeIds, selectedEdgeId, commitData]);
+
+  const duplicateSelection = useCallback(() => {
+    if (selectedNodeIds.length === 0) return;
+    const selSet = new Set(selectedNodeIds);
+    const clones: CanvasNode[] = [];
+    for (const n of data.nodes) {
+      if (!selSet.has(n.id)) continue;
+      clones.push({
+        ...n,
+        id: genId(n.type),
+        x: n.x + 28,
+        y: n.y + 28,
+      });
+    }
+    if (clones.length === 0) return;
+    commitData((prev) => ({
+      ...prev,
+      nodes: [...prev.nodes, ...clones],
+    }));
+    setSelectedNodeIds(clones.map((c) => c.id));
+  }, [selectedNodeIds, data.nodes, commitData]);
+
+  // Global keyboard shortcuts inside Canvas (Tools V/H/T/S/R/G/N/C/P, Undo/Redo, Delete, Duplicate, Space pan)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inInput =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable);
+
+      if (e.code === 'Space' && !inInput) {
+        e.preventDefault();
+        setSpacePressed(true);
+        return;
+      }
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !inInput) {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+        return;
+      }
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd' && !inInput) {
+        if (selectedNodeIds.length > 0) {
+          e.preventDefault();
+          duplicateSelection();
+        }
+        return;
+      }
+
+      if (inInput) return;
+
+      if (e.key === 'Backspace' || e.key === 'Delete') {
+        if (selectedNodeIds.length > 0 || selectedEdgeId) {
+          e.preventDefault();
+          deleteSelection();
+        }
+      } else if (e.key === 'Escape') {
+        setSelectedNodeIds([]);
+        setSelectedEdgeId(null);
+        setEditingNodeId(null);
+        setNotePickerPos(null);
+        setTool('select');
+      } else if (e.shiftKey && e.key === '!') {
+        fitAllToView();
+      } else if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'v') setTool('select');
+        else if (k === 'h') setTool('pan');
+        else if (k === 't') setTool('text');
+        else if (k === 's') setTool('sticky');
+        else if (k === 'r') setTool('shape');
+        else if (k === 'g') setTool('group');
+        else if (k === 'n') setTool('note');
+        else if (k === 'l') setTool('link');
+        else if (k === 'c') setTool('connect');
+        else if (k === 'p') setTool('draw');
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') setSpacePressed(false);
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [
+    handleUndo,
+    handleRedo,
+    deleteSelection,
+    duplicateSelection,
+    selectedNodeIds,
+    selectedEdgeId,
+    fitAllToView,
+  ]);
+
+  // Create node at world coordinates
+  const createNodeAt = useCallback(
+    (
+      kind: 'text' | 'sticky' | 'shape' | 'group' | 'link',
+      wx: number,
+      wy: number
+    ) => {
+      let node: CanvasNode;
+      if (kind === 'sticky') {
+        node = {
+          id: genId('sticky'),
+          type: 'text',
+          sticky: true,
+          x: Math.round(wx - 95),
+          y: Math.round(wy - 95),
+          width: 190,
+          height: 190,
+          color: '3',
+          text: '',
+        };
+      } else if (kind === 'shape') {
+        node = {
+          id: genId('shape'),
+          type: 'shape',
+          shape: 'rounded',
+          x: Math.round(wx - 90),
+          y: Math.round(wy - 48),
+          width: 180,
+          height: 96,
+          color: '5',
+          text: 'Adım',
+        };
+      } else if (kind === 'group') {
+        node = {
+          id: genId('group'),
+          type: 'group',
+          x: Math.round(wx - 200),
+          y: Math.round(wy - 140),
+          width: 420,
+          height: 290,
+          color: 'default',
+          label: 'Çerçeve',
+        };
+      } else if (kind === 'link') {
+        node = {
+          id: genId('link'),
+          type: 'link',
+          x: Math.round(wx - 125),
+          y: Math.round(wy - 48),
+          width: 250,
+          height: 96,
+          color: 'default',
+          url: 'https://',
+          label: 'Web Bağlantısı',
+        };
+      } else {
+        node = {
+          id: genId('text'),
+          type: 'text',
+          x: Math.round(wx - 120),
+          y: Math.round(wy - 65),
+          width: 240,
+          height: 130,
+          color: 'default',
+          text: '',
+        };
+      }
+
+      commitData((prev) => ({
+        ...prev,
+        nodes: [...prev.nodes, node],
+      }));
+      setSelectedNodeIds([node.id]);
+      setSelectedEdgeId(null);
+      setEditingNodeId(node.id);
+      setTool('select');
+    },
+    [commitData]
+  );
+
+  const addVaultNoteCard = useCallback(
+    (note: NoteSummary, wx: number, wy: number) => {
+      const node: CanvasNode = {
+        id: genId('file'),
+        type: 'file',
+        file: note.id,
+        x: Math.round(wx - 135),
+        y: Math.round(wy - 80),
+        width: 270,
+        height: 165,
+        color: 'default',
+      };
+      commitData((prev) => ({
+        ...prev,
+        nodes: [...prev.nodes, node],
+      }));
+      setSelectedNodeIds([node.id]);
+      setSelectedEdgeId(null);
+      setNotePickerPos(null);
+      setNotePickerQuery('');
+      setTool('select');
+    },
+    [commitData]
+  );
+
+  // Smooth zoom-to-cursor & trackpad pan
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (!rect) return;
+
+    // Pinch or Cmd/Ctrl + Wheel -> Zoom to cursor; plain wheel -> zoom too if mouse wheel, or pan with Shift
+    if (e.ctrlKey || e.metaKey || (!e.shiftKey && Math.abs(e.deltaX) < 2)) {
+      const factor = e.deltaY < 0 ? 1.09 : 0.92;
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      setCamera((prev) => {
+        const nextZoom = Math.min(Math.max(prev.zoom * factor, 0.2), 3);
+        const wx = (sx - prev.x) / prev.zoom;
+        const wy = (sy - prev.y) / prev.zoom;
+        return {
+          x: sx - wx * nextZoom,
+          y: sy - wy * nextZoom,
+          zoom: nextZoom,
+        };
+      });
+    } else {
+      setCamera((prev) => ({
+        ...prev,
+        x: prev.x - e.deltaX,
+        y: prev.y - e.deltaY,
+      }));
+    }
+  };
+
+  // Drag-and-drop notes directly from SideBar onto Canvas!
+  const handleCanvasDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleCanvasDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const noteId = e.dataTransfer.getData('text/plain');
+    if (!noteId) return;
+    const found = allNotes.find((n) => n.id === noteId);
+    if (!found) return;
+    const pt = screenToWorld(e.clientX, e.clientY);
+    addVaultNoteCard(found, pt.x, pt.y);
+  };
+
+  // Canvas Background PointerDown (Pan, Marquee Select, Draw Stroke, or Drop New Tool Node)
+  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button === 1 || tool === 'pan' || spacePressed) {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const startCamX = cameraRef.current.x;
+      const startCamY = cameraRef.current.y;
+      const onMove = (ev: PointerEvent) => {
+        setCamera((prev) => ({
+          ...prev,
+          x: startCamX + (ev.clientX - startX),
+          y: startCamY + (ev.clientY - startY),
+        }));
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      return;
+    }
+
+    if (e.button !== 0) return;
+    setNotePickerPos(null);
+
+    const world = screenToWorld(e.clientX, e.clientY);
+
+    if (tool === 'text' || tool === 'sticky' || tool === 'shape' || tool === 'group' || tool === 'link') {
+      createNodeAt(tool, world.x, world.y);
+      return;
+    }
+
+    if (tool === 'note') {
+      setNotePickerPos({ x: world.x, y: world.y });
+      setNotePickerQuery('');
+      return;
+    }
+
+    if (tool === 'draw') {
+      e.preventDefault();
+      const colorMeta = getColorMeta(penColor);
+      const strokeId = genId('stroke');
+      let points: [number, number][] = [[Math.round(world.x), Math.round(world.y)]];
+      const strokeObj: CanvasStroke = {
+        id: strokeId,
+        color: colorMeta.stroke,
+        width: 2.5,
+        points,
+      };
+      setActiveStroke(strokeObj);
+
+      const onMove = (ev: PointerEvent) => {
+        const pt = screenToWorld(ev.clientX, ev.clientY);
+        const last = points[points.length - 1];
+        if (Math.hypot(pt.x - last[0], pt.y - last[1]) < 3) return;
+        points = [...points, [Math.round(pt.x), Math.round(pt.y)]];
+        setActiveStroke({ ...strokeObj, points });
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        setActiveStroke(null);
+        if (points.length >= 2) {
+          commitData((prev) => ({
+            ...prev,
+            strokes: [...(prev.strokes || []), { ...strokeObj, points }],
+          }));
+        }
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      return;
+    }
+
+    // Default Select tool: click clears selection, drag draws Marquee Box
+    setEditingNodeId(null);
+    setSelectedEdgeId(null);
+
+    const startWorld = world;
+    let moved = false;
+
+    const onMove = (ev: PointerEvent) => {
+      const cur = screenToWorld(ev.clientX, ev.clientY);
+      if (!moved && Math.hypot(cur.x - startWorld.x, cur.y - startWorld.y) < 4) {
+        return;
+      }
+      moved = true;
+      const x = Math.min(startWorld.x, cur.x);
+      const y = Math.min(startWorld.y, cur.y);
+      const w = Math.abs(cur.x - startWorld.x);
+      const h = Math.abs(cur.y - startWorld.y);
+      setMarquee({ x, y, w, h });
+
+      const hitIds = data.nodes
+        .filter(
+          (n) =>
+            n.x + n.width >= x &&
+            n.x <= x + w &&
+            n.y + n.height >= y &&
+            n.y <= y + h
+        )
+        .map((n) => n.id);
+      setSelectedNodeIds(hitIds);
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      setMarquee(null);
+      if (!moved) {
+        setSelectedNodeIds([]);
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  // Dragging a node (or group + all contained nodes, or multi-selected nodes!)
+  const handleNodePointerDown = (
+    e: React.PointerEvent,
+    node: CanvasNode
+  ) => {
+    if (tool === 'pan' || spacePressed || tool === 'draw') return;
+    e.stopPropagation();
+
+    if (tool === 'connect') {
+      startEdgeDrag(e, node, 'right');
+      return;
+    }
+
+    if (editingNodeId === node.id) return;
+
+    setSelectedEdgeId(null);
+    let activeIds: string[];
+    if (e.shiftKey) {
+      activeIds = selectedNodeIds.includes(node.id)
+        ? selectedNodeIds.filter((id) => id !== node.id)
+        : [...selectedNodeIds, node.id];
+      setSelectedNodeIds(activeIds);
+    } else if (selectedNodeIds.includes(node.id)) {
+      activeIds = selectedNodeIds;
+    } else {
+      activeIds = [node.id];
+      setSelectedNodeIds(activeIds);
+    }
+
+    // If dragging a Group/Frame, automatically carry all nodes inside its bounds!
+    const carryIds = new Set(activeIds);
+    for (const id of activeIds) {
+      const grp = data.nodes.find((n) => n.id === id && n.type === 'group');
+      if (!grp) continue;
+      for (const candidate of data.nodes) {
+        if (candidate.id === grp.id) continue;
+        const cx = candidate.x + candidate.width / 2;
+        const cy = candidate.y + candidate.height / 2;
+        if (
+          cx >= grp.x &&
+          cx <= grp.x + grp.width &&
+          cy >= grp.y &&
+          cy <= grp.y + grp.height
+        ) {
+          carryIds.add(candidate.id);
+        }
+      }
+    }
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const initialPositions = new Map(
+      data.nodes
+        .filter((n) => carryIds.has(n.id))
+        .map((n) => [n.id, { x: n.x, y: n.y }])
+    );
+    let moved = false;
+    const snapshotBefore = data;
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = (ev.clientX - startX) / cameraRef.current.zoom;
+      const dy = (ev.clientY - startY) / cameraRef.current.zoom;
+      if (!moved && Math.hypot(dx, dy) < 3) return;
+      moved = true;
+      setData((prev) => ({
+        ...prev,
+        nodes: prev.nodes.map((n) => {
+          const orig = initialPositions.get(n.id);
+          if (!orig) return n;
+          return {
+            ...n,
+            x: Math.round(orig.x + dx),
+            y: Math.round(orig.y + dy),
+          };
+        }),
+      }));
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      if (moved) {
+        historyRef.current.past = [...historyRef.current.past.slice(-49), snapshotBefore];
+        historyRef.current.future = [];
+        setHistoryVersion((v) => v + 1);
+        setData((latest) => {
+          scheduleSave(latest);
+          return latest;
+        });
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  // Resizing a node from bottom-right corner handle
+  const handleResizePointerDown = (
+    e: React.PointerEvent,
+    node: CanvasNode
+  ) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startW = node.width;
+    const startH = node.height;
+    const snapshotBefore = data;
+    let moved = false;
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = (ev.clientX - startX) / cameraRef.current.zoom;
+      const dy = (ev.clientY - startY) / cameraRef.current.zoom;
+      if (!moved && Math.hypot(dx, dy) < 2) return;
+      moved = true;
+      const nextW = Math.max(110, Math.round(startW + dx));
+      const nextH = Math.max(64, Math.round(startH + dy));
+      setData((prev) => ({
+        ...prev,
+        nodes: prev.nodes.map((n) =>
+          n.id === node.id ? { ...n, width: nextW, height: nextH } : n
+        ),
+      }));
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      if (moved) {
+        historyRef.current.past = [...historyRef.current.past.slice(-49), snapshotBefore];
+        historyRef.current.future = [];
+        setHistoryVersion((v) => v + 1);
+        setData((latest) => {
+          scheduleSave(latest);
+          return latest;
+        });
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  // Dragging a connector arrow from any node anchor handle to another node
+  const startEdgeDrag = (
+    e: React.PointerEvent,
+    fromNode: CanvasNode,
+    fromSide: CanvasEdgeSide
+  ) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const anchor = getAnchorPoint(fromNode, fromSide);
+    setConnecting({
+      fromNodeId: fromNode.id,
+      fromSide,
+      cursorX: anchor.x,
+      cursorY: anchor.y,
+    });
+
+    const onMove = (ev: PointerEvent) => {
+      const pt = screenToWorld(ev.clientX, ev.clientY);
+      setConnecting({
+        fromNodeId: fromNode.id,
+        fromSide,
+        cursorX: pt.x,
+        cursorY: pt.y,
+      });
+    };
+
+    const onUp = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      const pt = screenToWorld(ev.clientX, ev.clientY);
+      setConnecting(null);
+
+      // Find topmost target node under cursor (excluding self)
+      const candidates = [...data.nodes]
+        .reverse()
+        .filter(
+          (n) =>
+            n.id !== fromNode.id &&
+            pt.x >= n.x - 14 &&
+            pt.x <= n.x + n.width + 14 &&
+            pt.y >= n.y - 14 &&
+            pt.y <= n.y + n.height + 14
+        );
+      const target = candidates.find((n) => n.type !== 'group') || candidates[0];
+      if (!target) return;
+
+      const { toSide } = pickBestSides(fromNode, target);
+      const newEdge: CanvasEdge = {
+        id: genId('edge'),
+        fromNode: fromNode.id,
+        fromSide,
+        toNode: target.id,
+        toSide,
+        toEnd: 'arrow',
+        fromEnd: 'none',
+      };
+      commitData((prev) => ({
+        ...prev,
+        edges: [...prev.edges, newEdge],
+      }));
+      setSelectedEdgeId(newEdge.id);
+      setSelectedNodeIds([]);
+      if (tool === 'connect') setTool('select');
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  // Ordered nodes: Groups always render behind regular nodes
+  const sortedNodes = useMemo(() => {
+    const groups = data.nodes.filter((n) => n.type === 'group');
+    const others = data.nodes.filter((n) => n.type !== 'group');
+    return [...groups, ...others];
+  }, [data.nodes]);
+
+  const nodeMap = useMemo(
+    () => new Map(data.nodes.map((n) => [n.id, n])),
+    [data.nodes]
+  );
+
+  const noteLookup = useMemo(
+    () => new Map(allNotes.map((n) => [n.id, n])),
+    [allNotes]
+  );
+
+  const selectedNodes = useMemo(
+    () => data.nodes.filter((n) => selectedNodeIds.includes(n.id)),
+    [data.nodes, selectedNodeIds]
+  );
+
+  const selectedEdge = useMemo(
+    () => data.edges.find((e) => e.id === selectedEdgeId) || null,
+    [data.edges, selectedEdgeId]
+  );
+
+  const filteredNotesForPicker = useMemo(() => {
+    const q = notePickerQuery.trim().toLowerCase();
+    if (!q) return allNotes.slice(0, 12);
+    return allNotes
+      .filter(
+        (n) =>
+          n.title.toLowerCase().includes(q) ||
+          n.folder.toLowerCase().includes(q) ||
+          n.tags.some((t) => t.toLowerCase().includes(q))
+      )
+      .slice(0, 12);
+  }, [allNotes, notePickerQuery]);
+
+  // Mini-map bounds
+  const miniMapMetrics = useMemo(() => {
+    const mapW = 148;
+    const mapH = 92;
+    if (data.nodes.length === 0) {
+      return { mapW, mapH, minX: -400, minY: -300, scale: 0.14 };
+    }
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const n of data.nodes) {
+      minX = Math.min(minX, n.x);
+      minY = Math.min(minY, n.y);
+      maxX = Math.max(maxX, n.x + n.width);
+      maxY = Math.max(maxY, n.y + n.height);
+    }
+    const pad = 160;
+    minX -= pad;
+    minY -= pad;
+    maxX += pad;
+    maxY += pad;
+    const scale = Math.min(mapW / Math.max(1, maxX - minX), mapH / Math.max(1, maxY - minY));
+    return { mapW, mapH, minX, minY, scale };
+  }, [data.nodes]);
+
+  const gridSize = 24 * camera.zoom;
+  const cursorClass =
+    spacePressed || tool === 'pan'
+      ? 'cursor-grab active:cursor-grabbing'
+      : tool === 'draw' || tool === 'connect' || tool !== 'select'
+        ? 'cursor-crosshair'
+        : 'cursor-default';
+
+  const toolItems: {
+    id: CanvasTool;
+    label: string;
+    shortcut: string;
+    Icon: React.FC<{ size?: number }>;
+  }[] = [
+    { id: 'select', label: 'Seç / Taşı', shortcut: 'V', Icon: MousePointer2 },
+    { id: 'pan', label: 'Kaydır (El)', shortcut: 'H', Icon: Hand },
+    { id: 'text', label: 'Metin Kartı', shortcut: 'T', Icon: Type },
+    { id: 'sticky', label: 'Yapışkan Not', shortcut: 'S', Icon: StickyNote },
+    { id: 'shape', label: 'Diyagram Şekli', shortcut: 'R', Icon: Square },
+    { id: 'group', label: 'Çerçeve / Grup', shortcut: 'G', Icon: Frame },
+    { id: 'note', label: 'Vault Notu Göm', shortcut: 'N', Icon: FileText },
+    { id: 'link', label: 'Web Bağlantısı', shortcut: 'L', Icon: Link2 },
+    { id: 'connect', label: 'Bağlantı Oku', shortcut: 'C', Icon: Spline },
+    { id: 'draw', label: 'Serbest Çizim', shortcut: 'P', Icon: PenTool },
+  ];
+
+  // Keep lint happy on historyVersion used to track Undo/Redo stack updates
+  void historyVersion;
+
+  return (
+    <div className="flex-1 flex flex-col h-full w-full overflow-hidden bg-[var(--vsc-editor-bg)] relative select-none notion-font-sans">
+      {/* Infinite Canvas Viewport */}
+      <div
+        ref={viewportRef}
+        onPointerDown={handleCanvasPointerDown}
+        onWheel={handleWheel}
+        onDragOver={handleCanvasDragOver}
+        onDrop={handleCanvasDrop}
+        className={`flex-1 relative overflow-hidden ${cursorClass}`}
+        style={{
+          backgroundImage:
+            gridSize >= 10
+              ? 'radial-gradient(circle, var(--vsc-border-strong) 1px, transparent 1px)'
+              : undefined,
+          backgroundSize: `${gridSize}px ${gridSize}px`,
+          backgroundPosition: `${camera.x}px ${camera.y}px`,
+        }}
+      >
+        {/* World Transform Layer */}
+        <div
+          style={{
+            transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`,
+            transformOrigin: '0 0',
+          }}
+          className="absolute inset-0 pointer-events-none"
+        >
+          {/* SVG Layer: Edges + Live Connecting Line + Freehand Miro Strokes */}
+          <svg
+            className="overflow-visible absolute top-0 left-0 w-1 h-1"
+            style={{ pointerEvents: 'none' }}
+          >
+            <defs>
+              {CANVAS_COLORS.map((c) => (
+                <marker
+                  key={c.code}
+                  id={`canvas-arrow-${c.code}`}
+                  markerWidth="8"
+                  markerHeight="8"
+                  refX="7"
+                  refY="4"
+                  orient="auto"
+                >
+                  <path d="M 0 1 L 7 4 L 0 7 z" fill={c.stroke} />
+                </marker>
+              ))}
+              <marker
+                id="canvas-arrow-accent"
+                markerWidth="8"
+                markerHeight="8"
+                refX="7"
+                refY="4"
+                orient="auto"
+              >
+                <path d="M 0 1 L 7 4 L 0 7 z" fill="var(--accent)" />
+              </marker>
+            </defs>
+
+            {/* Saved Freehand Strokes */}
+            {(data.strokes || []).map((st) => (
+              <path
+                key={st.id}
+                d={strokeToSvgPath(st.points)}
+                fill="none"
+                stroke={st.color}
+                strokeWidth={st.width}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ))}
+
+            {/* Active Pen Stroke */}
+            {activeStroke && (
+              <path
+                d={strokeToSvgPath(activeStroke.points)}
+                fill="none"
+                stroke={activeStroke.color}
+                strokeWidth={activeStroke.width}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            )}
+
+            {/* Connectors (Edges) */}
+            {data.edges.map((edge) => {
+              const fromNode = nodeMap.get(edge.fromNode);
+              const toNode = nodeMap.get(edge.toNode);
+              if (!fromNode || !toNode) return null;
+              const auto = pickBestSides(fromNode, toNode);
+              const fSide = edge.fromSide || auto.fromSide;
+              const tSide = edge.toSide || auto.toSide;
+              const p1 = getAnchorPoint(fromNode, fSide);
+              const p2 = getAnchorPoint(toNode, tSide);
+              const { path, midX, midY } = buildBezierEdgePath(p1, fSide, p2, tSide);
+              const isSelected = selectedEdgeId === edge.id;
+              const colorMeta = getColorMeta(edge.color);
+              const markerKey = isSelected ? 'accent' : colorMeta.code;
+
+              return (
+                <g key={edge.id} style={{ pointerEvents: 'auto' }}>
+                  {/* Wide invisible hit target for easy clicking */}
+                  <path
+                    d={path}
+                    fill="none"
+                    stroke="transparent"
+                    strokeWidth={14}
+                    className="cursor-pointer"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      setSelectedEdgeId(edge.id);
+                      setSelectedNodeIds([]);
+                      setEditingNodeId(null);
+                    }}
+                  />
+                  <path
+                    d={path}
+                    fill="none"
+                    stroke={isSelected ? 'var(--accent)' : colorMeta.stroke}
+                    strokeWidth={isSelected ? 2.4 : 1.7}
+                    strokeDasharray={edge.dashed ? '6 5' : undefined}
+                    markerEnd={
+                      edge.toEnd !== 'none' ? `url(#canvas-arrow-${markerKey})` : undefined
+                    }
+                    markerStart={
+                      edge.fromEnd === 'arrow' ? `url(#canvas-arrow-${markerKey})` : undefined
+                    }
+                    className="pointer-events-none"
+                  />
+                  {edge.label && (
+                    <g
+                      transform={`translate(${midX}, ${midY})`}
+                      className="cursor-pointer"
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        setSelectedEdgeId(edge.id);
+                        setSelectedNodeIds([]);
+                      }}
+                    >
+                      <rect
+                        x={-(edge.label.length * 3.8 + 10)}
+                        y={-11}
+                        width={edge.label.length * 7.6 + 20}
+                        height={22}
+                        rx={6}
+                        fill="var(--vsc-elevated)"
+                        stroke={isSelected ? 'var(--accent)' : 'var(--vsc-border-strong)'}
+                        strokeWidth={1}
+                      />
+                      <text
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fill="var(--text-primary)"
+                        fontSize={11}
+                        fontWeight={500}
+                      >
+                        {edge.label}
+                      </text>
+                    </g>
+                  )}
+                </g>
+              );
+            })}
+
+            {/* Live Rubber-Band Connector Preview */}
+            {connecting && (() => {
+              const fromNode = nodeMap.get(connecting.fromNodeId);
+              if (!fromNode) return null;
+              const p1 = getAnchorPoint(fromNode, connecting.fromSide);
+              const p2 = { x: connecting.cursorX, y: connecting.cursorY };
+              const { path } = buildBezierEdgePath(
+                p1,
+                connecting.fromSide,
+                p2,
+                connecting.fromSide === 'right'
+                  ? 'left'
+                  : connecting.fromSide === 'left'
+                    ? 'right'
+                    : connecting.fromSide === 'bottom'
+                      ? 'top'
+                      : 'bottom'
+              );
+              return (
+                <path
+                  d={path}
+                  fill="none"
+                  stroke="var(--accent)"
+                  strokeWidth={2}
+                  strokeDasharray="5 4"
+                  markerEnd="url(#canvas-arrow-accent)"
+                />
+              );
+            })()}
+          </svg>
+
+          {/* Nodes Layer */}
+          {sortedNodes.map((node) => {
+            const isSelected = selectedNodeIds.includes(node.id);
+            const isEditing = editingNodeId === node.id;
+            const colorMeta = getColorMeta(node.color);
+            const isGroup = node.type === 'group';
+            const isShape = node.type === 'shape';
+            const isFile = node.type === 'file';
+            const isLink = node.type === 'link';
+            const linkedNote = isFile && node.file ? noteLookup.get(node.file) : undefined;
+
+            const shapeRadius =
+              isShape && node.shape === 'circle'
+                ? '9999px'
+                : isShape && node.shape === 'pill'
+                  ? '9999px'
+                  : isShape && node.shape === 'rect'
+                    ? '4px'
+                    : node.sticky
+                      ? '4px'
+                      : '12px';
+
+            return (
+              <div
+                key={node.id}
+                onPointerDown={(e) => handleNodePointerDown(e, node)}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  if (isFile && linkedNote) {
+                    onOpenNote(linkedNote.id);
+                  } else {
+                    setEditingNodeId(node.id);
+                    setSelectedNodeIds([node.id]);
+                  }
+                }}
+                style={{
+                  left: node.x,
+                  top: node.y,
+                  width: node.width,
+                  height: node.height,
+                  borderRadius: isShape && node.shape === 'diamond' ? '10px' : shapeRadius,
+                  backgroundColor: isGroup
+                    ? node.color && node.color !== 'default'
+                      ? colorMeta.bg
+                      : 'var(--vsc-sidebar-bg)'
+                    : colorMeta.bg,
+                  borderColor: isSelected ? 'var(--accent)' : colorMeta.border,
+                  boxShadow: node.sticky
+                    ? '0 10px 24px -8px rgba(0,0,0,0.32)'
+                    : isSelected
+                      ? '0 0 0 1px var(--accent)'
+                      : 'var(--shadow-sm)',
+                }}
+                className={`group/node absolute pointer-events-auto border transition-shadow ${
+                  isGroup ? 'border-dashed opacity-90' : 'border-solid'
+                } ${isSelected ? 'ring-2 ring-[var(--accent)]/35' : ''}`}
+              >
+                {/* GROUP / MIRO FRAME */}
+                {isGroup && (
+                  <div className="absolute -top-7 left-0 flex items-center gap-1.5">
+                    {isEditing ? (
+                      <input
+                        autoFocus
+                        type="text"
+                        value={node.label || ''}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onChange={(e) =>
+                          commitData(
+                            (prev) => ({
+                              ...prev,
+                              nodes: prev.nodes.map((n) =>
+                                n.id === node.id ? { ...n, label: e.target.value } : n
+                              ),
+                            }),
+                            false
+                          )
+                        }
+                        onBlur={() => setEditingNodeId(null)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === 'Escape') setEditingNodeId(null);
+                        }}
+                        className="px-2 py-0.5 rounded bg-[var(--vsc-elevated)] border border-[var(--accent)] text-xs font-semibold text-[var(--text-primary)] outline-none"
+                      />
+                    ) : (
+                      <span className="px-2 py-0.5 rounded bg-[var(--vsc-elevated)]/90 border border-[var(--vsc-border)] text-[11.5px] font-semibold text-[var(--text-secondary)]">
+                        {node.label || 'Çerçeve'}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* EMBEDDED VAULT NOTE CARD (Obsidian JSON Canvas file node) */}
+                {isFile && (
+                  <div className="w-full h-full flex flex-col overflow-hidden rounded-[11px]">
+                    <div className="px-3 py-2 border-b border-[var(--vsc-border)] flex items-center justify-between gap-2 bg-[var(--vsc-sidebar-bg)]/60 shrink-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <AppIcon
+                          icon={linkedNote?.icon}
+                          fallback="file-text"
+                          size={13}
+                          className="text-[var(--text-secondary)]"
+                        />
+                        <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                          {linkedNote?.title || node.file?.replace(/\.md$/i, '') || 'Not'}
+                        </span>
+                      </div>
+                      {linkedNote && (
+                        <button
+                          type="button"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenNote(linkedNote.id);
+                          }}
+                          className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer outline-none shrink-0"
+                          title="Notu aç"
+                        >
+                          <ExternalLink size={11} />
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex-1 p-3 overflow-hidden flex flex-col justify-between gap-2">
+                      <p className="text-[11.5px] text-[var(--text-secondary)] leading-relaxed line-clamp-4">
+                        {linkedNote?.excerpt || 'Not içeriği boş veya bulunamadı.'}
+                      </p>
+                      <div className="flex items-center justify-between text-[10px] font-mono-code text-[var(--text-muted)]">
+                        <span className="truncate">{linkedNote?.folder || 'Kök Vault'}</span>
+                        {linkedNote && <span>{linkedNote.wordCount} kelime</span>}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* WEB LINK CARD */}
+                {isLink && (
+                  <div className="w-full h-full p-3 flex flex-col justify-between gap-1.5">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)] truncate">
+                        <Link2 size={12} className="text-[var(--accent)] shrink-0" />
+                        <span className="truncate">{node.label || 'Bağlantı'}</span>
+                      </span>
+                      {node.url && /^https?:\/\//i.test(node.url) && (
+                        <a
+                          href={node.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--accent)]"
+                          title="Tarayıcıda aç"
+                        >
+                          <ExternalLink size={11} />
+                        </a>
+                      )}
+                    </div>
+                    {isEditing ? (
+                      <input
+                        autoFocus
+                        type="url"
+                        value={node.url || ''}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onChange={(e) =>
+                          commitData(
+                            (prev) => ({
+                              ...prev,
+                              nodes: prev.nodes.map((n) =>
+                                n.id === node.id
+                                  ? {
+                                      ...n,
+                                      url: e.target.value,
+                                      label:
+                                        e.target.value
+                                          .replace(/^https?:\/\//i, '')
+                                          .split('/')[0] || 'Bağlantı',
+                                    }
+                                  : n
+                              ),
+                            }),
+                            false
+                          )
+                        }
+                        onBlur={() => setEditingNodeId(null)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === 'Escape') setEditingNodeId(null);
+                        }}
+                        placeholder="https://..."
+                        className="w-full px-2 py-1 rounded bg-[var(--vsc-bg)]/60 border border-[var(--accent)] text-xs text-[var(--text-primary)] outline-none"
+                      />
+                    ) : (
+                      <div className="text-[11px] font-mono-code text-[var(--text-muted)] truncate">
+                        {node.url || 'URL düzenlemek için çift tıkla'}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* TEXT CARD / MIRO STICKY NOTE / MIRO DIAGRAM SHAPE */}
+                {(node.type === 'text' || isShape) && (
+                  <div
+                    className={`w-full h-full p-3 flex ${
+                      isShape
+                        ? 'items-center justify-center text-center'
+                        : 'flex-col items-stretch'
+                    } overflow-hidden`}
+                  >
+                    {isShape && node.shape === 'diamond' && (
+                      <Diamond
+                        size={14}
+                        className="absolute top-2 left-2 text-[var(--text-muted)] opacity-50 pointer-events-none"
+                      />
+                    )}
+                    {isEditing ? (
+                      <textarea
+                        autoFocus
+                        value={node.text || ''}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onChange={(e) =>
+                          commitData(
+                            (prev) => ({
+                              ...prev,
+                              nodes: prev.nodes.map((n) =>
+                                n.id === node.id ? { ...n, text: e.target.value } : n
+                              ),
+                            }),
+                            false
+                          )
+                        }
+                        onBlur={() => setEditingNodeId(null)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') setEditingNodeId(null);
+                        }}
+                        placeholder={node.sticky ? 'Fikir yaz...' : 'Not yaz...'}
+                        className={`w-full h-full bg-transparent resize-none outline-none text-[13px] leading-snug text-[var(--text-primary)] placeholder:text-[var(--text-muted)] ${
+                          isShape ? 'text-center font-medium' : ''
+                        }`}
+                      />
+                    ) : (
+                      <div
+                        className={`w-full h-full overflow-hidden whitespace-pre-wrap break-words text-[13px] leading-snug ${
+                          node.text
+                            ? 'text-[var(--text-primary)]'
+                            : 'text-[var(--text-muted)] italic'
+                        } ${isShape ? 'flex items-center justify-center font-medium' : ''}`}
+                      >
+                        {node.text || (node.sticky ? 'Çift tıkla yaz…' : 'Metin yazmak için çift tıkla…')}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 4 Connection Anchor Handles (Miro & Obsidian style) */}
+                {!isGroup && (
+                  <>
+                    {(
+                      [
+                        { side: 'top' as const, cls: '-top-1.5 left-1/2 -translate-x-1/2' },
+                        { side: 'right' as const, cls: 'top-1/2 -right-1.5 -translate-y-1/2' },
+                        { side: 'bottom' as const, cls: '-bottom-1.5 left-1/2 -translate-x-1/2' },
+                        { side: 'left' as const, cls: 'top-1/2 -left-1.5 -translate-y-1/2' },
+                      ] as const
+                    ).map(({ side, cls }) => (
+                      <button
+                        key={side}
+                        type="button"
+                        onPointerDown={(e) => startEdgeDrag(e, node, side)}
+                        title="Bağlantı çek"
+                        className={`absolute ${cls} w-3 h-3 rounded-full bg-[var(--vsc-elevated)] border-2 border-[var(--accent)] opacity-0 group-hover/node:opacity-100 ${
+                          isSelected ? '!opacity-100' : ''
+                        } hover:scale-125 transition cursor-crosshair z-20 outline-none`}
+                      />
+                    ))}
+                  </>
+                )}
+
+                {/* Bottom-Right Resize Handle */}
+                <div
+                  onPointerDown={(e) => handleResizePointerDown(e, node)}
+                  title="Boyutlandır"
+                  className={`absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 rounded-sm bg-[var(--vsc-elevated)] border-[1.5px] border-[var(--accent)] cursor-nwse-resize z-20 transition-opacity ${
+                    isSelected ? 'opacity-100' : 'opacity-0 group-hover/node:opacity-70'
+                  }`}
+                />
+              </div>
+            );
+          })}
+
+          {/* World-Space Marquee Selection Box */}
+          {marquee && (
+            <div
+              style={{
+                left: marquee.x,
+                top: marquee.y,
+                width: marquee.w,
+                height: marquee.h,
+                backgroundColor: 'var(--accent-soft)',
+              }}
+              className="absolute border border-[var(--accent)] rounded-[3px] pointer-events-none"
+            />
+          )}
+        </div>
+
+        {/* Empty Canvas Helpful Subtle Watermark */}
+        {data.nodes.length === 0 && (data.strokes || []).length === 0 && (
+          <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+            <div className="text-center space-y-1.5 opacity-55">
+              <div className="text-sm font-medium text-[var(--text-secondary)]">
+                Sonsuz Canvas Hazır
+              </div>
+              <div className="text-xs text-[var(--text-muted)]">
+                Sol araç çubuğundan kart, yapışkan not, şekil veya Vault notu ekle · Notları kenar çubuğundan sürükleyip bırak
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Miro-Style Left Vertical Floating Tool Dock */}
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          style={{ boxShadow: 'var(--shadow-md)' }}
+          className="absolute left-3.5 top-1/2 -translate-y-1/2 z-30 flex flex-col gap-0.5 p-1 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 backdrop-blur-md"
+        >
+          {toolItems.map((item) => {
+            const active = tool === item.id;
+            const Icon = item.Icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setTool(item.id);
+                  if (item.id === 'note') {
+                    const rect = viewportRef.current?.getBoundingClientRect();
+                    if (rect) {
+                      const center = screenToWorld(
+                        rect.left + rect.width / 2,
+                        rect.top + rect.height / 2
+                      );
+                      setNotePickerPos(center);
+                      setNotePickerQuery('');
+                    }
+                  } else {
+                    setNotePickerPos(null);
+                  }
+                }}
+                title={`${item.label} (${item.shortcut})`}
+                className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer outline-none ${
+                  active
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                }`}
+              >
+                <Icon size={15} />
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Floating Pen Color Bar when Draw Tool is Active */}
+        {tool === 'draw' && (
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            style={{ boxShadow: 'var(--shadow-md)' }}
+            className="absolute top-3.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 backdrop-blur-md text-xs"
+          >
+            <PenTool size={12} className="text-[var(--accent)]" />
+            <span className="text-[11px] text-[var(--text-secondary)] mr-1">Kalem</span>
+            {CANVAS_COLORS.map((c) => (
+              <button
+                key={c.code}
+                type="button"
+                onClick={() => setPenColor(c.code)}
+                title={c.label}
+                style={{ backgroundColor: c.swatch }}
+                className={`w-4 h-4 rounded-full cursor-pointer transition ${
+                  penColor === c.code
+                    ? 'ring-2 ring-offset-2 ring-offset-[var(--vsc-elevated)] ring-[var(--accent)] scale-110'
+                    : 'opacity-80 hover:opacity-100'
+                }`}
+              />
+            ))}
+            {(data.strokes || []).length > 0 && (
+              <>
+                <span className="w-px h-3.5 bg-[var(--vsc-border)] mx-0.5" />
+                <button
+                  type="button"
+                  onClick={() =>
+                    commitData((prev) => ({ ...prev, strokes: [] }))
+                  }
+                  className="text-[11px] text-[var(--crimson)] hover:underline cursor-pointer outline-none"
+                >
+                  Çizimleri Temizle
+                </button>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Contextual Selection Toolbar (Nodes OR Edge) */}
+        {tool !== 'draw' && (selectedNodes.length > 0 || selectedEdge) && (
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            style={{ boxShadow: 'var(--shadow-lg)' }}
+            className="absolute top-3.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 backdrop-blur-md text-xs"
+          >
+            {selectedNodes.length > 0 ? (
+              <>
+                {/* Color Swatches */}
+                <div className="flex items-center gap-1">
+                  {CANVAS_COLORS.map((c) => {
+                    const current = selectedNodes[0]?.color || 'default';
+                    return (
+                      <button
+                        key={c.code}
+                        type="button"
+                        onClick={() =>
+                          commitData((prev) => ({
+                            ...prev,
+                            nodes: prev.nodes.map((n) =>
+                              selectedNodeIds.includes(n.id)
+                                ? { ...n, color: c.code }
+                                : n
+                            ),
+                          }))
+                        }
+                        title={c.label}
+                        style={{ backgroundColor: c.swatch }}
+                        className={`w-4 h-4 rounded-full cursor-pointer transition ${
+                          current === c.code
+                            ? 'ring-2 ring-offset-1 ring-offset-[var(--vsc-elevated)] ring-[var(--accent)] scale-110'
+                            : 'opacity-80 hover:opacity-100'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+
+                {/* Shape Switcher if a Shape Node is Selected */}
+                {selectedNodes.length === 1 && selectedNodes[0].type === 'shape' && (
+                  <>
+                    <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
+                    <div className="flex items-center gap-0.5">
+                      {SHAPE_OPTIONS.map((sh) => (
+                        <button
+                          key={sh.id}
+                          type="button"
+                          onClick={() =>
+                            commitData((prev) => ({
+                              ...prev,
+                              nodes: prev.nodes.map((n) =>
+                                n.id === selectedNodes[0].id
+                                  ? { ...n, shape: sh.id }
+                                  : n
+                              ),
+                            }))
+                          }
+                          className={`px-1.5 py-0.5 rounded text-[11px] cursor-pointer transition outline-none ${
+                            selectedNodes[0].shape === sh.id
+                              ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                              : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
+                          }`}
+                        >
+                          {sh.label}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
+
+                <button
+                  type="button"
+                  onClick={duplicateSelection}
+                  className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                  title="Çoğalt (⌘D)"
+                >
+                  <Copy size={13} />
+                </button>
+                <button
+                  type="button"
+                  onClick={deleteSelection}
+                  className="p-1 rounded text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer outline-none"
+                  title="Sil (Backspace)"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </>
+            ) : selectedEdge ? (
+              <>
+                <input
+                  type="text"
+                  value={selectedEdge.label || ''}
+                  onChange={(e) =>
+                    commitData(
+                      (prev) => ({
+                        ...prev,
+                        edges: prev.edges.map((ed) =>
+                          ed.id === selectedEdge.id
+                            ? { ...ed, label: e.target.value }
+                            : ed
+                        ),
+                      }),
+                      false
+                    )
+                  }
+                  placeholder="Bağ etiketi..."
+                  className="w-28 px-2 py-0.5 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] outline-none"
+                />
+                <span className="w-px h-4 bg-[var(--vsc-border)]" />
+                {CANVAS_COLORS.map((c) => (
+                  <button
+                    key={c.code}
+                    type="button"
+                    onClick={() =>
+                      commitData((prev) => ({
+                        ...prev,
+                        edges: prev.edges.map((ed) =>
+                          ed.id === selectedEdge.id ? { ...ed, color: c.code } : ed
+                        ),
+                      }))
+                    }
+                    title={c.label}
+                    style={{ backgroundColor: c.swatch }}
+                    className={`w-3.5 h-3.5 rounded-full cursor-pointer transition ${
+                      (selectedEdge.color || 'default') === c.code
+                        ? 'ring-2 ring-offset-1 ring-offset-[var(--vsc-elevated)] ring-[var(--accent)]'
+                        : 'opacity-80 hover:opacity-100'
+                    }`}
+                  />
+                ))}
+                <span className="w-px h-4 bg-[var(--vsc-border)]" />
+                <button
+                  type="button"
+                  onClick={() =>
+                    commitData((prev) => ({
+                      ...prev,
+                      edges: prev.edges.map((ed) =>
+                        ed.id === selectedEdge.id ? { ...ed, dashed: !ed.dashed } : ed
+                      ),
+                    }))
+                  }
+                  className={`px-1.5 py-0.5 rounded text-[11px] cursor-pointer outline-none ${
+                    selectedEdge.dashed
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
+                  }`}
+                  title="Kesikli çizgi"
+                >
+                  Kesikli
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    commitData((prev) => ({
+                      ...prev,
+                      edges: prev.edges.map((ed) =>
+                        ed.id === selectedEdge.id
+                          ? {
+                              ...ed,
+                              toEnd: ed.toEnd === 'none' ? 'arrow' : 'none',
+                            }
+                          : ed
+                      ),
+                    }))
+                  }
+                  className={`p-1 rounded cursor-pointer outline-none ${
+                    selectedEdge.toEnd !== 'none'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
+                  }`}
+                  title="Ok ucu"
+                >
+                  <ArrowRight size={12} />
+                </button>
+                <button
+                  type="button"
+                  onClick={deleteSelection}
+                  className="p-1 rounded text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer outline-none"
+                  title="Bağlantıyı sil"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </>
+            ) : null}
+          </div>
+        )}
+
+        {/* Vault Note Embed Picker Popover (when N tool is triggered) */}
+        {notePickerPos && (
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            style={{ boxShadow: 'var(--shadow-lg)' }}
+            className="absolute left-16 top-1/2 -translate-y-1/2 z-40 w-72 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] overflow-hidden text-xs"
+          >
+            <div className="px-2.5 py-2 border-b border-[var(--vsc-border)] flex items-center gap-2">
+              <Search size={12} className="text-[var(--text-muted)] shrink-0" />
+              <input
+                autoFocus
+                type="text"
+                value={notePickerQuery}
+                onChange={(e) => setNotePickerQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setNotePickerPos(null);
+                    setTool('select');
+                  } else if (e.key === 'Enter' && filteredNotesForPicker[0]) {
+                    addVaultNoteCard(
+                      filteredNotesForPicker[0],
+                      notePickerPos.x,
+                      notePickerPos.y
+                    );
+                  }
+                }}
+                placeholder="Canvas'a gömülecek notu ara..."
+                className="flex-1 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setNotePickerPos(null);
+                  setTool('select');
+                }}
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X size={12} />
+              </button>
+            </div>
+            <div className="max-h-60 overflow-y-auto p-1 space-y-0.5">
+              {filteredNotesForPicker.length === 0 ? (
+                <div className="py-5 text-center text-[var(--text-muted)]">
+                  Eşleşen not bulunamadı.
+                </div>
+              ) : (
+                filteredNotesForPicker.map((n) => (
+                  <button
+                    key={n.id}
+                    type="button"
+                    onClick={() => addVaultNoteCard(n, notePickerPos.x, notePickerPos.y)}
+                    className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-left transition cursor-pointer outline-none"
+                  >
+                    <AppIcon
+                      icon={n.icon}
+                      fallback="file-text"
+                      size={13}
+                      className="text-[var(--text-muted)]"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-medium text-[var(--text-primary)] truncate">
+                        {n.title}
+                      </div>
+                      <div className="text-[10px] font-mono-code text-[var(--text-muted)] truncate">
+                        {n.folder || 'Kök Vault'}
+                      </div>
+                    </div>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Bottom-Right Miro Interactive Mini-Map + Zoom Pill */}
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute bottom-3.5 right-3.5 z-30 flex flex-col items-end gap-2"
+        >
+          {/* Mini-Map */}
+          {data.nodes.length > 0 && (
+            <div
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const vp = viewportRef.current?.getBoundingClientRect();
+                if (!vp) return;
+                const mx = e.clientX - rect.left;
+                const my = e.clientY - rect.top;
+                const wx = miniMapMetrics.minX + mx / miniMapMetrics.scale;
+                const wy = miniMapMetrics.minY + my / miniMapMetrics.scale;
+                setCamera((prev) => ({
+                  ...prev,
+                  x: vp.width / 2 - wx * prev.zoom,
+                  y: vp.height / 2 - wy * prev.zoom,
+                }));
+              }}
+              style={{
+                width: miniMapMetrics.mapW,
+                height: miniMapMetrics.mapH,
+                boxShadow: 'var(--shadow-sm)',
+              }}
+              className="relative rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/90 backdrop-blur-md overflow-hidden cursor-pointer"
+              title="Mini haritaya tıklayarak gezin"
+            >
+              {data.nodes.map((n) => {
+                const c = getColorMeta(n.color);
+                return (
+                  <div
+                    key={n.id}
+                    style={{
+                      left: (n.x - miniMapMetrics.minX) * miniMapMetrics.scale,
+                      top: (n.y - miniMapMetrics.minY) * miniMapMetrics.scale,
+                      width: Math.max(4, n.width * miniMapMetrics.scale),
+                      height: Math.max(3, n.height * miniMapMetrics.scale),
+                      backgroundColor:
+                        n.type === 'group'
+                          ? 'transparent'
+                          : selectedNodeIds.includes(n.id)
+                            ? 'var(--accent)'
+                            : c.swatch,
+                      borderColor: c.swatch,
+                    }}
+                    className={`absolute rounded-[1.5px] ${
+                      n.type === 'group' ? 'border border-dashed opacity-50' : 'opacity-80'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+          )}
+
+          {/* Compact Zoom Controls */}
+          <div
+            style={{ boxShadow: 'var(--shadow-sm)' }}
+            className="flex items-center gap-0.5 p-0.5 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/92 backdrop-blur-md"
+          >
+            <button
+              type="button"
+              onClick={() =>
+                setCamera((p) => ({ ...p, zoom: Math.max(0.2, p.zoom * 0.85) }))
+              }
+              className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+              title="Uzaklaştır"
+            >
+              <Minus size={12} />
+            </button>
+            <span className="px-1.5 text-[10.5px] font-mono-code text-[var(--text-muted)] min-w-[40px] text-center">
+              {Math.round(camera.zoom * 100)}%
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setCamera((p) => ({ ...p, zoom: Math.min(3, p.zoom * 1.18) }))
+              }
+              className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+              title="Yakınlaştır"
+            >
+              <Plus size={12} />
+            </button>
+            <span className="w-px h-3.5 bg-[var(--vsc-border)] mx-0.5" />
+            <button
+              type="button"
+              onClick={fitAllToView}
+              className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+              title="Tümünü Ekrana Sığdır (Shift+1)"
+            >
+              <Maximize2 size={11} />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

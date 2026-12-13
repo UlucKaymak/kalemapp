@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type {
   AccentColorPreset,
   AppearanceMode,
+  CanvasSummary,
   DatabaseConfig,
   NoteSummary,
   ThemeMode,
@@ -14,9 +15,9 @@ import {
   Columns2,
   Database,
   FilePlus,
-  FileText,
   FolderSync,
   Globe,
+  LayoutDashboard,
   Monitor,
   Moon,
   Network,
@@ -33,6 +34,7 @@ interface CommandPaletteProps {
   open: boolean;
   initialMode?: 'files' | 'commands';
   notes: NoteSummary[];
+  canvases?: CanvasSummary[];
   databases: DatabaseConfig[];
   theme: ThemeMode;
   appearanceMode?: AppearanceMode;
@@ -42,8 +44,10 @@ interface CommandPaletteProps {
   bottomPanelOpen?: boolean;
   onClose: () => void;
   onSelectNote: (noteId: string) => void;
+  onSelectCanvas?: (canvasId: string) => void;
   onSelectDatabase: (dbId: string) => void;
   onCreateNoteWithTitle: (title: string) => void;
+  onCreateCanvas?: () => void;
   onCreateDatabase: () => void;
   onOpenGraph: () => void;
   onOpenSettings?: () => void;
@@ -70,6 +74,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   open,
   initialMode = 'files',
   notes,
+  canvases = [],
   databases,
   theme,
   appearanceMode,
@@ -79,8 +84,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   bottomPanelOpen = false,
   onClose,
   onSelectNote,
+  onSelectCanvas,
   onSelectDatabase,
   onCreateNoteWithTitle,
+  onCreateCanvas,
   onCreateDatabase,
   onOpenGraph,
   onOpenSettings,
@@ -122,6 +129,28 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             icon: <AppIcon icon={db.icon} fallback="database" size={14} />,
             run: () => {
               onSelectDatabase(db.id);
+              onClose();
+            },
+          });
+        }
+      }
+
+      // Canvases (.canvas)
+      for (const c of canvases) {
+        if (
+          !q ||
+          c.name.toLowerCase().includes(q) ||
+          c.folder.toLowerCase().includes(q) ||
+          'canvas pano tahta miro whiteboard diyagram'.includes(q)
+        ) {
+          list.push({
+            id: `canvas:${c.id}`,
+            kind: 'database',
+            title: c.name,
+            subtitle: `Canvas · ${c.nodeCount} kart · ${c.edgeCount} bağ`,
+            icon: <LayoutDashboard size={14} className="text-[var(--accent)]" />,
+            run: () => {
+              onSelectCanvas?.(c.id);
               onClose();
             },
           });
@@ -175,6 +204,24 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onClose();
         },
       },
+      ...(onCreateCanvas
+        ? [
+            {
+              id: 'action:new-canvas',
+              kind: 'action' as const,
+              title: locale === 'en' ? 'Create New Canvas' : 'Yeni Canvas Oluştur',
+              subtitle:
+                locale === 'en'
+                  ? 'Infinite Obsidian/Miro board (.canvas) with cards, stickies, shapes, and embedded notes'
+                  : 'Kartlar, yapışkan notlar, şekiller ve gömülü notlarla sonsuz Canvas (.canvas)',
+              icon: <LayoutDashboard size={14} className="text-[var(--accent)]" />,
+              run: () => {
+                onClose();
+                onCreateCanvas();
+              },
+            },
+          ]
+        : []),
       {
         id: 'action:new-db',
         kind: 'action',

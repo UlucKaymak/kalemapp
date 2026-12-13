@@ -1,6 +1,9 @@
 import type {
   BacklinkEntry,
   BaseConfig,
+  CanvasData,
+  CanvasDocument,
+  CanvasSummary,
   MemberProfile,
   MentionEntry,
   NoteDocument,
@@ -143,6 +146,7 @@ function createBrowserFallbackAPI(): TerracotaAPI {
     const store = loadMemoryStore();
     const notes: NoteSummary[] = [];
     const bodies = new Map<string, string>();
+    const canvases: CanvasSummary[] = [];
     const bases: BaseConfig[] = [];
     const baseByFolder = new Map<string, BaseConfig>();
 
@@ -164,6 +168,24 @@ function createBrowserFallbackAPI(): TerracotaAPI {
             DEFAULT_BASE_PROPERTIES
           );
           baseByFolder.set(folder, cfg);
+        } catch {
+          // ignore
+        }
+      } else if (filePath.toLowerCase().endsWith('.canvas')) {
+        try {
+          const parsed = JSON.parse(entry.raw) as Partial<CanvasData>;
+          const parts = filePath.split('/');
+          const folder = parts.length > 1 ? parts.slice(0, -1).join('/') : '';
+          const name = parts[parts.length - 1].replace(/\.canvas$/i, '');
+          canvases.push({
+            id: filePath,
+            path: filePath,
+            folder,
+            name,
+            nodeCount: Array.isArray(parsed.nodes) ? parsed.nodes.length : 0,
+            edgeCount: Array.isArray(parsed.edges) ? parsed.edges.length : 0,
+            updatedAt: entry.updatedAt,
+          });
         } catch {
           // ignore
         }
@@ -221,6 +243,21 @@ function createBrowserFallbackAPI(): TerracotaAPI {
       };
       if (note.folder) {
         const parent = ensureFolderNode(note.folder);
+        parent.children!.push(node);
+      } else {
+        roots.push(node);
+      }
+    }
+
+    for (const c of canvases) {
+      const node: VaultTreeNode = {
+        id: c.id,
+        name: c.name,
+        path: c.path,
+        type: 'canvas',
+      };
+      if (c.folder) {
+        const parent = ensureFolderNode(c.folder);
         parent.children!.push(node);
       } else {
         roots.push(node);
@@ -337,6 +374,7 @@ function createBrowserFallbackAPI(): TerracotaAPI {
       vaultName: 'Terracota Vault',
       tree: roots,
       notes,
+      canvases,
       bases,
       databases: bases,
       members,
@@ -552,6 +590,122 @@ function createBrowserFallbackAPI(): TerracotaAPI {
       saveMemoryStore(store);
       notify();
       return config;
+    },
+    readCanvas: async (canvasId) => {
+      const store = loadMemoryStore();
+      const entry = store.files[canvasId];
+      if (!entry) return null;
+      const parsed = JSON.parse(entry.raw || '{}') as Partial<CanvasData>;
+      const data: CanvasData = {
+        nodes: Array.isArray(parsed.nodes) ? parsed.nodes : [],
+        edges: Array.isArray(parsed.edges) ? parsed.edges : [],
+        strokes: Array.isArray(parsed.strokes) ? parsed.strokes : [],
+      };
+      const parts = canvasId.split('/');
+      const folder = parts.length > 1 ? parts.slice(0, -1).join('/') : '';
+      const name = parts[parts.length - 1].replace(/\.canvas$/i, '');
+      return {
+        id: canvasId,
+        path: canvasId,
+        folder,
+        name,
+        nodeCount: data.nodes.length,
+        edgeCount: data.edges.length,
+        updatedAt: entry.updatedAt,
+        data,
+      };
+    },
+    writeCanvas: async (canvasId, data) => {
+      const store = loadMemoryStore();
+      const now = Date.now();
+      const prev = store.files[canvasId];
+      store.files[canvasId] = {
+        raw: JSON.stringify(data, null, 2),
+        updatedAt: now,
+        createdAt: prev?.createdAt ?? now,
+      };
+      saveMemoryStore(store);
+      notify();
+      const parts = canvasId.split('/');
+      const folder = parts.length > 1 ? parts.slice(0, -1).join('/') : '';
+      const name = parts[parts.length - 1].replace(/\.canvas$/i, '');
+      return {
+        id: canvasId,
+        path: canvasId,
+        folder,
+        name,
+        nodeCount: data.nodes.length,
+        edgeCount: data.edges.length,
+        updatedAt: now,
+        data,
+      };
+    },
+    createCanvas: async (options) => {
+      const store = loadMemoryStore();
+      const base = sanitizeName(options.name || 'Yeni Canvas');
+      const folder = options.folder?.replace(/^\/+|\/+$/g, '') || '';
+      if (folder && !store.folders.includes(folder)) store.folders.push(folder);
+      let name = base;
+      let i = 1;
+      while (store.files[folder ? `${folder}/${name}.canvas` : `${name}.canvas`]) {
+        i += 1;
+        name = `${base} ${i}`;
+      }
+      const id = folder ? `${folder}/${name}.canvas` : `${name}.canvas`;
+      const now = Date.now();
+      const data: CanvasData = options.initialData || { nodes: [], edges: [], strokes: [] };
+      store.files[id] = { raw: JSON.stringify(data, null, 2), updatedAt: now, createdAt: now };
+      saveMemoryStore(store);
+      notify();
+      const doc: CanvasDocument = {
+        id,
+        path: id,
+        folder,
+        name,
+        nodeCount: data.nodes.length,
+        edgeCount: data.edges.length,
+        updatedAt: now,
+        data,
+      };
+      return doc;
+    },
+    renameCanvas: async (canvasId, newName) => {
+      const store = loadMemoryStore();
+      const entry = store.files[canvasId];
+      if (!entry) return null;
+      const parts = canvasId.split('/');
+      const folder = parts.length > 1 ? parts.slice(0, -1).join('/') : '';
+      const safe = sanitizeName(newName);
+      const newId = folder ? `${folder}/${safe}.canvas` : `${safe}.canvas`;
+      if (newId !== canvasId) {
+        store.files[newId] = { ...entry, updatedAt: Date.now() };
+        delete store.files[canvasId];
+        saveMemoryStore(store);
+        notify();
+      }
+      const parsed = JSON.parse(store.files[newId].raw || '{}') as Partial<CanvasData>;
+      const data: CanvasData = {
+        nodes: Array.isArray(parsed.nodes) ? parsed.nodes : [],
+        edges: Array.isArray(parsed.edges) ? parsed.edges : [],
+        strokes: Array.isArray(parsed.strokes) ? parsed.strokes : [],
+      };
+      return {
+        id: newId,
+        path: newId,
+        folder,
+        name: safe,
+        nodeCount: data.nodes.length,
+        edgeCount: data.edges.length,
+        updatedAt: store.files[newId].updatedAt,
+        data,
+      };
+    },
+    deleteCanvas: async (canvasId) => {
+      const store = loadMemoryStore();
+      delete store.files[canvasId];
+      saveMemoryStore(store);
+      notify();
+      return true;
     },
     saveAsset: async ({ fileName, base64Data }) => {
       const rel = `_assets/${Date.now().toString(36)}-${sanitizeName(fileName)}`;

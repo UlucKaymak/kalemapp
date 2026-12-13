@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AccentColorPreset,
   AppearanceMode,
+  CanvasData,
+  CanvasDocument,
   DatabaseConfig,
   LocaleSetting,
   NoteDocument,
@@ -44,9 +46,11 @@ import { SidePeekPanel } from '@/components/editor/SidePeekPanel';
 import { InspectorPanel } from '@/components/inspector/InspectorPanel';
 import { GraphView } from '@/components/graph/GraphView';
 import { BaseView } from '@/components/database/BaseView';
+import { CanvasView } from '@/components/canvas/CanvasView';
 import { CommandPalette } from '@/components/search/CommandPalette';
 import {
   FilePlus,
+  LayoutDashboard,
   Network,
   Database,
   Search,
@@ -202,6 +206,7 @@ export const App: React.FC = () => {
   const [focusedGroup, setFocusedGroup] = useState<'primary' | 'split'>('primary');
   const [splitRatio, setSplitRatio] = useState<number>(50);
   const [loadedNotes, setLoadedNotes] = useState<Record<string, NoteDocument>>({});
+  const [loadedCanvases, setLoadedCanvases] = useState<Record<string, CanvasDocument>>({});
   const [peekNoteId, setPeekNoteId] = useState<string | null>(null);
   const [editorMode, setEditorMode] = useState<'rich' | 'source'>('rich');
   const [splitEditorMode, setSplitEditorMode] = useState<'rich' | 'source'>('rich');
@@ -394,6 +399,20 @@ export const App: React.FC = () => {
     [client]
   );
 
+  // Open a Canvas (.canvas) in a VS Code Tab
+  const openCanvas = useCallback(
+    async (canvasId: string, group?: 'primary' | 'split') => {
+      const doc = await client.readCanvas(canvasId);
+      if (!doc) return;
+      setLoadedCanvases((prev) => ({ ...prev, [doc.id]: doc }));
+      openTabInGroup(
+        { id: `canvas:${doc.id}`, kind: 'canvas', title: doc.name },
+        group
+      );
+    },
+    [client, openTabInGroup]
+  );
+
   // Open a Database in a VS Code Tab
   const openDatabase = useCallback(
     (dbId: string, dbMeta?: DatabaseConfig, group?: 'primary' | 'split') => {
@@ -517,22 +536,33 @@ export const App: React.FC = () => {
     [splitActiveTabId]
   );
 
-  // Lazy-load note documents whenever activeTabId or splitActiveTabId points to a restored note
+  // Lazy-load note & canvas documents whenever activeTabId or splitActiveTabId points to a restored tab
   useEffect(() => {
-    const noteTabIds = [activeTabId, splitActiveTabId].filter(
-      (id): id is string => Boolean(id && id.startsWith('note:'))
+    const tabIds = [activeTabId, splitActiveTabId].filter(
+      (id): id is string => Boolean(id)
     );
-    for (const tabId of noteTabIds) {
-      const noteId = tabId.replace(/^note:/, '');
-      if (!loadedNotes[noteId]) {
-        void client.readNote(noteId).then((doc) => {
-          if (doc) {
-            setLoadedNotes((prev) => ({ ...prev, [doc.id]: doc }));
-          }
-        });
+    for (const tabId of tabIds) {
+      if (tabId.startsWith('note:')) {
+        const noteId = tabId.replace(/^note:/, '');
+        if (!loadedNotes[noteId]) {
+          void client.readNote(noteId).then((doc) => {
+            if (doc) {
+              setLoadedNotes((prev) => ({ ...prev, [doc.id]: doc }));
+            }
+          });
+        }
+      } else if (tabId.startsWith('canvas:')) {
+        const canvasId = tabId.replace(/^canvas:/, '');
+        if (!loadedCanvases[canvasId]) {
+          void client.readCanvas(canvasId).then((doc) => {
+            if (doc) {
+              setLoadedCanvases((prev) => ({ ...prev, [doc.id]: doc }));
+            }
+          });
+        }
       }
     }
-  }, [activeTabId, splitActiveTabId, loadedNotes, client]);
+  }, [activeTabId, splitActiveTabId, loadedNotes, loadedCanvases, client]);
 
   // Persist VS Code workbench session per vault (open tabs, split tabs, layout)
   useEffect(() => {
@@ -612,10 +642,12 @@ export const App: React.FC = () => {
           }
           const noteIdSet = new Set(index.notes.map((n) => n.id));
           const baseIdSet = new Set(index.bases.map((b) => b.id));
+          const canvasIdSet = new Set((index.canvases || []).map((c) => c.id));
           const filterValid = (list?: EditorTab[]) =>
             (list || []).filter((t) => {
               if (t.kind === 'note') return noteIdSet.has(t.id.replace(/^note:/, ''));
               if (t.kind === 'database') return baseIdSet.has(t.id.replace(/^db:/, ''));
+              if (t.kind === 'canvas') return canvasIdSet.has(t.id.replace(/^canvas:/, ''));
               return t.kind === 'graph' || t.kind === 'settings';
             });
           const validTabs = filterValid(saved.openTabs);
@@ -1034,6 +1066,73 @@ export const App: React.FC = () => {
     [client]
   );
 
+  const handleCreateCanvas = useCallback(
+    async (folder = '', name = 'Yeni Canvas') => {
+      const created = await client.createCanvas({ folder, name });
+      const index = await client.scanVault();
+      setVault(index);
+      setLoadedCanvases((prev) => ({ ...prev, [created.id]: created }));
+      openTabInGroup({
+        id: `canvas:${created.id}`,
+        kind: 'canvas',
+        title: created.name,
+      });
+    },
+    [client, openTabInGroup]
+  );
+
+  const handleSaveCanvas = useCallback(
+    async (canvasId: string, nextData: CanvasData) => {
+      const saved = await client.writeCanvas(canvasId, nextData);
+      setLoadedCanvases((prev) => ({ ...prev, [canvasId]: saved }));
+      const index = await client.scanVault();
+      setVault(index);
+    },
+    [client]
+  );
+
+  const handleRenameCanvas = useCallback(
+    async (canvasId: string, newName: string) => {
+      const renamed = await client.renameCanvas(canvasId, newName);
+      if (!renamed) return;
+      setLoadedCanvases((prev) => {
+        const next = { ...prev };
+        delete next[canvasId];
+        next[renamed.id] = renamed;
+        return next;
+      });
+      const oldTabId = `canvas:${canvasId}`;
+      const newTabId = `canvas:${renamed.id}`;
+      const renameInList = (list: EditorTab[]) =>
+        list.map((t) =>
+          t.id === oldTabId ? { ...t, id: newTabId, title: renamed.name } : t
+        );
+      setOpenTabs(renameInList);
+      setSplitTabs(renameInList);
+      if (activeTabId === oldTabId) setActiveTabId(newTabId);
+      if (splitActiveTabId === oldTabId) setSplitActiveTabId(newTabId);
+      const index = await client.scanVault();
+      setVault(index);
+    },
+    [client, activeTabId, splitActiveTabId]
+  );
+
+  const handleDeleteCanvas = useCallback(
+    async (canvasId: string) => {
+      await client.deleteCanvas(canvasId);
+      closeTab(`canvas:${canvasId}`);
+      closeSplitTab(`canvas:${canvasId}`);
+      setLoadedCanvases((prev) => {
+        const next = { ...prev };
+        delete next[canvasId];
+        return next;
+      });
+      const index = await client.scanVault();
+      setVault(index);
+    },
+    [client, closeTab, closeSplitTab]
+  );
+
   const handleUpdateDatabaseConfig = useCallback(
     async (config: DatabaseConfig) => {
       await client.updateDatabaseConfig(config);
@@ -1057,6 +1156,7 @@ export const App: React.FC = () => {
       setOpenTabs([]);
       setSplitTabs([]);
       setLoadedNotes({});
+      setLoadedCanvases({});
       setActiveTabId(null);
       setSplitActiveTabId(null);
       setFocusedGroup('primary');
@@ -1289,6 +1389,9 @@ export const App: React.FC = () => {
     () => vault?.databases.find((d) => d.id === activeDatabaseId) || null,
     [vault, activeDatabaseId]
   );
+  const activeCanvasId =
+    activeTab?.kind === 'canvas' ? activeTab.id.replace(/^canvas:/, '') : null;
+  const activeCanvas = activeCanvasId ? loadedCanvases[activeCanvasId] || null : null;
 
   const activeBacklinks = useMemo(() => {
     if (!vault || !activeNote) return [];
@@ -1394,6 +1497,9 @@ export const App: React.FC = () => {
     if (activeTab.kind === 'database' && activeDatabase) {
       return [vault.vaultName, ...activeDatabase.id.split('/'), 'Base'];
     }
+    if (activeTab.kind === 'canvas' && activeCanvas) {
+      return [vault.vaultName, ...activeCanvas.path.split('/')];
+    }
     if (activeTab.kind === 'graph') {
       return [vault.vaultName, 'Graph View'];
     }
@@ -1401,7 +1507,7 @@ export const App: React.FC = () => {
       return [vault.vaultName, t('settings.title')];
     }
     return [];
-  }, [vault, activeTab, activeNote, activeDatabase, t]);
+  }, [vault, activeTab, activeNote, activeDatabase, activeCanvas, t]);
 
   const splitTab = useMemo(
     () =>
@@ -1419,6 +1525,9 @@ export const App: React.FC = () => {
     () => vault?.databases.find((d) => d.id === splitDatabaseId) || null,
     [vault, splitDatabaseId]
   );
+  const splitCanvasId =
+    splitTab?.kind === 'canvas' ? splitTab.id.replace(/^canvas:/, '') : null;
+  const splitCanvas = splitCanvasId ? loadedCanvases[splitCanvasId] || null : null;
 
   const splitBreadcrumbSegments = useMemo(() => {
     if (!vault || !splitTab) return [];
@@ -1428,6 +1537,9 @@ export const App: React.FC = () => {
     if (splitTab.kind === 'database' && splitDatabase) {
       return [vault.vaultName, ...splitDatabase.id.split('/'), 'Base'];
     }
+    if (splitTab.kind === 'canvas' && splitCanvas) {
+      return [vault.vaultName, ...splitCanvas.path.split('/')];
+    }
     if (splitTab.kind === 'graph') {
       return [vault.vaultName, 'Graph View'];
     }
@@ -1435,7 +1547,7 @@ export const App: React.FC = () => {
       return [vault.vaultName, t('settings.title')];
     }
     return [];
-  }, [vault, splitTab, splitNote, splitDatabase, t]);
+  }, [vault, splitTab, splitNote, splitDatabase, splitCanvas, t]);
 
   const handleStartSplitResize = useCallback(
     (e: React.MouseEvent) => {
@@ -1530,6 +1642,7 @@ export const App: React.FC = () => {
             activeBacklinks={activeBacklinks}
             onSelectNote={openNote}
             onSelectDatabase={(dbId) => openDatabase(dbId)}
+            onSelectCanvas={(canvasId) => openCanvas(canvasId)}
             onSelectTab={setActiveTabId}
             onCloseTab={closeTab}
             onCreateNote={(folder) => handleCreateNote(folder || '')}
@@ -1542,10 +1655,13 @@ export const App: React.FC = () => {
               setModalInput('');
               setModalIcon('database');
             }}
+            onCreateCanvas={(folder) => handleCreateCanvas(folder || '')}
             onRenameNote={handleRenameNote}
+            onRenameCanvas={handleRenameCanvas}
             onMoveNote={handleMoveNote}
             onDuplicateNote={handleDuplicateNote}
             onDeleteNote={handleDeleteNote}
+            onDeleteCanvas={handleDeleteCanvas}
             onDeleteFolder={handleDeleteFolder}
             onRevealInFileManager={(relPath) => client.revealInFileManager(relPath)}
             platform={client.platform}
@@ -1622,6 +1738,16 @@ export const App: React.FC = () => {
                     onUpdateNoteFrontmatter={handleUpdateRecordFrontmatter}
                     onCreateRecord={handleCreateDatabaseRecord}
                     onUpdateBaseConfig={handleUpdateDatabaseConfig}
+                  />
+                )}
+
+                {activeTab?.kind === 'canvas' && activeCanvas && (
+                  <CanvasView
+                    canvas={activeCanvas}
+                    allNotes={vault.notes}
+                    onSave={handleSaveCanvas}
+                    onRename={handleRenameCanvas}
+                    onOpenNote={openPeekNote}
                   />
                 )}
 
@@ -1703,6 +1829,17 @@ export const App: React.FC = () => {
                         <span className="flex items-center gap-3">
                           <TableProperties size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
                           <span>{t('empty.newBase')}</span>
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleCreateCanvas('')}
+                        className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[14px] text-[var(--text-primary)] transition cursor-pointer"
+                      >
+                        <span className="flex items-center gap-3">
+                          <LayoutDashboard size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
+                          <span>{locale === 'en' ? 'New canvas' : 'Yeni canvas'}</span>
                         </span>
                       </button>
 
@@ -1803,6 +1940,15 @@ export const App: React.FC = () => {
                           onUpdateNoteFrontmatter={handleUpdateRecordFrontmatter}
                           onCreateRecord={handleCreateDatabaseRecord}
                           onUpdateBaseConfig={handleUpdateDatabaseConfig}
+                        />
+                      )}
+                      {splitTab.kind === 'canvas' && splitCanvas && (
+                        <CanvasView
+                          canvas={splitCanvas}
+                          allNotes={vault.notes}
+                          onSave={handleSaveCanvas}
+                          onRename={handleRenameCanvas}
+                          onOpenNote={openPeekNote}
                         />
                       )}
                       {splitTab.kind === 'graph' && (
@@ -1926,7 +2072,9 @@ export const App: React.FC = () => {
                 : 'Raw YAML/MD'
               : activeTab?.kind === 'database'
                 ? 'Base'
-                : activeTab?.kind === 'graph'
+                : activeTab?.kind === 'canvas'
+                  ? 'Canvas'
+                  : activeTab?.kind === 'graph'
                   ? 'Graph View'
                   : activeTab?.kind === 'settings'
                     ? t('settings.title')
@@ -1946,6 +2094,7 @@ export const App: React.FC = () => {
         open={searchOpen}
         initialMode={paletteMode}
         notes={vault.notes}
+        canvases={vault.canvases}
         databases={vault.databases}
         theme={theme}
         appearanceMode={appearanceMode}
@@ -1955,8 +2104,10 @@ export const App: React.FC = () => {
         bottomPanelOpen={bottomPanelOpen}
         onClose={() => setSearchOpen(false)}
         onSelectNote={openNote}
+        onSelectCanvas={(canvasId) => openCanvas(canvasId)}
         onSelectDatabase={(dbId) => openDatabase(dbId)}
         onCreateNoteWithTitle={(title) => handleCreateNote('', title)}
+        onCreateCanvas={() => handleCreateCanvas('')}
         onCreateDatabase={() => {
           setModal({ type: 'database', parentFolder: '' });
           setModalInput('');

@@ -8,6 +8,7 @@ import {
   Columns2,
   Eye,
   FilePlus,
+  LayoutDashboard,
   Network,
   Settings,
   X,
@@ -122,6 +123,8 @@ export const TabBar: React.FC<TabBarProps> = ({
                 <span className="leading-none shrink-0 flex items-center">
                   {tab.kind === 'graph' ? (
                     <Network size={13} className="text-[var(--accent)]" />
+                  ) : tab.kind === 'canvas' ? (
+                    <LayoutDashboard size={13} className="text-[var(--accent)]" />
                   ) : tab.kind === 'settings' ? (
                     <Settings size={13} className="text-[var(--text-secondary)]" />
                   ) : tab.kind === 'database' ? (

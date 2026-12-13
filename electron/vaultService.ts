@@ -4,6 +4,9 @@ import crypto from 'node:crypto';
 import type {
   BacklinkEntry,
   BaseConfig,
+  CanvasData,
+  CanvasDocument,
+  CanvasSummary,
   MemberProfile,
   MentionEntry,
   NoteDocument,
@@ -242,6 +245,7 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
 
   const seenNoteIds = new Set<string>();
   const notes: NoteSummary[] = [];
+  const canvases: CanvasSummary[] = [];
   const noteContents = new Map<string, string>();
   const bases: BaseConfig[] = [];
 
@@ -288,6 +292,22 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
           isDatabase: Boolean(baseConfig),
           children,
         });
+      } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.canvas')) {
+        try {
+          const doc = await readCanvas(vaultPath, relPosix);
+          if (doc) {
+            const { data: _d, ...summary } = doc;
+            canvases.push(summary);
+            nodes.push({
+              id: summary.id,
+              name: summary.name,
+              path: summary.path,
+              type: 'canvas',
+            });
+          }
+        } catch (err) {
+          console.error('[terracota] Failed to parse canvas:', relPosix, err);
+        }
       } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
         try {
           seenNoteIds.add(relPosix);
@@ -449,6 +469,7 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
     vaultName: path.basename(vaultPath),
     tree,
     notes,
+    canvases,
     bases,
     databases: bases,
     members,
@@ -828,4 +849,118 @@ export function resolveSafeAssetAbsPath(
 ): string {
   const clean = relativePath.replace(/^\/+/, '');
   return ensureInsideVault(vaultPath, clean);
+}
+
+// ============================================================================
+// Obsidian JSON Canvas 1.0 + Miro Whiteboard (.canvas) CRUD
+// ============================================================================
+
+function normalizeCanvasData(raw: unknown): CanvasData {
+  const obj = raw && typeof raw === 'object' ? (raw as Partial<CanvasData>) : {};
+  return {
+    nodes: Array.isArray(obj.nodes) ? obj.nodes : [],
+    edges: Array.isArray(obj.edges) ? obj.edges : [],
+    strokes: Array.isArray(obj.strokes) ? obj.strokes : [],
+  };
+}
+
+export async function readCanvas(
+  vaultPath: string,
+  canvasId: string
+): Promise<CanvasDocument | null> {
+  try {
+    const absPath = ensureInsideVault(vaultPath, canvasId);
+    const [raw, stat] = await Promise.all([
+      fs.readFile(absPath, 'utf8'),
+      fs.stat(absPath),
+    ]);
+    const parsed = raw.trim() ? JSON.parse(raw) : {};
+    const data = normalizeCanvasData(parsed);
+    const parts = canvasId.split('/');
+    const fileName = parts[parts.length - 1];
+    const folder = parts.length > 1 ? parts.slice(0, -1).join('/') : '';
+    const name = fileName.replace(/\.canvas$/i, '');
+
+    return {
+      id: canvasId,
+      path: canvasId,
+      folder,
+      name,
+      nodeCount: data.nodes.length,
+      edgeCount: data.edges.length,
+      updatedAt: stat.mtimeMs,
+      data,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function writeCanvas(
+  vaultPath: string,
+  canvasId: string,
+  data: CanvasData
+): Promise<CanvasDocument> {
+  const absPath = ensureInsideVault(vaultPath, canvasId);
+  const normalized = normalizeCanvasData(data);
+  await atomicWriteFile(absPath, JSON.stringify(normalized, null, 2));
+  const doc = await readCanvas(vaultPath, canvasId);
+  if (!doc) throw new Error(`Failed to read written canvas: ${canvasId}`);
+  return doc;
+}
+
+export async function createCanvas(
+  vaultPath: string,
+  options: { folder?: string; name: string; initialData?: CanvasData }
+): Promise<CanvasDocument> {
+  const cleanFolder = (options.folder || '').replace(/^\/+|\/+$/g, '');
+  const safeBase = sanitizeFileName(options.name || 'Yeni Canvas');
+  let candidateName = safeBase;
+  let counter = 1;
+
+  while (true) {
+    const rel = cleanFolder
+      ? `${cleanFolder}/${candidateName}.canvas`
+      : `${candidateName}.canvas`;
+    const abs = ensureInsideVault(vaultPath, rel);
+    try {
+      await fs.access(abs);
+      counter += 1;
+      candidateName = `${safeBase} ${counter}`;
+    } catch {
+      const initial = normalizeCanvasData(
+        options.initialData || { nodes: [], edges: [], strokes: [] }
+      );
+      return writeCanvas(vaultPath, rel, initial);
+    }
+  }
+}
+
+export async function renameCanvas(
+  vaultPath: string,
+  canvasId: string,
+  newName: string
+): Promise<CanvasDocument | null> {
+  const existing = await readCanvas(vaultPath, canvasId);
+  if (!existing) return null;
+  const safe = sanitizeFileName(newName);
+  const newId = existing.folder ? `${existing.folder}/${safe}.canvas` : `${safe}.canvas`;
+  if (newId === canvasId) return existing;
+  const oldAbs = ensureInsideVault(vaultPath, canvasId);
+  const newAbs = ensureInsideVault(vaultPath, newId);
+  await fs.rename(oldAbs, newAbs);
+  return readCanvas(vaultPath, newId);
+}
+
+export async function deleteCanvas(
+  vaultPath: string,
+  canvasId: string
+): Promise<boolean> {
+  try {
+    const absPath = ensureInsideVault(vaultPath, canvasId);
+    await fs.unlink(absPath);
+    return true;
+  } catch {
+    return false;
+  }
 }

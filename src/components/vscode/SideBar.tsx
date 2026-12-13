@@ -35,6 +35,7 @@ import {
   FolderPlus,
   HardDrive,
   Hash,
+  LayoutDashboard,
   Network,
   Pencil,
   Plus,
@@ -47,7 +48,7 @@ import {
 
 export interface EditorTab {
   id: string;
-  kind: 'note' | 'database' | 'graph' | 'settings';
+  kind: 'note' | 'database' | 'canvas' | 'graph' | 'settings';
   title: string;
   icon?: string;
 }
@@ -72,15 +73,19 @@ interface SideBarProps {
   activeBacklinks: BacklinkEntry[];
   onSelectNote: (noteId: string) => void;
   onSelectDatabase: (dbId: string) => void;
+  onSelectCanvas?: (canvasId: string) => void;
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
   onCreateNote: (folder?: string) => void;
   onCreateFolder: (parentFolder?: string) => void;
   onCreateDatabase: () => void;
+  onCreateCanvas?: (folder?: string) => void;
   onRenameNote: (noteId: string, newTitle: string) => Promise<void>;
+  onRenameCanvas?: (canvasId: string, newName: string) => Promise<void>;
   onMoveNote: (noteId: string, targetFolder: string) => Promise<void>;
   onDuplicateNote: (noteId: string) => Promise<void>;
   onDeleteNote: (noteId: string) => Promise<void>;
+  onDeleteCanvas?: (canvasId: string) => Promise<void>;
   onDeleteFolder: (folderPath: string) => Promise<void>;
   onRevealInFileManager: (relativePath: string) => Promise<boolean>;
   platform: string;
@@ -115,15 +120,19 @@ export const SideBar: React.FC<SideBarProps> = ({
   activeBacklinks,
   onSelectNote,
   onSelectDatabase,
+  onSelectCanvas,
   onSelectTab,
   onCloseTab,
   onCreateNote,
   onCreateFolder,
   onCreateDatabase,
+  onCreateCanvas,
   onRenameNote,
+  onRenameCanvas,
   onMoveNote,
   onDuplicateNote,
   onDeleteNote,
+  onDeleteCanvas,
   onDeleteFolder,
   onRevealInFileManager,
   platform,
@@ -189,6 +198,8 @@ export const SideBar: React.FC<SideBarProps> = ({
     if (!trimmed || trimmed === node.name) return;
     if (node.type === 'note') {
       await onRenameNote(node.id, trimmed);
+    } else if (node.type === 'canvas') {
+      await onRenameCanvas?.(node.id, trimmed);
     }
   };
 
@@ -351,7 +362,10 @@ export const SideBar: React.FC<SideBarProps> = ({
       );
     }
 
-    const isActive = activeTabId === `note:${node.id}`;
+    const isCanvas = node.type === 'canvas';
+    const isActive = isCanvas
+      ? activeTabId === `canvas:${node.id}`
+      : activeTabId === `note:${node.id}`;
     const isRenaming = renamingId === node.id;
 
     if (isRenaming) {
@@ -362,12 +376,16 @@ export const SideBar: React.FC<SideBarProps> = ({
           style={{ paddingLeft: `${22 + depth * 12}px` }}
         >
           <span className="shrink-0 w-4 flex items-center justify-center text-[12px] leading-none">
-            <AppIcon
-            icon={node.icon}
-            fallback="file-text"
-            size={13}
-            className="text-[var(--text-muted)]"
-          />
+            {isCanvas ? (
+              <LayoutDashboard size={13} className="text-[var(--accent)]" />
+            ) : (
+              <AppIcon
+                icon={node.icon}
+                fallback="file-text"
+                size={13}
+                className="text-[var(--text-muted)]"
+              />
+            )}
           </span>
           <input
             autoFocus
@@ -395,17 +413,18 @@ export const SideBar: React.FC<SideBarProps> = ({
       <button
         key={node.id}
         type="button"
-        draggable
+        draggable={!isCanvas}
         onDragStart={(e) => {
+          if (isCanvas) return;
           setDraggedNoteId(node.id);
           e.dataTransfer.setData('text/plain', node.id);
-          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.effectAllowed = 'copyMove';
         }}
         onDragEnd={() => {
           setDraggedNoteId(null);
           setDropTargetFolder(null);
         }}
-        onClick={() => onSelectNote(node.id)}
+        onClick={() => (isCanvas ? onSelectCanvas?.(node.id) : onSelectNote(node.id))}
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -421,14 +440,23 @@ export const SideBar: React.FC<SideBarProps> = ({
         style={{ paddingLeft: `${22 + depth * 12}px` }}
       >
         <span className="shrink-0 w-4 flex items-center justify-center text-[12px] leading-none">
-          <AppIcon
-            icon={node.icon}
-            fallback="file-text"
-            size={13}
-            className="text-[var(--text-muted)]"
-          />
+          {isCanvas ? (
+            <LayoutDashboard size={13} className="text-[var(--accent)]" />
+          ) : (
+            <AppIcon
+              icon={node.icon}
+              fallback="file-text"
+              size={13}
+              className="text-[var(--text-muted)]"
+            />
+          )}
         </span>
         <span className="truncate flex-1 leading-none">{node.name}</span>
+        {isCanvas && (
+          <span className="text-[9px] font-mono-code px-1 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)]">
+            CANVAS
+          </span>
+        )}
       </button>
     );
   };
@@ -467,6 +495,16 @@ export const SideBar: React.FC<SideBarProps> = ({
             >
               <Database size={14} />
             </button>
+            {onCreateCanvas && (
+              <button
+                type="button"
+                onClick={() => onCreateCanvas('')}
+                className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                title="Yeni Canvas (Obsidian / Miro)"
+              >
+                <LayoutDashboard size={14} />
+              </button>
+            )}
             <button
               type="button"
               onClick={collapseAllFolders}
@@ -528,6 +566,8 @@ export const SideBar: React.FC<SideBarProps> = ({
                         <span className="leading-none shrink-0 flex items-center">
                           {tab.kind === 'graph' ? (
                             <Network size={12} className="text-[var(--accent)]" />
+                          ) : tab.kind === 'canvas' ? (
+                            <LayoutDashboard size={12} className="text-[var(--accent)]" />
                           ) : (
                             <AppIcon
                               icon={tab.icon}
@@ -1071,22 +1111,39 @@ export const SideBar: React.FC<SideBarProps> = ({
             className="fixed z-[120] w-48 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-xs select-none"
           >
             {contextMenu.node.type === 'folder' && (
-              <button
-                type="button"
-                onClick={() => {
-                  const targetPath = contextMenu.node.path;
-                  setExpandedFolders((prev) => ({ ...prev, [targetPath]: true }));
-                  setContextMenu(null);
-                  onCreateNote(targetPath);
-                }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
-              >
-                <FilePlus size={13} className="text-[var(--text-secondary)]" />
-                <span>{t('sidebar.newNote')}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetPath = contextMenu.node.path;
+                    setExpandedFolders((prev) => ({ ...prev, [targetPath]: true }));
+                    setContextMenu(null);
+                    onCreateNote(targetPath);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                >
+                  <FilePlus size={13} className="text-[var(--text-secondary)]" />
+                  <span>{t('sidebar.newNote')}</span>
+                </button>
+                {onCreateCanvas && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetPath = contextMenu.node.path;
+                      setExpandedFolders((prev) => ({ ...prev, [targetPath]: true }));
+                      setContextMenu(null);
+                      onCreateCanvas(targetPath);
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                  >
+                    <LayoutDashboard size={13} className="text-[var(--text-secondary)]" />
+                    <span>Yeni Canvas</span>
+                  </button>
+                )}
+              </>
             )}
 
-            {contextMenu.node.type === 'note' && (
+            {(contextMenu.node.type === 'note' || contextMenu.node.type === 'canvas') && (
               <>
                 <button
                   type="button"
@@ -1096,18 +1153,20 @@ export const SideBar: React.FC<SideBarProps> = ({
                   <Pencil size={13} className="text-[var(--text-secondary)]" />
                   <span>{t('common.rename')}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const targetId = contextMenu.node.id;
-                    setContextMenu(null);
-                    await onDuplicateNote(targetId);
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
-                >
-                  <Copy size={13} className="text-[var(--text-secondary)]" />
-                  <span>{t('common.duplicate')}</span>
-                </button>
+                {contextMenu.node.type === 'note' && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const targetId = contextMenu.node.id;
+                      setContextMenu(null);
+                      await onDuplicateNote(targetId);
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                  >
+                    <Copy size={13} className="text-[var(--text-secondary)]" />
+                    <span>{t('common.duplicate')}</span>
+                  </button>
+                )}
               </>
             )}
 
@@ -1139,6 +1198,8 @@ export const SideBar: React.FC<SideBarProps> = ({
                 setContextMenu(null);
                 if (target.type === 'note') {
                   await onDeleteNote(target.id);
+                } else if (target.type === 'canvas') {
+                  await onDeleteCanvas?.(target.id);
                 } else {
                   await onDeleteFolder(target.path);
                 }
