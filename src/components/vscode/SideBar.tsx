@@ -92,7 +92,7 @@ interface SideBarProps {
   onMarkAllMentionsRead: () => void;
   onSwitchVault?: () => void;
   onOpenVaultProfile?: (path: string) => void;
-  onOpenSettings?: (section?: 'workbench' | 'vaults' | 'security' | 'shortcuts') => void;
+  onOpenSettings?: (section?: 'workbench' | 'vaults' | 'shortcuts') => void;
   onStartResize: (e: React.MouseEvent) => void;
 }
 

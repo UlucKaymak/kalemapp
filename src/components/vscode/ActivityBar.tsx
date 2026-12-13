@@ -33,7 +33,7 @@ interface ActivityBarProps {
   theme: ThemeMode;
   onSelectPanel: (panel: ActivityPanel) => void;
   onOpenGraph: () => void;
-  onOpenSettings?: (section?: 'workbench' | 'vaults' | 'security' | 'shortcuts') => void;
+  onOpenSettings?: (section?: 'workbench' | 'vaults' | 'shortcuts') => void;
   onOpenCommandPalette: () => void;
   onToggleStatusBar?: () => void;
   onToggleBottomPanel?: () => void;

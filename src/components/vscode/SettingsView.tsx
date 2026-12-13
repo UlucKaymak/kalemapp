@@ -18,26 +18,23 @@ import { useI18n } from '@/lib/i18n';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
   Check,
-  CheckCircle2,
   ChevronDown,
   FolderOpen,
   Globe,
   HardDrive,
   Keyboard,
-  Lock,
   Monitor,
   Moon,
   Palette,
   Pencil,
   Plus,
   Search,
-  ShieldCheck,
   Sun,
   Trash2,
   Users,
 } from 'lucide-react';
 
-export type SettingsCategory = 'workbench' | 'vaults' | 'security' | 'shortcuts';
+export type SettingsCategory = 'workbench' | 'vaults' | 'shortcuts';
 
 interface SettingsViewProps {
   initialCategory?: SettingsCategory;
@@ -125,8 +122,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setCategory('workbench');
     } else if ('vault kişisel personal ekip team klasör folder profil profile'.includes(q)) {
       setCategory('vaults');
-    } else if ('güvenlik security keychain csp safeStorage atomik atomic'.includes(q)) {
-      setCategory('security');
     } else if ('kısayol shortcut klavye keyboard'.includes(q)) {
       setCategory('shortcuts');
     }
@@ -187,7 +182,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }[] = [
     { id: 'workbench', label: t('settings.cat.workbench'), icon: Monitor },
     { id: 'vaults', label: t('settings.cat.vaults'), icon: HardDrive },
-    { id: 'security', label: t('settings.cat.security'), icon: ShieldCheck },
     { id: 'shortcuts', label: t('settings.cat.shortcuts'), icon: Keyboard },
   ];
 
@@ -855,36 +849,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           )}
 
-          {category === 'security' && (
-            <div className="space-y-4">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)] border-b border-[var(--vsc-border)] pb-2">
-                {t('settings.security.title')}
-              </h2>
-
-              <StatusInfoRow
-                icon={<Lock size={15} className="text-[var(--sage)]" />}
-                title={t('settings.security.safeStorageTitle')}
-                detail={
-                  secretStorageAvailable
-                    ? t('settings.security.safeStorageActive')
-                    : t('settings.security.safeStorageBrowser')
-                }
-              />
-
-              <StatusInfoRow
-                icon={<CheckCircle2 size={15} className="text-[var(--sage)]" />}
-                title={t('settings.security.atomicTitle')}
-                detail={t('settings.security.atomicDesc')}
-              />
-
-              <StatusInfoRow
-                icon={<CheckCircle2 size={15} className="text-[var(--sage)]" />}
-                title={t('settings.security.cspTitle')}
-                detail={t('settings.security.cspDesc')}
-              />
-            </div>
-          )}
-
           {category === 'shortcuts' && (
             <div className="space-y-3">
               <h2 className="text-sm font-semibold text-[var(--text-primary)] border-b border-[var(--vsc-border)] pb-2">
@@ -955,20 +919,4 @@ const ToggleSwitch: React.FC<{ checked: boolean; onChange: () => void }> = ({
       }`}
     />
   </button>
-);
-
-const StatusInfoRow: React.FC<{
-  icon: React.ReactNode;
-  title: string;
-  detail: string;
-}> = ({ icon, title, detail }) => (
-  <div className="flex items-start gap-3 p-3.5 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60">
-    <div className="mt-0.5 shrink-0">{icon}</div>
-    <div>
-      <div className="text-[13px] font-medium text-[var(--text-primary)]">{title}</div>
-      <div className="text-xs text-[var(--text-muted)] mt-0.5 leading-relaxed">
-        {detail}
-      </div>
-    </div>
-  </div>
 );
