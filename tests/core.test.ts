@@ -70,6 +70,12 @@ import {
   DEFAULT_INTERFACE_PREFS,
   sanitizeInterfacePrefs,
 } from '../src/lib/interfacePrefs';
+import {
+  createBuiltInNoteTemplates,
+  formatCreatedTime,
+  renderNoteTemplate,
+  sanitizeNoteTemplateSettings,
+} from '../src/lib/noteTemplates';
 import { markdownToHtml } from '../src/lib/markdown';
 import {
   buildNoteSearchIndex,
@@ -749,6 +755,90 @@ describe('Notion Pro Base Column Calculations', () => {
     } finally {
       clearVaultCache(emptyVaultDir);
       await fs.rm(emptyVaultDir, { recursive: true, force: true });
+    }
+  });
+
+  it('formats created timestamps across weekly, daily, hourly, hourly_slot, monthly, human, and none granularities', () => {
+    const sampleDate = new Date(2026, 11, 14, 9, 45, 0); // 2026-12-14 09:45 (Monday, ISO Week 51)
+    expect(formatCreatedTime('daily', sampleDate, 'tr')).toBe('2026-12-14');
+    expect(formatCreatedTime('hourly', sampleDate, 'tr')).toBe('2026-12-14 09:45');
+    expect(formatCreatedTime('hourly_slot', sampleDate, 'tr')).toBe('2026-12-14 09:00');
+    expect(formatCreatedTime('weekly', sampleDate, 'tr')).toBe('2026-W51');
+    expect(formatCreatedTime('monthly', sampleDate, 'tr')).toBe('2026-12');
+    expect(formatCreatedTime('human', sampleDate, 'tr')).toBe('14 Aralık 2026, Pazartesi');
+    expect(formatCreatedTime('human', sampleDate, 'en')).toBe('December 14, 2026, Monday');
+    expect(formatCreatedTime('none', sampleDate, 'tr')).toBeNull();
+  });
+
+  it('renders built-in note templates (weekly meeting, quick note, reminder) with native properties and persists them to vault markdown', async () => {
+    const sampleDate = new Date(2026, 11, 14, 9, 45, 0);
+    const presets = createBuiltInNoteTemplates('tr');
+    const weekly = presets.find((p) => p.id === 'weekly-meeting')!;
+    const quick = presets.find((p) => p.id === 'quick-note')!;
+    const reminder = presets.find((p) => p.id === 'reminder')!;
+    const blank = presets.find((p) => p.id === 'blank')!;
+
+    const renderedWeekly = renderNoteTemplate(weekly, { now: sampleDate, locale: 'tr' });
+    expect(renderedWeekly.title).toBe('2026-W51 Haftalık Toplantı');
+    expect(renderedWeekly.folder).toBe('Toplantılar');
+    expect(renderedWeekly.frontmatter.created).toBe('2026-W51');
+    expect(renderedWeekly.frontmatter.tags).toEqual(['toplantı', 'haftalık']);
+    expect(renderedWeekly.frontmatter.meetingDate).toBe('2026-12-14');
+    expect(renderedWeekly.frontmatter.nextReview).toBe('2026-12-21');
+    const weeklyCustomProps = parsePageCustomProps(renderedWeekly.frontmatter);
+    expect(weeklyCustomProps.some((p) => p.key === 'created' && p.type === 'created_time')).toBe(
+      true
+    );
+    expect(weeklyCustomProps.some((p) => p.key === 'status' && p.type === 'status')).toBe(true);
+
+    const renderedQuick = renderNoteTemplate(quick, { now: sampleDate, locale: 'tr' });
+    expect(renderedQuick.title).toBe('Anlık Not — 2026-12-14 09:45');
+    expect(renderedQuick.frontmatter.created).toBe('2026-12-14 09:45');
+    expect(renderedQuick.frontmatter.tags).toEqual(['anlık-not', 'inbox']);
+    expect(renderedQuick.frontmatter.processed).toBe(false);
+
+    const renderedReminder = renderNoteTemplate(reminder, { now: sampleDate, locale: 'tr' });
+    expect(renderedReminder.frontmatter.remindAt).toBe('2026-12-15');
+    expect(renderedReminder.frontmatter.priority).toBe('Yüksek');
+    expect(renderedReminder.frontmatter.done).toBe(false);
+
+    const renderedNone = renderNoteTemplate(
+      { ...blank, createdFormat: 'none' },
+      { now: sampleDate, locale: 'tr' }
+    );
+    expect(renderedNone.frontmatter.created).toBe('');
+
+    const sanitized = sanitizeNoteTemplateSettings(
+      { defaultTemplateId: 'nonexistent', templates: [quick] },
+      'tr'
+    );
+    expect(sanitized.templates.some((t) => t.id === 'blank')).toBe(true);
+    expect(sanitized.defaultTemplateId).toBe('blank');
+
+    // End-to-end disk persistence check with createNote + readNote
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-tpl-'));
+    try {
+      const created = await createNote(tmpDir, {
+        folder: renderedWeekly.folder,
+        title: renderedWeekly.title,
+        frontmatter: renderedWeekly.frontmatter,
+        content: renderedWeekly.content,
+      });
+      const reread = await readNote(tmpDir, created.id);
+      expect(reread?.frontmatter.created).toBe('2026-W51');
+      expect(reread?.tags).toEqual(['toplantı', 'haftalık']);
+      expect(parsePageCustomProps(reread!.frontmatter).length).toBeGreaterThanOrEqual(4);
+
+      const noDateNote = await createNote(tmpDir, {
+        title: 'Tarihsiz',
+        frontmatter: renderedNone.frontmatter,
+        content: '',
+      });
+      const rereadNoDate = await readNote(tmpDir, noDateNote.id);
+      expect(rereadNoDate?.frontmatter.created).toBeUndefined();
+    } finally {
+      clearVaultCache(tmpDir);
+      await fs.rm(tmpDir, { recursive: true, force: true });
     }
   });
 

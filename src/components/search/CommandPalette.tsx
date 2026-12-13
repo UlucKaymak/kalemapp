@@ -9,6 +9,7 @@ import type {
   ThemeStyleId,
 } from '@shared/types';
 import { THEME_STYLES } from '@/lib/themeEngine';
+import type { NoteTemplate } from '@/lib/noteTemplates';
 import { useI18n } from '@/lib/i18n';
 import { AppIcon } from '@/components/common/AppIcon';
 import {
@@ -42,6 +43,7 @@ interface CommandPaletteProps {
   notes: NoteSummary[];
   canvases?: CanvasSummary[];
   databases: DatabaseConfig[];
+  templates?: NoteTemplate[];
   theme: ThemeMode;
   appearanceMode?: AppearanceMode;
   themeStyle?: ThemeStyleId;
@@ -54,6 +56,8 @@ interface CommandPaletteProps {
   onSelectCanvas?: (canvasId: string) => void;
   onSelectDatabase: (dbId: string) => void;
   onCreateNoteWithTitle: (title: string) => void;
+  onCreateNoteFromTemplate?: (templateId: string) => void;
+  onOpenTemplateSettings?: () => void;
   onCreateCanvas?: () => void;
   onCreateDatabase: () => void;
   onOpenGraph: () => void;
@@ -84,6 +88,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   notes,
   canvases = [],
   databases,
+  templates = [],
   theme,
   appearanceMode,
   themeStyle,
@@ -96,6 +101,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onSelectCanvas,
   onSelectDatabase,
   onCreateNoteWithTitle,
+  onCreateNoteFromTemplate,
+  onOpenTemplateSettings,
   onCreateCanvas,
   onCreateDatabase,
   onOpenGraph,
@@ -230,6 +237,54 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               run: () => {
                 onClose();
                 onToggleDraw();
+              },
+            },
+          ]
+        : []),
+      ...(onCreateNoteFromTemplate
+        ? templates.map((tpl) => ({
+            id: `action:template:${tpl.id}`,
+            kind: 'action' as const,
+            title:
+              locale === 'en'
+                ? `New Note from Template: ${tpl.name}`
+                : `Şablondan Yeni Not: ${tpl.name}`,
+            subtitle:
+              tpl.description ||
+              (locale === 'en'
+                ? `Pattern: ${tpl.titlePattern}`
+                : `Başlık: ${tpl.titlePattern}`),
+            icon: (
+              <AppIcon
+                icon={tpl.icon}
+                fallback="file-text"
+                size={14}
+                className="text-[var(--accent)]"
+              />
+            ),
+            run: () => {
+              onClose();
+              onCreateNoteFromTemplate(tpl.id);
+            },
+          }))
+        : []),
+      ...(onOpenTemplateSettings
+        ? [
+            {
+              id: 'action:manage-templates',
+              kind: 'action' as const,
+              title:
+                locale === 'en'
+                  ? 'Settings: Note Templates'
+                  : 'Ayarlar: Not Şablonlarını Yönet',
+              subtitle:
+                locale === 'en'
+                  ? 'Configure weekly meetings, quick notes, reminders, created timestamps, and native properties'
+                  : 'Haftalık toplantı, anlık not, hatırlatma, tarih formatı ve native özellikleri düzenle',
+              icon: <Settings size={14} className="text-[var(--accent)]" />,
+              run: () => {
+                onClose();
+                onOpenTemplateSettings();
               },
             },
           ]
@@ -416,22 +471,28 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
     if (isCommandMode || q) {
       for (const act of actions) {
-        if (!q || `${act.title} ${act.subtitle}`.toLowerCase().includes(q)) {
+        if (
+          !q ||
+          normalizeTurkishSearchText(`${act.title} ${act.subtitle}`).includes(normQ)
+        ) {
           list.push(act);
         }
       }
     }
 
-    return list.slice(0, 16);
+    return list.slice(0, 18);
   }, [
     query,
     notes,
     noteSearchIndex,
     canvases,
     databases,
+    templates,
     isDrawActive,
     onSelectCanvas,
     onCreateCanvas,
+    onCreateNoteFromTemplate,
+    onOpenTemplateSettings,
     onToggleDraw,
     theme,
     appearanceMode,

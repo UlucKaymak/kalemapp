@@ -28,8 +28,6 @@ import {
   ExternalLink,
   FilePlus,
   FileText,
-  Folder,
-  FolderOpen,
   FolderPlus,
   HardDrive,
   Hash,
@@ -92,7 +90,9 @@ interface SideBarProps {
   onMarkAllMentionsRead: () => void;
   onSwitchVault?: () => void;
   onOpenVaultProfile?: (path: string) => void;
-  onOpenSettings?: (section?: 'workbench' | 'interface' | 'vaults' | 'shortcuts') => void;
+  onOpenSettings?: (
+    section?: 'workbench' | 'interface' | 'templates' | 'vaults' | 'shortcuts'
+  ) => void;
   showNewPageButton?: boolean;
   showNewCanvasButton?: boolean;
   showNewBaseButton?: boolean;
@@ -331,9 +331,19 @@ export const SideBar: React.FC<SideBarProps> = ({
                 className="text-[var(--text-secondary)] mr-0.5"
               />
             ) : isOpen ? (
-              <FolderOpen size={14} className="shrink-0 text-[var(--accent)] mr-0.5" />
+              <AppIcon
+                icon="ms:folder_open"
+                fallback="folder"
+                size={14}
+                className="text-[var(--accent)] mr-0.5"
+              />
             ) : (
-              <Folder size={14} className="shrink-0 text-[var(--text-muted)] mr-0.5" />
+              <AppIcon
+                icon="ms:folder"
+                fallback="folder"
+                size={14}
+                className="text-[var(--text-muted)] mr-0.5"
+              />
             )}
 
             <span className="truncate flex-1 leading-none">{node.name}</span>
@@ -397,7 +407,12 @@ export const SideBar: React.FC<SideBarProps> = ({
                 className="text-[var(--accent)]"
               />
             ) : isCanvas ? (
-              <LayoutDashboard size={13} className="text-[var(--accent)]" />
+              <AppIcon
+                icon="ms:dashboard"
+                fallback="layers"
+                size={13}
+                className="text-[var(--accent)]"
+              />
             ) : (
               <AppIcon
                 icon={node.icon}
@@ -476,7 +491,12 @@ export const SideBar: React.FC<SideBarProps> = ({
               className="text-[var(--accent)]"
             />
           ) : isCanvas ? (
-            <LayoutDashboard size={13} className="text-[var(--accent)]" />
+            <AppIcon
+              icon="ms:dashboard"
+              fallback="layers"
+              size={13}
+              className="text-[var(--accent)]"
+            />
           ) : (
             <AppIcon
               icon={node.icon}

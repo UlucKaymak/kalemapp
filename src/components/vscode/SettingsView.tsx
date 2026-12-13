@@ -15,6 +15,8 @@ import {
   type InterfacePrefs,
   type NewPageButtonSlot,
 } from '@/lib/interfacePrefs';
+import type { NoteTemplateSettings } from '@/lib/noteTemplates';
+import { TemplateSettingsSection } from './TemplateSettingsSection';
 import {
   ACCENT_PRESETS,
   getRelativeLuminance,
@@ -26,6 +28,7 @@ import { useDismissable } from '@/hooks/useDismissable';
 import {
   Check,
   ChevronDown,
+  FileCode2,
   FolderOpen,
   Globe,
   HardDrive,
@@ -42,7 +45,12 @@ import {
   Trash2,
 } from 'lucide-react';
 
-export type SettingsCategory = 'workbench' | 'interface' | 'vaults' | 'shortcuts';
+export type SettingsCategory =
+  | 'workbench'
+  | 'interface'
+  | 'templates'
+  | 'vaults'
+  | 'shortcuts';
 
 interface SettingsViewProps {
   initialCategory?: SettingsCategory;
@@ -59,6 +67,7 @@ interface SettingsViewProps {
   bottomPanelOpen: boolean;
   sidebarOpen: boolean;
   interfacePrefs: InterfacePrefs;
+  templateSettings: NoteTemplateSettings;
   vaultProfiles: VaultProfile[];
   secretStorageAvailable: boolean;
   userDataPath?: string | null;
@@ -72,6 +81,9 @@ interface SettingsViewProps {
   onToggleSidebar: () => void;
   onChangeInterfacePrefs: (patch: Partial<InterfacePrefs>) => void;
   onResetInterfacePrefs: () => void;
+  onChangeTemplateSettings: (next: NoteTemplateSettings) => void;
+  onResetTemplateSettings: () => void;
+  onCreateNoteFromTemplate?: (templateId: string) => void;
   onSwitchVault: () => void;
   onOpenVaultProfile: (path: string) => void;
   onUpdateVaultProfile?: (payload: {
@@ -99,6 +111,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   bottomPanelOpen,
   sidebarOpen,
   interfacePrefs,
+  templateSettings,
   vaultProfiles,
   secretStorageAvailable,
   userDataPath,
@@ -112,6 +125,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onToggleSidebar,
   onChangeInterfacePrefs,
   onResetInterfacePrefs,
+  onChangeTemplateSettings,
+  onResetTemplateSettings,
+  onCreateNoteFromTemplate,
   onSwitchVault,
   onOpenVaultProfile,
   onUpdateVaultProfile,
@@ -137,6 +153,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   useEffect(() => {
     if (!q) return;
     if (
+      'şablon template toplantı meeting anlık quick reminder hatırlatma günlük daily saatlik hourly haftalık weekly created etiket tag'.includes(
+        q
+      )
+    ) {
+      setCategory('templates');
+    } else if (
       'arayüz interface buton button yeni sayfa new page sekme tab breadcrumb yoğunluk density aktivite activity floating yüzer başlık titlebar'.includes(
         q
       )
@@ -219,6 +241,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       id: 'interface',
       label: locale === 'en' ? 'Interface Layout' : 'Arayüz Düzenleme',
       icon: SlidersHorizontal,
+    },
+    {
+      id: 'templates',
+      label: locale === 'en' ? 'Note Templates' : 'Not Şablonları',
+      icon: FileCode2,
     },
     { id: 'vaults', label: t('settings.cat.vaults'), icon: HardDrive },
     { id: 'shortcuts', label: t('settings.cat.shortcuts'), icon: Keyboard },
@@ -1053,6 +1080,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
               </div>
             </div>
+          )}
+
+          {category === 'templates' && (
+            <TemplateSettingsSection
+              settings={templateSettings}
+              locale={locale}
+              onChange={onChangeTemplateSettings}
+              onResetAll={onResetTemplateSettings}
+              onCreateNoteFromTemplate={onCreateNoteFromTemplate}
+            />
           )}
 
           {category === 'vaults' && (

@@ -42,6 +42,13 @@ import {
   saveInterfacePrefs,
   type InterfacePrefs,
 } from '@/lib/interfacePrefs';
+import {
+  getDefaultTemplateSettings,
+  loadNoteTemplateSettings,
+  renderNoteTemplate,
+  saveNoteTemplateSettings,
+  type NoteTemplateSettings,
+} from '@/lib/noteTemplates';
 import { NewPageQuickMenu } from '@/components/common/NewPageQuickMenu';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { ActivityBar, type ActivityPanel } from '@/components/vscode/ActivityBar';
@@ -217,6 +224,9 @@ export const App: React.FC = () => {
   const [interfacePrefs, setInterfacePrefs] = useState<InterfacePrefs>(() =>
     loadInterfacePrefs()
   );
+  const [templateSettings, setTemplateSettings] = useState<NoteTemplateSettings>(() =>
+    loadNoteTemplateSettings(resolveLocale(localeSetting, navigator.language))
+  );
   const [newPageMenu, setNewPageMenu] = useState<{
     anchorEl: HTMLElement;
     group: EditorGroupId;
@@ -230,6 +240,10 @@ export const App: React.FC = () => {
     saveInterfacePrefs(interfacePrefs);
   }, [interfacePrefs]);
 
+  useEffect(() => {
+    saveNoteTemplateSettings(templateSettings);
+  }, [templateSettings]);
+
   const handleChangeInterfacePrefs = useCallback((patch: Partial<InterfacePrefs>) => {
     setInterfacePrefs((prev) => ({ ...prev, ...patch }));
   }, []);
@@ -237,6 +251,14 @@ export const App: React.FC = () => {
   const handleResetInterfacePrefs = useCallback(() => {
     setInterfacePrefs({ ...DEFAULT_INTERFACE_PREFS });
   }, []);
+
+  const handleChangeTemplateSettings = useCallback((next: NoteTemplateSettings) => {
+    setTemplateSettings(next);
+  }, []);
+
+  const handleResetTemplateSettings = useCallback(() => {
+    setTemplateSettings(getDefaultTemplateSettings(locale));
+  }, [locale]);
 
   // Multi-Tab & Split Editor Workbench State (VS Code style — two independent tab groups)
   const [openTabs, setOpenTabs] = useState<EditorTab[]>([]);
@@ -885,6 +907,48 @@ export const App: React.FC = () => {
     };
   }, [client]);
 
+  const handleCreateNoteFromTemplate = useCallback(
+    async (
+      templateId: string,
+      options?: {
+        folderOverride?: string;
+        titleOverride?: string;
+        extraFrontmatter?: NoteFrontmatter;
+        group?: 'primary' | 'split';
+      }
+    ) => {
+      const tpl =
+        templateSettings.templates.find((item) => item.id === templateId) ||
+        templateSettings.templates[0];
+      if (!tpl) return;
+      const rendered = renderNoteTemplate(tpl, {
+        now: new Date(),
+        locale,
+        folderOverride: options?.folderOverride,
+        titleOverride: options?.titleOverride,
+        extraFrontmatter: options?.extraFrontmatter,
+      });
+      const created = await client.createNote({
+        folder: rendered.folder,
+        title: rendered.title,
+        frontmatter: rendered.frontmatter,
+        content: rendered.content,
+      });
+      const index = await client.scanVault();
+      setVault(index);
+      setLoadedNotes((prev) => ({ ...prev, [created.id]: created }));
+      const target =
+        options?.group ?? (isSplitOpenRef.current ? focusedGroupRef.current : 'primary');
+      openTabInGroup(
+        { id: `note:${created.id}`, kind: 'note', title: created.title, icon: created.icon },
+        target
+      );
+      if (target === 'split') setSplitEditorMode('rich');
+      else setEditorMode('rich');
+    },
+    [client, openTabInGroup, templateSettings, locale]
+  );
+
   const handleCreateNote = useCallback(
     async (
       folder = '',
@@ -892,6 +956,23 @@ export const App: React.FC = () => {
       frontmatter?: NoteFrontmatter,
       group?: 'primary' | 'split'
     ) => {
+      const isGenericBlankRequest =
+        !frontmatter &&
+        (!title || title === 'Adsız' || title === 'Untitled');
+      if (isGenericBlankRequest) {
+        const defaultTpl =
+          templateSettings.templates.find(
+            (item) => item.id === templateSettings.defaultTemplateId
+          ) || templateSettings.templates[0];
+        if (defaultTpl) {
+          await handleCreateNoteFromTemplate(defaultTpl.id, {
+            folderOverride: folder ? folder : undefined,
+            group,
+          });
+          return;
+        }
+      }
+
       const created = await client.createNote({
         folder,
         title,
@@ -910,7 +991,7 @@ export const App: React.FC = () => {
       if (target === 'split') setSplitEditorMode('rich');
       else setEditorMode('rich');
     },
-    [client, openTabInGroup]
+    [client, openTabInGroup, templateSettings, handleCreateNoteFromTemplate]
   );
 
   // Global VS Code Keyboard Shortcuts
@@ -1356,7 +1437,7 @@ export const App: React.FC = () => {
   );
 
   const applySwitchedVault = useCallback(
-    async (newIndex: VaultIndex) => {
+    async (newIndex: VaultIndex, options?: { skipDefaultNote?: boolean }) => {
       setVault(newIndex);
       setOpenTabs([]);
       setSplitTabs([]);
@@ -1374,7 +1455,7 @@ export const App: React.FC = () => {
       if (info?.vaultKind) setVaultKind(info.vaultKind);
       setVaultProfiles(profiles);
       appendLog(`Vault değiştirildi: ${newIndex.vaultName}`);
-      if (newIndex.notes.length > 0) {
+      if (!options?.skipDefaultNote && newIndex.notes.length > 0) {
         const first = await client.readNote(newIndex.notes[0].id);
         if (first) {
           setLoadedNotes({ [first.id]: first });
@@ -2257,6 +2338,7 @@ export const App: React.FC = () => {
                     bottomPanelOpen={bottomPanelOpen}
                     sidebarOpen={sidebarOpen}
                     interfacePrefs={interfacePrefs}
+                    templateSettings={templateSettings}
                     vaultProfiles={vaultProfiles}
                     secretStorageAvailable={secretStorageAvailable}
                     userDataPath={userDataPath}
@@ -2270,6 +2352,11 @@ export const App: React.FC = () => {
                     onToggleSidebar={() => setSidebarOpen((v) => !v)}
                     onChangeInterfacePrefs={handleChangeInterfacePrefs}
                     onResetInterfacePrefs={handleResetInterfacePrefs}
+                    onChangeTemplateSettings={handleChangeTemplateSettings}
+                    onResetTemplateSettings={handleResetTemplateSettings}
+                    onCreateNoteFromTemplate={(tplId) =>
+                      void handleCreateNoteFromTemplate(tplId, { group: 'primary' })
+                    }
                     onSwitchVault={handleSwitchVault}
                     onOpenVaultProfile={handleOpenVaultProfile}
                     onUpdateVaultProfile={handleUpdateVaultProfile}
@@ -2358,6 +2445,34 @@ export const App: React.FC = () => {
                         </kbd>
                       </button>
                     </div>
+
+                    {templateSettings.templates.some((tpl) => tpl.showInQuickMenu) && (
+                      <div className="mt-6 flex flex-wrap items-center justify-center gap-1.5 max-w-md">
+                        {templateSettings.templates
+                          .filter((tpl) => tpl.showInQuickMenu)
+                          .slice(0, 5)
+                          .map((tpl) => (
+                            <button
+                              key={tpl.id}
+                              type="button"
+                              onClick={() =>
+                                void handleCreateNoteFromTemplate(tpl.id, {
+                                  group: 'primary',
+                                })
+                              }
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 hover:border-[var(--accent)] hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
+                            >
+                              <AppIcon
+                                icon={tpl.icon}
+                                fallback="file-text"
+                                size={12}
+                                className="text-[var(--accent)]"
+                              />
+                              <span>{tpl.name}</span>
+                            </button>
+                          ))}
+                      </div>
+                    )}
                   </div>
                 )}
                 </ErrorBoundary>
@@ -2548,6 +2663,7 @@ export const App: React.FC = () => {
                           bottomPanelOpen={bottomPanelOpen}
                           sidebarOpen={sidebarOpen}
                           interfacePrefs={interfacePrefs}
+                          templateSettings={templateSettings}
                           vaultProfiles={vaultProfiles}
                           secretStorageAvailable={secretStorageAvailable}
                           userDataPath={userDataPath}
@@ -2561,6 +2677,11 @@ export const App: React.FC = () => {
                           onToggleSidebar={() => setSidebarOpen((v) => !v)}
                           onChangeInterfacePrefs={handleChangeInterfacePrefs}
                           onResetInterfacePrefs={handleResetInterfacePrefs}
+                          onChangeTemplateSettings={handleChangeTemplateSettings}
+                          onResetTemplateSettings={handleResetTemplateSettings}
+                          onCreateNoteFromTemplate={(tplId) =>
+                            void handleCreateNoteFromTemplate(tplId, { group: 'split' })
+                          }
                           onSwitchVault={handleSwitchVault}
                           onOpenVaultProfile={handleOpenVaultProfile}
                           onUpdateVaultProfile={handleUpdateVaultProfile}
@@ -2753,10 +2874,17 @@ export const App: React.FC = () => {
       {newPageMenu && (
         <NewPageQuickMenu
           anchorEl={newPageMenu.anchorEl}
+          templates={templateSettings.templates}
           onClose={() => setNewPageMenu(null)}
           onNewNote={() => {
             void handleCreateNote('', 'Adsız', undefined, newPageMenu.group);
           }}
+          onNewNoteFromTemplate={(templateId) => {
+            void handleCreateNoteFromTemplate(templateId, {
+              group: newPageMenu.group,
+            });
+          }}
+          onManageTemplates={() => openSettingsTab('templates')}
           onNewCanvas={() => {
             void handleCreateCanvas('');
           }}
@@ -2812,6 +2940,7 @@ export const App: React.FC = () => {
         notes={vault.notes}
         canvases={vault.canvases}
         databases={vault.databases}
+        templates={templateSettings.templates}
         theme={theme}
         appearanceMode={appearanceMode}
         themeStyle={themeStyle}
@@ -2828,6 +2957,10 @@ export const App: React.FC = () => {
         onSelectCanvas={(canvasId) => openCanvas(canvasId)}
         onSelectDatabase={(dbId) => openDatabase(dbId)}
         onCreateNoteWithTitle={(title) => handleCreateNote('', title)}
+        onCreateNoteFromTemplate={(templateId) =>
+          void handleCreateNoteFromTemplate(templateId)
+        }
+        onOpenTemplateSettings={() => openSettingsTab('templates')}
         onCreateCanvas={() => handleCreateCanvas('')}
         onCreateDatabase={() => {
           setModal({ type: 'database', parentFolder: '' });
