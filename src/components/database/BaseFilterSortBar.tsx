@@ -10,7 +10,7 @@ import type {
 } from '@shared/types';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useDismissable } from '@/hooks/useDismissable';
-import { ArrowDown, ArrowUp, ArrowUpDown, Filter, Plus, X } from 'lucide-react';
+import { ArrowUpDown, Filter, Plus, X } from 'lucide-react';
 
 const FILTER_OPERATORS: { value: BaseFilterOperator; label: string }[] = [
   { value: 'equals', label: 'eşittir' },
@@ -214,12 +214,39 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
     );
   };
 
+  const getPropLabel = (key: string) => {
+    if (key === 'title') return 'Not Adı';
+    return base.properties.find((p) => p.key === key)?.label || key;
+  };
+
+  const filterTooltip =
+    view.filters.length > 0
+      ? view.filters
+          .map(
+            (r) =>
+              `${getPropLabel(r.property)} ${opSymbol(r.operator)}${
+                r.operator !== 'is_empty' && r.operator !== 'is_not_empty' && r.value
+                  ? ` ${r.value}`
+                  : ''
+              }`
+          )
+          .join(' · ')
+      : 'Filtrele';
+
+  const sortTooltip =
+    view.sorts.length > 0
+      ? view.sorts
+          .map((s) => `${getPropLabel(s.property)} ${s.direction === 'asc' ? '↑' : '↓'}`)
+          .join(' · ')
+      : 'Sırala';
+
   return (
     <>
       <button
         ref={filterBtnRef}
         type="button"
         onClick={() => setOpenMenu(openMenu === 'filter' ? null : 'filter')}
+        title={filterTooltip}
         className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs cursor-pointer transition outline-none ${
           view.filters.length > 0
             ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
@@ -239,6 +266,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
         ref={sortBtnRef}
         type="button"
         onClick={() => setOpenMenu(openMenu === 'sort' ? null : 'sort')}
+        title={sortTooltip}
         className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs cursor-pointer transition outline-none ${
           view.sorts.length > 0
             ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
@@ -474,84 +502,6 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
         </FloatingPanel>
       )}
     </>
-  );
-};
-
-/** Compact Notion-style strip displaying active Filter & Sort pills right below the header */
-export const ActiveFilterSortStrip: React.FC<{
-  base: BaseConfig;
-  view: BaseViewConfig;
-  onChangeView: (patch: Partial<BaseViewConfig>) => void;
-}> = ({ base, view, onChangeView }) => {
-  if (view.filters.length === 0 && view.sorts.length === 0) return null;
-
-  const getLabel = (key: string) => {
-    if (key === 'title') return 'Not Adı';
-    return base.properties.find((p) => p.key === key)?.label || key;
-  };
-
-  return (
-    <div className="flex items-center flex-wrap gap-1.5 px-3.5 py-1.5 border-b border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] text-[11px]">
-      {view.sorts.map((sort, idx) => (
-        <span
-          key={`sort-${sort.property}-${idx}`}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-primary)]"
-        >
-          <button
-            type="button"
-            onClick={() => {
-              const next = [...view.sorts];
-              next[idx] = {
-                ...sort,
-                direction: sort.direction === 'asc' ? 'desc' : 'asc',
-              };
-              onChangeView({ sorts: next });
-            }}
-            className="inline-flex items-center gap-1 cursor-pointer outline-none"
-            title="Sıralama yönünü çevir"
-          >
-            {sort.direction === 'asc' ? <ArrowUp size={10} /> : <ArrowDown size={10} />}
-            <span>{getLabel(sort.property)}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              onChangeView({
-                sorts: view.sorts.filter((_, i) => i !== idx),
-              })
-            }
-            className="opacity-55 hover:opacity-100 cursor-pointer outline-none"
-          >
-            <X size={10} />
-          </button>
-        </span>
-      ))}
-
-      {view.filters.map((rule) => (
-        <span
-          key={rule.id}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-primary)]"
-        >
-          <Filter size={9.5} className="text-[var(--text-muted)]" />
-          <span className="text-[var(--text-secondary)]">{getLabel(rule.property)}</span>
-          <span className="text-[var(--text-muted)]">{opSymbol(rule.operator)}</span>
-          {rule.operator !== 'is_empty' && rule.operator !== 'is_not_empty' && (
-            <span className="font-medium">{rule.value || '…'}</span>
-          )}
-          <button
-            type="button"
-            onClick={() =>
-              onChangeView({
-                filters: view.filters.filter((r) => r.id !== rule.id),
-              })
-            }
-            className="opacity-55 hover:opacity-100 cursor-pointer outline-none"
-          >
-            <X size={10} />
-          </button>
-        </span>
-      ))}
-    </div>
   );
 };
 

@@ -10,7 +10,6 @@ import { applyBaseFiltersAndSorts } from '@shared/baseEngine';
 import type { BaseFilterRule, BaseViewType } from '@shared/types';
 import { BasePropertyCell, getOptionColors } from '@/components/database/BasePropertyCell';
 import {
-  ActiveFilterSortStrip,
   FilterSortTriggers,
   toggleColumnSort,
 } from '@/components/database/BaseFilterSortBar';
@@ -308,14 +307,6 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
             </button>
           </div>
         </div>
-
-        {activeView && (
-          <ActiveFilterSortStrip
-            base={base}
-            view={activeView}
-            onChangeView={patchActiveView}
-          />
-        )}
 
         {/* Inline View Body */}
         <div className="p-3">

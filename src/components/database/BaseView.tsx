@@ -26,7 +26,6 @@ import {
   getOptionColors,
 } from './BasePropertyCell';
 import {
-  ActiveFilterSortStrip,
   FilterSortTriggers,
   toggleColumnSort,
 } from './BaseFilterSortBar';
@@ -973,13 +972,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
           </div>
         </div>
       </div>
-
-      {/* Active Filter & Sort Pills Strip */}
-      <ActiveFilterSortStrip
-        base={base}
-        view={activeView}
-        onChangeView={patchActiveView}
-      />
 
       {/* ================= ACTIVE BASE VIEW CONTENT ================= */}
       <div className="flex-1 overflow-auto px-8 py-6">
