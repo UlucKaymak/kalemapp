@@ -6,6 +6,7 @@ import type {
   ThemeMode,
   VaultIndex,
   VaultKind,
+  VaultProfile,
 } from '@shared/types';
 import { getVaultClient } from '@/lib/vaultClient';
 import { WorkspaceProvider } from '@/context/WorkspaceContext';
@@ -16,6 +17,13 @@ import { SideBar, type EditorTab } from '@/components/vscode/SideBar';
 import { TitleBar } from '@/components/vscode/TitleBar';
 import { TabBar } from '@/components/vscode/TabBar';
 import { StatusBar } from '@/components/vscode/StatusBar';
+import {
+  BottomPanel,
+  type BottomPanelTab,
+  type OutputLogEntry,
+  type VaultProblem,
+} from '@/components/vscode/BottomPanel';
+import { SettingsView } from '@/components/vscode/SettingsView';
 import { NoteEditor } from '@/components/editor/NoteEditor';
 import { SidePeekPanel } from '@/components/editor/SidePeekPanel';
 import { InspectorPanel } from '@/components/inspector/InspectorPanel';
@@ -61,13 +69,33 @@ export const App: React.FC = () => {
     localStorage.setItem('terracota_show_status_bar', String(showStatusBar));
   }, [showStatusBar]);
 
-  // Multi-Tab Workspace State (VS Code style)
+  // Multi-Tab & Split Editor Workbench State (VS Code style)
   const [openTabs, setOpenTabs] = useState<EditorTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
+  const [splitTabId, setSplitTabId] = useState<string | null>(null);
+  const [splitRatio, setSplitRatio] = useState<number>(50);
   const [loadedNotes, setLoadedNotes] = useState<Record<string, NoteDocument>>({});
   const [peekNoteId, setPeekNoteId] = useState<string | null>(null);
   const [editorMode, setEditorMode] = useState<'rich' | 'source'>('rich');
   const [graphLocalMode, setGraphLocalMode] = useState(false);
+
+  // VS Code Bottom Panel (Problems & Output) + Vault Profiles + Secret Store state
+  const [bottomPanelOpen, setBottomPanelOpen] = useState<boolean>(false);
+  const [bottomPanelTab, setBottomPanelTab] = useState<BottomPanelTab>('problems');
+  const [bottomPanelHeight, setBottomPanelHeight] = useState<number>(210);
+  const [outputLogs, setOutputLogs] = useState<OutputLogEntry[]>([]);
+  const [vaultProfiles, setVaultProfiles] = useState<VaultProfile[]>([]);
+  const [secretStorageAvailable, setSecretStorageAvailable] = useState<boolean>(false);
+  const sessionRestoredRef = useRef<string | null>(null);
+
+  const appendLog = useCallback((message: string, level: 'info' | 'warn' = 'info') => {
+    const now = new Date();
+    const timestamp = now.toTimeString().slice(0, 8);
+    setOutputLogs((prev) => [
+      ...prev.slice(-149),
+      { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, timestamp, level, message },
+    ]);
+  }, []);
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [modal, setModal] = useState<PromptModalState | null>(null);
@@ -221,6 +249,39 @@ export const App: React.FC = () => {
     setActiveTabId(tabId);
   }, []);
 
+  // Open Settings in a VS Code Tab (⌘,)
+  const openSettingsTab = useCallback(() => {
+    const tabId = 'settings:main';
+    setOpenTabs((prev) => {
+      if (prev.some((t) => t.id === tabId)) return prev;
+      return [...prev, { id: tabId, kind: 'settings', title: 'Ayarlar' }];
+    });
+    setActiveTabId(tabId);
+  }, []);
+
+  // Reorder VS Code Tabs via Drag-and-Drop
+  const handleReorderTabs = useCallback((fromId: string, toId: string) => {
+    setOpenTabs((prev) => {
+      const fromIdx = prev.findIndex((t) => t.id === fromId);
+      const toIdx = prev.findIndex((t) => t.id === toId);
+      if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return next;
+    });
+  }, []);
+
+  // Toggle VS Code Split Editor Right (⌘\)
+  const handleToggleSplit = useCallback(() => {
+    setSplitTabId((prev) => {
+      if (prev) return null;
+      const candidate =
+        openTabs.find((t) => t.id !== activeTabId)?.id || activeTabId || null;
+      return candidate;
+    });
+  }, [openTabs, activeTabId]);
+
   // Close a VS Code Tab
   const closeTab = useCallback(
     (tabId: string) => {
@@ -234,22 +295,127 @@ export const App: React.FC = () => {
         }
         return next;
       });
+      setSplitTabId((prev) => (prev === tabId ? null : prev));
     },
     [activeTabId]
   );
 
-  // Initial Vault load + Chokidar watcher
+  // Lazy-load note documents whenever activeTabId or splitTabId points to a restored note
+  useEffect(() => {
+    const noteTabIds = [activeTabId, splitTabId].filter(
+      (id): id is string => Boolean(id && id.startsWith('note:'))
+    );
+    for (const tabId of noteTabIds) {
+      const noteId = tabId.replace(/^note:/, '');
+      if (!loadedNotes[noteId]) {
+        void client.readNote(noteId).then((doc) => {
+          if (doc) {
+            setLoadedNotes((prev) => ({ ...prev, [doc.id]: doc }));
+          }
+        });
+      }
+    }
+  }, [activeTabId, splitTabId, loadedNotes, client]);
+
+  // Persist VS Code workbench session per vault (open tabs, active/split tab, layout)
+  useEffect(() => {
+    if (!vault || sessionRestoredRef.current !== vault.vaultPath) return;
+    try {
+      const key = `terracota_session_v1:${vault.vaultPath}`;
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          openTabs,
+          activeTabId,
+          splitTabId,
+          sidebarOpen,
+          sidebarWidth,
+          bottomPanelOpen,
+          bottomPanelHeight,
+        })
+      );
+    } catch {
+      // ignore storage quota
+    }
+  }, [
+    vault,
+    openTabs,
+    activeTabId,
+    splitTabId,
+    sidebarOpen,
+    sidebarWidth,
+    bottomPanelOpen,
+    bottomPanelHeight,
+  ]);
+
+  // Initial Vault load + Session Restore + Chokidar watcher
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const [index, info] = await Promise.all([
+      const [index, info, profiles, secAvail] = await Promise.all([
         client.scanVault(),
         client.getVaultInfo().catch(() => null),
+        client.getVaultProfiles().catch(() => []),
+        client.isSecretStorageAvailable().catch(() => false),
       ]);
       if (!mounted) return;
       if (info?.vaultKind) setVaultKind(info.vaultKind);
+      setVaultProfiles(profiles);
+      setSecretStorageAvailable(secAvail);
       setVault(index);
-      if (index.notes.length > 0) {
+      appendLog(
+        `Vault yüklendi: ${index.vaultName} (${index.notes.length} not, ${index.bases.length} Base)`
+      );
+
+      // Attempt to restore previous session tabs for this vault
+      let restored = false;
+      try {
+        const raw = localStorage.getItem(`terracota_session_v1:${index.vaultPath}`);
+        if (raw) {
+          const saved = JSON.parse(raw) as {
+            openTabs?: EditorTab[];
+            activeTabId?: string | null;
+            splitTabId?: string | null;
+            sidebarOpen?: boolean;
+            sidebarWidth?: number;
+            bottomPanelOpen?: boolean;
+            bottomPanelHeight?: number;
+          };
+          if (typeof saved.sidebarOpen === 'boolean') setSidebarOpen(saved.sidebarOpen);
+          if (typeof saved.sidebarWidth === 'number') setSidebarWidth(saved.sidebarWidth);
+          if (typeof saved.bottomPanelOpen === 'boolean') {
+            setBottomPanelOpen(saved.bottomPanelOpen);
+          }
+          if (typeof saved.bottomPanelHeight === 'number') {
+            setBottomPanelHeight(saved.bottomPanelHeight);
+          }
+          const noteIdSet = new Set(index.notes.map((n) => n.id));
+          const baseIdSet = new Set(index.bases.map((b) => b.id));
+          const validTabs = (saved.openTabs || []).filter((t) => {
+            if (t.kind === 'note') return noteIdSet.has(t.id.replace(/^note:/, ''));
+            if (t.kind === 'database') return baseIdSet.has(t.id.replace(/^db:/, ''));
+            return t.kind === 'graph' || t.kind === 'settings';
+          });
+          if (validTabs.length > 0) {
+            const nextActive =
+              saved.activeTabId && validTabs.some((t) => t.id === saved.activeTabId)
+                ? saved.activeTabId
+                : validTabs[0].id;
+            const nextSplit =
+              saved.splitTabId && validTabs.some((t) => t.id === saved.splitTabId)
+                ? saved.splitTabId
+                : null;
+            setOpenTabs(validTabs);
+            setActiveTabId(nextActive);
+            setSplitTabId(nextSplit);
+            restored = true;
+          }
+        }
+      } catch {
+        // fallback to default note
+      }
+
+      if (!restored && index.notes.length > 0) {
         const welcome =
           index.notes.find((n) => n.name.toLowerCase().includes('hoş geldin')) ||
           index.notes[0];
@@ -263,12 +429,14 @@ export const App: React.FC = () => {
           setActiveTabId(tabId);
         }
       }
+      sessionRestoredRef.current = index.vaultPath;
     })();
 
     const unsubscribe = client.onVaultChanged(async () => {
       const index = await client.scanVault();
       if (!mounted) return;
       setVault(index);
+      appendLog(`Harici dosya değişikliği senkronlandı (${index.notes.length} not)`);
 
       // Refresh any currently loaded open notes whose mtime changed on disk (external edit / Git pull)
       setLoadedNotes((prev) => {
@@ -334,6 +502,15 @@ export const App: React.FC = () => {
       } else if (key === 'b' && e.shiftKey) {
         e.preventDefault();
         setShowStatusBar((v) => !v);
+      } else if (key === 'j') {
+        e.preventDefault();
+        setBottomPanelOpen((v) => !v);
+      } else if (key === ',') {
+        e.preventDefault();
+        openSettingsTab();
+      } else if (key === '\\') {
+        e.preventDefault();
+        handleToggleSplit();
       } else if (key === 'b' && !e.shiftKey) {
         // Only toggle sidebar if not focused inside editor text formatting
         const activeEl = document.activeElement;
@@ -361,7 +538,14 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleCreateNote, openGraphTab, closeTab, activeTabId]);
+  }, [
+    handleCreateNote,
+    openGraphTab,
+    openSettingsTab,
+    handleToggleSplit,
+    closeTab,
+    activeTabId,
+  ]);
 
   const handleSaveNote = useCallback(
     async (noteId: string, content: string, frontmatter: NoteFrontmatter) => {
@@ -588,26 +772,51 @@ export const App: React.FC = () => {
     [client]
   );
 
+  const applySwitchedVault = useCallback(
+    async (newIndex: VaultIndex) => {
+      setVault(newIndex);
+      setOpenTabs([]);
+      setLoadedNotes({});
+      setActiveTabId(null);
+      setSplitTabId(null);
+      setPeekNoteId(null);
+      sessionRestoredRef.current = newIndex.vaultPath;
+      const [info, profiles] = await Promise.all([
+        client.getVaultInfo().catch(() => null),
+        client.getVaultProfiles().catch(() => []),
+      ]);
+      if (info?.vaultKind) setVaultKind(info.vaultKind);
+      setVaultProfiles(profiles);
+      appendLog(`Vault değiştirildi: ${newIndex.vaultName}`);
+      if (newIndex.notes.length > 0) {
+        const first = await client.readNote(newIndex.notes[0].id);
+        if (first) {
+          setLoadedNotes({ [first.id]: first });
+          const tabId = `note:${first.id}`;
+          setOpenTabs([
+            { id: tabId, kind: 'note', title: first.title, icon: first.icon },
+          ]);
+          setActiveTabId(tabId);
+        }
+      }
+    },
+    [client, appendLog]
+  );
+
   const handleSwitchVault = useCallback(async () => {
     const newIndex = await client.selectVaultFolder();
     if (!newIndex) return;
-    setVault(newIndex);
-    setOpenTabs([]);
-    setLoadedNotes({});
-    setActiveTabId(null);
-    setPeekNoteId(null);
-    if (newIndex.notes.length > 0) {
-      const first = await client.readNote(newIndex.notes[0].id);
-      if (first) {
-        setLoadedNotes({ [first.id]: first });
-        const tabId = `note:${first.id}`;
-        setOpenTabs([
-          { id: tabId, kind: 'note', title: first.title, icon: first.icon },
-        ]);
-        setActiveTabId(tabId);
-      }
-    }
-  }, [client]);
+    await applySwitchedVault(newIndex);
+  }, [client, applySwitchedVault]);
+
+  const handleOpenVaultProfile = useCallback(
+    async (targetPath: string) => {
+      const newIndex = await client.openVaultProfile(targetPath);
+      if (!newIndex) return;
+      await applySwitchedVault(newIndex);
+    },
+    [client, applySwitchedVault]
+  );
 
   const handleSelectActivityPanel = (panel: ActivityPanel) => {
     if (sidebarOpen && activePanel === panel) {
@@ -675,9 +884,9 @@ export const App: React.FC = () => {
     [myMentions, readMentionIds]
   );
 
-  // Live broken [[Wikilink]] diagnostic count for optional Status Bar / Problems
-  const brokenLinkCount = useMemo(() => {
-    if (!vault) return 0;
+  // Live Vault Problems list (broken [[Wikilinks]]) for Bottom Panel & Status Bar
+  const vaultProblems = useMemo<VaultProblem[]>(() => {
+    if (!vault) return [];
     const validTargets = new Set<string>();
     for (const n of vault.notes) {
       validTargets.add(n.name.toLowerCase());
@@ -688,14 +897,26 @@ export const App: React.FC = () => {
       validTargets.add(b.name.toLowerCase());
       validTargets.add(b.id.toLowerCase());
     }
-    let broken = 0;
+    const problems: VaultProblem[] = [];
     for (const n of vault.notes) {
       for (const link of n.outgoingLinks) {
-        if (!validTargets.has(link.toLowerCase())) broken += 1;
+        if (!validTargets.has(link.toLowerCase())) {
+          problems.push({
+            id: `broken:${n.id}:${link}`,
+            kind: 'broken-link',
+            severity: 'warning',
+            sourceId: n.id,
+            sourceTitle: n.title,
+            target: link,
+            message: `Çözümlenmemiş bağlantı: [[${link}]]`,
+          });
+        }
       }
     }
-    return broken;
+    return problems;
   }, [vault]);
+
+  const brokenLinkCount = vaultProblems.length;
 
   const handleCreateBaseInline = useCallback(
     async (options: { name: string; icon?: string }) => {
@@ -753,8 +974,45 @@ export const App: React.FC = () => {
     if (activeTab.kind === 'graph') {
       return [vault.vaultName, 'Graph View'];
     }
+    if (activeTab.kind === 'settings') {
+      return [vault.vaultName, 'Ayarlar'];
+    }
     return [];
   }, [vault, activeTab, activeNote, activeDatabase]);
+
+  const splitTab = useMemo(
+    () => (splitTabId ? openTabs.find((t) => t.id === splitTabId) || null : null),
+    [openTabs, splitTabId]
+  );
+  const splitNoteId =
+    splitTab?.kind === 'note' ? splitTab.id.replace(/^note:/, '') : null;
+  const splitNote = splitNoteId ? loadedNotes[splitNoteId] || null : null;
+  const splitDatabaseId =
+    splitTab?.kind === 'database' ? splitTab.id.replace(/^db:/, '') : null;
+  const splitDatabase = useMemo(
+    () => vault?.databases.find((d) => d.id === splitDatabaseId) || null,
+    [vault, splitDatabaseId]
+  );
+
+  const handleStartSplitResize = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      const container = (e.currentTarget as HTMLElement).parentElement;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      const onMove = (ev: MouseEvent) => {
+        const pct = ((ev.clientX - rect.left) / rect.width) * 100;
+        setSplitRatio(Math.min(Math.max(pct, 25), 75));
+      };
+      const onUp = () => {
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    },
+    []
+  );
 
   if (!vault) {
     return (
@@ -778,8 +1036,10 @@ export const App: React.FC = () => {
       <TitleBar
         vaultName={vault.vaultName}
         sidebarOpen={sidebarOpen}
+        bottomPanelOpen={bottomPanelOpen}
         inspectorOpen={inspectorOpen}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
+        onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
         onToggleInspector={() => setInspectorOpen((v) => !v)}
         onOpenCommandPalette={() => setSearchOpen(true)}
       />
@@ -790,10 +1050,12 @@ export const App: React.FC = () => {
           activePanel={activePanel}
           sidebarOpen={sidebarOpen}
           isGraphActive={activeTab?.kind === 'graph'}
+          isSettingsActive={activeTab?.kind === 'settings'}
           unreadMentionsCount={unreadMentionsCount}
           theme={theme}
           onSelectPanel={handleSelectActivityPanel}
           onOpenGraph={() => openGraphTab(false)}
+          onOpenSettings={openSettingsTab}
           onOpenCommandPalette={() => setSearchOpen(true)}
           onSwitchVault={handleSwitchVault}
           onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
@@ -846,7 +1108,7 @@ export const App: React.FC = () => {
           />
         )}
 
-        {/* Main Editor Group (VS Code TabBar + Pure Notion Page / Database / Graph) */}
+        {/* Main Editor Group + Optional Split Pane + Collapsible Bottom Panel */}
         <main className="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--vsc-editor-bg)]">
           <TabBar
             tabs={openTabs}
@@ -854,8 +1116,11 @@ export const App: React.FC = () => {
             breadcrumbSegments={breadcrumbSegments}
             editorMode={editorMode}
             isNoteActive={activeTab?.kind === 'note'}
+            isSplitOpen={Boolean(splitTab)}
             onSelectTab={setActiveTabId}
             onCloseTab={closeTab}
+            onReorderTabs={handleReorderTabs}
+            onToggleSplit={handleToggleSplit}
             onNewNote={() => handleCreateNote('')}
             onToggleEditorMode={() =>
               setEditorMode((m) => (m === 'rich' ? 'source' : 'rich'))
@@ -863,119 +1128,277 @@ export const App: React.FC = () => {
           />
 
           <div className="flex-1 flex min-h-0 overflow-hidden">
-            <ErrorBoundary
-              compact
-              fallbackTitle="Aktif görünüm yüklenirken hata oluştu"
-              key={activeTabId || 'empty'}
+            {/* Primary Editor Pane */}
+            <div
+              className="flex min-w-0 min-h-0 overflow-hidden"
+              style={{ flex: splitTab ? `0 0 ${splitRatio}%` : '1 1 0%' }}
             >
-            {activeTab?.kind === 'note' && activeNote && (
-              <NoteEditor
-                note={activeNote}
-                allNotes={vault.notes}
-                mode={editorMode}
-                onSave={handleSaveNote}
-                onSaveRaw={handleSaveNoteRaw}
-                onRename={handleRenameNote}
-                onDelete={handleDeleteNote}
-                onNavigateWikilink={handleNavigateWikilink}
-                onSelectTag={() => {
-                  setActivePanel('tags');
-                  setSidebarOpen(true);
-                }}
-              />
-            )}
-
-            {activeTab?.kind === 'database' && activeDatabase && (
-              <BaseView
-                base={activeDatabase}
-                allBases={vault.bases}
-                allNotes={vault.notes}
-                onOpenNote={openPeekNote}
-                onUpdateNoteFrontmatter={handleUpdateRecordFrontmatter}
-                onCreateRecord={handleCreateDatabaseRecord}
-                onUpdateBaseConfig={handleUpdateDatabaseConfig}
-              />
-            )}
-
-            {activeTab?.kind === 'graph' && (
-              <GraphView
-                notes={vault.notes}
-                activeNoteId={activeNoteId}
-                initialLocalMode={graphLocalMode}
-                theme={theme}
-                onOpenNote={openNote}
-                onSelectTagFilter={() => {
-                  setActivePanel('tags');
-                  setSidebarOpen(true);
-                }}
-              />
-            )}
-
-            {/* Minimalist Obsidian-style Empty Tab Actions */}
-            {!activeTab && (
-              <div className="flex-1 flex flex-col items-center justify-center p-8 select-none">
-                <div className="flex flex-col gap-2.5 w-[216px]">
-                  <button
-                    type="button"
-                    onClick={() => handleCreateNote('', 'Adsız')}
-                    className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[14px] text-[var(--text-primary)] transition cursor-pointer"
-                  >
-                    <span className="flex items-center gap-3">
-                      <SquarePen size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
-                      <span>Yeni not</span>
-                    </span>
-                    <kbd className="text-[11px] font-mono-code px-2 py-0.5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-secondary)]">
-                      ⌘ N
-                    </kbd>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setModal({ type: 'database', parentFolder: '' });
-                      setModalInput('');
-                      setModalIcon('🗂️');
+              <ErrorBoundary
+                compact
+                fallbackTitle="Aktif görünüm yüklenirken hata oluştu"
+                key={activeTabId || 'empty'}
+              >
+                {activeTab?.kind === 'note' && activeNote && (
+                  <NoteEditor
+                    note={activeNote}
+                    allNotes={vault.notes}
+                    mode={editorMode}
+                    onSave={handleSaveNote}
+                    onSaveRaw={handleSaveNoteRaw}
+                    onRename={handleRenameNote}
+                    onDelete={handleDeleteNote}
+                    onNavigateWikilink={handleNavigateWikilink}
+                    onSelectTag={() => {
+                      setActivePanel('tags');
+                      setSidebarOpen(true);
                     }}
-                    className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[14px] text-[var(--text-primary)] transition cursor-pointer"
-                  >
-                    <span className="flex items-center gap-3">
-                      <TableProperties size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
-                      <span>Yeni base</span>
-                    </span>
-                  </button>
+                  />
+                )}
 
-                  <button
-                    type="button"
-                    onClick={() => openGraphTab(false)}
-                    className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[14px] text-[var(--text-primary)] transition cursor-pointer"
-                  >
-                    <span className="flex items-center gap-3">
-                      <Network size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
-                      <span>Graph view</span>
-                    </span>
-                    <kbd className="text-[11px] font-mono-code px-2 py-0.5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-secondary)]">
-                      ⌘ G
-                    </kbd>
-                  </button>
+                {activeTab?.kind === 'database' && activeDatabase && (
+                  <BaseView
+                    base={activeDatabase}
+                    allBases={vault.bases}
+                    allNotes={vault.notes}
+                    onOpenNote={openPeekNote}
+                    onUpdateNoteFrontmatter={handleUpdateRecordFrontmatter}
+                    onCreateRecord={handleCreateDatabaseRecord}
+                    onUpdateBaseConfig={handleUpdateDatabaseConfig}
+                  />
+                )}
 
-                  <button
-                    type="button"
-                    onClick={() => setSearchOpen(true)}
-                    className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[14px] text-[var(--text-primary)] transition cursor-pointer"
-                  >
-                    <span className="flex items-center gap-3">
-                      <Search size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
-                      <span>Dosyaya git</span>
-                    </span>
-                    <kbd className="text-[11px] font-mono-code px-2 py-0.5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-secondary)]">
-                      ⌘ O
-                    </kbd>
-                  </button>
+                {activeTab?.kind === 'graph' && (
+                  <GraphView
+                    notes={vault.notes}
+                    activeNoteId={activeNoteId}
+                    initialLocalMode={graphLocalMode}
+                    theme={theme}
+                    onOpenNote={openNote}
+                    onSelectTagFilter={() => {
+                      setActivePanel('tags');
+                      setSidebarOpen(true);
+                    }}
+                  />
+                )}
+
+                {activeTab?.kind === 'settings' && (
+                  <SettingsView
+                    theme={theme}
+                    vaultName={vault.vaultName}
+                    vaultPath={vault.vaultPath}
+                    vaultKind={vaultKind}
+                    showStatusBar={showStatusBar}
+                    bottomPanelOpen={bottomPanelOpen}
+                    sidebarOpen={sidebarOpen}
+                    vaultProfiles={vaultProfiles}
+                    secretStorageAvailable={secretStorageAvailable}
+                    onToggleTheme={() =>
+                      setTheme((t) => (t === 'dark' ? 'light' : 'dark'))
+                    }
+                    onToggleStatusBar={() => setShowStatusBar((v) => !v)}
+                    onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
+                    onToggleSidebar={() => setSidebarOpen((v) => !v)}
+                    onSwitchVault={handleSwitchVault}
+                    onOpenVaultProfile={handleOpenVaultProfile}
+                  />
+                )}
+
+                {/* Minimalist Obsidian-style Empty Tab Actions */}
+                {!activeTab && (
+                  <div className="flex-1 flex flex-col items-center justify-center p-8 select-none">
+                    <div className="flex flex-col gap-2.5 w-[216px]">
+                      <button
+                        type="button"
+                        onClick={() => handleCreateNote('', 'Adsız')}
+                        className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[14px] text-[var(--text-primary)] transition cursor-pointer"
+                      >
+                        <span className="flex items-center gap-3">
+                          <SquarePen size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
+                          <span>Yeni not</span>
+                        </span>
+                        <kbd className="text-[11px] font-mono-code px-2 py-0.5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-secondary)]">
+                          ⌘ N
+                        </kbd>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setModal({ type: 'database', parentFolder: '' });
+                          setModalInput('');
+                          setModalIcon('🗂️');
+                        }}
+                        className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[14px] text-[var(--text-primary)] transition cursor-pointer"
+                      >
+                        <span className="flex items-center gap-3">
+                          <TableProperties size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
+                          <span>Yeni base</span>
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => openGraphTab(false)}
+                        className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[14px] text-[var(--text-primary)] transition cursor-pointer"
+                      >
+                        <span className="flex items-center gap-3">
+                          <Network size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
+                          <span>Graph view</span>
+                        </span>
+                        <kbd className="text-[11px] font-mono-code px-2 py-0.5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-secondary)]">
+                          ⌘ G
+                        </kbd>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSearchOpen(true)}
+                        className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[14px] text-[var(--text-primary)] transition cursor-pointer"
+                      >
+                        <span className="flex items-center gap-3">
+                          <Search size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
+                          <span>Dosyaya git</span>
+                        </span>
+                        <kbd className="text-[11px] font-mono-code px-2 py-0.5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-secondary)]">
+                          ⌘ P
+                        </kbd>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </ErrorBoundary>
+            </div>
+
+            {/* Secondary Split Editor Pane (⌘\) */}
+            {splitTab && (
+              <>
+                <div
+                  onMouseDown={handleStartSplitResize}
+                  className="w-[4px] shrink-0 cursor-col-resize bg-[var(--vsc-border)] hover:bg-[var(--accent)]/50 transition-colors"
+                  title="Bölünmüş ekranı yeniden boyutlandır"
+                />
+                <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-[var(--vsc-editor-bg)]">
+                  {/* Split Group Mini Tab Header */}
+                  <div className="h-[30px] shrink-0 flex items-center justify-between px-3 border-b border-[var(--vsc-border)] bg-[var(--vsc-tabbar-bg)] text-[11.5px] select-none">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                        Bölünmüş
+                      </span>
+                      <select
+                        value={splitTab.id}
+                        onChange={(e) => setSplitTabId(e.target.value)}
+                        className="bg-transparent text-[var(--text-primary)] font-medium outline-none cursor-pointer truncate max-w-[220px]"
+                      >
+                        {openTabs.map((t) => (
+                          <option
+                            key={t.id}
+                            value={t.id}
+                            className="bg-[var(--vsc-elevated)] text-[var(--text-primary)]"
+                          >
+                            {t.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSplitTabId(null)}
+                      title="Bölünmüş Görünümü Kapat (⌘\\)"
+                      className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+
+                  <div className="flex-1 flex min-h-0 overflow-hidden">
+                    <ErrorBoundary
+                      compact
+                      fallbackTitle="Bölünmüş görünüm yüklenirken hata oluştu"
+                      key={`split:${splitTab.id}`}
+                    >
+                      {splitTab.kind === 'note' && splitNote && (
+                        <NoteEditor
+                          note={splitNote}
+                          allNotes={vault.notes}
+                          mode="rich"
+                          onSave={handleSaveNote}
+                          onSaveRaw={handleSaveNoteRaw}
+                          onRename={handleRenameNote}
+                          onDelete={handleDeleteNote}
+                          onNavigateWikilink={handleNavigateWikilink}
+                          onSelectTag={() => {
+                            setActivePanel('tags');
+                            setSidebarOpen(true);
+                          }}
+                        />
+                      )}
+                      {splitTab.kind === 'database' && splitDatabase && (
+                        <BaseView
+                          base={splitDatabase}
+                          allBases={vault.bases}
+                          allNotes={vault.notes}
+                          onOpenNote={openPeekNote}
+                          onUpdateNoteFrontmatter={handleUpdateRecordFrontmatter}
+                          onCreateRecord={handleCreateDatabaseRecord}
+                          onUpdateBaseConfig={handleUpdateDatabaseConfig}
+                        />
+                      )}
+                      {splitTab.kind === 'graph' && (
+                        <GraphView
+                          notes={vault.notes}
+                          activeNoteId={activeNoteId}
+                          initialLocalMode={graphLocalMode}
+                          theme={theme}
+                          onOpenNote={openNote}
+                          onSelectTagFilter={() => {
+                            setActivePanel('tags');
+                            setSidebarOpen(true);
+                          }}
+                        />
+                      )}
+                      {splitTab.kind === 'settings' && (
+                        <SettingsView
+                          theme={theme}
+                          vaultName={vault.vaultName}
+                          vaultPath={vault.vaultPath}
+                          vaultKind={vaultKind}
+                          showStatusBar={showStatusBar}
+                          bottomPanelOpen={bottomPanelOpen}
+                          sidebarOpen={sidebarOpen}
+                          vaultProfiles={vaultProfiles}
+                          secretStorageAvailable={secretStorageAvailable}
+                          onToggleTheme={() =>
+                            setTheme((t) => (t === 'dark' ? 'light' : 'dark'))
+                          }
+                          onToggleStatusBar={() => setShowStatusBar((v) => !v)}
+                          onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
+                          onToggleSidebar={() => setSidebarOpen((v) => !v)}
+                          onSwitchVault={handleSwitchVault}
+                          onOpenVaultProfile={handleOpenVaultProfile}
+                        />
+                      )}
+                    </ErrorBoundary>
+                  </div>
                 </div>
-              </div>
+              </>
             )}
-            </ErrorBoundary>
           </div>
+
+          {/* Collapsible VS Code Bottom Panel (Problems & Output — ⌘J) */}
+          {bottomPanelOpen && (
+            <BottomPanel
+              height={bottomPanelHeight}
+              activeTab={bottomPanelTab}
+              problems={vaultProblems}
+              logs={outputLogs}
+              onChangeTab={setBottomPanelTab}
+              onResize={setBottomPanelHeight}
+              onClose={() => setBottomPanelOpen(false)}
+              onOpenNote={openNote}
+              onCreateMissingNote={(title) => handleCreateNote('', title)}
+              onClearLogs={() => setOutputLogs([])}
+            />
+          )}
         </main>
 
         {/* Notion Side Peek Panel (opens Base records right alongside your page/Base) */}
@@ -1031,9 +1454,15 @@ export const App: React.FC = () => {
                 ? 'Base'
                 : activeTab?.kind === 'graph'
                   ? 'Graph View'
-                  : undefined
+                  : activeTab?.kind === 'settings'
+                    ? 'Ayarlar'
+                    : undefined
           }
           onSwitchVault={handleSwitchVault}
+          onOpenProblems={() => {
+            setBottomPanelTab('problems');
+            setBottomPanelOpen(true);
+          }}
           onHide={() => setShowStatusBar(false)}
         />
       )}
@@ -1045,6 +1474,7 @@ export const App: React.FC = () => {
         databases={vault.databases}
         theme={theme}
         showStatusBar={showStatusBar}
+        bottomPanelOpen={bottomPanelOpen}
         onClose={() => setSearchOpen(false)}
         onSelectNote={openNote}
         onSelectDatabase={(dbId) => openDatabase(dbId)}
@@ -1055,8 +1485,11 @@ export const App: React.FC = () => {
           setModalIcon('🗂️');
         }}
         onOpenGraph={() => openGraphTab(false)}
+        onOpenSettings={openSettingsTab}
+        onToggleSplit={handleToggleSplit}
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         onToggleStatusBar={() => setShowStatusBar((v) => !v)}
+        onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
         onSwitchVault={handleSwitchVault}
       />
 

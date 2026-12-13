@@ -1,11 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { EditorTab } from './SideBar';
 import {
   ChevronRight,
   Code2,
+  Columns2,
   Eye,
   FilePlus,
   Network,
+  Settings,
   TableProperties,
   X,
 } from 'lucide-react';
@@ -16,8 +18,11 @@ interface TabBarProps {
   breadcrumbSegments: string[];
   editorMode?: 'rich' | 'source';
   isNoteActive: boolean;
+  isSplitOpen?: boolean;
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
+  onReorderTabs?: (fromTabId: string, toTabId: string) => void;
+  onToggleSplit?: () => void;
   onNewNote: () => void;
   onToggleEditorMode?: () => void;
 }
@@ -28,11 +33,17 @@ export const TabBar: React.FC<TabBarProps> = ({
   breadcrumbSegments,
   editorMode = 'rich',
   isNoteActive,
+  isSplitOpen = false,
   onSelectTab,
   onCloseTab,
+  onReorderTabs,
+  onToggleSplit,
   onNewNote,
   onToggleEditorMode,
 }) => {
+  const [draggingTabId, setDraggingTabId] = useState<string | null>(null);
+  const [dragOverTabId, setDragOverTabId] = useState<string | null>(null);
+
   return (
     <div className="shrink-0 select-none">
       {/* VS Code Editor Tabs Strip */}
@@ -40,9 +51,39 @@ export const TabBar: React.FC<TabBarProps> = ({
         <div className="flex items-stretch h-full overflow-x-auto flex-1">
           {tabs.map((tab) => {
             const isActive = tab.id === activeTabId;
+            const isDragTarget =
+              dragOverTabId === tab.id && draggingTabId && draggingTabId !== tab.id;
             return (
               <div
                 key={tab.id}
+                draggable={Boolean(onReorderTabs)}
+                onDragStart={(e) => {
+                  setDraggingTabId(tab.id);
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/plain', tab.id);
+                }}
+                onDragOver={(e) => {
+                  if (!draggingTabId || draggingTabId === tab.id) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dragOverTabId !== tab.id) setDragOverTabId(tab.id);
+                }}
+                onDragLeave={() => {
+                  if (dragOverTabId === tab.id) setDragOverTabId(null);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const fromId = draggingTabId || e.dataTransfer.getData('text/plain');
+                  if (fromId && fromId !== tab.id && onReorderTabs) {
+                    onReorderTabs(fromId, tab.id);
+                  }
+                  setDraggingTabId(null);
+                  setDragOverTabId(null);
+                }}
+                onDragEnd={() => {
+                  setDraggingTabId(null);
+                  setDragOverTabId(null);
+                }}
                 onClick={() => onSelectTab(tab.id)}
                 onMouseDown={(e) => {
                   if (e.button === 1) {
@@ -54,8 +95,13 @@ export const TabBar: React.FC<TabBarProps> = ({
                   isActive
                     ? 'bg-[var(--vsc-tab-active-bg)] text-[var(--text-primary)]'
                     : 'bg-[var(--vsc-tab-inactive-bg)] text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-secondary)]'
-                }`}
+                } ${draggingTabId === tab.id ? 'opacity-50' : ''}`}
               >
+                {/* Drop position indicator */}
+                {isDragTarget && (
+                  <span className="absolute left-0 top-0 bottom-0 w-[2px] bg-[var(--accent)] z-20" />
+                )}
+
                 {/* Signature VS Code Active Tab Top Accent Border */}
                 {isActive && (
                   <span className="absolute top-0 left-0 right-0 h-[2px] bg-[var(--accent)]" />
@@ -64,6 +110,8 @@ export const TabBar: React.FC<TabBarProps> = ({
                 <span className="text-xs leading-none shrink-0 flex items-center">
                   {tab.kind === 'graph' ? (
                     <Network size={13} className="text-[var(--accent)]" />
+                  ) : tab.kind === 'settings' ? (
+                    <Settings size={13} className="text-[var(--text-secondary)]" />
                   ) : tab.kind === 'database' ? (
                     tab.icon || <TableProperties size={13} className="text-[var(--accent)]" />
                   ) : (
@@ -117,6 +165,20 @@ export const TabBar: React.FC<TabBarProps> = ({
                   <span>Önizleme</span>
                 </>
               )}
+            </button>
+          )}
+          {onToggleSplit && tabs.length > 0 && (
+            <button
+              type="button"
+              onClick={onToggleSplit}
+              className={`p-1.5 rounded transition cursor-pointer ${
+                isSplitOpen
+                  ? 'text-[var(--text-primary)] bg-[var(--vsc-hover)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+              }`}
+              title="Editörü Sağda Böl (⌘\\)"
+            >
+              <Columns2 size={14} />
             </button>
           )}
           <button

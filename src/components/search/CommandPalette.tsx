@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { DatabaseConfig, NoteSummary, ThemeMode } from '@shared/types';
 import {
+  Columns2,
   Database,
   FilePlus,
   FileText,
@@ -9,6 +10,7 @@ import {
   Network,
   PanelBottom,
   Search,
+  Settings,
   Sun,
   CornerDownLeft,
 } from 'lucide-react';
@@ -19,14 +21,18 @@ interface CommandPaletteProps {
   databases: DatabaseConfig[];
   theme: ThemeMode;
   showStatusBar?: boolean;
+  bottomPanelOpen?: boolean;
   onClose: () => void;
   onSelectNote: (noteId: string) => void;
   onSelectDatabase: (dbId: string) => void;
   onCreateNoteWithTitle: (title: string) => void;
   onCreateDatabase: () => void;
   onOpenGraph: () => void;
+  onOpenSettings?: () => void;
+  onToggleSplit?: () => void;
   onToggleTheme: () => void;
   onToggleStatusBar?: () => void;
+  onToggleBottomPanel?: () => void;
   onSwitchVault: () => void;
 }
 
@@ -45,14 +51,18 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   databases,
   theme,
   showStatusBar = false,
+  bottomPanelOpen = false,
   onClose,
   onSelectNote,
   onSelectDatabase,
   onCreateNoteWithTitle,
   onCreateDatabase,
   onOpenGraph,
+  onOpenSettings,
+  onToggleSplit,
   onToggleTheme,
   onToggleStatusBar,
+  onToggleBottomPanel,
   onSwitchVault,
 }) => {
   const [query, setQuery] = useState('');
@@ -180,6 +190,53 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             },
           ]
         : []),
+      ...(onToggleBottomPanel
+        ? [
+            {
+              id: 'action:bottom-panel',
+              kind: 'action' as const,
+              title: bottomPanelOpen
+                ? 'Alt Paneli Gizle (Problems & Output)'
+                : 'Alt Paneli Aç (Problems & Output)',
+              subtitle: 'Kırık [[Wikilink]] tanılama ve çıktı günlüğü (⌘J)',
+              icon: <PanelBottom size={14} />,
+              run: () => {
+                onToggleBottomPanel();
+                onClose();
+              },
+            },
+          ]
+        : []),
+      ...(onToggleSplit
+        ? [
+            {
+              id: 'action:split-editor',
+              kind: 'action' as const,
+              title: 'Editörü Sağda Böl (Split View)',
+              subtitle: 'İki notu veya Base + Notu yan yana görüntüle (⌘\\)',
+              icon: <Columns2 size={14} />,
+              run: () => {
+                onToggleSplit();
+                onClose();
+              },
+            },
+          ]
+        : []),
+      ...(onOpenSettings
+        ? [
+            {
+              id: 'action:settings',
+              kind: 'action' as const,
+              title: 'Ayarlar Sekmesini Aç',
+              subtitle: 'Workbench, Kişisel/Ekip Vault ve Kısayollar (⌘,)',
+              icon: <Settings size={14} />,
+              run: () => {
+                onOpenSettings();
+                onClose();
+              },
+            },
+          ]
+        : []),
     ];
 
     for (const act of actions) {
@@ -195,14 +252,18 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     databases,
     theme,
     showStatusBar,
+    bottomPanelOpen,
     onClose,
     onSelectNote,
     onSelectDatabase,
     onCreateNoteWithTitle,
     onCreateDatabase,
     onOpenGraph,
+    onOpenSettings,
+    onToggleSplit,
     onToggleTheme,
     onToggleStatusBar,
+    onToggleBottomPanel,
     onSwitchVault,
   ]);
 

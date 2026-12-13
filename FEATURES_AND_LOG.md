@@ -25,6 +25,17 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-13 — VS Code Workbench: Split View (`⌘\`), Sekme Sıralama, Oturum Kalıcılığı, Bottom Panel (`⌘J`) & Settings (`⌘,`)
+- **Bölünmüş Ekran & Sekme Ergonomisi (`TabBar.tsx`, `App.tsx`):**
+  - `⌘\` veya Tab Bar'daki bölme düğmesiyle iki notu, Base + Notu veya Graph + Notu yeniden boyutlandırılabilir dikey bölünmüş ekranda (Split Editor) yan yana açma desteği eklendi.
+  - Sekmelerde sürükle-bırak yeniden sıralama (drop göstergeli) ve Vault bazlı **oturum kalıcılığı** (açık sekmeler, aktif/bölünmüş sekme, panel genişlik/yükseklikleri yeniden başlatmada otomatik geri yüklenir) eklendi.
+- **Açılır-Kapanır Alt Panel (`BottomPanel.tsx`, `⌘J`):**
+  - **Problems:** Vault genelindeki çözümlenmemiş `[[Wikilink]]` bağlantılarını listeler; tıklayınca kaynak notu açar, satır içi **Oluştur** düğmesiyle eksik notu tek tıkla üretir.
+  - **Output:** Vault yükleme, dış dosya senkronizasyonu ve Vault geçişlerini zaman damgalı günlükler.
+- **VS Code Ayarlar Sekmesi (`SettingsView.tsx`, `⌘,`):**
+  - Editör sekmesi olarak açılan aranabilir **Ayarlar**: Tema, Opsiyonel Status Bar (`⌘⇧B`), Alt Panel (`⌘J`), Sol Panel (`⌘B`), **Kayıtlı Kişisel Vault Profilleri** arasında tek tık geçiş, Güvenlik (`safeStorage`/Atomik yazım/AST formül) durumu ve klavye kısayolları referansı.
+- **TitleBar, ActivityBar & StatusBar Entegrasyonu:** TitleBar'a Alt Panel düğmesi, ActivityBar'a Ayarlar ikonu, StatusBar'a tıklanabilir Problems sayacı ve Komut Paleti'ne tüm yeni Workbench aksiyonları eklendi.
+
 ### 2026-12-13 — Faz 1: Prodüksiyon Güvenlik Sertleştirmesi, Artımlı Vault Önbelleği, AST Formül, Opsiyonel Status Bar & Vitest
 - **CSP-Uyumlu AST Formül Motoru (`shared/baseEngine.ts`):** `Function(...)` çağrısı kaldırılarak sıfır bağımlılıklı, `unsafe-eval` gerektirmeyen recursive-descent aritmetik ifade parser'ı yazıldı (`+`, `-`, `*`, `/`, parantez, tekli işaret, sıfıra bölme ve kod enjeksiyon koruması).
 - **Atomik Yazım, Artımlı Vault Önbelleği & Otomatik Link Güncelleme (`electron/vaultService.ts`):**

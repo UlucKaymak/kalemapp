@@ -1,11 +1,13 @@
 import React from 'react';
-import { PanelLeft, PanelRight, Search } from 'lucide-react';
+import { PanelBottom, PanelLeft, PanelRight, Search } from 'lucide-react';
 
 interface TitleBarProps {
   vaultName: string;
   sidebarOpen: boolean;
+  bottomPanelOpen: boolean;
   inspectorOpen: boolean;
   onToggleSidebar: () => void;
+  onToggleBottomPanel: () => void;
   onToggleInspector: () => void;
   onOpenCommandPalette: () => void;
 }
@@ -13,8 +15,10 @@ interface TitleBarProps {
 export const TitleBar: React.FC<TitleBarProps> = ({
   vaultName,
   sidebarOpen,
+  bottomPanelOpen,
   inspectorOpen,
   onToggleSidebar,
+  onToggleBottomPanel,
   onToggleInspector,
   onOpenCommandPalette,
 }) => {
@@ -39,11 +43,11 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           — Ara veya Komut Çalıştır
         </span>
         <kbd className="text-[10px] font-mono-code text-[var(--text-muted)] ml-1">
-          ⌘K
+          ⌘P
         </kbd>
       </button>
 
-      {/* Right: VS Code Layout Toggles */}
+      {/* Right: VS Code Layout Toggles (Left / Bottom / Right) */}
       <div className="titlebar-no-drag flex items-center justify-end gap-1 min-w-[140px]">
         <button
           type="button"
@@ -56,6 +60,18 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           title="Sol Gezgin Panelini Aç/Kapat (⌘B)"
         >
           <PanelLeft size={15} />
+        </button>
+        <button
+          type="button"
+          onClick={onToggleBottomPanel}
+          className={`p-1 rounded transition cursor-pointer ${
+            bottomPanelOpen
+              ? 'text-[var(--text-primary)] bg-[var(--vsc-hover)]'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+          }`}
+          title="Alt Paneli Aç/Kapat — Problems & Output (⌘J)"
+        >
+          <PanelBottom size={15} />
         </button>
         <button
           type="button"

@@ -40,7 +40,7 @@ import {
 
 export interface EditorTab {
   id: string;
-  kind: 'note' | 'database' | 'graph';
+  kind: 'note' | 'database' | 'graph' | 'settings';
   title: string;
   icon?: string;
 }

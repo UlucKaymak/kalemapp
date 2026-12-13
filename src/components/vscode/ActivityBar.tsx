@@ -9,6 +9,7 @@ import {
   Network,
   Command,
   FolderSync,
+  Settings,
   Sun,
   Moon,
 } from 'lucide-react';
@@ -19,10 +20,12 @@ interface ActivityBarProps {
   activePanel: ActivityPanel;
   sidebarOpen: boolean;
   isGraphActive: boolean;
+  isSettingsActive?: boolean;
   unreadMentionsCount: number;
   theme: ThemeMode;
   onSelectPanel: (panel: ActivityPanel) => void;
   onOpenGraph: () => void;
+  onOpenSettings?: () => void;
   onOpenCommandPalette: () => void;
   onSwitchVault: () => void;
   onToggleTheme: () => void;
@@ -32,10 +35,12 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
   activePanel,
   sidebarOpen,
   isGraphActive,
+  isSettingsActive = false,
   unreadMentionsCount,
   theme,
   onSelectPanel,
   onOpenGraph,
+  onOpenSettings,
   onOpenCommandPalette,
   onSwitchVault,
   onToggleTheme,
@@ -145,6 +150,24 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
             <Moon size={18} strokeWidth={1.7} />
           )}
         </button>
+
+        {onOpenSettings && (
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            title="Ayarlar (⌘,)"
+            className={`relative w-full h-10 flex items-center justify-center transition cursor-pointer ${
+              isSettingsActive
+                ? 'text-[var(--text-primary)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            {isSettingsActive && (
+              <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] bg-[var(--accent)] rounded-r" />
+            )}
+            <Settings size={18} strokeWidth={1.7} />
+          </button>
+        )}
       </div>
     </nav>
   );

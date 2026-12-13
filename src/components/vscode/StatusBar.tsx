@@ -18,6 +18,7 @@ interface StatusBarProps {
   activeWordCount?: number;
   activeViewLabel?: string;
   onSwitchVault: () => void;
+  onOpenProblems?: () => void;
   onHide: () => void;
 }
 
@@ -30,6 +31,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   activeWordCount,
   activeViewLabel,
   onSwitchVault,
+  onOpenProblems,
   onHide,
 }) => {
   const readingMinutes =
@@ -69,19 +71,21 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           <span>{baseCount}</span>
         </span>
 
-        <span
-          className={`inline-flex items-center gap-1 ${
+        <button
+          type="button"
+          onClick={onOpenProblems}
+          className={`inline-flex items-center gap-1 px-1 h-[22px] hover:bg-[var(--vsc-hover)] transition cursor-pointer ${
             brokenLinkCount > 0 ? 'text-[var(--ochre)]' : ''
           }`}
           title={
             brokenLinkCount > 0
-              ? `${brokenLinkCount} çözümlenmemiş [[Wikilink]] tespit edildi`
-              : 'Kırık wikilink yok'
+              ? `${brokenLinkCount} çözümlenmemiş [[Wikilink]] — Problems panelini aç`
+              : 'Kırık wikilink yok — Problems panelini aç'
           }
         >
           <AlertTriangle size={11} />
           <span>{brokenLinkCount}</span>
-        </span>
+        </button>
       </div>
 
       {/* Right VS Code Status Items */}
