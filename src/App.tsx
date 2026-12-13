@@ -12,7 +12,6 @@ import { ActivityBar, type ActivityPanel } from '@/components/vscode/ActivityBar
 import { SideBar, type EditorTab } from '@/components/vscode/SideBar';
 import { TitleBar } from '@/components/vscode/TitleBar';
 import { TabBar } from '@/components/vscode/TabBar';
-import { StatusBar } from '@/components/vscode/StatusBar';
 import { NoteEditor } from '@/components/editor/NoteEditor';
 import { InspectorPanel } from '@/components/inspector/InspectorPanel';
 import { GraphView } from '@/components/graph/GraphView';
@@ -511,11 +510,6 @@ export const App: React.FC = () => {
     return vault.backlinks[activeNote.id] || [];
   }, [vault, activeNote]);
 
-  const activeMember = useMemo(
-    () => vault?.members.find((m) => m.handle === currentUserHandle) || null,
-    [vault, currentUserHandle]
-  );
-
   const myMentions = useMemo(() => {
     if (!vault || !currentUserHandle) return [];
     return vault.mentions[currentUserHandle] || [];
@@ -597,15 +591,6 @@ export const App: React.FC = () => {
       </div>
     );
   }
-
-  const statusModeLabel =
-    activeTab?.kind === 'graph'
-      ? 'Graph View'
-      : activeTab?.kind === 'database'
-        ? 'Base'
-        : editorMode === 'rich'
-          ? 'Notion Sayfa'
-          : 'Markdown Kaynak';
 
   return (
     <WorkspaceProvider value={workspaceCtxValue}>
@@ -794,26 +779,6 @@ export const App: React.FC = () => {
           />
         )}
       </div>
-
-      {/* 3. VS Code Bottom Status Bar */}
-      <StatusBar
-        vaultName={vault.vaultName}
-        noteCount={vault.notes.length}
-        tagCount={vault.allTags.length}
-        wordCount={activeNote?.wordCount}
-        backlinkCount={activeNote ? activeBacklinks.length : undefined}
-        activeMember={activeMember}
-        unreadMentionsCount={unreadMentionsCount}
-        modeLabel={statusModeLabel}
-        theme={theme}
-        onSwitchVault={handleSwitchVault}
-        onOpenGraph={() => openGraphTab(false)}
-        onOpenInbox={() => {
-          setActivePanel('inbox');
-          setSidebarOpen(true);
-        }}
-        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-      />
 
       {/* VS Code Quick Open / Command Palette (⌘K / ⌘P) */}
       <CommandPalette
