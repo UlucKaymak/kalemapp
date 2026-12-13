@@ -14,6 +14,22 @@ function escapeAttr(str: string): string {
     .replace(/>/g, '&gt;');
 }
 
+function replaceInlineMentionsOutsideCode(line: string): string {
+  // Preserve inline code spans `...`
+  const segments = line.split(/(`[^`]+`)/g);
+  return segments
+    .map((seg) => {
+      if (seg.startsWith('`')) return seg;
+      return seg.replace(
+        /@\[([^\]]+)\]\((member|date):([^)]+)\)/g,
+        (_m, label: string, kind: string, id: string) => {
+          return `<span data-type="mention" data-mention-kind="${escapeAttr(kind)}" data-mention-id="${escapeAttr(id.trim())}" data-mention-label="${escapeAttr(label.trim())}">@${label.trim()}</span>`;
+        }
+      );
+    })
+    .join('');
+}
+
 function preprocessObsidianSyntax(markdown: string): string {
   const lines = markdown.split(/\r?\n/);
   const output: string[] = [];
@@ -94,7 +110,9 @@ function preprocessObsidianSyntax(markdown: string): string {
         bodyLines.push(lines[i].replace(/^>\s?/, ''));
         i += 1;
       }
-      const innerHtml = marked.parse(bodyLines.join('\n') || ' ') as string;
+      const innerHtml = marked.parse(
+        bodyLines.map(replaceInlineMentionsOutsideCode).join('\n') || ' '
+      ) as string;
       output.push(
         `<div data-type="callout" data-callout-type="${escapeAttr(calloutType)}" data-title="${escapeAttr(title)}">${innerHtml}</div>`
       );
@@ -121,14 +139,19 @@ function preprocessObsidianSyntax(markdown: string): string {
         .replace(/<\/details>/i, '')
         .replace(/<summary>[\s\S]*?<\/summary>/i, '')
         .trim();
-      const innerHtml = marked.parse(innerMd || ' ') as string;
+      const innerHtml = marked.parse(
+        innerMd
+          .split(/\r?\n/)
+          .map(replaceInlineMentionsOutsideCode)
+          .join('\n') || ' '
+      ) as string;
       output.push(
         `<div data-type="toggle" data-summary="${escapeAttr(summary)}">${innerHtml}</div>`
       );
       continue;
     }
 
-    output.push(line);
+    output.push(replaceInlineMentionsOutsideCode(line));
     i += 1;
   }
 
