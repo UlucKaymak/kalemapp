@@ -25,6 +25,10 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Ayarlar Sol Alt Sürüm/Güncelleme Kartını Kaldırma (`SettingsView`)
+- **Sade Ayarlar Navigasyonu (`src/components/vscode/SettingsView.tsx`):**
+  - Ayarlar sol menüsünün altına sabitlenmiş sürüm/commit/GitHub kontrol kartı kaldırıldı; tüm sürüm, commit ID ve güncelleme kontrolleri yalnızca yukarıdaki ayrı **Güncellemeler (`Updates`)** sekmesinde yer alır.
+
 ### 2026-12-14 — Daha Ferah Ayarlar Düzeni & Genişletilmiş Not Şablonu Editörü
 - **Ayarlar & Şablon Genişliği (`src/components/vscode/SettingsView.tsx`, `src/components/vscode/TemplateSettingsSection.tsx`):**
   - Ayarlar konteyneri `max-w-4xl` (`896px`) yerine **`max-w-[1360px]`** olarak genişletildi; özellikle **Not Şablonları** master-detail düzeni (`264px` liste + geniş sağ editör), tarih formatı açılır menüsü ve tek satırlık hizalanmış native özellik grid'iyle kırpılmasız ve ferah bir görünüme kavuştu.

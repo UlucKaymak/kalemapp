@@ -34,14 +34,11 @@ import { useDismissable } from '@/hooks/useDismissable';
 import {
   Check,
   ChevronDown,
-  Copy,
   FileCode2,
   FolderOpen,
-  GitCommitHorizontal,
   Globe,
   HardDrive,
   Keyboard,
-  Loader2,
   Monitor,
   Moon,
   Palette,
@@ -175,7 +172,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [category, setCategory] = useState<SettingsCategory>(initialCategory);
   const [query, setQuery] = useState('');
   const [langMenuOpen, setLangMenuOpen] = useState(false);
-  const [copiedSidebarCommit, setCopiedSidebarCommit] = useState(false);
   const [editingProfilePath, setEditingProfilePath] = useState<string | null>(null);
   const [editingProfileName, setEditingProfileName] = useState('');
   const [editingProfileNewPath, setEditingProfileNewPath] = useState('');
@@ -294,23 +290,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     { id: 'updates', label: t('settings.cat.updates'), icon: RefreshCw },
   ];
 
-  const effectiveBuildInfo = updateCheck?.current ?? buildInfo;
   const hasAvailableUpdate =
     updateCheck?.status === 'update-available' ||
     Boolean(lastApplyResult?.ok && lastApplyResult.requiresRestart);
-
-  const handleCopySidebarCommit = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    const sha = effectiveBuildInfo?.commitHash;
-    if (!sha || sha === 'unknown') return;
-    try {
-      await navigator.clipboard.writeText(sha);
-      setCopiedSidebarCommit(true);
-      window.setTimeout(() => setCopiedSidebarCommit(false), 1500);
-    } catch {
-      // ignore clipboard errors
-    }
-  };
 
   const isEn = locale === 'en';
   const newPageSlotOptions: { value: NewPageButtonSlot; label: string; desc: string }[] = [
@@ -414,112 +396,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </button>
             );
           })}
-
-          {/* Commit ID & GitHub Update Footer */}
-          <div className="mt-auto pt-3 border-t border-[var(--vsc-border)] space-y-2">
-            <div className="px-2.5 py-2 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/70 space-y-1.5">
-              <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="font-medium text-[var(--text-secondary)] truncate">
-                  Kalem v{effectiveBuildInfo?.version || '0.1.0'}
-                </span>
-                <span className="px-1.5 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] font-mono text-[10px] text-[var(--text-muted)] truncate max-w-[82px]">
-                  {effectiveBuildInfo?.branch || 'main'}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setCategory('updates')}
-                  title={
-                    effectiveBuildInfo?.commitHash &&
-                    effectiveBuildInfo.commitHash !== 'unknown'
-                      ? `Commit: ${effectiveBuildInfo.commitHash}`
-                      : 'Commit ID'
-                  }
-                  className="inline-flex items-center gap-1.5 min-w-0 text-[11.5px] font-mono text-[var(--text-primary)] hover:text-[var(--accent)] transition cursor-pointer"
-                >
-                  <GitCommitHorizontal size={12} className="text-[var(--accent)] shrink-0" />
-                  <span className="truncate">
-                    {effectiveBuildInfo?.shortHash || '—'}
-                  </span>
-                  {effectiveBuildInfo?.dirty && (
-                    <span
-                      className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"
-                      title={
-                        isEn
-                          ? 'Uncommitted local changes'
-                          : 'Commit edilmemiş yerel değişiklikler'
-                      }
-                    />
-                  )}
-                </button>
-                {effectiveBuildInfo?.commitHash &&
-                  effectiveBuildInfo.commitHash !== 'unknown' && (
-                    <button
-                      type="button"
-                      onClick={handleCopySidebarCommit}
-                      title={isEn ? 'Copy commit ID' : 'Commit ID kopyala'}
-                      className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer shrink-0"
-                    >
-                      {copiedSidebarCommit ? (
-                        <Check size={11} className="text-emerald-500" />
-                      ) : (
-                        <Copy size={11} />
-                      )}
-                    </button>
-                  )}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setCategory('updates');
-                  if (!checkingUpdates && !applyingUpdate) {
-                    onCheckForUpdates?.();
-                  }
-                }}
-                className={`w-full flex items-center justify-between gap-1.5 px-2 py-1 rounded text-[10.5px] transition cursor-pointer ${
-                  hasAvailableUpdate
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium hover:opacity-90'
-                    : 'bg-[var(--vsc-editor-bg)]/80 text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <span className="inline-flex items-center gap-1.5 truncate">
-                  {checkingUpdates || applyingUpdate ? (
-                    <Loader2 size={10} className="animate-spin shrink-0" />
-                  ) : (
-                    <RefreshCw size={10} className="shrink-0" />
-                  )}
-                  <span className="truncate">
-                    {applyingUpdate
-                      ? isEn
-                        ? 'Updating…'
-                        : 'Güncelleniyor…'
-                      : checkingUpdates
-                        ? isEn
-                          ? 'Checking GitHub…'
-                          : 'Kontrol ediliyor…'
-                        : lastApplyResult?.ok && lastApplyResult.requiresRestart
-                          ? isEn
-                            ? 'Restart to apply'
-                            : 'Yeniden başlat'
-                          : updateCheck?.status === 'update-available'
-                            ? isEn
-                              ? `Update (+${updateCheck.behindBy || 1})`
-                              : `Güncelleme (+${updateCheck.behindBy || 1})`
-                            : updateCheck?.status === 'up-to-date'
-                              ? isEn
-                                ? 'Up to date'
-                                : 'Güncel'
-                              : isEn
-                                ? 'Check GitHub'
-                                : 'Güncelleme denetle'}
-                  </span>
-                </span>
-              </button>
-            </div>
-          </div>
         </nav>
 
         <div className="flex-1 overflow-y-auto pr-2 space-y-6">
