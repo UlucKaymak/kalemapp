@@ -311,11 +311,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         heading: { levels: [1, 2, 3] },
       }),
       Placeholder.configure({
-        placeholder: ({ node }) => {
+        placeholder: ({ node, editor: ed }) => {
           if (node.type.name === 'heading') return 'Başlık';
+          if (node.type.name !== 'paragraph') return '';
+          if (ed.isActive('callout') || ed.isActive('toggle')) {
+            return 'Bir şeyler yaz...';
+          }
           return "Komutlar için '/' veya not bağlamak için '[[' yaz...";
         },
-        includeChildren: false,
+        includeChildren: true,
       }),
       TaskList,
       TaskItem.configure({ nested: true }),

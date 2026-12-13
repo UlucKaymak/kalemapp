@@ -269,8 +269,11 @@ body,
   margin-bottom: 1px;
 }
 
-.terracota-editor .ProseMirror p.is-editor-empty:first-child::before,
-.terracota-editor .ProseMirror .is-empty::before {
+.terracota-editor .ProseMirror > p.is-editor-empty:first-child::before,
+.terracota-editor .ProseMirror p.is-empty::before,
+.terracota-editor .ProseMirror h1.is-empty::before,
+.terracota-editor .ProseMirror h2.is-empty::before,
+.terracota-editor .ProseMirror h3.is-empty::before {
   content: attr(data-placeholder);
   float: left;
   color: var(--text-muted);
@@ -491,23 +494,34 @@ body,
 
 /* Pure Notion Callout Block */
 .terracota-callout {
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 0.9rem 1rem;
-  margin: 0.55rem 0;
+  margin: 0.5rem 0;
   background: var(--notion-callout-bg);
-  border: 1px solid transparent;
+  border: 1px solid var(--vsc-border);
+}
+
+.terracota-callout p {
+  margin: 0;
+}
+
+.terracota-callout p + p {
+  margin-top: 0.4em;
 }
 
 .terracota-callout[data-callout-type="info"] {
-  background: var(--slate-soft);
+  background: var(--pill-blue-bg);
+  border-color: transparent;
 }
 
 .terracota-callout[data-callout-type="tip"] {
-  background: var(--sage-soft);
+  background: var(--pill-green-bg);
+  border-color: transparent;
 }
 
 .terracota-callout[data-callout-type="warning"] {
-  background: var(--ochre-soft);
+  background: var(--pill-yellow-bg);
+  border-color: transparent;
 }
 
 /* Pure Notion Borderless Toggle Block */

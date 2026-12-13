@@ -89,33 +89,33 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
   },
   {
     id: 'callout-note',
-    label: 'Terracotta Callout',
+    label: 'Callout',
     description: 'Vurgulu bilgi/not kutusu',
-    keywords: ['callout', 'note', 'kutu', 'not', 'terracotta'],
+    keywords: ['callout', 'note', 'kutu', 'not'],
     group: 'Notion & Obsidian Blokları',
     icon: Flame,
     run: (editor) =>
-      editor.chain().focus().setCallout({ calloutType: 'note', title: 'Not' }).run(),
+      editor.chain().focus().setCallout({ calloutType: 'note', title: '' }).run(),
   },
   {
     id: 'callout-tip',
     label: 'İpucu Callout',
-    description: 'Adaçayı tonlu ipucu kutusu',
+    description: 'Yeşil tonlu ipucu kutusu',
     keywords: ['tip', 'ipucu', 'callout', 'hint'],
     group: 'Notion & Obsidian Blokları',
     icon: Lightbulb,
     run: (editor) =>
-      editor.chain().focus().setCallout({ calloutType: 'tip', title: 'İpucu' }).run(),
+      editor.chain().focus().setCallout({ calloutType: 'tip', title: '' }).run(),
   },
   {
     id: 'callout-warning',
     label: 'Uyarı Callout',
-    description: 'Toprak sarısı dikkat kutusu',
+    description: 'Sarı tonlu dikkat kutusu',
     keywords: ['warning', 'uyari', 'dikkat', 'callout'],
     group: 'Notion & Obsidian Blokları',
     icon: AlertTriangle,
     run: (editor) =>
-      editor.chain().focus().setCallout({ calloutType: 'warning', title: 'Uyarı' }).run(),
+      editor.chain().focus().setCallout({ calloutType: 'warning', title: '' }).run(),
   },
   {
     id: 'toggle',

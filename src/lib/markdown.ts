@@ -87,15 +87,7 @@ function preprocessObsidianSyntax(markdown: string): string {
     const calloutMatch = line.match(/^>\s*\[!(note|info|tip|warning)\]\s*(.*)$/i);
     if (calloutMatch) {
       const calloutType = calloutMatch[1].toLowerCase();
-      const title = calloutMatch[2].trim() || (
-        calloutType === 'tip'
-          ? 'İpucu'
-          : calloutType === 'warning'
-            ? 'Uyarı'
-            : calloutType === 'info'
-              ? 'Bilgi'
-              : 'Not'
-      );
+      const title = calloutMatch[2].trim();
       const bodyLines: string[] = [];
       i += 1;
       while (i < lines.length && /^>\s?/.test(lines[i])) {
@@ -324,13 +316,16 @@ function serializeBlocks(node: PMNode, indent = ''): string {
       }
       case 'callout': {
         const calloutType = String(child.attrs.calloutType || 'note');
-        const title = String(child.attrs.title || '');
+        const title = String(child.attrs.title || '').trim();
         const inner = serializeBlocks(child, '');
         const bodyLines = inner
           .split('\n')
           .map((l) => `${indent}> ${l}`)
           .join('\n');
-        blocks.push(`${indent}> [!${calloutType}] ${title}\n${bodyLines}`);
+        const header = title
+          ? `${indent}> [!${calloutType}] ${title}`
+          : `${indent}> [!${calloutType}]`;
+        blocks.push(`${header}\n${bodyLines}`);
         break;
       }
       case 'toggle': {

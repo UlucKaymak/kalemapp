@@ -32,10 +32,7 @@ const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
   const cycleType = () => {
     const idx = CALLOUT_ORDER.indexOf(calloutType);
     const nextType = CALLOUT_ORDER[(idx + 1) % CALLOUT_ORDER.length];
-    updateAttributes({
-      calloutType: nextType,
-      title: title === meta.label ? CALLOUT_META[nextType].label : title,
-    });
+    updateAttributes({ calloutType: nextType });
   };
 
   return (
@@ -48,23 +45,23 @@ const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
           type="button"
           contentEditable={false}
           onClick={cycleType}
-          title="Callout rengini / ikonunu değiştir"
-          className="text-xl leading-none mt-0.5 w-7 h-7 rounded hover:bg-[var(--notion-hover)] flex items-center justify-center shrink-0 cursor-pointer select-none transition"
+          title="Callout stilini değiştir"
+          className="text-lg leading-none w-7 h-7 rounded-md hover:bg-[var(--notion-hover)] flex items-center justify-center shrink-0 cursor-pointer select-none transition outline-none"
         >
           {meta.emoji}
         </button>
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-0 pt-0.5">
           {title && (
             <input
               type="text"
               contentEditable={false}
               value={title}
               onChange={(e) => updateAttributes({ title: e.target.value })}
-              className="w-full bg-transparent border-none outline-none font-semibold text-[15px] text-[var(--text-primary)] mb-0.5"
+              className="w-full bg-transparent border-none outline-none font-semibold text-[15px] text-[var(--text-primary)] mb-1"
               placeholder="Başlık..."
             />
           )}
-          <div className="text-[15.5px] leading-relaxed">
+          <div className="text-[15.5px] leading-[1.55] min-h-[24px]">
             <NodeViewContent />
           </div>
         </div>
@@ -114,16 +111,41 @@ export const CalloutNode = Node.create({
     return {
       setCallout:
         (attrs) =>
-        ({ commands }) => {
-          return commands.insertContent({
-            type: this.name,
-            attrs: {
-              calloutType: attrs?.calloutType || 'note',
-              title: attrs?.title || '',
-            },
-            content: [{ type: 'paragraph' }],
-          });
+        ({ chain, state }) => {
+          const insertPos = state.selection.from;
+          return chain()
+            .insertContent({
+              type: this.name,
+              attrs: {
+                calloutType: attrs?.calloutType || 'note',
+                title: attrs?.title || '',
+              },
+              content: [{ type: 'paragraph' }],
+            })
+            .setTextSelection(insertPos + 2)
+            .run();
         },
+    };
+  },
+
+  addKeyboardShortcuts() {
+    return {
+      // Shift+Enter or Mod+Enter exits cleanly below the callout
+      'Mod-Enter': () => {
+        if (!this.editor.isActive('callout')) return false;
+        const { $from } = this.editor.state.selection;
+        for (let d = $from.depth; d > 0; d--) {
+          if ($from.node(d).type.name === 'callout') {
+            const after = $from.after(d);
+            return this.editor
+              .chain()
+              .insertContentAt(after, { type: 'paragraph' })
+              .setTextSelection(after + 1)
+              .run();
+          }
+        }
+        return false;
+      },
     };
   },
 });
