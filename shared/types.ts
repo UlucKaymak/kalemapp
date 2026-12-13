@@ -1,5 +1,26 @@
 export type ThemeMode = 'light' | 'dark';
 
+export type ColorThemeId =
+  | 'obsidian-dark'
+  | 'paper-light'
+  | 'terracotta-dark'
+  | 'parchment-light'
+  | 'vscode-dark-modern'
+  | 'nord-dark'
+  | 'catppuccin-mocha'
+  | 'solarized-light';
+
+export type AccentColorPreset =
+  | 'system'
+  | 'monochrome'
+  | 'terracotta'
+  | 'blue'
+  | 'emerald'
+  | 'violet'
+  | 'amber'
+  | 'rose'
+  | 'custom';
+
 export type VaultKind = 'personal' | 'team';
 
 export interface VaultProfile {
@@ -265,5 +286,7 @@ export interface TerracotaAPI {
   setSecret: (key: string, value: string) => Promise<boolean>;
   getSecret: (key: string) => Promise<string | null>;
   deleteSecret: (key: string) => Promise<boolean>;
+  getSystemAccentColor: () => Promise<string | null>;
+  onSystemAccentColorChanged: (callback: (hex: string) => void) => () => void;
   onVaultChanged: (callback: () => void) => () => void;
 }

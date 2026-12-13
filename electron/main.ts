@@ -8,6 +8,7 @@ import {
   safeStorage,
   session,
   shell,
+  systemPreferences,
 } from 'electron';
 import chokidar, { type FSWatcher } from 'chokidar';
 import fs from 'node:fs/promises';
@@ -498,6 +499,60 @@ function registerIpcHandlers() {
     await saveSecretsMap(map);
     return true;
   });
+
+  // OS System Accent Color Detection (macOS / Windows)
+  ipcMain.handle('system:accent-color', async () => readSystemAccentColor());
+}
+
+function normalizeElectronAccentHex(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const clean = raw.trim().replace(/^#/, '');
+  // Electron getAccentColor returns RRGGBBAA (8 chars) or RRGGBB (6 chars)
+  if (/^[0-9a-fA-F]{6,8}$/.test(clean)) {
+    return `#${clean.slice(0, 6).toLowerCase()}`;
+  }
+  return null;
+}
+
+function readSystemAccentColor(): string | null {
+  try {
+    if (typeof systemPreferences.getAccentColor === 'function') {
+      return normalizeElectronAccentHex(systemPreferences.getAccentColor());
+    }
+  } catch {
+    // Unsupported platform (e.g. Linux without portal)
+  }
+  return null;
+}
+
+function subscribeSystemAccentChanges() {
+  const broadcastAccent = (raw?: string) => {
+    const hex = normalizeElectronAccentHex(raw) ?? readSystemAccentColor();
+    if (hex) {
+      mainWindow?.webContents.send('system:accent-changed', hex);
+    }
+  };
+
+  try {
+    systemPreferences.on('accent-color-changed', (_event, newColor) => {
+      broadcastAccent(newColor);
+    });
+  } catch {
+    // Not supported on this OS
+  }
+
+  if (process.platform === 'darwin') {
+    try {
+      systemPreferences.subscribeNotification(
+        'AppleColorPreferencesChangedNotification',
+        () => {
+          setTimeout(() => broadcastAccent(), 80);
+        }
+      );
+    } catch {
+      // Ignore if notification subscription unavailable
+    }
+  }
 }
 
 app.whenReady().then(async () => {
@@ -516,6 +571,7 @@ app.whenReady().then(async () => {
   });
 
   registerIpcHandlers();
+  subscribeSystemAccentChanges();
   createWindow();
 
   app.on('activate', () => {

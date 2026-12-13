@@ -562,6 +562,25 @@ function createBrowserFallbackAPI(): TerracotaAPI {
     setSecret: async () => false,
     getSecret: async () => null,
     deleteSecret: async () => false,
+    getSystemAccentColor: async () => {
+      if (typeof document === 'undefined') return null;
+      try {
+        const probe = document.createElement('span');
+        probe.style.color = 'AccentColor';
+        probe.style.display = 'none';
+        document.body.appendChild(probe);
+        const computed = getComputedStyle(probe).color;
+        probe.remove();
+        const match = computed.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        if (!match) return null;
+        const toHex = (n: string) =>
+          Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, '0');
+        return `#${toHex(match[1])}${toHex(match[2])}${toHex(match[3])}`;
+      } catch {
+        return null;
+      }
+    },
+    onSystemAccentColorChanged: () => () => {},
     onVaultChanged: (callback) => {
       listeners.add(callback);
       return () => {

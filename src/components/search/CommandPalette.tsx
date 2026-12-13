@@ -1,5 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { DatabaseConfig, NoteSummary, ThemeMode } from '@shared/types';
+import type {
+  AccentColorPreset,
+  ColorThemeId,
+  DatabaseConfig,
+  NoteSummary,
+  ThemeMode,
+} from '@shared/types';
+import { COLOR_THEMES } from '@/lib/themeEngine';
 import {
   Columns2,
   Database,
@@ -8,9 +15,11 @@ import {
   FolderSync,
   Moon,
   Network,
+  Palette,
   PanelBottom,
   Search,
   Settings,
+  Sparkles,
   Sun,
   CornerDownLeft,
 } from 'lucide-react';
@@ -20,6 +29,8 @@ interface CommandPaletteProps {
   notes: NoteSummary[];
   databases: DatabaseConfig[];
   theme: ThemeMode;
+  colorThemeId?: ColorThemeId;
+  accentPreset?: AccentColorPreset;
   showStatusBar?: boolean;
   bottomPanelOpen?: boolean;
   onClose: () => void;
@@ -31,6 +42,8 @@ interface CommandPaletteProps {
   onOpenSettings?: () => void;
   onToggleSplit?: () => void;
   onToggleTheme: () => void;
+  onSelectColorTheme?: (id: ColorThemeId) => void;
+  onSelectAccentPreset?: (preset: AccentColorPreset) => void;
   onToggleStatusBar?: () => void;
   onToggleBottomPanel?: () => void;
   onSwitchVault: () => void;
@@ -50,6 +63,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   notes,
   databases,
   theme,
+  colorThemeId,
+  accentPreset,
   showStatusBar = false,
   bottomPanelOpen = false,
   onClose,
@@ -61,6 +76,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenSettings,
   onToggleSplit,
   onToggleTheme,
+  onSelectColorTheme,
+  onSelectAccentPreset,
   onToggleStatusBar,
   onToggleBottomPanel,
   onSwitchVault,
@@ -228,7 +245,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               id: 'action:settings',
               kind: 'action' as const,
               title: 'Ayarlar Sekmesini Aç',
-              subtitle: 'Workbench, Kişisel/Ekip Vault ve Kısayollar (⌘,)',
+              subtitle: 'Tema, Accent Color, Vault profilleri ve Kısayollar (⌘,)',
               icon: <Settings size={14} />,
               run: () => {
                 onOpenSettings();
@@ -236,6 +253,34 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               },
             },
           ]
+        : []),
+      ...(onSelectAccentPreset && accentPreset !== 'system'
+        ? [
+            {
+              id: 'action:accent-system',
+              kind: 'action' as const,
+              title: 'Vurgu Rengi: Cihaz Rengini Kullan (Otomatik)',
+              subtitle: 'macOS / Windows sistem accent color algılamasını etkinleştir',
+              icon: <Sparkles size={14} className="text-[var(--accent)]" />,
+              run: () => {
+                onSelectAccentPreset('system');
+                onClose();
+              },
+            },
+          ]
+        : []),
+      ...(onSelectColorTheme && q
+        ? COLOR_THEMES.map((t) => ({
+            id: `action:theme:${t.id}`,
+            kind: 'action' as const,
+            title: `Tema: ${t.name}${t.id === colorThemeId ? ' (Aktif)' : ''}`,
+            subtitle: `${t.mode === 'dark' ? 'Koyu' : 'Açık'} tema — ${t.description}`,
+            icon: <Palette size={14} />,
+            run: () => {
+              onSelectColorTheme(t.id);
+              onClose();
+            },
+          }))
         : []),
     ];
 
@@ -251,6 +296,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     notes,
     databases,
     theme,
+    colorThemeId,
+    accentPreset,
     showStatusBar,
     bottomPanelOpen,
     onClose,
@@ -262,6 +309,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     onOpenSettings,
     onToggleSplit,
     onToggleTheme,
+    onSelectColorTheme,
+    onSelectAccentPreset,
     onToggleStatusBar,
     onToggleBottomPanel,
     onSwitchVault,

@@ -1,19 +1,37 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { ThemeMode, VaultKind, VaultProfile } from '@shared/types';
+import type {
+  AccentColorPreset,
+  ColorThemeId,
+  ThemeMode,
+  VaultKind,
+  VaultProfile,
+} from '@shared/types';
 import {
+  ACCENT_PRESETS,
+  COLOR_THEMES,
+  resolveAccentHex,
+} from '@/lib/themeEngine';
+import {
+  Check,
   CheckCircle2,
   FolderOpen,
   HardDrive,
   Keyboard,
   Lock,
   Monitor,
+  Palette,
   Search,
   ShieldCheck,
+  Sparkles,
   Users,
 } from 'lucide-react';
 
 interface SettingsViewProps {
   theme: ThemeMode;
+  colorThemeId: ColorThemeId;
+  accentPreset: AccentColorPreset;
+  customAccentHex: string;
+  systemAccentHex: string | null;
   vaultName: string;
   vaultPath: string;
   vaultKind: VaultKind;
@@ -22,7 +40,9 @@ interface SettingsViewProps {
   sidebarOpen: boolean;
   vaultProfiles: VaultProfile[];
   secretStorageAvailable: boolean;
-  onToggleTheme: () => void;
+  onSelectColorTheme: (id: ColorThemeId) => void;
+  onSelectAccentPreset: (preset: AccentColorPreset) => void;
+  onChangeCustomAccent: (hex: string) => void;
   onToggleStatusBar: () => void;
   onToggleBottomPanel: () => void;
   onToggleSidebar: () => void;
@@ -48,6 +68,10 @@ const SHORTCUTS: { keys: string; label: string; scope: string }[] = [
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   theme,
+  colorThemeId,
+  accentPreset,
+  customAccentHex,
+  systemAccentHex,
   vaultName,
   vaultPath,
   vaultKind,
@@ -56,7 +80,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   sidebarOpen,
   vaultProfiles,
   secretStorageAvailable,
-  onToggleTheme,
+  onSelectColorTheme,
+  onSelectAccentPreset,
+  onChangeCustomAccent,
   onToggleStatusBar,
   onToggleBottomPanel,
   onToggleSidebar,
@@ -69,7 +95,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   useEffect(() => {
     if (!q) return;
-    if ('status bar tema koyu açık panel workbench'.includes(q)) {
+    if ('status bar tema renk accent vurgu nord catppuccin solarized terracotta koyu açık panel workbench'.includes(q)) {
       setCategory('workbench');
     } else if ('vault kişisel ekip klasör profil'.includes(q)) {
       setCategory('vaults');
@@ -79,6 +105,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setCategory('shortcuts');
     }
   }, [q]);
+
+  const activeAccentHex = resolveAccentHex(
+    accentPreset,
+    systemAccentHex,
+    customAccentHex,
+    theme
+  );
 
   const filteredShortcuts = useMemo(() => {
     if (!q) return SHORTCUTS;
@@ -148,51 +181,270 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         <div className="flex-1 overflow-y-auto pr-2 space-y-6">
           {category === 'workbench' && (
-            <div className="space-y-4">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)] border-b border-[var(--vsc-border)] pb-2">
-                VS Code Workbench & Görünüm
-              </h2>
+            <div className="space-y-6">
+              {/* Accent Color Section */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between border-b border-[var(--vsc-border)] pb-2">
+                  <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                    <Sparkles size={14} className="text-[var(--accent)]" />
+                    <span>Vurgu Rengi (Accent Color)</span>
+                  </h2>
+                  <span className="text-[11px] font-mono-code text-[var(--text-muted)]">
+                    Aktif: {activeAccentHex.toUpperCase()}
+                  </span>
+                </div>
 
-              <SettingToggleRow
-                title="Renk Teması"
-                description="Monochrome Koyu (Kiln Charcoal) ve Açık (Warm Parchment) tema arasında geçiş yapın."
-                control={
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* System OS Accent Auto Pill */}
                   <button
                     type="button"
-                    onClick={onToggleTheme}
-                    className="px-3 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-primary)] cursor-pointer transition"
+                    onClick={() => onSelectAccentPreset('system')}
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs transition cursor-pointer ${
+                      accentPreset === 'system'
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+                        : 'border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
+                    }`}
                   >
-                    {theme === 'dark' ? 'Koyu Tema' : 'Açık Tema'}
+                    <span
+                      className="w-3.5 h-3.5 rounded-full border border-white/20 shrink-0"
+                      style={{
+                        backgroundColor: systemAccentHex || '#007aff',
+                      }}
+                    />
+                    <span>Cihaz Rengi (Otomatik)</span>
+                    {systemAccentHex && (
+                      <span className="text-[10.5px] font-mono-code opacity-75">
+                        {systemAccentHex.toUpperCase()}
+                      </span>
+                    )}
                   </button>
-                }
-              />
 
-              <SettingToggleRow
-                title="Alt Status Bar (Opsiyonel)"
-                description="Aktif Vault tipi, kırık [[Wikilink]] sayacı ve kelime sayısını gösteren VS Code alt durum çubuğu (⌘⇧B)."
-                control={
-                  <ToggleSwitch checked={showStatusBar} onChange={onToggleStatusBar} />
-                }
-              />
+                  {/* Curated Accent Swatches */}
+                  {ACCENT_PRESETS.filter((p) => p.id !== 'system').map((preset) => {
+                    const swatchHex =
+                      preset.id === 'monochrome'
+                        ? theme === 'dark'
+                          ? '#f0f0f0'
+                          : '#141414'
+                        : preset.hex!;
+                    const selected = accentPreset === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => onSelectAccentPreset(preset.id)}
+                        title={preset.label}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs transition cursor-pointer ${
+                          selected
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+                            : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
+                        }`}
+                      >
+                        <span
+                          className="w-3 h-3 rounded-full border border-black/15 shrink-0 flex items-center justify-center"
+                          style={{ backgroundColor: swatchHex }}
+                        >
+                          {selected && (
+                            <Check
+                              size={8}
+                              strokeWidth={3}
+                              style={{
+                                color:
+                                  preset.id === 'monochrome' && theme === 'dark'
+                                    ? '#111111'
+                                    : '#ffffff',
+                              }}
+                            />
+                          )}
+                        </span>
+                        <span>{preset.label}</span>
+                      </button>
+                    );
+                  })}
 
-              <SettingToggleRow
-                title="Alt Panel — Problems & Output"
-                description="Kırık [[Wikilink]] listesi ve çalışma alanı çıktı günlüğünü gösteren açılır-kapanır alt panel (⌘J)."
-                control={
-                  <ToggleSwitch
-                    checked={bottomPanelOpen}
-                    onChange={onToggleBottomPanel}
-                  />
-                }
-              />
+                  {/* Custom Hex Color Picker */}
+                  <label
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs transition cursor-pointer ${
+                      accentPreset === 'custom'
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+                        : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
+                    }`}
+                    title="Özel vurgu rengi seç"
+                  >
+                    <input
+                      type="color"
+                      value={customAccentHex}
+                      onChange={(e) => {
+                        onChangeCustomAccent(e.target.value);
+                        onSelectAccentPreset('custom');
+                      }}
+                      className="w-4 h-4 rounded border-0 bg-transparent p-0 cursor-pointer"
+                    />
+                    <span>Özel</span>
+                  </label>
+                </div>
+                <p className="text-[11.5px] text-[var(--text-muted)]">
+                  &quot;Cihaz Rengi (Otomatik)&quot; seçiliyken macOS / Windows sistem vurgu
+                  renginiz anlık algılanır ve değişikliklerde otomatik güncellenir.
+                </p>
+              </div>
 
-              <SettingToggleRow
-                title="Sol Gezgin Paneli (Primary Side Bar)"
-                description="Açık sekmeler, Vault ağacı, Outline ve Backlinks panelini göster/gizle (⌘B)."
-                control={
-                  <ToggleSwitch checked={sidebarOpen} onChange={onToggleSidebar} />
-                }
-              />
+              {/* Visual Color Theme Gallery */}
+              <div className="space-y-3">
+                <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2 border-b border-[var(--vsc-border)] pb-2">
+                  <Palette size={14} className="text-[var(--accent)]" />
+                  <span>Renk Temaları</span>
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {COLOR_THEMES.map((t) => {
+                    const selected = t.id === colorThemeId;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => onSelectColorTheme(t.id)}
+                        className={`group flex flex-col gap-2.5 p-3 rounded-lg border text-left transition cursor-pointer ${
+                          selected
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                            : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 hover:border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)]'
+                        }`}
+                      >
+                        {/* Mini VS Code Workbench Preview */}
+                        <div
+                          className="w-full h-14 rounded-md overflow-hidden flex border"
+                          style={{
+                            borderColor: t.preview.border,
+                            backgroundColor: t.preview.editor,
+                          }}
+                        >
+                          <div
+                            className="w-3 h-full flex flex-col items-center pt-1.5 gap-1"
+                            style={{
+                              backgroundColor: t.preview.activity,
+                              borderRight: `1px solid ${t.preview.border}`,
+                            }}
+                          >
+                            <span
+                              className="w-1.5 h-1.5 rounded-full"
+                              style={{ backgroundColor: activeAccentHex }}
+                            />
+                            <span
+                              className="w-1.5 h-1.5 rounded-full opacity-35"
+                              style={{ backgroundColor: t.preview.text }}
+                            />
+                          </div>
+                          <div
+                            className="w-11 h-full p-1.5 flex flex-col gap-1"
+                            style={{
+                              backgroundColor: t.preview.sidebar,
+                              borderRight: `1px solid ${t.preview.border}`,
+                            }}
+                          >
+                            <span
+                              className="h-1 w-7 rounded opacity-45"
+                              style={{ backgroundColor: t.preview.text }}
+                            />
+                            <span
+                              className="h-1 w-5 rounded opacity-25"
+                              style={{ backgroundColor: t.preview.text }}
+                            />
+                            <span
+                              className="h-1 w-6 rounded opacity-25"
+                              style={{ backgroundColor: t.preview.text }}
+                            />
+                          </div>
+                          <div className="flex-1 h-full flex flex-col">
+                            <div
+                              className="h-2.5 flex items-center px-1.5 gap-1"
+                              style={{
+                                backgroundColor: t.preview.activity,
+                                borderBottom: `1px solid ${t.preview.border}`,
+                              }}
+                            >
+                              <span
+                                className="h-full w-6 border-t-[1.5px]"
+                                style={{
+                                  backgroundColor: t.preview.editor,
+                                  borderTopColor: activeAccentHex,
+                                }}
+                              />
+                            </div>
+                            <div className="flex-1 p-2 flex flex-col gap-1.5">
+                              <span
+                                className="h-1.5 w-14 rounded opacity-80"
+                                style={{ backgroundColor: t.preview.text }}
+                              />
+                              <span
+                                className="h-1 w-20 rounded opacity-30"
+                                style={{ backgroundColor: t.preview.text }}
+                              />
+                              <span
+                                className="h-1 w-16 rounded opacity-25"
+                                style={{ backgroundColor: t.preview.text }}
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                                {t.name}
+                              </span>
+                              <span className="px-1.5 py-0.2 rounded text-[9.5px] bg-[var(--vsc-subtle)] text-[var(--text-muted)]">
+                                {t.mode === 'dark' ? 'Koyu' : 'Açık'}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[var(--text-muted)] mt-0.5 truncate">
+                              {t.description}
+                            </p>
+                          </div>
+                          {selected && (
+                            <span className="w-4 h-4 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center shrink-0">
+                              <Check size={10} strokeWidth={3} />
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Workbench Panels */}
+              <div className="space-y-2">
+                <h2 className="text-sm font-semibold text-[var(--text-primary)] border-b border-[var(--vsc-border)] pb-2">
+                  Workbench Panelleri
+                </h2>
+
+                <SettingToggleRow
+                  title="Alt Status Bar (Opsiyonel)"
+                  description="Aktif Vault tipi, kırık [[Wikilink]] sayacı ve kelime sayısını gösteren VS Code alt durum çubuğu (⌘⇧B)."
+                  control={
+                    <ToggleSwitch checked={showStatusBar} onChange={onToggleStatusBar} />
+                  }
+                />
+
+                <SettingToggleRow
+                  title="Alt Panel — Problems & Output"
+                  description="Kırık [[Wikilink]] listesi ve çalışma alanı çıktı günlüğünü gösteren açılır-kapanır alt panel (⌘J)."
+                  control={
+                    <ToggleSwitch
+                      checked={bottomPanelOpen}
+                      onChange={onToggleBottomPanel}
+                    />
+                  }
+                />
+
+                <SettingToggleRow
+                  title="Sol Gezgin Paneli (Primary Side Bar)"
+                  description="Açık sekmeler, Vault ağacı, Outline ve Backlinks panelini göster/gizle (⌘B)."
+                  control={
+                    <ToggleSwitch checked={sidebarOpen} onChange={onToggleSidebar} />
+                  }
+                />
+              </div>
             </div>
           )}
 

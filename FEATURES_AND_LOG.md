@@ -25,6 +25,18 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-13 — Çoklu Renk Temaları (8 Tema) & Canlı Cihaz Accent Color Motoru
+- **Canlı OS Accent Color Algılama (`electron/main.ts`, `preload.ts`, `vaultClient.ts`):**
+  - Electron `systemPreferences.getAccentColor()` ile macOS ve Windows sistem vurgu rengi otomatik algılanır; `accent-color-changed` ve macOS `AppleColorPreferencesChangedNotification` dinleyicileriyle işletim sistemi rengi değiştirildiğinde uygulama anlık güncellenir.
+  - Tarayıcı önizleme modunda CSS `AccentColor` fallback desteği eklendi.
+- **Dinamik Accent & Kontrast Motoru (`src/lib/themeEngine.ts`):**
+  - Varsayılan olarak **Cihaz Rengi (Otomatik)** aktiftir; ayrıca **Monochrome**, **Terracotta**, **Cobalt**, **Emerald**, **Amethyst**, **Amber**, **Rose** hazır paletleri ve **Özel Renk Seçici** (`<input type="color">`) bulunur.
+  - Seçilen veya cihazdan algılanan her renk için WCAG 2.1 parlaklık hesabıyla otomatik okunaklı metin kontrastı (`--accent-fg`), hover, soft, border ve metin seçim (`--notion-selection`) değişkenleri dinamik üretilir.
+- **8 Renk Teması (`src/styles/terracotta.css`, `SettingsView.tsx`, `CommandPalette.tsx`):**
+  - **Kiln Monochrome (Koyu)**, **Paper Monochrome (Açık)**, **VS Code Dark Modern**, **Terracotta Kiln**, **Warm Parchment**, **Nord Polar**, **Catppuccin Mocha**, **Solarized Warm**.
+  - Ayarlar (`⌘,`) sekmesinde canlı mini VS Code önizlemeli tema galerisi + vurgu rengi seçici; Komut Paleti'nde (`⌘K` / `⌘P`) tema adıyla anlık geçiş eklendi.
+- **Testler (`tests/core.test.ts`):** 11/11 birim ve entegrasyon testi geçti.
+
 ### 2026-12-13 — VS Code Workbench: Split View (`⌘\`), Sekme Sıralama, Oturum Kalıcılığı, Bottom Panel (`⌘J`) & Settings (`⌘,`)
 - **Bölünmüş Ekran & Sekme Ergonomisi (`TabBar.tsx`, `App.tsx`):**
   - `⌘\` veya Tab Bar'daki bölme düğmesiyle iki notu, Base + Notu veya Graph + Notu yeniden boyutlandırılabilir dikey bölünmüş ekranda (Split Editor) yan yana açma desteği eklendi.

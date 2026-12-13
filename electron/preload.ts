@@ -37,6 +37,15 @@ const api: TerracotaAPI = {
   setSecret: (key, value) => ipcRenderer.invoke('secrets:set', key, value),
   getSecret: (key) => ipcRenderer.invoke('secrets:get', key),
   deleteSecret: (key) => ipcRenderer.invoke('secrets:delete', key),
+  getSystemAccentColor: () => ipcRenderer.invoke('system:accent-color'),
+  onSystemAccentColorChanged: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, hex: string) =>
+      callback(hex);
+    ipcRenderer.on('system:accent-changed', listener);
+    return () => {
+      ipcRenderer.removeListener('system:accent-changed', listener);
+    };
+  },
   onVaultChanged: (callback) => {
     const listener = () => callback();
     ipcRenderer.on('vault:changed', listener);

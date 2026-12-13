@@ -19,6 +19,12 @@ import {
   scanVault,
   writeNote,
 } from '../electron/vaultService';
+import {
+  COLOR_THEMES,
+  computeAccentTokens,
+  normalizeHex,
+  resolveAccentHex,
+} from '../src/lib/themeEngine';
 
 function makeNote(frontmatter: NoteSummary['frontmatter']): NoteSummary {
   return {
@@ -195,5 +201,32 @@ describe('Vault Service (Atomic Writes, Incremental Cache & Link Refactoring)', 
     await expect(
       writeNote(tmpVault, '../escape.md', { frontmatter: {}, content: 'bad' })
     ).rejects.toThrow(/escapes the active Vault/i);
+  });
+});
+
+describe('Color Themes & Dynamic System Accent Engine', () => {
+  it('normalizes 3-digit, 6-digit, and Electron 8-digit RRGGBBAA accent hex values', () => {
+    expect(normalizeHex('007affff')).toBe('#007aff');
+    expect(normalizeHex('#F0A')).toBe('#ff00aa');
+    expect(normalizeHex('#D96B43')).toBe('#d96b43');
+    expect(normalizeHex('not-a-color')).toBeNull();
+  });
+
+  it('computes WCAG-readable foreground contrast and derived soft/border tokens', () => {
+    const lightAccent = computeAccentTokens('#facc15', 'dark'); // bright yellow
+    expect(lightAccent.accentFg).toBe('#111111');
+    expect(lightAccent.accentSoft).toMatch(/^rgba\(/);
+
+    const darkAccent = computeAccentTokens('#007aff', 'dark'); // macOS blue
+    expect(darkAccent.accentFg).toBe('#ffffff');
+    expect(darkAccent.accentBorder).toMatch(/^rgba\(/);
+  });
+
+  it('resolves system OS accent color, monochrome mode, and custom colors accurately', () => {
+    expect(resolveAccentHex('system', '#ff3b30', '#000000', 'dark')).toBe('#ff3b30');
+    expect(resolveAccentHex('monochrome', '#ff3b30', '#000000', 'dark')).toBe('#f0f0f0');
+    expect(resolveAccentHex('monochrome', '#ff3b30', '#000000', 'light')).toBe('#141414');
+    expect(resolveAccentHex('custom', null, '#10b981', 'dark')).toBe('#10b981');
+    expect(COLOR_THEMES.length).toBeGreaterThanOrEqual(8);
   });
 });
