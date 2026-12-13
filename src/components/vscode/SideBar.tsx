@@ -1054,25 +1054,12 @@ export const SideBar: React.FC<SideBarProps> = ({
               role="menuitem"
               onClick={() => {
                 setVaultMenuOpen(false);
-                onSwitchVault?.();
-              }}
-              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
-            >
-              <FolderOpen size={13} className="text-[var(--text-secondary)] shrink-0" />
-              <span className="truncate">{t('vaultSwitcher.openFolder')}</span>
-            </button>
-
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setVaultMenuOpen(false);
                 onOpenSettings?.('vaults');
               }}
               className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
             >
-              <Settings size={13} className="text-[var(--text-secondary)] shrink-0" />
-              <span className="truncate">{t('vaultSwitcher.manageProfiles')}</span>
+              <Pencil size={13} className="text-[var(--text-secondary)] shrink-0" />
+              <span className="truncate">{t('vaultSwitcher.edit')}</span>
             </button>
           </div>
         )}
