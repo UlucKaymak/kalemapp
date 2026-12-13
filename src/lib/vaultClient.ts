@@ -7,6 +7,7 @@ import type {
   CanvasSummary,
   InkDocument,
   KalemAPI,
+  LocaleSetting,
   MemberProfile,
   MentionEntry,
   NoteDocument,
@@ -33,6 +34,7 @@ import {
   DEFAULT_BASE_PROPERTIES,
   getStarterVaultFiles,
 } from '../../electron/starterVault';
+import { resolveLocale } from './i18n';
 
 const STORAGE_KEY = 'kalem_browser_vault_v1';
 const LEGACY_STORAGE_KEY = 'terracota_browser_vault_v3';
@@ -99,7 +101,17 @@ function loadMemoryStore(): MemoryStore {
   const now = Date.now();
   const files: MemoryStore['files'] = {};
   const folderSet = new Set<string>();
-  for (const file of getStarterVaultFiles()) {
+  let localeSetting: LocaleSetting = 'auto';
+  try {
+    const savedLocale = localStorage.getItem('terracota_locale');
+    if (savedLocale === 'tr' || savedLocale === 'en' || savedLocale === 'auto') {
+      localeSetting = savedLocale;
+    }
+  } catch {
+    // ignore
+  }
+  const resolvedLocale = resolveLocale(localeSetting);
+  for (const file of getStarterVaultFiles(resolvedLocale)) {
     files[file.relativePath] = { raw: file.content, updatedAt: now, createdAt: now };
     const parts = file.relativePath.split('/');
     for (let i = 1; i < parts.length; i++) {

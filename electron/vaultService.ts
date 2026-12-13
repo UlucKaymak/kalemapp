@@ -14,6 +14,7 @@ import type {
   NoteDocument,
   NoteFrontmatter,
   NoteSummary,
+  ResolvedLocale,
   TagCount,
   VaultIndex,
   VaultTreeNode,
@@ -160,13 +161,25 @@ function ensureInsideVault(vaultPath: string, relativePath: string): string {
   return resolvedTarget;
 }
 
-export async function ensureStarterVault(vaultPath: string): Promise<void> {
+function detectSystemLocale(): ResolvedLocale {
+  try {
+    const sys = Intl.DateTimeFormat().resolvedOptions().locale || '';
+    return sys.toLowerCase().startsWith('tr') ? 'tr' : 'en';
+  } catch {
+    return 'en';
+  }
+}
+
+export async function ensureStarterVault(
+  vaultPath: string,
+  locale: ResolvedLocale = detectSystemLocale()
+): Promise<void> {
   await fs.mkdir(vaultPath, { recursive: true });
   const entries = await fs.readdir(vaultPath);
   const visibleEntries = entries.filter((name) => !name.startsWith('.'));
   if (visibleEntries.length > 0) return;
 
-  for (const file of getStarterVaultFiles()) {
+  for (const file of getStarterVaultFiles(locale)) {
     const absPath = ensureInsideVault(vaultPath, file.relativePath);
     await atomicWriteFile(absPath, file.content);
   }

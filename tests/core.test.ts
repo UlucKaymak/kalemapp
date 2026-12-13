@@ -624,22 +624,30 @@ describe('Notion Pro Base Column Calculations', () => {
     expect(custom.density).toBe('compact');
   });
 
-  it('seeds a default vault with a single concise welcome markdown file', async () => {
-    const starterFiles = getStarterVaultFiles();
-    expect(starterFiles).toHaveLength(1);
-    expect(starterFiles[0].relativePath).toBe('Hoş Geldin.md');
+  it('seeds a default vault with a single concise Introduction / Giriş markdown file per locale', async () => {
+    const enStarter = getStarterVaultFiles('en');
+    expect(enStarter).toHaveLength(1);
+    expect(enStarter[0].relativePath).toBe('Introduction.md');
+    const enParsed = parseFrontmatter(enStarter[0].content);
+    expect(enParsed.frontmatter.title).toBe('Introduction');
+    expect(extractWikilinks(enParsed.content)).toEqual([]);
+    expect(extractTags(enParsed.content, enParsed.frontmatter)).toEqual([]);
 
-    const { frontmatter, content } = parseFrontmatter(starterFiles[0].content);
-    expect(frontmatter.title).toBe("Kalem'e Hoş Geldin");
-    expect(extractWikilinks(content)).toEqual([]);
-    expect(extractTags(content, frontmatter)).toEqual([]);
+    const trStarter = getStarterVaultFiles('tr');
+    expect(trStarter).toHaveLength(1);
+    expect(trStarter[0].relativePath).toBe('Giriş.md');
+    const trParsed = parseFrontmatter(trStarter[0].content);
+    expect(trParsed.frontmatter.title).toBe('Giriş');
+    expect(trParsed.content).toContain('Lokal öncelikli Markdown editörü');
+    expect(extractWikilinks(trParsed.content)).toEqual([]);
+    expect(extractTags(trParsed.content, trParsed.frontmatter)).toEqual([]);
 
     const emptyVaultDir = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-starter-'));
     try {
-      await ensureStarterVault(emptyVaultDir);
+      await ensureStarterVault(emptyVaultDir, 'en');
       const index = await scanVault(emptyVaultDir);
       expect(index.notes).toHaveLength(1);
-      expect(index.notes[0].id).toBe('Hoş Geldin.md');
+      expect(index.notes[0].id).toBe('Introduction.md');
       expect(index.notes[0].outgoingLinks).toEqual([]);
       expect(index.tree).toHaveLength(1);
       expect(index.bases).toEqual([]);

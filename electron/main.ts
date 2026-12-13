@@ -74,6 +74,7 @@ protocol.registerSchemesAsPrivileged([
 let mainWindow: BrowserWindow | null = null;
 let activeVaultPath = '';
 let activeVaultKind: VaultKind = 'personal';
+let activeLocale: ResolvedLocale = 'en';
 let vaultWatcher: FSWatcher | null = null;
 let watchDebounceTimer: NodeJS.Timeout | null = null;
 let suppressWatcherUntil = 0;
@@ -209,8 +210,9 @@ async function initVault() {
   const defaultVault = path.join(app.getPath('documents'), 'Kalem Vault');
   activeVaultPath = cfg.vaultPath || defaultVault;
   activeVaultKind = cfg.vaultKind || 'personal';
+  activeLocale = app.getLocale().toLowerCase().startsWith('tr') ? 'tr' : 'en';
 
-  await ensureStarterVault(activeVaultPath);
+  await ensureStarterVault(activeVaultPath, activeLocale);
   await recordVaultProfile(activeVaultPath, activeVaultKind);
   await startWatcher(activeVaultPath);
 }
@@ -334,7 +336,7 @@ function registerIpcHandlers() {
     clearVaultCache(activeVaultPath);
     activeVaultPath = targetPath;
     activeVaultKind = match?.kind || 'personal';
-    await ensureStarterVault(activeVaultPath);
+    await ensureStarterVault(activeVaultPath, activeLocale);
     await recordVaultProfile(activeVaultPath, activeVaultKind);
     await startWatcher(activeVaultPath);
     return scanVault(activeVaultPath);
@@ -409,7 +411,7 @@ function registerIpcHandlers() {
     clearVaultCache(activeVaultPath);
     activeVaultPath = result.filePaths[0];
     activeVaultKind = 'personal';
-    await ensureStarterVault(activeVaultPath);
+    await ensureStarterVault(activeVaultPath, activeLocale);
     await recordVaultProfile(activeVaultPath, activeVaultKind);
     await startWatcher(activeVaultPath);
     return scanVault(activeVaultPath);
@@ -698,6 +700,7 @@ function registerIpcHandlers() {
   // Sync Native Application Menu Language (TR / EN)
   ipcMain.handle('app:set-locale', async (_event, locale: ResolvedLocale) => {
     const resolved: ResolvedLocale = locale === 'en' ? 'en' : 'tr';
+    activeLocale = resolved;
     Menu.setApplicationMenu(
       buildApplicationMenu({
         getMainWindow: () => mainWindow,
@@ -774,6 +777,7 @@ app.whenReady().then(async () => {
     buildApplicationMenu({
       getMainWindow: () => mainWindow,
       getActiveVaultPath: () => activeVaultPath,
+      locale: activeLocale,
     })
   );
 

@@ -1,4 +1,4 @@
-import type { BasePropertyDef } from '../shared/types';
+import type { BasePropertyDef, ResolvedLocale } from '../shared/types';
 
 export interface StarterFile {
   relativePath: string;
@@ -74,25 +74,51 @@ function todayIsoDate(): string {
   return `${year}-${month}-${day}`;
 }
 
-export function getStarterVaultFiles(): StarterFile[] {
-  return [
-    {
-      relativePath: 'Hoş Geldin.md',
-      content: `---
-title: Kalem'e Hoş Geldin
+export function getStarterVaultFiles(locale: ResolvedLocale = 'en'): StarterFile[] {
+  const created = todayIsoDate();
+
+  if (locale === 'tr') {
+    return [
+      {
+        relativePath: 'Giriş.md',
+        content: `---
+title: Giriş
 icon: pen-line
-created: ${todayIsoDate()}
+created: ${created}
 ---
 
-Tüm notların doğrudan bilgisayarında standart \`.md\` dosyaları olarak saklanır.
+Lokal öncelikli Markdown editörü. Tüm notlar doğrudan diskte standart \`.md\` dosyaları olarak saklanır.
 
-- **\`/\`** — Blok ekle (başlık, liste, görev, kod, çağrı kutusu, Base).
-- **\`[[Not]]\`** — Notları birbirine bağla, **Graph View** (\`⌘G\`) ile ilişkileri gör.
-- **\`#etiket\`** & **\`@\`** — Etiket, tarih veya kişi ekle.
-- **Bases & Canvas** — Sol menüden klasör tabanlı veritabanı (Tablo, Pano, Takvim) veya \`.canvas\` tahtası aç.
-- **Kalem Modu (\`⇧⌘D\`)** — Herhangi bir sayfanın üzerine serbestçe çiz.
+- **\`/\`** — Blok ekleme: başlık, liste, kod, çağrı kutusu ve gömülü Base.
+- **\`[[Not]]\`** — Çift yönlü bağlantılar ve **Graph View** (\`⌘G\`).
+- **\`#etiket\` · \`@\`** — Etiket, tarih ve kişi referansları.
+- **Bases & Canvas** — Klasör tabanlı veritabanları (Tablo, Pano, Takvim) ve \`.canvas\` çalışma tahtaları.
+- **Kalem Modu (\`⇧⌘D\`)** — Herhangi bir belge veya görünüm üzerinde serbest çizim.
 
 **Kısayollar:** \`⌘P\` / \`⌘K\` Arama · \`⌘N\` Yeni not · \`⌘\\\` Bölünmüş görünüm · \`⌘,\` Ayarlar
+`,
+      },
+    ];
+  }
+
+  return [
+    {
+      relativePath: 'Introduction.md',
+      content: `---
+title: Introduction
+icon: pen-line
+created: ${created}
+---
+
+Local-first Markdown editor. Every note is stored directly on disk as a plain \`.md\` file.
+
+- **\`/\`** — Insert blocks: headings, lists, code, callouts, and embedded bases.
+- **\`[[Note]]\`** — Bidirectional links and **Graph View** (\`⌘G\`).
+- **\`#tag\` · \`@\`** — Tags, dates, and references.
+- **Bases & Canvas** — Folder-backed databases (Table, Board, Calendar) and \`.canvas\` boards.
+- **Ink Mode (\`⇧⌘D\`)** — Freehand annotation over any document or view.
+
+**Shortcuts:** \`⌘P\` / \`⌘K\` Search · \`⌘N\` New note · \`⌘\\\` Split view · \`⌘,\` Settings
 `,
     },
   ];

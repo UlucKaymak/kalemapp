@@ -825,8 +825,14 @@ export const App: React.FC = () => {
 
       if (!restored && index.notes.length > 0) {
         const welcome =
-          index.notes.find((n) => n.name.toLowerCase().includes('hoş geldin')) ||
-          index.notes[0];
+          index.notes.find((n) => {
+            const lower = n.name.toLowerCase();
+            return (
+              lower === 'introduction' ||
+              lower === 'giriş' ||
+              lower.includes('hoş geldin')
+            );
+          }) || index.notes[0];
         const doc = await client.readNote(welcome.id);
         if (mounted && doc) {
           setLoadedNotes({ [doc.id]: doc });
