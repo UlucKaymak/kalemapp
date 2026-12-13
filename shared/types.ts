@@ -172,6 +172,25 @@ export interface TagCount {
   count: number;
 }
 
+export interface MemberProfile {
+  id: string; // note id, e.g. "Üyeler/Uluç.md"
+  handle: string; // lowercase handle without @, e.g. "uluc"
+  name: string;
+  role?: string;
+  icon?: string;
+  color: string;
+}
+
+export interface MentionEntry {
+  id: string; // unique key `${sourceId}:${handle}:${lineIndex}`
+  handle: string;
+  sourceId: string;
+  sourceTitle: string;
+  sourceIcon?: string;
+  context: string;
+  updatedAt: number;
+}
+
 export interface VaultIndex {
   vaultPath: string;
   vaultName: string;
@@ -180,6 +199,8 @@ export interface VaultIndex {
   bases: BaseConfig[];
   /** @deprecated alias of bases */
   databases: BaseConfig[];
+  members: MemberProfile[];
+  mentions: Record<string, MentionEntry[]>; // keyed by lowercase handle
   backlinks: Record<string, BacklinkEntry[]>;
   allTags: TagCount[];
 }
@@ -211,5 +232,14 @@ export interface TerracotaAPI {
     description?: string;
   }) => Promise<BaseConfig>;
   updateDatabaseConfig: (config: BaseConfig) => Promise<BaseConfig>;
+  saveAsset: (payload: {
+    fileName: string;
+    base64Data: string;
+  }) => Promise<{ relativePath: string; fileName: string; url: string }>;
+  pickAssetFile: (options?: {
+    kind?: 'image' | 'any';
+  }) => Promise<{ relativePath: string; fileName: string; url: string } | null>;
+  openAsset: (relativePath: string) => Promise<boolean>;
+  resolveAssetUrl: (relativePath: string) => string;
   onVaultChanged: (callback: () => void) => () => void;
 }

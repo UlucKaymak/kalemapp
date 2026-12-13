@@ -16,6 +16,10 @@ import {
   Minus,
   Table2,
   Link2,
+  Database,
+  Image as ImageIcon,
+  Paperclip,
+  AtSign,
 } from 'lucide-react';
 
 export interface SlashCommandItem {
@@ -135,6 +139,48 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
         .focus()
         .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
         .run(),
+  },
+  {
+    id: 'inline-base',
+    label: 'Gömülü Base (Inline / Linked)',
+    description: 'Sayfa içine canlı Base görünümü yerleştir',
+    keywords: ['base', 'database', 'veritabani', 'inline', 'linked', 'kanban'],
+    group: 'Notion & Obsidian Blokları',
+    icon: Database,
+    run: (editor) => editor.chain().focus().insertInlineBase().run(),
+  },
+  {
+    id: 'mention',
+    label: 'Kişi veya Tarih (@Mention)',
+    description: 'Ekip üyesi veya tarih etiketi ekle',
+    keywords: ['mention', 'at', 'kisi', 'tarih', 'user', 'date'],
+    group: 'Notion & Obsidian Blokları',
+    icon: AtSign,
+    run: (editor) => {
+      editor.chain().focus().insertContent('@').run();
+    },
+  },
+  {
+    id: 'image',
+    label: 'Görsel Ekle (Yerel)',
+    description: 'Diskten görsel seç ve _assets/ klasörüne kaydet',
+    keywords: ['image', 'gorsel', 'resim', 'foto', 'png', 'jpg'],
+    group: 'Medya & Dosyalar',
+    icon: ImageIcon,
+    run: () => {
+      // Handled asynchronously in NoteEditor via custom command id
+    },
+  },
+  {
+    id: 'file',
+    label: 'Dosya Eki (PDF, DOCX, vb.)',
+    description: 'Yerel dosya ekle ve tek tıkla aç',
+    keywords: ['file', 'dosya', 'attachment', 'ek', 'pdf', 'docx'],
+    group: 'Medya & Dosyalar',
+    icon: Paperclip,
+    run: () => {
+      // Handled asynchronously in NoteEditor via custom command id
+    },
   },
   {
     id: 'wikilink',

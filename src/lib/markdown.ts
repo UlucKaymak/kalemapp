@@ -23,6 +23,53 @@ function preprocessObsidianSyntax(markdown: string): string {
   while (i < lines.length) {
     const line = lines[i];
 
+    // Embedded Inline/Linked Base: ```terracota-base\nsource: Projeler\nview: proj-gallery\n```
+    if (/^```terracota-base\s*$/i.test(line.trim())) {
+      const cfgLines: string[] = [];
+      i += 1;
+      while (i < lines.length && !lines[i].trim().startsWith('```')) {
+        cfgLines.push(lines[i]);
+        i += 1;
+      }
+      if (i < lines.length) i += 1; // skip closing ```
+      let source = '';
+      let viewId = '';
+      let filter = '';
+      for (const l of cfgLines) {
+        const m = l.match(/^\s*(source|view|filter)\s*:\s*(.*)$/i);
+        if (!m) continue;
+        const k = m[1].toLowerCase();
+        const v = m[2].trim();
+        if (k === 'source') source = v;
+        else if (k === 'view') viewId = v;
+        else if (k === 'filter') filter = v;
+      }
+      output.push(
+        `<div data-type="inline-base" data-source="${escapeAttr(source)}" data-view-id="${escapeAttr(viewId)}" data-filter="${escapeAttr(filter)}"></div>`
+      );
+      continue;
+    }
+
+    // Standalone image line: ![alt](src)
+    const imgMatch = line.trim().match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+    if (imgMatch) {
+      output.push(
+        `<div data-type="image-block" data-alt="${escapeAttr(imgMatch[1])}" data-src="${escapeAttr(imgMatch[2])}"></div>`
+      );
+      i += 1;
+      continue;
+    }
+
+    // Standalone file attachment line: [📎 filename](_assets/...)
+    const fileMatch = line.trim().match(/^\[📎\s*([^\]]+)\]\(([^)]+)\)$/);
+    if (fileMatch) {
+      output.push(
+        `<div data-type="file-attachment" data-name="${escapeAttr(fileMatch[1].trim())}" data-src="${escapeAttr(fileMatch[2].trim())}"></div>`
+      );
+      i += 1;
+      continue;
+    }
+
     if (line.trim().startsWith('```')) {
       inCodeFence = !inCodeFence;
       output.push(line);
@@ -108,6 +155,13 @@ function transformInlineTokensInHtml(html: string): string {
           const cleanTarget = target.trim();
           const cleanLabel = (alias || cleanTarget).trim();
           return `<span data-type="wikilink" data-target="${escapeAttr(cleanTarget)}" data-label="${escapeAttr(cleanLabel)}">${cleanLabel}</span>`;
+        }
+      );
+      // Structured user & date mentions: @[Label](member:handle) or @[2026-12-13](date:2026-12-13)
+      next = next.replace(
+        /@\[([^\]]+)\]\((member|date):([^)]+)\)/g,
+        (_m, label: string, kind: string, id: string) => {
+          return `<span data-type="mention" data-mention-kind="${escapeAttr(kind)}" data-mention-id="${escapeAttr(id.trim())}" data-mention-label="${escapeAttr(label.trim())}">@${label.trim()}</span>`;
         }
       );
       next = next.replace(/==([^=\n]+)==/g, '<mark>$1</mark>');
@@ -205,6 +259,11 @@ function serializeInlineContent(node: PMNode): string {
       } else {
         result += `[[${target}]]`;
       }
+    } else if (child.type.name === 'mention') {
+      const kind = String(child.attrs.kind || 'member');
+      const id = String(child.attrs.id || '').trim();
+      const label = String(child.attrs.label || id).trim();
+      result += `@[${label}](${kind}:${id})`;
     } else if (child.type.name === 'hardBreak') {
       result += '  \n';
     }
@@ -292,6 +351,26 @@ function serializeBlocks(node: PMNode, indent = ''): string {
       }
       case 'table': {
         blocks.push(serializeTable(child));
+        break;
+      }
+      case 'inlineBase': {
+        const lines: string[] = [];
+        if (child.attrs.source) lines.push(`source: ${child.attrs.source}`);
+        if (child.attrs.viewId) lines.push(`view: ${child.attrs.viewId}`);
+        if (child.attrs.filter) lines.push(`filter: ${child.attrs.filter}`);
+        blocks.push(`${indent}\`\`\`terracota-base\n${lines.join('\n')}\n${indent}\`\`\``);
+        break;
+      }
+      case 'imageBlock': {
+        const src = String(child.attrs.src || '');
+        const alt = String(child.attrs.alt || '');
+        blocks.push(`${indent}![${alt}](${src})`);
+        break;
+      }
+      case 'fileAttachment': {
+        const src = String(child.attrs.src || '');
+        const name = String(child.attrs.name || 'Dosya');
+        blocks.push(`${indent}[📎 ${name}](${src})`);
         break;
       }
       default: {

@@ -16,6 +16,16 @@ const api: TerracotaAPI = {
   deleteFolder: (folderPath) => ipcRenderer.invoke('folder:delete', folderPath),
   createDatabase: (options) => ipcRenderer.invoke('db:create', options),
   updateDatabaseConfig: (config) => ipcRenderer.invoke('db:update-config', config),
+  saveAsset: (payload) => ipcRenderer.invoke('asset:save', payload),
+  pickAssetFile: (options) => ipcRenderer.invoke('asset:pick', options),
+  openAsset: (relativePath) => ipcRenderer.invoke('asset:open', relativePath),
+  resolveAssetUrl: (relativePath) => {
+    if (!relativePath) return '';
+    if (/^(https?:|data:|blob:|terracota-asset:)/i.test(relativePath)) {
+      return relativePath;
+    }
+    return `terracota-asset://vault/${encodeURI(relativePath.replace(/^\/+/, ''))}`;
+  },
   onVaultChanged: (callback) => {
     const listener = () => callback();
     ipcRenderer.on('vault:changed', listener);

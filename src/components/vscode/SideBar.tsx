@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import type {
   BacklinkEntry,
   DatabaseConfig,
+  MemberProfile,
+  MentionEntry,
   NoteDocument,
   NoteSummary,
   TagCount,
@@ -11,6 +13,9 @@ import type { ActivityPanel } from './ActivityBar';
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  AtSign,
+  CheckCheck,
+  CheckCircle2,
   ChevronRight,
   ChevronsDownUp,
   Database,
@@ -42,6 +47,10 @@ interface SideBarProps {
   notes: NoteSummary[];
   databases: DatabaseConfig[];
   allTags: TagCount[];
+  members: MemberProfile[];
+  currentUserHandle: string;
+  myMentions: MentionEntry[];
+  readMentionIds: Set<string>;
   openTabs: EditorTab[];
   activeTabId: string | null;
   activeNote: NoteDocument | null;
@@ -55,6 +64,9 @@ interface SideBarProps {
   onCreateDatabase: () => void;
   onNavigateWikilink: (target: string) => void;
   onOpenLocalGraph: () => void;
+  onSelectCurrentUser: (handle: string) => void;
+  onMarkMentionRead: (mentionId: string) => void;
+  onMarkAllMentionsRead: () => void;
   onStartResize: (e: React.MouseEvent) => void;
 }
 
@@ -66,6 +78,10 @@ export const SideBar: React.FC<SideBarProps> = ({
   notes,
   databases,
   allTags,
+  members,
+  currentUserHandle,
+  myMentions,
+  readMentionIds,
   openTabs,
   activeTabId,
   activeNote,
@@ -79,11 +95,15 @@ export const SideBar: React.FC<SideBarProps> = ({
   onCreateDatabase,
   onNavigateWikilink,
   onOpenLocalGraph,
+  onSelectCurrentUser,
+  onMarkMentionRead,
+  onMarkAllMentionsRead,
   onStartResize,
 }) => {
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({
     Görevler: true,
     Projeler: true,
+    Üyeler: true,
     Günlükler: true,
   });
 
@@ -116,14 +136,36 @@ export const SideBar: React.FC<SideBarProps> = ({
     });
   }, [notes, searchQuery]);
 
+  const activeMember = useMemo(
+    () => members.find((m) => m.handle === currentUserHandle) || null,
+    [members, currentUserHandle]
+  );
+
+  const myAssignedTasks = useMemo(() => {
+    if (!currentUserHandle) return [];
+    const nameLower = activeMember?.name.toLowerCase() || '';
+    return notes.filter((n) => {
+      const assignee = String(n.frontmatter.assignee || '').toLowerCase();
+      const lead = String(n.frontmatter.lead || '').toLowerCase();
+      const match =
+        assignee === currentUserHandle ||
+        (nameLower && assignee === nameLower) ||
+        lead === currentUserHandle ||
+        (nameLower && lead === nameLower);
+      return match && !n.frontmatter.done;
+    });
+  }, [notes, currentUserHandle, activeMember]);
+
   const panelTitle =
     activePanel === 'explorer'
       ? 'GEZGİN'
       : activePanel === 'search'
         ? 'ARA'
-        : activePanel === 'tags'
-          ? 'ETİKETLER'
-          : 'BASES';
+        : activePanel === 'inbox'
+          ? 'MENTION & GÖREVLERİM'
+          : activePanel === 'tags'
+            ? 'ETİKETLER'
+            : 'BASES';
 
   const renderTreeNode = (node: VaultTreeNode, depth = 0) => {
     if (node.type === 'folder') {
@@ -526,6 +568,134 @@ export const SideBar: React.FC<SideBarProps> = ({
                 )}
               </button>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* ================= @INBOX PANEL ================= */}
+      {activePanel === 'inbox' && (
+        <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+          {/* Active Local Identity Selector */}
+          <div className="px-3 pb-2.5 border-b border-[var(--vsc-border)] space-y-1.5">
+            <label className="block text-[10.5px] uppercase tracking-wider text-[var(--text-muted)] font-semibold">
+              Yerel Profil (Ben Kimim?)
+            </label>
+            <select
+              value={currentUserHandle}
+              onChange={(e) => onSelectCurrentUser(e.target.value)}
+              className="w-full px-2 py-1.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)] cursor-pointer"
+            >
+              {members.length === 0 && <option value="">Üye bulunamadı</option>}
+              {members.map((m) => (
+                <option key={m.id} value={m.handle}>
+                  {m.icon || '👤'} {m.name} (@{m.handle})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex-1 overflow-y-auto divide-y divide-[var(--vsc-border)]">
+            {/* Section A: Mentions */}
+            <div className="p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
+                  <AtSign size={12} className="text-[var(--accent)]" />
+                  Mention&apos;lar ({myMentions.length})
+                </span>
+                {myMentions.some((m) => !readMentionIds.has(m.id)) && (
+                  <button
+                    type="button"
+                    onClick={onMarkAllMentionsRead}
+                    className="inline-flex items-center gap-1 text-[10.5px] text-[var(--accent)] hover:underline cursor-pointer"
+                  >
+                    <CheckCheck size={11} />
+                    Tümünü oku
+                  </button>
+                )}
+              </div>
+
+              {myMentions.length === 0 ? (
+                <div className="text-xs text-[var(--text-muted)] italic">
+                  Henüz @{currentUserHandle || 'profil'} için mention yok.
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {myMentions.map((m) => {
+                    const unread = !readMentionIds.has(m.id);
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          onMarkMentionRead(m.id);
+                          onSelectNote(m.sourceId);
+                        }}
+                        className={`w-full text-left p-2 rounded border transition cursor-pointer ${
+                          unread
+                            ? 'bg-[var(--accent-soft)] border-[var(--accent-border)]'
+                            : 'bg-[var(--vsc-editor-bg)]/50 border-[var(--vsc-border)] hover:border-[var(--vsc-border-strong)]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)] mb-0.5">
+                          {unread && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0" />
+                          )}
+                          <span>{m.sourceIcon || '📄'}</span>
+                          <span className="truncate">{m.sourceTitle}</span>
+                        </div>
+                        <p className="text-[11px] text-[var(--text-secondary)] line-clamp-2 leading-snug">
+                          {m.context}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Section B: Assigned Open Tasks */}
+            <div className="p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
+                  <CheckCircle2 size={12} className="text-[var(--sage)]" />
+                  Bana Atananlar ({myAssignedTasks.length})
+                </span>
+              </div>
+
+              {myAssignedTasks.length === 0 ? (
+                <div className="text-xs text-[var(--text-muted)] italic">
+                  Sana atanmış açık görev yok.
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  {myAssignedTasks.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => onSelectNote(t.id)}
+                      className="w-full text-left px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+                    >
+                      <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)]">
+                        <span>{t.icon || '📝'}</span>
+                        <span className="truncate flex-1">{t.title}</span>
+                      </div>
+                      <div className="flex items-center gap-2 mt-0.5 pl-5 text-[10.5px] text-[var(--text-muted)]">
+                        {t.frontmatter.status && (
+                          <span className="text-[var(--accent)]">
+                            {String(t.frontmatter.status)}
+                          </span>
+                        )}
+                        {t.frontmatter.dueDate && (
+                          <span className="font-mono-code">
+                            {String(t.frontmatter.dueDate)}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

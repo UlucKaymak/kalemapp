@@ -1,0 +1,488 @@
+import { Node, mergeAttributes } from '@tiptap/core';
+import {
+  NodeViewWrapper,
+  ReactNodeViewRenderer,
+  type NodeViewProps,
+} from '@tiptap/react';
+import React, { useMemo, useState } from 'react';
+import { useWorkspace } from '@/context/WorkspaceContext';
+import { applyBaseFiltersAndSorts } from '@shared/baseEngine';
+import type { BaseFilterRule, BaseViewType } from '@shared/types';
+import { BasePropertyCell, getOptionColors } from '@/components/database/BasePropertyCell';
+import {
+  Columns3,
+  ExternalLink,
+  LayoutGrid,
+  List as ListIcon,
+  Plus,
+  Table2,
+  Trash2,
+} from 'lucide-react';
+
+declare module '@tiptap/core' {
+  interface Commands<ReturnType> {
+    inlineBase: {
+      insertInlineBase: (attrs?: {
+        source?: string;
+        viewId?: string;
+        filter?: string;
+      }) => ReturnType;
+    };
+  }
+}
+
+function parseQuickFilter(filterStr: string): BaseFilterRule[] {
+  if (!filterStr.trim()) return [];
+  const rules: BaseFilterRule[] = [];
+  for (const part of filterStr.split(';')) {
+    const [prop, val] = part.split('=').map((s) => s.trim());
+    if (prop && val) {
+      rules.push({
+        id: `inline-${prop}`,
+        property: prop,
+        operator: 'contains',
+        value: val,
+      });
+    }
+  }
+  return rules;
+}
+
+const InlineBaseView: React.FC<NodeViewProps> = ({
+  node,
+  updateAttributes,
+  deleteNode,
+}) => {
+  const {
+    bases,
+    notes,
+    onOpenNote,
+    onOpenBase,
+    onUpdateNoteFrontmatter,
+    onCreateRecord,
+    onCreateBase,
+  } = useWorkspace();
+
+  const source = String(node.attrs.source || '');
+  const viewId = String(node.attrs.viewId || '');
+  const filterStr = String(node.attrs.filter || '');
+
+  const [newBaseName, setNewBaseName] = useState('');
+  const [creating, setCreating] = useState(false);
+
+  const base = useMemo(
+    () => bases.find((b) => b.id === source || b.name === source) || null,
+    [bases, source]
+  );
+
+  const activeView = useMemo(() => {
+    if (!base) return null;
+    return (
+      base.views.find((v) => v.id === viewId || v.type === viewId) ||
+      base.views[0] ||
+      null
+    );
+  }, [base, viewId]);
+
+  const records = useMemo(() => {
+    if (!base || !activeView) return [];
+    const inBase = notes.filter((n) => n.folder === base.id);
+    const mergedFilters = [
+      ...activeView.filters,
+      ...parseQuickFilter(filterStr),
+    ];
+    return applyBaseFiltersAndSorts(
+      inBase,
+      base.properties,
+      mergedFilters,
+      activeView.sorts,
+      ''
+    );
+  }, [base, activeView, notes, filterStr]);
+
+  const visibleProps = useMemo(() => {
+    if (!base || !activeView) return [];
+    return base.properties
+      .filter((p) => !activeView.hiddenProperties.includes(p.key))
+      .slice(0, 5);
+  }, [base, activeView]);
+
+  const handleQuickAdd = async () => {
+    if (!base) return;
+    await onCreateRecord(base.id, 'Yeni Kayıt', {
+      icon: '📝',
+      ...(base.properties[0]?.type === 'status' && base.properties[0].options?.[0]
+        ? { [base.properties[0].key]: base.properties[0].options[0].value }
+        : {}),
+    });
+  };
+
+  // Picker state when no Base is linked yet
+  if (!base) {
+    return (
+      <NodeViewWrapper className="my-4 select-none" contentEditable={false}>
+        <div className="rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)]/80 p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-2">
+              <span>🗂️</span>
+              <span>Sayfa İçi Base (Inline / Linked View) Seç</span>
+            </div>
+            <button
+              type="button"
+              onClick={deleteNode}
+              className="p-1 rounded hover:bg-[var(--crimson-soft)] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer"
+              title="Bloğu kaldır"
+            >
+              <Trash2 size={13} />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {bases.map((b) => (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() =>
+                  updateAttributes({
+                    source: b.id,
+                    viewId: b.activeViewId || b.views[0]?.id || '',
+                  })
+                }
+                className="flex items-center gap-2.5 p-2.5 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] text-left transition cursor-pointer"
+              >
+                <span className="text-lg">{b.icon}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                    {b.name}
+                  </div>
+                  <div className="text-[10.5px] text-[var(--text-muted)]">
+                    {notes.filter((n) => n.folder === b.id).length} not ·{' '}
+                    {b.views.length} görünüm
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+
+          <div className="pt-2 border-t border-[var(--vsc-border)] flex items-center gap-2">
+            <input
+              type="text"
+              value={newBaseName}
+              onChange={(e) => setNewBaseName(e.target.value)}
+              placeholder="Veya yeni Inline Base adı yaz..."
+              className="flex-1 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+            />
+            <button
+              type="button"
+              disabled={creating || !newBaseName.trim()}
+              onClick={async () => {
+                if (!newBaseName.trim()) return;
+                setCreating(true);
+                try {
+                  const created = await onCreateBase({
+                    name: newBaseName.trim(),
+                    icon: '🗂️',
+                  });
+                  updateAttributes({
+                    source: created.id,
+                    viewId: created.views[0]?.id || '',
+                  });
+                } finally {
+                  setCreating(false);
+                }
+              }}
+              className="px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium disabled:opacity-40 cursor-pointer"
+            >
+              + Oluştur & Göm
+            </button>
+          </div>
+        </div>
+      </NodeViewWrapper>
+    );
+  }
+
+  const viewIcon = (t: BaseViewType) => {
+    if (t === 'board') return <Columns3 size={11} />;
+    if (t === 'gallery') return <LayoutGrid size={11} />;
+    if (t === 'list') return <ListIcon size={11} />;
+    return <Table2 size={11} />;
+  };
+
+  return (
+    <NodeViewWrapper className="my-5 select-none" contentEditable={false}>
+      <div className="rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] overflow-hidden">
+        {/* Compact Notion Inline Base Header */}
+        <div className="flex items-center justify-between gap-2 px-3.5 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 flex-wrap">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => onOpenBase(base.id)}
+              className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] transition cursor-pointer"
+              title="Base'i tam sekmede aç"
+            >
+              <span>{base.icon}</span>
+              <span className="truncate">{base.name}</span>
+              <ExternalLink size={11} className="opacity-60" />
+            </button>
+
+            <div className="flex items-center gap-0.5 ml-2">
+              {base.views.slice(0, 4).map((v) => {
+                const active = v.id === activeView?.id;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => updateAttributes({ viewId: v.id })}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] transition cursor-pointer ${
+                      active
+                        ? 'bg-[var(--vsc-elevated)] text-[var(--text-primary)] font-medium shadow-xs'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {viewIcon(v.type)}
+                    <span>{v.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={handleQuickAdd}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[11px] font-medium cursor-pointer"
+            >
+              <Plus size={11} /> Yeni
+            </button>
+            <button
+              type="button"
+              onClick={deleteNode}
+              className="p-1 rounded hover:bg-[var(--crimson-soft)] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer"
+              title="Gömülü görünümü kaldır (Base silinmez)"
+            >
+              <Trash2 size={12} />
+            </button>
+          </div>
+        </div>
+
+        {/* Inline View Body */}
+        <div className="p-3">
+          {activeView?.type === 'gallery' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+              {records.map((rec) => (
+                <div
+                  key={rec.id}
+                  onClick={() => onOpenNote(rec.id)}
+                  className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] overflow-hidden hover:border-[var(--accent)] transition cursor-pointer group"
+                >
+                  <div
+                    className={`h-16 w-full flex items-center justify-center ${
+                      rec.cover ? `cover-${rec.cover}` : 'bg-[var(--vsc-sidebar-bg)]'
+                    }`}
+                  >
+                    {!rec.cover && <span className="text-2xl">{rec.icon || '📄'}</span>}
+                  </div>
+                  <div className="p-2.5">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] mb-1.5 truncate">
+                      <span>{rec.icon || '📄'}</span>
+                      <span className="truncate">{rec.title}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {visibleProps.slice(0, 3).map((p) => (
+                        <BasePropertyCell
+                          key={p.key}
+                          note={rec}
+                          prop={p}
+                          allNotes={notes}
+                          compact
+                          onUpdate={(patch) => onUpdateNoteFrontmatter(rec.id, patch)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : activeView?.type === 'list' ? (
+            <div className="space-y-0.5">
+              {records.map((rec) => (
+                <div
+                  key={rec.id}
+                  onClick={() => onOpenNote(rec.id)}
+                  className="flex items-center justify-between gap-2 px-2 py-1.5 rounded hover:bg-[var(--notion-hover)] cursor-pointer"
+                >
+                  <span className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)] truncate">
+                    <span>{rec.icon || '📄'}</span>
+                    <span className="truncate">{rec.title}</span>
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {visibleProps.slice(0, 3).map((p) => (
+                      <BasePropertyCell
+                        key={p.key}
+                        note={rec}
+                        prop={p}
+                        allNotes={notes}
+                        compact
+                        onUpdate={(patch) => onUpdateNoteFrontmatter(rec.id, patch)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : activeView?.type === 'board' ? (
+            <div className="flex gap-2.5 overflow-x-auto pb-1">
+              {(() => {
+                const gProp =
+                  base.properties.find((p) => p.key === activeView.groupBy) ||
+                  base.properties.find((p) => p.type === 'status' || p.type === 'select');
+                const cols = gProp?.options || [{ value: 'Tümü', color: 'slate' }];
+                return cols.map((col) => {
+                  const colItems = gProp
+                    ? records.filter((r) => String(r.frontmatter[gProp.key] || '') === col.value)
+                    : records;
+                  const c = getOptionColors(gProp?.options, col.value);
+                  return (
+                    <div
+                      key={col.value}
+                      className="w-52 shrink-0 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 p-2"
+                    >
+                      <div className="flex items-center justify-between mb-2">
+                        <span
+                          style={{ backgroundColor: c.bg, color: c.fg }}
+                          className="px-1.5 py-0.5 rounded text-[10.5px] font-semibold"
+                        >
+                          {col.value}
+                        </span>
+                        <span className="text-[10px] font-mono-code text-[var(--text-muted)]">
+                          {colItems.length}
+                        </span>
+                      </div>
+                      <div className="space-y-1.5">
+                        {colItems.map((item) => (
+                          <div
+                            key={item.id}
+                            onClick={() => onOpenNote(item.id)}
+                            className="p-2 rounded border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] cursor-pointer text-xs font-medium text-[var(--text-primary)] truncate"
+                          >
+                            {item.icon || '📄'} {item.title}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                });
+              })()}
+            </div>
+          ) : (
+            /* Default compact Table */
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[var(--vsc-border)] text-[var(--text-muted)]">
+                    <th className="py-1.5 px-2 font-medium">Not</th>
+                    {visibleProps.map((p) => (
+                      <th key={p.key} className="py-1.5 px-2 font-medium whitespace-nowrap">
+                        {p.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {records.map((rec) => (
+                    <tr
+                      key={rec.id}
+                      className="border-b border-[var(--vsc-border)]/60 hover:bg-[var(--notion-hover)]"
+                    >
+                      <td className="py-1.5 px-2">
+                        <button
+                          type="button"
+                          onClick={() => onOpenNote(rec.id)}
+                          className="flex items-center gap-1.5 font-medium text-[var(--text-primary)] hover:text-[var(--accent)] cursor-pointer"
+                        >
+                          <span>{rec.icon || '📄'}</span>
+                          <span>{rec.title}</span>
+                        </button>
+                      </td>
+                      {visibleProps.map((p) => (
+                        <td key={p.key} className="py-1.5 px-2">
+                          <BasePropertyCell
+                            note={rec}
+                            prop={p}
+                            allNotes={notes}
+                            onUpdate={(patch) => onUpdateNoteFrontmatter(rec.id, patch)}
+                            onOpenNote={onOpenNote}
+                          />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    </NodeViewWrapper>
+  );
+};
+
+export const InlineBaseNode = Node.create({
+  name: 'inlineBase',
+  group: 'block',
+  atom: true,
+  selectable: true,
+
+  addAttributes() {
+    return {
+      source: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-source') || '',
+        renderHTML: (attrs) => ({ 'data-source': attrs.source }),
+      },
+      viewId: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-view-id') || '',
+        renderHTML: (attrs) => ({ 'data-view-id': attrs.viewId }),
+      },
+      filter: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-filter') || '',
+        renderHTML: (attrs) => ({ 'data-filter': attrs.filter }),
+      },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: 'div[data-type="inline-base"]' }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return [
+      'div',
+      mergeAttributes(HTMLAttributes, { 'data-type': 'inline-base' }),
+    ];
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(InlineBaseView);
+  },
+
+  addCommands() {
+    return {
+      insertInlineBase:
+        (attrs) =>
+        ({ commands }) => {
+          return commands.insertContent({
+            type: this.name,
+            attrs: {
+              source: attrs?.source || '',
+              viewId: attrs?.viewId || '',
+              filter: attrs?.filter || '',
+            },
+          });
+        },
+    };
+  },
+});

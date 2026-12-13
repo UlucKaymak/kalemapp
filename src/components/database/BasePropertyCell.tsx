@@ -10,6 +10,7 @@ import {
   formatNumberValue,
   toStringList,
 } from '@shared/baseEngine';
+import { useWorkspace } from '@/context/WorkspaceContext';
 import {
   ExternalLink,
   Link2,
@@ -62,6 +63,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   onAddOption,
   onOpenNote,
 }) => {
+  const { members, pickAssetFile, openAsset } = useWorkspace();
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [draftInput, setDraftInput] = useState('');
   const [editingNumber, setEditingNumber] = useState(false);
@@ -518,44 +520,106 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     );
   }
 
-  // ---------- PERSON ----------
+  // ---------- PERSON (Backed by Vault Members!) ----------
   if (prop.type === 'person') {
     const val = String(rawVal || '');
-    const initials = val ? val.slice(0, 2).toUpperCase() : '';
+    const matchedMember = members.find(
+      (m) =>
+        m.name.toLowerCase() === val.toLowerCase() ||
+        m.handle.toLowerCase() === val.toLowerCase()
+    );
+    const display = matchedMember?.name || val;
+    const initials = display ? display.slice(0, 2).toUpperCase() : '';
 
     if (compact) {
-      if (!val) return null;
+      if (!display) return null;
       return (
         <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
           <span className="w-4 h-4 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[9px] font-bold flex items-center justify-center">
-            {initials}
+            {matchedMember?.icon || initials}
           </span>
-          <span>{val}</span>
+          <span>{display}</span>
         </span>
       );
     }
 
     return (
-      <div
-        className="flex items-center gap-1.5"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {val && (
-          <span className="w-5 h-5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[10px] font-bold flex items-center justify-center shrink-0">
-            {initials}
-          </span>
+      <div className="relative" onClick={(e) => e.stopPropagation()}>
+        <button
+          type="button"
+          onClick={() => setPopoverOpen((v) => !v)}
+          className="flex items-center gap-1.5 rounded px-1.5 py-0.5 hover:bg-[var(--notion-hover)] cursor-pointer transition min-h-[24px]"
+        >
+          {display ? (
+            <>
+              <span className="w-5 h-5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[10px] font-bold flex items-center justify-center shrink-0">
+                {matchedMember?.icon || initials}
+              </span>
+              <span className="text-xs text-[var(--text-primary)]">{display}</span>
+            </>
+          ) : (
+            <span className="text-[11.5px] text-[var(--text-muted)]">@kişi...</span>
+          )}
+        </button>
+
+        {popoverOpen && (
+          <div
+            className="absolute left-0 top-7 z-50 w-52 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1.5 space-y-1"
+            style={{ boxShadow: 'var(--shadow-lg)' }}
+          >
+            <div className="max-h-44 overflow-y-auto space-y-0.5">
+              {members.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => {
+                    onUpdate({ [prop.key]: m.name });
+                    setPopoverOpen(false);
+                  }}
+                  className="w-full text-left px-2 py-1.5 rounded text-xs text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] flex items-center gap-2 cursor-pointer"
+                >
+                  <span className="w-5 h-5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[10px] font-bold flex items-center justify-center shrink-0">
+                    {m.icon || m.name.slice(0, 2).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-medium">{m.name}</div>
+                    <div className="text-[10px] text-[var(--text-muted)]">
+                      @{m.handle}
+                    </div>
+                  </div>
+                </button>
+              ))}
+              {display && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdate({ [prop.key]: null });
+                    setPopoverOpen(false);
+                  }}
+                  className="w-full text-left px-2 py-1 rounded text-[11px] text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] cursor-pointer"
+                >
+                  Temizle
+                </button>
+              )}
+            </div>
+            <div className="pt-1 border-t border-[var(--vsc-border)]">
+              <input
+                type="text"
+                value={draftInput}
+                onChange={(e) => setDraftInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && draftInput.trim()) {
+                    onUpdate({ [prop.key]: draftInput.trim() });
+                    setDraftInput('');
+                    setPopoverOpen(false);
+                  }
+                }}
+                placeholder="Özel isim yaz (Enter)..."
+                className="w-full px-2 py-1 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] text-[11px] text-[var(--text-primary)] outline-none"
+              />
+            </div>
+          </div>
         )}
-        <input
-          type="text"
-          defaultValue={val}
-          onBlur={(e) => {
-            if (e.target.value.trim() !== val) {
-              onUpdate({ [prop.key]: e.target.value.trim() || null });
-            }
-          }}
-          placeholder="@kişi..."
-          className="bg-transparent text-xs text-[var(--text-primary)] outline-none w-24 placeholder:text-[var(--text-muted)]"
-        />
       </div>
     );
   }
@@ -648,7 +712,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     );
   }
 
-  // ---------- FILES ----------
+  // ---------- FILES (Native File Picker + Open!) ----------
   if (prop.type === 'files') {
     const files = toStringList(rawVal);
     if (compact) {
@@ -668,8 +732,17 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             key={f}
             className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--notion-hover)] text-[11px] text-[var(--text-secondary)]"
           >
-            <Paperclip size={10} />
-            <span className="truncate max-w-[110px]">{f}</span>
+            <button
+              type="button"
+              onClick={() => openAsset(f)}
+              className="inline-flex items-center gap-1 hover:text-[var(--accent)] cursor-pointer"
+              title={`Dosyayı aç: ${f}`}
+            >
+              <Paperclip size={10} />
+              <span className="truncate max-w-[110px]">
+                {f.split('/').pop() || f}
+              </span>
+            </button>
             <button
               type="button"
               onClick={() => onUpdate({ [prop.key]: files.filter((x) => x !== f) })}
@@ -681,11 +754,18 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
         ))}
         <button
           type="button"
-          onClick={() => setPopoverOpen((v) => !v)}
+          onClick={async () => {
+            const picked = await pickAssetFile({ kind: 'any' });
+            if (picked) {
+              onUpdate({ [prop.key]: [...files, picked.relativePath] });
+            } else {
+              setPopoverOpen((v) => !v);
+            }
+          }}
           className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] px-1 cursor-pointer"
-          title="Dosya ekle"
+          title="Yerel dosya ekle (_assets/)"
         >
-          +
+          + Dosya
         </button>
         {popoverOpen && (
           <input

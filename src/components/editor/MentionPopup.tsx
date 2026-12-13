@@ -1,0 +1,156 @@
+import React, { useMemo } from 'react';
+import type { MemberProfile } from '@shared/types';
+import { Calendar, User } from 'lucide-react';
+
+export interface MentionChoice {
+  kind: 'member' | 'date';
+  id: string;
+  label: string;
+  subtitle: string;
+  icon?: string;
+}
+
+function offsetIso(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+}
+
+export function getMentionChoices(
+  members: MemberProfile[],
+  query: string
+): MentionChoice[] {
+  const q = query.trim().toLowerCase();
+  const list: MentionChoice[] = [];
+
+  for (const m of members) {
+    const hay = `${m.name} ${m.handle} ${m.role || ''}`.toLowerCase();
+    if (!q || hay.includes(q)) {
+      list.push({
+        kind: 'member',
+        id: m.handle,
+        label: m.name,
+        subtitle: `@${m.handle}${m.role ? ` · ${m.role}` : ''}`,
+        icon: m.icon,
+      });
+    }
+  }
+
+  const today = offsetIso(0);
+  const tomorrow = offsetIso(1);
+  const nextWeek = offsetIso(7);
+  const dateItems: MentionChoice[] = [
+    { kind: 'date', id: today, label: 'Bugün', subtitle: today },
+    { kind: 'date', id: tomorrow, label: 'Yarın', subtitle: tomorrow },
+    { kind: 'date', id: nextWeek, label: 'Gelecek Hafta', subtitle: nextWeek },
+  ];
+
+  // Allow direct YYYY-MM-DD typing like @2026-12-20
+  if (/^\d{4}-\d{2}-\d{2}$/.test(q)) {
+    list.push({
+      kind: 'date',
+      id: q,
+      label: q,
+      subtitle: 'Özel Tarih',
+    });
+  } else {
+    for (const d of dateItems) {
+      if (
+        !q ||
+        d.label.toLowerCase().includes(q) ||
+        d.id.includes(q) ||
+        'tarih date bugun yarin'.includes(q)
+      ) {
+        list.push(d);
+      }
+    }
+  }
+
+  return list.slice(0, 10);
+}
+
+interface MentionPopupProps {
+  members: MemberProfile[];
+  query: string;
+  position: { top: number; left: number };
+  selectedIndex: number;
+  onSelect: (choice: MentionChoice) => void;
+  onHoverIndex: (index: number) => void;
+}
+
+export const MentionPopup: React.FC<MentionPopupProps> = ({
+  members,
+  query,
+  position,
+  selectedIndex,
+  onSelect,
+  onHoverIndex,
+}) => {
+  const choices = useMemo(
+    () => getMentionChoices(members, query),
+    [members, query]
+  );
+
+  const clampedLeft = Math.min(position.left, window.innerWidth - 300);
+  const clampedTop = Math.min(position.top + 8, window.innerHeight - 280);
+
+  return (
+    <div
+      className="fixed z-50 w-[280px] max-h-[280px] overflow-y-auto rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1.5"
+      style={{
+        top: Math.max(12, clampedTop),
+        left: Math.max(12, clampedLeft),
+        boxShadow: 'var(--shadow-lg)',
+      }}
+      onMouseDown={(e) => e.preventDefault()}
+    >
+      <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)] flex items-center justify-between">
+        <span>Kişi veya Tarih Etiketle</span>
+        <span className="font-mono-code text-[var(--accent)]">@{query}</span>
+      </div>
+
+      {choices.length === 0 ? (
+        <div className="px-3 py-4 text-center text-xs text-[var(--text-muted)]">
+          Eşleşen üye veya tarih bulunamadı.
+        </div>
+      ) : (
+        choices.map((choice, idx) => {
+          const isActive = idx === selectedIndex;
+          return (
+            <button
+              key={`${choice.kind}:${choice.id}`}
+              type="button"
+              onClick={() => onSelect(choice)}
+              onMouseEnter={() => onHoverIndex(idx)}
+              className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-left transition cursor-pointer ${
+                isActive
+                  ? 'bg-[var(--vsc-active)] text-[var(--text-primary)]'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
+              }`}
+            >
+              <span className="w-6 h-6 rounded-full bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] flex items-center justify-center text-xs shrink-0">
+                {choice.kind === 'date' ? (
+                  <Calendar size={12} className="text-[var(--ochre)]" />
+                ) : choice.icon ? (
+                  choice.icon
+                ) : (
+                  <User size={12} className="text-[var(--accent)]" />
+                )}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-medium text-[var(--text-primary)] truncate">
+                  {choice.label}
+                </div>
+                <div className="text-[10.5px] text-[var(--text-muted)] truncate">
+                  {choice.subtitle}
+                </div>
+              </div>
+            </button>
+          );
+        })
+      )}
+    </div>
+  );
+};

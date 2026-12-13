@@ -205,6 +205,51 @@ export const DEFAULT_PROJECTS_BASE: BaseConfig = {
   ],
 };
 
+export const DEFAULT_MEMBERS_BASE: BaseConfig = {
+  id: 'Üyeler',
+  name: 'Ekip Üyeleri',
+  icon: '👥',
+  description:
+    'Yerel Vault ekip dizini. Buradaki her not sayfalarda @mention ve Base Person sütunlarında otomatik görünür.',
+  activeViewId: 'members-gallery',
+  groupBy: 'role',
+  properties: [
+    { key: 'handle', label: 'Handle (@)', type: 'text' },
+    {
+      key: 'role',
+      label: 'Rol',
+      type: 'select',
+      options: [
+        { value: 'Lead Dev', color: 'terracotta' },
+        { value: 'Game Design', color: 'ochre' },
+        { value: 'Art & UI', color: 'plum' },
+        { value: 'Business', color: 'sage' },
+      ],
+    },
+    { key: 'color', label: 'Renk', type: 'text' },
+  ],
+  views: [
+    {
+      id: 'members-gallery',
+      name: 'Galeri',
+      type: 'gallery',
+      filters: [],
+      sorts: [],
+      hiddenProperties: ['color'],
+      calculations: {},
+    },
+    {
+      id: 'members-table',
+      name: 'Tablo',
+      type: 'table',
+      filters: [],
+      sorts: [],
+      hiddenProperties: [],
+      calculations: {},
+    },
+  ],
+};
+
 // Keep legacy export name for smooth imports
 export const DEFAULT_PROJECTS_DB = DEFAULT_TASKS_BASE;
 
@@ -232,14 +277,21 @@ created: ${offsetDate(0)}
 Terracota, **VS Code** tarzı hızlı çalışma alanı kabuğu, **Obsidian** tarzı yerel Markdown Vault + **Bases** + Graph View felsefesi ve **Notion** kalitesinde sayfa deneyimini bir araya getirir.
 
 > [!tip] Hızlı İpucu
-> Sayfa içinde \`/\` yazarak blok menüsünü açabilir, \`[[\` yazarak diğer notlara bağlantı verebilir, sol kenar \`⋮⋮\` tutamacıyla blokları dönüştürüp taşıyabilir ve \`Cmd+K\` ile anında arama yapabilirsin.
+> Sayfa içinde \`/\` yazarak blok veya gömülü Base (\`/base\`) ekleyebilir, \`@\` yazarak ekip arkadaşlarını (@[Uluç](member:uluc)) veya tarihleri (@[${offsetDate(0)}](date:${offsetDate(0)})) etiketleyebilir, \`[[\` ile çift yönlü not bağlayabilirsin.
+
+## Aktif Projeler (Gömülü Base)
+
+\`\`\`terracota-base
+source: Projeler
+view: proj-gallery
+\`\`\`
 
 ## Temel Yetenekler
 
 - [x] **Yerel Markdown Vault:** Tüm notların standart \`.md\` dosyaları ve YAML Properties olarak diske kaydedilir.
-- [x] **Obsidian Bases Motoru:** Sol menüdeki **Projeler** ve **Görev Takibi** tabanlarına (Bases) göz at — Tablo, Pano (Kanban), Galeri, Liste ve Takvim görünümleri, Relation, Alt Görev, Filtre, Sıralama ve Formüller canlı çalışır!
-- [x] **Çift Yönlü Bağlantılar:** [[Bilgi Ağı Felsefesi]] ve [[Tasarım Sistemi]] gibi sayfaları birbirine bağla, Gezgin'den geri bağlantıları (Backlinks) takip et.
-- [x] **Etkileşimli Graph View:** Sol Activity Bar'dan veya \`Cmd+G\` ile bilgi ağını keşfet.
+- [x] **Obsidian Bases Motoru:** Sol menüdeki **Projeler**, **Görev Takibi** ve **Ekip Üyeleri** tabanlarına göz at — Tablo, Pano (Kanban), Galeri, Liste ve Takvim görünümleri, Relation, Alt Görev, Filtre, Sıralama ve Formüller canlı çalışır!
+- [x] **Yerel @Mention & Inbox:** @[Uluç](member:uluc) ve @[Sasete](member:sasete) gibi ekip üyelerini etiketle; sol Activity Bar'daki **@** sekmesinden sana gelen mention ve görevleri takip et.
+- [x] **Çift Yönlü Bağlantılar:** [[Bilgi Ağı Felsefesi]] ve [[Tasarım Sistemi]] sayfalarını birbirine bağla, Graph View'da gör.
 
 <details>
 <summary>Klavye Kısayolları</summary>
@@ -253,6 +305,78 @@ Terracota, **VS Code** tarzı hızlı çalışma alanı kabuğu, **Obsidian** ta
 </details>
 
 #başlangıç #terracota
+`,
+    },
+    {
+      relativePath: 'Üyeler/.terracota-base.json',
+      content: JSON.stringify(DEFAULT_MEMBERS_BASE, null, 2),
+    },
+    {
+      relativePath: 'Üyeler/Uluç.md',
+      content: `---
+title: Uluç
+icon: ✌🏻
+cover: terracotta
+type: member
+handle: uluc
+role: Lead Dev
+color: terracotta
+tags: [ekip]
+created: ${offsetDate(-12)}
+---
+
+Terracota ve oyun sistemleri mimarisi.
+`,
+    },
+    {
+      relativePath: 'Üyeler/Sasete.md',
+      content: `---
+title: Sasete
+icon: 🎨
+cover: desert
+type: member
+handle: sasete
+role: Art & UI
+color: plum
+tags: [ekip]
+created: ${offsetDate(-12)}
+---
+
+Görsel tasarım, karakter çizimleri ve UI akışları.
+`,
+    },
+    {
+      relativePath: 'Üyeler/OgiWan.md',
+      content: `---
+title: OgiWan
+icon: 🎮
+cover: sage
+type: member
+handle: ogiwan
+role: Game Design
+color: ochre
+tags: [ekip]
+created: ${offsetDate(-12)}
+---
+
+Oyun tasarımı, dengeleme ve playtest süreçleri.
+`,
+    },
+    {
+      relativePath: 'Üyeler/Osm.md',
+      content: `---
+title: Osm
+icon: 💰
+cover: mediterranean
+type: member
+handle: osm
+role: Business
+color: sage
+tags: [ekip]
+created: ${offsetDate(-12)}
+---
+
+İş geliştirme, pazarlama ve Steam yayın süreçleri.
 `,
     },
     {

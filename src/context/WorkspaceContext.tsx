@@ -1,0 +1,56 @@
+import React, { createContext, useContext } from 'react';
+import type {
+  BaseConfig,
+  MemberProfile,
+  NoteFrontmatter,
+  NoteSummary,
+} from '@shared/types';
+
+export interface WorkspaceContextValue {
+  bases: BaseConfig[];
+  notes: NoteSummary[];
+  members: MemberProfile[];
+  currentUserHandle: string;
+  onOpenNote: (noteId: string) => void;
+  onOpenBase: (baseId: string) => void;
+  onUpdateNoteFrontmatter: (
+    noteId: string,
+    patch: Partial<NoteFrontmatter>
+  ) => Promise<void>;
+  onCreateRecord: (
+    folder: string,
+    title: string,
+    frontmatter: NoteFrontmatter
+  ) => Promise<void>;
+  onUpdateBaseConfig: (config: BaseConfig) => Promise<void>;
+  onCreateBase: (options: {
+    name: string;
+    icon?: string;
+  }) => Promise<BaseConfig>;
+  resolveAssetUrl: (relativePath: string) => string;
+  openAsset: (relativePath: string) => Promise<boolean>;
+  pickAssetFile: (options?: {
+    kind?: 'image' | 'any';
+  }) => Promise<{ relativePath: string; fileName: string; url: string } | null>;
+  saveAsset: (payload: {
+    fileName: string;
+    base64Data: string;
+  }) => Promise<{ relativePath: string; fileName: string; url: string }>;
+}
+
+const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
+
+export const WorkspaceProvider: React.FC<{
+  value: WorkspaceContextValue;
+  children: React.ReactNode;
+}> = ({ value, children }) => (
+  <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>
+);
+
+export function useWorkspace(): WorkspaceContextValue {
+  const ctx = useContext(WorkspaceContext);
+  if (!ctx) {
+    throw new Error('useWorkspace must be used inside WorkspaceProvider');
+  }
+  return ctx;
+}

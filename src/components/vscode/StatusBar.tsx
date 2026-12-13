@@ -1,6 +1,6 @@
 import React from 'react';
-import type { ThemeMode } from '@shared/types';
-import { Folder, Network, Sparkles } from 'lucide-react';
+import type { MemberProfile, ThemeMode } from '@shared/types';
+import { AtSign, Folder, Network, Sparkles } from 'lucide-react';
 
 interface StatusBarProps {
   vaultName: string;
@@ -8,10 +8,13 @@ interface StatusBarProps {
   tagCount: number;
   wordCount?: number;
   backlinkCount?: number;
+  activeMember: MemberProfile | null;
+  unreadMentionsCount: number;
   modeLabel: string;
   theme: ThemeMode;
   onSwitchVault: () => void;
   onOpenGraph: () => void;
+  onOpenInbox: () => void;
   onToggleTheme: () => void;
 }
 
@@ -21,10 +24,13 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   tagCount,
   wordCount,
   backlinkCount,
+  activeMember,
+  unreadMentionsCount,
   modeLabel,
   theme,
   onSwitchVault,
   onOpenGraph,
+  onOpenInbox,
   onToggleTheme,
 }) => {
   return (
@@ -39,6 +45,21 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         >
           <Folder size={11} />
           <span>{vaultName}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenInbox}
+          className="h-full px-2.5 hover:bg-[var(--vsc-hover)] flex items-center gap-1.5 text-[var(--text-secondary)] transition cursor-pointer"
+          title="Yerel Profil & @Mention Kutusu"
+        >
+          <AtSign size={11} className="text-[var(--accent)]" />
+          <span>{activeMember ? activeMember.name : 'Profil Seç'}</span>
+          {unreadMentionsCount > 0 && (
+            <span className="px-1.5 rounded-full bg-[var(--accent)] text-white text-[9.5px] font-bold">
+              {unreadMentionsCount}
+            </span>
+          )}
         </button>
 
         <button

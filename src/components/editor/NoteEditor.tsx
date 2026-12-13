@@ -16,13 +16,23 @@ import { markdownToHtml, tiptapDocToMarkdown } from '@/lib/markdown';
 import { WikilinkNode } from './extensions/WikilinkNode';
 import { CalloutNode } from './extensions/CalloutNode';
 import { ToggleNode } from './extensions/ToggleNode';
+import { MentionNode } from './extensions/MentionNode';
+import { InlineBaseNode } from './extensions/InlineBaseNode';
+import { ImageBlockNode } from './extensions/ImageBlockNode';
+import { FileAttachmentNode } from './extensions/FileAttachmentNode';
 import { SlashMenu, filterSlashCommands, type SlashCommandItem } from './SlashMenu';
 import {
   WikilinkPopup,
   getWikilinkChoices,
   type WikilinkChoice,
 } from './WikilinkPopup';
+import {
+  MentionPopup,
+  getMentionChoices,
+  type MentionChoice,
+} from './MentionPopup';
 import { PropertiesBar } from './PropertiesBar';
+import { useWorkspace } from '@/context/WorkspaceContext';
 import {
   ArrowDown,
   ArrowUp,
@@ -98,7 +108,7 @@ const COVER_PRESETS = [
 ];
 
 interface TriggerState {
-  type: 'slash' | 'wikilink';
+  type: 'slash' | 'wikilink' | 'mention';
   query: string;
   rangeFrom: number;
   rangeTo: number;
@@ -127,6 +137,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   onNavigateWikilink,
   onSelectTag,
 }) => {
+  const {
+    members,
+    onOpenNote,
+    pickAssetFile,
+    saveAsset,
+    resolveAssetUrl,
+  } = useWorkspace();
+
   const [titleInput, setTitleInput] = useState(note.title);
   const [frontmatter, setFrontmatter] = useState<NoteFrontmatter>(note.frontmatter);
   const [rawText, setRawText] = useState(note.raw);
@@ -172,6 +190,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const triggerRef = useRef<TriggerState | null>(null);
   const selectedIndexRef = useRef(0);
   const allNotesRef = useRef(allNotes);
+  const membersRef = useRef(members);
   const suppressEditorChangeRef = useRef(false);
   const prevModeRef = useRef(mode);
 
@@ -179,6 +198,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   triggerRef.current = trigger;
   selectedIndexRef.current = selectedIndex;
   allNotesRef.current = allNotes;
+  membersRef.current = members;
 
   const scheduleRichSave = useCallback(
     (nextContent: string, nextFm: NoteFrontmatter) => {
@@ -203,11 +223,45 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   );
 
   const applySlashCommand = useCallback(
-    (ed: ReturnType<typeof useEditor>, item: SlashCommandItem) => {
+    async (ed: ReturnType<typeof useEditor>, item: SlashCommandItem) => {
       const active = triggerRef.current;
       if (!ed || !active) return;
       ed.chain().focus().deleteRange({ from: active.rangeFrom, to: active.rangeTo }).run();
+      setTrigger(null);
+      setSelectedIndex(0);
+
+      if (item.id === 'image') {
+        const picked = await pickAssetFile({ kind: 'image' });
+        if (picked) {
+          ed.chain().focus().insertImageBlock({ src: picked.relativePath, alt: picked.fileName }).run();
+        }
+        return;
+      }
+      if (item.id === 'file') {
+        const picked = await pickAssetFile({ kind: 'any' });
+        if (picked) {
+          ed.chain().focus().insertFileAttachment({ src: picked.relativePath, name: picked.fileName }).run();
+        }
+        return;
+      }
       item.run(ed);
+    },
+    [pickAssetFile]
+  );
+
+  const applyMentionChoice = useCallback(
+    (ed: ReturnType<typeof useEditor>, choice: MentionChoice) => {
+      const active = triggerRef.current;
+      if (!ed || !active) return;
+      ed.chain()
+        .focus()
+        .deleteRange({ from: active.rangeFrom, to: active.rangeTo })
+        .insertMention({
+          kind: choice.kind,
+          id: choice.id,
+          label: choice.kind === 'date' ? choice.id : choice.label,
+        })
+        .run();
       setTrigger(null);
       setSelectedIndex(0);
     },
@@ -252,6 +306,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       WikilinkNode.configure({ onNavigate: onNavigateWikilink }),
       CalloutNode,
       ToggleNode,
+      MentionNode,
+      InlineBaseNode,
+      ImageBlockNode,
+      FileAttachmentNode,
     ],
     content: markdownToHtml(note.content),
     editorProps: {
@@ -262,7 +320,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         const listLength =
           active.type === 'slash'
             ? filterSlashCommands(active.query).length
-            : getWikilinkChoices(allNotesRef.current, active.query).length;
+            : active.type === 'wikilink'
+              ? getWikilinkChoices(allNotesRef.current, active.query).length
+              : getMentionChoices(membersRef.current, active.query).length;
 
         if (event.key === 'ArrowDown') {
           event.preventDefault();
@@ -286,10 +346,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             const cmds = filterSlashCommands(active.query);
             const chosen = cmds[selectedIndexRef.current] || cmds[0];
             if (chosen && editor) applySlashCommand(editor, chosen);
-          } else {
+          } else if (active.type === 'wikilink') {
             const choices = getWikilinkChoices(allNotesRef.current, active.query);
             const chosen = choices[selectedIndexRef.current] || choices[0];
             if (chosen && editor) applyWikilinkChoice(editor, chosen);
+          } else {
+            const choices = getMentionChoices(membersRef.current, active.query);
+            const chosen = choices[selectedIndexRef.current] || choices[0];
+            if (chosen && editor) applyMentionChoice(editor, chosen);
           }
           return true;
         }
@@ -307,7 +371,64 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             return true;
           }
         }
+        const mentionEl = targetEl?.closest?.('[data-type="mention"]') as HTMLElement | null;
+        if (mentionEl) {
+          const kind = mentionEl.getAttribute('data-mention-kind');
+          const id = mentionEl.getAttribute('data-mention-id');
+          if (kind === 'member' && id) {
+            const found = membersRef.current.find((m) => m.handle === id.toLowerCase());
+            if (found) {
+              event.preventDefault();
+              onOpenNote(found.id);
+              return true;
+            }
+          }
+        }
         return false;
+      },
+      handlePaste: (_view, event) => {
+        const files = event.clipboardData?.files;
+        if (!files || files.length === 0) return false;
+        event.preventDefault();
+        Array.from(files).forEach((file) => {
+          const reader = new FileReader();
+          reader.onload = async () => {
+            if (typeof reader.result !== 'string' || !editor) return;
+            const saved = await saveAsset({
+              fileName: file.name || `pasted-${Date.now()}.png`,
+              base64Data: reader.result,
+            });
+            if (file.type.startsWith('image/')) {
+              editor.chain().focus().insertImageBlock({ src: saved.relativePath, alt: saved.fileName }).run();
+            } else {
+              editor.chain().focus().insertFileAttachment({ src: saved.relativePath, name: saved.fileName }).run();
+            }
+          };
+          reader.readAsDataURL(file);
+        });
+        return true;
+      },
+      handleDrop: (_view, event) => {
+        const files = event.dataTransfer?.files;
+        if (!files || files.length === 0) return false;
+        event.preventDefault();
+        Array.from(files).forEach((file) => {
+          const reader = new FileReader();
+          reader.onload = async () => {
+            if (typeof reader.result !== 'string' || !editor) return;
+            const saved = await saveAsset({
+              fileName: file.name,
+              base64Data: reader.result,
+            });
+            if (file.type.startsWith('image/')) {
+              editor.chain().focus().insertImageBlock({ src: saved.relativePath, alt: saved.fileName }).run();
+            } else {
+              editor.chain().focus().insertFileAttachment({ src: saved.relativePath, name: saved.fileName }).run();
+            }
+          };
+          reader.readAsDataURL(file);
+        });
+        return true;
       },
     },
     onSelectionUpdate: ({ editor: ed }) => {
@@ -336,6 +457,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         const $from = selection.$from;
         const textBefore = $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc');
         const wikiMatch = textBefore.match(/\[\[([^\[\]\n]*)$/);
+        const mentionMatch = textBefore.match(/(?:^|\s)@([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_-]*)$/);
         const slashMatch = textBefore.match(/(?:^|\s)\/([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_-]*)$/);
 
         if (wikiMatch) {
@@ -344,6 +466,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           const coords = ed.view.coordsAtPos(selection.from);
           setTrigger({
             type: 'wikilink',
+            query,
+            rangeFrom,
+            rangeTo: selection.from,
+            position: { top: coords.bottom, left: coords.left },
+          });
+          setSelectedIndex(0);
+        } else if (mentionMatch) {
+          const query = mentionMatch[1];
+          const rangeFrom = selection.from - query.length - 1;
+          const coords = ed.view.coordsAtPos(selection.from);
+          setTrigger({
+            type: 'mention',
             query,
             rangeFrom,
             rangeTo: selection.from,
@@ -639,9 +773,26 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             </div>
           </div>
 
-          {/* Signature Notion Full-Bleed Cover Banner */}
+          {/* Signature Notion Full-Bleed Cover Banner (Gradient OR Custom Local Image) */}
           {frontmatter.cover && (
-            <div className={`group/cover h-48 w-full relative cover-${frontmatter.cover}`}>
+            <div
+              className={`group/cover h-48 w-full relative overflow-hidden ${
+                String(frontmatter.cover).includes('/') ||
+                String(frontmatter.cover).startsWith('http') ||
+                String(frontmatter.cover).startsWith('data:')
+                  ? 'bg-[var(--vsc-sidebar-bg)]'
+                  : `cover-${frontmatter.cover}`
+              }`}
+            >
+              {(String(frontmatter.cover).includes('/') ||
+                String(frontmatter.cover).startsWith('http') ||
+                String(frontmatter.cover).startsWith('data:')) && (
+                <img
+                  src={resolveAssetUrl(String(frontmatter.cover))}
+                  alt="Kapak"
+                  className="w-full h-full object-cover"
+                />
+              )}
               <div className="absolute bottom-3 right-6 flex items-center gap-1.5 opacity-0 group-hover/cover:opacity-100 transition">
                 <button
                   type="button"
@@ -673,7 +824,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           >
             {/* Notion Page Header Block (Icon + Hover Action Row + Bold Title) */}
             <div className="group/header relative">
-              {/* Overlapping Notion Icon */}
+              {/* Overlapping Notion Icon (Emoji OR Custom Local Logo Image) */}
               {frontmatter.icon && (
                 <div className={frontmatter.cover ? '-mt-10 mb-3 relative z-10' : 'mb-3'}>
                   <button
@@ -682,10 +833,22 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       setShowEmojiPicker((v) => !v);
                       setShowCoverPicker(false);
                     }}
-                    className="text-[64px] leading-none hover:bg-[var(--notion-hover)] p-1 rounded-xl transition cursor-pointer select-none"
+                    className="hover:bg-[var(--notion-hover)] p-1 rounded-xl transition cursor-pointer select-none inline-flex items-center justify-center"
                     title="İkonu değiştir"
                   >
-                    {frontmatter.icon}
+                    {String(frontmatter.icon).includes('/') ||
+                    String(frontmatter.icon).startsWith('http') ||
+                    String(frontmatter.icon).startsWith('data:') ? (
+                      <img
+                        src={resolveAssetUrl(String(frontmatter.icon))}
+                        alt="Sayfa ikonu"
+                        className="w-16 h-16 rounded-xl object-cover shadow-sm"
+                      />
+                    ) : (
+                      <span className="text-[64px] leading-none">
+                        {frontmatter.icon}
+                      </span>
+                    )}
                   </button>
                 </div>
               )}
@@ -760,6 +923,24 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       </button>
                     ))}
                   </div>
+                  <div className="pt-2 mt-2 border-t border-[var(--vsc-border)]">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const picked = await pickAssetFile({ kind: 'image' });
+                        if (picked) {
+                          handleFrontmatterChange({
+                            ...frontmatter,
+                            icon: picked.relativePath,
+                          });
+                          setShowEmojiPicker(false);
+                        }
+                      }}
+                      className="w-full py-1.5 rounded-md bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] border border-[var(--vsc-border)] text-xs text-[var(--text-primary)] cursor-pointer"
+                    >
+                      📁 Özel Logo / Görsel İkon Yükle
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -770,7 +951,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   style={{ boxShadow: 'var(--shadow-lg)' }}
                 >
                   <div className="text-[11px] text-[var(--text-muted)] px-1 pb-2">
-                    Kapak Gradyanı
+                    Kapak Gradyanı veya Görsel
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     {COVER_PRESETS.map((cov) => (
@@ -789,6 +970,24 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         </div>
                       </button>
                     ))}
+                  </div>
+                  <div className="pt-2 mt-2 border-t border-[var(--vsc-border)]">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const picked = await pickAssetFile({ kind: 'image' });
+                        if (picked) {
+                          handleFrontmatterChange({
+                            ...frontmatter,
+                            cover: picked.relativePath,
+                          });
+                          setShowCoverPicker(false);
+                        }
+                      }}
+                      className="w-full py-1.5 rounded-md bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-white text-xs font-medium transition cursor-pointer"
+                    >
+                      🖼️ Diskten Kapak Görseli Seç
+                    </button>
                   </div>
                 </div>
               )}
@@ -1146,6 +1345,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           selectedIndex={selectedIndex}
           onHoverIndex={setSelectedIndex}
           onSelect={(choice) => applyWikilinkChoice(editor, choice)}
+        />
+      )}
+
+      {/* Floating @Mention Autocomplete Popup */}
+      {trigger?.type === 'mention' && editor && (
+        <MentionPopup
+          members={members}
+          query={trigger.query}
+          position={trigger.position}
+          selectedIndex={selectedIndex}
+          onHoverIndex={setSelectedIndex}
+          onSelect={(choice) => applyMentionChoice(editor, choice)}
         />
       )}
     </div>

@@ -1,6 +1,7 @@
 import React from 'react';
 import type { ThemeMode } from '@shared/types';
 import {
+  AtSign,
   Files,
   Search,
   Hash,
@@ -12,12 +13,13 @@ import {
   Moon,
 } from 'lucide-react';
 
-export type ActivityPanel = 'explorer' | 'search' | 'tags' | 'databases';
+export type ActivityPanel = 'explorer' | 'search' | 'inbox' | 'tags' | 'databases';
 
 interface ActivityBarProps {
   activePanel: ActivityPanel;
   sidebarOpen: boolean;
   isGraphActive: boolean;
+  unreadMentionsCount: number;
   theme: ThemeMode;
   onSelectPanel: (panel: ActivityPanel) => void;
   onOpenGraph: () => void;
@@ -30,6 +32,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
   activePanel,
   sidebarOpen,
   isGraphActive,
+  unreadMentionsCount,
   theme,
   onSelectPanel,
   onOpenGraph,
@@ -41,9 +44,16 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
     id: ActivityPanel;
     label: string;
     icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
+    badge?: number;
   }[] = [
     { id: 'explorer', label: 'Gezgin (Explorer)', icon: Files },
     { id: 'search', label: 'Vault İçi Arama', icon: Search },
+    {
+      id: 'inbox',
+      label: '@Mention & Görevlerim (Inbox)',
+      icon: AtSign,
+      badge: unreadMentionsCount,
+    },
     { id: 'tags', label: 'Etiketler (#tags)', icon: Hash },
     { id: 'databases', label: 'Bases (Tabanlar)', icon: Database },
   ];
@@ -74,6 +84,11 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
                 <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] bg-[var(--accent)] rounded-r" />
               )}
               <Icon size={20} strokeWidth={1.7} />
+              {item.badge !== undefined && item.badge > 0 && (
+                <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[var(--accent)] text-white text-[9.5px] font-bold flex items-center justify-center leading-none">
+                  {item.badge > 99 ? '99+' : item.badge}
+                </span>
+              )}
             </button>
           );
         })}

@@ -427,6 +427,35 @@ body,
   color: var(--accent);
 }
 
+/* Notion-style inline @Member and @Date mention chips */
+.terracota-mention {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.02rem 0.4rem;
+  margin: 0 1px;
+  border-radius: 4px;
+  font-weight: 500;
+  font-size: 0.93em;
+  cursor: pointer;
+  transition: background 0.12s ease;
+  vertical-align: baseline;
+}
+
+.terracota-mention-member {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.terracota-mention-member:hover {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.terracota-mention-date {
+  background: var(--ochre-soft);
+  color: var(--ochre);
+}
+
 /* Pure Notion Callout Block */
 .terracota-callout {
   border-radius: 6px;

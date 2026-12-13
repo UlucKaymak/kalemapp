@@ -7,6 +7,7 @@ import type {
   VaultIndex,
 } from '@shared/types';
 import { getVaultClient } from '@/lib/vaultClient';
+import { WorkspaceProvider } from '@/context/WorkspaceContext';
 import { ActivityBar, type ActivityPanel } from '@/components/vscode/ActivityBar';
 import { SideBar, type EditorTab } from '@/components/vscode/SideBar';
 import { TitleBar } from '@/components/vscode/TitleBar';
@@ -51,6 +52,54 @@ export const App: React.FC = () => {
   const [modal, setModal] = useState<PromptModalState | null>(null);
   const [modalInput, setModalInput] = useState('');
   const [modalIcon, setModalIcon] = useState('🗂️');
+
+  // Local-first "Who am I?" user identity & read @mention tracking
+  const [currentUserHandle, setCurrentUserHandle] = useState<string>(() => {
+    return localStorage.getItem('terracota_current_user') || '';
+  });
+  const [readMentionIds, setReadMentionIds] = useState<Set<string>>(() => {
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem('terracota_read_mentions') || '[]'
+      ) as string[];
+      return new Set(saved);
+    } catch {
+      return new Set();
+    }
+  });
+
+  useEffect(() => {
+    if (currentUserHandle) {
+      localStorage.setItem('terracota_current_user', currentUserHandle);
+    }
+  }, [currentUserHandle]);
+
+  useEffect(() => {
+    if (!currentUserHandle && vault && vault.members.length > 0) {
+      setCurrentUserHandle(vault.members[0].handle);
+    }
+  }, [vault, currentUserHandle]);
+
+  const markMentionRead = useCallback((mentionId: string) => {
+    setReadMentionIds((prev) => {
+      if (prev.has(mentionId)) return prev;
+      const next = new Set(prev);
+      next.add(mentionId);
+      localStorage.setItem('terracota_read_mentions', JSON.stringify(Array.from(next)));
+      return next;
+    });
+  }, []);
+
+  const markAllMentionsRead = useCallback(() => {
+    if (!vault || !currentUserHandle) return;
+    const list = vault.mentions[currentUserHandle] || [];
+    setReadMentionIds((prev) => {
+      const next = new Set(prev);
+      for (const m of list) next.add(m.id);
+      localStorage.setItem('terracota_read_mentions', JSON.stringify(Array.from(next)));
+      return next;
+    });
+  }, [vault, currentUserHandle]);
 
   const isResizingRef = useRef(false);
 
@@ -462,6 +511,63 @@ export const App: React.FC = () => {
     return vault.backlinks[activeNote.id] || [];
   }, [vault, activeNote]);
 
+  const activeMember = useMemo(
+    () => vault?.members.find((m) => m.handle === currentUserHandle) || null,
+    [vault, currentUserHandle]
+  );
+
+  const myMentions = useMemo(() => {
+    if (!vault || !currentUserHandle) return [];
+    return vault.mentions[currentUserHandle] || [];
+  }, [vault, currentUserHandle]);
+
+  const unreadMentionsCount = useMemo(
+    () => myMentions.filter((m) => !readMentionIds.has(m.id)).length,
+    [myMentions, readMentionIds]
+  );
+
+  const handleCreateBaseInline = useCallback(
+    async (options: { name: string; icon?: string }) => {
+      const created = await client.createDatabase(options);
+      const index = await client.scanVault();
+      setVault(index);
+      return created;
+    },
+    [client]
+  );
+
+  const workspaceCtxValue = useMemo(
+    () => ({
+      bases: vault?.bases || [],
+      notes: vault?.notes || [],
+      members: vault?.members || [],
+      currentUserHandle,
+      onOpenNote: openNote,
+      onOpenBase: (baseId: string) => openDatabase(baseId),
+      onUpdateNoteFrontmatter: handleUpdateRecordFrontmatter,
+      onCreateRecord: handleCreateDatabaseRecord,
+      onUpdateBaseConfig: handleUpdateDatabaseConfig,
+      onCreateBase: handleCreateBaseInline,
+      resolveAssetUrl: (rel: string) => client.resolveAssetUrl(rel),
+      openAsset: (rel: string) => client.openAsset(rel),
+      pickAssetFile: (opts?: { kind?: 'image' | 'any' }) =>
+        client.pickAssetFile(opts),
+      saveAsset: (payload: { fileName: string; base64Data: string }) =>
+        client.saveAsset(payload),
+    }),
+    [
+      vault,
+      currentUserHandle,
+      openNote,
+      openDatabase,
+      handleUpdateRecordFrontmatter,
+      handleCreateDatabaseRecord,
+      handleUpdateDatabaseConfig,
+      handleCreateBaseInline,
+      client,
+    ]
+  );
+
   // VS Code Breadcrumbs segments
   const breadcrumbSegments = useMemo(() => {
     if (!vault || !activeTab) return [];
@@ -502,6 +608,7 @@ export const App: React.FC = () => {
           : 'Markdown Kaynak';
 
   return (
+    <WorkspaceProvider value={workspaceCtxValue}>
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-[var(--vsc-editor-bg)] text-[var(--text-primary)]">
       {/* 1. VS Code Top Title Bar with Command Center */}
       <TitleBar
@@ -519,6 +626,7 @@ export const App: React.FC = () => {
           activePanel={activePanel}
           sidebarOpen={sidebarOpen}
           isGraphActive={activeTab?.kind === 'graph'}
+          unreadMentionsCount={unreadMentionsCount}
           theme={theme}
           onSelectPanel={handleSelectActivityPanel}
           onOpenGraph={() => openGraphTab(false)}
@@ -536,6 +644,10 @@ export const App: React.FC = () => {
             notes={vault.notes}
             databases={vault.databases}
             allTags={vault.allTags}
+            members={vault.members}
+            currentUserHandle={currentUserHandle}
+            myMentions={myMentions}
+            readMentionIds={readMentionIds}
             openTabs={openTabs}
             activeTabId={activeTabId}
             activeNote={activeNote}
@@ -556,6 +668,9 @@ export const App: React.FC = () => {
             }}
             onNavigateWikilink={handleNavigateWikilink}
             onOpenLocalGraph={() => openGraphTab(true)}
+            onSelectCurrentUser={setCurrentUserHandle}
+            onMarkMentionRead={markMentionRead}
+            onMarkAllMentionsRead={markAllMentionsRead}
             onStartResize={handleStartResize}
           />
         )}
@@ -687,10 +802,16 @@ export const App: React.FC = () => {
         tagCount={vault.allTags.length}
         wordCount={activeNote?.wordCount}
         backlinkCount={activeNote ? activeBacklinks.length : undefined}
+        activeMember={activeMember}
+        unreadMentionsCount={unreadMentionsCount}
         modeLabel={statusModeLabel}
         theme={theme}
         onSwitchVault={handleSwitchVault}
         onOpenGraph={() => openGraphTab(false)}
+        onOpenInbox={() => {
+          setActivePanel('inbox');
+          setSidebarOpen(true);
+        }}
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
       />
 
@@ -796,5 +917,6 @@ export const App: React.FC = () => {
         </div>
       )}
     </div>
+    </WorkspaceProvider>
   );
 };

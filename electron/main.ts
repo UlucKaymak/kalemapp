@@ -1,7 +1,8 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from 'electron';
 import chokidar, { type FSWatcher } from 'chokidar';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { DatabaseConfig, NoteFrontmatter } from '../shared/types';
 import {
   createDatabase,
@@ -12,11 +13,25 @@ import {
   ensureStarterVault,
   readNote,
   renameNote,
+  resolveSafeAssetAbsPath,
+  saveAssetBuffer,
   scanVault,
   updateDatabaseConfig,
   writeNote,
   writeNoteRaw,
 } from './vaultService';
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'terracota-asset',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+    },
+  },
+]);
 
 let mainWindow: BrowserWindow | null = null;
 let activeVaultPath = '';
@@ -232,10 +247,82 @@ function registerIpcHandlers() {
     suppressWatchBriefly();
     return updateDatabaseConfig(activeVaultPath, config);
   });
+
+  ipcMain.handle(
+    'asset:save',
+    async (_event, payload: { fileName: string; base64Data: string }) => {
+      suppressWatchBriefly();
+      const cleanBase64 = payload.base64Data.includes(',')
+        ? payload.base64Data.split(',')[1]
+        : payload.base64Data;
+      const buf = Buffer.from(cleanBase64, 'base64');
+      const saved = await saveAssetBuffer(activeVaultPath, payload.fileName, buf);
+      return {
+        ...saved,
+        url: `terracota-asset://vault/${encodeURI(saved.relativePath)}`,
+      };
+    }
+  );
+
+  ipcMain.handle(
+    'asset:pick',
+    async (_event, options?: { kind?: 'image' | 'any' }) => {
+      if (!mainWindow) return null;
+      const filters =
+        options?.kind === 'image'
+          ? [
+              {
+                name: 'Görseller',
+                extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'],
+              },
+            ]
+          : undefined;
+      const res = await dialog.showOpenDialog(mainWindow, {
+        title: options?.kind === 'image' ? 'Görsel Seç' : 'Dosya Ekle',
+        properties: ['openFile'],
+        filters,
+      });
+      if (res.canceled || res.filePaths.length === 0) return null;
+      const pickedPath = res.filePaths[0];
+      const buf = await fs.readFile(pickedPath);
+      suppressWatchBriefly();
+      const saved = await saveAssetBuffer(
+        activeVaultPath,
+        path.basename(pickedPath),
+        buf
+      );
+      return {
+        ...saved,
+        url: `terracota-asset://vault/${encodeURI(saved.relativePath)}`,
+      };
+    }
+  );
+
+  ipcMain.handle('asset:open', async (_event, relativePath: string) => {
+    try {
+      const absPath = resolveSafeAssetAbsPath(activeVaultPath, relativePath);
+      const errMsg = await shell.openPath(absPath);
+      return errMsg === '';
+    } catch {
+      return false;
+    }
+  });
 }
 
 app.whenReady().then(async () => {
   await initVault();
+
+  protocol.handle('terracota-asset', (request) => {
+    try {
+      const url = new URL(request.url);
+      const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+      const absPath = resolveSafeAssetAbsPath(activeVaultPath, rel);
+      return net.fetch(pathToFileURL(absPath).toString());
+    } catch {
+      return new Response('Not found', { status: 404 });
+    }
+  });
+
   registerIpcHandlers();
   createWindow();
 

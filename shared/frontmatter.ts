@@ -237,3 +237,81 @@ export function findBacklinkContext(markdown: string, targetName: string): strin
   }
   return extractExcerpt(markdown, 120);
 }
+
+export function slugifyHandle(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ş/g, 's')
+    .replace(/ı/g, 'i')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c')
+    .replace(/[^a-z0-9_-]+/g, '')
+    || 'uye';
+}
+
+export interface ExtractedMention {
+  handle: string;
+  context: string;
+  lineIndex: number;
+}
+
+/**
+ * Extracts user mentions from Markdown:
+ * - Structured syntax: @[Display Name](member:handle)
+ * - Plain handle syntax: @handle (outside emails and code blocks)
+ */
+export function extractUserMentions(
+  markdown: string,
+  knownHandles: Set<string>
+): ExtractedMention[] {
+  const results: ExtractedMention[] = [];
+  const seenPerLine = new Set<string>();
+  const lines = markdown.split(/\r?\n/);
+  let inCode = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trim().startsWith('```')) {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) continue;
+
+    const cleanLine = line.replace(/`[^`]+`/g, '');
+    const context = cleanLine
+      .replace(/^[-*>\s#]+/, '')
+      .replace(/@\[([^\]]+)\]\(member:[^)]+\)/g, '@$1')
+      .replace(/@\[([^\]]+)\]\(date:[^)]+\)/g, '@$1')
+      .trim()
+      .slice(0, 150);
+
+    // 1. Structured @[Name](member:handle)
+    const structuredRe = /@\[[^\]]+\]\(member:([a-zA-Z0-9_-]+)\)/g;
+    let m: RegExpExecArray | null;
+    while ((m = structuredRe.exec(cleanLine)) !== null) {
+      const handle = m[1].toLowerCase();
+      const key = `${i}:${handle}`;
+      if (!seenPerLine.has(key)) {
+        seenPerLine.add(key);
+        results.push({ handle, context, lineIndex: i });
+      }
+    }
+
+    // 2. Plain @handle (only match known team handles to avoid false positives)
+    const plainRe = /(?:^|[\s(])@([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_-]{2,32})/g;
+    while ((m = plainRe.exec(cleanLine)) !== null) {
+      const handle = slugifyHandle(m[1]);
+      if (knownHandles.size > 0 && !knownHandles.has(handle)) continue;
+      const key = `${i}:${handle}`;
+      if (!seenPerLine.has(key)) {
+        seenPerLine.add(key);
+        results.push({ handle, context, lineIndex: i });
+      }
+    }
+  }
+
+  return results;
+}

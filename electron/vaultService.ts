@@ -3,6 +3,8 @@ import path from 'node:path';
 import type {
   BacklinkEntry,
   BaseConfig,
+  MemberProfile,
+  MentionEntry,
   NoteDocument,
   NoteFrontmatter,
   NoteSummary,
@@ -15,10 +17,12 @@ import {
   extractExcerpt,
   extractHeadings,
   extractTags,
+  extractUserMentions,
   extractWikilinks,
   findBacklinkContext,
   parseFrontmatter,
   serializeFrontmatter,
+  slugifyHandle,
 } from '../shared/frontmatter';
 import { normalizeBaseConfig } from '../shared/baseEngine';
 import { DEFAULT_BASE_PROPERTIES, getStarterVaultFiles } from './starterVault';
@@ -145,7 +149,11 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
     });
 
     for (const entry of dirEntries) {
-      if (entry.name.startsWith('.') || entry.name === 'node_modules') {
+      if (
+        entry.name.startsWith('.') ||
+        entry.name === '_assets' ||
+        entry.name === 'node_modules'
+      ) {
         continue;
       }
 
@@ -221,6 +229,70 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
     }
   }
 
+  // Detect team members (notes with type: member or inside Members/Üyeler/Ekip folder)
+  const MEMBER_COLORS = ['terracotta', 'sage', 'ochre', 'slate', 'plum'];
+  const members: MemberProfile[] = [];
+  const memberByHandle = new Map<string, MemberProfile>();
+  for (const note of notes) {
+    const folderLower = note.folder.toLowerCase();
+    const isMember =
+      String(note.frontmatter.type || '').toLowerCase() === 'member' ||
+      folderLower === 'members' ||
+      folderLower === 'üyeler' ||
+      folderLower === 'ekip';
+    if (!isMember) continue;
+
+    const handle = slugifyHandle(
+      String(note.frontmatter.handle || note.name || note.title)
+    );
+    const profile: MemberProfile = {
+      id: note.id,
+      handle,
+      name: note.title,
+      role: typeof note.frontmatter.role === 'string' ? note.frontmatter.role : undefined,
+      icon: note.icon,
+      color:
+        typeof note.frontmatter.color === 'string'
+          ? note.frontmatter.color
+          : MEMBER_COLORS[members.length % MEMBER_COLORS.length],
+    };
+    members.push(profile);
+    memberByHandle.set(handle, profile);
+  }
+
+  // Extract @mentions across all notes + wire member mentions into backlinks
+  const knownHandles = new Set(memberByHandle.keys());
+  const mentions: Record<string, MentionEntry[]> = {};
+  for (const source of notes) {
+    const sourceBody = noteContents.get(source.id) || '';
+    const found = extractUserMentions(sourceBody, knownHandles);
+    for (const m of found) {
+      if (!mentions[m.handle]) mentions[m.handle] = [];
+      mentions[m.handle].push({
+        id: `${source.id}:${m.handle}:${m.lineIndex}`,
+        handle: m.handle,
+        sourceId: source.id,
+        sourceTitle: source.title,
+        sourceIcon: source.icon,
+        context: m.context,
+        updatedAt: source.updatedAt,
+      });
+
+      const memberProfile = memberByHandle.get(m.handle);
+      if (memberProfile && memberProfile.id !== source.id) {
+        if (!backlinks[memberProfile.id]) backlinks[memberProfile.id] = [];
+        if (!backlinks[memberProfile.id].some((b) => b.sourceId === source.id)) {
+          backlinks[memberProfile.id].push({
+            sourceId: source.id,
+            sourceTitle: source.title,
+            sourceIcon: source.icon,
+            context: m.context,
+          });
+        }
+      }
+    }
+  }
+
   const tagMap = new Map<string, number>();
   for (const note of notes) {
     for (const tag of note.tags) {
@@ -238,6 +310,8 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
     notes,
     bases,
     databases: bases,
+    members,
+    mentions,
     backlinks,
     allTags,
   };
@@ -457,4 +531,27 @@ export async function updateDatabaseConfig(
   );
   await fs.writeFile(configAbs, JSON.stringify(config, null, 2), 'utf8');
   return config;
+}
+
+export async function saveAssetBuffer(
+  vaultPath: string,
+  fileName: string,
+  buffer: Buffer
+): Promise<{ relativePath: string; fileName: string }> {
+  const ext = path.extname(fileName);
+  const base = sanitizeFileName(path.basename(fileName, ext)).slice(0, 60);
+  const stamped = `${Date.now().toString(36)}-${base}${ext.toLowerCase()}`;
+  const relativePath = `_assets/${stamped}`;
+  const absPath = ensureInsideVault(vaultPath, relativePath);
+  await fs.mkdir(path.dirname(absPath), { recursive: true });
+  await fs.writeFile(absPath, buffer);
+  return { relativePath, fileName: `${base}${ext}` };
+}
+
+export function resolveSafeAssetAbsPath(
+  vaultPath: string,
+  relativePath: string
+): string {
+  const clean = relativePath.replace(/^\/+/, '');
+  return ensureInsideVault(vaultPath, clean);
 }

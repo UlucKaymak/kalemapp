@@ -1,6 +1,8 @@
 import type {
   BacklinkEntry,
   BaseConfig,
+  MemberProfile,
+  MentionEntry,
   NoteDocument,
   NoteFrontmatter,
   NoteSummary,
@@ -14,10 +16,12 @@ import {
   extractExcerpt,
   extractHeadings,
   extractTags,
+  extractUserMentions,
   extractWikilinks,
   findBacklinkContext,
   parseFrontmatter,
   serializeFrontmatter,
+  slugifyHandle,
 } from '@shared/frontmatter';
 import { normalizeBaseConfig } from '@shared/baseEngine';
 import {
@@ -25,7 +29,29 @@ import {
   getStarterVaultFiles,
 } from '../../electron/starterVault';
 
-const STORAGE_KEY = 'terracota_browser_vault_v2';
+const STORAGE_KEY = 'terracota_browser_vault_v3';
+const ASSETS_STORAGE_KEY = 'terracota_browser_assets_v1';
+
+function loadBrowserAssets(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(ASSETS_STORAGE_KEY) || '{}') as Record<
+      string,
+      string
+    >;
+  } catch {
+    return {};
+  }
+}
+
+function saveBrowserAsset(relPath: string, dataUrl: string) {
+  const all = loadBrowserAssets();
+  all[relPath] = dataUrl;
+  try {
+    localStorage.setItem(ASSETS_STORAGE_KEY, JSON.stringify(all));
+  } catch {
+    // ignore quota
+  }
+}
 
 interface MemoryStore {
   files: Record<string, { raw: string; updatedAt: number; createdAt: number }>;
@@ -238,6 +264,64 @@ function createBrowserFallbackAPI(): TerracotaAPI {
       }
     }
 
+    // Members & Mentions
+    const MEMBER_COLORS = ['terracotta', 'sage', 'ochre', 'slate', 'plum'];
+    const members: MemberProfile[] = [];
+    const memberByHandle = new Map<string, MemberProfile>();
+    for (const n of notes) {
+      const fl = n.folder.toLowerCase();
+      const isMember =
+        String(n.frontmatter.type || '').toLowerCase() === 'member' ||
+        fl === 'members' ||
+        fl === 'üyeler' ||
+        fl === 'ekip';
+      if (!isMember) continue;
+      const handle = slugifyHandle(String(n.frontmatter.handle || n.name || n.title));
+      const profile: MemberProfile = {
+        id: n.id,
+        handle,
+        name: n.title,
+        role: typeof n.frontmatter.role === 'string' ? n.frontmatter.role : undefined,
+        icon: n.icon,
+        color:
+          typeof n.frontmatter.color === 'string'
+            ? n.frontmatter.color
+            : MEMBER_COLORS[members.length % MEMBER_COLORS.length],
+      };
+      members.push(profile);
+      memberByHandle.set(handle, profile);
+    }
+
+    const knownHandles = new Set(memberByHandle.keys());
+    const mentions: Record<string, MentionEntry[]> = {};
+    for (const src of notes) {
+      const body = bodies.get(src.id) || '';
+      for (const m of extractUserMentions(body, knownHandles)) {
+        if (!mentions[m.handle]) mentions[m.handle] = [];
+        mentions[m.handle].push({
+          id: `${src.id}:${m.handle}:${m.lineIndex}`,
+          handle: m.handle,
+          sourceId: src.id,
+          sourceTitle: src.title,
+          sourceIcon: src.icon,
+          context: m.context,
+          updatedAt: src.updatedAt,
+        });
+        const memberProfile = memberByHandle.get(m.handle);
+        if (memberProfile && memberProfile.id !== src.id) {
+          if (!backlinks[memberProfile.id]) backlinks[memberProfile.id] = [];
+          if (!backlinks[memberProfile.id].some((b) => b.sourceId === src.id)) {
+            backlinks[memberProfile.id].push({
+              sourceId: src.id,
+              sourceTitle: src.title,
+              sourceIcon: src.icon,
+              context: m.context,
+            });
+          }
+        }
+      }
+    }
+
     const tagMap = new Map<string, number>();
     for (const n of notes) {
       for (const t of n.tags) {
@@ -255,6 +339,8 @@ function createBrowserFallbackAPI(): TerracotaAPI {
       notes,
       bases,
       databases: bases,
+      members,
+      mentions,
       backlinks,
       allTags,
     };
@@ -417,6 +503,22 @@ function createBrowserFallbackAPI(): TerracotaAPI {
       saveMemoryStore(store);
       notify();
       return config;
+    },
+    saveAsset: async ({ fileName, base64Data }) => {
+      const rel = `_assets/${Date.now().toString(36)}-${sanitizeName(fileName)}`;
+      const dataUrl = base64Data.startsWith('data:')
+        ? base64Data
+        : `data:application/octet-stream;base64,${base64Data}`;
+      saveBrowserAsset(rel, dataUrl);
+      return { relativePath: rel, fileName, url: dataUrl };
+    },
+    pickAssetFile: async () => null,
+    openAsset: async () => false,
+    resolveAssetUrl: (relativePath) => {
+      if (!relativePath) return '';
+      if (/^(https?:|data:|blob:)/i.test(relativePath)) return relativePath;
+      const assets = loadBrowserAssets();
+      return assets[relativePath] || relativePath;
     },
     onVaultChanged: (callback) => {
       listeners.add(callback);

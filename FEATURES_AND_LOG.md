@@ -25,6 +25,20 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-13 — Adım 2, 3 ve 4: Yerel `@Mention` + Inbox, Inline Bases (`/base`) ve `_assets/` Dosya Ekleri
+- **Yerel `@Mention` & Ekip Sistemi (Adım 2):**
+  - `Üyeler/` (`Members`) Base klasörü otomatik ekip dizini olarak taranır (`MemberProfile`), her üye gerçek bir `.md` dosyasıdır.
+  - Editörde `@` ile **Kişi (`@[Uluç](member:uluc)`)** ve **Tarih (`@[2026-12-13](date:2026-12-13)`)** mention otomatik tamamlama + tıklanabilir çipler (`MentionNode.ts`, `MentionPopup.tsx`).
+  - Base `Person` sütunu doğrudan Vault üyelerinden avatar/handle seçicisine bağlandı.
+  - Sol alt Status Bar'da cihaza özel **"Ben kimim?"** profil seçimi + VS Code Activity Bar'da okunmamış rozetli **`@` Mention & Bana Atananlar (Inbox)** paneli eklendi.
+- **Sayfa İçi Gömülü Base / Inline & Linked View (Adım 3):**
+  - `InlineBaseNode.tsx` ve `/base` Slash komutu ile herhangi bir Notion sayfasına canlı Tablo, Pano, Galeri veya Liste görünümü gömülebilir; yeni Inline Base oluşturup doğrudan sayfaya eklenebilir.
+  - Markdown'da temiz ```` ```terracota-base ```` bloğu olarak saklanır ve çift yönlü senkronize çalışır.
+- **Yerel Medya, Dosya Ekleri & Özel Kapak/Logo (Adım 4):**
+  - Electron'da güvenli `terracota-asset://` protokolü ve `_assets/` deposu (`saveAssetBuffer`, `asset:pick`, `asset:open`) kuruldu.
+  - Sayfaya sürükle-bırak, `Cmd+V` yapıştırma veya `/image` & `/file` komutlarıyla yerel görsel (`ImageBlockNode.tsx`) ve doküman eki (`FileAttachmentNode.tsx`, tıklayınca sistem uygulamasıyla açılır) eklenebilir.
+  - Base `Files & Media` sütunu yerel dosya seçiciye bağlandı; sayfa başlığında özel yerel PNG/JPEG **kapak görseli** ve **özel logo ikonu** desteği eklendi.
+
 ### 2026-12-13 — Notion Tipografisi + Obsidian Bases Motoru (Adım 1)
 - **Notion Birebir Font Yığını:**
   - Varsayılan: Sistem UI Sans (`ui-sans-serif`, `-apple-system`, `Segoe UI`, `Inter`)
