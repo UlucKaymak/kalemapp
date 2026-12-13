@@ -44,11 +44,8 @@ import {
 } from './MentionPopup';
 import { TagPopup, getTagChoices, type TagChoice } from './TagPopup';
 import { PropertiesBar } from './PropertiesBar';
-import {
-  AppIcon,
-  NOTE_ICON_PRESETS,
-  extractFirstGrapheme,
-} from '@/components/common/AppIcon';
+import { AppIcon } from '@/components/common/AppIcon';
+import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
@@ -79,7 +76,6 @@ import {
   Trash2,
   Type,
   Unlink,
-  Upload,
   X,
 } from 'lucide-react';
 
@@ -156,7 +152,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     pickAssetFile,
     saveAsset,
     resolveAssetUrl,
-    showEmojiPanel,
   } = useWorkspace();
 
   const [titleInput, setTitleInput] = useState(note.title);
@@ -167,7 +162,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [showPageMenu, setShowPageMenu] = useState(false);
   const [forcePropertyMenu, setForcePropertyMenu] = useState(false);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
-  const pageEmojiInputRef = useRef<HTMLInputElement | null>(null);
   const pageMenuRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const blockMenuRef = useRef<HTMLDivElement | null>(null);
@@ -1844,93 +1838,22 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 </button>
               </div>
 
-              {/* Emoji Picker Popover */}
+              {/* Unified Material Icon / Emoji / Upload Picker Popover */}
               {showEmojiPicker && (
-                <div
-                  className="absolute left-0 top-full z-40 mt-1 p-2.5 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] w-72"
-                  style={{ boxShadow: 'var(--shadow-lg)' }}
-                >
-                  <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)] px-1 pb-2">
-                    <span>İkon Seç</span>
-                    {frontmatter.icon && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = { ...frontmatter };
-                          delete next.icon;
-                          handleFrontmatterChange(next);
-                          setShowEmojiPicker(false);
-                        }}
-                        className="hover:text-[var(--crimson)] cursor-pointer"
-                      >
-                        Kaldır
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Native OS Emoji Picker Trigger */}
-                  <div className="mb-2.5 flex items-center gap-1.5 px-2 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus-within:border-[var(--accent)] bg-[var(--vsc-bg)]/50">
-                    <Smile size={13} className="text-[var(--text-muted)] shrink-0" />
-                    <input
-                      ref={pageEmojiInputRef}
-                      type="text"
-                      value=""
-                      onChange={(e) => {
-                        const picked = extractFirstGrapheme(e.target.value);
-                        if (picked) {
-                          handleFrontmatterChange({ ...frontmatter, icon: picked });
-                          setShowEmojiPicker(false);
-                        }
-                      }}
-                      placeholder="Sistem emojisi seç..."
-                      className="flex-1 min-w-0 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        pageEmojiInputRef.current?.focus();
-                        window.requestAnimationFrame(() => void showEmojiPanel());
-                      }}
-                      className="px-2 py-0.5 rounded bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] text-[10.5px] font-medium transition cursor-pointer shrink-0 outline-none"
-                    >
-                      Emoji Paneli
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-8 gap-1">
-                    {NOTE_ICON_PRESETS.map((iconName) => (
-                      <button
-                        key={iconName}
-                        type="button"
-                        onClick={() => {
-                          handleFrontmatterChange({ ...frontmatter, icon: iconName });
-                          setShowEmojiPicker(false);
-                        }}
-                        className="w-8 h-8 rounded-md hover:bg-[var(--vsc-hover)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition"
-                      >
-                        <AppIcon icon={iconName} size={16} />
-                      </button>
-                    ))}
-                  </div>
-                  <div className="pt-2 mt-2 border-t border-[var(--vsc-border)]">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const picked = await pickAssetFile({ kind: 'image' });
-                        if (picked) {
-                          handleFrontmatterChange({
-                            ...frontmatter,
-                            icon: picked.relativePath,
-                          });
-                          setShowEmojiPicker(false);
-                        }
-                      }}
-                      className="w-full py-1.5 rounded-md bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] border border-[var(--vsc-border)] text-xs text-[var(--text-primary)] inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Upload size={12} />
-                      <span>Özel Logo / Görsel İkon Yükle</span>
-                    </button>
-                  </div>
+                <div className="absolute left-0 top-full z-40 mt-1">
+                  <IconPickerPopover
+                    currentIcon={frontmatter.icon ? String(frontmatter.icon) : undefined}
+                    onSelect={(iconValue) => {
+                      handleFrontmatterChange({ ...frontmatter, icon: iconValue });
+                      setShowEmojiPicker(false);
+                    }}
+                    onClear={() => {
+                      const next = { ...frontmatter };
+                      delete next.icon;
+                      handleFrontmatterChange(next);
+                      setShowEmojiPicker(false);
+                    }}
+                  />
                 </div>
               )}
 

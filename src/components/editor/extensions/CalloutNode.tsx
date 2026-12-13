@@ -7,14 +7,9 @@ import {
 } from '@tiptap/react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import {
-  AppIcon,
-  extractFirstGrapheme,
-  type AppIconName,
-} from '@/components/common/AppIcon';
-import { useWorkspace } from '@/context/WorkspaceContext';
+import { AppIcon, type AppIconName } from '@/components/common/AppIcon';
+import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { useDismissable } from '@/hooks/useDismissable';
-import { RotateCcw, Smile } from 'lucide-react';
 
 const TR_SHORT_MONTHS = [
   'Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz',
@@ -59,7 +54,6 @@ const DEFAULT_ICON_BY_TYPE: Record<string, AppIconName> = {
 };
 
 const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
-  const { showEmojiPanel } = useWorkspace();
   const calloutType = String(node.attrs.calloutType || 'note');
   const iconAttr = String(node.attrs.icon || '');
   const title = String(node.attrs.title || '');
@@ -73,7 +67,6 @@ const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
   const btnRef = useRef<HTMLButtonElement | null>(null);
   const popRef = useRef<HTMLDivElement | null>(null);
-  const emojiInputRef = useRef<HTMLInputElement | null>(null);
 
   const closePicker = useCallback(() => {
     setPickerOpen(false);
@@ -82,11 +75,15 @@ const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
 
   useEffect(() => {
     if (!pickerOpen || !btnRef.current) return;
-    const width = 228;
+    const width = 336;
+    const height = 370;
     const update = () => {
       if (!btnRef.current) return;
       const rect = btnRef.current.getBoundingClientRect();
-      const top = rect.bottom + 6;
+      const top =
+        rect.bottom + height + 10 > window.innerHeight
+          ? Math.max(10, rect.top - height - 6)
+          : rect.bottom + 6;
       const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 10);
       setCoords({ top, left });
     };
@@ -98,18 +95,6 @@ const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
       window.removeEventListener('resize', update);
     };
   }, [pickerOpen]);
-
-  // Auto-focus capture input & open native OS Emoji Picker (macOS Character Viewer / Windows Emoji Panel)
-  useEffect(() => {
-    if (!pickerOpen || !coords) return;
-    const timer = window.setTimeout(() => {
-      emojiInputRef.current?.focus();
-      window.requestAnimationFrame(() => {
-        void showEmojiPanel();
-      });
-    }, 20);
-    return () => window.clearTimeout(timer);
-  }, [pickerOpen, coords, showEmojiPanel]);
 
   return (
     <NodeViewWrapper
@@ -127,7 +112,7 @@ const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
             e.stopPropagation();
             setPickerOpen((v) => !v);
           }}
-          title="Emoji seç (Sistem Emoji Paneli)"
+          title="İkon / Emoji değiştir"
           className="w-7 h-7 rounded-md hover:bg-[var(--notion-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center shrink-0 cursor-pointer select-none transition outline-none"
         >
           <AppIcon icon={effectiveIcon} fallback="lightbulb" size={16} strokeWidth={1.8} />
@@ -139,62 +124,28 @@ const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
             <div
               ref={popRef}
               contentEditable={false}
-              onClick={(e) => e.stopPropagation()}
-              onMouseDown={(e) => e.stopPropagation()}
               style={{
                 top: coords.top,
                 left: coords.left,
-                width: 228,
-                boxShadow: 'var(--shadow-lg)',
               }}
-              className="fixed z-[150] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2 text-xs select-none notion-font-sans space-y-1.5"
+              className="fixed z-[165]"
             >
-              <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-md border border-[var(--accent)] bg-[var(--vsc-bg)]/50">
-                <Smile size={13} className="text-[var(--accent)] shrink-0" />
-                <input
-                  ref={emojiInputRef}
-                  type="text"
-                  value=""
-                  onChange={(e) => {
-                    const picked = extractFirstGrapheme(e.target.value);
-                    if (picked) {
-                      updateAttributes({ icon: picked });
-                      closePicker();
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') closePicker();
-                  }}
-                  placeholder="Emoji seç (⌃⌘Space)..."
-                  className="flex-1 min-w-0 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
-                />
-              </div>
-              <div className="flex items-center justify-between gap-1 px-0.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    emojiInputRef.current?.focus();
-                    void showEmojiPanel();
-                  }}
-                  className="text-[11px] text-[var(--accent)] hover:underline cursor-pointer outline-none"
-                >
-                  Sistem panelini aç
-                </button>
-                {iconAttr && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      updateAttributes({ icon: '' });
-                      closePicker();
-                    }}
-                    className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                    title="Varsayılan ikona dön"
-                  >
-                    <RotateCcw size={10} />
-                    <span>Sıfırla</span>
-                  </button>
-                )}
-              </div>
+              <IconPickerPopover
+                currentIcon={iconAttr || undefined}
+                onSelect={(iconValue) => {
+                  updateAttributes({ icon: iconValue });
+                  closePicker();
+                }}
+                onClear={
+                  iconAttr
+                    ? () => {
+                        updateAttributes({ icon: '' });
+                        closePicker();
+                      }
+                    : undefined
+                }
+                clearLabel="Sıfırla"
+              />
             </div>,
             document.body
           )}

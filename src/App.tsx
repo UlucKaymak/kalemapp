@@ -29,6 +29,7 @@ import { WorkspaceProvider } from '@/context/WorkspaceContext';
 import { useDismissable } from '@/hooks/useDismissable';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { AppIcon, MODAL_BASE_ICON_PRESETS } from '@/components/common/AppIcon';
+import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { ActivityBar, type ActivityPanel } from '@/components/vscode/ActivityBar';
 import { SideBar, type EditorTab } from '@/components/vscode/SideBar';
 import { TitleBar } from '@/components/vscode/TitleBar';
@@ -250,8 +251,12 @@ export const App: React.FC = () => {
   }, []);
   const [modal, setModal] = useState<PromptModalState | null>(null);
   const [modalInput, setModalInput] = useState('');
-  const [modalIcon, setModalIcon] = useState('database');
-  const closeModal = useCallback(() => setModal(null), []);
+  const [modalIcon, setModalIcon] = useState('ms:database');
+  const [modalIconPickerOpen, setModalIconPickerOpen] = useState(false);
+  const closeModal = useCallback(() => {
+    setModalIconPickerOpen(false);
+    setModal(null);
+  }, []);
   useDismissable(modal !== null, closeModal);
 
   // Local-first "Who am I?" user identity & read @mention tracking
@@ -2153,16 +2158,19 @@ export const App: React.FC = () => {
             </div>
 
             {modal.type === 'database' && (
-              <div className="mb-3">
+              <div className="mb-3 relative">
                 <label className="block text-xs text-[var(--text-muted)] mb-1.5">
                   {t('modal.pickIcon')}
                 </label>
-                <div className="flex gap-1.5 flex-wrap">
+                <div className="flex gap-1.5 flex-wrap items-center">
                   {MODAL_BASE_ICON_PRESETS.map((ic) => (
                     <button
                       key={ic}
                       type="button"
-                      onClick={() => setModalIcon(ic)}
+                      onClick={() => {
+                        setModalIcon(ic);
+                        setModalIconPickerOpen(false);
+                      }}
                       className={`w-8 h-8 rounded border flex items-center justify-center cursor-pointer transition ${
                         modalIcon === ic
                           ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
@@ -2172,7 +2180,33 @@ export const App: React.FC = () => {
                       <AppIcon icon={ic} size={15} />
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => setModalIconPickerOpen((v) => !v)}
+                    className={`h-8 px-2.5 rounded border text-xs inline-flex items-center gap-1.5 cursor-pointer transition ${
+                      modalIconPickerOpen || !MODAL_BASE_ICON_PRESETS.includes(modalIcon)
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'border-[var(--vsc-border)] text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+                    }`}
+                    title="Material İkon, Emoji veya Görsel Yükle"
+                  >
+                    {!MODAL_BASE_ICON_PRESETS.includes(modalIcon) && (
+                      <AppIcon icon={modalIcon} size={14} />
+                    )}
+                    <span>Tümü...</span>
+                  </button>
                 </div>
+                {modalIconPickerOpen && (
+                  <div className="absolute left-0 top-full mt-2 z-50">
+                    <IconPickerPopover
+                      currentIcon={modalIcon}
+                      onSelect={(iconValue) => {
+                        setModalIcon(iconValue);
+                        setModalIconPickerOpen(false);
+                      }}
+                    />
+                  </div>
+                )}
               </div>
             )}
 

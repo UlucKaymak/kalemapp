@@ -1,50 +1,9 @@
 import React from 'react';
-import {
-  AlertTriangle,
-  BookOpen,
-  Bookmark,
-  Brain,
-  Briefcase,
-  Calculator,
-  Calendar,
-  CheckCircle2,
-  Code2,
-  Coins,
-  Compass,
-  Cpu,
-  Database,
-  FileText,
-  Flame,
-  FlaskConical,
-  Folder,
-  Gamepad2,
-  Globe,
-  Heart,
-  Info,
-  Kanban,
-  Layers,
-  Leaf,
-  Lightbulb,
-  ListTodo,
-  Network,
-  Palette,
-  PenLine,
-  Pin,
-  Rocket,
-  Sparkles,
-  Star,
-  Sun,
-  Table2,
-  Tag,
-  Target,
-  Terminal,
-  User,
-  Users,
-  Wrench,
-  Zap,
-  type LucideIcon,
-} from 'lucide-react';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import {
+  NOTION_COLORS,
+  type NotionColorId,
+} from '@/components/editor/extensions/ColorSystem';
 
 export type AppIconName =
   | 'file-text'
@@ -90,180 +49,99 @@ export type AppIconName =
   | 'wrench'
   | 'zap';
 
-const ICON_MAP: Record<AppIconName, LucideIcon> = {
-  'file-text': FileText,
-  database: Database,
-  'table-2': Table2,
-  kanban: Kanban,
-  folder: Folder,
-  layers: Layers,
-  sparkles: Sparkles,
-  'alert-triangle': AlertTriangle,
-  info: Info,
-  'book-open': BookOpen,
-  bookmark: Bookmark,
-  brain: Brain,
-  briefcase: Briefcase,
-  calculator: Calculator,
-  calendar: Calendar,
-  'check-circle': CheckCircle2,
-  code: Code2,
-  coins: Coins,
-  compass: Compass,
-  cpu: Cpu,
-  flame: Flame,
-  flask: FlaskConical,
-  gamepad: Gamepad2,
-  globe: Globe,
-  heart: Heart,
-  leaf: Leaf,
-  lightbulb: Lightbulb,
-  'list-todo': ListTodo,
-  network: Network,
-  palette: Palette,
-  'pen-line': PenLine,
-  pin: Pin,
-  rocket: Rocket,
-  star: Star,
-  sun: Sun,
-  tag: Tag,
-  target: Target,
-  terminal: Terminal,
-  user: User,
-  users: Users,
-  wrench: Wrench,
-  zap: Zap,
-};
-
-/** Clean Lucide vector icon presets for Notes (Pages) */
-export const NOTE_ICON_PRESETS: AppIconName[] = [
-  'file-text',
-  'layers',
-  'sparkles',
-  'leaf',
-  'flame',
-  'book-open',
-  'brain',
-  'sun',
-  'palette',
-  'database',
-  'zap',
-  'compass',
-  'network',
-  'code',
-  'target',
-  'pin',
-  'lightbulb',
-  'rocket',
-  'list-todo',
-  'bookmark',
-  'flask',
-  'globe',
-  'star',
-  'briefcase',
-];
-
-/** Clean Lucide vector icon presets for Bases (Databases) */
-export const BASE_ICON_PRESETS: AppIconName[] = [
-  'database',
-  'table-2',
-  'kanban',
-  'list-todo',
-  'check-circle',
-  'target',
-  'rocket',
-  'brain',
-  'users',
-  'book-open',
-  'lightbulb',
-  'calendar',
-  'wrench',
-  'palette',
-  'flask',
-  'pin',
-];
-
-/** Clean Lucide vector icon presets for Callout blocks */
-export const CALLOUT_ICON_PRESETS: { name: AppIconName; label: string }[] = [
-  { name: 'lightbulb', label: 'Fikir / Not' },
-  { name: 'info', label: 'Bilgi' },
-  { name: 'alert-triangle', label: 'Uyarı' },
-  { name: 'leaf', label: 'İpucu' },
-  { name: 'flame', label: 'Önemli' },
-  { name: 'sparkles', label: 'Öne Çıkan' },
-  { name: 'pin', label: 'Sabit' },
-  { name: 'bookmark', label: 'Yer İmi' },
-  { name: 'check-circle', label: 'Tamamlandı' },
-  { name: 'target', label: 'Hedef' },
-  { name: 'rocket', label: 'Lansman' },
-  { name: 'zap', label: 'Hızlı' },
-  { name: 'book-open', label: 'Doküman' },
-  { name: 'brain', label: 'Düşünce' },
-  { name: 'calendar', label: 'Tarih' },
-  { name: 'code', label: 'Kod' },
-  { name: 'terminal', label: 'Terminal' },
-  { name: 'wrench', label: 'Araç / Ayar' },
-  { name: 'flask', label: 'Deney' },
-  { name: 'compass', label: 'Rehber' },
-  { name: 'star', label: 'Favori' },
-  { name: 'heart', label: 'Beğeni' },
-  { name: 'users', label: 'Ekip' },
-  { name: 'globe', label: 'Web' },
-];
-
-/** Compact 8-icon presets for New Base modal */
-export const MODAL_BASE_ICON_PRESETS: AppIconName[] = [
-  'database',
-  'layers',
-  'rocket',
-  'book-open',
-  'check-circle',
-  'target',
-  'lightbulb',
-  'calendar',
-];
-
 /**
- * Maps any legacy Unicode emoji stored in older Markdown YAML frontmatter
- * to a clean Lucide vector icon so no emoji glyph is ever rendered in the UI.
+ * Maps all internal AppIconName keys to verified Material Symbols Rounded glyph names.
  */
-const LEGACY_CODEPOINT_MAP: Record<number, AppIconName> = {
-  0x1f5c2: 'database',
-  0x1f4c4: 'file-text',
-  0x1f4dd: 'file-text',
-  0x1f4cb: 'list-todo',
-  0x1f3fa: 'layers',
-  0x1f680: 'rocket',
-  0x1f4da: 'book-open',
-  0x2705: 'check-circle',
-  0x1f3af: 'target',
-  0x1f4a1: 'lightbulb',
-  0x1f4c5: 'calendar',
-  0x1f9e0: 'brain',
-  0x1f3ae: 'gamepad',
-  0x1f465: 'users',
-  0x1f464: 'user',
-  0x2728: 'sparkles',
-  0x1f33f: 'leaf',
-  0x1f331: 'leaf',
-  0x1f525: 'flame',
-  0x2600: 'sun',
-  0x1f3a8: 'palette',
-  0x26a1: 'zap',
-  0x1f9ed: 'compass',
-  0x1f578: 'network',
-  0x1f4cc: 'pin',
-  0x1f516: 'bookmark',
-  0x1f9ea: 'flask',
-  0x1f6e0: 'wrench',
-  0x1f4b0: 'coins',
-  0x2665: 'heart',
-  0x2764: 'heart',
-  0x270d: 'pen-line',
-  0x1f9ee: 'calculator',
-  0x1f3f7: 'tag',
-  0x270c: 'user',
+export const APP_ICON_TO_MATERIAL: Record<AppIconName, string> = {
+  'file-text': 'description',
+  database: 'database',
+  'table-2': 'table_chart',
+  kanban: 'view_kanban',
+  folder: 'folder',
+  layers: 'layers',
+  sparkles: 'stars',
+  'alert-triangle': 'warning',
+  info: 'info',
+  'book-open': 'menu_book',
+  bookmark: 'bookmark',
+  brain: 'psychology',
+  briefcase: 'work',
+  calculator: 'calculate',
+  calendar: 'calendar_month',
+  'check-circle': 'check_circle',
+  code: 'code',
+  coins: 'paid',
+  compass: 'explore',
+  cpu: 'memory',
+  flame: 'local_fire_department',
+  flask: 'science',
+  gamepad: 'sports_esports',
+  globe: 'public',
+  heart: 'favorite',
+  leaf: 'eco',
+  lightbulb: 'lightbulb',
+  'list-todo': 'checklist',
+  network: 'hub',
+  palette: 'palette',
+  'pen-line': 'edit',
+  pin: 'keep',
+  rocket: 'rocket_launch',
+  star: 'star',
+  sun: 'wb_sunny',
+  tag: 'label',
+  target: 'target',
+  terminal: 'terminal',
+  user: 'person',
+  users: 'group',
+  wrench: 'build',
+  zap: 'bolt',
 };
+
+/** Compact Material Symbols presets for quick-pick bars (e.g. New Base modal) */
+export const MODAL_BASE_ICON_PRESETS: string[] = [
+  'ms:database',
+  'ms:layers',
+  'ms:rocket_launch',
+  'ms:menu_book',
+  'ms:check_circle',
+  'ms:target',
+  'ms:lightbulb',
+  'ms:calendar_month',
+];
+
+const COLOR_MAP = new Map(NOTION_COLORS.map((c) => [c.id, c.textVar]));
+
+export function formatMaterialIconValue(
+  symbol: string,
+  colorId?: NotionColorId
+): string {
+  const clean = symbol.trim().toLowerCase().replace(/\s+/g, '_');
+  if (colorId && colorId !== 'default' && COLOR_MAP.has(colorId)) {
+    return `ms:${clean}:${colorId}`;
+  }
+  return `ms:${clean}`;
+}
+
+export function parseMaterialIconValue(
+  icon?: string | null
+): { symbol: string; colorVar?: string; colorId: NotionColorId } | null {
+  if (!icon) return null;
+  const trimmed = icon.trim();
+  if (!trimmed.startsWith('ms:')) return null;
+  const parts = trimmed.slice(3).split(':');
+  const symbol = (parts[0] || '').trim();
+  if (!symbol || !/^[a-z0-9_]+$/.test(symbol)) return null;
+  const rawColor = (parts[1] || 'default') as NotionColorId;
+  const colorVar =
+    rawColor !== 'default' && COLOR_MAP.has(rawColor)
+      ? COLOR_MAP.get(rawColor)
+      : undefined;
+  return {
+    symbol,
+    colorVar,
+    colorId: colorVar ? rawColor : 'default',
+  };
+}
 
 export function isImageIconPath(icon?: string | null): boolean {
   if (!icon) return false;
@@ -281,7 +159,14 @@ const EMOJI_TEST_RE = /\p{Extended_Pictographic}/u;
 export function isUserEmojiIcon(icon?: string | null): boolean {
   if (!icon) return false;
   const trimmed = icon.trim();
-  if (!trimmed || trimmed in ICON_MAP || isImageIconPath(trimmed)) return false;
+  if (
+    !trimmed ||
+    trimmed.startsWith('ms:') ||
+    trimmed in APP_ICON_TO_MATERIAL ||
+    isImageIconPath(trimmed)
+  ) {
+    return false;
+  }
   return EMOJI_TEST_RE.test(trimmed);
 }
 
@@ -300,20 +185,26 @@ export function extractFirstGrapheme(value: string): string {
   return Array.from(trimmed)[0] || '';
 }
 
-export function resolveLucideIcon(
+function resolveMaterialSymbol(
   icon?: string | null,
   fallback: AppIconName = 'file-text'
-): LucideIcon {
-  if (!icon) return ICON_MAP[fallback];
+): { symbol: string; colorVar?: string } {
+  if (!icon) {
+    return { symbol: APP_ICON_TO_MATERIAL[fallback] };
+  }
   const trimmed = icon.trim();
-  if (trimmed in ICON_MAP) {
-    return ICON_MAP[trimmed as AppIconName];
+  const parsed = parseMaterialIconValue(trimmed);
+  if (parsed) {
+    return { symbol: parsed.symbol, colorVar: parsed.colorVar };
   }
-  const cp = trimmed.codePointAt(0);
-  if (cp !== undefined && cp in LEGACY_CODEPOINT_MAP) {
-    return ICON_MAP[LEGACY_CODEPOINT_MAP[cp]];
+  if (trimmed in APP_ICON_TO_MATERIAL) {
+    return { symbol: APP_ICON_TO_MATERIAL[trimmed as AppIconName] };
   }
-  return ICON_MAP[fallback];
+  // Support bare snake_case Material Symbol names (e.g. "rocket_launch")
+  if (/^[a-z][a-z0-9_]{1,40}$/.test(trimmed)) {
+    return { symbol: trimmed };
+  }
+  return { symbol: APP_ICON_TO_MATERIAL[fallback] };
 }
 
 interface AppIconProps {
@@ -325,14 +216,16 @@ interface AppIconProps {
 }
 
 /**
- * Renders a custom uploaded image icon, a user-chosen native OS emoji,
- * or a crisp monochrome Lucide vector icon (zero hardcoded default emojis).
+ * Unified icon renderer:
+ * 1. Custom uploaded image / URL (`_assets/...`, `https://...`, `data:...`)
+ * 2. User-chosen native OS emoji
+ * 3. Material Symbols Rounded (`ms:<symbol>[:color]`, legacy AppIconName, or bare symbol)
  */
 export const AppIcon: React.FC<AppIconProps> = ({
   icon,
   fallback = 'file-text',
   size = 14,
-  strokeWidth = 1.75,
+  strokeWidth,
   className = 'shrink-0',
 }) => {
   const { resolveAssetUrl } = useWorkspace();
@@ -361,6 +254,24 @@ export const AppIcon: React.FC<AppIconProps> = ({
     );
   }
 
-  const IconComp = resolveLucideIcon(icon, fallback);
-  return <IconComp size={size} strokeWidth={strokeWidth} className={className} />;
+  const { symbol, colorVar } = resolveMaterialSymbol(icon, fallback);
+  // Material Symbols render optically slightly tighter than Lucide's 24px viewBox with padding
+  const glyphSize = Math.round(size * 1.12);
+  const weight = strokeWidth && strokeWidth >= 2 ? 450 : 380;
+
+  return (
+    <span
+      aria-hidden="true"
+      className={`material-symbols-rounded terracota-ms-icon shrink-0 ${className}`}
+      style={{
+        fontSize: glyphSize,
+        width: size,
+        height: size,
+        color: colorVar,
+        fontVariationSettings: `'FILL' 0, 'wght' ${weight}, 'GRAD' 0, 'opsz' ${Math.min(48, Math.max(20, glyphSize))}`,
+      }}
+    >
+      {symbol}
+    </span>
+  );
 };

@@ -21,12 +21,8 @@ import { BaseViewsBar } from './BaseViewsBar';
 import { BasePropertiesTrigger } from './BasePropertiesMenu';
 import { BaseTableView } from './BaseTableView';
 import { BaseListView } from './BaseListView';
-import {
-  AppIcon,
-  BASE_ICON_PRESETS,
-  extractFirstGrapheme,
-} from '@/components/common/AppIcon';
-import { useWorkspace } from '@/context/WorkspaceContext';
+import { AppIcon } from '@/components/common/AppIcon';
+import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import {
   ChevronLeft,
   ChevronRight,
@@ -83,10 +79,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const [search, setSearch] = useState('');
   const [nameDraft, setNameDraft] = useState(base.name);
   const [descDraft, setDescDraft] = useState(base.description || '');
-  const { showEmojiPanel } = useWorkspace();
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const iconPickerRef = useRef<HTMLDivElement | null>(null);
-  const baseEmojiInputRef = useRef<HTMLInputElement | null>(null);
   const closeIconPicker = useCallback(() => setIconPickerOpen(false), []);
   useDismissable(iconPickerOpen, closeIconPicker, iconPickerRef);
 
@@ -314,51 +308,19 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 <AppIcon icon={base.icon} fallback="database" size={28} strokeWidth={1.6} />
               </button>
               {iconPickerOpen && (
-                <div
-                  className="absolute left-0 top-12 z-50 w-60 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2.5 space-y-2"
-                  style={{ boxShadow: 'var(--shadow-lg)' }}
-                >
-                  <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus-within:border-[var(--accent)] bg-[var(--vsc-bg)]/50">
-                    <input
-                      ref={baseEmojiInputRef}
-                      type="text"
-                      value=""
-                      onChange={(e) => {
-                        const picked = extractFirstGrapheme(e.target.value);
-                        if (picked) {
-                          onUpdateBaseConfig({ ...base, icon: picked });
-                          setIconPickerOpen(false);
-                        }
-                      }}
-                      placeholder="Emoji seç..."
-                      className="flex-1 min-w-0 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        baseEmojiInputRef.current?.focus();
-                        window.requestAnimationFrame(() => void showEmojiPanel());
-                      }}
-                      className="px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] text-[10.5px] font-medium cursor-pointer shrink-0 outline-none"
-                    >
-                      Sistem Emoji
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-8 gap-1">
-                    {BASE_ICON_PRESETS.map((ic) => (
-                      <button
-                        key={ic}
-                        type="button"
-                        onClick={() => {
-                          onUpdateBaseConfig({ ...base, icon: ic });
-                          setIconPickerOpen(false);
-                        }}
-                        className="w-6 h-6 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer outline-none transition"
-                      >
-                        <AppIcon icon={ic} size={14} />
-                      </button>
-                    ))}
-                  </div>
+                <div className="absolute left-0 top-12 z-50">
+                  <IconPickerPopover
+                    currentIcon={base.icon}
+                    onSelect={(iconValue) => {
+                      onUpdateBaseConfig({ ...base, icon: iconValue });
+                      setIconPickerOpen(false);
+                    }}
+                    onClear={() => {
+                      onUpdateBaseConfig({ ...base, icon: 'ms:database' });
+                      setIconPickerOpen(false);
+                    }}
+                    clearLabel="Sıfırla"
+                  />
                 </div>
               )}
             </div>

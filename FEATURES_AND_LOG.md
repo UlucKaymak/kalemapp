@@ -25,6 +25,16 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Birleşik Material Icons (Material Symbols Rounded) + Native Emoji + Arama + Upload Seçici
+- **Yerel Çevrimdışı Material Symbols Rounded Motoru (`package.json`, `src/main.tsx`, `src/components/common/AppIcon.tsx`, `src/components/common/materialIconsCatalog.ts`):**
+  - `material-symbols` paketi yerel WOFF2 değişken yazı tipi olarak projeye dahil edildi (`material-symbols/rounded.css`); tüm sayfa, Base, Callout ve `[[Wikilink]]` ikonları Material Symbols Rounded ile tutarlı şekilde çizilir (`ms:<sembol>` ve renkli `ms:<sembol>:<renk>` desteği, eski ikon adlarıyla tam geriye dönük uyumluluk).
+  - 8 kategoride 175 doğrulanmış Material Symbols ikonu Türkçe ve İngilizce anahtar kelimelerle indekslendi; katalog dışındaki herhangi bir Material Symbol adı da doğrudan yazılarak seçilebilir.
+- **Birleşik 3 Sekmeli İkon Seçici (`src/components/common/IconPickerPopover.tsx`):**
+  - **İkonlar:** Anlık TR/EN arama çubuğu, renk tonlama noktaları ve kategorili 8 sütunlu Material Symbols ızgarası.
+  - **Emoji:** İşletim sisteminin yerel emoji panelini (`app.showEmojiPanel()`) otomatik açan ve seçilen emojiyi anında uygulayan yerel yakalama alanı (kaynak kodda sıfır sabit emoji).
+  - **Yükle:** Dosya seçici (`pickAssetFile`), sürükle-bırak görsel yükleme (`saveAsset` → Vault `_assets/`) ve doğrudan görsel URL desteği.
+- **Kapsam:** Sayfa başlığı (`NoteEditor.tsx`), Veritabanı/Base başlığı (`BaseView.tsx`), Callout blokları (`CalloutNode.tsx`), Yeni Base modalı (`App.tsx`) ve `[[Wikilink]]` çipleri (`WikilinkNode.tsx`) birleşik sisteme geçirildi.
+
 ### 2026-12-14 — Blok İçi İtalik `#tag` Yazma & Otomatik Tamamlama
 - **Canlı Blok İçi `#tag` Dekorasyonu (`src/components/editor/extensions/InlineTagExtension.ts`, `src/styles/terracotta.css`):**
   - Hem normal sayfa bloklarında (`NoteEditor.tsx`) hem de Canvas kartlarında (`CanvasRichTextEditor.tsx`) `#etiket` (Türkçe karakterler ve `#proje/alt-etiket` hiyerarşik etiketler dahil) yazıldığı anda gerçek zamanlı **italik** (`font-style: italic`) ve vurgu renkli olarak görüntülenir.

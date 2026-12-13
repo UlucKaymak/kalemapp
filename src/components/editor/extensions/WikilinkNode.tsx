@@ -5,7 +5,7 @@ import {
   type NodeViewProps,
 } from '@tiptap/react';
 import React from 'react';
-import { Database, FileText } from 'lucide-react';
+import { AppIcon } from '@/components/common/AppIcon';
 import { useWorkspace } from '@/context/WorkspaceContext';
 
 export interface WikilinkOptions {
@@ -21,7 +21,7 @@ declare module '@tiptap/core' {
 }
 
 const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
-  const { notes, bases, resolveAssetUrl } = useWorkspace();
+  const { notes, bases } = useWorkspace();
   const target = String(node.attrs.target || '');
   const label = String(node.attrs.label || target);
 
@@ -45,9 +45,6 @@ const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
       : resolvedBase?.name || resolvedNote?.title || target;
 
   const icon = resolvedBase?.icon || resolvedNote?.icon;
-  const isImageIcon =
-    icon &&
-    (icon.includes('/') || icon.startsWith('http') || icon.startsWith('data:'));
 
   const handleClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -73,19 +70,11 @@ const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
       contentEditable={false}
     >
       <span className="terracota-wikilink-icon">
-        {isImageIcon ? (
-          <img
-            src={resolveAssetUrl(icon)}
-            alt=""
-            className="w-3.5 h-3.5 rounded-[3px] object-cover"
-          />
-        ) : icon ? (
-          <span className="text-[0.92em] leading-none">{icon}</span>
-        ) : resolvedBase ? (
-          <Database size={13} strokeWidth={1.75} />
-        ) : (
-          <FileText size={13} strokeWidth={1.75} />
-        )}
+        <AppIcon
+          icon={icon}
+          fallback={resolvedBase ? 'database' : 'file-text'}
+          size={13}
+        />
       </span>
       <span className="terracota-wikilink-label">{displayTitle}</span>
     </NodeViewWrapper>
