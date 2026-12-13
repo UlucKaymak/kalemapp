@@ -586,7 +586,7 @@ body,
 }
 
 .terracota-inline-base-breakout {
-  width: calc(100cqi - 72px);
+  width: calc(100cqi - 116px);
   max-width: 1520px;
   margin-left: 50%;
   transform: translateX(-50%);

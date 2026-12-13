@@ -120,6 +120,7 @@ interface TriggerState {
 
 interface HoveredBlock {
   top: number;
+  left: number;
   pos: number;
   nodeSize: number;
   index: number;
@@ -676,6 +677,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   // Track hovered top-level block for Notion + / ⋮⋮ handle
   const handleEditorMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!editor || blockMenuOpen || dragState) return;
+    if ((e.target as HTMLElement | null)?.closest?.('[data-block-handle="true"]')) {
+      return;
+    }
     const container = editorContainerRef.current;
     if (!container) return;
 
@@ -708,9 +712,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         blockPos += doc.child(i).nodeSize;
       }
       const node = doc.child(matchedIndex);
-      const childRect = matchedChild.getBoundingClientRect();
+      const inlineBaseCard = matchedChild.querySelector(
+        '.terracota-inline-base-breakout > div'
+      ) as HTMLElement | null;
+      const targetBox = inlineBaseCard || matchedChild;
+      const targetRect = targetBox.getBoundingClientRect();
+      const handleWidth = 46;
       setHoveredBlock({
-        top: childRect.top - containerRect.top + 3,
+        top: targetRect.top - containerRect.top + (inlineBaseCard ? 8 : 3),
+        left: targetRect.left - containerRect.left - handleWidth,
         pos: blockPos,
         nodeSize: node.nodeSize,
         index: matchedIndex,
@@ -1305,8 +1315,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               {/* Notion Left-Margin Floating Block Controls */}
               {hoveredBlock && (
                 <div
-                  className="absolute -left-11 flex items-center gap-0.5 z-20 transition-all duration-75"
-                  style={{ top: hoveredBlock.top }}
+                  data-block-handle="true"
+                  className="absolute flex items-center gap-0.5 pr-1 z-20 transition-[top,opacity] duration-75"
+                  style={{ top: hoveredBlock.top, left: hoveredBlock.left }}
                 >
                   <button
                     type="button"
