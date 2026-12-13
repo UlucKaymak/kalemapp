@@ -41,9 +41,12 @@ export type BaseCalculationType =
   | 'max'
   | 'percent_checked';
 
+export type BaseStatusGroup = 'not_started' | 'in_progress' | 'finished';
+
 export interface BaseOption {
   value: string;
   color: string;
+  group?: BaseStatusGroup;
 }
 
 export interface BasePropertyDef {

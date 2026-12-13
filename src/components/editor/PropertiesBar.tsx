@@ -22,10 +22,9 @@ interface PropertiesBarProps {
 }
 
 const STATUS_OPTIONS = [
-  { value: 'Planlandı', bg: 'var(--slate-soft)', fg: 'var(--slate)' },
-  { value: 'Devam Ediyor', bg: 'var(--accent-soft)', fg: 'var(--accent)' },
-  { value: 'İncelemede', bg: 'var(--ochre-soft)', fg: 'var(--ochre)' },
-  { value: 'Tamamlandı', bg: 'var(--sage-soft)', fg: 'var(--sage)' },
+  { value: 'Not started', bg: 'var(--pill-gray-bg)', fg: 'var(--pill-gray-fg)' },
+  { value: 'In progress', bg: 'var(--pill-blue-bg)', fg: 'var(--pill-blue-fg)' },
+  { value: 'Finished', bg: 'var(--pill-green-bg)', fg: 'var(--pill-green-fg)' },
 ];
 
 const PRIORITY_OPTIONS = [
@@ -118,7 +117,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
 
   const availableToAdd = [
     { key: 'tags', label: 'Etiketler', defaultVal: [] as string[], exists: showTagsRow },
-    { key: 'status', label: 'Durum', defaultVal: 'Planlandı', exists: hasStatus },
+    { key: 'status', label: 'Durum', defaultVal: 'Not started', exists: hasStatus },
     { key: 'priority', label: 'Öncelik', defaultVal: 'Orta', exists: hasPriority },
     {
       key: 'dueDate',
@@ -153,7 +152,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
           </div>
           <div className="flex-1 flex items-center gap-2 px-1.5">
             <select
-              value={String(frontmatter.status || 'Planlandı')}
+              value={String(frontmatter.status || 'Not started')}
               onChange={(e) => updateKey('status', e.target.value)}
               className="rounded-md border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-primary)] px-2 py-0.5 text-xs font-medium outline-none cursor-pointer"
             >

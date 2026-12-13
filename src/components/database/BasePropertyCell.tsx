@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type {
   BaseOption,
   BasePropertyDef,
+  BaseStatusGroup,
   NoteFrontmatter,
   NoteSummary,
 } from '@shared/types';
@@ -32,6 +33,50 @@ export const BADGE_STYLES: Record<string, { bg: string; fg: string; dot: string 
   plum: { bg: 'var(--pill-purple-bg)', fg: 'var(--pill-purple-fg)', dot: 'var(--pill-purple-fg)' },
   crimson: { bg: 'var(--pill-red-bg)', fg: 'var(--pill-red-fg)', dot: 'var(--pill-red-fg)' },
 };
+
+const STATUS_GROUPS: {
+  id: BaseStatusGroup;
+  label: string;
+  defaultColor: string;
+}[] = [
+  { id: 'not_started', label: 'Not started', defaultColor: 'slate' },
+  { id: 'in_progress', label: 'In progress', defaultColor: 'blue' },
+  { id: 'finished', label: 'Finished', defaultColor: 'sage' },
+];
+
+function inferStatusGroup(opt: BaseOption): BaseStatusGroup {
+  if (opt.group) return opt.group;
+  const v = opt.value.toLowerCase();
+  if (
+    v.includes('done') ||
+    v.includes('finish') ||
+    v.includes('complete') ||
+    v.includes('tamam') ||
+    v.includes('bitti')
+  ) {
+    return 'finished';
+  }
+  if (
+    v.includes('progress') ||
+    v.includes('devam') ||
+    v.includes('implement') ||
+    v.includes('review') ||
+    v.includes('revize') ||
+    v.includes('polish') ||
+    v.includes('inceleme') ||
+    v.includes('yapıl') ||
+    v.includes('continuous')
+  ) {
+    return 'in_progress';
+  }
+  return 'not_started';
+}
+
+const DEFAULT_STATUS_OPTIONS: BaseOption[] = [
+  { value: 'Not started', color: 'slate', group: 'not_started' },
+  { value: 'In progress', color: 'blue', group: 'in_progress' },
+  { value: 'Finished', color: 'sage', group: 'finished' },
+];
 
 const COLOR_CYCLE = ['terracotta', 'blue', 'sage', 'ochre', 'plum', 'crimson', 'slate'];
 
@@ -164,6 +209,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   const { members, pickAssetFile, openAsset } = useWorkspace();
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [draftInput, setDraftInput] = useState('');
+  const [newStatusGroup, setNewStatusGroup] = useState<BaseStatusGroup>('in_progress');
   const [editingNumber, setEditingNumber] = useState(false);
   const [editingUrl, setEditingUrl] = useState(false);
 
@@ -271,8 +317,13 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
 
   // ---------- SELECT / STATUS / PRIORITY ----------
   if (prop.type === 'select' || prop.type === 'status' || prop.type === 'priority') {
+    const isStatus = prop.type === 'status';
+    const effectiveOptions =
+      isStatus && (!prop.options || prop.options.length === 0)
+        ? DEFAULT_STATUS_OPTIONS
+        : prop.options || [];
     const val = String(rawVal || '');
-    const colors = val ? getOptionColors(prop.options, val) : null;
+    const colors = val ? getOptionColors(effectiveOptions, val) : null;
 
     if (compact) {
       if (!val) return null;
@@ -280,12 +331,37 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     }
 
     const q = draftInput.trim().toLowerCase();
-    const filteredOptions = (prop.options || []).filter(
+    const filteredOptions = effectiveOptions.filter(
       (o) => !q || o.value.toLowerCase().includes(q)
     );
-    const exactExists = (prop.options || []).some(
+    const exactExists = effectiveOptions.some(
       (o) => o.value.toLowerCase() === q
     );
+
+    const selectOption = (opt: BaseOption) => {
+      const patch: Partial<NoteFrontmatter> = {
+        [prop.key]: opt.value,
+      };
+      if (isStatus) {
+        patch.done = inferStatusGroup(opt) === 'finished';
+      }
+      onUpdate(patch);
+      closePopover();
+    };
+
+    const createNewOption = () => {
+      const newVal = draftInput.trim();
+      if (!newVal || !onAddOption) return;
+      const groupMeta = STATUS_GROUPS.find((g) => g.id === newStatusGroup);
+      const color = isStatus
+        ? groupMeta?.defaultColor || 'blue'
+        : COLOR_CYCLE[effectiveOptions.length % COLOR_CYCLE.length];
+      const newOpt: BaseOption = isStatus
+        ? { value: newVal, color, group: newStatusGroup }
+        : { value: newVal, color };
+      onAddOption(prop.key, newOpt);
+      selectOption(newOpt);
+    };
 
     return (
       <div onClick={(e) => e.stopPropagation()}>
@@ -307,7 +383,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
         </button>
 
         {popoverOpen && (
-          <FloatingPopover anchorEl={triggerRef.current} width={212} onClose={closePopover}>
+          <FloatingPopover anchorEl={triggerRef.current} width={224} onClose={closePopover}>
             <div className="px-2 py-1.5 border-b border-[var(--vsc-border)] mb-1">
               <input
                 autoFocus
@@ -318,15 +394,10 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                   if (e.key === 'Enter' && draftInput.trim()) {
                     const match = filteredOptions[0];
                     if (match && match.value.toLowerCase() === q) {
-                      onUpdate({ [prop.key]: match.value });
-                    } else if (onAddOption) {
-                      const newVal = draftInput.trim();
-                      const color =
-                        COLOR_CYCLE[(prop.options?.length || 0) % COLOR_CYCLE.length];
-                      onAddOption(prop.key, { value: newVal, color });
-                      onUpdate({ [prop.key]: newVal });
+                      selectOption(match);
+                    } else {
+                      createNewOption();
                     }
-                    closePopover();
                   }
                 }}
                 placeholder="Ara veya oluştur..."
@@ -334,61 +405,109 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
               />
             </div>
 
-            <div className="max-h-52 overflow-y-auto space-y-0.5">
-              {filteredOptions.map((opt) => {
-                const c = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
-                const isSelected = opt.value === val;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => {
-                      const patch: Partial<NoteFrontmatter> = {
-                        [prop.key]: opt.value,
-                      };
-                      if (prop.type === 'status') {
-                        patch.done =
-                          opt.value === 'Done' || opt.value === 'Tamamlandı';
-                      }
-                      onUpdate(patch);
-                      closePopover();
-                    }}
-                    className={`w-full text-left px-2.5 py-1.5 rounded-md flex items-center justify-between gap-2 cursor-pointer transition outline-none ${
-                      isSelected
-                        ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
-                        : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2 truncate">
-                      <span
-                        className="w-1.5 h-1.5 rounded-full shrink-0"
-                        style={{ backgroundColor: c.dot }}
-                      />
-                      <span className="truncate">{opt.value}</span>
-                    </span>
-                    {isSelected && (
-                      <Check size={12} className="text-[var(--text-secondary)] shrink-0" />
-                    )}
-                  </button>
-                );
-              })}
+            <div className="max-h-60 overflow-y-auto space-y-0.5">
+              {isStatus ? (
+                STATUS_GROUPS.map((grp) => {
+                  const grpOpts = filteredOptions.filter(
+                    (o) => inferStatusGroup(o) === grp.id
+                  );
+                  if (grpOpts.length === 0) return null;
+                  return (
+                    <div key={grp.id} className="pb-1 last:pb-0">
+                      <div className="px-2.5 pt-1.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                        {grp.label}
+                      </div>
+                      <div className="space-y-0.5">
+                        {grpOpts.map((opt) => {
+                          const c = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
+                          const isSelected = opt.value === val;
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              onClick={() => selectOption(opt)}
+                              className={`w-full text-left px-2.5 py-1.5 rounded-md flex items-center justify-between gap-2 cursor-pointer transition outline-none ${
+                                isSelected
+                                  ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
+                                  : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2 truncate">
+                                <span
+                                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: c.dot }}
+                                />
+                                <span className="truncate">{opt.value}</span>
+                              </span>
+                              {isSelected && (
+                                <Check size={12} className="text-[var(--text-secondary)] shrink-0" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                filteredOptions.map((opt) => {
+                  const c = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
+                  const isSelected = opt.value === val;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => selectOption(opt)}
+                      className={`w-full text-left px-2.5 py-1.5 rounded-md flex items-center justify-between gap-2 cursor-pointer transition outline-none ${
+                        isSelected
+                          ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
+                          : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: c.dot }}
+                        />
+                        <span className="truncate">{opt.value}</span>
+                      </span>
+                      {isSelected && (
+                        <Check size={12} className="text-[var(--text-secondary)] shrink-0" />
+                      )}
+                    </button>
+                  );
+                })
+              )}
 
               {q && !exactExists && onAddOption && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const newVal = draftInput.trim();
-                    const color =
-                      COLOR_CYCLE[(prop.options?.length || 0) % COLOR_CYCLE.length];
-                    onAddOption(prop.key, { value: newVal, color });
-                    onUpdate({ [prop.key]: newVal });
-                    closePopover();
-                  }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] flex items-center gap-1.5 text-xs text-[var(--text-secondary)] cursor-pointer outline-none"
-                >
-                  <Plus size={12} />
-                  <span>&ldquo;{draftInput.trim()}&rdquo; oluştur</span>
-                </button>
+                <div className="pt-1 border-t border-[var(--vsc-border)] space-y-1">
+                  {isStatus && (
+                    <div className="px-2 flex items-center gap-1">
+                      {STATUS_GROUPS.map((g) => (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => setNewStatusGroup(g.id)}
+                          className={`flex-1 py-0.5 rounded text-[10px] border cursor-pointer outline-none ${
+                            newStatusGroup === g.id
+                              ? 'border-[var(--vsc-border-strong)] bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
+                              : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {g.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={createNewOption}
+                    className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] flex items-center gap-1.5 text-xs text-[var(--text-secondary)] cursor-pointer outline-none"
+                  >
+                    <Plus size={12} />
+                    <span>&ldquo;{draftInput.trim()}&rdquo; oluştur</span>
+                  </button>
+                </div>
               )}
 
               {val && (

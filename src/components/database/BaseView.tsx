@@ -286,18 +286,25 @@ export const BaseView: React.FC<BaseViewProps> = ({
         ? { relationTarget: newPropRelation }
         : {}),
       ...(newPropType === 'formula' ? { formulaExpr: newPropFormula.trim() } : {}),
-      ...(newPropType === 'select' ||
-      newPropType === 'multi_select' ||
-      newPropType === 'status' ||
-      newPropType === 'priority'
+      ...(newPropType === 'status'
         ? {
             options: [
-              { value: 'Seçenek 1', color: 'slate' },
-              { value: 'Seçenek 2', color: 'terracotta' },
-              { value: 'Seçenek 3', color: 'sage' },
+              { value: 'Not started', color: 'slate', group: 'not_started' as const },
+              { value: 'In progress', color: 'blue', group: 'in_progress' as const },
+              { value: 'Finished', color: 'sage', group: 'finished' as const },
             ],
           }
-        : {}),
+        : newPropType === 'select' ||
+            newPropType === 'multi_select' ||
+            newPropType === 'priority'
+          ? {
+              options: [
+                { value: 'Seçenek 1', color: 'slate' },
+                { value: 'Seçenek 2', color: 'blue' },
+                { value: 'Seçenek 3', color: 'sage' },
+              ],
+            }
+          : {}),
     };
 
     onUpdateBaseConfig({

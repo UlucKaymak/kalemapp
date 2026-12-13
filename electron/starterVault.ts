@@ -8,13 +8,12 @@ export interface StarterFile {
 export const DEFAULT_BASE_PROPERTIES: BasePropertyDef[] = [
   {
     key: 'status',
-    label: 'Durum',
+    label: 'Status',
     type: 'status',
     options: [
-      { value: 'Planlandı', color: 'slate' },
-      { value: 'Devam Ediyor', color: 'terracotta' },
-      { value: 'İncelemede', color: 'ochre' },
-      { value: 'Tamamlandı', color: 'sage' },
+      { value: 'Not started', color: 'slate', group: 'not_started' },
+      { value: 'In progress', color: 'blue', group: 'in_progress' },
+      { value: 'Finished', color: 'sage', group: 'finished' },
     ],
   },
   {
