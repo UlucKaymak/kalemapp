@@ -73,6 +73,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
     base.activeViewId || base.views[0]?.id || 'view-table'
   );
   const [search, setSearch] = useState('');
+  const [toolsCollapsed, setToolsCollapsed] = useState<boolean>(
+    () => localStorage.getItem('terracota_base_tools_collapsed') === 'true'
+  );
 
   // Kanban drag state
   const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
@@ -304,76 +307,102 @@ export const BaseView: React.FC<BaseViewProps> = ({
             }}
           />
 
-          {/* Right Toolbar: Filter | Sort | Group | Properties | Search */}
+          {/* Right Toolbar: Filter | Sort | Group | Properties | Search + Collapse (> / <) */}
           <div className="flex items-center gap-1 pb-1.5 relative">
-            <FilterSortTriggers
-              base={base}
-              view={activeView}
-              onChangeView={patchActiveView}
-            />
+            {!toolsCollapsed && (
+              <>
+                <FilterSortTriggers
+                  base={base}
+                  view={activeView}
+                  onChangeView={patchActiveView}
+                />
 
-            {/* Group By selector for Table view (collapsible groups) */}
-            {activeView.type === 'table' && groupableProps.length > 0 && (
-              <select
-                value={activeView.tableGroupBy || ''}
-                onChange={(e) =>
-                  patchActiveView({ tableGroupBy: e.target.value || undefined })
-                }
-                title="Tablo satırlarını grupla"
-                className={`rounded-md px-2 py-1 text-xs outline-none cursor-pointer transition ${
-                  activeView.tableGroupBy
-                    ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
-                    : 'bg-transparent hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <option value="">Grupla</option>
-                {groupableProps.map((p) => (
-                  <option key={p.key} value={p.key}>
-                    Grup: {p.label}
-                  </option>
-                ))}
-              </select>
+                {/* Group By selector for Table view (collapsible groups) */}
+                {activeView.type === 'table' && groupableProps.length > 0 && (
+                  <select
+                    value={activeView.tableGroupBy || ''}
+                    onChange={(e) =>
+                      patchActiveView({ tableGroupBy: e.target.value || undefined })
+                    }
+                    title="Tablo satırlarını grupla"
+                    className={`rounded-md px-2 py-1 text-xs outline-none cursor-pointer transition max-w-[120px] ${
+                      activeView.tableGroupBy
+                        ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
+                        : 'bg-transparent hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <option value="">Grupla</option>
+                    {groupableProps.map((p) => (
+                      <option key={p.key} value={p.key}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {/* Group By selector for Board view */}
+                {activeView.type === 'board' && groupableProps.length > 0 && (
+                  <select
+                    value={activeGroupProp?.key || ''}
+                    onChange={(e) => patchActiveView({ groupBy: e.target.value })}
+                    title="Gruplama özelliği"
+                    className="bg-transparent hover:bg-[var(--notion-hover)] rounded px-2 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] outline-none cursor-pointer max-w-[120px]"
+                  >
+                    {groupableProps.map((p) => (
+                      <option key={p.key} value={p.key}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {/* Properties Visibility, Drag Reorder & Schema Popover */}
+                <BasePropertiesTrigger
+                  base={base}
+                  allBases={allBases}
+                  view={activeView}
+                  onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
+                  onChangeView={patchActiveView}
+                />
+
+                {/* Quick Search */}
+                <div className="relative ml-1">
+                  <Search
+                    size={12}
+                    className="absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+                  />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Ara..."
+                    className="pl-6 pr-2 py-1 rounded bg-transparent hover:bg-[var(--notion-hover)] focus:bg-[var(--vsc-sidebar-bg)] border border-transparent focus:border-[var(--vsc-border-strong)] text-xs text-[var(--text-primary)] outline-none w-28 focus:w-44 transition-all"
+                  />
+                </div>
+              </>
             )}
 
-            {/* Group By selector for Board view */}
-            {activeView.type === 'board' && groupableProps.length > 0 && (
-              <select
-                value={activeGroupProp?.key || ''}
-                onChange={(e) => patchActiveView({ groupBy: e.target.value })}
-                title="Gruplama özelliği"
-                className="bg-transparent hover:bg-[var(--notion-hover)] rounded px-2 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] outline-none cursor-pointer"
-              >
-                {groupableProps.map((p) => (
-                  <option key={p.key} value={p.key}>
-                    Grup: {p.label}
-                  </option>
-                ))}
-              </select>
-            )}
-
-            {/* Properties Visibility, Drag Reorder & Schema Popover */}
-            <BasePropertiesTrigger
-              base={base}
-              allBases={allBases}
-              view={activeView}
-              onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
-              onChangeView={patchActiveView}
-            />
-
-            {/* Quick Search */}
-            <div className="relative ml-1">
-              <Search
-                size={12}
-                className="absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
-              />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Ara..."
-                className="pl-6 pr-2 py-1 rounded bg-transparent hover:bg-[var(--notion-hover)] focus:bg-[var(--vsc-sidebar-bg)] border border-transparent focus:border-[var(--vsc-border-strong)] text-xs text-[var(--text-primary)] outline-none w-28 focus:w-44 transition-all"
-              />
-            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setToolsCollapsed((prev) => {
+                  const next = !prev;
+                  localStorage.setItem('terracota_base_tools_collapsed', String(next));
+                  return next;
+                })
+              }
+              title={toolsCollapsed ? 'Araçları aç' : 'Araçları gizle'}
+              className="relative p-1 rounded-md hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
+            >
+              {toolsCollapsed ? <ChevronLeft size={14} /> : <ChevronRight size={14} />}
+              {toolsCollapsed &&
+                (activeView.filters.length > 0 ||
+                  activeView.sorts.length > 0 ||
+                  Boolean(activeView.tableGroupBy) ||
+                  Boolean(search.trim())) && (
+                  <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
+                )}
+            </button>
           </div>
         </div>
       </div>
