@@ -1,0 +1,635 @@
+import React, { useMemo, useState } from 'react';
+import type {
+  BacklinkEntry,
+  DatabaseConfig,
+  NoteDocument,
+  NoteSummary,
+  TagCount,
+  VaultTreeNode,
+} from '@shared/types';
+import type { ActivityPanel } from './ActivityBar';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  ChevronRight,
+  ChevronsDownUp,
+  Database,
+  FilePlus,
+  FileText,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  Hash,
+  Network,
+  Plus,
+  Search,
+  TableProperties,
+  X,
+} from 'lucide-react';
+
+export interface EditorTab {
+  id: string;
+  kind: 'note' | 'database' | 'graph';
+  title: string;
+  icon?: string;
+}
+
+interface SideBarProps {
+  width: number;
+  activePanel: ActivityPanel;
+  vaultName: string;
+  tree: VaultTreeNode[];
+  notes: NoteSummary[];
+  databases: DatabaseConfig[];
+  allTags: TagCount[];
+  openTabs: EditorTab[];
+  activeTabId: string | null;
+  activeNote: NoteDocument | null;
+  activeBacklinks: BacklinkEntry[];
+  onSelectNote: (noteId: string) => void;
+  onSelectDatabase: (dbId: string) => void;
+  onSelectTab: (tabId: string) => void;
+  onCloseTab: (tabId: string) => void;
+  onCreateNote: (folder?: string) => void;
+  onCreateFolder: (parentFolder?: string) => void;
+  onCreateDatabase: () => void;
+  onNavigateWikilink: (target: string) => void;
+  onOpenLocalGraph: () => void;
+  onStartResize: (e: React.MouseEvent) => void;
+}
+
+export const SideBar: React.FC<SideBarProps> = ({
+  width,
+  activePanel,
+  vaultName,
+  tree,
+  notes,
+  databases,
+  allTags,
+  openTabs,
+  activeTabId,
+  activeNote,
+  activeBacklinks,
+  onSelectNote,
+  onSelectDatabase,
+  onSelectTab,
+  onCloseTab,
+  onCreateNote,
+  onCreateFolder,
+  onCreateDatabase,
+  onNavigateWikilink,
+  onOpenLocalGraph,
+  onStartResize,
+}) => {
+  const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({
+    Projeler: true,
+    Günlükler: true,
+  });
+
+  // VS Code Explorer collapsible accordion sections
+  const [secOpenEditors, setSecOpenEditors] = useState(true);
+  const [secVault, setSecVault] = useState(true);
+  const [secOutline, setSecOutline] = useState(false);
+  const [secBacklinks, setSecBacklinks] = useState(true);
+
+  // Search panel state
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Tags panel state
+  const [expandedTag, setExpandedTag] = useState<string | null>(null);
+
+  const toggleFolder = (folderId: string) => {
+    setExpandedFolders((prev) => ({ ...prev, [folderId]: !prev[folderId] }));
+  };
+
+  const collapseAllFolders = () => {
+    setExpandedFolders({});
+  };
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return notes.filter((n) => {
+      const hay = `${n.title} ${n.name} ${n.folder} ${n.excerpt} ${n.tags.join(' ')}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [notes, searchQuery]);
+
+  const panelTitle =
+    activePanel === 'explorer'
+      ? 'GEZGİN'
+      : activePanel === 'search'
+        ? 'ARA'
+        : activePanel === 'tags'
+          ? 'ETİKETLER'
+          : 'VERİTABANLARI';
+
+  const renderTreeNode = (node: VaultTreeNode, depth = 0) => {
+    if (node.type === 'folder') {
+      const isOpen = expandedFolders[node.id] ?? false;
+      const isActiveDb = activeTabId === `db:${node.id}`;
+
+      return (
+        <div key={node.id}>
+          <div
+            onClick={() => {
+              if (node.isDatabase) {
+                onSelectDatabase(node.id);
+              } else {
+                toggleFolder(node.id);
+              }
+            }}
+            className={`group flex items-center gap-1 h-[24px] pr-2 text-[13px] cursor-pointer select-none transition-colors ${
+              isActiveDb
+                ? 'bg-[var(--vsc-active)] text-[var(--text-primary)]'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+            }`}
+            style={{ paddingLeft: `${8 + depth * 12}px` }}
+          >
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleFolder(node.id);
+              }}
+              className="w-4 h-4 flex items-center justify-center shrink-0 text-[var(--text-muted)] cursor-pointer"
+            >
+              <ChevronRight
+                size={13}
+                className="transition-transform duration-100"
+                style={{ transform: isOpen ? 'rotate(90deg)' : 'rotate(0deg)' }}
+              />
+            </button>
+
+            {node.isDatabase ? (
+              <span className="text-[13px] leading-none shrink-0 mr-0.5">
+                {node.icon || '🗂️'}
+              </span>
+            ) : isOpen ? (
+              <FolderOpen size={14} className="shrink-0 text-[var(--accent)] mr-0.5" />
+            ) : (
+              <Folder size={14} className="shrink-0 text-[var(--text-muted)] mr-0.5" />
+            )}
+
+            <span className="truncate flex-1 leading-none">{node.name}</span>
+
+            {node.isDatabase && (
+              <span className="text-[9px] font-mono-code px-1 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold">
+                DB
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setExpandedFolders((prev) => ({ ...prev, [node.id]: true }));
+                onCreateNote(node.path);
+              }}
+              className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              title="Klasöre yeni sayfa ekle"
+            >
+              <FilePlus size={12} />
+            </button>
+          </div>
+
+          {isOpen && node.children && node.children.length > 0 && (
+            <div className="relative">
+              {/* VS Code vertical tree indent guide */}
+              <div
+                className="absolute top-0 bottom-0 w-px bg-[var(--vsc-tree-indent)] pointer-events-none"
+                style={{ left: `${15 + depth * 12}px` }}
+              />
+              {node.children.map((child) => renderTreeNode(child, depth + 1))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const isActive = activeTabId === `note:${node.id}`;
+    return (
+      <button
+        key={node.id}
+        type="button"
+        onClick={() => onSelectNote(node.id)}
+        className={`w-full flex items-center gap-1.5 h-[24px] pr-2 text-[13px] text-left cursor-pointer select-none transition-colors ${
+          isActive
+            ? 'bg-[var(--vsc-active)] text-[var(--text-primary)] font-medium'
+            : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+        }`}
+        style={{ paddingLeft: `${22 + depth * 12}px` }}
+      >
+        <span className="shrink-0 w-4 flex items-center justify-center text-[12px] leading-none">
+          {node.icon ? node.icon : <FileText size={13} className="text-[var(--text-muted)]" />}
+        </span>
+        <span className="truncate flex-1 leading-none">{node.name}</span>
+      </button>
+    );
+  };
+
+  return (
+    <aside
+      style={{ width }}
+      className="relative shrink-0 h-full flex flex-col border-r border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] select-none overflow-hidden"
+    >
+      {/* Top VS Code Sidebar Header */}
+      <div className="h-9 px-4 flex items-center justify-between shrink-0 text-[11px] font-semibold tracking-[0.06em] text-[var(--text-secondary)]">
+        <span>{panelTitle}</span>
+        {activePanel === 'explorer' && (
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => onCreateNote('')}
+              className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              title="Yeni Sayfa (⌘N)"
+            >
+              <FilePlus size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => onCreateFolder('')}
+              className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              title="Yeni Klasör"
+            >
+              <FolderPlus size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={onCreateDatabase}
+              className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              title="Yeni Veritabanı"
+            >
+              <Database size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={collapseAllFolders}
+              className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              title="Tüm Klasörleri Daralt"
+            >
+              <ChevronsDownUp size={14} />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* ================= EXPLORER PANEL ================= */}
+      {activePanel === 'explorer' && (
+        <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+          {/* Section 1: OPEN EDITORS */}
+          {openTabs.length > 0 && (
+            <div className="border-t border-[var(--vsc-border)] shrink-0">
+              <button
+                type="button"
+                onClick={() => setSecOpenEditors((v) => !v)}
+                className="w-full h-[22px] px-1.5 flex items-center gap-1 text-[11px] font-bold tracking-wider uppercase text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] cursor-pointer"
+              >
+                <ChevronRight
+                  size={13}
+                  className="transition-transform duration-100"
+                  style={{ transform: secOpenEditors ? 'rotate(90deg)' : 'rotate(0deg)' }}
+                />
+                <span>AÇIK SEKMELER</span>
+                <span className="ml-auto mr-2 text-[10px] font-mono-code text-[var(--text-muted)]">
+                  {openTabs.length}
+                </span>
+              </button>
+              {secOpenEditors && (
+                <div className="max-h-36 overflow-y-auto py-0.5">
+                  {openTabs.map((tab) => {
+                    const active = tab.id === activeTabId;
+                    return (
+                      <div
+                        key={tab.id}
+                        onClick={() => onSelectTab(tab.id)}
+                        className={`group flex items-center gap-1.5 h-[23px] pl-5 pr-2 text-[12.5px] cursor-pointer ${
+                          active
+                            ? 'bg-[var(--vsc-active)] text-[var(--text-primary)]'
+                            : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onCloseTab(tab.id);
+                          }}
+                          className="opacity-0 group-hover:opacity-100 hover:bg-[var(--vsc-subtle)] rounded p-0.5 text-[var(--text-muted)] cursor-pointer"
+                          title="Sekmeyi kapat"
+                        >
+                          <X size={11} />
+                        </button>
+                        <span className="text-xs leading-none shrink-0">
+                          {tab.kind === 'graph' ? (
+                            <Network size={12} className="text-[var(--accent)]" />
+                          ) : (
+                            tab.icon || '📄'
+                          )}
+                        </span>
+                        <span className="truncate flex-1">{tab.title}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Section 2: VAULT FILE TREE (Flex-1 primary section) */}
+          <div className="border-t border-[var(--vsc-border)] flex-1 flex flex-col min-h-0">
+            <button
+              type="button"
+              onClick={() => setSecVault((v) => !v)}
+              className="w-full h-[22px] px-1.5 flex items-center gap-1 text-[11px] font-bold tracking-wider uppercase text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] cursor-pointer shrink-0"
+            >
+              <ChevronRight
+                size={13}
+                className="transition-transform duration-100"
+                style={{ transform: secVault ? 'rotate(90deg)' : 'rotate(0deg)' }}
+              />
+              <span className="truncate">{vaultName}</span>
+            </button>
+            {secVault && (
+              <div className="flex-1 overflow-y-auto py-1">
+                {tree.map((node) => renderTreeNode(node))}
+              </div>
+            )}
+          </div>
+
+          {/* Section 3: OUTLINE (VS Code bottom collapsible accordion) */}
+          <div className="border-t border-[var(--vsc-border)] shrink-0">
+            <button
+              type="button"
+              onClick={() => setSecOutline((v) => !v)}
+              className="w-full h-[22px] px-1.5 flex items-center gap-1 text-[11px] font-bold tracking-wider uppercase text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] cursor-pointer"
+            >
+              <ChevronRight
+                size={13}
+                className="transition-transform duration-100"
+                style={{ transform: secOutline ? 'rotate(90deg)' : 'rotate(0deg)' }}
+              />
+              <span>İÇİNDEKİLER (OUTLINE)</span>
+            </button>
+            {secOutline && (
+              <div className="max-h-36 overflow-y-auto px-3 py-1.5 space-y-1">
+                {!activeNote || activeNote.headings.length === 0 ? (
+                  <div className="text-[11px] text-[var(--text-muted)] italic">
+                    Başlık bulunamadı.
+                  </div>
+                ) : (
+                  activeNote.headings.map((h, idx) => (
+                    <div
+                      key={`${h.text}-${idx}`}
+                      className="text-[12px] text-[var(--text-secondary)] truncate"
+                      style={{ paddingLeft: `${(h.level - 1) * 10}px` }}
+                    >
+                      <span className="text-[var(--accent)] opacity-70 mr-1.5">#</span>
+                      {h.text}
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Section 4: BACKLINKS & LINKS (VS Code bottom collapsible accordion) */}
+          <div className="border-t border-[var(--vsc-border)] shrink-0">
+            <div className="w-full h-[22px] px-1.5 flex items-center gap-1 text-[11px] font-bold tracking-wider uppercase text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]">
+              <button
+                type="button"
+                onClick={() => setSecBacklinks((v) => !v)}
+                className="flex items-center gap-1 flex-1 text-left cursor-pointer"
+              >
+                <ChevronRight
+                  size={13}
+                  className="transition-transform duration-100"
+                  style={{ transform: secBacklinks ? 'rotate(90deg)' : 'rotate(0deg)' }}
+                />
+                <span>BAĞLANTILAR</span>
+                <span className="text-[10px] font-mono-code text-[var(--text-muted)] ml-1">
+                  ({activeBacklinks.length})
+                </span>
+              </button>
+              {activeNote && (
+                <button
+                  type="button"
+                  onClick={onOpenLocalGraph}
+                  className="p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--accent)] cursor-pointer mr-1"
+                  title="Yerel Graph Görünümünü Aç"
+                >
+                  <Network size={12} />
+                </button>
+              )}
+            </div>
+            {secBacklinks && (
+              <div className="max-h-44 overflow-y-auto px-2 py-1.5 space-y-1">
+                {!activeNote ? (
+                  <div className="px-2 text-[11px] text-[var(--text-muted)] italic">
+                    Bir sayfa seçili değil.
+                  </div>
+                ) : (
+                  <>
+                    {activeBacklinks.length === 0 && activeNote.outgoingLinks.length === 0 && (
+                      <div className="px-2 text-[11px] text-[var(--text-muted)] italic">
+                        Henüz bağlantı yok. <code className="font-mono-code">[[Not]]</code> ile bağla.
+                      </div>
+                    )}
+                    {activeBacklinks.map((b) => (
+                      <button
+                        key={b.sourceId}
+                        type="button"
+                        onClick={() => onSelectNote(b.sourceId)}
+                        className="w-full text-left px-2 py-1 rounded hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+                      >
+                        <div className="flex items-center gap-1.5 text-[12px] text-[var(--text-primary)]">
+                          <ArrowDownLeft size={11} className="text-[var(--accent)] shrink-0" />
+                          <span className="truncate font-medium">{b.sourceTitle}</span>
+                        </div>
+                        <div className="text-[11px] text-[var(--text-muted)] truncate pl-4">
+                          {b.context}
+                        </div>
+                      </button>
+                    ))}
+                    {activeNote.outgoingLinks.map((target) => (
+                      <button
+                        key={target}
+                        type="button"
+                        onClick={() => onNavigateWikilink(target)}
+                        className="w-full text-left px-2 py-1 rounded hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]"
+                      >
+                        <ArrowUpRight size={11} className="text-[var(--sage)] shrink-0" />
+                        <span className="truncate">{target}</span>
+                      </button>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ================= SEARCH PANEL ================= */}
+      {activePanel === 'search' && (
+        <div className="flex-1 flex flex-col min-h-0 px-3 pb-3">
+          <div className="relative mb-2">
+            <Search
+              size={13}
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+            />
+            <input
+              autoFocus
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tüm notlarda ara..."
+              className="w-full pl-8 pr-7 py-1.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X size={12} />
+              </button>
+            )}
+          </div>
+
+          <div className="text-[11px] text-[var(--text-muted)] mb-2">
+            {searchQuery
+              ? `${searchResults.length} sonuç bulundu`
+              : 'Aramak için yazmaya başla'}
+          </div>
+
+          <div className="flex-1 overflow-y-auto space-y-1">
+            {searchResults.map((n) => (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => onSelectNote(n.id)}
+                className="w-full text-left p-2 rounded hover:bg-[var(--vsc-hover)] transition cursor-pointer border border-transparent hover:border-[var(--vsc-border)]"
+              >
+                <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)]">
+                  <span>{n.icon || '📄'}</span>
+                  <span className="truncate">{n.title}</span>
+                </div>
+                <div className="text-[10.5px] font-mono-code text-[var(--text-muted)] truncate mt-0.5">
+                  {n.path}
+                </div>
+                {n.excerpt && (
+                  <p className="text-[11px] text-[var(--text-secondary)] line-clamp-2 mt-1 leading-snug">
+                    {n.excerpt}
+                  </p>
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ================= TAGS PANEL ================= */}
+      {activePanel === 'tags' && (
+        <div className="flex-1 overflow-y-auto py-1">
+          {allTags.length === 0 ? (
+            <div className="px-4 py-6 text-xs text-[var(--text-muted)] italic">
+              Henüz etiket yok. Notlarda #etiket kullan.
+            </div>
+          ) : (
+            allTags.map((item) => {
+              const isOpen = expandedTag === item.tag;
+              const taggedNotes = isOpen
+                ? notes.filter((n) => n.tags.includes(item.tag))
+                : [];
+              return (
+                <div key={item.tag}>
+                  <button
+                    type="button"
+                    onClick={() => setExpandedTag(isOpen ? null : item.tag)}
+                    className="w-full h-[26px] px-3 flex items-center gap-1.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+                  >
+                    <ChevronRight
+                      size={13}
+                      className="transition-transform duration-100 text-[var(--text-muted)]"
+                      style={{ transform: isOpen ? 'rotate(90deg)' : 'rotate(0deg)' }}
+                    />
+                    <Hash size={12} className="text-[var(--accent)]" />
+                    <span className="truncate flex-1 text-left">{item.tag}</span>
+                    <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-muted)]">
+                      {item.count}
+                    </span>
+                  </button>
+                  {isOpen && (
+                    <div className="pl-6 py-0.5 space-y-0.5">
+                      {taggedNotes.map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => onSelectNote(n.id)}
+                          className="w-full h-[23px] px-2 flex items-center gap-1.5 text-[12.5px] text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] rounded cursor-pointer text-left"
+                        >
+                          <span className="text-xs">{n.icon || '📄'}</span>
+                          <span className="truncate">{n.title}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* ================= DATABASES PANEL ================= */}
+      {activePanel === 'databases' && (
+        <div className="flex-1 flex flex-col min-h-0 px-3 pb-3">
+          <button
+            type="button"
+            onClick={onCreateDatabase}
+            className="w-full mb-3 py-1.5 px-3 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer transition"
+          >
+            <Plus size={13} />
+            Yeni Veritabanı
+          </button>
+
+          <div className="flex-1 overflow-y-auto space-y-1.5">
+            {databases.map((db) => {
+              const count = notes.filter((n) => n.folder === db.id).length;
+              const isActive = activeTabId === `db:${db.id}`;
+              return (
+                <button
+                  key={db.id}
+                  type="button"
+                  onClick={() => onSelectDatabase(db.id)}
+                  className={`w-full text-left p-2.5 rounded border transition cursor-pointer ${
+                    isActive
+                      ? 'bg-[var(--vsc-active)] border-[var(--accent-border)]'
+                      : 'bg-[var(--vsc-editor-bg)]/50 border-[var(--vsc-border)] hover:border-[var(--vsc-border-strong)]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
+                    <span className="text-base">{db.icon}</span>
+                    <span className="truncate flex-1">{db.name}</span>
+                    <TableProperties size={13} className="text-[var(--text-muted)]" />
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)] mt-1">
+                    {count} kayıt · Tablo / Kanban / Takvim
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* VS Code Vertical Resize Sash */}
+      <div
+        onMouseDown={onStartResize}
+        className="absolute top-0 right-0 bottom-0 w-[4px] cursor-col-resize hover:bg-[var(--accent)]/60 transition-colors z-30"
+        title="Genişliği ayarla"
+      />
+    </aside>
+  );
+};

@@ -24,23 +24,34 @@ import {
 } from './WikilinkPopup';
 import { PropertiesBar } from './PropertiesBar';
 import {
+  ArrowDown,
+  ArrowUp,
   Bold,
+  CheckSquare,
   Code,
-  Code2,
-  Eye,
+  Copy,
+  GripVertical,
+  Heading1,
+  Heading2,
+  Heading3,
   Highlighter,
   Image as ImageIcon,
   Italic,
+  Link2,
+  List,
+  MoreHorizontal,
+  Plus,
+  Quote,
   Smile,
   Strikethrough,
   Trash2,
-  Check,
-  Sparkles,
+  Type,
 } from 'lucide-react';
 
 interface NoteEditorProps {
   note: NoteDocument;
   allNotes: NoteSummary[];
+  mode: 'rich' | 'source';
   onSave: (noteId: string, content: string, frontmatter: NoteFrontmatter) => Promise<void>;
   onSaveRaw: (noteId: string, raw: string) => Promise<void>;
   onRename: (noteId: string, newTitle: string) => Promise<void>;
@@ -49,10 +60,36 @@ interface NoteEditorProps {
   onSelectTag?: (tag: string) => void;
 }
 
-const EMOJI_PRESETS = ['🏺', '📝', '✨', '🌿', '🔥', '📚', '🧠', '☀️', '🎨', '🗂️', '⚡', '🧭', '🕸️', '🏔️', '☕', '🎯'];
+type NotionFont = 'sans' | 'serif' | 'mono';
+
+const EMOJI_PRESETS = [
+  '🏺',
+  '📝',
+  '✨',
+  '🌿',
+  '🔥',
+  '📚',
+  '🧠',
+  '☀️',
+  '🎨',
+  '🗂️',
+  '⚡',
+  '🧭',
+  '🕸️',
+  '🏔️',
+  '☕',
+  '🎯',
+  '📌',
+  '💡',
+  '🚀',
+  '📋',
+  '🌱',
+  '🔖',
+  '🧪',
+  '🌊',
+];
 
 const COVER_PRESETS = [
-  { id: '', label: 'Kapak Yok' },
   { id: 'terracotta', label: 'Terracotta' },
   { id: 'kiln', label: 'Fırın Kili' },
   { id: 'sage', label: 'Adaçayı' },
@@ -68,9 +105,21 @@ interface TriggerState {
   position: { top: number; left: number };
 }
 
+interface HoveredBlock {
+  top: number;
+  pos: number;
+  nodeSize: number;
+}
+
+interface SelectionBubble {
+  top: number;
+  left: number;
+}
+
 export const NoteEditor: React.FC<NoteEditorProps> = ({
   note,
   allNotes,
+  mode,
   onSave,
   onSaveRaw,
   onRename,
@@ -78,16 +127,29 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   onNavigateWikilink,
   onSelectTag,
 }) => {
-  const [mode, setMode] = useState<'rich' | 'source'>('rich');
   const [titleInput, setTitleInput] = useState(note.title);
   const [frontmatter, setFrontmatter] = useState<NoteFrontmatter>(note.frontmatter);
   const [rawText, setRawText] = useState(note.raw);
-  const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showCoverPicker, setShowCoverPicker] = useState(false);
+  const [showPageMenu, setShowPageMenu] = useState(false);
 
+  // Notion page style preferences
+  const [notionFont, setNotionFont] = useState<NotionFont>('sans');
+  const [fullWidth, setFullWidth] = useState(false);
+  const [smallText, setSmallText] = useState(false);
+
+  // Slash & Wikilink popups
   const [trigger, setTrigger] = useState<TriggerState | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
+
+  // Notion Left-Gutter Block Handle (+ and ⋮⋮)
+  const [hoveredBlock, setHoveredBlock] = useState<HoveredBlock | null>(null);
+  const [blockMenuOpen, setBlockMenuOpen] = useState(false);
+  const editorContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // Notion Floating Selection Bubble Toolbar
+  const [bubble, setBubble] = useState<SelectionBubble | null>(null);
 
   const noteIdRef = useRef(note.id);
   const frontmatterRef = useRef(frontmatter);
@@ -96,6 +158,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const selectedIndexRef = useRef(0);
   const allNotesRef = useRef(allNotes);
   const suppressEditorChangeRef = useRef(false);
+  const prevModeRef = useRef(mode);
 
   frontmatterRef.current = frontmatter;
   triggerRef.current = trigger;
@@ -104,12 +167,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   const scheduleRichSave = useCallback(
     (nextContent: string, nextFm: NoteFrontmatter) => {
-      setSaveState('saving');
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
       const targetId = noteIdRef.current;
       saveTimerRef.current = window.setTimeout(async () => {
         await onSave(targetId, nextContent, nextFm);
-        setSaveState('saved');
       }, 360);
     },
     [onSave]
@@ -117,37 +178,41 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   const scheduleRawSave = useCallback(
     (nextRaw: string) => {
-      setSaveState('saving');
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
       const targetId = noteIdRef.current;
       saveTimerRef.current = window.setTimeout(async () => {
         await onSaveRaw(targetId, nextRaw);
-        setSaveState('saved');
       }, 400);
     },
     [onSaveRaw]
   );
 
-  const applySlashCommand = useCallback((ed: ReturnType<typeof useEditor>, item: SlashCommandItem) => {
-    const active = triggerRef.current;
-    if (!ed || !active) return;
-    ed.chain().focus().deleteRange({ from: active.rangeFrom, to: active.rangeTo }).run();
-    item.run(ed);
-    setTrigger(null);
-    setSelectedIndex(0);
-  }, []);
+  const applySlashCommand = useCallback(
+    (ed: ReturnType<typeof useEditor>, item: SlashCommandItem) => {
+      const active = triggerRef.current;
+      if (!ed || !active) return;
+      ed.chain().focus().deleteRange({ from: active.rangeFrom, to: active.rangeTo }).run();
+      item.run(ed);
+      setTrigger(null);
+      setSelectedIndex(0);
+    },
+    []
+  );
 
-  const applyWikilinkChoice = useCallback((ed: ReturnType<typeof useEditor>, choice: WikilinkChoice) => {
-    const active = triggerRef.current;
-    if (!ed || !active) return;
-    ed.chain()
-      .focus()
-      .deleteRange({ from: active.rangeFrom, to: active.rangeTo })
-      .insertWikilink({ target: choice.target, label: choice.target })
-      .run();
-    setTrigger(null);
-    setSelectedIndex(0);
-  }, []);
+  const applyWikilinkChoice = useCallback(
+    (ed: ReturnType<typeof useEditor>, choice: WikilinkChoice) => {
+      const active = triggerRef.current;
+      if (!ed || !active) return;
+      ed.chain()
+        .focus()
+        .deleteRange({ from: active.rangeFrom, to: active.rangeTo })
+        .insertWikilink({ target: choice.target, label: choice.target })
+        .run();
+      setTrigger(null);
+      setSelectedIndex(0);
+    },
+    []
+  );
 
   const editor = useEditor({
     extensions: [
@@ -155,7 +220,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         heading: { levels: [1, 2, 3] },
       }),
       Placeholder.configure({
-        placeholder: 'Yazmaya başla... Blok eklemek için "/", not bağlamak için "[[" yaz.',
+        placeholder: ({ node }) => {
+          if (node.type.name === 'heading') return 'Başlık';
+          return "Komutlar için '/' veya not bağlamak için '[[' yaz...";
+        },
+        includeChildren: false,
       }),
       TaskList,
       TaskItem.configure({ nested: true }),
@@ -182,16 +251,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
         if (event.key === 'ArrowDown') {
           event.preventDefault();
-          if (listLength > 0) {
-            setSelectedIndex((prev) => (prev + 1) % listLength);
-          }
+          if (listLength > 0) setSelectedIndex((prev) => (prev + 1) % listLength);
           return true;
         }
         if (event.key === 'ArrowUp') {
           event.preventDefault();
-          if (listLength > 0) {
-            setSelectedIndex((prev) => (prev - 1 + listLength) % listLength);
-          }
+          if (listLength > 0) setSelectedIndex((prev) => (prev - 1 + listLength) % listLength);
           return true;
         }
         if (event.key === 'Escape') {
@@ -216,6 +281,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         return false;
       },
       handleClick: (_view, _pos, event) => {
+        setBlockMenuOpen(false);
         const targetEl = event.target as HTMLElement | null;
         const wikiEl = targetEl?.closest?.('[data-type="wikilink"]') as HTMLElement | null;
         if (wikiEl) {
@@ -229,10 +295,27 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         return false;
       },
     },
+    onSelectionUpdate: ({ editor: ed }) => {
+      const { selection } = ed.state;
+      if (selection.empty || ed.isActive('codeBlock')) {
+        setBubble(null);
+        return;
+      }
+      try {
+        const fromCoords = ed.view.coordsAtPos(selection.from);
+        const toCoords = ed.view.coordsAtPos(selection.to);
+        const midX = (fromCoords.left + toCoords.right) / 2;
+        setBubble({
+          top: Math.max(48, fromCoords.top - 44),
+          left: Math.min(Math.max(180, midX), window.innerWidth - 180),
+        });
+      } catch {
+        setBubble(null);
+      }
+    },
     onUpdate: ({ editor: ed }) => {
       if (suppressEditorChangeRef.current) return;
 
-      // Detect `/` slash command or `[[` wikilink trigger near cursor
       const { selection } = ed.state;
       if (selection.empty) {
         const $from = selection.$from;
@@ -277,16 +360,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     },
   });
 
-  // Sync editor whenever user switches to a different note
+  // Sync editor when active note changes
   useEffect(() => {
     noteIdRef.current = note.id;
     setTitleInput(note.title);
     setFrontmatter(note.frontmatter);
     setRawText(note.raw);
     setTrigger(null);
+    setBubble(null);
+    setHoveredBlock(null);
+    setBlockMenuOpen(false);
     setShowEmojiPicker(false);
     setShowCoverPicker(false);
-    setSaveState('saved');
+    setShowPageMenu(false);
 
     if (editor) {
       suppressEditorChangeRef.current = true;
@@ -295,22 +381,24 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     }
   }, [note.id, editor]);
 
-  // Also refresh content when switching from source mode back to rich mode
-  const switchMode = async (nextMode: 'rich' | 'source') => {
-    if (nextMode === mode) return;
-    if (nextMode === 'source' && editor) {
+  // Handle Rich <-> Source mode transitions driven by VS Code TabBar
+  useEffect(() => {
+    if (prevModeRef.current === mode) return;
+    prevModeRef.current = mode;
+
+    if (mode === 'source' && editor) {
       const md = tiptapDocToMarkdown(editor.state.doc);
-      setRawText(serializeFrontmatter(frontmatter, md));
-    } else if (nextMode === 'rich' && editor) {
-      await onSaveRaw(note.id, rawText);
+      setRawText(serializeFrontmatter(frontmatterRef.current, md));
+      setBubble(null);
+      setTrigger(null);
+    } else if (mode === 'rich' && editor) {
       const parsed = parseFrontmatter(rawText);
       setFrontmatter(parsed.frontmatter);
       suppressEditorChangeRef.current = true;
       editor.commands.setContent(markdownToHtml(parsed.content), false);
       suppressEditorChangeRef.current = false;
     }
-    setMode(nextMode);
-  };
+  }, [mode, editor, rawText]);
 
   const handleFrontmatterChange = (nextFm: NoteFrontmatter) => {
     setFrontmatter(nextFm);
@@ -328,165 +416,283 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     await onRename(note.id, trimmed);
   };
 
-  const wordCount = editor
-    ? editor.getText().trim().split(/\s+/).filter(Boolean).length
-    : note.wordCount;
+  // Track hovered top-level block for Notion + / ⋮⋮ handle
+  const handleEditorMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!editor || blockMenuOpen) return;
+    const container = editorContainerRef.current;
+    if (!container) return;
+
+    const proseEl = container.querySelector('.ProseMirror');
+    if (!proseEl) return;
+
+    const containerRect = container.getBoundingClientRect();
+    const mouseY = e.clientY;
+
+    let matchedChild: HTMLElement | null = null;
+    for (let i = 0; i < proseEl.children.length; i++) {
+      const child = proseEl.children[i] as HTMLElement;
+      const rect = child.getBoundingClientRect();
+      if (mouseY >= rect.top - 4 && mouseY <= rect.bottom + 4) {
+        matchedChild = child;
+        break;
+      }
+    }
+
+    if (!matchedChild) return;
+
+    try {
+      const domPos = editor.view.posAtDOM(matchedChild, 0);
+      const $pos = editor.state.doc.resolve(domPos);
+      const depth = $pos.depth >= 1 ? 1 : 0;
+      const blockPos = depth === 1 ? $pos.before(1) : 0;
+      const node = editor.state.doc.nodeAt(blockPos);
+      if (!node) return;
+      const childRect = matchedChild.getBoundingClientRect();
+      setHoveredBlock({
+        top: childRect.top - containerRect.top + 3,
+        pos: blockPos,
+        nodeSize: node.nodeSize,
+      });
+    } catch {
+      // ignore transient DOM sync
+    }
+  };
+
+  // Notion Left-Gutter "+" button: insert paragraph below & open slash menu
+  const handleInsertBlockBelow = () => {
+    if (!editor || !hoveredBlock) return;
+    const insertAt = hoveredBlock.pos + hoveredBlock.nodeSize;
+    editor
+      .chain()
+      .focus()
+      .insertContentAt(insertAt, { type: 'paragraph', content: [{ type: 'text', text: '/' }] })
+      .setTextSelection(insertAt + 2)
+      .run();
+    setBlockMenuOpen(false);
+  };
+
+  // Notion Left-Gutter "⋮⋮" Block Actions
+  const focusHoveredBlock = () => {
+    if (!editor || !hoveredBlock) return false;
+    editor.chain().focus().setTextSelection(hoveredBlock.pos + 1).run();
+    return true;
+  };
+
+  const handleDuplicateBlock = () => {
+    if (!editor || !hoveredBlock) return;
+    const node = editor.state.doc.nodeAt(hoveredBlock.pos);
+    if (!node) return;
+    const insertAt = hoveredBlock.pos + hoveredBlock.nodeSize;
+    editor.chain().focus().insertContentAt(insertAt, node.toJSON()).run();
+    setBlockMenuOpen(false);
+  };
+
+  const handleDeleteBlock = () => {
+    if (!editor || !hoveredBlock) return;
+    editor
+      .chain()
+      .focus()
+      .deleteRange({ from: hoveredBlock.pos, to: hoveredBlock.pos + hoveredBlock.nodeSize })
+      .run();
+    setHoveredBlock(null);
+    setBlockMenuOpen(false);
+  };
+
+  const handleMoveBlock = (direction: 'up' | 'down') => {
+    if (!editor || !hoveredBlock) return;
+    const doc = editor.state.doc;
+    const blocks: { pos: number; size: number; json: ReturnType<typeof doc.toJSON> }[] = [];
+    doc.forEach((child, offset) => {
+      blocks.push({ pos: offset, size: child.nodeSize, json: child.toJSON() });
+    });
+    const idx = blocks.findIndex((b) => b.pos === hoveredBlock.pos);
+    if (idx === -1) return;
+    const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (swapIdx < 0 || swapIdx >= blocks.length) return;
+
+    const reordered = [...blocks];
+    const [moved] = reordered.splice(idx, 1);
+    reordered.splice(swapIdx, 0, moved);
+
+    editor.commands.setContent(
+      {
+        type: 'doc',
+        content: reordered.map((b) => b.json),
+      },
+      true
+    );
+    setBlockMenuOpen(false);
+  };
+
+  const fontClass =
+    notionFont === 'serif'
+      ? 'notion-font-serif'
+      : notionFont === 'mono'
+        ? 'notion-font-mono'
+        : 'notion-font-sans';
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--bg-canvas)]">
-      {/* Compact Editor Action Toolbar */}
-      <div className="flex items-center justify-between gap-3 px-5 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/90 backdrop-blur-sm shrink-0">
-        <div className="flex items-center gap-1.5 min-w-0">
-          {mode === 'rich' && editor && (
-            <div className="flex items-center gap-0.5 bg-[var(--bg-sidebar)] p-0.5 rounded-lg border border-[var(--border-subtle)]">
+    <div
+      className={`flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--vsc-editor-bg)] relative ${fontClass}`}
+    >
+      {mode === 'rich' ? (
+        <div className="flex-1 overflow-y-auto relative">
+          {/* Top-right subtle Notion Page Style Menu (···) */}
+          <div className="sticky top-2 right-3 z-20 flex justify-end px-4 pointer-events-none h-0">
+            <div className="relative pointer-events-auto">
               <button
                 type="button"
-                onClick={() => editor.chain().focus().toggleBold().run()}
-                className={`p-1.5 rounded-md cursor-pointer transition ${
-                  editor.isActive('bold')
-                    ? 'bg-[var(--accent)] text-white'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
-                }`}
-                title="Kalın (Cmd+B)"
+                onClick={() => setShowPageMenu((v) => !v)}
+                className="p-1.5 rounded-md bg-[var(--vsc-editor-bg)]/80 backdrop-blur-sm hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer"
+                title="Sayfa Stili ve Seçenekler"
               >
-                <Bold size={13} />
+                <MoreHorizontal size={18} />
               </button>
-              <button
-                type="button"
-                onClick={() => editor.chain().focus().toggleItalic().run()}
-                className={`p-1.5 rounded-md cursor-pointer transition ${
-                  editor.isActive('italic')
-                    ? 'bg-[var(--accent)] text-white'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
-                }`}
-                title="İtalik (Cmd+I)"
-              >
-                <Italic size={13} />
-              </button>
-              <button
-                type="button"
-                onClick={() => editor.chain().focus().toggleStrike().run()}
-                className={`p-1.5 rounded-md cursor-pointer transition ${
-                  editor.isActive('strike')
-                    ? 'bg-[var(--accent)] text-white'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
-                }`}
-                title="Üstü Çizili"
-              >
-                <Strikethrough size={13} />
-              </button>
-              <button
-                type="button"
-                onClick={() => editor.chain().focus().toggleCode().run()}
-                className={`p-1.5 rounded-md cursor-pointer transition ${
-                  editor.isActive('code')
-                    ? 'bg-[var(--accent)] text-white'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
-                }`}
-                title="Satır İçi Kod"
-              >
-                <Code size={13} />
-              </button>
-              <button
-                type="button"
-                onClick={() => editor.chain().focus().toggleHighlight().run()}
-                className={`p-1.5 rounded-md cursor-pointer transition ${
-                  editor.isActive('highlight')
-                    ? 'bg-[var(--ochre)] text-white'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
-                }`}
-                title="Vurgula (==metin==)"
-              >
-                <Highlighter size={13} />
-              </button>
+
+              {showPageMenu && (
+                <div
+                  className="absolute right-0 top-9 w-60 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-3 text-xs space-y-3 z-40"
+                  style={{ boxShadow: 'var(--shadow-lg)' }}
+                >
+                  <div>
+                    <div className="text-[11px] font-medium text-[var(--text-muted)] mb-2">
+                      Yazı Tipi
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { id: 'sans', label: 'Varsayılan', cls: 'notion-font-sans' },
+                          { id: 'serif', label: 'Serif', cls: 'notion-font-serif' },
+                          { id: 'mono', label: 'Mono', cls: 'notion-font-mono' },
+                        ] as const
+                      ).map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setNotionFont(f.id)}
+                          className={`py-2 rounded-lg border flex flex-col items-center gap-0.5 cursor-pointer transition ${
+                            notionFont === f.id
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                              : 'border-[var(--vsc-border)] hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          <span className={`text-lg font-semibold leading-none ${f.cls}`}>
+                            Ag
+                          </span>
+                          <span className="text-[10px]">{f.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="border-t border-[var(--vsc-border)] pt-2.5 space-y-2">
+                    <label className="flex items-center justify-between cursor-pointer">
+                      <span className="text-[var(--text-primary)]">Küçük metin</span>
+                      <input
+                        type="checkbox"
+                        checked={smallText}
+                        onChange={(e) => setSmallText(e.target.checked)}
+                        className="accent-[var(--accent)] cursor-pointer"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between cursor-pointer">
+                      <span className="text-[var(--text-primary)]">Tam genişlik</span>
+                      <input
+                        type="checkbox"
+                        checked={fullWidth}
+                        onChange={(e) => setFullWidth(e.target.checked)}
+                        className="accent-[var(--accent)] cursor-pointer"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="border-t border-[var(--vsc-border)] pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowPageMenu(false);
+                        onDelete(note.id);
+                      }}
+                      className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[var(--crimson)] hover:bg-[var(--crimson-soft)] transition cursor-pointer"
+                    >
+                      <Trash2 size={13} />
+                      Sayfayı Sil
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Signature Notion Full-Bleed Cover Banner */}
+          {frontmatter.cover && (
+            <div className={`group/cover h-48 w-full relative cover-${frontmatter.cover}`}>
+              <div className="absolute bottom-3 right-6 flex items-center gap-1.5 opacity-0 group-hover/cover:opacity-100 transition">
+                <button
+                  type="button"
+                  onClick={() => setShowCoverPicker((v) => !v)}
+                  className="px-2.5 py-1 rounded-md bg-black/55 hover:bg-black/75 text-white text-xs backdrop-blur-sm cursor-pointer transition"
+                >
+                  Kapağı değiştir
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = { ...frontmatter };
+                    delete next.cover;
+                    handleFrontmatterChange(next);
+                  }}
+                  className="px-2.5 py-1 rounded-md bg-black/55 hover:bg-black/75 text-white text-xs backdrop-blur-sm cursor-pointer transition"
+                >
+                  Kaldır
+                </button>
+              </div>
             </div>
           )}
 
-          <span className="text-[11px] text-[var(--text-muted)] hidden md:inline ml-2 truncate">
-            {note.path}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="text-[11px] text-[var(--text-muted)] flex items-center gap-1">
-            {saveState === 'saving' ? (
-              <>
-                <Sparkles size={11} className="text-[var(--accent)] animate-pulse" />
-                Kaydediliyor…
-              </>
-            ) : (
-              <>
-                <Check size={11} className="text-[var(--sage)]" />
-                {wordCount} kelime
-              </>
-            )}
-          </span>
-
-          {/* Rich / Source Switcher */}
-          <div className="flex items-center bg-[var(--bg-sidebar)] p-0.5 rounded-lg border border-[var(--border-subtle)] text-xs">
-            <button
-              type="button"
-              onClick={() => switchMode('rich')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md transition cursor-pointer ${
-                mode === 'rich'
-                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium shadow-xs'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <Eye size={12} />
-              Blok
-            </button>
-            <button
-              type="button"
-              onClick={() => switchMode('source')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md transition cursor-pointer ${
-                mode === 'source'
-                  ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] font-medium shadow-xs'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <Code2 size={12} />
-              Markdown
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onDelete(note.id)}
-            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-soft)] transition cursor-pointer"
-            title="Notu sil"
+          {/* Centered Notion Page Column */}
+          <div
+            className={`mx-auto px-12 sm:px-20 pb-36 transition-all duration-200 ${
+              fullWidth ? 'max-w-[1140px]' : 'max-w-[780px]'
+            } ${frontmatter.cover ? 'pt-0' : 'pt-14'}`}
           >
-            <Trash2 size={14} />
-          </button>
-        </div>
-      </div>
+            {/* Notion Page Header Block (Icon + Hover Action Row + Bold Title) */}
+            <div className="group/header relative">
+              {/* Overlapping Notion Icon */}
+              {frontmatter.icon && (
+                <div className={frontmatter.cover ? '-mt-10 mb-3 relative z-10' : 'mb-3'}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowEmojiPicker((v) => !v);
+                      setShowCoverPicker(false);
+                    }}
+                    className="text-[64px] leading-none hover:bg-[var(--notion-hover)] p-1 rounded-xl transition cursor-pointer select-none"
+                    title="İkonu değiştir"
+                  >
+                    {frontmatter.icon}
+                  </button>
+                </div>
+              )}
 
-      {/* Main Scrollable Document Canvas */}
-      <div className="flex-1 overflow-y-auto">
-        {mode === 'rich' ? (
-          <div>
-            {/* Optional Cover Banner */}
-            {frontmatter.cover && (
+              {/* Hover-revealed Notion Controls: Add Icon / Add Cover */}
               <div
-                className={`h-36 w-full relative cover-${frontmatter.cover}`}
+                className={`flex items-center gap-1 text-xs text-[var(--text-muted)] mb-1.5 transition-opacity ${
+                  !frontmatter.icon || !frontmatter.cover
+                    ? 'opacity-0 group-hover/header:opacity-100'
+                    : 'opacity-0 group-hover/header:opacity-100'
+                }`}
               >
-                <div className="absolute inset-0 bg-gradient-to-t from-[var(--bg-canvas)]/35 to-transparent" />
-              </div>
-            )}
-
-            <div className="max-w-3xl mx-auto px-8 sm:px-12 pt-8 pb-24">
-              {/* Hover controls: Icon & Cover */}
-              <div className="flex items-center gap-2 mb-3 text-xs text-[var(--text-muted)] relative">
                 <button
                   type="button"
                   onClick={() => {
                     setShowEmojiPicker((v) => !v);
                     setShowCoverPicker(false);
                   }}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
                 >
                   <Smile size={13} />
-                  {frontmatter.icon ? 'İkonu Değiştir' : 'İkon Ekle'}
+                  {frontmatter.icon ? 'İkonu değiştir' : 'İkon ekle'}
                 </button>
                 <button
                   type="button"
@@ -494,17 +700,37 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     setShowCoverPicker((v) => !v);
                     setShowEmojiPicker(false);
                   }}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
                 >
                   <ImageIcon size={13} />
-                  {frontmatter.cover ? 'Kapağı Değiştir' : 'Kapak Ekle'}
+                  {frontmatter.cover ? 'Kapağı değiştir' : 'Kapak ekle'}
                 </button>
+              </div>
 
-                {showEmojiPicker && (
-                  <div
-                    className="absolute left-0 top-8 z-30 p-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] grid grid-cols-8 gap-1"
-                    style={{ boxShadow: 'var(--shadow-md)' }}
-                  >
+              {/* Emoji Picker Popover */}
+              {showEmojiPicker && (
+                <div
+                  className="absolute left-0 top-full z-40 mt-1 p-2.5 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] w-72"
+                  style={{ boxShadow: 'var(--shadow-lg)' }}
+                >
+                  <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)] px-1 pb-2">
+                    <span>İkon Seç</span>
+                    {frontmatter.icon && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = { ...frontmatter };
+                          delete next.icon;
+                          handleFrontmatterChange(next);
+                          setShowEmojiPicker(false);
+                        }}
+                        className="hover:text-[var(--crimson)] cursor-pointer"
+                      >
+                        Kaldır
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-8 gap-1">
                     {EMOJI_PRESETS.map((emoji) => (
                       <button
                         key={emoji}
@@ -513,102 +739,377 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           handleFrontmatterChange({ ...frontmatter, icon: emoji });
                           setShowEmojiPicker(false);
                         }}
-                        className="w-8 h-8 rounded-lg hover:bg-[var(--bg-hover)] flex items-center justify-center text-base cursor-pointer"
+                        className="w-8 h-8 rounded-md hover:bg-[var(--vsc-hover)] flex items-center justify-center text-lg cursor-pointer"
                       >
                         {emoji}
                       </button>
                     ))}
                   </div>
-                )}
+                </div>
+              )}
 
-                {showCoverPicker && (
-                  <div
-                    className="absolute left-24 top-8 z-30 p-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex flex-wrap gap-1.5 w-64"
-                    style={{ boxShadow: 'var(--shadow-md)' }}
-                  >
+              {/* Cover Picker Popover */}
+              {showCoverPicker && (
+                <div
+                  className="absolute left-24 top-full z-40 mt-1 p-2.5 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] w-72"
+                  style={{ boxShadow: 'var(--shadow-lg)' }}
+                >
+                  <div className="text-[11px] text-[var(--text-muted)] px-1 pb-2">
+                    Kapak Gradyanı
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
                     {COVER_PRESETS.map((cov) => (
                       <button
-                        key={cov.id || 'none'}
+                        key={cov.id}
                         type="button"
                         onClick={() => {
-                          const next = { ...frontmatter };
-                          if (cov.id) next.cover = cov.id;
-                          else delete next.cover;
-                          handleFrontmatterChange(next);
+                          handleFrontmatterChange({ ...frontmatter, cover: cov.id });
                           setShowCoverPicker(false);
                         }}
-                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] hover:border-[var(--accent)] text-xs text-[var(--text-primary)] cursor-pointer"
+                        className="group rounded-lg overflow-hidden border border-[var(--vsc-border)] hover:border-[var(--accent)] cursor-pointer text-left"
                       >
-                        {cov.id && (
-                          <span className={`w-3.5 h-3.5 rounded-full cover-${cov.id}`} />
-                        )}
-                        {cov.label}
+                        <div className={`h-10 w-full cover-${cov.id}`} />
+                        <div className="px-2 py-1 text-[11px] text-[var(--text-primary)]">
+                          {cov.label}
+                        </div>
                       </button>
                     ))}
                   </div>
-                )}
-              </div>
+                </div>
+              )}
 
-              {/* Page Icon + Editable Serif Display Title */}
-              <div className="flex items-start gap-3 mb-5">
-                {frontmatter.icon && (
+              {/* Pure Notion Large Bold Page Title */}
+              <input
+                type="text"
+                value={titleInput}
+                onChange={(e) => setTitleInput(e.target.value)}
+                onBlur={commitTitleRename}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.currentTarget.blur();
+                    editor?.commands.focus('start');
+                  }
+                }}
+                placeholder="Adsız"
+                className="w-full bg-transparent border-none outline-none text-[40px] font-bold leading-[1.2] tracking-[-0.025em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] mb-4"
+              />
+            </div>
+
+            {/* Borderless Notion Properties Table */}
+            <PropertiesBar
+              frontmatter={frontmatter}
+              onChange={handleFrontmatterChange}
+              onSelectTag={onSelectTag}
+            />
+
+            {/* Pure Notion Block Editor with Left-Gutter (+ and ⋮⋮) Handle */}
+            <div
+              ref={editorContainerRef}
+              onMouseMove={handleEditorMouseMove}
+              onMouseLeave={() => {
+                if (!blockMenuOpen) setHoveredBlock(null);
+              }}
+              className={`terracota-editor relative ${smallText ? 'text-[14px]' : ''}`}
+            >
+              {/* Notion Left-Margin Floating Block Controls */}
+              {hoveredBlock && (
+                <div
+                  className="absolute -left-11 flex items-center gap-0.5 z-20 transition-all duration-75"
+                  style={{ top: hoveredBlock.top }}
+                >
                   <button
                     type="button"
-                    onClick={() => setShowEmojiPicker((v) => !v)}
-                    className="text-4xl leading-none mt-1 hover:scale-110 transition cursor-pointer select-none"
-                    title="İkonu değiştir"
+                    onClick={handleInsertBlockBelow}
+                    title="Altına blok ekle (/)"
+                    className="w-5 h-6 rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer"
                   >
-                    {frontmatter.icon}
+                    <Plus size={14} />
                   </button>
-                )}
-                <input
-                  type="text"
-                  value={titleInput}
-                  onChange={(e) => setTitleInput(e.target.value)}
-                  onBlur={commitTitleRename}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.currentTarget.blur();
-                      editor?.commands.focus('start');
-                    }
-                  }}
-                  placeholder="Adsız Not"
-                  className="font-serif-display text-4xl sm:text-[42px] leading-tight tracking-tight bg-transparent border-none outline-none w-full text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
-                />
-              </div>
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setBlockMenuOpen((v) => !v)}
+                      title="Blok seçenekleri (Dönüştür, Taşı, Sil)"
+                      className="w-5 h-6 rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer"
+                    >
+                      <GripVertical size={14} />
+                    </button>
 
-              {/* Notion-style Frontmatter Properties */}
-              <PropertiesBar
-                frontmatter={frontmatter}
-                onChange={handleFrontmatterChange}
-                onSelectTag={onSelectTag}
-              />
+                    {blockMenuOpen && editor && (
+                      <div
+                        className="absolute left-0 top-7 w-52 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1.5 text-xs z-50"
+                        style={{ boxShadow: 'var(--shadow-lg)' }}
+                        onMouseDown={(e) => e.preventDefault()}
+                      >
+                        <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                          Dönüştür
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (focusHoveredBlock()) {
+                              editor.chain().focus().setParagraph().run();
+                              setBlockMenuOpen(false);
+                            }
+                          }}
+                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer"
+                        >
+                          <Type size={13} /> Metin
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (focusHoveredBlock()) {
+                              editor.chain().focus().toggleHeading({ level: 1 }).run();
+                              setBlockMenuOpen(false);
+                            }
+                          }}
+                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer"
+                        >
+                          <Heading1 size={13} /> Başlık 1
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (focusHoveredBlock()) {
+                              editor.chain().focus().toggleHeading({ level: 2 }).run();
+                              setBlockMenuOpen(false);
+                            }
+                          }}
+                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer"
+                        >
+                          <Heading2 size={13} /> Başlık 2
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (focusHoveredBlock()) {
+                              editor.chain().focus().toggleHeading({ level: 3 }).run();
+                              setBlockMenuOpen(false);
+                            }
+                          }}
+                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer"
+                        >
+                          <Heading3 size={13} /> Başlık 3
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (focusHoveredBlock()) {
+                              editor.chain().focus().toggleTaskList().run();
+                              setBlockMenuOpen(false);
+                            }
+                          }}
+                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer"
+                        >
+                          <CheckSquare size={13} /> Yapılacaklar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (focusHoveredBlock()) {
+                              editor.chain().focus().toggleBulletList().run();
+                              setBlockMenuOpen(false);
+                            }
+                          }}
+                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer"
+                        >
+                          <List size={13} /> Madde Listesi
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (focusHoveredBlock()) {
+                              editor.chain().focus().toggleBlockquote().run();
+                              setBlockMenuOpen(false);
+                            }
+                          }}
+                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer"
+                        >
+                          <Quote size={13} /> Alıntı
+                        </button>
 
-              {/* TipTap Hybrid Block Canvas */}
-              <div className="terracota-editor">
-                <EditorContent editor={editor} />
-              </div>
+                        <div className="my-1 border-t border-[var(--vsc-border)]" />
+                        <button
+                          type="button"
+                          onClick={() => handleMoveBlock('up')}
+                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer"
+                        >
+                          <ArrowUp size={13} /> Yukarı Taşı
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleMoveBlock('down')}
+                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer"
+                        >
+                          <ArrowDown size={13} /> Aşağı Taşı
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDuplicateBlock}
+                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer"
+                        >
+                          <Copy size={13} /> Çoğalt
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDeleteBlock}
+                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer"
+                        >
+                          <Trash2 size={13} /> Sil
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <EditorContent editor={editor} />
             </div>
           </div>
-        ) : (
-          /* Raw Markdown + YAML Frontmatter Source Mode */
-          <div className="max-w-4xl mx-auto px-8 py-6 h-full flex flex-col">
-            <div className="text-xs text-[var(--text-muted)] mb-2 flex items-center justify-between">
-              <span>Ham YAML Frontmatter & Markdown Kaynağı (.md)</span>
-              <span className="font-mono-code">{note.path}</span>
-            </div>
-            <textarea
-              value={rawText}
-              onChange={(e) => {
-                setRawText(e.target.value);
-                scheduleRawSave(e.target.value);
-              }}
-              spellCheck={false}
-              className="flex-1 w-full min-h-[520px] p-5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] font-mono-code text-sm leading-relaxed text-[var(--text-primary)] outline-none focus:border-[var(--accent)] resize-none"
-            />
+        </div>
+      ) : (
+        /* VS Code Monospace Raw Markdown Source View */
+        <div className="flex-1 flex flex-col p-6 overflow-hidden">
+          <div className="text-[11px] font-mono-code text-[var(--text-muted)] mb-2 flex items-center justify-between">
+            <span>YAML Frontmatter + Markdown Kaynağı</span>
+            <span>{note.path}</span>
           </div>
-        )}
-      </div>
+          <textarea
+            value={rawText}
+            onChange={(e) => {
+              setRawText(e.target.value);
+              scheduleRawSave(e.target.value);
+            }}
+            spellCheck={false}
+            className="flex-1 w-full p-5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] font-mono-code text-[13.5px] leading-relaxed text-[var(--text-primary)] outline-none focus:border-[var(--accent)] resize-none"
+          />
+        </div>
+      )}
+
+      {/* Pure Notion Floating Selection Bubble Toolbar */}
+      {mode === 'rich' && bubble && editor && (
+        <div
+          className="fixed z-50 -translate-x-1/2 flex items-center gap-0.5 px-1.5 py-1 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs"
+          style={{
+            top: bubble.top,
+            left: bubble.left,
+            boxShadow: 'var(--shadow-lg)',
+          }}
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <button
+            type="button"
+            onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+            className={`px-1.5 py-1 rounded font-semibold cursor-pointer ${
+              editor.isActive('heading', { level: 1 })
+                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
+            }`}
+            title="Başlık 1"
+          >
+            H1
+          </button>
+          <button
+            type="button"
+            onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+            className={`px-1.5 py-1 rounded font-semibold cursor-pointer ${
+              editor.isActive('heading', { level: 2 })
+                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
+            }`}
+            title="Başlık 2"
+          >
+            H2
+          </button>
+
+          <div className="w-px h-4 bg-[var(--vsc-border-strong)] mx-1" />
+
+          <button
+            type="button"
+            onClick={() => editor.chain().focus().toggleBold().run()}
+            className={`p-1.5 rounded cursor-pointer ${
+              editor.isActive('bold')
+                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+            }`}
+            title="Kalın (⌘B)"
+          >
+            <Bold size={13} />
+          </button>
+          <button
+            type="button"
+            onClick={() => editor.chain().focus().toggleItalic().run()}
+            className={`p-1.5 rounded cursor-pointer ${
+              editor.isActive('italic')
+                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+            }`}
+            title="İtalik (⌘I)"
+          >
+            <Italic size={13} />
+          </button>
+          <button
+            type="button"
+            onClick={() => editor.chain().focus().toggleStrike().run()}
+            className={`p-1.5 rounded cursor-pointer ${
+              editor.isActive('strike')
+                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+            }`}
+            title="Üstü Çizili"
+          >
+            <Strikethrough size={13} />
+          </button>
+          <button
+            type="button"
+            onClick={() => editor.chain().focus().toggleCode().run()}
+            className={`p-1.5 rounded cursor-pointer ${
+              editor.isActive('code')
+                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+            }`}
+            title="Satır İçi Kod"
+          >
+            <Code size={13} />
+          </button>
+          <button
+            type="button"
+            onClick={() => editor.chain().focus().toggleHighlight().run()}
+            className={`p-1.5 rounded cursor-pointer ${
+              editor.isActive('highlight')
+                ? 'bg-[var(--ochre-soft)] text-[var(--ochre)]'
+                : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+            }`}
+            title="Vurgula"
+          >
+            <Highlighter size={13} />
+          </button>
+
+          <div className="w-px h-4 bg-[var(--vsc-border-strong)] mx-1" />
+
+          <button
+            type="button"
+            onClick={() => {
+              const { from, to } = editor.state.selection;
+              const selectedText = editor.state.doc.textBetween(from, to).trim();
+              if (!selectedText) return;
+              editor
+                .chain()
+                .focus()
+                .deleteRange({ from, to })
+                .insertWikilink({ target: selectedText, label: selectedText })
+                .run();
+              setBubble(null);
+            }}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded text-[var(--accent)] hover:bg-[var(--accent-soft)] cursor-pointer font-medium"
+            title="Seçili metni [[Wikilink]] bağlantısına çevir"
+          >
+            <Link2 size={12} />
+            Bağla
+          </button>
+        </div>
+      )}
 
       {/* Floating Slash Command Menu */}
       {trigger?.type === 'slash' && editor && (

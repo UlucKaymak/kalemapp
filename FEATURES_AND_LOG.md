@@ -25,6 +25,20 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-13 — VS Code Çalışma Alanı Kabuğu + Saf Notion Sayfa Deneyimi
+- **VS Code Arayüz Kabuğu (`src/components/vscode/`):**
+  - **Activity Bar:** Gezgin (Explorer), Vault İçi Arama, Etiketler (`#tags`), Veritabanları, Graph View, Komut Paleti, Vault Değiştirici ve Tema geçişi.
+  - **Primary Side Bar (Yeniden Boyutlandırılabilir Sash):** `AÇIK SEKMELER`, `VAULT AĞACI` (girinti kılavuz çizgileri ve satır içi aksiyonlar), `İÇİNDEKİLER (OUTLINE)` ve `BAĞLANTILAR` akordeon bölümleri + tam metin Arama, Etiket ağacı ve Veritabanı listesi panelleri.
+  - **Title Bar & Command Center:** Ortada tıklanabilir VS Code arama/komut çubuğu (`⌘K` / `⌘P`) ve sağda panel aç/kapa düğmeleri.
+  - **Çoklu Sekme Çubuğu (Tab Bar) & Breadcrumbs:** Aynı anda birden fazla sayfa, veritabanı ve Graph View sekmesi açma, orta tık/`⌘W` ile kapatma, aktif sekme üst vurgu şeridi ve dosya yolu breadcrumb'ları.
+  - **Status Bar:** Sol altta Terracotta Vault rozeti, toplam sayfa/etiket/geri bağlantı sayısı; sağ altta kelime sayısı, tahmini okuma süresi, UTF-8 ve aktif görünüm modu.
+- **Saf Notion Sayfa İçi Deneyimi (`src/components/editor/`):**
+  - Kapak banner'ı + kapağın üzerine taşan büyük Notion sayfa ikonu, başlık üstü hover kontrolleri (`İkon ekle`, `Kapak ekle`).
+  - Sağ üst `···` Notion Sayfa Stili menüsü (**Varsayılan / Serif / Mono** yazı tipi, **Küçük metin**, **Tam genişlik**).
+  - Kenarlıksız Notion Özellikler (Properties) tablosu.
+  - Her bloğun sol kenarında hover ile beliren **`+` (yeni blok & `/` menüsü)** ve **`⋮⋮` (Dönüştür, Yukarı/Aşağı Taşı, Çoğalt, Sil)** blok tutamacı.
+  - Metin seçildiğinde açılan Notion **Selection Bubble Toolbar** (`H1`, `H2`, `B`, `I`, `S`, `<>`, Vurgu, `[[Bağla]]`).
+
 ### 2026-12-13 — Terracota v0.1.0 MVP
 - **Kurulum & Tema:** Electron 34 + Vite 6 + React 19 + Tailwind CSS v4 + Terracotta Açık/Koyu tasarım sistemi kuruldu.
 - **Vault Motoru:** `electron/vaultService.ts`, `electron/main.ts`, `electron/preload.ts` ve `shared/frontmatter.ts` ile yerel `.md` + YAML frontmatter okuma/yazma, klasör/veritabanı yönetimi, backlink hesaplama ve `chokidar` dosya izleyici oluşturuldu.

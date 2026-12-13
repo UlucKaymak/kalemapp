@@ -6,7 +6,6 @@ import {
   type NodeViewProps,
 } from '@tiptap/react';
 import React, { useState } from 'react';
-import { ChevronRight } from 'lucide-react';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -18,33 +17,34 @@ declare module '@tiptap/core' {
 
 const ToggleView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
   const [open, setOpen] = useState(true);
-  const summary = String(node.attrs.summary || 'Katlanabilir Blok');
+  const summary = String(node.attrs.summary || 'Toggle');
 
   return (
     <NodeViewWrapper className="terracota-toggle">
-      <div className="flex items-center gap-2 select-none" contentEditable={false}>
+      <div className="flex items-center gap-1.5 select-none" contentEditable={false}>
         <button
           type="button"
           onClick={() => setOpen((prev) => !prev)}
-          className="p-0.5 rounded hover:bg-[var(--bg-hover)] transition cursor-pointer text-[var(--text-secondary)]"
+          className="w-6 h-6 rounded hover:bg-[var(--notion-hover)] flex items-center justify-center transition cursor-pointer text-[var(--text-primary)] shrink-0"
           title={open ? 'Daralt' : 'Genişlet'}
         >
-          <ChevronRight
-            size={16}
-            className="transition-transform duration-150"
+          <span
+            className="text-[10px] transition-transform duration-150 inline-block"
             style={{ transform: open ? 'rotate(90deg)' : 'rotate(0deg)' }}
-          />
+          >
+            ▶
+          </span>
         </button>
         <input
           type="text"
           value={summary}
           onChange={(e) => updateAttributes({ summary: e.target.value })}
-          className="bg-transparent border-none outline-none font-medium text-sm flex-1 text-[var(--text-primary)]"
+          className="bg-transparent border-none outline-none font-medium text-[16px] flex-1 text-[var(--text-primary)]"
           placeholder="Toggle başlığı..."
         />
       </div>
       <div
-        className="pl-6 pt-2 border-l border-[var(--border-subtle)] ml-2.5 mt-1.5"
+        className="pl-7 pt-1"
         style={{ display: open ? 'block' : 'none' }}
       >
         <NodeViewContent />
@@ -92,7 +92,7 @@ export const ToggleNode = Node.create({
         ({ commands }) => {
           return commands.insertContent({
             type: this.name,
-            attrs: { summary: attrs?.summary || 'Detaylar' },
+            attrs: { summary: attrs?.summary || 'Toggle listesi' },
             content: [{ type: 'paragraph' }],
           });
         },

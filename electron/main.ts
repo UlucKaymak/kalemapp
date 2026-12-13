@@ -96,9 +96,9 @@ function createWindow() {
     minWidth: 960,
     minHeight: 620,
     title: 'Terracota',
-    backgroundColor: '#161311',
+    backgroundColor: '#181818',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    trafficLightPosition: process.platform === 'darwin' ? { x: 16, y: 15 } : undefined,
+    trafficLightPosition: process.platform === 'darwin' ? { x: 12, y: 11 } : undefined,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,

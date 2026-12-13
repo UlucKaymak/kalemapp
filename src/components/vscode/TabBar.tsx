@@ -1,0 +1,154 @@
+import React from 'react';
+import type { EditorTab } from './SideBar';
+import {
+  ChevronRight,
+  Code2,
+  Eye,
+  FilePlus,
+  Network,
+  TableProperties,
+  X,
+} from 'lucide-react';
+
+interface TabBarProps {
+  tabs: EditorTab[];
+  activeTabId: string | null;
+  breadcrumbSegments: string[];
+  editorMode?: 'rich' | 'source';
+  isNoteActive: boolean;
+  onSelectTab: (tabId: string) => void;
+  onCloseTab: (tabId: string) => void;
+  onNewNote: () => void;
+  onToggleEditorMode?: () => void;
+}
+
+export const TabBar: React.FC<TabBarProps> = ({
+  tabs,
+  activeTabId,
+  breadcrumbSegments,
+  editorMode = 'rich',
+  isNoteActive,
+  onSelectTab,
+  onCloseTab,
+  onNewNote,
+  onToggleEditorMode,
+}) => {
+  return (
+    <div className="shrink-0 select-none">
+      {/* VS Code Editor Tabs Strip */}
+      <div className="h-[35px] flex items-center justify-between bg-[var(--vsc-tabbar-bg)] border-b border-[var(--vsc-border)] overflow-hidden">
+        <div className="flex items-stretch h-full overflow-x-auto flex-1">
+          {tabs.map((tab) => {
+            const isActive = tab.id === activeTabId;
+            return (
+              <div
+                key={tab.id}
+                onClick={() => onSelectTab(tab.id)}
+                onMouseDown={(e) => {
+                  if (e.button === 1) {
+                    e.preventDefault();
+                    onCloseTab(tab.id);
+                  }
+                }}
+                className={`group relative flex items-center gap-2 px-3 min-w-[120px] max-w-[210px] border-r border-[var(--vsc-border)] text-[12.5px] cursor-pointer transition-colors shrink-0 ${
+                  isActive
+                    ? 'bg-[var(--vsc-tab-active-bg)] text-[var(--text-primary)]'
+                    : 'bg-[var(--vsc-tab-inactive-bg)] text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-secondary)]'
+                }`}
+              >
+                {/* Signature VS Code Active Tab Top Accent Border */}
+                {isActive && (
+                  <span className="absolute top-0 left-0 right-0 h-[2px] bg-[var(--accent)]" />
+                )}
+
+                <span className="text-xs leading-none shrink-0 flex items-center">
+                  {tab.kind === 'graph' ? (
+                    <Network size={13} className="text-[var(--accent)]" />
+                  ) : tab.kind === 'database' ? (
+                    tab.icon || <TableProperties size={13} className="text-[var(--accent)]" />
+                  ) : (
+                    tab.icon || '📄'
+                  )}
+                </span>
+
+                <span className="truncate flex-1">{tab.title}</span>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onCloseTab(tab.id);
+                  }}
+                  className={`p-0.5 rounded hover:bg-[var(--vsc-subtle)] transition cursor-pointer ${
+                    isActive
+                      ? 'opacity-70 hover:opacity-100'
+                      : 'opacity-0 group-hover:opacity-70 hover:!opacity-100'
+                  }`}
+                  title="Kapat (⌘W)"
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Right-side VS Code Editor Group Actions */}
+        <div className="flex items-center gap-1 px-2 shrink-0 border-l border-[var(--vsc-border)] h-full bg-[var(--vsc-tabbar-bg)]">
+          {isNoteActive && onToggleEditorMode && (
+            <button
+              type="button"
+              onClick={onToggleEditorMode}
+              className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+              title={
+                editorMode === 'rich'
+                  ? 'Ham Markdown Kaynağına Geç'
+                  : 'Notion Sayfa Görünümüne Geç'
+              }
+            >
+              {editorMode === 'rich' ? (
+                <>
+                  <Code2 size={13} />
+                  <span>Markdown</span>
+                </>
+              ) : (
+                <>
+                  <Eye size={13} className="text-[var(--accent)]" />
+                  <span>Notion</span>
+                </>
+              )}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onNewNote}
+            className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+            title="Yeni Sayfa (⌘N)"
+          >
+            <FilePlus size={14} />
+          </button>
+        </div>
+      </div>
+
+      {/* VS Code Breadcrumbs Bar */}
+      {breadcrumbSegments.length > 0 && (
+        <div className="h-[24px] px-4 flex items-center gap-1 text-[11.5px] text-[var(--text-muted)] bg-[var(--vsc-editor-bg)] border-b border-[var(--vsc-border)]/60 overflow-x-auto">
+          {breadcrumbSegments.map((seg, i) => (
+            <React.Fragment key={`${seg}-${i}`}>
+              {i > 0 && <ChevronRight size={11} className="opacity-50 shrink-0" />}
+              <span
+                className={
+                  i === breadcrumbSegments.length - 1
+                    ? 'text-[var(--text-secondary)] font-medium truncate'
+                    : 'truncate hover:text-[var(--text-primary)]'
+                }
+              >
+                {seg}
+              </span>
+            </React.Fragment>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};

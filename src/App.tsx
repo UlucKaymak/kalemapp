@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   DatabaseConfig,
   NoteDocument,
@@ -7,21 +7,17 @@ import type {
   VaultIndex,
 } from '@shared/types';
 import { getVaultClient } from '@/lib/vaultClient';
-import { Sidebar } from '@/components/sidebar/Sidebar';
+import { ActivityBar, type ActivityPanel } from '@/components/vscode/ActivityBar';
+import { SideBar, type EditorTab } from '@/components/vscode/SideBar';
+import { TitleBar } from '@/components/vscode/TitleBar';
+import { TabBar } from '@/components/vscode/TabBar';
+import { StatusBar } from '@/components/vscode/StatusBar';
 import { NoteEditor } from '@/components/editor/NoteEditor';
 import { InspectorPanel } from '@/components/inspector/InspectorPanel';
 import { GraphView } from '@/components/graph/GraphView';
 import { DatabaseView } from '@/components/database/DatabaseView';
 import { CommandPalette } from '@/components/search/CommandPalette';
-import {
-  Network,
-  PanelLeft,
-  PanelRight,
-  FilePlus,
-  X,
-} from 'lucide-react';
-
-type ActiveView = 'note' | 'database' | 'graph';
+import { FilePlus, Network, Database, X } from 'lucide-react';
 
 interface PromptModalState {
   type: 'folder' | 'database';
@@ -37,54 +33,129 @@ export const App: React.FC = () => {
   });
 
   const [vault, setVault] = useState<VaultIndex | null>(null);
-  const [activeView, setActiveView] = useState<ActiveView>('note');
-  const [activeNote, setActiveNote] = useState<NoteDocument | null>(null);
-  const [activeDatabaseId, setActiveDatabaseId] = useState<string | null>(null);
+
+  // VS Code Shell Layout State
+  const [activePanel, setActivePanel] = useState<ActivityPanel>('explorer');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarWidth, setSidebarWidth] = useState(262);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+
+  // Multi-Tab Workspace State (VS Code style)
+  const [openTabs, setOpenTabs] = useState<EditorTab[]>([]);
+  const [activeTabId, setActiveTabId] = useState<string | null>(null);
+  const [loadedNotes, setLoadedNotes] = useState<Record<string, NoteDocument>>({});
+  const [editorMode, setEditorMode] = useState<'rich' | 'source'>('rich');
   const [graphLocalMode, setGraphLocalMode] = useState(false);
 
-  const [activeTagFilter, setActiveTagFilter] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [inspectorOpen, setInspectorOpen] = useState(true);
-
   const [modal, setModal] = useState<PromptModalState | null>(null);
   const [modalInput, setModalInput] = useState('');
   const [modalIcon, setModalIcon] = useState('🗂️');
 
-  // Apply theme attribute to document root
+  const isResizingRef = useRef(false);
+
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('terracota_theme', theme);
   }, [theme]);
 
-  const refreshVault = useCallback(
-    async (preferredNoteId?: string) => {
-      const index = await client.scanVault();
-      setVault(index);
+  // Resizable VS Code Sidebar Sash handlers
+  const handleStartResize = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    isResizingRef.current = true;
+    const startX = e.clientX;
+    const startWidth = sidebarWidth;
 
-      const targetNoteId = preferredNoteId ?? activeNote?.id;
-      if (targetNoteId) {
-        const doc = await client.readNote(targetNoteId);
-        if (doc) {
-          setActiveNote(doc);
-          return index;
+    const onMove = (ev: MouseEvent) => {
+      if (!isResizingRef.current) return;
+      const next = Math.min(Math.max(startWidth + (ev.clientX - startX), 200), 460);
+      setSidebarWidth(next);
+    };
+
+    const onUp = () => {
+      isResizingRef.current = false;
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }, [sidebarWidth]);
+
+  // Open a Note in a VS Code Tab
+  const openNote = useCallback(
+    async (noteId: string) => {
+      const doc = await client.readNote(noteId);
+      if (!doc) return;
+      setLoadedNotes((prev) => ({ ...prev, [doc.id]: doc }));
+      const tabId = `note:${doc.id}`;
+      setOpenTabs((prev) => {
+        if (prev.some((t) => t.id === tabId)) {
+          return prev.map((t) =>
+            t.id === tabId ? { ...t, title: doc.title, icon: doc.icon } : t
+          );
         }
-      }
-
-      if (!activeNote && index.notes.length > 0) {
-        const welcome =
-          index.notes.find((n) => n.name.toLowerCase().includes('hoş geldin')) ||
-          index.notes[0];
-        const doc = await client.readNote(welcome.id);
-        if (doc) setActiveNote(doc);
-      }
-
-      return index;
+        return [
+          ...prev,
+          { id: tabId, kind: 'note', title: doc.title, icon: doc.icon },
+        ];
+      });
+      setActiveTabId(tabId);
     },
-    [client, activeNote]
+    [client]
   );
 
-  // Initial load + external file watcher subscription
+  // Open a Database in a VS Code Tab
+  const openDatabase = useCallback(
+    (dbId: string, dbMeta?: DatabaseConfig) => {
+      const db = dbMeta || vault?.databases.find((d) => d.id === dbId);
+      const tabId = `db:${dbId}`;
+      setOpenTabs((prev) => {
+        if (prev.some((t) => t.id === tabId)) return prev;
+        return [
+          ...prev,
+          {
+            id: tabId,
+            kind: 'database',
+            title: db?.name || dbId,
+            icon: db?.icon || '🗂️',
+          },
+        ];
+      });
+      setActiveTabId(tabId);
+    },
+    [vault]
+  );
+
+  // Open Graph View in a VS Code Tab
+  const openGraphTab = useCallback((local = false) => {
+    setGraphLocalMode(local);
+    const tabId = 'graph:main';
+    setOpenTabs((prev) => {
+      if (prev.some((t) => t.id === tabId)) return prev;
+      return [...prev, { id: tabId, kind: 'graph', title: 'Graph View' }];
+    });
+    setActiveTabId(tabId);
+  }, []);
+
+  // Close a VS Code Tab
+  const closeTab = useCallback(
+    (tabId: string) => {
+      setOpenTabs((prev) => {
+        const idx = prev.findIndex((t) => t.id === tabId);
+        if (idx === -1) return prev;
+        const next = prev.filter((t) => t.id !== tabId);
+        if (activeTabId === tabId) {
+          const fallback = next[Math.min(idx, next.length - 1)] || null;
+          setActiveTabId(fallback ? fallback.id : null);
+        }
+        return next;
+      });
+    },
+    [activeTabId]
+  );
+
+  // Initial Vault load + Chokidar watcher
   useEffect(() => {
     let mounted = true;
     (async () => {
@@ -96,7 +167,14 @@ export const App: React.FC = () => {
           index.notes.find((n) => n.name.toLowerCase().includes('hoş geldin')) ||
           index.notes[0];
         const doc = await client.readNote(welcome.id);
-        if (mounted && doc) setActiveNote(doc);
+        if (mounted && doc) {
+          setLoadedNotes({ [doc.id]: doc });
+          const tabId = `note:${doc.id}`;
+          setOpenTabs([
+            { id: tabId, kind: 'note', title: doc.title, icon: doc.icon },
+          ]);
+          setActiveTabId(tabId);
+        }
       }
     })();
 
@@ -112,24 +190,8 @@ export const App: React.FC = () => {
     };
   }, [client]);
 
-  const openNote = useCallback(
-    async (noteId: string) => {
-      const doc = await client.readNote(noteId);
-      if (doc) {
-        setActiveNote(doc);
-        setActiveView('note');
-      }
-    },
-    [client]
-  );
-
-  const openDatabase = useCallback((dbId: string) => {
-    setActiveDatabaseId(dbId);
-    setActiveView('database');
-  }, []);
-
   const handleCreateNote = useCallback(
-    async (folder = '', title = 'Yeni Not', frontmatter?: NoteFrontmatter) => {
+    async (folder = '', title = 'Yeni Sayfa', frontmatter?: NoteFrontmatter) => {
       const created = await client.createNote({
         folder,
         title,
@@ -141,38 +203,68 @@ export const App: React.FC = () => {
       });
       const index = await client.scanVault();
       setVault(index);
-      setActiveNote(created);
-      setActiveView('note');
+      setLoadedNotes((prev) => ({ ...prev, [created.id]: created }));
+      const tabId = `note:${created.id}`;
+      setOpenTabs((prev) => [
+        ...prev,
+        { id: tabId, kind: 'note', title: created.title, icon: created.icon },
+      ]);
+      setActiveTabId(tabId);
+      setEditorMode('rich');
     },
     [client]
   );
 
-  // Global keyboard shortcuts (Cmd+K, Cmd+N, Cmd+G)
+  // Global VS Code Keyboard Shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const meta = e.metaKey || e.ctrlKey;
       if (!meta) return;
+      const key = e.key.toLowerCase();
 
-      if (e.key.toLowerCase() === 'k') {
+      if (key === 'k' || (key === 'p' && !e.shiftKey)) {
         e.preventDefault();
         setSearchOpen((v) => !v);
-      } else if (e.key.toLowerCase() === 'g') {
+      } else if (key === 'b' && !e.shiftKey) {
+        // Only toggle sidebar if not focused inside editor text formatting
+        const activeEl = document.activeElement;
+        const inEditor = activeEl?.closest('.ProseMirror');
+        if (!inEditor) {
+          e.preventDefault();
+          setSidebarOpen((v) => !v);
+        }
+      } else if (key === 'f' && e.shiftKey) {
         e.preventDefault();
-        setGraphLocalMode(false);
-        setActiveView((v) => (v === 'graph' ? 'note' : 'graph'));
-      } else if (e.key.toLowerCase() === 'n') {
+        setActivePanel('search');
+        setSidebarOpen(true);
+      } else if (key === 'g') {
+        e.preventDefault();
+        openGraphTab(false);
+      } else if (key === 'n') {
         e.preventDefault();
         handleCreateNote('');
+      } else if (key === 'w') {
+        if (activeTabId) {
+          e.preventDefault();
+          closeTab(activeTabId);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleCreateNote]);
+  }, [handleCreateNote, openGraphTab, closeTab, activeTabId]);
 
   const handleSaveNote = useCallback(
     async (noteId: string, content: string, frontmatter: NoteFrontmatter) => {
       const updated = await client.writeNote(noteId, { content, frontmatter });
-      setActiveNote((prev) => (prev && prev.id === noteId ? updated : prev));
+      setLoadedNotes((prev) => ({ ...prev, [noteId]: updated }));
+      setOpenTabs((prev) =>
+        prev.map((t) =>
+          t.id === `note:${noteId}`
+            ? { ...t, title: updated.title, icon: updated.icon }
+            : t
+        )
+      );
       const index = await client.scanVault();
       setVault(index);
     },
@@ -182,7 +274,14 @@ export const App: React.FC = () => {
   const handleSaveNoteRaw = useCallback(
     async (noteId: string, raw: string) => {
       const updated = await client.writeNoteRaw(noteId, raw);
-      setActiveNote((prev) => (prev && prev.id === noteId ? updated : prev));
+      setLoadedNotes((prev) => ({ ...prev, [noteId]: updated }));
+      setOpenTabs((prev) =>
+        prev.map((t) =>
+          t.id === `note:${noteId}`
+            ? { ...t, title: updated.title, icon: updated.icon }
+            : t
+        )
+      );
       const index = await client.scanVault();
       setVault(index);
     },
@@ -192,30 +291,42 @@ export const App: React.FC = () => {
   const handleRenameNote = useCallback(
     async (noteId: string, newTitle: string) => {
       const renamed = await client.renameNote(noteId, newTitle);
-      if (renamed) {
-        setActiveNote(renamed);
-        const index = await client.scanVault();
-        setVault(index);
-      }
+      if (!renamed) return;
+      setLoadedNotes((prev) => {
+        const next = { ...prev };
+        delete next[noteId];
+        next[renamed.id] = renamed;
+        return next;
+      });
+      const oldTabId = `note:${noteId}`;
+      const newTabId = `note:${renamed.id}`;
+      setOpenTabs((prev) =>
+        prev.map((t) =>
+          t.id === oldTabId
+            ? { ...t, id: newTabId, title: renamed.title, icon: renamed.icon }
+            : t
+        )
+      );
+      if (activeTabId === oldTabId) setActiveTabId(newTabId);
+      const index = await client.scanVault();
+      setVault(index);
     },
-    [client]
+    [client, activeTabId]
   );
 
   const handleDeleteNote = useCallback(
     async (noteId: string) => {
       await client.deleteNote(noteId);
+      closeTab(`note:${noteId}`);
+      setLoadedNotes((prev) => {
+        const next = { ...prev };
+        delete next[noteId];
+        return next;
+      });
       const index = await client.scanVault();
       setVault(index);
-      if (activeNote?.id === noteId) {
-        if (index.notes.length > 0) {
-          const next = await client.readNote(index.notes[0].id);
-          setActiveNote(next);
-        } else {
-          setActiveNote(null);
-        }
-      }
     },
-    [client, activeNote]
+    [client, closeTab]
   );
 
   const handleNavigateWikilink = useCallback(
@@ -228,11 +339,9 @@ export const App: React.FC = () => {
           n.title.toLowerCase() === lower ||
           n.id.replace(/\.md$/i, '').toLowerCase() === lower
       );
-
       if (found) {
         await openNote(found.id);
       } else {
-        // Create the linked note automatically just like Obsidian!
         await handleCreateNote('', target, { icon: '✨' });
       }
     },
@@ -248,13 +357,11 @@ export const App: React.FC = () => {
         content: existing.content,
         frontmatter: nextFm,
       });
-      if (activeNote?.id === noteId) {
-        setActiveNote(updated);
-      }
+      setLoadedNotes((prev) => (prev[noteId] ? { ...prev, [noteId]: updated } : prev));
       const index = await client.scanVault();
       setVault(index);
     },
-    [client, activeNote]
+    [client]
   );
 
   const handleCreateDatabaseRecord = useCallback(
@@ -282,18 +389,32 @@ export const App: React.FC = () => {
 
   const handleSwitchVault = useCallback(async () => {
     const newIndex = await client.selectVaultFolder();
-    if (newIndex) {
-      setVault(newIndex);
-      setActiveTagFilter(null);
-      if (newIndex.notes.length > 0) {
-        const first = await client.readNote(newIndex.notes[0].id);
-        setActiveNote(first);
-        setActiveView('note');
-      } else {
-        setActiveNote(null);
+    if (!newIndex) return;
+    setVault(newIndex);
+    setOpenTabs([]);
+    setLoadedNotes({});
+    setActiveTabId(null);
+    if (newIndex.notes.length > 0) {
+      const first = await client.readNote(newIndex.notes[0].id);
+      if (first) {
+        setLoadedNotes({ [first.id]: first });
+        const tabId = `note:${first.id}`;
+        setOpenTabs([
+          { id: tabId, kind: 'note', title: first.title, icon: first.icon },
+        ]);
+        setActiveTabId(tabId);
       }
     }
   }, [client]);
+
+  const handleSelectActivityPanel = (panel: ActivityPanel) => {
+    if (sidebarOpen && activePanel === panel) {
+      setSidebarOpen(false);
+    } else {
+      setActivePanel(panel);
+      setSidebarOpen(true);
+    }
+  };
 
   const handleModalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -312,14 +433,25 @@ export const App: React.FC = () => {
       });
       const index = await client.scanVault();
       setVault(index);
-      setActiveDatabaseId(db.id);
-      setActiveView('database');
+      openDatabase(db.id, db);
     }
 
     setModal(null);
     setModalInput('');
   };
 
+  // Derive active tab context
+  const activeTab = useMemo(
+    () => openTabs.find((t) => t.id === activeTabId) || null,
+    [openTabs, activeTabId]
+  );
+
+  const activeNoteId =
+    activeTab?.kind === 'note' ? activeTab.id.replace(/^note:/, '') : null;
+  const activeNote = activeNoteId ? loadedNotes[activeNoteId] || null : null;
+
+  const activeDatabaseId =
+    activeTab?.kind === 'database' ? activeTab.id.replace(/^db:/, '') : null;
   const activeDatabase = useMemo(
     () => vault?.databases.find((d) => d.id === activeDatabaseId) || null,
     [vault, activeDatabaseId]
@@ -330,232 +462,238 @@ export const App: React.FC = () => {
     return vault.backlinks[activeNote.id] || [];
   }, [vault, activeNote]);
 
+  // VS Code Breadcrumbs segments
+  const breadcrumbSegments = useMemo(() => {
+    if (!vault || !activeTab) return [];
+    if (activeTab.kind === 'note' && activeNote) {
+      return [vault.vaultName, ...activeNote.path.split('/')];
+    }
+    if (activeTab.kind === 'database' && activeDatabase) {
+      return [vault.vaultName, ...activeDatabase.id.split('/'), 'Veritabanı'];
+    }
+    if (activeTab.kind === 'graph') {
+      return [vault.vaultName, 'Graph View'];
+    }
+    return [];
+  }, [vault, activeTab, activeNote, activeDatabase]);
+
   if (!vault) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[var(--bg-canvas)] text-[var(--text-secondary)]">
+      <div className="h-screen w-screen flex items-center justify-center bg-[var(--vsc-editor-bg)] text-[var(--text-secondary)]">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-[var(--accent)] text-white flex items-center justify-center font-serif-display text-2xl shadow-md">
+          <div className="w-10 h-10 rounded-lg bg-[var(--accent)] text-white flex items-center justify-center font-bold text-lg">
             T
           </div>
-          <span className="text-xs tracking-wide text-[var(--text-muted)]">
-            Terracota Vault yükleniyor…
+          <span className="text-xs text-[var(--text-muted)]">
+            Terracota Vault açılıyor…
           </span>
         </div>
       </div>
     );
   }
 
+  const statusModeLabel =
+    activeTab?.kind === 'graph'
+      ? 'Graph View'
+      : activeTab?.kind === 'database'
+        ? 'Notion Veritabanı'
+        : editorMode === 'rich'
+          ? 'Notion Sayfa'
+          : 'Markdown Kaynak';
+
   return (
-    <div className="h-screen w-screen flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* Left Navigation Sidebar */}
-      {sidebarOpen && (
-        <Sidebar
-          vaultName={vault.vaultName}
-          vaultPath={vault.vaultPath}
-          tree={vault.tree}
-          notes={vault.notes}
-          databases={vault.databases}
-          allTags={vault.allTags}
-          activeView={activeView}
-          activeNoteId={activeNote?.id ?? null}
-          activeDatabaseId={activeDatabaseId}
-          activeTagFilter={activeTagFilter}
+    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[var(--vsc-editor-bg)] text-[var(--text-primary)]">
+      {/* 1. VS Code Top Title Bar with Command Center */}
+      <TitleBar
+        vaultName={vault.vaultName}
+        sidebarOpen={sidebarOpen}
+        inspectorOpen={inspectorOpen}
+        onToggleSidebar={() => setSidebarOpen((v) => !v)}
+        onToggleInspector={() => setInspectorOpen((v) => !v)}
+        onOpenCommandPalette={() => setSearchOpen(true)}
+      />
+
+      {/* 2. VS Code Workbench Body: ActivityBar | SideBar | Editor Area | Auxiliary Inspector */}
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        <ActivityBar
+          activePanel={activePanel}
+          sidebarOpen={sidebarOpen}
+          isGraphActive={activeTab?.kind === 'graph'}
           theme={theme}
-          onSelectNote={openNote}
-          onSelectDatabase={openDatabase}
-          onOpenGraph={() => {
-            setGraphLocalMode(false);
-            setActiveView('graph');
-          }}
-          onOpenSearch={() => setSearchOpen(true)}
-          onCreateNote={(folder) => handleCreateNote(folder || '')}
-          onCreateFolder={(parentFolder) => {
-            setModal({ type: 'folder', parentFolder: parentFolder || '' });
-            setModalInput('');
-          }}
-          onCreateDatabase={() => {
-            setModal({ type: 'database', parentFolder: '' });
-            setModalInput('');
-            setModalIcon('🗂️');
-          }}
-          onSelectTagFilter={setActiveTagFilter}
-          onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+          onSelectPanel={handleSelectActivityPanel}
+          onOpenGraph={() => openGraphTab(false)}
+          onOpenCommandPalette={() => setSearchOpen(true)}
           onSwitchVault={handleSwitchVault}
+          onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         />
-      )}
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
-        {/* Top Frameless Window Header Bar */}
-        <header
-          className={`titlebar-drag h-11 shrink-0 flex items-center justify-between px-4 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] ${
-            !sidebarOpen ? 'pl-20' : ''
-          }`}
-        >
-          <div className="titlebar-no-drag flex items-center gap-2 min-w-0">
-            <button
-              type="button"
-              onClick={() => setSidebarOpen((v) => !v)}
-              className="p-1.5 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer"
-              title="Kenar çubuğunu aç/kapat"
-            >
-              <PanelLeft size={15} />
-            </button>
+        {sidebarOpen && (
+          <SideBar
+            width={sidebarWidth}
+            activePanel={activePanel}
+            vaultName={vault.vaultName}
+            tree={vault.tree}
+            notes={vault.notes}
+            databases={vault.databases}
+            allTags={vault.allTags}
+            openTabs={openTabs}
+            activeTabId={activeTabId}
+            activeNote={activeNote}
+            activeBacklinks={activeBacklinks}
+            onSelectNote={openNote}
+            onSelectDatabase={(dbId) => openDatabase(dbId)}
+            onSelectTab={setActiveTabId}
+            onCloseTab={closeTab}
+            onCreateNote={(folder) => handleCreateNote(folder || '')}
+            onCreateFolder={(parentFolder) => {
+              setModal({ type: 'folder', parentFolder: parentFolder || '' });
+              setModalInput('');
+            }}
+            onCreateDatabase={() => {
+              setModal({ type: 'database', parentFolder: '' });
+              setModalInput('');
+              setModalIcon('🗂️');
+            }}
+            onNavigateWikilink={handleNavigateWikilink}
+            onOpenLocalGraph={() => openGraphTab(true)}
+            onStartResize={handleStartResize}
+          />
+        )}
 
-            <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] truncate">
-              {activeView === 'note' && activeNote && (
-                <>
-                  {activeNote.folder && (
-                    <>
-                      <span className="text-[var(--text-muted)]">{activeNote.folder}</span>
-                      <span className="text-[var(--text-muted)]">/</span>
-                    </>
-                  )}
-                  <span className="font-medium text-[var(--text-primary)] truncate flex items-center gap-1.5">
-                    {activeNote.icon && <span>{activeNote.icon}</span>}
-                    {activeNote.title}
-                  </span>
-                </>
-              )}
-              {activeView === 'database' && activeDatabase && (
-                <span className="font-medium text-[var(--text-primary)] flex items-center gap-1.5">
-                  <span>{activeDatabase.icon}</span>
-                  {activeDatabase.name}
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)]">
-                    Veritabanı
-                  </span>
-                </span>
-              )}
-              {activeView === 'graph' && (
-                <span className="font-medium text-[var(--text-primary)] flex items-center gap-1.5">
-                  <Network size={13} className="text-[var(--accent)]" />
-                  Graph View
-                </span>
-              )}
-            </div>
-          </div>
+        {/* Main Editor Group (VS Code TabBar + Pure Notion Page / Database / Graph) */}
+        <main className="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--vsc-editor-bg)]">
+          <TabBar
+            tabs={openTabs}
+            activeTabId={activeTabId}
+            breadcrumbSegments={breadcrumbSegments}
+            editorMode={editorMode}
+            isNoteActive={activeTab?.kind === 'note'}
+            onSelectTab={setActiveTabId}
+            onCloseTab={closeTab}
+            onNewNote={() => handleCreateNote('')}
+            onToggleEditorMode={() =>
+              setEditorMode((m) => (m === 'rich' ? 'source' : 'rich'))
+            }
+          />
 
-          <div className="titlebar-no-drag flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => handleCreateNote('')}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg hover:bg-[var(--bg-hover)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
-              title="Yeni Not (Cmd+N)"
-            >
-              <FilePlus size={13} />
-              <span className="hidden sm:inline">Yeni Not</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setGraphLocalMode(false);
-                setActiveView((v) => (v === 'graph' ? 'note' : 'graph'));
-              }}
-              className={`p-1.5 rounded-lg transition cursor-pointer ${
-                activeView === 'graph'
-                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                  : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
-              }`}
-              title="Graph View (Cmd+G)"
-            >
-              <Network size={15} />
-            </button>
-
-            {activeView === 'note' && (
-              <button
-                type="button"
-                onClick={() => setInspectorOpen((v) => !v)}
-                className={`p-1.5 rounded-lg transition cursor-pointer hidden xl:flex ${
-                  inspectorOpen
-                    ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]'
-                    : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)]'
-                }`}
-                title="Sağ paneli (Backlinks & Outline) aç/kapat"
-              >
-                <PanelRight size={15} />
-              </button>
-            )}
-          </div>
-        </header>
-
-        {/* Active Workspace Pane */}
-        <div className="flex-1 flex min-h-0 overflow-hidden">
-          {activeView === 'note' && activeNote && (
-            <>
+          <div className="flex-1 flex min-h-0 overflow-hidden">
+            {activeTab?.kind === 'note' && activeNote && (
               <NoteEditor
                 note={activeNote}
                 allNotes={vault.notes}
+                mode={editorMode}
                 onSave={handleSaveNote}
                 onSaveRaw={handleSaveNoteRaw}
                 onRename={handleRenameNote}
                 onDelete={handleDeleteNote}
                 onNavigateWikilink={handleNavigateWikilink}
-                onSelectTag={(tag) => setActiveTagFilter(tag)}
+                onSelectTag={() => {
+                  setActivePanel('tags');
+                  setSidebarOpen(true);
+                }}
               />
-              {inspectorOpen && (
-                <InspectorPanel
-                  note={activeNote}
-                  allNotes={vault.notes}
-                  backlinks={activeBacklinks}
-                  onOpenNote={openNote}
-                  onNavigateWikilink={handleNavigateWikilink}
-                  onOpenLocalGraph={() => {
-                    setGraphLocalMode(true);
-                    setActiveView('graph');
-                  }}
-                />
-              )}
-            </>
-          )}
+            )}
 
-          {activeView === 'note' && !activeNote && (
-            <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
-              <span className="text-5xl mb-4">🏺</span>
-              <h2 className="font-serif-display text-3xl mb-2">
-                Terracota Çalışma Alanı Boş
-              </h2>
-              <p className="text-sm text-[var(--text-muted)] mb-5 max-w-md">
-                İlk yerel Markdown notunu oluşturarak fikirlerini, görevlerini ve bilgi ağını inşa etmeye başla.
-              </p>
-              <button
-                type="button"
-                onClick={() => handleCreateNote('', 'İlk Notum')}
-                className="px-4 py-2 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-medium transition cursor-pointer"
-              >
-                + Yeni Not Oluştur
-              </button>
-            </div>
-          )}
+            {activeTab?.kind === 'database' && activeDatabase && (
+              <DatabaseView
+                database={activeDatabase}
+                notes={vault.notes}
+                onOpenNote={openNote}
+                onUpdateNoteFrontmatter={handleUpdateRecordFrontmatter}
+                onCreateRecord={handleCreateDatabaseRecord}
+                onUpdateDatabaseConfig={handleUpdateDatabaseConfig}
+              />
+            )}
 
-          {activeView === 'database' && activeDatabase && (
-            <DatabaseView
-              database={activeDatabase}
-              notes={vault.notes}
-              onOpenNote={openNote}
-              onUpdateNoteFrontmatter={handleUpdateRecordFrontmatter}
-              onCreateRecord={handleCreateDatabaseRecord}
-              onUpdateDatabaseConfig={handleUpdateDatabaseConfig}
-            />
-          )}
+            {activeTab?.kind === 'graph' && (
+              <GraphView
+                notes={vault.notes}
+                activeNoteId={activeNoteId}
+                initialLocalMode={graphLocalMode}
+                theme={theme}
+                onOpenNote={openNote}
+                onSelectTagFilter={() => {
+                  setActivePanel('tags');
+                  setSidebarOpen(true);
+                }}
+              />
+            )}
 
-          {activeView === 'graph' && (
-            <GraphView
-              notes={vault.notes}
-              activeNoteId={activeNote?.id ?? null}
-              initialLocalMode={graphLocalMode}
-              theme={theme}
-              onOpenNote={openNote}
-              onSelectTagFilter={(tag) => {
-                setActiveTagFilter(tag);
-                setSidebarOpen(true);
-              }}
-            />
-          )}
-        </div>
+            {/* VS Code Empty Editor Group Welcome State */}
+            {!activeTab && (
+              <div className="flex-1 flex flex-col items-center justify-center text-center p-8 select-none">
+                <div className="w-16 h-16 rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent)] flex items-center justify-center text-3xl font-bold mb-5">
+                  T
+                </div>
+                <h2 className="text-xl font-semibold text-[var(--text-primary)] mb-1">
+                  Terracota Çalışma Alanı
+                </h2>
+                <p className="text-xs text-[var(--text-muted)] mb-6 max-w-sm">
+                  Sol VS Code gezgininden bir sayfa seç veya yeni bir Notion sayfası oluştur.
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => handleCreateNote('', 'Yeni Sayfa')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-medium transition cursor-pointer"
+                  >
+                    <FilePlus size={14} />
+                    Yeni Sayfa (⌘N)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openGraphTab(false)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] transition cursor-pointer"
+                  >
+                    <Network size={14} className="text-[var(--accent)]" />
+                    Graph View (⌘G)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModal({ type: 'database', parentFolder: '' });
+                      setModalInput('');
+                      setModalIcon('🗂️');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] transition cursor-pointer"
+                  >
+                    <Database size={14} className="text-[var(--sage)]" />
+                    Yeni Veritabanı
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </main>
+
+        {/* Optional VS Code Right Auxiliary Panel (Backlinks & Outline) */}
+        {inspectorOpen && activeTab?.kind === 'note' && activeNote && (
+          <InspectorPanel
+            note={activeNote}
+            allNotes={vault.notes}
+            backlinks={activeBacklinks}
+            onOpenNote={openNote}
+            onNavigateWikilink={handleNavigateWikilink}
+            onOpenLocalGraph={() => openGraphTab(true)}
+          />
+        )}
       </div>
 
-      {/* Cmd+K Command Palette */}
+      {/* 3. VS Code Bottom Status Bar */}
+      <StatusBar
+        vaultName={vault.vaultName}
+        noteCount={vault.notes.length}
+        tagCount={vault.allTags.length}
+        wordCount={activeNote?.wordCount}
+        backlinkCount={activeNote ? activeBacklinks.length : undefined}
+        modeLabel={statusModeLabel}
+        theme={theme}
+        onSwitchVault={handleSwitchVault}
+        onOpenGraph={() => openGraphTab(false)}
+        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+      />
+
+      {/* VS Code Quick Open / Command Palette (⌘K / ⌘P) */}
       <CommandPalette
         open={searchOpen}
         notes={vault.notes}
@@ -563,43 +701,40 @@ export const App: React.FC = () => {
         theme={theme}
         onClose={() => setSearchOpen(false)}
         onSelectNote={openNote}
-        onSelectDatabase={openDatabase}
+        onSelectDatabase={(dbId) => openDatabase(dbId)}
         onCreateNoteWithTitle={(title) => handleCreateNote('', title)}
         onCreateDatabase={() => {
           setModal({ type: 'database', parentFolder: '' });
           setModalInput('');
           setModalIcon('🗂️');
         }}
-        onOpenGraph={() => {
-          setGraphLocalMode(false);
-          setActiveView('graph');
-        }}
+        onOpenGraph={() => openGraphTab(false)}
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         onSwitchVault={handleSwitchVault}
       />
 
-      {/* Inline Create Folder / Create Database Modal */}
+      {/* Create Folder / Database Modal */}
       {modal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-[2px] px-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[1px] px-4"
           onMouseDown={() => setModal(null)}
         >
           <form
             onSubmit={handleModalSubmit}
             onMouseDown={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5"
+            className="w-full max-w-md rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-5"
             style={{ boxShadow: 'var(--shadow-lg)' }}
           >
             <div className="flex items-center justify-between mb-4">
-              <h3 className="font-serif-display text-2xl text-[var(--text-primary)]">
+              <h3 className="text-base font-semibold text-[var(--text-primary)]">
                 {modal.type === 'folder' ? 'Yeni Klasör Oluştur' : 'Yeni Veritabanı Oluştur'}
               </h3>
               <button
                 type="button"
                 onClick={() => setModal(null)}
-                className="p-1 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-muted)] cursor-pointer"
+                className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] cursor-pointer"
               >
-                <X size={16} />
+                <X size={15} />
               </button>
             </div>
 
@@ -614,10 +749,10 @@ export const App: React.FC = () => {
                       key={ic}
                       type="button"
                       onClick={() => setModalIcon(ic)}
-                      className={`w-9 h-9 rounded-lg border text-base flex items-center justify-center cursor-pointer transition ${
+                      className={`w-8 h-8 rounded border text-base flex items-center justify-center cursor-pointer transition ${
                         modalIcon === ic
                           ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                          : 'border-[var(--border-subtle)] hover:bg-[var(--bg-hover)]'
+                          : 'border-[var(--vsc-border)] hover:bg-[var(--vsc-hover)]'
                       }`}
                     >
                       {ic}
@@ -638,20 +773,20 @@ export const App: React.FC = () => {
               placeholder={
                 modal.type === 'folder' ? 'Örn: Araştırmalar' : 'Örn: Okuma Listesi'
               }
-              className="w-full px-3 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)] mb-4"
+              className="w-full px-3 py-2 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)] mb-4"
             />
 
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setModal(null)}
-                className="px-3.5 py-1.5 rounded-lg text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                className="px-3 py-1.5 rounded text-xs text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] cursor-pointer"
               >
                 İptal
               </button>
               <button
                 type="submit"
-                className="px-4 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold cursor-pointer"
+                className="px-4 py-1.5 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold cursor-pointer"
               >
                 Oluştur
               </button>

@@ -1,59 +1,50 @@
 @import "tailwindcss";
 
 :root,
-[data-theme="light"] {
-  --bg-canvas: #faf6f1;
-  --bg-sidebar: #f2ebe2;
-  --bg-elevated: #fffdf9;
-  --bg-subtle: #ebe2d6;
-  --bg-hover: rgba(139, 86, 56, 0.08);
-  --bg-active: rgba(198, 88, 51, 0.13);
-  --border-subtle: #e5d9ca;
-  --border-strong: #d4c3b0;
-
-  --text-primary: #241c17;
-  --text-secondary: #68584d;
-  --text-muted: #98877a;
-
-  --accent: #c65833;
-  --accent-hover: #ab4725;
-  --accent-soft: rgba(198, 88, 51, 0.12);
-  --accent-border: rgba(198, 88, 51, 0.3);
-
-  --sage: #547357;
-  --sage-soft: rgba(84, 115, 87, 0.14);
-  --ochre: #b97d22;
-  --ochre-soft: rgba(185, 125, 34, 0.14);
-  --slate: #4f6b82;
-  --slate-soft: rgba(79, 107, 130, 0.14);
-  --plum: #85526e;
-  --plum-soft: rgba(133, 82, 110, 0.14);
-  --crimson: #b8423a;
-  --crimson-soft: rgba(184, 66, 58, 0.14);
-
-  --shadow-sm: 0 1px 2px rgba(36, 28, 23, 0.05);
-  --shadow-md: 0 8px 24px rgba(36, 28, 23, 0.09);
-  --shadow-lg: 0 20px 50px rgba(36, 28, 23, 0.16);
-}
-
 [data-theme="dark"] {
-  --bg-canvas: #161311;
-  --bg-sidebar: #1d1916;
-  --bg-elevated: #241f1c;
-  --bg-subtle: #2d2723;
-  --bg-hover: rgba(244, 236, 228, 0.06);
-  --bg-active: rgba(224, 115, 77, 0.16);
-  --border-subtle: #322b26;
-  --border-strong: #463c35;
+  /* VS Code Dark+ Chrome with warm Terracotta identity */
+  --vsc-activity-bg: #181818;
+  --vsc-sidebar-bg: #1f1f1f;
+  --vsc-titlebar-bg: #181818;
+  --vsc-tabbar-bg: #181818;
+  --vsc-tab-inactive-bg: #181818;
+  --vsc-tab-active-bg: #191919;
+  --vsc-editor-bg: #191919;
+  --vsc-elevated: #252526;
+  --vsc-subtle: #2d2d2d;
+  --vsc-hover: rgba(255, 255, 255, 0.06);
+  --vsc-active: rgba(224, 115, 77, 0.16);
+  --vsc-border: #2b2b2b;
+  --vsc-border-strong: #3c3c3c;
+  --vsc-tree-indent: rgba(255, 255, 255, 0.09);
+  --vsc-statusbar-bg: #181818;
+  --vsc-statusbar-fg: #cccccc;
 
-  --text-primary: #f4ece4;
-  --text-secondary: #b4a599;
-  --text-muted: #7d6f65;
+  /* Mapped legacy tokens for seamless compatibility */
+  --bg-canvas: var(--vsc-editor-bg);
+  --bg-sidebar: var(--vsc-sidebar-bg);
+  --bg-elevated: var(--vsc-elevated);
+  --bg-subtle: var(--vsc-subtle);
+  --bg-hover: var(--vsc-hover);
+  --bg-active: var(--vsc-active);
+  --border-subtle: var(--vsc-border);
+  --border-strong: var(--vsc-border-strong);
 
+  /* Notion Dark Typography & Surfaces inside pages */
+  --text-primary: rgba(255, 255, 255, 0.88);
+  --text-secondary: rgba(255, 255, 255, 0.62);
+  --text-muted: rgba(255, 255, 255, 0.38);
+
+  --notion-callout-bg: #252525;
+  --notion-code-bg: #242424;
+  --notion-hover: rgba(255, 255, 255, 0.055);
+  --notion-selection: rgba(224, 115, 77, 0.28);
+
+  /* Terracotta Accent Palette */
   --accent: #e0734d;
   --accent-hover: #ee8561;
   --accent-soft: rgba(224, 115, 77, 0.16);
-  --accent-border: rgba(224, 115, 77, 0.36);
+  --accent-border: rgba(224, 115, 77, 0.35);
 
   --sage: #7ea881;
   --sage-soft: rgba(126, 168, 129, 0.16);
@@ -66,9 +57,68 @@
   --crimson: #e06c64;
   --crimson-soft: rgba(224, 108, 100, 0.16);
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
-  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.6);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.65);
+}
+
+[data-theme="light"] {
+  /* VS Code Light+ Chrome */
+  --vsc-activity-bg: #ececec;
+  --vsc-sidebar-bg: #f3f3f3;
+  --vsc-titlebar-bg: #ececec;
+  --vsc-tabbar-bg: #ececec;
+  --vsc-tab-inactive-bg: #ececec;
+  --vsc-tab-active-bg: #ffffff;
+  --vsc-editor-bg: #ffffff;
+  --vsc-elevated: #ffffff;
+  --vsc-subtle: #e8e8e8;
+  --vsc-hover: rgba(0, 0, 0, 0.05);
+  --vsc-active: rgba(198, 88, 51, 0.12);
+  --vsc-border: #e2e2e2;
+  --vsc-border-strong: #cccccc;
+  --vsc-tree-indent: rgba(0, 0, 0, 0.09);
+  --vsc-statusbar-bg: #ececec;
+  --vsc-statusbar-fg: #444444;
+
+  --bg-canvas: var(--vsc-editor-bg);
+  --bg-sidebar: var(--vsc-sidebar-bg);
+  --bg-elevated: var(--vsc-elevated);
+  --bg-subtle: var(--vsc-subtle);
+  --bg-hover: var(--vsc-hover);
+  --bg-active: var(--vsc-active);
+  --border-subtle: var(--vsc-border);
+  --border-strong: var(--vsc-border-strong);
+
+  /* Crisp Notion Light Page Interior */
+  --text-primary: #37352f;
+  --text-secondary: rgba(55, 53, 47, 0.68);
+  --text-muted: rgba(55, 53, 47, 0.45);
+
+  --notion-callout-bg: #f1f1ef;
+  --notion-code-bg: #f7f6f3;
+  --notion-hover: rgba(55, 53, 47, 0.06);
+  --notion-selection: rgba(198, 88, 51, 0.22);
+
+  --accent: #c65833;
+  --accent-hover: #ab4725;
+  --accent-soft: rgba(198, 88, 51, 0.11);
+  --accent-border: rgba(198, 88, 51, 0.3);
+
+  --sage: #448361;
+  --sage-soft: rgba(68, 131, 97, 0.13);
+  --ochre: #cb912f;
+  --ochre-soft: rgba(203, 145, 47, 0.14);
+  --slate: #337ea9;
+  --slate-soft: rgba(51, 126, 169, 0.13);
+  --plum: #9065b0;
+  --plum-soft: rgba(144, 101, 176, 0.13);
+  --crimson: #d44c47;
+  --crimson-soft: rgba(212, 76, 71, 0.13);
+
+  --shadow-sm: 0 1px 2px rgba(15, 15, 15, 0.06);
+  --shadow-md: 0 8px 24px rgba(15, 15, 15, 0.1);
+  --shadow-lg: 0 18px 48px rgba(15, 15, 15, 0.16);
 }
 
 * {
@@ -81,11 +131,15 @@ body,
   height: 100%;
   margin: 0;
   padding: 0;
-  background-color: var(--bg-canvas);
+  background-color: var(--vsc-editor-bg);
   color: var(--text-primary);
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
+}
+
+::selection {
+  background: var(--notion-selection);
 }
 
 /* macOS custom draggable titlebar region */
@@ -97,10 +151,10 @@ body,
   -webkit-app-region: no-drag;
 }
 
-/* Refined scrollbars */
+/* VS Code slim scrollbars */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
@@ -108,12 +162,12 @@ body,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
-  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.25);
+  border-radius: 0;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--text-muted);
+  background: rgba(128, 128, 128, 0.45);
 }
 
 .font-serif-display {
@@ -124,21 +178,41 @@ body,
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-/* TipTap / ProseMirror Hybrid Block Editor Styling */
+/* ========================================================
+   PURE NOTION PAGE CANVAS STYLING (ProseMirror / TipTap)
+   ======================================================== */
+.notion-font-sans {
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Helvetica, sans-serif;
+}
+
+.notion-font-serif {
+  font-family: Georgia, 'Instrument Serif', Cambria, 'Times New Roman', serif;
+}
+
+.notion-font-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 .terracota-editor .ProseMirror {
   outline: none;
-  min-height: 420px;
-  padding-bottom: 140px;
-  font-size: 15.5px;
-  line-height: 1.72;
+  min-height: 440px;
+  padding-bottom: 180px;
+  font-size: 16px;
+  line-height: 1.6;
   color: var(--text-primary);
+  caret-color: var(--text-primary);
 }
 
-.terracota-editor .ProseMirror > * + * {
-  margin-top: 0.55em;
+.terracota-editor .ProseMirror > * {
+  position: relative;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  margin-top: 1px;
+  margin-bottom: 1px;
 }
 
-.terracota-editor .ProseMirror p.is-editor-empty:first-child::before {
+.terracota-editor .ProseMirror p.is-editor-empty:first-child::before,
+.terracota-editor .ProseMirror .is-empty::before {
   content: attr(data-placeholder);
   float: left;
   color: var(--text-muted);
@@ -147,66 +221,66 @@ body,
 }
 
 .terracota-editor .ProseMirror h1 {
-  font-family: 'Instrument Serif', Georgia, serif;
-  font-size: 2.25rem;
-  font-weight: 400;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
-  margin-top: 1.2em;
-  margin-bottom: 0.35em;
+  font-size: 1.875rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  margin-top: 1.5em;
+  margin-bottom: 0.2em;
   color: var(--text-primary);
 }
 
 .terracota-editor .ProseMirror h2 {
-  font-size: 1.45rem;
+  font-size: 1.5rem;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.32;
   letter-spacing: -0.015em;
-  margin-top: 1.25em;
-  margin-bottom: 0.3em;
-  padding-bottom: 0.25em;
-  border-bottom: 1px solid var(--border-subtle);
+  margin-top: 1.3em;
+  margin-bottom: 0.15em;
   color: var(--text-primary);
 }
 
 .terracota-editor .ProseMirror h3 {
-  font-size: 1.15rem;
+  font-size: 1.25rem;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.35;
   margin-top: 1em;
-  margin-bottom: 0.2em;
+  margin-bottom: 0.1em;
   color: var(--text-primary);
 }
 
 .terracota-editor .ProseMirror ul {
   list-style-type: disc;
-  padding-left: 1.45rem;
+  padding-left: 1.5rem;
+  margin: 0.25rem 0;
 }
 
 .terracota-editor .ProseMirror ol {
   list-style-type: decimal;
-  padding-left: 1.45rem;
+  padding-left: 1.5rem;
+  margin: 0.25rem 0;
 }
 
 .terracota-editor .ProseMirror li {
-  margin: 0.22rem 0;
+  margin: 0.15rem 0;
 }
 
 .terracota-editor .ProseMirror ul[data-type="taskList"] {
   list-style: none;
   padding-left: 0;
+  margin: 0.3rem 0;
 }
 
 .terracota-editor .ProseMirror ul[data-type="taskList"] li {
   display: flex;
   align-items: flex-start;
-  gap: 0.6rem;
-  margin: 0.35rem 0;
+  gap: 0.55rem;
+  margin: 0.22rem 0;
 }
 
 .terracota-editor .ProseMirror ul[data-type="taskList"] li > label {
   flex: 0 0 auto;
-  margin-top: 0.28rem;
+  margin-top: 0.22rem;
   user-select: none;
 }
 
@@ -215,7 +289,7 @@ body,
   width: 16px;
   height: 16px;
   cursor: pointer;
-  border-radius: 4px;
+  border-radius: 3px;
 }
 
 .terracota-editor .ProseMirror ul[data-type="taskList"] li[data-checked="true"] > div {
@@ -223,34 +297,36 @@ body,
   color: var(--text-muted);
 }
 
+/* Pure Notion Quote */
 .terracota-editor .ProseMirror blockquote {
-  border-left: 3px solid var(--accent);
-  padding: 0.35rem 1rem;
-  margin: 0.85rem 0;
-  color: var(--text-secondary);
-  background: var(--accent-soft);
-  border-radius: 0 8px 8px 0;
+  border-left: 3px solid var(--text-primary);
+  padding: 0.15rem 0 0.15rem 0.95rem;
+  margin: 0.55rem 0;
+  color: var(--text-primary);
+  background: transparent;
 }
 
+/* Pure Notion Inline Code */
 .terracota-editor .ProseMirror code {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.86em;
-  background: var(--bg-subtle);
-  color: var(--accent);
-  padding: 0.14rem 0.38rem;
-  border-radius: 5px;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 85%;
+  background: var(--notion-hover);
+  color: #eb5757;
+  padding: 0.15em 0.38em;
+  border-radius: 4px;
 }
 
+/* Pure Notion Code Block */
 .terracota-editor .ProseMirror pre {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.86rem;
-  line-height: 1.6;
-  background: var(--bg-sidebar);
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  padding: 0.95rem 1.15rem;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  background: var(--notion-code-bg);
+  border-radius: 6px;
+  padding: 1.15rem 1.35rem;
   overflow-x: auto;
-  margin: 0.9rem 0;
+  margin: 0.65rem 0;
+  border: 1px solid var(--vsc-border);
 }
 
 .terracota-editor .ProseMirror pre code {
@@ -261,112 +337,112 @@ body,
 
 .terracota-editor .ProseMirror hr {
   border: none;
-  border-top: 1px solid var(--border-subtle);
-  margin: 1.5rem 0;
+  border-top: 1px solid var(--vsc-border);
+  margin: 1.15rem 0;
 }
 
 .terracota-editor .ProseMirror mark {
   background-color: var(--ochre-soft);
-  color: var(--text-primary);
-  padding: 0.08rem 0.25rem;
-  border-radius: 4px;
+  color: inherit;
+  padding: 0.05em 0.2em;
+  border-radius: 3px;
 }
 
 .terracota-editor .ProseMirror a {
-  color: var(--accent);
+  color: var(--text-secondary);
   text-decoration: underline;
+  text-decoration-color: var(--border-strong);
   text-underline-offset: 3px;
 }
 
-/* Wikilink chip inside editor */
+.terracota-editor .ProseMirror a:hover {
+  color: var(--text-primary);
+}
+
+/* Notion-style inline page mention / Wikilink */
 .terracota-wikilink {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 0.04rem 0.45rem;
+  gap: 4px;
+  padding: 0.02rem 0.35rem;
   margin: 0 1px;
-  border-radius: 6px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  border: 1px solid var(--accent-border);
+  border-radius: 4px;
+  background: var(--notion-hover);
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border-strong);
   font-weight: 500;
-  font-size: 0.93em;
+  font-size: 0.95em;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background 0.12s ease, color 0.12s ease;
   text-decoration: none;
   vertical-align: baseline;
 }
 
 .terracota-wikilink:hover {
-  background: var(--accent);
-  color: #fff;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-bottom-color: var(--accent);
 }
 
 .terracota-wikilink::before {
   content: '↗';
-  font-size: 0.78em;
-  opacity: 0.78;
+  font-size: 0.8em;
+  color: var(--accent);
 }
 
-/* Callout block */
+/* Pure Notion Callout Block */
 .terracota-callout {
-  border-radius: 12px;
-  padding: 0.85rem 1rem;
-  margin: 0.9rem 0;
-  border: 1px solid var(--accent-border);
-  background: var(--accent-soft);
+  border-radius: 6px;
+  padding: 0.9rem 1rem;
+  margin: 0.55rem 0;
+  background: var(--notion-callout-bg);
+  border: 1px solid transparent;
 }
 
 .terracota-callout[data-callout-type="info"] {
-  border-color: rgba(79, 107, 130, 0.35);
   background: var(--slate-soft);
 }
 
 .terracota-callout[data-callout-type="tip"] {
-  border-color: rgba(84, 115, 87, 0.35);
   background: var(--sage-soft);
 }
 
 .terracota-callout[data-callout-type="warning"] {
-  border-color: rgba(185, 125, 34, 0.38);
   background: var(--ochre-soft);
 }
 
-/* Toggle block */
+/* Pure Notion Borderless Toggle Block */
 .terracota-toggle {
-  border-radius: 10px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-elevated);
-  padding: 0.55rem 0.85rem;
-  margin: 0.75rem 0;
+  padding: 0.2rem 0;
+  margin: 0.25rem 0;
+  background: transparent;
 }
 
-/* Tables inside TipTap */
+/* Pure Notion Simple Table */
 .terracota-editor .ProseMirror table {
   border-collapse: collapse;
   table-layout: fixed;
   width: 100%;
-  margin: 1rem 0;
+  margin: 0.75rem 0;
   overflow: hidden;
-  border-radius: 10px;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--vsc-border);
 }
 
 .terracota-editor .ProseMirror td,
 .terracota-editor .ProseMirror th {
   min-width: 1em;
-  border: 1px solid var(--border-subtle);
-  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--vsc-border);
+  padding: 0.45rem 0.65rem;
   vertical-align: top;
   position: relative;
+  font-size: 0.92rem;
 }
 
 .terracota-editor .ProseMirror th {
-  font-weight: 600;
+  font-weight: 500;
   text-align: left;
-  background-color: var(--bg-sidebar);
-  color: var(--text-secondary);
-  font-size: 0.86rem;
+  background-color: var(--notion-callout-bg);
+  color: var(--text-primary);
 }
 
 /* Cover banner gradients */

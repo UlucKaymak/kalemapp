@@ -224,7 +224,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
           <div className="flex items-start gap-3">
             <span className="text-4xl leading-none mt-0.5">{database.icon}</span>
             <div>
-              <h1 className="font-serif-display text-3xl sm:text-4xl leading-tight text-[var(--text-primary)]">
+              <h1 className="text-3xl font-bold tracking-[-0.02em] leading-tight text-[var(--text-primary)]">
                 {database.name}
               </h1>
               {database.description && (
