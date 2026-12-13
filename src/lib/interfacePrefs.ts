@@ -1,9 +1,12 @@
-export type NewPageButtonSlot =
+export type QuickCreateSlot =
   | 'titlebar'
   | 'activityBar'
   | 'sidebarHeader'
   | 'tabBar'
   | 'floating';
+
+/** @deprecated Use QuickCreateSlot */
+export type NewPageButtonSlot = QuickCreateSlot;
 
 export type NewPageDefaultAction = 'note' | 'canvas' | 'picker';
 export type TabBarNewButtonStyle = 'rightActions' | 'afterTabs' | 'both';
@@ -14,7 +17,10 @@ export type ActivityBarPosition = 'left' | 'hidden';
 export type UiDensity = 'comfortable' | 'compact';
 
 export interface InterfacePrefs {
-  newPageSlots: NewPageButtonSlot[];
+  newPageSlots: QuickCreateSlot[];
+  newCanvasSlots: QuickCreateSlot[];
+  newBaseSlots: QuickCreateSlot[];
+  newFolderSlots: QuickCreateSlot[];
   newPageAction: NewPageDefaultAction;
   tabBarNewStyle: TabBarNewButtonStyle;
   titleBarSearch: TitleBarSearchStyle;
@@ -25,7 +31,7 @@ export interface InterfacePrefs {
   density: UiDensity;
 }
 
-export const ALL_NEW_PAGE_SLOTS: NewPageButtonSlot[] = [
+export const ALL_QUICK_CREATE_SLOTS: QuickCreateSlot[] = [
   'titlebar',
   'activityBar',
   'sidebarHeader',
@@ -33,8 +39,14 @@ export const ALL_NEW_PAGE_SLOTS: NewPageButtonSlot[] = [
   'floating',
 ];
 
+/** @deprecated Use ALL_QUICK_CREATE_SLOTS */
+export const ALL_NEW_PAGE_SLOTS = ALL_QUICK_CREATE_SLOTS;
+
 export const DEFAULT_INTERFACE_PREFS: InterfacePrefs = {
   newPageSlots: ['sidebarHeader', 'tabBar'],
+  newCanvasSlots: ['sidebarHeader'],
+  newBaseSlots: ['sidebarHeader'],
+  newFolderSlots: ['sidebarHeader'],
   newPageAction: 'note',
   tabBarNewStyle: 'rightActions',
   titleBarSearch: 'full',
@@ -46,22 +58,43 @@ export const DEFAULT_INTERFACE_PREFS: InterfacePrefs = {
 };
 
 const STORAGE_KEY = 'kalem_ui_layout_prefs';
-const VALID_SLOTS = new Set<NewPageButtonSlot>(ALL_NEW_PAGE_SLOTS);
+const VALID_SLOTS = new Set<QuickCreateSlot>(ALL_QUICK_CREATE_SLOTS);
+
+function sanitizeSlotList(
+  value: unknown,
+  fallback: QuickCreateSlot[]
+): QuickCreateSlot[] {
+  if (!Array.isArray(value)) return [...fallback];
+  return Array.from(
+    new Set(
+      value.filter(
+        (s): s is QuickCreateSlot =>
+          typeof s === 'string' && VALID_SLOTS.has(s as QuickCreateSlot)
+      )
+    )
+  );
+}
 
 export function sanitizeInterfacePrefs(raw: unknown): InterfacePrefs {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_INTERFACE_PREFS };
   const obj = raw as Record<string, unknown>;
 
-  const newPageSlots = Array.isArray(obj.newPageSlots)
-    ? Array.from(
-        new Set(
-          obj.newPageSlots.filter(
-            (s): s is NewPageButtonSlot =>
-              typeof s === 'string' && VALID_SLOTS.has(s as NewPageButtonSlot)
-          )
-        )
-      )
-    : [...DEFAULT_INTERFACE_PREFS.newPageSlots];
+  const newPageSlots = sanitizeSlotList(
+    obj.newPageSlots,
+    DEFAULT_INTERFACE_PREFS.newPageSlots
+  );
+  const newCanvasSlots = sanitizeSlotList(
+    obj.newCanvasSlots,
+    DEFAULT_INTERFACE_PREFS.newCanvasSlots
+  );
+  const newBaseSlots = sanitizeSlotList(
+    obj.newBaseSlots,
+    DEFAULT_INTERFACE_PREFS.newBaseSlots
+  );
+  const newFolderSlots = sanitizeSlotList(
+    obj.newFolderSlots,
+    DEFAULT_INTERFACE_PREFS.newFolderSlots
+  );
 
   const newPageAction: NewPageDefaultAction =
     obj.newPageAction === 'note' ||
@@ -113,6 +146,9 @@ export function sanitizeInterfacePrefs(raw: unknown): InterfacePrefs {
 
   return {
     newPageSlots,
+    newCanvasSlots,
+    newBaseSlots,
+    newFolderSlots,
     newPageAction,
     tabBarNewStyle,
     titleBarSearch,

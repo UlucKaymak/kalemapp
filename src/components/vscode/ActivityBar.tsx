@@ -8,8 +8,10 @@ import {
   Database,
   FilePlus,
   Files,
+  FolderPlus,
   Hash,
   Keyboard,
+  LayoutDashboard,
   Moon,
   Network,
   Search,
@@ -28,11 +30,17 @@ interface ActivityBarProps {
   showStatusBar?: boolean;
   bottomPanelOpen?: boolean;
   showNewPageButton?: boolean;
+  showNewCanvasButton?: boolean;
+  showNewBaseButton?: boolean;
+  showNewFolderButton?: boolean;
   unreadMentionsCount: number;
   theme: ThemeMode;
   onSelectPanel: (panel: ActivityPanel) => void;
   onOpenGraph: () => void;
   onNewPage?: (anchorEl: HTMLElement) => void;
+  onNewCanvas?: () => void;
+  onNewBase?: () => void;
+  onNewFolder?: () => void;
   onOpenSettings?: (section?: 'workbench' | 'interface' | 'vaults' | 'shortcuts') => void;
   onOpenCommandPalette: () => void;
   onToggleStatusBar?: () => void;
@@ -49,11 +57,17 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
   showStatusBar = false,
   bottomPanelOpen = false,
   showNewPageButton = false,
+  showNewCanvasButton = false,
+  showNewBaseButton = false,
+  showNewFolderButton = false,
   unreadMentionsCount,
   theme,
   onSelectPanel,
   onOpenGraph,
   onNewPage,
+  onNewCanvas,
+  onNewBase,
+  onNewFolder,
   onOpenSettings,
   onOpenCommandPalette,
   onToggleStatusBar,
@@ -102,16 +116,53 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
     >
       {/* Top Activity Icons */}
       <div className="flex flex-col items-center w-full gap-0.5">
-        {showNewPageButton && onNewPage && (
+        {((showNewPageButton && onNewPage) ||
+          (showNewCanvasButton && onNewCanvas) ||
+          (showNewBaseButton && onNewBase) ||
+          (showNewFolderButton && onNewFolder)) && (
           <>
-            <button
-              type="button"
-              onClick={(e) => onNewPage(e.currentTarget)}
-              title={t('tab.newPage')}
-              className="w-8 h-8 mb-1 rounded-lg bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] flex items-center justify-center transition cursor-pointer outline-none"
-            >
-              <FilePlus size={16} strokeWidth={1.9} />
-            </button>
+            <div className="flex flex-col items-center gap-1 mb-1">
+              {showNewPageButton && onNewPage && (
+                <button
+                  type="button"
+                  onClick={(e) => onNewPage(e.currentTarget)}
+                  title={t('tab.newPage')}
+                  className="w-8 h-8 rounded-lg bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] flex items-center justify-center transition cursor-pointer outline-none"
+                >
+                  <FilePlus size={15} strokeWidth={1.9} />
+                </button>
+              )}
+              {showNewCanvasButton && onNewCanvas && (
+                <button
+                  type="button"
+                  onClick={onNewCanvas}
+                  title={locale === 'en' ? 'New Canvas' : 'Yeni Canvas'}
+                  className="w-8 h-8 rounded-lg hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center transition cursor-pointer outline-none"
+                >
+                  <LayoutDashboard size={15} strokeWidth={1.8} />
+                </button>
+              )}
+              {showNewBaseButton && onNewBase && (
+                <button
+                  type="button"
+                  onClick={onNewBase}
+                  title={locale === 'en' ? 'New Base' : 'Yeni Base'}
+                  className="w-8 h-8 rounded-lg hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center transition cursor-pointer outline-none"
+                >
+                  <Database size={15} strokeWidth={1.8} />
+                </button>
+              )}
+              {showNewFolderButton && onNewFolder && (
+                <button
+                  type="button"
+                  onClick={onNewFolder}
+                  title={locale === 'en' ? 'New Folder' : 'Yeni Klasör'}
+                  className="w-8 h-8 rounded-lg hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center transition cursor-pointer outline-none"
+                >
+                  <FolderPlus size={15} strokeWidth={1.8} />
+                </button>
+              )}
+            </div>
             <div className="w-6 h-px bg-[var(--vsc-border)] mb-1" />
           </>
         )}

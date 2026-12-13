@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Arayüz Düzenleme: Yeni Canvas, Yeni Base & Yeni Klasör Buton Konumları
+- **Tüm Hızlı Oluşturma Butonları İçin Bağımsız Konum Dropdown'ları (`src/lib/interfacePrefs.ts`, `SettingsView.tsx`, `TitleBar.tsx`, `ActivityBar.tsx`, `SideBar.tsx`, `TabBar.tsx`, `App.tsx`):**
+  - `Yeni Sayfa` butonuna ek olarak **Yeni Canvas**, **Yeni Base** ve **Yeni Klasör** butonları da 5 arayüz alanında (`Üst Başlık Çubuğu`, `Sol Aktivite Çubuğu`, `Sol Gezgin Üst Çubuğu`, `Sekme Çubuğu`, `Sağ Alt Yüzer Buton`) bağımsız olarak çoklu seçim dropdown'larıyla açılıp kapatılabilir.
+  - Sağ alt yüzer alanda birden fazla buton seçildiğinde otomatik olarak kompakt bir yüzer hızlı oluşturma çubuğu (dock) oluşur.
+
 ### 2026-12-14 — Sadeleştirilmiş Ayarlar Menüsü (`ActivityBar`)
 - **Minimal Ayarlar Popover'ı (`src/components/vscode/ActivityBar.tsx`):**
   - Sol alt Ayarlar dişli ikonuna tıklandığında açılan 8 öğeli kalabalık menü sadeleştirilerek yalnızca 4 temel öğeye indirildi: **Ayarlar (`⌘,`)**, **Arayüz Düzenleme**, **Klavye Kısayolları** ve **Komut Paleti (`⌘⇧P`)**.

@@ -21,6 +21,7 @@ import {
   createCanvas,
   createNote,
   deleteCanvas,
+  ensureStarterVault,
   readCanvas,
   readNote,
   renameCanvas,
@@ -30,6 +31,7 @@ import {
   writeCanvas,
   writeNote,
 } from '../electron/vaultService';
+import { getStarterVaultFiles } from '../electron/starterVault';
 import {
   computeAccentTokens,
   normalizeHex,
@@ -596,6 +598,9 @@ describe('Notion Pro Base Column Calculations', () => {
     expect(sanitizeInterfacePrefs(null)).toEqual(DEFAULT_INTERFACE_PREFS);
     const custom = sanitizeInterfacePrefs({
       newPageSlots: ['titlebar', 'floating', 'invalid-slot', 'titlebar'],
+      newCanvasSlots: ['tabBar', 'floating'],
+      newBaseSlots: ['titlebar', 'activityBar'],
+      newFolderSlots: [],
       newPageAction: 'picker',
       tabBarNewStyle: 'afterTabs',
       titleBarSearch: 'compact',
@@ -606,6 +611,9 @@ describe('Notion Pro Base Column Calculations', () => {
       density: 'compact',
     });
     expect(custom.newPageSlots).toEqual(['titlebar', 'floating']);
+    expect(custom.newCanvasSlots).toEqual(['tabBar', 'floating']);
+    expect(custom.newBaseSlots).toEqual(['titlebar', 'activityBar']);
+    expect(custom.newFolderSlots).toEqual([]);
     expect(custom.newPageAction).toBe('picker');
     expect(custom.tabBarNewStyle).toBe('afterTabs');
     expect(custom.titleBarSearch).toBe('compact');
@@ -614,5 +622,31 @@ describe('Notion Pro Base Column Calculations', () => {
     expect(custom.tabBarActions).toBe('essential');
     expect(custom.activityBar).toBe('hidden');
     expect(custom.density).toBe('compact');
+  });
+
+  it('seeds a default vault with a single concise welcome markdown file', async () => {
+    const starterFiles = getStarterVaultFiles();
+    expect(starterFiles).toHaveLength(1);
+    expect(starterFiles[0].relativePath).toBe('Hoş Geldin.md');
+
+    const { frontmatter, content } = parseFrontmatter(starterFiles[0].content);
+    expect(frontmatter.title).toBe("Kalem'e Hoş Geldin");
+    expect(extractWikilinks(content)).toEqual([]);
+    expect(extractTags(content, frontmatter)).toEqual(['başlangıç']);
+
+    const emptyVaultDir = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-starter-'));
+    try {
+      await ensureStarterVault(emptyVaultDir);
+      const index = await scanVault(emptyVaultDir);
+      expect(index.notes).toHaveLength(1);
+      expect(index.notes[0].id).toBe('Hoş Geldin.md');
+      expect(index.folders).toEqual([]);
+      expect(index.databases).toEqual([]);
+      expect(index.canvases).toEqual([]);
+      expect(index.brokenLinks).toEqual([]);
+    } finally {
+      clearVaultCache(emptyVaultDir);
+      await fs.rm(emptyVaultDir, { recursive: true, force: true });
+    }
   });
 });

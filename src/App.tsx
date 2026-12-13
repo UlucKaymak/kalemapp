@@ -69,6 +69,7 @@ import { CanvasView } from '@/components/canvas/CanvasView';
 import { CommandPalette } from '@/components/search/CommandPalette';
 import {
   FilePlus,
+  FolderPlus,
   LayoutDashboard,
   Network,
   Database,
@@ -1773,6 +1774,9 @@ export const App: React.FC = () => {
         bottomPanelOpen={bottomPanelOpen}
         inspectorOpen={inspectorOpen}
         showNewPageButton={interfacePrefs.newPageSlots.includes('titlebar')}
+        showNewCanvasButton={interfacePrefs.newCanvasSlots.includes('titlebar')}
+        showNewBaseButton={interfacePrefs.newBaseSlots.includes('titlebar')}
+        showNewFolderButton={interfacePrefs.newFolderSlots.includes('titlebar')}
         searchStyle={interfacePrefs.titleBarSearch}
         showSettingsButton={interfacePrefs.activityBar === 'hidden'}
         onNewPage={(anchorEl) => {
@@ -1783,6 +1787,16 @@ export const App: React.FC = () => {
           } else {
             void handleCreateNote('', 'Adsız', undefined, focusedGroup);
           }
+        }}
+        onNewCanvas={() => void handleCreateCanvas('')}
+        onNewBase={() => {
+          setModal({ type: 'database', parentFolder: '' });
+          setModalInput('');
+          setModalIcon('ms:database');
+        }}
+        onNewFolder={() => {
+          setModal({ type: 'folder', parentFolder: '' });
+          setModalInput('');
         }}
         onOpenSettings={() => openSettingsTab('interface')}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
@@ -1802,6 +1816,9 @@ export const App: React.FC = () => {
             showStatusBar={showStatusBar}
             bottomPanelOpen={bottomPanelOpen}
             showNewPageButton={interfacePrefs.newPageSlots.includes('activityBar')}
+            showNewCanvasButton={interfacePrefs.newCanvasSlots.includes('activityBar')}
+            showNewBaseButton={interfacePrefs.newBaseSlots.includes('activityBar')}
+            showNewFolderButton={interfacePrefs.newFolderSlots.includes('activityBar')}
             unreadMentionsCount={unreadMentionsCount}
             theme={theme}
             onSelectPanel={handleSelectActivityPanel}
@@ -1814,6 +1831,16 @@ export const App: React.FC = () => {
               } else {
                 void handleCreateNote('', 'Adsız', undefined, focusedGroup);
               }
+            }}
+            onNewCanvas={() => void handleCreateCanvas('')}
+            onNewBase={() => {
+              setModal({ type: 'database', parentFolder: '' });
+              setModalInput('');
+              setModalIcon('ms:database');
+            }}
+            onNewFolder={() => {
+              setModal({ type: 'folder', parentFolder: '' });
+              setModalInput('');
             }}
             onOpenSettings={openSettingsTab}
             onOpenCommandPalette={openCommandPalette}
@@ -1842,6 +1869,9 @@ export const App: React.FC = () => {
             openTabs={openTabs}
             activeTabId={activeTabId}
             showNewPageButton={interfacePrefs.newPageSlots.includes('sidebarHeader')}
+            showNewCanvasButton={interfacePrefs.newCanvasSlots.includes('sidebarHeader')}
+            showNewBaseButton={interfacePrefs.newBaseSlots.includes('sidebarHeader')}
+            showNewFolderButton={interfacePrefs.newFolderSlots.includes('sidebarHeader')}
             showOpenEditors={interfacePrefs.showOpenEditors === 'show'}
             compactDensity={interfacePrefs.density === 'compact'}
             onNewPageAction={(anchorEl) => {
@@ -1910,6 +1940,9 @@ export const App: React.FC = () => {
                 isSplitOpen={isSplitOpen}
                 isGroupFocused={!isSplitOpen || focusedGroup === 'primary'}
                 showNewPageButton={interfacePrefs.newPageSlots.includes('tabBar')}
+                showNewCanvasButton={interfacePrefs.newCanvasSlots.includes('tabBar')}
+                showNewBaseButton={interfacePrefs.newBaseSlots.includes('tabBar')}
+                showNewFolderButton={interfacePrefs.newFolderSlots.includes('tabBar')}
                 newButtonStyle={interfacePrefs.tabBarNewStyle}
                 showBreadcrumbs={interfacePrefs.breadcrumbs === 'show'}
                 actionsVisibility={interfacePrefs.tabBarActions}
@@ -1933,6 +1966,16 @@ export const App: React.FC = () => {
                   } else {
                     void handleCreateNote('', 'Adsız', undefined, 'primary');
                   }
+                }}
+                onNewCanvas={() => void handleCreateCanvas('')}
+                onNewBase={() => {
+                  setModal({ type: 'database', parentFolder: '' });
+                  setModalInput('');
+                  setModalIcon('ms:database');
+                }}
+                onNewFolder={() => {
+                  setModal({ type: 'folder', parentFolder: '' });
+                  setModalInput('');
                 }}
                 onToggleEditorMode={() =>
                   setEditorMode((m) => (m === 'rich' ? 'source' : 'rich'))
@@ -2219,6 +2262,9 @@ export const App: React.FC = () => {
                     hasInkStrokes={tabHasInkStrokes(splitTab)}
                     isGroupFocused={focusedGroup === 'split'}
                     showNewPageButton={interfacePrefs.newPageSlots.includes('tabBar')}
+                    showNewCanvasButton={interfacePrefs.newCanvasSlots.includes('tabBar')}
+                    showNewBaseButton={interfacePrefs.newBaseSlots.includes('tabBar')}
+                    showNewFolderButton={interfacePrefs.newFolderSlots.includes('tabBar')}
                     newButtonStyle={interfacePrefs.tabBarNewStyle}
                     showBreadcrumbs={interfacePrefs.breadcrumbs === 'show'}
                     actionsVisibility={interfacePrefs.tabBarActions}
@@ -2242,6 +2288,16 @@ export const App: React.FC = () => {
                       } else {
                         void handleCreateNote('', 'Adsız', undefined, 'split');
                       }
+                    }}
+                    onNewCanvas={() => void handleCreateCanvas('')}
+                    onNewBase={() => {
+                      setModal({ type: 'database', parentFolder: '' });
+                      setModalInput('');
+                      setModalIcon('ms:database');
+                    }}
+                    onNewFolder={() => {
+                      setModal({ type: 'folder', parentFolder: '' });
+                      setModalInput('');
                     }}
                     onToggleEditorMode={() =>
                       setSplitEditorMode((m) => (m === 'rich' ? 'source' : 'rich'))
@@ -2386,30 +2442,116 @@ export const App: React.FC = () => {
             )}
           </div>
 
-          {/* Optional Floating Bottom-Right New Page Button (configured in Settings → Interface) */}
-          {interfacePrefs.newPageSlots.includes('floating') && (
-            <button
-              type="button"
-              onClick={(e) => {
-                if (interfacePrefs.newPageAction === 'picker') {
-                  setNewPageMenu({ anchorEl: e.currentTarget, group: focusedGroup });
-                } else if (interfacePrefs.newPageAction === 'canvas') {
-                  void handleCreateCanvas('');
-                } else {
-                  void handleCreateNote('', 'Adsız', undefined, focusedGroup);
-                }
-              }}
-              style={{
-                bottom: bottomPanelOpen ? bottomPanelHeight + 16 : 20,
-                boxShadow: 'var(--shadow-lg)',
-              }}
-              className="absolute right-5 z-30 inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-[var(--accent)] hover:opacity-95 text-[var(--accent-fg)] text-xs font-medium transition cursor-pointer outline-none"
-              title={t('tab.newPage')}
-            >
-              <FilePlus size={14} />
-              <span>{locale === 'en' ? 'New Page' : 'Yeni Sayfa'}</span>
-            </button>
-          )}
+          {/* Optional Floating Bottom-Right Quick-Create Dock (Page / Canvas / Base / Folder) */}
+          {(() => {
+            const floatItems: {
+              id: string;
+              label: string;
+              primary?: boolean;
+              Icon: React.ComponentType<{ size?: number }>;
+              onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
+            }[] = [];
+
+            if (interfacePrefs.newPageSlots.includes('floating')) {
+              floatItems.push({
+                id: 'page',
+                label: locale === 'en' ? 'New Page' : 'Yeni Sayfa',
+                primary: true,
+                Icon: FilePlus,
+                onClick: (e) => {
+                  if (interfacePrefs.newPageAction === 'picker') {
+                    setNewPageMenu({ anchorEl: e.currentTarget, group: focusedGroup });
+                  } else if (interfacePrefs.newPageAction === 'canvas') {
+                    void handleCreateCanvas('');
+                  } else {
+                    void handleCreateNote('', 'Adsız', undefined, focusedGroup);
+                  }
+                },
+              });
+            }
+            if (interfacePrefs.newCanvasSlots.includes('floating')) {
+              floatItems.push({
+                id: 'canvas',
+                label: locale === 'en' ? 'New Canvas' : 'Yeni Canvas',
+                Icon: LayoutDashboard,
+                onClick: () => void handleCreateCanvas(''),
+              });
+            }
+            if (interfacePrefs.newBaseSlots.includes('floating')) {
+              floatItems.push({
+                id: 'base',
+                label: locale === 'en' ? 'New Base' : 'Yeni Base',
+                Icon: Database,
+                onClick: () => {
+                  setModal({ type: 'database', parentFolder: '' });
+                  setModalInput('');
+                  setModalIcon('ms:database');
+                },
+              });
+            }
+            if (interfacePrefs.newFolderSlots.includes('floating')) {
+              floatItems.push({
+                id: 'folder',
+                label: locale === 'en' ? 'New Folder' : 'Yeni Klasör',
+                Icon: FolderPlus,
+                onClick: () => {
+                  setModal({ type: 'folder', parentFolder: '' });
+                  setModalInput('');
+                },
+              });
+            }
+
+            if (floatItems.length === 0) return null;
+
+            if (floatItems.length === 1) {
+              const single = floatItems[0];
+              const SingleIcon = single.Icon;
+              return (
+                <button
+                  type="button"
+                  onClick={single.onClick}
+                  style={{
+                    bottom: bottomPanelOpen ? bottomPanelHeight + 16 : 20,
+                    boxShadow: 'var(--shadow-lg)',
+                  }}
+                  className="absolute right-5 z-30 inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-[var(--accent)] hover:opacity-95 text-[var(--accent-fg)] text-xs font-medium transition cursor-pointer outline-none"
+                  title={single.label}
+                >
+                  <SingleIcon size={14} />
+                  <span>{single.label}</span>
+                </button>
+              );
+            }
+
+            return (
+              <div
+                style={{
+                  bottom: bottomPanelOpen ? bottomPanelHeight + 16 : 20,
+                  boxShadow: 'var(--shadow-lg)',
+                }}
+                className="absolute right-5 z-30 flex items-center gap-1 p-1 rounded-full border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 backdrop-blur-md"
+              >
+                {floatItems.map((item) => {
+                  const Icon = item.Icon;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={item.onClick}
+                      title={item.label}
+                      className={`w-8 h-8 rounded-full flex items-center justify-center transition cursor-pointer outline-none ${
+                        item.primary
+                          ? 'bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-95'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                      }`}
+                    >
+                      <Icon size={14} />
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })()}
 
           {/* Collapsible VS Code Bottom Panel (Problems & Output — ⌘J) */}
           {bottomPanelOpen && (

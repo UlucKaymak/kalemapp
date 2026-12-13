@@ -717,18 +717,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </button>
               </div>
 
-              {/* Section 1: New Page Buttons & Actions */}
+              {/* Section 1: Quick-Create Buttons (Page, Canvas, Base, Folder) */}
               <div className="space-y-1">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] pb-1">
-                  {isEn ? 'New Page Buttons' : 'Yeni Sayfa Butonları'}
+                  {isEn ? 'Quick-Create Buttons' : 'Hızlı Oluşturma Butonları'}
                 </div>
 
                 <SettingToggleRow
                   title={isEn ? 'New Page Button Locations' : 'Yeni Sayfa Butonu Konumları'}
                   description={
                     isEn
-                      ? 'Choose which workbench regions display a New Page (+) button.'
-                      : 'Yeni Sayfa (+) butonunun arayüzde hangi alanlarda görüneceğini seç.'
+                      ? 'Choose which workbench regions display a New Page button.'
+                      : 'Yeni Sayfa butonunun arayüzde hangi alanlarda görüneceğini seç.'
                   }
                   control={
                     <SettingsMultiDropdown
@@ -740,6 +740,72 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       isEn={isEn}
                       onChange={(nextSlots) =>
                         onChangeInterfacePrefs({ newPageSlots: nextSlots })
+                      }
+                    />
+                  }
+                />
+
+                <SettingToggleRow
+                  title={isEn ? 'New Canvas Button Locations' : 'Yeni Canvas Butonu Konumları'}
+                  description={
+                    isEn
+                      ? 'Choose which workbench regions display a New Canvas button.'
+                      : 'Yeni Canvas butonunun arayüzde hangi alanlarda görüneceğini seç.'
+                  }
+                  control={
+                    <SettingsMultiDropdown
+                      values={interfacePrefs.newCanvasSlots}
+                      options={newPageSlotOptions}
+                      emptyLabel={isEn ? 'Hidden everywhere' : 'Tümü gizli'}
+                      defaultValues={DEFAULT_INTERFACE_PREFS.newCanvasSlots}
+                      allValues={ALL_NEW_PAGE_SLOTS}
+                      isEn={isEn}
+                      onChange={(nextSlots) =>
+                        onChangeInterfacePrefs({ newCanvasSlots: nextSlots })
+                      }
+                    />
+                  }
+                />
+
+                <SettingToggleRow
+                  title={isEn ? 'New Base Button Locations' : 'Yeni Base Butonu Konumları'}
+                  description={
+                    isEn
+                      ? 'Choose which workbench regions display a New Base button.'
+                      : 'Yeni Base (Veritabanı) butonunun arayüzde hangi alanlarda görüneceğini seç.'
+                  }
+                  control={
+                    <SettingsMultiDropdown
+                      values={interfacePrefs.newBaseSlots}
+                      options={newPageSlotOptions}
+                      emptyLabel={isEn ? 'Hidden everywhere' : 'Tümü gizli'}
+                      defaultValues={DEFAULT_INTERFACE_PREFS.newBaseSlots}
+                      allValues={ALL_NEW_PAGE_SLOTS}
+                      isEn={isEn}
+                      onChange={(nextSlots) =>
+                        onChangeInterfacePrefs({ newBaseSlots: nextSlots })
+                      }
+                    />
+                  }
+                />
+
+                <SettingToggleRow
+                  title={isEn ? 'New Folder Button Locations' : 'Yeni Klasör Butonu Konumları'}
+                  description={
+                    isEn
+                      ? 'Choose which workbench regions display a New Folder button.'
+                      : 'Yeni Klasör butonunun arayüzde hangi alanlarda görüneceğini seç.'
+                  }
+                  control={
+                    <SettingsMultiDropdown
+                      values={interfacePrefs.newFolderSlots}
+                      options={newPageSlotOptions}
+                      emptyLabel={isEn ? 'Hidden everywhere' : 'Tümü gizli'}
+                      defaultValues={DEFAULT_INTERFACE_PREFS.newFolderSlots}
+                      allValues={ALL_NEW_PAGE_SLOTS}
+                      isEn={isEn}
+                      onChange={(nextSlots) =>
+                        onChangeInterfacePrefs({ newFolderSlots: nextSlots })
                       }
                     />
                   }

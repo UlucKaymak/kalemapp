@@ -91,6 +91,9 @@ interface SideBarProps {
   onOpenVaultProfile?: (path: string) => void;
   onOpenSettings?: (section?: 'workbench' | 'interface' | 'vaults' | 'shortcuts') => void;
   showNewPageButton?: boolean;
+  showNewCanvasButton?: boolean;
+  showNewBaseButton?: boolean;
+  showNewFolderButton?: boolean;
   showOpenEditors?: boolean;
   compactDensity?: boolean;
   onNewPageAction?: (anchorEl: HTMLElement) => void;
@@ -138,6 +141,9 @@ export const SideBar: React.FC<SideBarProps> = ({
   onOpenVaultProfile,
   onOpenSettings,
   showNewPageButton = true,
+  showNewCanvasButton = true,
+  showNewBaseButton = true,
+  showNewFolderButton = true,
   showOpenEditors = true,
   compactDensity = false,
   onNewPageAction,
@@ -480,23 +486,27 @@ export const SideBar: React.FC<SideBarProps> = ({
                 <FilePlus size={14} />
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => onCreateFolder('')}
-              className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-              title="Yeni Klasör"
-            >
-              <FolderPlus size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={onCreateDatabase}
-              className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-              title="Yeni Base Oluştur"
-            >
-              <Database size={14} />
-            </button>
-            {onCreateCanvas && (
+            {showNewFolderButton && (
+              <button
+                type="button"
+                onClick={() => onCreateFolder('')}
+                className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                title="Yeni Klasör"
+              >
+                <FolderPlus size={14} />
+              </button>
+            )}
+            {showNewBaseButton && (
+              <button
+                type="button"
+                onClick={onCreateDatabase}
+                className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                title="Yeni Base Oluştur"
+              >
+                <Database size={14} />
+              </button>
+            )}
+            {showNewCanvasButton && onCreateCanvas && (
               <button
                 type="button"
                 onClick={() => onCreateCanvas('')}

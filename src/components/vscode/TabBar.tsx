@@ -6,8 +6,10 @@ import {
   ChevronRight,
   Code2,
   Columns2,
+  Database,
   Eye,
   FilePlus,
+  FolderPlus,
   LayoutDashboard,
   Network,
   PenTool,
@@ -56,8 +58,14 @@ interface TabBarProps {
   onToggleSplit?: () => void;
   onCloseGroup?: () => void;
   onNewNote: (anchorEl?: HTMLElement) => void;
+  onNewCanvas?: () => void;
+  onNewBase?: () => void;
+  onNewFolder?: () => void;
   onToggleEditorMode?: () => void;
   showNewPageButton?: boolean;
+  showNewCanvasButton?: boolean;
+  showNewBaseButton?: boolean;
+  showNewFolderButton?: boolean;
   newButtonStyle?: TabBarNewButtonStyle;
   showBreadcrumbs?: boolean;
   actionsVisibility?: TabBarActionsVisibility;
@@ -104,14 +112,20 @@ export const TabBar: React.FC<TabBarProps> = ({
   onToggleSplit,
   onCloseGroup,
   onNewNote,
+  onNewCanvas,
+  onNewBase,
+  onNewFolder,
   onToggleEditorMode,
   showNewPageButton = true,
+  showNewCanvasButton = false,
+  showNewBaseButton = false,
+  showNewFolderButton = false,
   newButtonStyle = 'rightActions',
   showBreadcrumbs = true,
   actionsVisibility = 'all',
   compactDensity = false,
 }) => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [dropTarget, setDropTarget] = useState<{
     tabId: string;
     side: 'before' | 'after';
@@ -125,6 +139,10 @@ export const TabBar: React.FC<TabBarProps> = ({
   const showRightNewButton =
     showNewPageButton &&
     (newButtonStyle === 'rightActions' || newButtonStyle === 'both');
+  const hasExtraNewButtons =
+    (showNewCanvasButton && Boolean(onNewCanvas)) ||
+    (showNewBaseButton && Boolean(onNewBase)) ||
+    (showNewFolderButton && Boolean(onNewFolder));
 
   return (
     <div className="shrink-0 select-none">
@@ -321,7 +339,10 @@ export const TabBar: React.FC<TabBarProps> = ({
         </div>
 
         {/* Right-side VS Code Editor Group Actions */}
-        {(actionsVisibility !== 'minimal' || showRightNewButton || onCloseGroup) && (
+        {(actionsVisibility !== 'minimal' ||
+          showRightNewButton ||
+          hasExtraNewButtons ||
+          onCloseGroup) && (
           <div className="flex items-center gap-1 px-2 shrink-0 border-l border-[var(--vsc-border)] h-full bg-[var(--vsc-tabbar-bg)]">
             {actionsVisibility === 'all' && canDraw && onToggleDraw && (
               <button
@@ -382,6 +403,36 @@ export const TabBar: React.FC<TabBarProps> = ({
                 title={t('tab.newPage')}
               >
                 <FilePlus size={14} />
+              </button>
+            )}
+            {showNewCanvasButton && onNewCanvas && (
+              <button
+                type="button"
+                onClick={onNewCanvas}
+                className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+                title={locale === 'en' ? 'New Canvas' : 'Yeni Canvas'}
+              >
+                <LayoutDashboard size={14} />
+              </button>
+            )}
+            {showNewBaseButton && onNewBase && (
+              <button
+                type="button"
+                onClick={onNewBase}
+                className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+                title={locale === 'en' ? 'New Base' : 'Yeni Base'}
+              >
+                <Database size={14} />
+              </button>
+            )}
+            {showNewFolderButton && onNewFolder && (
+              <button
+                type="button"
+                onClick={onNewFolder}
+                className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+                title={locale === 'en' ? 'New Folder' : 'Yeni Klasör'}
+              >
+                <FolderPlus size={14} />
               </button>
             )}
             {onCloseGroup && (

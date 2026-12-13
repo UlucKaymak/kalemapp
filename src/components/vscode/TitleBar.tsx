@@ -1,6 +1,9 @@
 import React from 'react';
 import {
+  Database,
   FilePlus,
+  FolderPlus,
+  LayoutDashboard,
   PanelBottom,
   PanelLeft,
   PanelRight,
@@ -17,9 +20,15 @@ interface TitleBarProps {
   bottomPanelOpen: boolean;
   inspectorOpen: boolean;
   showNewPageButton?: boolean;
+  showNewCanvasButton?: boolean;
+  showNewBaseButton?: boolean;
+  showNewFolderButton?: boolean;
   searchStyle?: TitleBarSearchStyle;
   showSettingsButton?: boolean;
   onNewPage?: (anchorEl: HTMLElement) => void;
+  onNewCanvas?: () => void;
+  onNewBase?: () => void;
+  onNewFolder?: () => void;
   onOpenSettings?: () => void;
   onToggleSidebar: () => void;
   onToggleBottomPanel: () => void;
@@ -33,34 +42,79 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   bottomPanelOpen,
   inspectorOpen,
   showNewPageButton = false,
+  showNewCanvasButton = false,
+  showNewBaseButton = false,
+  showNewFolderButton = false,
   searchStyle = 'full',
   showSettingsButton = false,
   onNewPage,
+  onNewCanvas,
+  onNewBase,
+  onNewFolder,
   onOpenSettings,
   onToggleSidebar,
   onToggleBottomPanel,
   onToggleInspector,
   onOpenCommandPalette,
 }) => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const hasQuickButtons =
+    (showNewPageButton && Boolean(onNewPage)) ||
+    (showNewCanvasButton && Boolean(onNewCanvas)) ||
+    (showNewBaseButton && Boolean(onNewBase)) ||
+    (showNewFolderButton && Boolean(onNewFolder));
+
   return (
     <header className="titlebar-drag h-[36px] shrink-0 flex items-center justify-between px-3 border-b border-[var(--vsc-border)] bg-[var(--vsc-titlebar-bg)] select-none z-30">
-      {/* Left: clearance for macOS traffic lights + Kalem brand mark */}
+      {/* Left: clearance for macOS traffic lights + Kalem brand mark + optional Quick-Create Buttons */}
       <div className="flex items-center gap-1.5 pl-[68px] min-w-[140px]">
         <KalemLogo size={16} />
         <span className="text-[12px] font-semibold tracking-tight text-[var(--text-secondary)] truncate">
           Kalem
         </span>
-        {showNewPageButton && onNewPage && (
-          <button
-            type="button"
-            onClick={(e) => onNewPage(e.currentTarget)}
-            className="titlebar-no-drag ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] border border-[var(--vsc-border-strong)]/70 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
-            title={t('tab.newPage')}
-          >
-            <FilePlus size={12} className="text-[var(--accent)]" />
-            <span>Yeni</span>
-          </button>
+        {hasQuickButtons && (
+          <div className="titlebar-no-drag ml-2 flex items-center gap-0.5 px-1 py-0.5 rounded-md bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border-strong)]/70">
+            {showNewPageButton && onNewPage && (
+              <button
+                type="button"
+                onClick={(e) => onNewPage(e.currentTarget)}
+                className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
+                title={t('tab.newPage')}
+              >
+                <FilePlus size={12.5} />
+              </button>
+            )}
+            {showNewCanvasButton && onNewCanvas && (
+              <button
+                type="button"
+                onClick={onNewCanvas}
+                className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
+                title={locale === 'en' ? 'New Canvas' : 'Yeni Canvas'}
+              >
+                <LayoutDashboard size={12.5} />
+              </button>
+            )}
+            {showNewBaseButton && onNewBase && (
+              <button
+                type="button"
+                onClick={onNewBase}
+                className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
+                title={locale === 'en' ? 'New Base' : 'Yeni Base'}
+              >
+                <Database size={12.5} />
+              </button>
+            )}
+            {showNewFolderButton && onNewFolder && (
+              <button
+                type="button"
+                onClick={onNewFolder}
+                className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
+                title={locale === 'en' ? 'New Folder' : 'Yeni Klasör'}
+              >
+                <FolderPlus size={12.5} />
+              </button>
+            )}
+          </div>
         )}
       </div>
 
