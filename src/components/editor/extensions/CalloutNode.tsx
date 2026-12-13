@@ -5,7 +5,30 @@ import {
   ReactNodeViewRenderer,
   type NodeViewProps,
 } from '@tiptap/react';
-import React from 'react';
+import React, { useState } from 'react';
+
+const TR_SHORT_MONTHS = [
+  'Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz',
+  'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara',
+];
+
+function formatCalloutTitle(raw: string): string {
+  return raw.replace(
+    /@\[([^\]]+)\]\((date|member|base):([^)]+)\)/g,
+    (_m, label: string, kind: string, id: string) => {
+      if (kind === 'date') {
+        const match = id.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (match) {
+          const month = TR_SHORT_MONTHS[Number(match[2]) - 1] || match[2];
+          return `@${Number(match[3])} ${month} ${match[1]}`;
+        }
+        return `@${label.trim()}`;
+      }
+      if (kind === 'base') return label.trim();
+      return `@${label.trim()}`;
+    }
+  );
+}
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -28,6 +51,7 @@ const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
   const calloutType = String(node.attrs.calloutType || 'note');
   const title = String(node.attrs.title || '');
   const meta = CALLOUT_META[calloutType] || CALLOUT_META.note;
+  const [editingTitle, setEditingTitle] = useState(false);
 
   const cycleType = () => {
     const idx = CALLOUT_ORDER.indexOf(calloutType);
@@ -51,16 +75,32 @@ const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
           {meta.emoji}
         </button>
         <div className="flex-1 min-w-0 pt-0.5">
-          {title && (
-            <input
-              type="text"
-              contentEditable={false}
-              value={title}
-              onChange={(e) => updateAttributes({ title: e.target.value })}
-              className="w-full bg-transparent border-none outline-none font-semibold text-[15px] text-[var(--text-primary)] mb-1"
-              placeholder="Başlık..."
-            />
-          )}
+          {title &&
+            (editingTitle ? (
+              <input
+                autoFocus
+                type="text"
+                contentEditable={false}
+                value={title}
+                onChange={(e) => updateAttributes({ title: e.target.value })}
+                onBlur={() => setEditingTitle(false)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === 'Escape') {
+                    e.currentTarget.blur();
+                  }
+                }}
+                className="w-full bg-transparent border-none outline-none font-semibold text-[15px] text-[var(--text-primary)] mb-1"
+                placeholder="Başlık..."
+              />
+            ) : (
+              <div
+                contentEditable={false}
+                onClick={() => setEditingTitle(true)}
+                className="font-semibold text-[15px] text-[var(--text-primary)] mb-1 cursor-text"
+              >
+                {formatCalloutTitle(title)}
+              </div>
+            ))}
           <div className="text-[15.5px] leading-[1.55] min-h-[24px]">
             <NodeViewContent />
           </div>

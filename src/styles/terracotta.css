@@ -83,15 +83,23 @@
   --pill-pink-dot: #e070a5;
 
   --sage: #87cfa0;
-  --sage-soft: var(--pill-green-bg);
+  --sage-soft: rgba(82, 189, 130, 0.14);
   --ochre: #e6c675;
-  --ochre-soft: var(--pill-yellow-bg);
+  --ochre-soft: rgba(224, 173, 67, 0.15);
   --slate: #8bc0f0;
-  --slate-soft: var(--pill-blue-bg);
+  --slate-soft: rgba(82, 152, 230, 0.14);
   --plum: #c2a0eb;
-  --plum-soft: var(--pill-purple-bg);
+  --plum-soft: rgba(173, 122, 224, 0.15);
   --crimson: #f08e86;
-  --crimson-soft: var(--pill-red-bg);
+  --crimson-soft: rgba(230, 106, 96, 0.16);
+
+  /* Soft translucent Callout surfaces (never opaque pill fills) */
+  --callout-info-bg: rgba(82, 152, 230, 0.1);
+  --callout-info-border: rgba(82, 152, 230, 0.24);
+  --callout-tip-bg: rgba(82, 189, 130, 0.1);
+  --callout-tip-border: rgba(82, 189, 130, 0.24);
+  --callout-warning-bg: rgba(224, 173, 67, 0.1);
+  --callout-warning-border: rgba(224, 173, 67, 0.24);
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);
@@ -171,15 +179,23 @@
   --pill-pink-dot: #c14c8a;
 
   --sage: #2b6345;
-  --sage-soft: var(--pill-green-bg);
+  --sage-soft: rgba(68, 131, 97, 0.12);
   --ochre: #8c6014;
-  --ochre-soft: var(--pill-yellow-bg);
+  --ochre-soft: rgba(203, 145, 47, 0.16);
   --slate: #235c7d;
-  --slate-soft: var(--pill-blue-bg);
+  --slate-soft: rgba(51, 126, 169, 0.12);
   --plum: #664282;
-  --plum-soft: var(--pill-purple-bg);
+  --plum-soft: rgba(144, 101, 176, 0.12);
   --crimson: #a6322d;
-  --crimson-soft: var(--pill-red-bg);
+  --crimson-soft: rgba(212, 76, 71, 0.12);
+
+  /* Soft translucent Light Callout surfaces */
+  --callout-info-bg: rgba(51, 126, 169, 0.08);
+  --callout-info-border: rgba(51, 126, 169, 0.2);
+  --callout-tip-bg: rgba(68, 131, 97, 0.08);
+  --callout-tip-border: rgba(68, 131, 97, 0.2);
+  --callout-warning-bg: rgba(203, 145, 47, 0.1);
+  --callout-warning-border: rgba(203, 145, 47, 0.24);
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.1);
@@ -558,18 +574,18 @@ body,
 }
 
 .terracota-callout[data-callout-type="info"] {
-  background: var(--pill-blue-bg);
-  border-color: transparent;
+  background: var(--callout-info-bg);
+  border-color: var(--callout-info-border);
 }
 
 .terracota-callout[data-callout-type="tip"] {
-  background: var(--pill-green-bg);
-  border-color: transparent;
+  background: var(--callout-tip-bg);
+  border-color: var(--callout-tip-border);
 }
 
 .terracota-callout[data-callout-type="warning"] {
-  background: var(--pill-yellow-bg);
-  border-color: transparent;
+  background: var(--callout-warning-bg);
+  border-color: var(--callout-warning-border);
 }
 
 /* Pure Notion Borderless Toggle Block */
