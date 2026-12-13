@@ -21,6 +21,7 @@ import {
   applyGitHubUpdate,
   checkForGitHubUpdates,
   getAppBuildInfo,
+  GITHUB_TOKEN_SECRET_KEY,
 } from './updaterService';
 import type {
   DatabaseConfig,
@@ -960,12 +961,25 @@ function registerIpcHandlers() {
     })
   );
 
+  const readSavedGitHubToken = async (): Promise<string | null> => {
+    try {
+      if (!safeStorage.isEncryptionAvailable()) return null;
+      const map = await loadSecretsMap();
+      const encrypted = map[GITHUB_TOKEN_SECRET_KEY];
+      if (!encrypted) return null;
+      return safeStorage.decryptString(Buffer.from(encrypted, 'base64'));
+    } catch {
+      return null;
+    }
+  };
+
   ipcMain.handle('updater:check', async (_event, channel?: UpdateChannel) =>
     checkForGitHubUpdates({
       appRoot: app.getAppPath(),
       isPackaged: app.isPackaged,
       appVersion: app.getVersion(),
       channel,
+      githubToken: await readSavedGitHubToken(),
       embedded: getEmbeddedMeta(),
     })
   );
@@ -978,6 +992,7 @@ function registerIpcHandlers() {
         isPackaged: app.isPackaged,
         appVersion: app.getVersion(),
         downloadsDir: path.join(app.getPath('downloads'), 'Kalem Updates'),
+        githubToken: await readSavedGitHubToken(),
         embedded: getEmbeddedMeta(),
         applyOptions,
         onProgress: (progress) => {

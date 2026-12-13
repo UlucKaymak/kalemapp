@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { getVaultClient } from '@/lib/vaultClient';
 import type {
   AppBuildInfo,
   ResolvedLocale,
@@ -19,6 +20,7 @@ import {
   FlaskConical,
   GitBranch,
   GitCommitHorizontal,
+  KeyRound,
   Loader2,
   Package,
   RefreshCw,
@@ -91,6 +93,48 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
   const [copiedSha, setCopiedSha] = useState(false);
   const [stashLocalChanges, setStashLocalChanges] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
+  const [tokenPanelOpen, setTokenPanelOpen] = useState(false);
+  const [hasSavedToken, setHasSavedToken] = useState(false);
+  const [tokenInput, setTokenInput] = useState('');
+  const [tokenStatus, setTokenStatus] = useState<'idle' | 'saved' | 'cleared'>('idle');
+  const [secretAvail, setSecretAvail] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const client = getVaultClient();
+    Promise.all([
+      client.isSecretStorageAvailable().catch(() => false),
+      client.getSecret('kalem_github_updater_token').catch(() => null),
+    ]).then(([avail, existing]) => {
+      if (!active) return;
+      setSecretAvail(avail);
+      setHasSavedToken(Boolean(existing));
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSaveToken = async () => {
+    const clean = tokenInput.trim();
+    if (!clean) return;
+    const ok = await getVaultClient().setSecret('kalem_github_updater_token', clean);
+    if (ok) {
+      setHasSavedToken(true);
+      setTokenInput('');
+      setTokenStatus('saved');
+      window.setTimeout(() => setTokenStatus('idle'), 2000);
+      void onCheckForUpdates(activeChannel);
+    }
+  };
+
+  const handleClearToken = async () => {
+    await getVaultClient().deleteSecret('kalem_github_updater_token');
+    setHasSavedToken(false);
+    setTokenInput('');
+    setTokenStatus('cleared');
+    window.setTimeout(() => setTokenStatus('idle'), 2000);
+  };
 
   const effectiveInfo = updateCheck?.current ?? buildInfo;
   const activeChannel: UpdateChannel =
@@ -140,8 +184,8 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
         label: isEn ? 'Stable' : 'Kararlı (Stable)',
         badge: isEn ? 'Recommended' : 'Önerilen',
         desc: isEn
-          ? 'Official tested GitHub Releases only (v1.0.0).'
-          : 'Yalnızca test edilmiş resmi GitHub sürümleri (v0.2.0).',
+          ? 'Official tested GitHub Releases only (v0.1.0).'
+          : 'Yalnızca test edilmiş resmi GitHub sürümleri (v0.1.0).',
         Icon: ShieldCheck,
       },
       {
@@ -149,8 +193,8 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
         label: isEn ? 'Beta' : 'Beta (Ön İzleme)',
         badge: 'Pre-release',
         desc: isEn
-          ? 'Early access beta releases (v0.2.0-beta.1) plus stable releases.'
-          : 'Erken erişim beta sürümleri (v0.2.0-beta.1) ve kararlı sürümler.',
+          ? 'Early access beta releases (v0.1.1-beta) plus stable releases.'
+          : 'Erken erişim beta sürümleri (v0.1.1-beta) ve kararlı sürümler.',
         Icon: FlaskConical,
       },
     ];
@@ -239,11 +283,11 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
         subtitle:
           activeChannel === 'beta'
             ? isEn
-              ? 'Push a tag like v0.2.0-beta.1 to publish your first Beta release on GitHub.'
-              : 'İlk Beta sürümünü yayınlamak için v0.2.0-beta.1 gibi bir tag oluşturup GitHub’a gönderin.'
+              ? 'Push a tag like v0.1.1-beta to publish a Beta release on GitHub.'
+              : 'Beta sürümü yayınlamak için v0.1.1-beta gibi bir tag oluşturup GitHub’a gönderin.'
             : isEn
-              ? 'Push a tag like v0.2.0 to publish a Stable release, or switch to Beta for pre-releases.'
-              : 'Kararlı sürüm için v0.2.0 gibi bir tag yayınlayın veya ön izlemeler için Beta kanalına geçin.',
+              ? 'Push a tag like v0.1.0 to publish a Stable release, or switch to Beta for pre-releases.'
+              : 'Kararlı sürüm için v0.1.0 gibi bir tag yayınlayın veya ön izlemeler için Beta kanalına geçin.',
       };
     }
     if (updateCheck.status === 'up-to-date') {
@@ -500,6 +544,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
                           ? onApplyUpdate({
                               channel: activeChannel,
                               assetUrl: recommendedAsset.downloadUrl,
+                              assetApiUrl: recommendedAsset.apiUrl,
                               assetName: recommendedAsset.name,
                             })
                           : onOpenExternalUrl(latestRelease.htmlUrl)
@@ -687,6 +732,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
                             onApplyUpdate({
                               channel: activeChannel,
                               assetUrl: asset.downloadUrl,
+                              assetApiUrl: asset.apiUrl,
                               assetName: asset.name,
                             })
                           }
@@ -873,6 +919,91 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
           />
         </button>
       </div>
+      {/* Optional GitHub Token for Private Repos / Rate-Limit Protection */}
+      {secretAvail && (
+        <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/70 p-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[12.5px] font-medium text-[var(--text-primary)] flex items-center gap-1.5">
+                <KeyRound size={13} className="text-[var(--accent)]" />
+                <span>
+                  {isEn
+                    ? 'GitHub Access Token (Optional)'
+                    : 'GitHub Erişim Anahtarı / Token (Opsiyonel)'}
+                </span>
+                {hasSavedToken && (
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 text-[10px] font-medium">
+                    {isEn ? 'Saved in Keychain' : 'Keychain’de kayıtlı'}
+                  </span>
+                )}
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                {isEn
+                  ? 'Needed for private repositories or to avoid shared-IP GitHub API rate limits. Encrypted in OS Keychain.'
+                  : 'Özel (private) repolar veya paylaşımlı IP hız limitini aşmak için kullanılır. İşletim sistemi anahtarlığında şifrelenir.'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTokenPanelOpen((v) => !v)}
+              className="px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer shrink-0"
+            >
+              {tokenPanelOpen
+                ? isEn
+                  ? 'Close'
+                  : 'Kapat'
+                : hasSavedToken
+                  ? isEn
+                    ? 'Manage'
+                    : 'Yönet'
+                  : isEn
+                    ? 'Configure'
+                    : 'Ayarla'}
+            </button>
+          </div>
+
+          {tokenPanelOpen && (
+            <div className="flex items-center gap-2 pt-1">
+              <input
+                type="password"
+                value={tokenInput}
+                onChange={(e) => setTokenInput(e.target.value)}
+                placeholder="ghp_... / github_pat_..."
+                className="flex-1 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-xs font-mono text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+              />
+              <button
+                type="button"
+                disabled={!tokenInput.trim()}
+                onClick={handleSaveToken}
+                className="px-3 py-1.5 rounded-md bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-medium hover:opacity-90 disabled:opacity-50 cursor-pointer shrink-0"
+              >
+                {tokenStatus === 'saved'
+                  ? isEn
+                    ? 'Saved!'
+                    : 'Kaydedildi!'
+                  : isEn
+                    ? 'Save & Check'
+                    : 'Kaydet & Denetle'}
+              </button>
+              {hasSavedToken && (
+                <button
+                  type="button"
+                  onClick={handleClearToken}
+                  className="px-2.5 py-1.5 rounded-md border border-rose-500/40 text-rose-500 hover:bg-rose-500/10 text-xs cursor-pointer shrink-0"
+                >
+                  {tokenStatus === 'cleared'
+                    ? isEn
+                      ? 'Removed'
+                      : 'Silindi'
+                    : isEn
+                      ? 'Remove'
+                      : 'Kaldır'}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

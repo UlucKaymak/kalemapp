@@ -21,6 +21,7 @@ const execFileAsync = promisify(execFile);
 const DEFAULT_REPO_OWNER = 'UlucKaymak';
 const DEFAULT_REPO_NAME = 'kalemapp';
 export const DEV_TRACKING_BRANCH = 'main';
+export const GITHUB_TOKEN_SECRET_KEY = 'kalem_github_updater_token';
 
 let updateLock = false;
 
@@ -83,7 +84,7 @@ export function parseSemver(raw: string): ParsedSemver | null {
 
 /**
  * Full SemVer 2.0 comparison including pre-release precedence:
- * 0.2.0 > 0.2.0-rc.1 > 0.2.0-beta.10 > 0.2.0-beta.2 > 0.1.0
+ * 0.2.1-beta > 0.2.0 > 0.2.0-beta > 0.1.0
  */
 export function compareSemver(a: string, b: string): number {
   const pa = parseSemver(a);
@@ -113,7 +114,7 @@ export function compareSemver(a: string, b: string): number {
     if (numA !== null && numB !== null) {
       return numA > numB ? 1 : -1;
     }
-    if (numA !== null && numB === null) return -1; // numeric < non-numeric per SemVer 2.0
+    if (numA !== null && numB === null) return -1;
     if (numA === null && numB !== null) return 1;
     return idA > idB ? 1 : -1;
   }
@@ -207,6 +208,7 @@ export interface GitHubReleaseApiItem {
   body?: string;
   assets?: Array<{
     name: string;
+    url?: string;
     browser_download_url: string;
     size: number;
   }>;
@@ -239,6 +241,7 @@ export function selectReleaseForChannel(
   const assets: GitHubReleaseAsset[] = (best.assets || []).map((a) => ({
     name: a.name,
     downloadUrl: a.browser_download_url,
+    apiUrl: a.url,
     size: a.size,
   }));
 
@@ -255,6 +258,72 @@ export function selectReleaseForChannel(
   };
 }
 
+/**
+ * Parses GitHub's public /releases.atom feed as a zero-rate-limit fallback
+ * when api.github.com returns 403 on shared egress IPs (e.g. iCloud Private Relay).
+ */
+export function parseReleasesAtomFeed(
+  xml: string,
+  repoUrl: string
+): GitHubReleaseApiItem[] {
+  const entries: GitHubReleaseApiItem[] = [];
+  const entryRegex = /<entry>([\s\S]*?)<\/entry>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = entryRegex.exec(xml)) !== null) {
+    const block = match[1];
+    const linkMatch = block.match(/<link[^>]+href="([^"]+)"/i);
+    const titleMatch = block.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    const updatedMatch = block.match(/<updated>([\s\S]*?)<\/updated>/i);
+    const href = linkMatch?.[1] || '';
+    const tagMatch = href.match(/\/releases\/tag\/([^/?#]+)/i);
+    const tagName = tagMatch ? decodeURIComponent(tagMatch[1]) : '';
+    if (!tagName) continue;
+    const rawTitle = (titleMatch?.[1] || tagName).trim();
+    entries.push({
+      tag_name: tagName,
+      name: rawTitle || tagName,
+      draft: false,
+      prerelease: isPrereleaseTag(tagName),
+      published_at: updatedMatch?.[1]?.trim() || '',
+      html_url: href.startsWith('http') ? href : `${repoUrl}/releases/tag/${encodeURIComponent(tagName)}`,
+      body: '',
+      assets: [],
+    });
+  }
+  return entries;
+}
+
+/**
+ * Parses `git ls-remote --tags origin` output into GitHubReleaseApiItem[]
+ * as a local-git fallback for private repos when no GitHub API token is configured.
+ */
+export function parseGitLsRemoteTags(
+  rawOutput: string,
+  repoUrl: string
+): GitHubReleaseApiItem[] {
+  const tagSet = new Set<string>();
+  for (const line of rawOutput.split(/\r?\n/)) {
+    const parts = line.trim().split(/\s+/);
+    if (parts.length < 2) continue;
+    const ref = parts[1];
+    if (!ref.startsWith('refs/tags/')) continue;
+    const tag = ref.replace(/^refs\/tags\//, '').replace(/\^\{\}$/, '');
+    if (parseSemver(tag)) {
+      tagSet.add(tag);
+    }
+  }
+  return Array.from(tagSet).map((tag) => ({
+    tag_name: tag,
+    name: `Kalem ${tag}`,
+    draft: false,
+    prerelease: isPrereleaseTag(tag),
+    published_at: '',
+    html_url: `${repoUrl}/releases/tag/${encodeURIComponent(tag)}`,
+    body: '',
+    assets: [],
+  }));
+}
+
 export function shouldRunNpmInstall(changedFiles: string[]): boolean {
   return changedFiles.some((file) => {
     const base = path.posix.basename(file.replace(/\\/g, '/'));
@@ -269,6 +338,7 @@ export function isTrustedGitHubDownloadUrl(rawUrl: string): boolean {
     const host = parsed.hostname.toLowerCase();
     return (
       host === 'github.com' ||
+      host === 'api.github.com' ||
       host === 'objects.githubusercontent.com' ||
       host === 'release-assets.githubusercontent.com' ||
       host.endsWith('.githubusercontent.com')
@@ -451,24 +521,87 @@ export async function getAppBuildInfo(options: {
 
 async function fetchGitHubJson<T>(
   url: string,
-  version: string
+  version: string,
+  githubToken?: string | null
 ): Promise<{ ok: boolean; status: number; data?: T }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
+    const headers: Record<string, string> = {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': `Kalem-Desktop/${version}`,
+      'X-GitHub-Api-Version': '2022-11-28',
+    };
+    const token = githubToken?.trim() || process.env.GITHUB_TOKEN?.trim();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
     const res = await fetch(url, {
       signal: controller.signal,
-      headers: {
-        Accept: 'application/vnd.github+json',
-        'User-Agent': `Kalem-Desktop/${version}`,
-        'X-GitHub-Api-Version': '2022-11-28',
-      },
+      headers,
     });
     if (!res.ok) {
       return { ok: false, status: res.status };
     }
     const data = (await res.json()) as T;
     return { ok: true, status: res.status, data };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchPublicReleasesFallback(
+  repoUrl: string,
+  version: string
+): Promise<GitHubReleaseApiItem[] | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const atomRes = await fetch(`${repoUrl}/releases.atom`, {
+      signal: controller.signal,
+      headers: { 'User-Agent': `Kalem-Desktop/${version}` },
+    });
+    if (!atomRes.ok) return null;
+    const xml = await atomRes.text();
+    const releases = parseReleasesAtomFeed(xml, repoUrl);
+    if (releases.length === 0) return [];
+
+    // Populate downloadable assets for the top 3 releases via GitHub's public expanded_assets HTML fragment
+    await Promise.all(
+      releases.slice(0, 3).map(async (rel) => {
+        try {
+          const assetsRes = await fetch(
+            `${repoUrl}/releases/expanded_assets/${encodeURIComponent(rel.tag_name)}`,
+            { headers: { 'User-Agent': `Kalem-Desktop/${version}` } }
+          );
+          if (!assetsRes.ok) return;
+          const html = await assetsRes.text();
+          const hrefRegex = /href="(\/[^"]+\/releases\/download\/[^"]+)"/gi;
+          const seen = new Set<string>();
+          const assets: NonNullable<GitHubReleaseApiItem['assets']> = [];
+          let m: RegExpExecArray | null;
+          while ((m = hrefRegex.exec(html)) !== null) {
+            const relPath = m[1];
+            if (seen.has(relPath)) continue;
+            seen.add(relPath);
+            const name = decodeURIComponent(relPath.split('/').pop() || '');
+            if (!name) continue;
+            assets.push({
+              name,
+              browser_download_url: `https://github.com${relPath}`,
+              size: 0,
+            });
+          }
+          rel.assets = assets;
+        } catch {
+          // ignore per-release asset lookup failures
+        }
+      })
+    );
+
+    return releases;
+  } catch {
+    return null;
   } finally {
     clearTimeout(timer);
   }
@@ -509,11 +642,94 @@ function mapGitHubCommit(raw: GitHubCommitApiResponse): GitHubCommitSummary {
   };
 }
 
+async function checkDevChannelViaLocalGit(
+  gitRoot: string,
+  current: AppBuildInfo,
+  targetBranch: string,
+  checkedAt: number
+): Promise<UpdateCheckResult> {
+  await runGit(gitRoot, ['fetch', '--quiet', 'origin', targetBranch], 20000);
+  const remoteRef = `origin/${targetBranch}`;
+  const [counts, remoteMeta] = await Promise.all([
+    runGit(gitRoot, ['rev-list', '--left-right', '--count', `HEAD...${remoteRef}`], 5000),
+    runGit(
+      gitRoot,
+      ['log', '-1', remoteRef, '--format=%H%x1f%h%x1f%s%x1f%an%x1f%cI'],
+      5000
+    ),
+  ]);
+
+  const [leftStr, rightStr] = counts.split(/\s+/);
+  const aheadBy = Number(leftStr) || 0;
+  const behindBy = Number(rightStr) || 0;
+
+  const [rHash, rShort, rMsg, rAuthor, rDate] = remoteMeta.split('\x1f');
+  const latestCommit: GitHubCommitSummary | null = rHash
+    ? {
+        hash: rHash,
+        shortHash: rShort || rHash.slice(0, 7),
+        message: rMsg || '',
+        author: rAuthor || 'GitHub',
+        date: rDate || '',
+        url: `${current.repoUrl}/commit/${rHash}`,
+      }
+    : null;
+
+  let status: UpdateCheckResult['status'] = 'up-to-date';
+  if (behindBy > 0 && aheadBy > 0) status = 'diverged';
+  else if (behindBy > 0) status = 'update-available';
+  else if (aheadBy > 0) status = 'ahead';
+
+  let incomingCommits: GitHubCommitSummary[] = [];
+  if (behindBy > 0) {
+    const rawLog = await runGit(
+      gitRoot,
+      [
+        'log',
+        `HEAD..${remoteRef}`,
+        '--max-count=20',
+        '--format=%H%x1f%h%x1f%s%x1f%an%x1f%cI',
+      ],
+      5000
+    );
+    incomingCommits = rawLog
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((line) => {
+        const [hash, shortHash, message, author, date] = line.split('\x1f');
+        return {
+          hash,
+          shortHash,
+          message,
+          author,
+          date,
+          url: `${current.repoUrl}/commit/${hash}`,
+        };
+      });
+  }
+
+  return {
+    status,
+    channel: 'dev',
+    mode: 'git',
+    repoUrl: current.repoUrl,
+    branch: targetBranch,
+    current,
+    latestCommit,
+    latestRelease: null,
+    behindBy,
+    aheadBy,
+    incomingCommits,
+    checkedAt,
+  };
+}
+
 export async function checkForGitHubUpdates(options: {
   appRoot: string;
   isPackaged: boolean;
   appVersion: string;
   channel?: UpdateChannel;
+  githubToken?: string | null;
   embedded?: EmbeddedBuildMeta;
 }): Promise<UpdateCheckResult> {
   const current = await getAppBuildInfo(options);
@@ -526,18 +742,46 @@ export async function checkForGitHubUpdates(options: {
     if (channel === 'stable' || channel === 'beta') {
       const releasesRes = await fetchGitHubJson<GitHubReleaseApiItem[]>(
         `${apiBase}/releases?per_page=30`,
-        current.version
+        current.version,
+        options.githubToken
       );
 
-      if (!releasesRes.ok || !Array.isArray(releasesRes.data)) {
-        throw new Error(
-          releasesRes.status === 403
-            ? 'GitHub API rate limit reached. Try again shortly.'
-            : `GitHub Releases API returned HTTP ${releasesRes.status}`
+      let releaseList: GitHubReleaseApiItem[] | null = null;
+      if (releasesRes.ok && Array.isArray(releasesRes.data)) {
+        releaseList = releasesRes.data;
+      } else {
+        // Fallback 1: Public GitHub Releases Atom feed + expanded assets (zero API rate limit!)
+        const publicFallback = await fetchPublicReleasesFallback(
+          current.repoUrl,
+          current.version
         );
+        if (publicFallback !== null) {
+          releaseList = publicFallback;
+        } else if (current.canUseDevChannel) {
+          // Fallback 2: Local Git credentials (works even on Private repos without a PAT!)
+          const gitRoot = await detectGitRepoRoot(options.appRoot, options.isPackaged);
+          if (gitRoot) {
+            try {
+              const rawTags = await runGit(gitRoot, ['ls-remote', '--tags', 'origin'], 15000);
+              releaseList = parseGitLsRemoteTags(rawTags, current.repoUrl);
+            } catch {
+              // ignore git fallback failure and report original API error
+            }
+          }
+        }
       }
 
-      const latestRelease = selectReleaseForChannel(releasesRes.data, channel);
+      if (releaseList === null) {
+        const reason =
+          releasesRes.status === 404
+            ? 'Repository is private or unreachable. Add a GitHub Token in Updates settings or make the repo public.'
+            : releasesRes.status === 403
+              ? 'GitHub API rate limit reached (or private repo). Add a GitHub Token in Updates settings to authenticate.'
+              : `GitHub Releases API returned HTTP ${releasesRes.status}`;
+        throw new Error(reason);
+      }
+
+      const latestRelease = selectReleaseForChannel(releaseList, channel);
       if (!latestRelease) {
         return {
           status: 'no-release',
@@ -576,13 +820,19 @@ export async function checkForGitHubUpdates(options: {
     const targetBranch = DEV_TRACKING_BRANCH;
     const commitRes = await fetchGitHubJson<GitHubCommitApiResponse>(
       `${apiBase}/commits/${encodeURIComponent(targetBranch)}`,
-      current.version
+      current.version,
+      options.githubToken
     );
 
     if (!commitRes.ok || !commitRes.data) {
+      // Fallback directly to authenticated local git fetch origin main
+      const gitRoot = await detectGitRepoRoot(options.appRoot, options.isPackaged);
+      if (gitRoot) {
+        return await checkDevChannelViaLocalGit(gitRoot, current, targetBranch, checkedAt);
+      }
       throw new Error(
         commitRes.status === 403
-          ? 'GitHub API rate limit reached. Try again shortly.'
+          ? 'GitHub API rate limit reached. Try again shortly or add a GitHub Token.'
           : `GitHub API returned HTTP ${commitRes.status}`
       );
     }
@@ -605,89 +855,53 @@ export async function checkForGitHubUpdates(options: {
       };
     }
 
-    let behindBy = 0;
-    let aheadBy = 0;
-    let incomingCommits: GitHubCommitSummary[] = [];
-    let status: UpdateCheckResult['status'] = 'update-available';
-
     const hasValidSha = /^[0-9a-f]{7,40}$/i.test(current.commitHash);
     if (hasValidSha) {
       const compareRes = await fetchGitHubJson<GitHubCompareApiResponse>(
         `${apiBase}/compare/${encodeURIComponent(current.commitHash)}...${encodeURIComponent(targetBranch)}`,
-        current.version
+        current.version,
+        options.githubToken
       ).catch(() => ({ ok: false, status: 404, data: undefined }));
 
       if (compareRes.ok && compareRes.data) {
-        behindBy = compareRes.data.ahead_by || 0;
-        aheadBy = compareRes.data.behind_by || 0;
-        incomingCommits = (compareRes.data.commits || [])
+        const behindBy = compareRes.data.ahead_by || 0;
+        const aheadBy = compareRes.data.behind_by || 0;
+        const incomingCommits = (compareRes.data.commits || [])
           .map(mapGitHubCommit)
           .reverse()
           .slice(0, 20);
-
-        if (compareRes.data.status === 'identical') status = 'up-to-date';
-        else if (compareRes.data.status === 'ahead') status = 'update-available';
-        else if (compareRes.data.status === 'behind') status = 'ahead';
-        else status = 'diverged';
-      } else {
-        const gitRoot = await detectGitRepoRoot(options.appRoot, options.isPackaged);
-        if (gitRoot) {
-          try {
-            await runGit(gitRoot, ['fetch', '--quiet', 'origin', targetBranch], 20000);
-            const counts = await runGit(
-              gitRoot,
-              ['rev-list', '--left-right', '--count', `HEAD...origin/${targetBranch}`],
-              5000
-            );
-            const [leftStr, rightStr] = counts.split(/\s+/);
-            aheadBy = Number(leftStr) || 0;
-            behindBy = Number(rightStr) || 0;
-            if (behindBy > 0 && aheadBy > 0) status = 'diverged';
-            else if (behindBy > 0) status = 'update-available';
-            else if (aheadBy > 0) status = 'ahead';
-            else status = 'up-to-date';
-
-            if (behindBy > 0) {
-              const rawLog = await runGit(
-                gitRoot,
-                [
-                  'log',
-                  `HEAD..origin/${targetBranch}`,
-                  '--max-count=20',
-                  '--format=%H%x1f%h%x1f%s%x1f%an%x1f%cI',
-                ],
-                5000
-              );
-              incomingCommits = rawLog
-                .split(/\r?\n/)
-                .filter(Boolean)
-                .map((line) => {
-                  const [hash, shortHash, message, author, date] = line.split('\x1f');
-                  return {
-                    hash,
-                    shortHash,
-                    message,
-                    author,
-                    date,
-                    url: `${current.repoUrl}/commit/${hash}`,
-                  };
-                });
-            }
-          } catch {
-            behindBy = 1;
-            incomingCommits = [latestCommit];
-            status = 'update-available';
-          }
-        }
+        const status: UpdateCheckResult['status'] =
+          compareRes.data.status === 'identical'
+            ? 'up-to-date'
+            : compareRes.data.status === 'ahead'
+              ? 'update-available'
+              : compareRes.data.status === 'behind'
+                ? 'ahead'
+                : 'diverged';
+        return {
+          status,
+          channel: 'dev',
+          mode: 'git',
+          repoUrl: current.repoUrl,
+          branch: targetBranch,
+          current,
+          latestCommit,
+          latestRelease: null,
+          behindBy,
+          aheadBy,
+          incomingCommits,
+          checkedAt,
+        };
       }
-    } else {
-      behindBy = 1;
-      incomingCommits = [latestCommit];
-      status = 'update-available';
+    }
+
+    const gitRoot = await detectGitRepoRoot(options.appRoot, options.isPackaged);
+    if (gitRoot) {
+      return await checkDevChannelViaLocalGit(gitRoot, current, targetBranch, checkedAt);
     }
 
     return {
-      status,
+      status: 'update-available',
       channel: 'dev',
       mode: 'git',
       repoUrl: current.repoUrl,
@@ -695,9 +909,9 @@ export async function checkForGitHubUpdates(options: {
       current,
       latestCommit,
       latestRelease: null,
-      behindBy,
-      aheadBy,
-      incomingCommits,
+      behindBy: 1,
+      aheadBy: 0,
+      incomingCommits: [latestCommit],
       checkedAt,
     };
   } catch (err) {
@@ -724,6 +938,7 @@ export async function applyGitHubUpdate(options: {
   isPackaged: boolean;
   appVersion: string;
   downloadsDir: string;
+  githubToken?: string | null;
   embedded?: EmbeddedBuildMeta;
   applyOptions?: UpdateApplyOptions;
   onProgress?: (event: UpdateProgressEvent) => void;
@@ -853,7 +1068,11 @@ export async function applyGitHubUpdate(options: {
     }
 
     // Stable / Beta Release Mode
-    const assetUrl = options.applyOptions?.assetUrl;
+    const token = options.githubToken?.trim() || process.env.GITHUB_TOKEN?.trim();
+    const assetUrl =
+      token && options.applyOptions?.assetApiUrl
+        ? options.applyOptions.assetApiUrl
+        : options.applyOptions?.assetUrl;
     const assetName = options.applyOptions?.assetName;
     if (!assetUrl || !assetName) {
       return {
@@ -869,11 +1088,15 @@ export async function applyGitHubUpdate(options: {
     }
 
     emit('downloading', `Downloading ${assetName}…`, 5);
-    const res = await fetch(assetUrl, {
-      headers: {
-        'User-Agent': `Kalem-Desktop/${info.version}`,
-      },
-    });
+    const headers: Record<string, string> = {
+      'User-Agent': `Kalem-Desktop/${info.version}`,
+    };
+    if (token && assetUrl.includes('api.github.com')) {
+      headers.Authorization = `Bearer ${token}`;
+      headers.Accept = 'application/octet-stream';
+    }
+
+    const res = await fetch(assetUrl, { headers });
     if (!res.ok || !res.body) {
       throw new Error(`Failed to download update asset (HTTP ${res.status})`);
     }

@@ -404,6 +404,7 @@ export interface GitHubCommitSummary {
 export interface GitHubReleaseAsset {
   name: string;
   downloadUrl: string;
+  apiUrl?: string;
   size: number;
 }
 
@@ -466,6 +467,7 @@ export interface UpdateApplyOptions {
   channel?: UpdateChannel;
   stashLocalChanges?: boolean;
   assetUrl?: string;
+  assetApiUrl?: string;
   assetName?: string;
 }
 

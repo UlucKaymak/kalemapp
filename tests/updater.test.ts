@@ -7,6 +7,8 @@ import {
   isPrereleaseTag,
   isTrustedGitHubDownloadUrl,
   parseGitHubRepoUrl,
+  parseGitLsRemoteTags,
+  parseReleasesAtomFeed,
   pickRecommendedReleaseAsset,
   resolveEffectiveChannel,
   selectReleaseForChannel,
@@ -39,6 +41,8 @@ describe('GitHub Release Channel & Self-Updater Service', () => {
     expect(compareSemver('v0.2.0', '0.1.0')).toBe(1);
     expect(compareSemver('0.1.0', 'v0.1.0')).toBe(0);
     expect(compareSemver('0.1.0', '0.1.1')).toBe(-1);
+    expect(compareSemver('0.1.0', '0.1.0-beta')).toBe(1);
+    expect(compareSemver('0.1.1-beta', '0.1.0')).toBe(1);
     expect(compareSemver('0.2.0', '0.2.0-beta.1')).toBe(1); // stable > prerelease
     expect(compareSemver('0.2.0-beta.2', '0.2.0-beta.1')).toBe(1);
     expect(compareSemver('0.2.0-beta.10', '0.2.0-beta.2')).toBe(1); // numeric identifier order
@@ -170,6 +174,34 @@ describe('GitHub Release Channel & Self-Updater Service', () => {
     expect(shouldRunNpmInstall(['src/App.tsx', 'electron/main.ts'])).toBe(false);
     expect(shouldRunNpmInstall(['src/App.tsx', 'package.json'])).toBe(true);
     expect(shouldRunNpmInstall(['package-lock.json'])).toBe(true);
+  });
+
+  it('parses public releases.atom feed and git ls-remote tags as fallbacks', () => {
+    const atomXml = `<?xml version="1.0" encoding="UTF-8"?>
+      <feed>
+        <entry>
+          <title>Kalem v0.1.1-beta</title>
+          <link rel="alternate" href="https://github.com/UlucKaymak/kalemapp/releases/tag/v0.1.1-beta"/>
+          <updated>2026-12-14T01:00:00Z</updated>
+        </entry>
+        <entry>
+          <title>Kalem v0.1.0</title>
+          <link rel="alternate" href="https://github.com/UlucKaymak/kalemapp/releases/tag/v0.1.0"/>
+          <updated>2026-12-13T01:00:00Z</updated>
+        </entry>
+      </feed>`;
+    const fromAtom = parseReleasesAtomFeed(atomXml, 'https://github.com/UlucKaymak/kalemapp');
+    expect(selectReleaseForChannel(fromAtom, 'stable')?.tagName).toBe('v0.1.0');
+    expect(selectReleaseForChannel(fromAtom, 'beta')?.tagName).toBe('v0.1.1-beta');
+
+    const lsRemote = `
+      aaaa1111 refs/tags/v0.1.0
+      bbbb2222 refs/tags/v0.1.1-beta
+      cccc3333 refs/tags/v0.1.1-beta^{}
+    `;
+    const fromGit = parseGitLsRemoteTags(lsRemote, 'https://github.com/UlucKaymak/kalemapp');
+    expect(selectReleaseForChannel(fromGit, 'stable')?.tagName).toBe('v0.1.0');
+    expect(selectReleaseForChannel(fromGit, 'beta')?.tagName).toBe('v0.1.1-beta');
   });
 
   it('enforces HTTPS GitHub download URL allowlist', () => {

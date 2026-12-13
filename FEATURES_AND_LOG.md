@@ -25,6 +25,14 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — GitHub Hız Limiti / Private Repo Yedeklemesi, Keychain Token & `electron-builder` Paketleme
+- **Çok Katmanlı Güncelleme Yedeklemesi (`electron/updaterService.ts`, `electron/main.ts`, `shared/types.ts`):**
+  - `api.github.com` 403 hız limiti (örn. iCloud Private Relay / paylaşımlı IP) veya özel (private) repo durumunda otomatik yedekleme eklendi: açık repolarda sıfır limitli `/releases.atom` + `expanded_assets` ayrıştırıcısı, yerel Git çalışma alanında ise mevcut Git kimliğiyle `git ls-remote --tags origin` ve `git fetch origin main`.
+  - İşletim sistemi şifreli anahtar deposu (`safeStorage` → macOS Keychain / Windows DPAPI) üzerinden opsiyonel **GitHub Erişim Anahtarı (Token)** desteği ve private release varlıkları için `api.github.com` (`Accept: application/octet-stream`) indirme desteği eklendi.
+  - Sade `-beta` etiket biçimi (`v0.1.0`, `v0.1.0-beta`, `v0.1.1-beta`) için SemVer 2.0 testleri ve arayüz metinleri güncellendi (`tests/updater.test.ts` — 44/44 test).
+- **Paketleme (`package.json`, `UpdateSettingsSection.tsx`):**
+  - `electron-builder` `devDependencies` içine eklendi ve `release/` çıkış klasörüne gerçek macOS `.dmg`/`.zip` paketleme doğrulaması yapıldı.
+
 ### 2026-12-14 — Stable / Beta / Dev (`main`) Sürüm Kanalları & Otomatik GitHub Releases Pipeline
 - **Kanal Tabanlı Güncelleme Motoru (`shared/types.ts`, `electron/updaterService.ts`, `electron/main.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
   - **Stable (`Kararlı` — varsayılan):** Yalnızca `draft: false` ve `prerelease: false` olan resmi GitHub Releases yayınlarını denetler; geliştirme commit'lerini asla çekmez.
