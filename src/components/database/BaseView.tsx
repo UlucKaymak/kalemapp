@@ -27,6 +27,10 @@ import {
 } from './BaseFilterSortBar';
 import { BaseViewsBar } from './BaseViewsBar';
 import {
+  BasePropertiesTrigger,
+  reorderBaseProperties,
+} from './BasePropertiesMenu';
+import {
   ArrowDown,
   ArrowUp,
   ChevronLeft,
@@ -136,6 +140,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
   // Kanban drag state
   const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
+
+  // Table column drag-reorder state
+  const [dragPropKey, setDragPropKey] = useState<string | null>(null);
+  const [overPropKey, setOverPropKey] = useState<string | null>(null);
 
   // Calendar month state
   const now = new Date();
@@ -589,208 +597,14 @@ export const BaseView: React.FC<BaseViewProps> = ({
               </select>
             )}
 
-            {/* Properties Visibility & Schema Popover */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() =>
-                  setOpenPopover(
-                    openPopover === 'properties' ? null : 'properties'
-                  )
-                }
-                className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] cursor-pointer transition"
-              >
-                <SlidersHorizontal size={12} />
-                <span>Özellikler</span>
-              </button>
-
-              {openPopover === 'properties' && (
-                <div
-                  className="absolute right-0 top-8 z-50 w-64 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-3 space-y-2 text-xs"
-                  style={{ boxShadow: 'var(--shadow-lg)' }}
-                >
-                  <div className="font-semibold text-[var(--text-primary)]">
-                    Özellikler ({base.properties.length})
-                  </div>
-                  <div className="max-h-56 overflow-y-auto space-y-1">
-                    {base.properties.map((p) => {
-                      const hidden = activeView.hiddenProperties.includes(p.key);
-                      return (
-                        <div
-                          key={p.key}
-                          className="flex items-center justify-between gap-2 px-1.5 py-1 rounded hover:bg-[var(--vsc-hover)]"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate text-[var(--text-primary)]">
-                              {p.label}
-                            </div>
-                            <div className="text-[10px] text-[var(--text-muted)]">
-                              {p.type}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const nextHidden = hidden
-                                ? activeView.hiddenProperties.filter(
-                                    (k) => k !== p.key
-                                  )
-                                : [...activeView.hiddenProperties, p.key];
-                              patchActiveView({ hiddenProperties: nextHidden });
-                            }}
-                            className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                            title={hidden ? 'Göster' : 'Gizle'}
-                          >
-                            {hidden ? <EyeOff size={13} /> : <Eye size={13} />}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteProperty(p.key)}
-                            className="p-1 text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer"
-                            title="Özelliği sil"
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setOpenPopover('add-prop')}
-                    className="w-full py-1.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] font-medium transition cursor-pointer flex items-center justify-center gap-1"
-                  >
-                    <Plus size={13} /> Yeni Özellik Ekle
-                  </button>
-                </div>
-              )}
-
-              {/* Add Property Modal Popover */}
-              {openPopover === 'add-prop' && (
-                <form
-                  onSubmit={handleAddProperty}
-                  className="absolute right-0 top-8 z-50 w-72 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-3.5 space-y-2.5 text-xs"
-                  style={{ boxShadow: 'var(--shadow-lg)' }}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-[var(--text-primary)]">
-                      Yeni Base Özelliği
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setOpenPopover(null)}
-                      className="text-[var(--text-muted)] cursor-pointer"
-                    >
-                      <X size={13} />
-                    </button>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                      Özellik Adı
-                    </label>
-                    <input
-                      autoFocus
-                      type="text"
-                      value={newPropLabel}
-                      onChange={(e) => setNewPropLabel(e.target.value)}
-                      placeholder="Örn: Bütçe, Platform, Proje..."
-                      className="w-full px-2.5 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                      Tip
-                    </label>
-                    <select
-                      value={newPropType}
-                      onChange={(e) =>
-                        setNewPropType(e.target.value as BasePropertyType)
-                      }
-                      className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] outline-none"
-                    >
-                      {PROPERTY_TYPE_OPTIONS.map((opt) => (
-                        <option key={opt.type} value={opt.type}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {(newPropType === 'number' || newPropType === 'formula') && (
-                    <div>
-                      <label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                        Sayı Biçimi
-                      </label>
-                      <select
-                        value={newPropNumberFmt}
-                        onChange={(e) =>
-                          setNewPropNumberFmt(e.target.value as BaseNumberFormat)
-                        }
-                        className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] outline-none"
-                      >
-                        <option value="plain">Sade Sayı</option>
-                        <option value="currency_try">Türk Lirası (₺)</option>
-                        <option value="currency_usd">Dolar ($)</option>
-                        <option value="percent">Yüzde (%)</option>
-                      </select>
-                    </div>
-                  )}
-
-                  {newPropType === 'relation' && (
-                    <div>
-                      <label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                        Hedef Base (İlişki)
-                      </label>
-                      <select
-                        value={newPropRelation}
-                        onChange={(e) => setNewPropRelation(e.target.value)}
-                        className="w-full px-2 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] outline-none"
-                      >
-                        <option value="">Tüm Vault Notları</option>
-                        {allBases.map((b) => (
-                          <option key={b.id} value={b.id}>
-                            {b.icon} {b.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
-                  {newPropType === 'formula' && (
-                    <div>
-                      <label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                        Formül İfadesi
-                      </label>
-                      <input
-                        type="text"
-                        value={newPropFormula}
-                        onChange={(e) => setNewPropFormula(e.target.value)}
-                        placeholder="Örn: adet * fiyat"
-                        className="w-full px-2.5 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] font-mono-code text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                      />
-                    </div>
-                  )}
-
-                  <div className="flex justify-end gap-1.5 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setOpenPopover(null)}
-                      className="px-2.5 py-1 rounded text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] cursor-pointer"
-                    >
-                      İptal
-                    </button>
-                    <button
-                      type="submit"
-                      className="px-3 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer"
-                    >
-                      Oluştur
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
+            {/* Properties Visibility, Drag Reorder & Schema Popover */}
+            <BasePropertiesTrigger
+              base={base}
+              allBases={allBases}
+              view={activeView}
+              onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
+              onChangeView={patchActiveView}
+            />
 
             {/* Quick Search */}
             <div className="relative ml-1">
@@ -839,13 +653,53 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     const colSort = activeView.sorts.find(
                       (s) => s.property === prop.key
                     );
+                    const isDropTarget =
+                      overPropKey === prop.key && dragPropKey && dragPropKey !== prop.key;
                     return (
                       <th
                         key={prop.key}
-                        className={`py-2 px-3 font-medium whitespace-nowrap ${
+                        draggable
+                        onDragStart={(e) => {
+                          setDragPropKey(prop.key);
+                          e.dataTransfer.setData('text/plain', prop.key);
+                          e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        onDragOver={(e) => {
+                          if (!dragPropKey || dragPropKey === prop.key) return;
+                          e.preventDefault();
+                          setOverPropKey(prop.key);
+                        }}
+                        onDragLeave={() => {
+                          setOverPropKey((curr) => (curr === prop.key ? null : curr));
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const fromKey =
+                            dragPropKey || e.dataTransfer.getData('text/plain');
+                          setDragPropKey(null);
+                          setOverPropKey(null);
+                          if (fromKey && fromKey !== prop.key) {
+                            onUpdateBaseConfig({
+                              ...base,
+                              properties: reorderBaseProperties(
+                                base.properties,
+                                fromKey,
+                                prop.key
+                              ),
+                            });
+                          }
+                        }}
+                        onDragEnd={() => {
+                          setDragPropKey(null);
+                          setOverPropKey(null);
+                        }}
+                        title="Sıralamak için tıkla · Sütun sırasını değiştirmek için sürükle"
+                        className={`py-2 px-3 font-medium whitespace-nowrap select-none cursor-grab active:cursor-grabbing transition ${
                           prop.type === 'multi_select' || prop.type === 'relation'
                             ? 'min-w-[175px]'
                             : 'min-w-[125px]'
+                        } ${dragPropKey === prop.key ? 'opacity-40' : ''} ${
+                          isDropTarget ? 'border-l-2 border-l-[var(--text-primary)]' : ''
                         }`}
                       >
                         <button
@@ -865,14 +719,14 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     );
                   })}
                   <th className="py-2 px-2 w-8">
-                    <button
-                      type="button"
-                      onClick={() => setOpenPopover('add-prop')}
-                      className="p-1 rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                      title="Yeni Özellik (Sütun) Ekle"
-                    >
-                      <Plus size={13} />
-                    </button>
+                    <BasePropertiesTrigger
+                      base={base}
+                      allBases={allBases}
+                      view={activeView}
+                      addOnly
+                      onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
+                      onChangeView={patchActiveView}
+                    />
                   </th>
                 </tr>
               </thead>

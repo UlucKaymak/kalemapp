@@ -6,6 +6,7 @@ import {
   CheckSquare,
   CircleDot,
   Flag,
+  GripVertical,
   Hash,
   Plus,
   Tag,
@@ -43,6 +44,8 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
   const [newTag, setNewTag] = useState('');
   const [addingTag, setAddingTag] = useState(false);
   const [showAddMenu, setShowAddMenu] = useState(false);
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const [overKey, setOverKey] = useState<string | null>(null);
   const addMenuContainerRef = useRef<HTMLDivElement | null>(null);
 
   const hasTagsProp =
@@ -71,6 +74,21 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
   const removeKey = (key: string) => {
     const next = { ...frontmatter };
     delete next[key];
+    onChange(next);
+  };
+
+  const reorderFrontmatterKey = (fromKey: string, toKey: string) => {
+    if (fromKey === toKey) return;
+    const keys = Object.keys(frontmatter);
+    const fromIdx = keys.indexOf(fromKey);
+    const toIdx = keys.indexOf(toKey);
+    if (fromIdx === -1 || toIdx === -1) return;
+    keys.splice(fromIdx, 1);
+    keys.splice(toIdx, 0, fromKey);
+    const next: NoteFrontmatter = {};
+    for (const k of keys) {
+      next[k] = frontmatter[k];
+    }
     onChange(next);
   };
 
@@ -134,159 +152,198 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
     return null;
   }
 
-  const activeStatusStyle =
-    STATUS_OPTIONS.find((o) => o.value === String(frontmatter.status)) ||
-    STATUS_OPTIONS[0];
-  const activePriorityStyle =
-    PRIORITY_OPTIONS.find((o) => o.value === String(frontmatter.priority)) ||
-    PRIORITY_OPTIONS[1];
+  const KNOWN_PROP_KEYS = ['status', 'priority', 'dueDate', 'assignee', 'done', 'tags'] as const;
+  type KnownPropKey = (typeof KNOWN_PROP_KEYS)[number];
+
+  const isPropVisible = (k: KnownPropKey) => {
+    if (k === 'status') return hasStatus;
+    if (k === 'priority') return hasPriority;
+    if (k === 'dueDate') return hasDueDate;
+    if (k === 'assignee') return hasAssignee;
+    if (k === 'done') return hasDone;
+    return showTagsRow;
+  };
+
+  // Preserve exact YAML key order so dragging persists cleanly
+  const orderedVisibleKeys: KnownPropKey[] = [
+    ...(Object.keys(frontmatter).filter((k): k is KnownPropKey =>
+      (KNOWN_PROP_KEYS as readonly string[]).includes(k) && isPropVisible(k as KnownPropKey)
+    )),
+    ...KNOWN_PROP_KEYS.filter(
+      (k) => isPropVisible(k) && !(k in frontmatter)
+    ),
+  ];
+
+  const wrapDraggableRow = (
+    propKey: KnownPropKey,
+    icon: React.ReactNode,
+    label: string,
+    content: React.ReactNode,
+    onRemove: () => void,
+    removeTitle = 'Özelliği kaldır'
+  ) => {
+    const isOver = overKey === propKey && dragKey && dragKey !== propKey;
+    return (
+      <div
+        key={propKey}
+        draggable
+        onDragStart={(e) => {
+          setDragKey(propKey);
+          e.dataTransfer.setData('text/plain', propKey);
+          e.dataTransfer.effectAllowed = 'move';
+        }}
+        onDragOver={(e) => {
+          if (!dragKey || dragKey === propKey) return;
+          e.preventDefault();
+          setOverKey(propKey);
+        }}
+        onDragLeave={() => {
+          setOverKey((curr) => (curr === propKey ? null : curr));
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          const from = dragKey || e.dataTransfer.getData('text/plain');
+          setDragKey(null);
+          setOverKey(null);
+          if (from && from !== propKey) {
+            reorderFrontmatterKey(from, propKey);
+          }
+        }}
+        onDragEnd={() => {
+          setDragKey(null);
+          setOverKey(null);
+        }}
+        className={`group flex items-center min-h-[32px] rounded px-1 -mx-1 hover:bg-[var(--notion-hover)] transition ${
+          dragKey === propKey ? 'opacity-45' : ''
+        } ${isOver ? 'border-t-2 border-[var(--text-primary)]' : 'border-t-2 border-transparent'}`}
+      >
+        <div
+          className="w-36 shrink-0 flex items-center gap-1.5 text-[var(--text-muted)] px-1 cursor-grab active:cursor-grabbing select-none"
+          title="Sırayı değiştirmek için sürükle"
+        >
+          <GripVertical
+            size={12}
+            className="opacity-0 group-hover:opacity-60 shrink-0 -ml-0.5"
+          />
+          {icon}
+          <span>{label}</span>
+        </div>
+        {content}
+        <button
+          type="button"
+          onClick={onRemove}
+          className="opacity-0 group-hover:opacity-60 hover:!opacity-100 p-1 text-[var(--text-muted)] cursor-pointer"
+          title={removeTitle}
+        >
+          <X size={12} />
+        </button>
+      </div>
+    );
+  };
 
   return (
     <div className="mb-6 pb-3 border-b border-[var(--vsc-border)]/70 text-[13px] space-y-0.5">
-      {/* Status Row */}
-      {hasStatus && (
-        <div className="group flex items-center min-h-[32px] rounded px-1 -mx-1 hover:bg-[var(--notion-hover)] transition">
-          <div className="w-36 shrink-0 flex items-center gap-2 text-[var(--text-muted)] px-1.5">
-            <CircleDot size={14} />
-            <span>Durum</span>
-          </div>
-          <div className="flex-1 flex items-center gap-2 px-1.5">
-            <select
-              value={String(frontmatter.status || 'Not started')}
-              onChange={(e) => updateKey('status', e.target.value)}
-              className="rounded-md border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-primary)] px-2 py-0.5 text-xs font-medium outline-none cursor-pointer"
-            >
-              {STATUS_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.value}
-                </option>
-              ))}
-            </select>
-          </div>
-          <button
-            type="button"
-            onClick={() => removeKey('status')}
-            className="opacity-0 group-hover:opacity-60 hover:!opacity-100 p-1 text-[var(--text-muted)] cursor-pointer"
-            title="Özelliği kaldır"
-          >
-            <X size={12} />
-          </button>
-        </div>
-      )}
+      {orderedVisibleKeys.map((propKey) => {
+        if (propKey === 'status') {
+          return wrapDraggableRow(
+            'status',
+            <CircleDot size={14} />,
+            'Durum',
+            <div className="flex-1 flex items-center gap-2 px-1.5">
+              <select
+                value={String(frontmatter.status || 'Not started')}
+                onChange={(e) => updateKey('status', e.target.value)}
+                className="rounded-md border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-primary)] px-2 py-0.5 text-xs font-medium outline-none cursor-pointer"
+              >
+                {STATUS_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.value}
+                  </option>
+                ))}
+              </select>
+            </div>,
+            () => removeKey('status')
+          );
+        }
 
-      {/* Priority Row */}
-      {hasPriority && (
-        <div className="group flex items-center min-h-[32px] rounded px-1 -mx-1 hover:bg-[var(--notion-hover)] transition">
-          <div className="w-36 shrink-0 flex items-center gap-2 text-[var(--text-muted)] px-1.5">
-            <Flag size={14} />
-            <span>Öncelik</span>
-          </div>
-          <div className="flex-1 flex items-center gap-2 px-1.5">
-            <select
-              value={String(frontmatter.priority || 'Orta')}
-              onChange={(e) => updateKey('priority', e.target.value)}
-              className="rounded-md border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-primary)] px-2 py-0.5 text-xs font-medium outline-none cursor-pointer"
-            >
-              {PRIORITY_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.value}
-                </option>
-              ))}
-            </select>
-          </div>
-          <button
-            type="button"
-            onClick={() => removeKey('priority')}
-            className="opacity-0 group-hover:opacity-60 hover:!opacity-100 p-1 text-[var(--text-muted)] cursor-pointer"
-          >
-            <X size={12} />
-          </button>
-        </div>
-      )}
+        if (propKey === 'priority') {
+          return wrapDraggableRow(
+            'priority',
+            <Flag size={14} />,
+            'Öncelik',
+            <div className="flex-1 flex items-center gap-2 px-1.5">
+              <select
+                value={String(frontmatter.priority || 'Orta')}
+                onChange={(e) => updateKey('priority', e.target.value)}
+                className="rounded-md border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-primary)] px-2 py-0.5 text-xs font-medium outline-none cursor-pointer"
+              >
+                {PRIORITY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.value}
+                  </option>
+                ))}
+              </select>
+            </div>,
+            () => removeKey('priority')
+          );
+        }
 
-      {/* Due Date Row */}
-      {hasDueDate && (
-        <div className="group flex items-center min-h-[32px] rounded px-1 -mx-1 hover:bg-[var(--notion-hover)] transition">
-          <div className="w-36 shrink-0 flex items-center gap-2 text-[var(--text-muted)] px-1.5">
-            <Calendar size={14} />
-            <span>Hedef Tarih</span>
-          </div>
-          <div className="flex-1 px-1.5">
-            <input
-              type="date"
-              value={String(frontmatter.dueDate || '')}
-              onChange={(e) => updateKey('dueDate', e.target.value)}
-              className="bg-transparent text-[13px] text-[var(--text-primary)] outline-none cursor-pointer"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => removeKey('dueDate')}
-            className="opacity-0 group-hover:opacity-60 hover:!opacity-100 p-1 text-[var(--text-muted)] cursor-pointer"
-          >
-            <X size={12} />
-          </button>
-        </div>
-      )}
+        if (propKey === 'dueDate') {
+          return wrapDraggableRow(
+            'dueDate',
+            <Calendar size={14} />,
+            'Hedef Tarih',
+            <div className="flex-1 px-1.5">
+              <input
+                type="date"
+                value={String(frontmatter.dueDate || '')}
+                onChange={(e) => updateKey('dueDate', e.target.value)}
+                className="bg-transparent text-[13px] text-[var(--text-primary)] outline-none cursor-pointer"
+              />
+            </div>,
+            () => removeKey('dueDate')
+          );
+        }
 
-      {/* Assignee Row */}
-      {hasAssignee && (
-        <div className="group flex items-center min-h-[32px] rounded px-1 -mx-1 hover:bg-[var(--notion-hover)] transition">
-          <div className="w-36 shrink-0 flex items-center gap-2 text-[var(--text-muted)] px-1.5">
-            <User size={14} />
-            <span>Sorumlu</span>
-          </div>
-          <div className="flex-1 px-1.5">
-            <input
-              type="text"
-              value={String(frontmatter.assignee || '')}
-              onChange={(e) => updateKey('assignee', e.target.value)}
-              placeholder="Boş"
-              className="w-full bg-transparent text-[13px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => removeKey('assignee')}
-            className="opacity-0 group-hover:opacity-60 hover:!opacity-100 p-1 text-[var(--text-muted)] cursor-pointer"
-          >
-            <X size={12} />
-          </button>
-        </div>
-      )}
+        if (propKey === 'assignee') {
+          return wrapDraggableRow(
+            'assignee',
+            <User size={14} />,
+            'Sorumlu',
+            <div className="flex-1 px-1.5">
+              <input
+                type="text"
+                value={String(frontmatter.assignee || '')}
+                onChange={(e) => updateKey('assignee', e.target.value)}
+                placeholder="Boş"
+                className="w-full bg-transparent text-[13px] text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)]"
+              />
+            </div>,
+            () => removeKey('assignee')
+          );
+        }
 
-      {/* Done Row */}
-      {hasDone && (
-        <div className="group flex items-center min-h-[32px] rounded px-1 -mx-1 hover:bg-[var(--notion-hover)] transition">
-          <div className="w-36 shrink-0 flex items-center gap-2 text-[var(--text-muted)] px-1.5">
-            <CheckSquare size={14} />
-            <span>Tamamlandı</span>
-          </div>
-          <div className="flex-1 px-1.5">
-            <input
-              type="checkbox"
-              checked={Boolean(frontmatter.done)}
-              onChange={(e) => updateKey('done', e.target.checked)}
-              className="accent-[var(--accent)] w-4 h-4 cursor-pointer align-middle"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => removeKey('done')}
-            className="opacity-0 group-hover:opacity-60 hover:!opacity-100 p-1 text-[var(--text-muted)] cursor-pointer"
-          >
-            <X size={12} />
-          </button>
-        </div>
-      )}
+        if (propKey === 'done') {
+          return wrapDraggableRow(
+            'done',
+            <CheckSquare size={14} />,
+            'Tamamlandı',
+            <div className="flex-1 px-1.5">
+              <input
+                type="checkbox"
+                checked={Boolean(frontmatter.done)}
+                onChange={(e) => updateKey('done', e.target.checked)}
+                className="accent-[var(--accent)] w-4 h-4 cursor-pointer align-middle"
+              />
+            </div>,
+            () => removeKey('done')
+          );
+        }
 
-      {/* Tags Row (Only rendered when added or present in frontmatter) */}
-      {showTagsRow && (
-        <div className="group flex items-center min-h-[32px] rounded px-1 -mx-1 hover:bg-[var(--notion-hover)] transition">
-          <div className="w-36 shrink-0 flex items-center gap-2 text-[var(--text-muted)] px-1.5">
-            <Tag size={14} />
-            <span>Etiketler</span>
-          </div>
+        return wrapDraggableRow(
+          'tags',
+          <Tag size={14} />,
+          'Etiketler',
           <div className="flex-1 flex items-center flex-wrap gap-1.5 px-1.5 py-1">
             {tags.map((tag) => (
               <span
@@ -336,20 +393,14 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
                 <Plus size={12} />
               </button>
             )}
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setAddingTag(false);
-              removeKey('tags');
-            }}
-            className="opacity-0 group-hover:opacity-60 hover:!opacity-100 p-1 text-[var(--text-muted)] cursor-pointer"
-            title="Etiketleri kaldır"
-          >
-            <X size={12} />
-          </button>
-        </div>
-      )}
+          </div>,
+          () => {
+            setAddingTag(false);
+            removeKey('tags');
+          },
+          'Etiketleri kaldır'
+        );
+      })}
 
       {/* Notion "+ Özellik ekle" row */}
       {availableToAdd.length > 0 && (

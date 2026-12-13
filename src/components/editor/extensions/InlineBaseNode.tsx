@@ -14,7 +14,10 @@ import {
   toggleColumnSort,
 } from '@/components/database/BaseFilterSortBar';
 import { BaseViewsBar } from '@/components/database/BaseViewsBar';
-import { BasePropertiesTrigger } from '@/components/database/BasePropertiesMenu';
+import {
+  BasePropertiesTrigger,
+  reorderBaseProperties,
+} from '@/components/database/BasePropertiesMenu';
 import {
   ArrowDown,
   ArrowUp,
@@ -81,6 +84,8 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
   const [search, setSearch] = useState('');
   const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
+  const [dragPropKey, setDragPropKey] = useState<string | null>(null);
+  const [overPropKey, setOverPropKey] = useState<string | null>(null);
   const now = new Date();
   const [calYear, setCalYear] = useState(now.getFullYear());
   const [calMonth, setCalMonth] = useState(now.getMonth());
@@ -716,13 +721,53 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                       const colSort = activeView?.sorts.find(
                         (s) => s.property === p.key
                       );
+                      const isDropTarget =
+                        overPropKey === p.key && dragPropKey && dragPropKey !== p.key;
                       return (
                         <th
                           key={p.key}
-                          className={`py-2 px-3 font-medium whitespace-nowrap ${
+                          draggable
+                          onDragStart={(e) => {
+                            setDragPropKey(p.key);
+                            e.dataTransfer.setData('text/plain', p.key);
+                            e.dataTransfer.effectAllowed = 'move';
+                          }}
+                          onDragOver={(e) => {
+                            if (!dragPropKey || dragPropKey === p.key) return;
+                            e.preventDefault();
+                            setOverPropKey(p.key);
+                          }}
+                          onDragLeave={() => {
+                            setOverPropKey((curr) => (curr === p.key ? null : curr));
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            const fromKey =
+                              dragPropKey || e.dataTransfer.getData('text/plain');
+                            setDragPropKey(null);
+                            setOverPropKey(null);
+                            if (fromKey && fromKey !== p.key) {
+                              onUpdateBaseConfig({
+                                ...base,
+                                properties: reorderBaseProperties(
+                                  base.properties,
+                                  fromKey,
+                                  p.key
+                                ),
+                              });
+                            }
+                          }}
+                          onDragEnd={() => {
+                            setDragPropKey(null);
+                            setOverPropKey(null);
+                          }}
+                          title="Sıralamak için tıkla · Sütun sırasını değiştirmek için sürükle"
+                          className={`py-2 px-3 font-medium whitespace-nowrap select-none cursor-grab active:cursor-grabbing transition ${
                             p.type === 'multi_select' || p.type === 'relation'
                               ? 'min-w-[180px]'
                               : 'min-w-[120px]'
+                          } ${dragPropKey === p.key ? 'opacity-40' : ''} ${
+                            isDropTarget ? 'border-l-2 border-l-[var(--text-primary)]' : ''
                           }`}
                         >
                           <button

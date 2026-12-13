@@ -8,7 +8,22 @@ import type {
   BaseViewConfig,
 } from '@shared/types';
 import { useDismissable } from '@/hooks/useDismissable';
-import { Eye, EyeOff, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { Eye, EyeOff, GripVertical, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react';
+
+export function reorderBaseProperties(
+  properties: BasePropertyDef[],
+  fromKey: string,
+  toKey: string
+): BasePropertyDef[] {
+  if (fromKey === toKey) return properties;
+  const fromIdx = properties.findIndex((p) => p.key === fromKey);
+  const toIdx = properties.findIndex((p) => p.key === toKey);
+  if (fromIdx === -1 || toIdx === -1) return properties;
+  const next = [...properties];
+  const [moved] = next.splice(fromIdx, 1);
+  next.splice(toIdx, 0, moved);
+  return next;
+}
 
 export const PROPERTY_TYPE_OPTIONS: { type: BasePropertyType; label: string }[] = [
   { type: 'text', label: 'Metin (Text)' },
@@ -32,6 +47,7 @@ interface BasePropertiesTriggerProps {
   base: BaseConfig;
   allBases: BaseConfig[];
   view: BaseViewConfig;
+  addOnly?: boolean;
   onUpdateBase: (nextBase: BaseConfig) => void;
   onChangeView: (patch: Partial<BaseViewConfig>) => void;
 }
@@ -40,6 +56,7 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
   base,
   allBases,
   view,
+  addOnly = false,
   onUpdateBase,
   onChangeView,
 }) => {
@@ -53,6 +70,8 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
   const [newPropNumberFmt, setNewPropNumberFmt] = useState<BaseNumberFormat>('plain');
   const [newPropRelation, setNewPropRelation] = useState('');
   const [newPropFormula, setNewPropFormula] = useState('');
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const [overKey, setOverKey] = useState<string | null>(null);
 
   const close = useCallback(() => setPanel(null), []);
   useDismissable(panel !== null, close, panelRef);
@@ -137,7 +156,7 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
     });
     setNewPropLabel('');
     setNewPropFormula('');
-    setPanel('list');
+    setPanel(addOnly ? null : 'list');
   };
 
   const handleDeleteProperty = (propKey: string) => {
@@ -149,16 +168,28 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
 
   return (
     <>
-      <button
-        ref={btnRef}
-        type="button"
-        onClick={() => setPanel((curr) => (curr ? null : 'list'))}
-        className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] cursor-pointer transition outline-none"
-        title="Özellikleri yönet / sütun ekle"
-      >
-        <SlidersHorizontal size={12} />
-        <span>Özellikler</span>
-      </button>
+      {addOnly ? (
+        <button
+          ref={btnRef}
+          type="button"
+          onClick={() => setPanel((curr) => (curr ? null : 'add'))}
+          className="p-1 rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+          title="Yeni Özellik (Sütun) Ekle"
+        >
+          <Plus size={13} />
+        </button>
+      ) : (
+        <button
+          ref={btnRef}
+          type="button"
+          onClick={() => setPanel((curr) => (curr ? null : 'list'))}
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] cursor-pointer transition outline-none"
+          title="Özellikleri yönet / sırayı değiştir / sütun ekle"
+        >
+          <SlidersHorizontal size={12} />
+          <span>Özellikler</span>
+        </button>
+      )}
 
       {panel &&
         coords &&
@@ -183,11 +214,54 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
                 <div className="max-h-56 overflow-y-auto space-y-0.5">
                   {base.properties.map((p) => {
                     const hidden = view.hiddenProperties.includes(p.key);
+                    const isOver = overKey === p.key && dragKey && dragKey !== p.key;
                     return (
                       <div
                         key={p.key}
-                        className="flex items-center justify-between gap-2 px-1.5 py-1 rounded-md hover:bg-[var(--vsc-hover)]"
+                        draggable
+                        onDragStart={(e) => {
+                          setDragKey(p.key);
+                          e.dataTransfer.setData('text/plain', p.key);
+                          e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        onDragOver={(e) => {
+                          if (!dragKey || dragKey === p.key) return;
+                          e.preventDefault();
+                          setOverKey(p.key);
+                        }}
+                        onDragLeave={() => {
+                          setOverKey((curr) => (curr === p.key ? null : curr));
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const fromKey = dragKey || e.dataTransfer.getData('text/plain');
+                          setDragKey(null);
+                          setOverKey(null);
+                          if (fromKey && fromKey !== p.key) {
+                            onUpdateBase({
+                              ...base,
+                              properties: reorderBaseProperties(
+                                base.properties,
+                                fromKey,
+                                p.key
+                              ),
+                            });
+                          }
+                        }}
+                        onDragEnd={() => {
+                          setDragKey(null);
+                          setOverKey(null);
+                        }}
+                        className={`flex items-center justify-between gap-1.5 px-1.5 py-1 rounded-md hover:bg-[var(--vsc-hover)] transition ${
+                          dragKey === p.key ? 'opacity-45' : ''
+                        } ${isOver ? 'border-t-2 border-[var(--text-primary)]' : 'border-t-2 border-transparent'}`}
                       >
+                        <span
+                          className="text-[var(--text-muted)] cursor-grab active:cursor-grabbing shrink-0"
+                          title="Sırayı değiştirmek için sürükle"
+                        >
+                          <GripVertical size={12} />
+                        </span>
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-[var(--text-primary)]">
                             {p.label}
