@@ -142,11 +142,14 @@ function preprocessObsidianSyntax(markdown: string): string {
       continue;
     }
 
-    // Obsidian Callout: > [!tip] Optional Title
-    const calloutMatch = line.match(/^>\s*\[!(note|info|tip|warning)\]\s*(.*)$/i);
+    // Obsidian Callout: > [!tip] Optional Title  or  > [!note|icon=rocket] Optional Title
+    const calloutMatch = line.match(
+      /^>\s*\[!(note|info|tip|warning)(?:\|icon=([a-z0-9-]+))?\]\s*(.*)$/i
+    );
     if (calloutMatch) {
       const calloutType = calloutMatch[1].toLowerCase();
-      const title = calloutMatch[2].trim();
+      const calloutIcon = (calloutMatch[2] || '').toLowerCase();
+      const title = calloutMatch[3].trim();
       const bodyLines: string[] = [];
       i += 1;
       while (i < lines.length && /^>\s?/.test(lines[i])) {
@@ -156,8 +159,11 @@ function preprocessObsidianSyntax(markdown: string): string {
       const innerHtml = marked.parse(
         bodyLines.map(replaceInlineMentionsOutsideCode).join('\n') || ' '
       ) as string;
+      const iconAttr = calloutIcon
+        ? ` data-callout-icon="${escapeAttr(calloutIcon)}"`
+        : '';
       output.push(
-        `<div data-type="callout" data-callout-type="${escapeAttr(calloutType)}" data-title="${escapeAttr(title)}">${innerHtml}</div>`
+        `<div data-type="callout" data-callout-type="${escapeAttr(calloutType)}"${iconAttr} data-title="${escapeAttr(title)}">${innerHtml}</div>`
       );
       continue;
     }
@@ -426,15 +432,17 @@ function serializeBlocks(node: PMNode, indent = ''): string {
       }
       case 'callout': {
         const calloutType = String(child.attrs.calloutType || 'note');
+        const calloutIcon = String(child.attrs.icon || '').trim();
         const title = String(child.attrs.title || '').trim();
         const inner = serializeBlocks(child, '');
         const bodyLines = inner
           .split('\n')
           .map((l) => `${indent}> ${l}`)
           .join('\n');
+        const tag = calloutIcon ? `${calloutType}|icon=${calloutIcon}` : calloutType;
         const header = title
-          ? `${indent}> [!${calloutType}] ${title}`
-          : `${indent}> [!${calloutType}]`;
+          ? `${indent}> [!${tag}] ${title}`
+          : `${indent}> [!${tag}]`;
         pushBlock(`${header}\n${bodyLines}`);
         break;
       }

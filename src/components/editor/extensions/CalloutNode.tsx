@@ -5,8 +5,15 @@ import {
   ReactNodeViewRenderer,
   type NodeViewProps,
 } from '@tiptap/react';
-import React, { useState } from 'react';
-import { AlertTriangle, Info, Leaf, Lightbulb, type LucideIcon } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  AppIcon,
+  CALLOUT_ICON_PRESETS,
+  type AppIconName,
+} from '@/components/common/AppIcon';
+import { useDismissable } from '@/hooks/useDismissable';
+import { Search } from 'lucide-react';
 
 const TR_SHORT_MONTHS = [
   'Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz',
@@ -34,33 +41,76 @@ function formatCalloutTitle(raw: string): string {
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     callout: {
-      setCallout: (attrs?: { calloutType?: string; title?: string }) => ReturnType;
+      setCallout: (attrs?: {
+        calloutType?: string;
+        icon?: string;
+        title?: string;
+      }) => ReturnType;
     };
   }
 }
 
-const CALLOUT_META: Record<string, { Icon: LucideIcon; label: string }> = {
-  note: { Icon: Lightbulb, label: 'Not' },
-  tip: { Icon: Leaf, label: 'İpucu' },
-  info: { Icon: Info, label: 'Bilgi' },
-  warning: { Icon: AlertTriangle, label: 'Uyarı' },
+const DEFAULT_ICON_BY_TYPE: Record<string, AppIconName> = {
+  note: 'lightbulb',
+  tip: 'leaf',
+  info: 'info',
+  warning: 'alert-triangle',
 };
-
-const CALLOUT_ORDER = ['note', 'tip', 'info', 'warning'];
 
 const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
   const calloutType = String(node.attrs.calloutType || 'note');
+  const iconAttr = String(node.attrs.icon || '');
   const title = String(node.attrs.title || '');
   const blockColor = node.attrs.blockColor ? String(node.attrs.blockColor) : undefined;
   const blockBg = node.attrs.blockBg ? String(node.attrs.blockBg) : undefined;
-  const meta = CALLOUT_META[calloutType] || CALLOUT_META.note;
-  const [editingTitle, setEditingTitle] = useState(false);
+  const effectiveIcon: AppIconName =
+    (iconAttr as AppIconName) || DEFAULT_ICON_BY_TYPE[calloutType] || 'lightbulb';
 
-  const cycleType = () => {
-    const idx = CALLOUT_ORDER.indexOf(calloutType);
-    const nextType = CALLOUT_ORDER[(idx + 1) % CALLOUT_ORDER.length];
-    updateAttributes({ calloutType: nextType });
-  };
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [iconQuery, setIconQuery] = useState('');
+  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const popRef = useRef<HTMLDivElement | null>(null);
+
+  const closePicker = useCallback(() => {
+    setPickerOpen(false);
+    setIconQuery('');
+  }, []);
+  useDismissable(pickerOpen, closePicker, popRef);
+
+  useEffect(() => {
+    if (!pickerOpen || !btnRef.current) return;
+    const width = 264;
+    const update = () => {
+      if (!btnRef.current) return;
+      const rect = btnRef.current.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const estH = 210;
+      const top =
+        spaceBelow < estH && rect.top > estH
+          ? Math.max(8, rect.top - estH - 6)
+          : rect.bottom + 6;
+      const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 10);
+      setCoords({ top, left });
+    };
+    update();
+    window.addEventListener('scroll', update, true);
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('resize', update);
+    };
+  }, [pickerOpen]);
+
+  const filteredIcons = useMemo(() => {
+    const q = iconQuery.trim().toLowerCase();
+    if (!q) return CALLOUT_ICON_PRESETS;
+    return CALLOUT_ICON_PRESETS.filter(
+      (item) =>
+        item.label.toLowerCase().includes(q) || item.name.toLowerCase().includes(q)
+    );
+  }, [iconQuery]);
 
   return (
     <NodeViewWrapper
@@ -71,14 +121,97 @@ const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
     >
       <div className="flex items-start gap-3">
         <button
+          ref={btnRef}
           type="button"
           contentEditable={false}
-          onClick={cycleType}
-          title="Callout stilini değiştir"
+          onClick={(e) => {
+            e.stopPropagation();
+            setPickerOpen((v) => !v);
+          }}
+          title="İkon seç"
           className="w-7 h-7 rounded-md hover:bg-[var(--notion-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center shrink-0 cursor-pointer select-none transition outline-none"
         >
-          <meta.Icon size={16} strokeWidth={1.8} />
+          <AppIcon icon={effectiveIcon} fallback="lightbulb" size={16} strokeWidth={1.8} />
         </button>
+
+        {pickerOpen &&
+          coords &&
+          createPortal(
+            <div
+              ref={popRef}
+              contentEditable={false}
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              style={{
+                top: coords.top,
+                left: coords.left,
+                width: 264,
+                boxShadow: 'var(--shadow-lg)',
+              }}
+              className="fixed z-[150] rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2.5 text-xs select-none notion-font-sans"
+            >
+              <div className="flex items-center justify-between gap-2 pb-2 mb-1.5 border-b border-[var(--vsc-border)]">
+                <div className="flex-1 flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-bg)]/50">
+                  <Search size={11} className="text-[var(--text-muted)] shrink-0" />
+                  <input
+                    autoFocus
+                    type="text"
+                    value={iconQuery}
+                    onChange={(e) => setIconQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') closePicker();
+                    }}
+                    placeholder="İkon ara..."
+                    className="flex-1 min-w-0 bg-transparent text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                  />
+                </div>
+                {iconAttr && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateAttributes({ icon: '' });
+                      closePicker();
+                    }}
+                    className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] px-1 cursor-pointer outline-none shrink-0"
+                    title="Varsayılan ikona dön"
+                  >
+                    Sıfırla
+                  </button>
+                )}
+              </div>
+
+              {filteredIcons.length === 0 ? (
+                <div className="py-4 text-center text-[11px] text-[var(--text-muted)]">
+                  İkon bulunamadı.
+                </div>
+              ) : (
+                <div className="grid grid-cols-6 gap-1">
+                  {filteredIcons.map((item) => {
+                    const selected = effectiveIcon === item.name;
+                    return (
+                      <button
+                        key={item.name}
+                        type="button"
+                        title={item.label}
+                        onClick={() => {
+                          updateAttributes({ icon: item.name });
+                          closePicker();
+                        }}
+                        className={`h-8 rounded-md flex items-center justify-center transition cursor-pointer outline-none ${
+                          selected
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent)]/60'
+                            : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <AppIcon icon={item.name} size={15} />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>,
+            document.body
+          )}
         <div className="flex-1 min-w-0 pt-0.5">
           {title &&
             (editingTitle ? (
@@ -128,6 +261,12 @@ export const CalloutNode = Node.create({
         parseHTML: (el) => el.getAttribute('data-callout-type') || 'note',
         renderHTML: (attrs) => ({ 'data-callout-type': attrs.calloutType }),
       },
+      icon: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-callout-icon') || '',
+        renderHTML: (attrs) =>
+          attrs.icon ? { 'data-callout-icon': attrs.icon } : {},
+      },
       title: {
         default: '',
         parseHTML: (el) => el.getAttribute('data-title') || '',
@@ -163,6 +302,7 @@ export const CalloutNode = Node.create({
               type: this.name,
               attrs: {
                 calloutType: attrs?.calloutType || 'note',
+                icon: attrs?.icon || '',
                 title: attrs?.title || '',
               },
               content: [{ type: 'paragraph' }],

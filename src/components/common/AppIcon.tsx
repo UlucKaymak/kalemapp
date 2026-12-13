@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  AlertTriangle,
   BookOpen,
   Bookmark,
   Brain,
@@ -19,6 +20,7 @@ import {
   Gamepad2,
   Globe,
   Heart,
+  Info,
   Kanban,
   Layers,
   Leaf,
@@ -52,6 +54,8 @@ export type AppIconName =
   | 'folder'
   | 'layers'
   | 'sparkles'
+  | 'alert-triangle'
+  | 'info'
   | 'book-open'
   | 'bookmark'
   | 'brain'
@@ -94,6 +98,8 @@ const ICON_MAP: Record<AppIconName, LucideIcon> = {
   folder: Folder,
   layers: Layers,
   sparkles: Sparkles,
+  'alert-triangle': AlertTriangle,
+  info: Info,
   'book-open': BookOpen,
   bookmark: Bookmark,
   brain: Brain,
@@ -175,6 +181,34 @@ export const BASE_ICON_PRESETS: AppIconName[] = [
   'palette',
   'flask',
   'pin',
+];
+
+/** Clean Lucide vector icon presets for Callout blocks */
+export const CALLOUT_ICON_PRESETS: { name: AppIconName; label: string }[] = [
+  { name: 'lightbulb', label: 'Fikir / Not' },
+  { name: 'info', label: 'Bilgi' },
+  { name: 'alert-triangle', label: 'Uyarı' },
+  { name: 'leaf', label: 'İpucu' },
+  { name: 'flame', label: 'Önemli' },
+  { name: 'sparkles', label: 'Öne Çıkan' },
+  { name: 'pin', label: 'Sabit' },
+  { name: 'bookmark', label: 'Yer İmi' },
+  { name: 'check-circle', label: 'Tamamlandı' },
+  { name: 'target', label: 'Hedef' },
+  { name: 'rocket', label: 'Lansman' },
+  { name: 'zap', label: 'Hızlı' },
+  { name: 'book-open', label: 'Doküman' },
+  { name: 'brain', label: 'Düşünce' },
+  { name: 'calendar', label: 'Tarih' },
+  { name: 'code', label: 'Kod' },
+  { name: 'terminal', label: 'Terminal' },
+  { name: 'wrench', label: 'Araç / Ayar' },
+  { name: 'flask', label: 'Deney' },
+  { name: 'compass', label: 'Rehber' },
+  { name: 'star', label: 'Favori' },
+  { name: 'heart', label: 'Beğeni' },
+  { name: 'users', label: 'Ekip' },
+  { name: 'globe', label: 'Web' },
 ];
 
 /** Compact 8-icon presets for New Base modal */
