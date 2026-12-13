@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Ayarlardan Kullanıcı Ayarları Klasörünü Açma (`userData`)
+- **Electron IPC & API (`electron/main.ts`, `electron/preload.ts`, `shared/types.ts`, `src/lib/vaultClient.ts`):**
+  - `app:get-user-data-path` ve `app:open-user-data-folder` IPC kanalları eklendi; `app.getPath('userData')` klasörünü yerel dosya yöneticisinde (`shell.openPath`) doğrudan açar.
+- **Ayarlar Arayüzü (`src/components/vscode/SettingsView.tsx`, `src/App.tsx`, `src/lib/i18n.tsx`):**
+  - Ayarlar üst başlığına tek tıkla erişilen **Ayarlar Klasörünü Aç / Open User Settings Folder** düğmesi ve **Kayıtlı Vaultlar** sekmesinin altına tam disk yolunu gösteren **Kullanıcı Ayarları Klasörü / User Settings Folder** kartı eklendi.
+
 ### 2026-12-14 — Minimal Varsayılan Starter Vault (Tek Markdown Rehber — TR/EN)
 - **Tek Dosyalık, Dil Duyarlı Başlangıç Vault'u (`electron/starterVault.ts`, `electron/vaultService.ts`, `electron/main.ts`, `src/lib/vaultClient.ts`, `src/App.tsx`):**
   - Yeni / boş Vault kurulumunda oluşturulan çok klasörlü örnek veri seti (`Üyeler`, `Projeler`, `Görevler`, `Günlükler` ve demo notlar) kaldırılarak yalnızca tek bir ağırbaşlı, etiketsiz başlangıç notuna indirildi: İngilizcede **`Introduction.md`**, Türkçede **`Giriş.md`**.

@@ -709,6 +709,19 @@ function registerIpcHandlers() {
       })
     );
   });
+
+  ipcMain.handle('app:get-user-data-path', () => app.getPath('userData'));
+
+  ipcMain.handle('app:open-user-data-folder', async () => {
+    try {
+      const dir = app.getPath('userData');
+      await fs.mkdir(dir, { recursive: true });
+      const errMsg = await shell.openPath(dir);
+      return errMsg === '';
+    } catch {
+      return false;
+    }
+  });
 }
 
 function normalizeElectronAccentHex(raw: string | undefined): string | null {

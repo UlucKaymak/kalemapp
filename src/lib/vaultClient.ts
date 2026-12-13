@@ -814,6 +814,8 @@ function createBrowserFallbackAPI(): KalemAPI {
     onSystemAccentColorChanged: () => () => {},
     showEmojiPanel: async () => false,
     setAppLocale: async () => {},
+    getUserDataPath: async () => null,
+    openUserDataFolder: async () => false,
     onMenuAction: () => () => {},
     onVaultChanged: (callback) => {
       listeners.add(callback);

@@ -299,6 +299,7 @@ export const App: React.FC = () => {
   const [outputLogs, setOutputLogs] = useState<OutputLogEntry[]>([]);
   const [vaultProfiles, setVaultProfiles] = useState<VaultProfile[]>([]);
   const [secretStorageAvailable, setSecretStorageAvailable] = useState<boolean>(false);
+  const [userDataPath, setUserDataPath] = useState<string | null>(null);
   const sessionRestoredRef = useRef<string | null>(null);
 
   const appendLog = useCallback((message: string, level: 'info' | 'warn' = 'info') => {
@@ -743,16 +744,18 @@ export const App: React.FC = () => {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const [index, info, profiles, secAvail] = await Promise.all([
+      const [index, info, profiles, secAvail, userDataDir] = await Promise.all([
         client.scanVault(),
         client.getVaultInfo().catch(() => null),
         client.getVaultProfiles().catch(() => []),
         client.isSecretStorageAvailable().catch(() => false),
+        client.getUserDataPath?.().catch(() => null) ?? Promise.resolve(null),
       ]);
       if (!mounted) return;
       if (info?.vaultKind) setVaultKind(info.vaultKind);
       setVaultProfiles(profiles);
       setSecretStorageAvailable(secAvail);
+      setUserDataPath(userDataDir);
       setVault(index);
       appendLog(
         `Vault yüklendi: ${index.vaultName} (${index.notes.length} not, ${index.bases.length} Base)`
@@ -2125,6 +2128,8 @@ export const App: React.FC = () => {
                     interfacePrefs={interfacePrefs}
                     vaultProfiles={vaultProfiles}
                     secretStorageAvailable={secretStorageAvailable}
+                    userDataPath={userDataPath}
+                    onOpenUserDataFolder={() => client.openUserDataFolder?.()}
                     onSelectAppearanceMode={setAppearanceMode}
                     onSelectThemeStyle={setThemeStyle}
                     onSelectAccentPreset={setAccentPreset}
@@ -2414,6 +2419,8 @@ export const App: React.FC = () => {
                           interfacePrefs={interfacePrefs}
                           vaultProfiles={vaultProfiles}
                           secretStorageAvailable={secretStorageAvailable}
+                          userDataPath={userDataPath}
+                          onOpenUserDataFolder={() => client.openUserDataFolder?.()}
                           onSelectAppearanceMode={setAppearanceMode}
                           onSelectThemeStyle={setThemeStyle}
                           onSelectAccentPreset={setAccentPreset}

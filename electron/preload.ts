@@ -50,6 +50,8 @@ const api: KalemAPI = {
   getSystemAccentColor: () => ipcRenderer.invoke('system:accent-color'),
   showEmojiPanel: () => ipcRenderer.invoke('system:show-emoji-panel'),
   setAppLocale: (locale) => ipcRenderer.invoke('app:set-locale', locale),
+  getUserDataPath: () => ipcRenderer.invoke('app:get-user-data-path'),
+  openUserDataFolder: () => ipcRenderer.invoke('app:open-user-data-folder'),
   onSystemAccentColorChanged: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, hex: string) =>
       callback(hex);

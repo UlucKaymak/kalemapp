@@ -428,6 +428,8 @@ export interface KalemAPI {
   showEmojiPanel?: () => Promise<boolean>;
   onSystemAccentColorChanged: (callback: (hex: string) => void) => () => void;
   setAppLocale?: (locale: ResolvedLocale) => Promise<void>;
+  getUserDataPath?: () => Promise<string | null>;
+  openUserDataFolder?: () => Promise<boolean>;
   onMenuAction?: (callback: (action: string) => void) => () => void;
   onVaultChanged: (callback: () => void) => () => void;
 }
