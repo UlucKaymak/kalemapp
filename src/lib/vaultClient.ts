@@ -366,6 +366,16 @@ function createBrowserFallbackAPI(): TerracotaAPI {
       },
     ],
     openVaultProfile: async () => scan(),
+    updateVaultProfile: async () => [
+      {
+        id: 'personal:browser',
+        name: 'Terracota Vault',
+        kind: 'personal' as const,
+        path: 'Tarayıcı Önizleme Vault',
+        lastOpenedAt: Date.now(),
+      },
+    ],
+    removeVaultProfile: async () => [],
     selectVaultFolder: async () => null,
     scanVault: async () => scan(),
     readNote: async (noteId) => {

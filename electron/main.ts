@@ -91,26 +91,28 @@ async function saveConfig(config: AppConfig): Promise<void> {
 
 async function recordVaultProfile(
   vaultPath: string,
-  kind: VaultKind = 'personal'
+  kind?: VaultKind
 ): Promise<void> {
   const cfg = await loadConfig();
   const existing = Array.isArray(cfg.recentVaults) ? cfg.recentVaults : [];
+  const prev = existing.find((p) => p.path === vaultPath);
+  const resolvedKind: VaultKind = kind ?? prev?.kind ?? 'personal';
   const profile: VaultProfile = {
-    id: `${kind}:${vaultPath}`,
-    name: path.basename(vaultPath) || 'Terracota Vault',
-    kind,
+    id: `${resolvedKind}:${vaultPath}`,
+    name: prev?.name || path.basename(vaultPath) || 'Terracota Vault',
+    kind: resolvedKind,
     path: vaultPath,
     lastOpenedAt: Date.now(),
   };
   const nextRecent = [
     profile,
     ...existing.filter((p) => p.path !== vaultPath),
-  ].slice(0, 12);
+  ].slice(0, 20);
 
   await saveConfig({
     ...cfg,
     vaultPath,
-    vaultKind: kind,
+    vaultKind: resolvedKind,
     recentVaults: nextRecent,
   });
 }
@@ -266,13 +268,57 @@ function registerIpcHandlers() {
     } catch {
       return null;
     }
+    const cfg = await loadConfig();
+    const match = (cfg.recentVaults || []).find((p) => p.path === targetPath);
     clearVaultCache(activeVaultPath);
     activeVaultPath = targetPath;
-    activeVaultKind = 'personal';
+    activeVaultKind = match?.kind || 'personal';
     await ensureStarterVault(activeVaultPath);
     await recordVaultProfile(activeVaultPath, activeVaultKind);
     await startWatcher(activeVaultPath);
     return scanVault(activeVaultPath);
+  });
+
+  ipcMain.handle(
+    'vault:update-profile',
+    async (
+      _event,
+      payload: { path: string; name?: string; kind?: VaultKind }
+    ) => {
+      const cfg = await loadConfig();
+      const list = Array.isArray(cfg.recentVaults) ? cfg.recentVaults : [];
+      const next = list.map((p) => {
+        if (p.path !== payload.path) return p;
+        const nextKind = payload.kind ?? p.kind;
+        const nextName = payload.name?.trim() || p.name;
+        return {
+          ...p,
+          id: `${nextKind}:${p.path}`,
+          name: nextName,
+          kind: nextKind,
+        };
+      });
+      if (payload.path === activeVaultPath && payload.kind) {
+        activeVaultKind = payload.kind;
+      }
+      await saveConfig({
+        ...cfg,
+        vaultKind: activeVaultKind,
+        recentVaults: next,
+      });
+      return next;
+    }
+  );
+
+  ipcMain.handle('vault:remove-profile', async (_event, targetPath: string) => {
+    const cfg = await loadConfig();
+    const list = Array.isArray(cfg.recentVaults) ? cfg.recentVaults : [];
+    const next = list.filter((p) => p.path !== targetPath);
+    await saveConfig({
+      ...cfg,
+      recentVaults: next,
+    });
+    return next;
   });
 
   ipcMain.handle('vault:select-folder', async () => {

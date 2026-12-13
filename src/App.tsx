@@ -978,6 +978,27 @@ export const App: React.FC = () => {
     [client, applySwitchedVault]
   );
 
+  const handleUpdateVaultProfile = useCallback(
+    async (payload: { path: string; name?: string; kind?: VaultKind }) => {
+      if (!client.updateVaultProfile) return;
+      const updated = await client.updateVaultProfile(payload);
+      setVaultProfiles(updated);
+      if (vault && payload.path === vault.vaultPath && payload.kind) {
+        setVaultKind(payload.kind);
+      }
+    },
+    [client, vault]
+  );
+
+  const handleRemoveVaultProfile = useCallback(
+    async (targetPath: string) => {
+      if (!client.removeVaultProfile) return;
+      const updated = await client.removeVaultProfile(targetPath);
+      setVaultProfiles(updated);
+    },
+    [client]
+  );
+
   // Native Electron Application Menu IPC Actions
   useEffect(() => {
     const unsubscribe = client.onMenuAction?.((action) => {
@@ -1331,6 +1352,8 @@ export const App: React.FC = () => {
             width={sidebarWidth}
             activePanel={activePanel}
             vaultName={vault.vaultName}
+            vaultPath={vault.vaultPath}
+            vaultProfiles={vaultProfiles}
             tree={vault.tree}
             notes={vault.notes}
             databases={vault.databases}
@@ -1369,6 +1392,9 @@ export const App: React.FC = () => {
             onSelectCurrentUser={setCurrentUserHandle}
             onMarkMentionRead={markMentionRead}
             onMarkAllMentionsRead={markAllMentionsRead}
+            onSwitchVault={handleSwitchVault}
+            onOpenVaultProfile={handleOpenVaultProfile}
+            onOpenSettings={openSettingsTab}
             onStartResize={handleStartResize}
           />
         )}
@@ -1472,6 +1498,8 @@ export const App: React.FC = () => {
                     onToggleSidebar={() => setSidebarOpen((v) => !v)}
                     onSwitchVault={handleSwitchVault}
                     onOpenVaultProfile={handleOpenVaultProfile}
+                    onUpdateVaultProfile={handleUpdateVaultProfile}
+                    onRemoveVaultProfile={handleRemoveVaultProfile}
                   />
                 )}
 
@@ -1654,6 +1682,8 @@ export const App: React.FC = () => {
                           onToggleSidebar={() => setSidebarOpen((v) => !v)}
                           onSwitchVault={handleSwitchVault}
                           onOpenVaultProfile={handleOpenVaultProfile}
+                          onUpdateVaultProfile={handleUpdateVaultProfile}
+                          onRemoveVaultProfile={handleRemoveVaultProfile}
                         />
                       )}
                     </ErrorBoundary>

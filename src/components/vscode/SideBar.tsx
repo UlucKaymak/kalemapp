@@ -8,6 +8,7 @@ import type {
   NoteDocument,
   NoteSummary,
   TagCount,
+  VaultProfile,
   VaultTreeNode,
 } from '@shared/types';
 import type { ActivityPanel } from './ActivityBar';
@@ -17,10 +18,12 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   AtSign,
+  Check,
   CheckCheck,
   CheckCircle2,
   ChevronRight,
   ChevronsDownUp,
+  ChevronsUpDown,
   Copy,
   Database,
   ExternalLink,
@@ -29,13 +32,17 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  HardDrive,
   Hash,
+  HelpCircle,
   Network,
   Pencil,
   Plus,
   Search,
+  Settings,
   TableProperties,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 
@@ -50,6 +57,8 @@ interface SideBarProps {
   width: number;
   activePanel: ActivityPanel;
   vaultName: string;
+  vaultPath?: string;
+  vaultProfiles?: VaultProfile[];
   tree: VaultTreeNode[];
   notes: NoteSummary[];
   databases: DatabaseConfig[];
@@ -81,6 +90,9 @@ interface SideBarProps {
   onSelectCurrentUser: (handle: string) => void;
   onMarkMentionRead: (mentionId: string) => void;
   onMarkAllMentionsRead: () => void;
+  onSwitchVault?: () => void;
+  onOpenVaultProfile?: (path: string) => void;
+  onOpenSettings?: (section?: 'workbench' | 'vaults' | 'security' | 'shortcuts') => void;
   onStartResize: (e: React.MouseEvent) => void;
 }
 
@@ -88,6 +100,8 @@ export const SideBar: React.FC<SideBarProps> = ({
   width,
   activePanel,
   vaultName,
+  vaultPath = '',
+  vaultProfiles = [],
   tree,
   notes,
   databases,
@@ -119,8 +133,17 @@ export const SideBar: React.FC<SideBarProps> = ({
   onSelectCurrentUser,
   onMarkMentionRead,
   onMarkAllMentionsRead,
+  onSwitchVault,
+  onOpenVaultProfile,
+  onOpenSettings,
   onStartResize,
 }) => {
+  const [vaultMenuOpen, setVaultMenuOpen] = useState(false);
+  const vaultMenuRef = useRef<HTMLDivElement | null>(null);
+  const closeVaultMenu = useCallback(() => setVaultMenuOpen(false), []);
+  useDismissable(vaultMenuOpen, closeVaultMenu, vaultMenuRef);
+  const activeProfile = vaultProfiles.find((p) => p.path === vaultPath);
+  const displayVaultName = activeProfile?.name || vaultName;
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({
     Görevler: true,
     Projeler: true,
@@ -944,6 +967,116 @@ export const SideBar: React.FC<SideBarProps> = ({
           </div>
         </div>
       )}
+
+      {/* ================= OBSIDIAN-STYLE BOTTOM VAULT SWITCHER FOOTER ================= */}
+      <div
+        ref={vaultMenuRef}
+        className="relative shrink-0 h-[40px] px-2 border-t border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] flex items-center justify-between gap-1 select-none"
+      >
+        <button
+          type="button"
+          onClick={() => setVaultMenuOpen((v) => !v)}
+          title={t('vaultSwitcher.switchTooltip')}
+          aria-expanded={vaultMenuOpen}
+          aria-haspopup="menu"
+          className="flex-1 min-w-0 flex items-center gap-2 px-1.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] transition cursor-pointer text-left"
+        >
+          <ChevronsUpDown size={14} className="text-[var(--text-muted)] shrink-0" />
+          <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
+            {displayVaultName}
+          </span>
+        </button>
+
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => onOpenSettings?.('shortcuts')}
+            title={t('vaultSwitcher.helpTooltip')}
+            className="w-7 h-7 rounded-md flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+          >
+            <HelpCircle size={15} strokeWidth={1.7} />
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenSettings?.('workbench')}
+            title={t('vaultSwitcher.settingsTooltip')}
+            className="w-7 h-7 rounded-md flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+          >
+            <Settings size={15} strokeWidth={1.7} />
+          </button>
+        </div>
+
+        {/* Upward Obsidian-style Vault Switcher Popover */}
+        {vaultMenuOpen && (
+          <div
+            role="menu"
+            style={{ boxShadow: 'var(--shadow-lg)' }}
+            className="absolute left-2 right-2 bottom-[44px] z-50 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1.5 text-[12px]"
+          >
+            <div className="max-h-56 overflow-y-auto space-y-0.5">
+              {vaultProfiles.map((prof) => {
+                const isCurrent = prof.path === vaultPath;
+                return (
+                  <button
+                    key={prof.id}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setVaultMenuOpen(false);
+                      if (!isCurrent) onOpenVaultProfile?.(prof.path);
+                    }}
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-left transition cursor-pointer ${
+                      isCurrent
+                        ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      {prof.kind === 'team' ? (
+                        <Users size={13} className="text-[var(--accent)] shrink-0" />
+                      ) : (
+                        <HardDrive size={13} className="text-[var(--text-muted)] shrink-0" />
+                      )}
+                      <span className="truncate">{prof.name}</span>
+                    </span>
+                    {isCurrent && (
+                      <Check size={12} className="text-[var(--accent)] shrink-0" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="my-1.5 border-t border-[var(--vsc-border)]" />
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setVaultMenuOpen(false);
+                onSwitchVault?.();
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+            >
+              <FolderOpen size={13} className="text-[var(--text-secondary)] shrink-0" />
+              <span className="truncate">{t('vaultSwitcher.openFolder')}</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setVaultMenuOpen(false);
+                onOpenSettings?.('vaults');
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+            >
+              <Settings size={13} className="text-[var(--text-secondary)] shrink-0" />
+              <span className="truncate">{t('vaultSwitcher.manageProfiles')}</span>
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* VS Code Vertical Resize Sash */}
       <div

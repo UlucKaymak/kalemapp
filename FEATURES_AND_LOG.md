@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Obsidian Tarzı Sol Alt Vault Switcher & Ayarlar'da Vault Profilleri Yönetimi
+- **Sol Alt Vault Switcher Çubuğu (`SideBar.tsx`):** Sol panelin en altına Obsidian'daki gibi `[⇅ Vault Adı | (?) Yardım | ⚙ Ayarlar]` alt çubuğu eklendi. Vault adına tıklanınca yukarı açılan menüden kayıtlı profiller arasında tek tık geçiş, yeni klasör açma veya Vault Profilleri ayarına gitme sağlanır.
+- **Vault Profilleri Yönetimi (`SettingsView.tsx`, `electron/main.ts`, `preload.ts`, `App.tsx`):**
+  - `vault:update-profile` ve `vault:remove-profile` IPC uçları eklendi (`terracota-config.json` kalıcı).
+  - Ayarlar → **Kişisel & Ekip Vaultlar** sekmesinde profil ekleme (`+ Vault Ekle`), satır içi profil adı düzenleme (`Pencil`), `Kişisel / Ekip` tipi değiştirme, tek tıkla açma ve listeden kaldırma (disk dosyalarına dokunmadan) eklendi.
+
 ### 2026-12-14 — 3 Tema Tipi (Monochrome / Contrast / Catppuccin) × 3 Işık Modu (Koyu / Açık / Sistem)
 - **Ortogonal Tema Sistemi (`src/lib/themeEngine.ts`, `src/styles/terracotta.css`, `shared/types.ts`):**
   - **3 Işık Modu (`AppearanceMode`):** **Koyu**, **Açık** ve işletim sisteminin `prefers-color-scheme` ayarını canlı takip eden **Sistem** modu.

@@ -171,6 +171,14 @@ export const TR_STRINGS = {
   'sidebar.revealMac': "Finder'da Göster",
   'sidebar.revealWin': "Explorer'da Göster",
   'sidebar.revealLinux': 'Dosya Yöneticisinde Göster',
+  'vaultSwitcher.openFolder': 'Vault Klasörü Aç…',
+  'vaultSwitcher.manageProfiles': 'Vault Profillerini Yönet…',
+  'vaultSwitcher.helpTooltip': 'Klavye Kısayolları & Yardım',
+  'vaultSwitcher.settingsTooltip': 'Ayarlar (⌘,)',
+  'vaultSwitcher.switchTooltip': 'Vault Değiştir',
+  'vaultSwitcher.addProfile': 'Vault Ekle',
+  'vaultSwitcher.removeFromList': 'Listeden Kaldır',
+  'vaultSwitcher.renamePlaceholder': 'Profil adı…',
 
   // ErrorBoundary
   'error.defaultTitle': 'Beklenmeyen bir arayüz hatası oluştu',
@@ -354,6 +362,14 @@ export const EN_STRINGS: Record<TranslationKey, string> = {
   'sidebar.revealMac': 'Reveal in Finder',
   'sidebar.revealWin': 'Reveal in Explorer',
   'sidebar.revealLinux': 'Show in File Manager',
+  'vaultSwitcher.openFolder': 'Open Vault Folder…',
+  'vaultSwitcher.manageProfiles': 'Manage Vault Profiles…',
+  'vaultSwitcher.helpTooltip': 'Keyboard Shortcuts & Help',
+  'vaultSwitcher.settingsTooltip': 'Settings (⌘,)',
+  'vaultSwitcher.switchTooltip': 'Switch Vault',
+  'vaultSwitcher.addProfile': 'Add Vault',
+  'vaultSwitcher.removeFromList': 'Remove from List',
+  'vaultSwitcher.renamePlaceholder': 'Profile name…',
 
   // ErrorBoundary
   'error.defaultTitle': 'An unexpected UI error occurred',
