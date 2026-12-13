@@ -18,7 +18,15 @@ import { InspectorPanel } from '@/components/inspector/InspectorPanel';
 import { GraphView } from '@/components/graph/GraphView';
 import { BaseView } from '@/components/database/BaseView';
 import { CommandPalette } from '@/components/search/CommandPalette';
-import { FilePlus, Network, Database, X } from 'lucide-react';
+import {
+  FilePlus,
+  Network,
+  Database,
+  Search,
+  SquarePen,
+  TableProperties,
+  X,
+} from 'lucide-react';
 
 interface PromptModalState {
   type: 'folder' | 'database';
@@ -270,7 +278,7 @@ export const App: React.FC = () => {
       if (!meta) return;
       const key = e.key.toLowerCase();
 
-      if (key === 'k' || (key === 'p' && !e.shiftKey)) {
+      if (key === 'k' || key === 'o' || (key === 'p' && !e.shiftKey)) {
         e.preventDefault();
         setSearchOpen((v) => !v);
       } else if (key === 'b' && !e.shiftKey) {
@@ -720,35 +728,24 @@ export const App: React.FC = () => {
               />
             )}
 
-            {/* VS Code Empty Editor Group Welcome State */}
+            {/* Minimalist Obsidian-style Empty Tab Actions */}
             {!activeTab && (
-              <div className="flex-1 flex flex-col items-center justify-center text-center p-8 select-none">
-                <div className="w-16 h-16 rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent)] flex items-center justify-center text-3xl font-bold mb-5">
-                  T
-                </div>
-                <h2 className="text-xl font-semibold text-[var(--text-primary)] mb-1">
-                  Terracota Çalışma Alanı
-                </h2>
-                <p className="text-xs text-[var(--text-muted)] mb-6 max-w-sm">
-                  Sol VS Code gezgininden bir sayfa seç veya yeni bir Notion sayfası oluştur.
-                </p>
-                <div className="flex flex-wrap items-center justify-center gap-2.5 text-xs">
+              <div className="flex-1 flex flex-col items-center justify-center p-8 select-none">
+                <div className="flex flex-col gap-2.5 w-[216px]">
                   <button
                     type="button"
-                    onClick={() => handleCreateNote('', 'Yeni Sayfa')}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] font-medium transition cursor-pointer"
+                    onClick={() => handleCreateNote('', 'Adsız')}
+                    className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[14px] text-[var(--text-primary)] transition cursor-pointer"
                   >
-                    <FilePlus size={14} />
-                    Yeni Sayfa (⌘N)
+                    <span className="flex items-center gap-3">
+                      <SquarePen size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
+                      <span>Yeni not</span>
+                    </span>
+                    <kbd className="text-[11px] font-mono-code px-2 py-0.5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-secondary)]">
+                      ⌘ N
+                    </kbd>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => openGraphTab(false)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] transition cursor-pointer"
-                  >
-                    <Network size={14} className="text-[var(--accent)]" />
-                    Graph View (⌘G)
-                  </button>
+
                   <button
                     type="button"
                     onClick={() => {
@@ -756,10 +753,40 @@ export const App: React.FC = () => {
                       setModalInput('');
                       setModalIcon('🗂️');
                     }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] transition cursor-pointer"
+                    className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[14px] text-[var(--text-primary)] transition cursor-pointer"
                   >
-                    <Database size={14} className="text-[var(--sage)]" />
-                    Yeni Base
+                    <span className="flex items-center gap-3">
+                      <TableProperties size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
+                      <span>Yeni base</span>
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openGraphTab(false)}
+                    className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[14px] text-[var(--text-primary)] transition cursor-pointer"
+                  >
+                    <span className="flex items-center gap-3">
+                      <Network size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
+                      <span>Graph view</span>
+                    </span>
+                    <kbd className="text-[11px] font-mono-code px-2 py-0.5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-secondary)]">
+                      ⌘ G
+                    </kbd>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSearchOpen(true)}
+                    className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[14px] text-[var(--text-primary)] transition cursor-pointer"
+                  >
+                    <span className="flex items-center gap-3">
+                      <Search size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
+                      <span>Dosyaya git</span>
+                    </span>
+                    <kbd className="text-[11px] font-mono-code px-2 py-0.5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-secondary)]">
+                      ⌘ O
+                    </kbd>
                   </button>
                 </div>
               </div>
