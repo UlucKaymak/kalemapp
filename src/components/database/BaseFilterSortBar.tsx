@@ -195,10 +195,11 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
     if (prop?.type === 'date') {
       return (
         <input
-          type="date"
+          type="text"
           value={rule.value}
           onChange={(e) => updateVal(e.target.value)}
-          className="flex-1 min-w-0 bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] rounded-md px-2 py-1 text-[11.5px] text-[var(--text-primary)] outline-none"
+          placeholder="YYYY-AA-GG"
+          className="flex-1 min-w-0 bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] rounded-md px-2 py-1 text-[11.5px] font-mono-code text-[var(--text-primary)] outline-none"
         />
       );
     }

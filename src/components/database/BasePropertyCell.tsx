@@ -15,6 +15,7 @@ import {
 } from '@shared/baseEngine';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useDismissable } from '@/hooks/useDismissable';
+import { DatePickerCalendar } from './DatePickerCalendar';
 import {
   AlignLeft,
   ArrowUpRight,
@@ -225,7 +226,7 @@ const FloatingPopover: React.FC<FloatingPopoverProps> = ({
     if (!anchorEl) return;
     const update = () => {
       const rect = anchorEl.getBoundingClientRect();
-      const estimatedHeight = 270;
+      const estimatedHeight = 340;
       const spaceBelow = window.innerHeight - rect.bottom;
       const top =
         spaceBelow < estimatedHeight && rect.top > estimatedHeight
@@ -1493,12 +1494,6 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
       );
     }
 
-    const offsetIso = (days: number) => {
-      const d = new Date();
-      d.setDate(d.getDate() + days);
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    };
-
     return (
       <div onClick={(e) => e.stopPropagation()}>
         <button
@@ -1530,63 +1525,14 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
         </button>
 
         {popoverOpen && (
-          <FloatingPopover anchorEl={triggerRef.current} width={220} onClose={closePopover}>
-            <div className="p-1.5 space-y-2">
-              <input
-                autoFocus
-                type="date"
-                value={val}
-                onChange={(e) => {
-                  onUpdate({ [prop.key]: e.target.value || null });
-                  closePopover();
-                }}
-                className="w-full px-2 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none"
-              />
-              <div className="grid grid-cols-3 gap-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onUpdate({ [prop.key]: offsetIso(0) });
-                    closePopover();
-                  }}
-                  className="px-1.5 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer outline-none"
-                >
-                  Bugün
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onUpdate({ [prop.key]: offsetIso(1) });
-                    closePopover();
-                  }}
-                  className="px-1.5 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer outline-none"
-                >
-                  Yarın
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onUpdate({ [prop.key]: offsetIso(7) });
-                    closePopover();
-                  }}
-                  className="px-1.5 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer outline-none"
-                >
-                  +1 Hafta
-                </button>
-              </div>
-              {val && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onUpdate({ [prop.key]: null });
-                    closePopover();
-                  }}
-                  className="w-full text-left px-2 py-1 rounded-md text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
-                >
-                  Temizle
-                </button>
-              )}
-            </div>
+          <FloatingPopover anchorEl={triggerRef.current} width={264} onClose={closePopover}>
+            <DatePickerCalendar
+              value={val}
+              onSelect={(iso) => {
+                onUpdate({ [prop.key]: iso });
+                closePopover();
+              }}
+            />
           </FloatingPopover>
         )}
       </div>
