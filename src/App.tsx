@@ -254,6 +254,25 @@ export const App: React.FC = () => {
       const index = await client.scanVault();
       if (!mounted) return;
       setVault(index);
+
+      // Refresh any currently loaded open notes whose mtime changed on disk (external edit / Git pull)
+      setLoadedNotes((prev) => {
+        const idsToCheck = Object.keys(prev);
+        for (const id of idsToCheck) {
+          const summary = index.notes.find((n) => n.id === id);
+          if (summary && summary.updatedAt > prev[id].updatedAt) {
+            void client.readNote(id).then((fresh) => {
+              if (!mounted || !fresh) return;
+              setLoadedNotes((curr) =>
+                curr[id] && fresh.updatedAt > curr[id].updatedAt
+                  ? { ...curr, [id]: fresh }
+                  : curr
+              );
+            });
+          }
+        }
+        return prev;
+      });
     });
 
     return () => {

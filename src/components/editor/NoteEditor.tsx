@@ -231,6 +231,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const noteIdRef = useRef(note.id);
   const frontmatterRef = useRef(frontmatter);
   const saveTimerRef = useRef<number | null>(null);
+  const pendingSaveRef = useRef<(() => void) | null>(null);
+  const lastLocalSaveAtRef = useRef<number>(0);
   const triggerRef = useRef<TriggerState | null>(null);
   const selectedIndexRef = useRef(0);
   const allNotesRef = useRef(allNotes);
@@ -246,13 +248,27 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   basesRef.current = bases;
   membersRef.current = members;
 
+  const flushPendingSave = useCallback(() => {
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const pending = pendingSaveRef.current;
+    pendingSaveRef.current = null;
+    if (pending) pending();
+  }, []);
+
   const scheduleRichSave = useCallback(
     (nextContent: string, nextFm: NoteFrontmatter) => {
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
       const targetId = noteIdRef.current;
-      saveTimerRef.current = window.setTimeout(async () => {
-        await onSave(targetId, nextContent, nextFm);
-      }, 360);
+      const run = () => {
+        pendingSaveRef.current = null;
+        lastLocalSaveAtRef.current = Date.now();
+        void onSave(targetId, nextContent, nextFm);
+      };
+      pendingSaveRef.current = run;
+      saveTimerRef.current = window.setTimeout(run, 360);
     },
     [onSave]
   );
@@ -261,12 +277,23 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     (nextRaw: string) => {
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
       const targetId = noteIdRef.current;
-      saveTimerRef.current = window.setTimeout(async () => {
-        await onSaveRaw(targetId, nextRaw);
-      }, 400);
+      const run = () => {
+        pendingSaveRef.current = null;
+        lastLocalSaveAtRef.current = Date.now();
+        void onSaveRaw(targetId, nextRaw);
+      };
+      pendingSaveRef.current = run;
+      saveTimerRef.current = window.setTimeout(run, 400);
     },
     [onSaveRaw]
   );
+
+  // Flush any pending debounced save when unmounting (e.g. closing tab / Side Peek)
+  useEffect(() => {
+    return () => {
+      flushPendingSave();
+    };
+  }, [flushPendingSave]);
 
   const applySlashCommand = useCallback(
     async (ed: ReturnType<typeof useEditor>, item: SlashCommandItem) => {
@@ -371,9 +398,30 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     ],
     content: markdownToHtml(note.content),
     editorProps: {
-      handleKeyDown: (_view, event) => {
+      handleKeyDown: (view, event) => {
         const active = triggerRef.current;
-        if (!active) return false;
+        if (!active) {
+          // Notion-like keyboard transition: ArrowUp or Backspace at very start of body -> focus Title end
+          if (event.key === 'ArrowUp' || event.key === 'Backspace') {
+            const { selection, doc } = view.state;
+            if (selection.empty && selection.from <= 1) {
+              const firstChild = doc.firstChild;
+              const isEmptyFirstParagraph =
+                firstChild?.type.name === 'paragraph' && firstChild.content.size === 0;
+              if (event.key === 'ArrowUp' || isEmptyFirstParagraph) {
+                const titleEl = titleInputRef.current;
+                if (titleEl) {
+                  event.preventDefault();
+                  titleEl.focus();
+                  const len = titleEl.value.length;
+                  titleEl.setSelectionRange(len, len);
+                  return true;
+                }
+              }
+            }
+          }
+          return false;
+        }
 
         const listLength =
           active.type === 'slash'
@@ -606,8 +654,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     },
   });
 
-  // Sync editor when active note changes
+  // Sync editor when active note changes (flush previous note first!)
   useEffect(() => {
+    if (noteIdRef.current !== note.id) {
+      flushPendingSave();
+    }
     noteIdRef.current = note.id;
     setTitleInput(note.title);
     setFrontmatter(note.frontmatter);
@@ -639,7 +690,32 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         suppressEditorChangeRef.current = false;
       }
     }
-  }, [note.id, editor]);
+  }, [note.id, editor, flushPendingSave]);
+
+  // Live sync when this same note is updated externally (e.g. Base table cell edit or Git pull)
+  useEffect(() => {
+    if (pendingSaveRef.current) return;
+    if (Date.now() - lastLocalSaveAtRef.current < 600) return;
+
+    const fmChanged =
+      JSON.stringify(note.frontmatter) !== JSON.stringify(frontmatterRef.current);
+    if (fmChanged) {
+      setFrontmatter(note.frontmatter);
+    }
+    if (document.activeElement !== titleInputRef.current) {
+      setTitleInput(note.title);
+    }
+    if (editor && !editor.isFocused) {
+      const currentMd = tiptapDocToMarkdown(editor.state.doc).trim();
+      const nextMd = note.content.trim();
+      if (currentMd !== nextMd) {
+        suppressEditorChangeRef.current = true;
+        editor.commands.setContent(markdownToHtml(note.content), false);
+        suppressEditorChangeRef.current = false;
+        setRawText(note.raw);
+      }
+    }
+  }, [note.updatedAt, note.frontmatter, note.title, note.content, note.raw, editor]);
 
   // Handle Rich <-> Source mode transitions driven by VS Code TabBar
   useEffect(() => {
@@ -1288,7 +1364,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 onChange={(e) => setTitleInput(e.target.value)}
                 onBlur={commitTitleRename}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
+                  if (e.key === 'Enter' || e.key === 'ArrowDown') {
+                    e.preventDefault();
                     e.currentTarget.blur();
                     editor?.commands.focus('start');
                   }
