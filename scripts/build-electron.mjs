@@ -1,11 +1,13 @@
 import * as esbuild from 'esbuild';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readBuildMeta } from './build-meta.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 
 export async function buildElectron() {
+  const buildMeta = readBuildMeta();
   const sharedConfig = {
     bundle: true,
     platform: 'node',
@@ -15,6 +17,9 @@ export async function buildElectron() {
     external: ['electron', 'chokidar'],
     alias: {
       '@shared': path.resolve(rootDir, 'shared'),
+    },
+    define: {
+      __KALEM_BUILD_INFO__: JSON.stringify(buildMeta),
     },
   };
 

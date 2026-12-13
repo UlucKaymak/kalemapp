@@ -1,10 +1,12 @@
 import type {
+  AppBuildInfo,
   BacklinkEntry,
   BaseConfig,
   CanvasData,
   CanvasDocument,
   CanvasStroke,
   CanvasSummary,
+  GitHubCommitSummary,
   InkDocument,
   KalemAPI,
   LocaleSetting,
@@ -14,6 +16,7 @@ import type {
   NoteFrontmatter,
   NoteSummary,
   TagCount,
+  UpdateCheckResult,
   VaultIndex,
   VaultTreeNode,
 } from '@shared/types';
@@ -951,6 +954,113 @@ function createBrowserFallbackAPI(): KalemAPI {
     openFileDialog: async () => null,
     consumePendingOpenTargets: async () => [],
     onOpenTarget: () => () => {},
+    getAppBuildInfo: async (): Promise<AppBuildInfo> => {
+      const embedded =
+        typeof __KALEM_BUILD_INFO__ !== 'undefined' ? __KALEM_BUILD_INFO__ : undefined;
+      return {
+        version: embedded?.version || '0.1.0',
+        commitHash: embedded?.commitHash || 'unknown',
+        shortHash: embedded?.shortHash || 'unknown',
+        branch: embedded?.branch || 'main',
+        commitDate: embedded?.commitDate || '',
+        commitMessage: embedded?.commitMessage || '',
+        dirty: embedded?.dirty || false,
+        repoOwner: embedded?.repoOwner || 'UlucKaymak',
+        repoName: embedded?.repoName || 'kalemapp',
+        repoUrl: embedded?.repoUrl || 'https://github.com/UlucKaymak/kalemapp',
+        buildTime: embedded?.buildTime || '',
+        updateMode: 'release',
+        isPackaged: false,
+      };
+    },
+    checkForUpdates: async (): Promise<UpdateCheckResult> => {
+      const embedded =
+        typeof __KALEM_BUILD_INFO__ !== 'undefined' ? __KALEM_BUILD_INFO__ : undefined;
+      const current: AppBuildInfo = {
+        version: embedded?.version || '0.1.0',
+        commitHash: embedded?.commitHash || 'unknown',
+        shortHash: embedded?.shortHash || 'unknown',
+        branch: embedded?.branch || 'main',
+        commitDate: embedded?.commitDate || '',
+        commitMessage: embedded?.commitMessage || '',
+        dirty: embedded?.dirty || false,
+        repoOwner: embedded?.repoOwner || 'UlucKaymak',
+        repoName: embedded?.repoName || 'kalemapp',
+        repoUrl: embedded?.repoUrl || 'https://github.com/UlucKaymak/kalemapp',
+        buildTime: embedded?.buildTime || '',
+        updateMode: 'release',
+        isPackaged: false,
+      };
+      const checkedAt = Date.now();
+      try {
+        const apiBase = `https://api.github.com/repos/${current.repoOwner}/${current.repoName}`;
+        const res = await fetch(`${apiBase}/commits/${encodeURIComponent(current.branch)}`, {
+          headers: { Accept: 'application/vnd.github+json' },
+        });
+        if (!res.ok) {
+          throw new Error(`GitHub API HTTP ${res.status}`);
+        }
+        const raw = (await res.json()) as {
+          sha: string;
+          html_url: string;
+          commit?: { message?: string; author?: { name?: string; date?: string } };
+        };
+        const latestCommit: GitHubCommitSummary = {
+          hash: raw.sha,
+          shortHash: raw.sha.slice(0, 7),
+          message: (raw.commit?.message || '').split(/\r?\n/)[0] || '',
+          author: raw.commit?.author?.name || 'GitHub',
+          date: raw.commit?.author?.date || '',
+          url: raw.html_url,
+        };
+        const isSame = current.commitHash === latestCommit.hash;
+        return {
+          status: isSame ? 'up-to-date' : 'update-available',
+          mode: 'release',
+          repoUrl: current.repoUrl,
+          branch: current.branch,
+          current,
+          latestCommit,
+          latestRelease: null,
+          behindBy: isSame ? 0 : 1,
+          aheadBy: 0,
+          incomingCommits: isSame ? [] : [latestCommit],
+          checkedAt,
+        };
+      } catch (err) {
+        return {
+          status: 'error',
+          mode: 'release',
+          repoUrl: current.repoUrl,
+          branch: current.branch,
+          current,
+          latestCommit: null,
+          latestRelease: null,
+          behindBy: 0,
+          aheadBy: 0,
+          incomingCommits: [],
+          checkedAt,
+          error: err instanceof Error ? err.message : String(err),
+        };
+      }
+    },
+    applyUpdate: async () => ({
+      ok: false,
+      mode: 'release',
+      error: 'Self-update is only available in the Kalem desktop app.',
+      logs: [],
+    }),
+    relaunchApp: async () => {
+      if (typeof window !== 'undefined') window.location.reload();
+    },
+    openExternalUrl: async (url) => {
+      if (typeof window !== 'undefined' && /^https?:\/\//i.test(url)) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+        return true;
+      }
+      return false;
+    },
+    onUpdateProgress: () => () => {},
     onMenuAction: () => () => {},
     onVaultChanged: (callback) => {
       listeners.add(callback);

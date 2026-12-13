@@ -25,6 +25,20 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Ayarlar Commit ID Göstergesi & GitHub Otomatik Güncelleme Sistemi
+- **Derleme & Git Commit Metaverisi (`scripts/build-meta.mjs`, `scripts/build-electron.mjs`, `vite.config.ts`, `shared/types.ts`, `src/global.d.ts`):**
+  - Hem Electron ana sürecine (`esbuild` `define`) hem Renderer/tarayıcı önizlemesine (`vite` `define`) `__KALEM_BUILD_INFO__` gömüldü (`version`, `commitHash`, `shortHash`, `branch`, `commitDate`, `commitMessage`, `dirty`, `repoOwner/Name/Url`, `buildTime`).
+  - Masaüstü kaynak/Git çalışma alanında canlı `git rev-parse HEAD` ve çalışma ağacı durumu okunur; paketlenmiş uygulamalarda gömülü derleme metaverisi ve GitHub Releases kanalı kullanılır.
+- **GitHub Öz-Güncelleme Motoru (`electron/updaterService.ts`, `electron/main.ts`, `electron/preload.ts`, `scripts/dev.mjs`, `src/lib/vaultClient.ts`):**
+  - `app:get-build-info`, `updater:check`, `updater:apply`, `updater:relaunch`, `app:open-external-url` IPC kanalları ve canlı ilerleme akışı (`updater:progress`) eklendi.
+  - **GitHub Karşılaştırma & Denetleme:** GitHub REST API (`/commits/<branch>`, `/compare/<sha>...<branch>`, `/releases/latest`) üzerinden geride/ileride/ayrışmış commit sayısını ve gelen commit listesini çeker; yerel push edilmemiş commit'lerde otomatik `git fetch` + `git rev-list` yedeklemesi yapar.
+  - **Kendi Kendini Güncelleme:** Git çalışma alanında `git fetch` → `git pull --ff-only` → gerekirse (`package.json`/`package-lock.json` değiştiyse) `npm install` → `npm run build` → temiz yeniden başlatma (`app.relaunch()` veya `dev.mjs` exit code `42` ile otomatik yeniden başlatma) uygular; commit edilmemiş yerel değişiklik varsa veri kaybını önlemek için güvenli `git stash` onayı ister. Paketlenmiş modda platforma uygun GitHub Release kurulum paketini yalnızca doğrulanmış `https://github.com` / `githubusercontent.com` alan adlarından canlı ilerleme ile indirip açar.
+- **Ayarlar Arayüzü (`src/components/vscode/SettingsView.tsx`, `src/components/vscode/UpdateSettingsSection.tsx`, `src/App.tsx`, `src/lib/i18n.tsx`):**
+  - Ayarlar sol menüsünün altına sürüm, branch, kopyalanabilir monospace **Commit ID** ve canlı GitHub güncelleme durum kartı sabitlendi.
+  - Yeni **Güncellemeler / Updates** sekmesi eklendi: gelen GitHub commit listesi, tek tık güncelle & yeniden derle, canlı ilerleme çubuğu, açılır-kapanır güncelleme günlüğü, yeniden başlatma düğmesi ve açılışta otomatik güncelleme denetimi tercihi.
+- **Testler (`tests/updater.test.ts`):**
+  - GitHub URL ayrıştırma, semver karşılaştırma, platform/mimari bazlı release varlık seçimi, `npm install` tetikleme algılama, HTTPS GitHub indirme URL doğrulama ve canlı/paketlenmiş `getAppBuildInfo` birim testleri eklendi.
+
 ### 2026-12-14 — Daha Geniş & Sürüklenebilir Hero Kapak Görselleri (`NoteEditor`)
 - **Genişletilmiş Varsayılan Hero Yüksekliği (`src/components/editor/NoteEditor.tsx`):**
   - Sayfa kapak görsellerinin varsayılan yüksekliği sabit `208px` (`h-52`) yerine viewport'a uyumlu **`clamp(300px, 38vh, 440px)`** olarak genişletildi (Side Peek / kompakt görünümde `220px`); The Met Museum ve özel görsellerin çok daha büyük bir bölümü kesilmeden görünür.

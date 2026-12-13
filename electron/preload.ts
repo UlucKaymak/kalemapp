@@ -1,5 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { ExternalOpenTarget, KalemAPI } from '../shared/types';
+import type {
+  ExternalOpenTarget,
+  KalemAPI,
+  UpdateProgressEvent,
+} from '../shared/types';
 
 const api: KalemAPI = {
   platform: process.platform,
@@ -65,6 +69,21 @@ const api: KalemAPI = {
     ipcRenderer.on('app:open-target', listener);
     return () => {
       ipcRenderer.removeListener('app:open-target', listener);
+    };
+  },
+  getAppBuildInfo: () => ipcRenderer.invoke('app:get-build-info'),
+  checkForUpdates: () => ipcRenderer.invoke('updater:check'),
+  applyUpdate: (options) => ipcRenderer.invoke('updater:apply', options),
+  relaunchApp: () => ipcRenderer.invoke('updater:relaunch'),
+  openExternalUrl: (url) => ipcRenderer.invoke('app:open-external-url', url),
+  onUpdateProgress: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      progress: UpdateProgressEvent
+    ) => callback(progress);
+    ipcRenderer.on('updater:progress', listener);
+    return () => {
+      ipcRenderer.removeListener('updater:progress', listener);
     };
   },
   onSystemAccentColorChanged: (callback) => {

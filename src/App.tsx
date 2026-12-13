@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AccentColorPreset,
+  AppBuildInfo,
   AppearanceMode,
   CanvasData,
   CanvasDocument,
@@ -11,6 +12,10 @@ import type {
   NoteFrontmatter,
   ThemeMode,
   ThemeStyleId,
+  UpdateApplyOptions,
+  UpdateApplyResult,
+  UpdateCheckResult,
+  UpdateProgressEvent,
   VaultIndex,
   VaultKind,
   VaultProfile,
@@ -323,6 +328,17 @@ export const App: React.FC = () => {
   const [vaultProfiles, setVaultProfiles] = useState<VaultProfile[]>([]);
   const [secretStorageAvailable, setSecretStorageAvailable] = useState<boolean>(false);
   const [userDataPath, setUserDataPath] = useState<string | null>(null);
+  const [buildInfo, setBuildInfo] = useState<AppBuildInfo | null>(null);
+  const [updateCheck, setUpdateCheck] = useState<UpdateCheckResult | null>(null);
+  const [checkingUpdates, setCheckingUpdates] = useState<boolean>(false);
+  const [applyingUpdate, setApplyingUpdate] = useState<boolean>(false);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgressEvent | null>(null);
+  const [updateLogs, setUpdateLogs] = useState<string[]>([]);
+  const [lastApplyResult, setLastApplyResult] = useState<UpdateApplyResult | null>(null);
+  const [autoCheckUpdates, setAutoCheckUpdates] = useState<boolean>(() => {
+    const saved = localStorage.getItem('kalem_auto_check_updates');
+    return saved === null ? true : saved === 'true';
+  });
   const pendingTargetsConsumedRef = useRef(false);
   const handleOpenTargetRef = useRef<((target: ExternalOpenTarget) => Promise<void>) | null>(null);
   const handleOpenFileDialogRef = useRef<(() => Promise<void>) | null>(null);
@@ -335,6 +351,108 @@ export const App: React.FC = () => {
       ...prev.slice(-149),
       { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, timestamp, level, message },
     ]);
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem('kalem_auto_check_updates', String(autoCheckUpdates));
+  }, [autoCheckUpdates]);
+
+  const handleToggleAutoCheckUpdates = useCallback(() => {
+    setAutoCheckUpdates((v) => !v);
+  }, []);
+
+  const handleCheckForUpdates = useCallback(async () => {
+    if (!client.checkForUpdates) return null;
+    setCheckingUpdates(true);
+    try {
+      const result = await client.checkForUpdates();
+      setUpdateCheck(result);
+      setBuildInfo(result.current);
+      if (result.status === 'update-available') {
+        appendLog(
+          `GitHub güncellemesi mevcut: ${result.latestCommit?.shortHash || ''} (+${result.behindBy || 1} commit)`
+        );
+      } else if (result.status === 'error' && result.error) {
+        appendLog(`Güncelleme denetimi başarısız: ${result.error}`, 'warn');
+      }
+      return result;
+    } finally {
+      setCheckingUpdates(false);
+    }
+  }, [appendLog, client]);
+
+  const handleApplyUpdate = useCallback(
+    async (options?: UpdateApplyOptions) => {
+      if (!client.applyUpdate) return null;
+      setApplyingUpdate(true);
+      setLastApplyResult(null);
+      setUpdateLogs([]);
+      setUpdateProgress({
+        stage: 'checking',
+        message: 'Starting GitHub update…',
+        percent: 5,
+      });
+      try {
+        const res = await client.applyUpdate(options);
+        setLastApplyResult(res);
+        if (res.logs?.length) {
+          setUpdateLogs(res.logs);
+        }
+        if (res.ok) {
+          appendLog(
+            res.newShortHash
+              ? `GitHub güncellemesi tamamlandı (${res.newShortHash}).`
+              : 'GitHub güncellemesi tamamlandı.'
+          );
+          const refreshedInfo = await client.getAppBuildInfo?.().catch(() => null);
+          if (refreshedInfo) setBuildInfo(refreshedInfo);
+        } else if (res.error && res.error !== 'DIRTY_WORKTREE') {
+          appendLog(`GitHub güncellemesi başarısız: ${res.error}`, 'warn');
+        }
+        return res;
+      } finally {
+        setApplyingUpdate(false);
+      }
+    },
+    [appendLog, client]
+  );
+
+  const handleRelaunchApp = useCallback(async () => {
+    await client.relaunchApp?.();
+  }, [client]);
+
+  const handleOpenExternalUrl = useCallback(
+    async (url: string) => {
+      if (!url) return;
+      if (client.openExternalUrl) {
+        await client.openExternalUrl(url);
+      } else {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+    },
+    [client]
+  );
+
+  useEffect(() => {
+    const unsub = client.onUpdateProgress?.((evt) => {
+      setUpdateProgress(evt);
+      if (evt.log) {
+        setUpdateLogs((prev) => [...prev.slice(-199), evt.log!]);
+      }
+    });
+    return () => {
+      unsub?.();
+    };
+  }, [client]);
+
+  useEffect(() => {
+    if (!autoCheckUpdates) return;
+    const timer = window.setTimeout(() => {
+      void handleCheckForUpdates();
+    }, 3000);
+    return () => window.clearTimeout(timer);
+    // Run once on startup when autoCheckUpdates is enabled
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const [searchOpen, setSearchOpen] = useState(false);
@@ -770,18 +888,20 @@ export const App: React.FC = () => {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const [index, info, profiles, secAvail, userDataDir] = await Promise.all([
+      const [index, info, profiles, secAvail, userDataDir, appBuild] = await Promise.all([
         client.scanVault(),
         client.getVaultInfo().catch(() => null),
         client.getVaultProfiles().catch(() => []),
         client.isSecretStorageAvailable().catch(() => false),
         client.getUserDataPath?.().catch(() => null) ?? Promise.resolve(null),
+        client.getAppBuildInfo?.().catch(() => null) ?? Promise.resolve(null),
       ]);
       if (!mounted) return;
       if (info?.vaultKind) setVaultKind(info.vaultKind);
       setVaultProfiles(profiles);
       setSecretStorageAvailable(secAvail);
       setUserDataPath(userDataDir);
+      if (appBuild) setBuildInfo(appBuild);
       setVault(index);
       appendLog(
         `Vault yüklendi: ${index.vaultName} (${index.notes.length} not, ${index.bases.length} Base)`
@@ -2364,6 +2484,19 @@ export const App: React.FC = () => {
                     onPickFolderPath={() =>
                       client.pickFolderPath?.() ?? Promise.resolve(null)
                     }
+                    buildInfo={buildInfo}
+                    updateCheck={updateCheck}
+                    checkingUpdates={checkingUpdates}
+                    applyingUpdate={applyingUpdate}
+                    updateProgress={updateProgress}
+                    updateLogs={updateLogs}
+                    lastApplyResult={lastApplyResult}
+                    autoCheckUpdates={autoCheckUpdates}
+                    onToggleAutoCheckUpdates={handleToggleAutoCheckUpdates}
+                    onCheckForUpdates={handleCheckForUpdates}
+                    onApplyUpdate={handleApplyUpdate}
+                    onRelaunchApp={handleRelaunchApp}
+                    onOpenExternalUrl={handleOpenExternalUrl}
                   />
                 )}
 
@@ -2689,6 +2822,19 @@ export const App: React.FC = () => {
                           onPickFolderPath={() =>
                             client.pickFolderPath?.() ?? Promise.resolve(null)
                           }
+                          buildInfo={buildInfo}
+                          updateCheck={updateCheck}
+                          checkingUpdates={checkingUpdates}
+                          applyingUpdate={applyingUpdate}
+                          updateProgress={updateProgress}
+                          updateLogs={updateLogs}
+                          lastApplyResult={lastApplyResult}
+                          autoCheckUpdates={autoCheckUpdates}
+                          onToggleAutoCheckUpdates={handleToggleAutoCheckUpdates}
+                          onCheckForUpdates={handleCheckForUpdates}
+                          onApplyUpdate={handleApplyUpdate}
+                          onRelaunchApp={handleRelaunchApp}
+                          onOpenExternalUrl={handleOpenExternalUrl}
                         />
                       )}
                     </ErrorBoundary>

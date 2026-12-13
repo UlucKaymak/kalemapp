@@ -369,6 +369,111 @@ export interface ExternalOpenTarget {
   externalPath?: string;
 }
 
+export interface EmbeddedBuildMeta {
+  version: string;
+  commitHash: string;
+  shortHash: string;
+  branch: string;
+  commitDate: string;
+  commitMessage: string;
+  dirty: boolean;
+  repoOwner: string;
+  repoName: string;
+  repoUrl: string;
+  buildTime: string;
+}
+
+export interface AppBuildInfo extends EmbeddedBuildMeta {
+  updateMode: 'git' | 'release';
+  isPackaged: boolean;
+}
+
+export interface GitHubCommitSummary {
+  hash: string;
+  shortHash: string;
+  message: string;
+  author: string;
+  date: string;
+  url: string;
+}
+
+export interface GitHubReleaseAsset {
+  name: string;
+  downloadUrl: string;
+  size: number;
+}
+
+export interface GitHubReleaseInfo {
+  tagName: string;
+  name: string;
+  publishedAt: string;
+  htmlUrl: string;
+  notes: string;
+  assets: GitHubReleaseAsset[];
+  recommendedAsset?: GitHubReleaseAsset | null;
+}
+
+export type UpdateCheckStatus =
+  | 'up-to-date'
+  | 'update-available'
+  | 'ahead'
+  | 'diverged'
+  | 'error';
+
+export interface UpdateCheckResult {
+  status: UpdateCheckStatus;
+  mode: 'git' | 'release';
+  repoUrl: string;
+  branch: string;
+  current: AppBuildInfo;
+  latestCommit?: GitHubCommitSummary | null;
+  latestRelease?: GitHubReleaseInfo | null;
+  behindBy: number;
+  aheadBy: number;
+  incomingCommits: GitHubCommitSummary[];
+  checkedAt: number;
+  error?: string;
+}
+
+export type UpdateApplyStage =
+  | 'idle'
+  | 'checking'
+  | 'stashing'
+  | 'fetching'
+  | 'pulling'
+  | 'installing'
+  | 'building'
+  | 'downloading'
+  | 'ready'
+  | 'error';
+
+export interface UpdateProgressEvent {
+  stage: UpdateApplyStage;
+  message: string;
+  percent?: number;
+  log?: string;
+}
+
+export interface UpdateApplyOptions {
+  stashLocalChanges?: boolean;
+  assetUrl?: string;
+  assetName?: string;
+}
+
+export interface UpdateApplyResult {
+  ok: boolean;
+  mode: 'git' | 'release';
+  requiresRestart?: boolean;
+  previousCommit?: string;
+  newCommit?: string;
+  newShortHash?: string;
+  stashed?: boolean;
+  downloadedFilePath?: string;
+  openedReleaseUrl?: boolean;
+  error?: string;
+  logs: string[];
+}
+
 export interface KalemAPI {
   platform: string;
   getVaultInfo: () => Promise<{ vaultPath: string; vaultName: string; vaultKind: VaultKind }>;
@@ -445,6 +550,12 @@ export interface KalemAPI {
   openFileDialog?: () => Promise<ExternalOpenTarget | null>;
   consumePendingOpenTargets?: () => Promise<ExternalOpenTarget[]>;
   onOpenTarget?: (callback: (target: ExternalOpenTarget) => void) => () => void;
+  getAppBuildInfo?: () => Promise<AppBuildInfo>;
+  checkForUpdates?: () => Promise<UpdateCheckResult>;
+  applyUpdate?: (options?: UpdateApplyOptions) => Promise<UpdateApplyResult>;
+  relaunchApp?: () => Promise<void>;
+  openExternalUrl?: (url: string) => Promise<boolean>;
+  onUpdateProgress?: (callback: (progress: UpdateProgressEvent) => void) => () => void;
   onMenuAction?: (callback: (action: string) => void) => () => void;
   onVaultChanged: (callback: () => void) => () => void;
 }

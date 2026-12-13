@@ -17,11 +17,18 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildApplicationMenu } from './appMenu';
+import {
+  applyGitHubUpdate,
+  checkForGitHubUpdates,
+  getAppBuildInfo,
+} from './updaterService';
 import type {
   DatabaseConfig,
+  EmbeddedBuildMeta,
   ExternalOpenTarget,
   NoteFrontmatter,
   ResolvedLocale,
+  UpdateApplyOptions,
   VaultKind,
   VaultProfile,
 } from '../shared/types';
@@ -932,6 +939,92 @@ function registerIpcHandlers() {
     if (result.canceled || result.filePaths.length === 0) return null;
     return resolveAndOpenOsPath(result.filePaths[0]);
   });
+
+  const getEmbeddedMeta = (): EmbeddedBuildMeta | undefined => {
+    try {
+      return typeof __KALEM_BUILD_INFO__ !== 'undefined'
+        ? __KALEM_BUILD_INFO__
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
+  ipcMain.handle('app:get-build-info', async () =>
+    getAppBuildInfo({
+      appRoot: app.getAppPath(),
+      isPackaged: app.isPackaged,
+      appVersion: app.getVersion(),
+      embedded: getEmbeddedMeta(),
+    })
+  );
+
+  ipcMain.handle('updater:check', async () =>
+    checkForGitHubUpdates({
+      appRoot: app.getAppPath(),
+      isPackaged: app.isPackaged,
+      appVersion: app.getVersion(),
+      embedded: getEmbeddedMeta(),
+    })
+  );
+
+  ipcMain.handle(
+    'updater:apply',
+    async (_event, applyOptions?: UpdateApplyOptions) => {
+      const result = await applyGitHubUpdate({
+        appRoot: app.getAppPath(),
+        isPackaged: app.isPackaged,
+        appVersion: app.getVersion(),
+        downloadsDir: path.join(app.getPath('downloads'), 'Kalem Updates'),
+        embedded: getEmbeddedMeta(),
+        applyOptions,
+        onProgress: (progress) => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('updater:progress', progress);
+          }
+        },
+      });
+
+      if (result.ok && result.mode === 'release') {
+        if (result.downloadedFilePath) {
+          await shell.openPath(result.downloadedFilePath);
+        } else if (result.openedReleaseUrl) {
+          const info = await getAppBuildInfo({
+            appRoot: app.getAppPath(),
+            isPackaged: app.isPackaged,
+            appVersion: app.getVersion(),
+            embedded: getEmbeddedMeta(),
+          });
+          await shell.openExternal(`${info.repoUrl}/releases`);
+        }
+      }
+
+      return result;
+    }
+  );
+
+  ipcMain.handle('updater:relaunch', async () => {
+    if (vaultWatcher) {
+      await vaultWatcher.close();
+      vaultWatcher = null;
+    }
+    if (process.env.KALEM_DEV_RUNNER === '1') {
+      app.exit(42);
+      return;
+    }
+    app.relaunch();
+    app.exit(0);
+  });
+
+  ipcMain.handle('app:open-external-url', async (_event, rawUrl: string) => {
+    if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return false;
+    try {
+      await shell.openExternal(rawUrl);
+      return true;
+    } catch {
+      return false;
+    }
+  });
 }
 
 function normalizeElectronAccentHex(raw: string | undefined): string | null {
@@ -1022,10 +1115,12 @@ if (!gotSingleInstanceLock) {
       if (dockIcon) app.dock.setIcon(dockIcon);
     }
 
+    const embeddedBuild =
+      typeof __KALEM_BUILD_INFO__ !== 'undefined' ? __KALEM_BUILD_INFO__ : undefined;
     app.setAboutPanelOptions({
       applicationName: 'Kalem',
       applicationVersion: app.getVersion(),
-      version: '',
+      version: embeddedBuild?.shortHash || '',
       copyright: 'Kalem — Local-First Spatial Workspace',
     });
 

@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
+import { readBuildMeta } from './scripts/build-meta.mjs';
 
 const MACOS_ACCENT_MAP: Record<string, string> = {
   '-1': '#8e8e93', // Graphite
@@ -41,6 +42,9 @@ function devSystemAccentPlugin(): Plugin {
 export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss(), devSystemAccentPlugin()],
+  define: {
+    __KALEM_BUILD_INFO__: JSON.stringify(readBuildMeta()),
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src'),
