@@ -288,5 +288,6 @@ export interface TerracotaAPI {
   deleteSecret: (key: string) => Promise<boolean>;
   getSystemAccentColor: () => Promise<string | null>;
   onSystemAccentColorChanged: (callback: (hex: string) => void) => () => void;
+  onMenuAction?: (callback: (action: string) => void) => () => void;
   onVaultChanged: (callback: () => void) => () => void;
 }

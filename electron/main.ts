@@ -3,6 +3,7 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  Menu,
   net,
   protocol,
   safeStorage,
@@ -14,6 +15,7 @@ import chokidar, { type FSWatcher } from 'chokidar';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { buildApplicationMenu } from './appMenu';
 import type {
   DatabaseConfig,
   NoteFrontmatter,
@@ -555,9 +557,18 @@ function subscribeSystemAccentChanges() {
   }
 }
 
+app.setName('Terracota');
+
 app.whenReady().then(async () => {
   await initVault();
   installProductionCSP();
+
+  Menu.setApplicationMenu(
+    buildApplicationMenu({
+      getMainWindow: () => mainWindow,
+      getActiveVaultPath: () => activeVaultPath,
+    })
+  );
 
   protocol.handle('terracota-asset', (request) => {
     try {

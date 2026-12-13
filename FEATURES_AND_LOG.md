@@ -25,6 +25,15 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-13 — Native Uygulama Menüsü, VS Code Manage Menüsü & Accent Color Düzeni
+- **Native macOS / Masaüstü Uygulama Menüsü (`electron/appMenu.ts`, `electron/main.ts`, `preload.ts`, `App.tsx`):**
+  - Varsayılan Electron menüsü yerine tam Türkçe **Terracota** menü çubuğu (`Terracota`, `Dosya`, `Düzenle`, `Görünüm`, `Git`, `Pencere`, `Yardım`) eklendi; tüm kısayollar (`⌘N`, `⌘W`, `⌘,`, `⌘P`, `⌘⇧P`, `⌘B`, `⌘J`, `⌘⇧B`, `⌘\`, `⌘G`, `⌘⇧F`, `⌘⇧O`) doğrudan `menu:action` IPC üzerinden uygulamaya bağlandı.
+- **VS Code Activity Bar Manage Menüsü (`ActivityBar.tsx`):**
+  - Sol alttaki Ayarlar (dişli) ikonuna tıklandığında VS Code tarzı temiz açılır menü (`Komut Paleti`, `Ayarlar`, `Renk Teması & Vurgu Rengi`, `Klavye Kısayolları`, `Status Bar`, `Alt Panel`, `Vault Klasörü Değiştir`) eklendi; `SideBar` sağ tık menüsü tam Türkçe (`Yeniden Adlandır`, `Sil`) hale getirildi.
+- **Vurgu Rengi Düzeni & Tarayıcı Dev Cihaz Rengi (`SettingsView.tsx`, `vite.config.ts`, `vaultClient.ts`):**
+  - `SettingsView` vurgu rengi seçicisi "Cihaz Vurgu Rengini Kullan (Otomatik)" anahtarı + düzenli dairesel renk paleti olarak sadeleştirildi.
+  - Tarayıcı önizleme modunda (`localhost:5173`) da gerçek macOS `AppleAccentColor` değerini döndüren `/__terracota/system-accent` dev-server endpoint'i eklendi.
+
 ### 2026-12-13 — Çoklu Renk Temaları (8 Tema) & Canlı Cihaz Accent Color Motoru
 - **Canlı OS Accent Color Algılama (`electron/main.ts`, `preload.ts`, `vaultClient.ts`):**
   - Electron `systemPreferences.getAccentColor()` ile macOS ve Windows sistem vurgu rengi otomatik algılanır; `accent-color-changed` ve macOS `AppleColorPreferencesChangedNotification` dinleyicileriyle işletim sistemi rengi değiştirildiğinde uygulama anlık güncellenir.

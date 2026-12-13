@@ -30,7 +30,7 @@ import {
   type OutputLogEntry,
   type VaultProblem,
 } from '@/components/vscode/BottomPanel';
-import { SettingsView } from '@/components/vscode/SettingsView';
+import { SettingsView, type SettingsCategory } from '@/components/vscode/SettingsView';
 import { NoteEditor } from '@/components/editor/NoteEditor';
 import { SidePeekPanel } from '@/components/editor/SidePeekPanel';
 import { InspectorPanel } from '@/components/inspector/InspectorPanel';
@@ -98,15 +98,15 @@ export const App: React.FC = () => {
   // Detect live OS accent color (macOS / Windows) and subscribe to changes
   useEffect(() => {
     let mounted = true;
-    void client.getSystemAccentColor().then((hex) => {
+    void client.getSystemAccentColor?.().then((hex) => {
       if (mounted && hex) setSystemAccentHex(hex);
     });
-    const unsubscribe = client.onSystemAccentColorChanged((hex) => {
+    const unsubscribe = client.onSystemAccentColorChanged?.((hex) => {
       if (mounted && hex) setSystemAccentHex(hex);
     });
     return () => {
       mounted = false;
-      unsubscribe();
+      unsubscribe?.();
     };
   }, [client]);
 
@@ -152,6 +152,8 @@ export const App: React.FC = () => {
   const [bottomPanelOpen, setBottomPanelOpen] = useState<boolean>(false);
   const [bottomPanelTab, setBottomPanelTab] = useState<BottomPanelTab>('problems');
   const [bottomPanelHeight, setBottomPanelHeight] = useState<number>(210);
+  const [settingsCategory, setSettingsCategory] =
+    useState<SettingsCategory>('workbench');
   const [outputLogs, setOutputLogs] = useState<OutputLogEntry[]>([]);
   const [vaultProfiles, setVaultProfiles] = useState<VaultProfile[]>([]);
   const [secretStorageAvailable, setSecretStorageAvailable] = useState<boolean>(false);
@@ -331,7 +333,8 @@ export const App: React.FC = () => {
   }, []);
 
   // Open Settings in a VS Code Tab (⌘,)
-  const openSettingsTab = useCallback(() => {
+  const openSettingsTab = useCallback((section: SettingsCategory = 'workbench') => {
+    setSettingsCategory(section);
     const tabId = 'settings:main';
     setOpenTabs((prev) => {
       if (prev.some((t) => t.id === tabId)) return prev;
@@ -899,6 +902,102 @@ export const App: React.FC = () => {
     [client, applySwitchedVault]
   );
 
+  // Native Electron Application Menu IPC Actions
+  useEffect(() => {
+    const unsubscribe = client.onMenuAction?.((action) => {
+      switch (action) {
+        case 'new-note':
+          void handleCreateNote('');
+          break;
+        case 'new-base':
+          setModal({ type: 'database', parentFolder: '' });
+          setModalInput('');
+          setModalIcon('🗂️');
+          break;
+        case 'new-folder':
+          setModal({ type: 'folder', parentFolder: '' });
+          setModalInput('');
+          break;
+        case 'switch-vault':
+          void handleSwitchVault();
+          break;
+        case 'close-tab':
+          if (activeTabId) closeTab(activeTabId);
+          break;
+        case 'find-in-vault':
+          setActivePanel('search');
+          setSidebarOpen(true);
+          break;
+        case 'command-palette':
+        case 'quick-open':
+          setSearchOpen(true);
+          break;
+        case 'toggle-sidebar':
+          setSidebarOpen((v) => !v);
+          break;
+        case 'toggle-bottom-panel':
+          setBottomPanelOpen((v) => !v);
+          break;
+        case 'toggle-inspector':
+          setInspectorOpen((v) => !v);
+          break;
+        case 'toggle-status-bar':
+          setShowStatusBar((v) => !v);
+          break;
+        case 'toggle-split':
+          handleToggleSplit();
+          break;
+        case 'open-graph':
+          openGraphTab(false);
+          break;
+        case 'toggle-theme':
+          handleToggleDarkLight();
+          break;
+        case 'open-settings':
+          openSettingsTab('workbench');
+          break;
+        case 'open-shortcuts':
+          openSettingsTab('shortcuts');
+          break;
+        case 'go-explorer':
+          setActivePanel('explorer');
+          setSidebarOpen(true);
+          break;
+        case 'go-search':
+          setActivePanel('search');
+          setSidebarOpen(true);
+          break;
+        case 'go-inbox':
+          setActivePanel('inbox');
+          setSidebarOpen(true);
+          break;
+        case 'go-tags':
+          setActivePanel('tags');
+          setSidebarOpen(true);
+          break;
+        case 'go-bases':
+          setActivePanel('databases');
+          setSidebarOpen(true);
+          break;
+        default:
+          break;
+      }
+    });
+    return () => {
+      unsubscribe?.();
+    };
+  }, [
+    client,
+    activeTabId,
+    closeTab,
+    handleCreateNote,
+    handleSwitchVault,
+    handleToggleSplit,
+    handleToggleDarkLight,
+    openGraphTab,
+    openSettingsTab,
+  ]);
+
   const handleSelectActivityPanel = (panel: ActivityPanel) => {
     if (sidebarOpen && activePanel === panel) {
       setSidebarOpen(false);
@@ -1132,12 +1231,16 @@ export const App: React.FC = () => {
           sidebarOpen={sidebarOpen}
           isGraphActive={activeTab?.kind === 'graph'}
           isSettingsActive={activeTab?.kind === 'settings'}
+          showStatusBar={showStatusBar}
+          bottomPanelOpen={bottomPanelOpen}
           unreadMentionsCount={unreadMentionsCount}
           theme={theme}
           onSelectPanel={handleSelectActivityPanel}
           onOpenGraph={() => openGraphTab(false)}
           onOpenSettings={openSettingsTab}
           onOpenCommandPalette={() => setSearchOpen(true)}
+          onToggleStatusBar={() => setShowStatusBar((v) => !v)}
+          onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
           onSwitchVault={handleSwitchVault}
           onToggleTheme={handleToggleDarkLight}
         />
@@ -1264,6 +1367,7 @@ export const App: React.FC = () => {
 
                 {activeTab?.kind === 'settings' && (
                   <SettingsView
+                    initialCategory={settingsCategory}
                     theme={theme}
                     colorThemeId={colorThemeId}
                     accentPreset={accentPreset}
@@ -1443,6 +1547,7 @@ export const App: React.FC = () => {
                       )}
                       {splitTab.kind === 'settings' && (
                         <SettingsView
+                          initialCategory={settingsCategory}
                           theme={theme}
                           colorThemeId={colorThemeId}
                           accentPreset={accentPreset}

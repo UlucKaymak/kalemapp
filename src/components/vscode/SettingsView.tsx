@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 
 interface SettingsViewProps {
+  initialCategory?: SettingsCategory;
   theme: ThemeMode;
   colorThemeId: ColorThemeId;
   accentPreset: AccentColorPreset;
@@ -50,7 +51,7 @@ interface SettingsViewProps {
   onOpenVaultProfile: (path: string) => void;
 }
 
-type SettingsCategory = 'workbench' | 'vaults' | 'security' | 'shortcuts';
+export type SettingsCategory = 'workbench' | 'vaults' | 'security' | 'shortcuts';
 
 const SHORTCUTS: { keys: string; label: string; scope: string }[] = [
   { keys: '⌘P / ⌘K', label: 'Hızlı Aç (Not, Base veya Komut)', scope: 'Genel' },
@@ -67,6 +68,7 @@ const SHORTCUTS: { keys: string; label: string; scope: string }[] = [
 ];
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
+  initialCategory = 'workbench',
   theme,
   colorThemeId,
   accentPreset,
@@ -89,9 +91,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSwitchVault,
   onOpenVaultProfile,
 }) => {
-  const [category, setCategory] = useState<SettingsCategory>('workbench');
+  const [category, setCategory] = useState<SettingsCategory>(initialCategory);
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
+
+  useEffect(() => {
+    setCategory(initialCategory);
+  }, [initialCategory]);
 
   useEffect(() => {
     if (!q) return;
@@ -189,64 +195,77 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <Sparkles size={14} className="text-[var(--accent)]" />
                     <span>Vurgu Rengi (Accent Color)</span>
                   </h2>
-                  <span className="text-[11px] font-mono-code text-[var(--text-muted)]">
-                    Aktif: {activeAccentHex.toUpperCase()}
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-mono-code text-[var(--text-muted)]">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full border border-white/15"
+                      style={{ backgroundColor: activeAccentHex }}
+                    />
+                    {activeAccentHex.toUpperCase()}
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {/* System OS Accent Auto Pill */}
-                  <button
-                    type="button"
-                    onClick={() => onSelectAccentPreset('system')}
-                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs transition cursor-pointer ${
-                      accentPreset === 'system'
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
-                        : 'border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
-                    }`}
-                  >
+                {/* System OS Accent Auto Row */}
+                <div className="flex items-center justify-between gap-4 p-3 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/70">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <span
-                      className="w-3.5 h-3.5 rounded-full border border-white/20 shrink-0"
-                      style={{
-                        backgroundColor: systemAccentHex || '#007aff',
-                      }}
+                      className="w-5 h-5 rounded-full border border-white/20 shrink-0"
+                      style={{ backgroundColor: systemAccentHex || '#007aff' }}
                     />
-                    <span>Cihaz Rengi (Otomatik)</span>
-                    {systemAccentHex && (
-                      <span className="text-[10.5px] font-mono-code opacity-75">
-                        {systemAccentHex.toUpperCase()}
-                      </span>
-                    )}
-                  </button>
+                    <div className="min-w-0">
+                      <div className="text-[12.5px] font-medium text-[var(--text-primary)]">
+                        Cihaz Vurgu Rengini Kullan (Otomatik)
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)] truncate">
+                        {systemAccentHex
+                          ? `Algılanan sistem rengi: ${systemAccentHex.toUpperCase()}`
+                          : 'macOS / Windows sistem rengi otomatik izlenir'}
+                      </div>
+                    </div>
+                  </div>
+                  <ToggleSwitch
+                    checked={accentPreset === 'system'}
+                    onChange={() =>
+                      onSelectAccentPreset(
+                        accentPreset === 'system' ? 'monochrome' : 'system'
+                      )
+                    }
+                  />
+                </div>
 
-                  {/* Curated Accent Swatches */}
-                  {ACCENT_PRESETS.filter((p) => p.id !== 'system').map((preset) => {
-                    const swatchHex =
-                      preset.id === 'monochrome'
-                        ? theme === 'dark'
-                          ? '#f0f0f0'
-                          : '#141414'
-                        : preset.hex!;
-                    const selected = accentPreset === preset.id;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => onSelectAccentPreset(preset.id)}
-                        title={preset.label}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs transition cursor-pointer ${
-                          selected
-                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
-                            : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
-                        }`}
-                      >
-                        <span
-                          className="w-3 h-3 rounded-full border border-black/15 shrink-0 flex items-center justify-center"
-                          style={{ backgroundColor: swatchHex }}
+                {/* Uniform Swatch Palette Row */}
+                <div className="flex items-center justify-between gap-3 pt-1">
+                  <span className="text-xs text-[var(--text-secondary)]">
+                    Manuel Renk Seçimi
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {ACCENT_PRESETS.filter((p) => p.id !== 'system').map((preset) => {
+                      const swatchHex =
+                        preset.id === 'monochrome'
+                          ? theme === 'dark'
+                            ? '#f0f0f0'
+                            : '#141414'
+                          : preset.hex!;
+                      const selected = accentPreset === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => onSelectAccentPreset(preset.id)}
+                          title={preset.label}
+                          aria-label={preset.label}
+                          className={`w-6 h-6 rounded-full flex items-center justify-center transition cursor-pointer ${
+                            selected
+                              ? 'ring-2 ring-offset-2 ring-offset-[var(--vsc-editor-bg)] ring-[var(--accent)] scale-105'
+                              : 'hover:scale-110 opacity-85 hover:opacity-100'
+                          }`}
+                          style={{
+                            backgroundColor: swatchHex,
+                            border: '1px solid rgba(128,128,128,0.28)',
+                          }}
                         >
                           {selected && (
                             <Check
-                              size={8}
+                              size={11}
                               strokeWidth={3}
                               style={{
                                 color:
@@ -256,37 +275,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               }}
                             />
                           )}
-                        </span>
-                        <span>{preset.label}</span>
-                      </button>
-                    );
-                  })}
+                        </button>
+                      );
+                    })}
 
-                  {/* Custom Hex Color Picker */}
-                  <label
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs transition cursor-pointer ${
-                      accentPreset === 'custom'
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
-                        : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
-                    }`}
-                    title="Özel vurgu rengi seç"
-                  >
-                    <input
-                      type="color"
-                      value={customAccentHex}
-                      onChange={(e) => {
-                        onChangeCustomAccent(e.target.value);
-                        onSelectAccentPreset('custom');
-                      }}
-                      className="w-4 h-4 rounded border-0 bg-transparent p-0 cursor-pointer"
-                    />
-                    <span>Özel</span>
-                  </label>
+                    <label
+                      title="Özel renk seç"
+                      className={`w-6 h-6 rounded-full overflow-hidden flex items-center justify-center border border-[var(--vsc-border-strong)] transition cursor-pointer ${
+                        accentPreset === 'custom'
+                          ? 'ring-2 ring-offset-2 ring-offset-[var(--vsc-editor-bg)] ring-[var(--accent)] scale-105'
+                          : 'hover:scale-110'
+                      }`}
+                      style={{ backgroundColor: customAccentHex }}
+                    >
+                      <input
+                        type="color"
+                        value={customAccentHex}
+                        onChange={(e) => {
+                          onChangeCustomAccent(e.target.value);
+                          onSelectAccentPreset('custom');
+                        }}
+                        className="opacity-0 w-full h-full cursor-pointer"
+                      />
+                    </label>
+                  </div>
                 </div>
-                <p className="text-[11.5px] text-[var(--text-muted)]">
-                  &quot;Cihaz Rengi (Otomatik)&quot; seçiliyken macOS / Windows sistem vurgu
-                  renginiz anlık algılanır ve değişikliklerde otomatik güncellenir.
-                </p>
               </div>
 
               {/* Visual Color Theme Gallery */}

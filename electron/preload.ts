@@ -46,6 +46,14 @@ const api: TerracotaAPI = {
       ipcRenderer.removeListener('system:accent-changed', listener);
     };
   },
+  onMenuAction: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, action: string) =>
+      callback(action);
+    ipcRenderer.on('menu:action', listener);
+    return () => {
+      ipcRenderer.removeListener('menu:action', listener);
+    };
+  },
   onVaultChanged: (callback) => {
     const listener = () => callback();
     ipcRenderer.on('vault:changed', listener);

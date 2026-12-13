@@ -563,6 +563,17 @@ function createBrowserFallbackAPI(): TerracotaAPI {
     getSecret: async () => null,
     deleteSecret: async () => false,
     getSystemAccentColor: async () => {
+      if (typeof window === 'undefined') return null;
+      // In Vite browser dev preview, ask the local dev server for the real macOS accent
+      try {
+        const res = await fetch('/__terracota/system-accent');
+        if (res.ok) {
+          const data = (await res.json()) as { hex?: string | null };
+          if (data?.hex) return data.hex;
+        }
+      } catch {
+        // ignore outside Vite dev server
+      }
       if (typeof document === 'undefined') return null;
       try {
         const probe = document.createElement('span');
@@ -581,6 +592,7 @@ function createBrowserFallbackAPI(): TerracotaAPI {
       }
     },
     onSystemAccentColorChanged: () => () => {},
+    onMenuAction: () => () => {},
     onVaultChanged: (callback) => {
       listeners.add(callback);
       return () => {

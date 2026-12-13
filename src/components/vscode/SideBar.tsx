@@ -986,7 +986,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                   className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
                 >
                   <Pencil size={13} className="text-[var(--text-secondary)]" />
-                  <span>Rename</span>
+                  <span>Yeniden Adlandır</span>
                 </button>
                 <button
                   type="button"
@@ -1038,7 +1038,7 @@ export const SideBar: React.FC<SideBarProps> = ({
               className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer outline-none"
             >
               <Trash2 size={13} />
-              <span>Delete</span>
+              <span>Sil</span>
             </button>
           </div>,
           document.body

@@ -1,17 +1,21 @@
-import React from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import type { ThemeMode } from '@shared/types';
+import { useDismissable } from '@/hooks/useDismissable';
 import {
   AtSign,
-  Files,
-  Search,
-  Hash,
-  Database,
-  Network,
   Command,
+  Database,
+  Files,
   FolderSync,
+  Hash,
+  Keyboard,
+  Moon,
+  Network,
+  Palette,
+  PanelBottom,
+  Search,
   Settings,
   Sun,
-  Moon,
 } from 'lucide-react';
 
 export type ActivityPanel = 'explorer' | 'search' | 'inbox' | 'tags' | 'databases';
@@ -21,12 +25,16 @@ interface ActivityBarProps {
   sidebarOpen: boolean;
   isGraphActive: boolean;
   isSettingsActive?: boolean;
+  showStatusBar?: boolean;
+  bottomPanelOpen?: boolean;
   unreadMentionsCount: number;
   theme: ThemeMode;
   onSelectPanel: (panel: ActivityPanel) => void;
   onOpenGraph: () => void;
-  onOpenSettings?: () => void;
+  onOpenSettings?: (section?: 'workbench' | 'vaults' | 'security' | 'shortcuts') => void;
   onOpenCommandPalette: () => void;
+  onToggleStatusBar?: () => void;
+  onToggleBottomPanel?: () => void;
   onSwitchVault: () => void;
   onToggleTheme: () => void;
 }
@@ -36,15 +44,24 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
   sidebarOpen,
   isGraphActive,
   isSettingsActive = false,
+  showStatusBar = false,
+  bottomPanelOpen = false,
   unreadMentionsCount,
   theme,
   onSelectPanel,
   onOpenGraph,
   onOpenSettings,
   onOpenCommandPalette,
+  onToggleStatusBar,
+  onToggleBottomPanel,
   onSwitchVault,
   onToggleTheme,
 }) => {
+  const [manageOpen, setManageOpen] = useState(false);
+  const manageMenuRef = useRef<HTMLDivElement | null>(null);
+  const closeManage = useCallback(() => setManageOpen(false), []);
+  useDismissable(manageOpen, closeManage, manageMenuRef);
+
   const navItems: {
     id: ActivityPanel;
     label: string;
@@ -52,7 +69,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
     badge?: number;
   }[] = [
     { id: 'explorer', label: 'Gezgin (Explorer)', icon: Files },
-    { id: 'search', label: 'Vault İçi Arama', icon: Search },
+    { id: 'search', label: 'Vault İçi Arama (⌘⇧F)', icon: Search },
     {
       id: 'inbox',
       label: '@Mention & Görevlerim (Inbox)',
@@ -63,10 +80,15 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
     { id: 'databases', label: 'Bases (Tabanlar)', icon: Database },
   ];
 
+  const runAndClose = (fn?: () => void) => {
+    setManageOpen(false);
+    fn?.();
+  };
+
   return (
     <nav
       aria-label="Activity Bar"
-      className="w-12 shrink-0 h-full flex flex-col items-center justify-between py-2 border-r border-[var(--vsc-border)] bg-[var(--vsc-activity-bg)] select-none z-20"
+      className="relative w-12 shrink-0 h-full flex flex-col items-center justify-between py-2 border-r border-[var(--vsc-border)] bg-[var(--vsc-activity-bg)] select-none z-20"
     >
       {/* Top Activity Icons */}
       <div className="flex flex-col items-center w-full gap-0.5">
@@ -118,26 +140,8 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
         </button>
       </div>
 
-      {/* Bottom Utility Icons */}
-      <div className="flex flex-col items-center w-full gap-0.5">
-        <button
-          type="button"
-          onClick={onOpenCommandPalette}
-          title="Komut Paleti (⌘K)"
-          className="w-full h-10 flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer"
-        >
-          <Command size={18} strokeWidth={1.7} />
-        </button>
-
-        <button
-          type="button"
-          onClick={onSwitchVault}
-          title="Vault Klasörü Değiştir"
-          className="w-full h-10 flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer"
-        >
-          <FolderSync size={18} strokeWidth={1.7} />
-        </button>
-
+      {/* Bottom VS Code Utility Icons: Theme + Manage Gear Menu */}
+      <div className="relative flex flex-col items-center w-full gap-0.5" ref={manageMenuRef}>
         <button
           type="button"
           onClick={onToggleTheme}
@@ -151,24 +155,105 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
           )}
         </button>
 
-        {onOpenSettings && (
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            title="Ayarlar (⌘,)"
-            className={`relative w-full h-10 flex items-center justify-center transition cursor-pointer ${
-              isSettingsActive
-                ? 'text-[var(--text-primary)]'
-                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-            }`}
+        <button
+          type="button"
+          onClick={() => setManageOpen((v) => !v)}
+          title="Yönet & Ayarlar (⌘,)"
+          aria-expanded={manageOpen}
+          aria-haspopup="menu"
+          className={`relative w-full h-11 flex items-center justify-center transition cursor-pointer ${
+            manageOpen || isSettingsActive
+              ? 'text-[var(--text-primary)]'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          {(manageOpen || isSettingsActive) && (
+            <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] bg-[var(--accent)] rounded-r" />
+          )}
+          <Settings size={19} strokeWidth={1.7} />
+        </button>
+
+        {/* VS Code Manage Gear Popover Menu */}
+        {manageOpen && (
+          <div
+            role="menu"
+            style={{ boxShadow: 'var(--shadow-lg)' }}
+            className="absolute left-[52px] bottom-1 z-50 w-60 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1.5 text-[12px] text-[var(--text-primary)]"
           >
-            {isSettingsActive && (
-              <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] bg-[var(--accent)] rounded-r" />
+            <MenuItem
+              icon={<Command size={13} />}
+              label="Komut Paleti…"
+              shortcut="⌘⇧P"
+              onClick={() => runAndClose(onOpenCommandPalette)}
+            />
+            <div className="my-1 border-t border-[var(--vsc-border)]" />
+            <MenuItem
+              icon={<Settings size={13} />}
+              label="Ayarlar"
+              shortcut="⌘,"
+              onClick={() => runAndClose(() => onOpenSettings?.('workbench'))}
+            />
+            <MenuItem
+              icon={<Palette size={13} />}
+              label="Renk Teması & Vurgu Rengi"
+              onClick={() => runAndClose(() => onOpenSettings?.('workbench'))}
+            />
+            <MenuItem
+              icon={<Keyboard size={13} />}
+              label="Klavye Kısayolları"
+              onClick={() => runAndClose(() => onOpenSettings?.('shortcuts'))}
+            />
+            <div className="my-1 border-t border-[var(--vsc-border)]" />
+            {onToggleStatusBar && (
+              <MenuItem
+                icon={<PanelBottom size={13} />}
+                label={showStatusBar ? 'Status Bar Gizle' : 'Status Bar Göster'}
+                shortcut="⌘⇧B"
+                onClick={() => runAndClose(onToggleStatusBar)}
+              />
             )}
-            <Settings size={18} strokeWidth={1.7} />
-          </button>
+            {onToggleBottomPanel && (
+              <MenuItem
+                icon={<PanelBottom size={13} />}
+                label={bottomPanelOpen ? 'Alt Paneli Gizle' : 'Alt Paneli Aç'}
+                shortcut="⌘J"
+                onClick={() => runAndClose(onToggleBottomPanel)}
+              />
+            )}
+            <div className="my-1 border-t border-[var(--vsc-border)]" />
+            <MenuItem
+              icon={<FolderSync size={13} />}
+              label="Vault Klasörü Değiştir…"
+              shortcut="⌘⇧O"
+              onClick={() => runAndClose(onSwitchVault)}
+            />
+          </div>
         )}
       </div>
     </nav>
   );
 };
+
+const MenuItem: React.FC<{
+  icon: React.ReactNode;
+  label: string;
+  shortcut?: string;
+  onClick: () => void;
+}> = ({ icon, label, shortcut, onClick }) => (
+  <button
+    type="button"
+    role="menuitem"
+    onClick={onClick}
+    className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-left text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition cursor-pointer group"
+  >
+    <span className="flex items-center gap-2 min-w-0">
+      <span className="opacity-75 group-hover:opacity-100 shrink-0">{icon}</span>
+      <span className="truncate">{label}</span>
+    </span>
+    {shortcut && (
+      <kbd className="text-[10.5px] font-mono-code opacity-60 group-hover:opacity-90 shrink-0">
+        {shortcut}
+      </kbd>
+    )}
+  </button>
+);
