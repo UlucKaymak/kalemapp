@@ -25,6 +25,18 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-13 — Notion Tipografisi + Obsidian Bases Motoru (Adım 1)
+- **Notion Birebir Font Yığını:**
+  - Varsayılan: Sistem UI Sans (`ui-sans-serif`, `-apple-system`, `Segoe UI`, `Inter`)
+  - Serif: `Source Serif 4` / `Lyon-Text` / `Georgia`
+  - Mono: `IBM Plex Mono` / `SF Mono`
+- **Obsidian Bases Motoru (`shared/baseEngine.ts`, `src/components/database/BaseView.tsx`, `BasePropertyCell.tsx`):**
+  - Veritabanı kavramı Obsidian standardıyla **Base / Bases** (`.terracota-base.json`, eski `.terracota-db.json` ile geriye uyumlu) olarak isimlendirildi.
+  - **15 Özellik (Property) Tipi + Dinamik Sütun Ekle/Sil/Gizle:** `text`, `number` (sade/`₺`/`$`/`%`), `select`, `multi_select`, `status`, `priority`, `person`, `date`, `checkbox`, `url`, `files`, `relation` (Başka Base'lere veya üst/alt göreve bağlantı), `formula` (canlı aritmetik formüller, ör. `adet * fiyat`), `created_time`, `tags`.
+  - **5 Görünüm & Çoklu Kayıtlı Görünüm Sekmeleri (Saved Views):** **Tablo** (açılır `▶ Alt görevler` + sütun altı `Sum/Avg/Min/Max/%` hesaplamaları), **Pano / Kanban** (dinamik `Group By` + sürükle-bırak), **Galeri**, **Liste** ve **Takvim**.
+  - **Görünüm Araç Çubuğu:** Çoklu **Filtre** oluşturucu, çoklu **Sıralama**, **Group By** ve görünüm bazlı özellik görünürlüğü.
+  - Starter Vault'a birbirine `Relation` ile bağlı **Projeler** (`🎮`) ve **Görev Takibi** (`🧠`) Base'leri eklendi.
+
 ### 2026-12-13 — Tipografi & Font Sistemi İyileştirmesi
 - Türkçe karakter (`ğ, ü, ş, ı, İ, ö, ç`) tam destekli, optik ölçeklemeli modern font eşleşmesi eklendi:
   - **VS Code Arayüzü:** `Inter` (optical sizing + OpenType `cv02/cv03/cv04/cv11`)

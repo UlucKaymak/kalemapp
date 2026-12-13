@@ -45,7 +45,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
     { id: 'explorer', label: 'Gezgin (Explorer)', icon: Files },
     { id: 'search', label: 'Vault İçi Arama', icon: Search },
     { id: 'tags', label: 'Etiketler (#tags)', icon: Hash },
-    { id: 'databases', label: 'Veritabanları', icon: Database },
+    { id: 'databases', label: 'Bases (Tabanlar)', icon: Database },
   ];
 
   return (

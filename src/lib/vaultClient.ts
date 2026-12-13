@@ -1,6 +1,6 @@
 import type {
   BacklinkEntry,
-  DatabaseConfig,
+  BaseConfig,
   NoteDocument,
   NoteFrontmatter,
   NoteSummary,
@@ -19,9 +19,13 @@ import {
   parseFrontmatter,
   serializeFrontmatter,
 } from '@shared/frontmatter';
-import { DEFAULT_PROJECTS_DB, getStarterVaultFiles } from '../../electron/starterVault';
+import { normalizeBaseConfig } from '@shared/baseEngine';
+import {
+  DEFAULT_BASE_PROPERTIES,
+  getStarterVaultFiles,
+} from '../../electron/starterVault';
 
-const STORAGE_KEY = 'terracota_browser_vault_v1';
+const STORAGE_KEY = 'terracota_browser_vault_v2';
 
 interface MemoryStore {
   files: Record<string, { raw: string; updatedAt: number; createdAt: number }>;
@@ -70,7 +74,10 @@ function sanitizeName(title: string): string {
   );
 }
 
-function parseDoc(id: string, entry: { raw: string; updatedAt: number; createdAt: number }): NoteDocument {
+function parseDoc(
+  id: string,
+  entry: { raw: string; updatedAt: number; createdAt: number }
+): NoteDocument {
   const { frontmatter, content } = parseFrontmatter(entry.raw);
   const parts = id.split('/');
   const fileName = parts[parts.length - 1];
@@ -110,23 +117,27 @@ function createBrowserFallbackAPI(): TerracotaAPI {
     const store = loadMemoryStore();
     const notes: NoteSummary[] = [];
     const bodies = new Map<string, string>();
-    const databases: DatabaseConfig[] = [];
-    const dbByFolder = new Map<string, DatabaseConfig>();
+    const bases: BaseConfig[] = [];
+    const baseByFolder = new Map<string, BaseConfig>();
 
     for (const [filePath, entry] of Object.entries(store.files)) {
-      if (filePath.endsWith('/.terracota-db.json')) {
-        const folder = filePath.replace(/\/\.terracota-db\.json$/, '');
+      if (
+        filePath.endsWith('/.terracota-base.json') ||
+        filePath.endsWith('/.terracota-db.json')
+      ) {
+        const folder = filePath.replace(/\/\.terracota-(base|db)\.json$/, '');
+        if (baseByFolder.has(folder) && filePath.endsWith('/.terracota-db.json')) {
+          continue;
+        }
         try {
-          const parsed = JSON.parse(entry.raw) as Partial<DatabaseConfig>;
-          const cfg: DatabaseConfig = {
-            ...DEFAULT_PROJECTS_DB,
-            ...parsed,
-            id: folder,
-            name: parsed.name || folder.split('/').pop() || folder,
-            icon: parsed.icon || '🗂️',
-          };
-          databases.push(cfg);
-          dbByFolder.set(folder, cfg);
+          const parsed = JSON.parse(entry.raw) as Partial<BaseConfig>;
+          const cfg = normalizeBaseConfig(
+            parsed,
+            folder,
+            folder.split('/').pop() || folder,
+            DEFAULT_BASE_PROPERTIES
+          );
+          baseByFolder.set(folder, cfg);
         } catch {
           // ignore
         }
@@ -138,7 +149,10 @@ function createBrowserFallbackAPI(): TerracotaAPI {
       }
     }
 
-    // Build tree
+    for (const cfg of baseByFolder.values()) {
+      bases.push(cfg);
+    }
+
     const folderMap = new Map<string, VaultTreeNode>();
     const roots: VaultTreeNode[] = [];
 
@@ -146,14 +160,15 @@ function createBrowserFallbackAPI(): TerracotaAPI {
       const existing = folderMap.get(folderPath);
       if (existing) return existing;
       const parts = folderPath.split('/');
-      const dbCfg = dbByFolder.get(folderPath);
+      const baseCfg = baseByFolder.get(folderPath);
       const node: VaultTreeNode = {
         id: folderPath,
-        name: dbCfg ? dbCfg.name : parts[parts.length - 1],
+        name: baseCfg ? baseCfg.name : parts[parts.length - 1],
         path: folderPath,
         type: 'folder',
-        icon: dbCfg?.icon,
-        isDatabase: Boolean(dbCfg),
+        icon: baseCfg?.icon,
+        isBase: Boolean(baseCfg),
+        isDatabase: Boolean(baseCfg),
         children: [],
       };
       folderMap.set(folderPath, node);
@@ -198,7 +213,6 @@ function createBrowserFallbackAPI(): TerracotaAPI {
     };
     sortNodes(roots);
 
-    // Backlinks
     const lookup = new Map<string, NoteSummary>();
     for (const n of notes) {
       lookup.set(n.name.toLowerCase(), n);
@@ -239,7 +253,8 @@ function createBrowserFallbackAPI(): TerracotaAPI {
       vaultName: 'Terracota Vault',
       tree: roots,
       notes,
-      databases,
+      bases,
+      databases: bases,
       backlinks,
       allTags,
     };
@@ -309,7 +324,9 @@ function createBrowserFallbackAPI(): TerracotaAPI {
       const safe = sanitizeName(clean);
       let newId = doc.folder ? `${doc.folder}/${safe}.md` : `${safe}.md`;
       if (newId !== noteId && store.files[newId]) {
-        newId = doc.folder ? `${doc.folder}/${safe} ${Date.now().toString().slice(-3)}.md` : `${safe} ${Date.now().toString().slice(-3)}.md`;
+        newId = doc.folder
+          ? `${doc.folder}/${safe} ${Date.now().toString().slice(-3)}.md`
+          : `${safe} ${Date.now().toString().slice(-3)}.md`;
       }
       const raw = serializeFrontmatter({ ...doc.frontmatter, title: clean }, doc.content);
       delete store.files[noteId];
@@ -354,18 +371,20 @@ function createBrowserFallbackAPI(): TerracotaAPI {
       const safe = sanitizeName(options.name);
       const rel = options.parentFolder ? `${options.parentFolder}/${safe}` : safe;
       if (!store.folders.includes(rel)) store.folders.push(rel);
-      const cfg: DatabaseConfig = {
-        ...DEFAULT_PROJECTS_DB,
-        id: rel,
-        name: options.name.trim() || safe,
-        icon: options.icon || '🗂️',
-        description:
-          options.description ||
-          'Bu klasördeki her .md dosyası veritabanında bir kayıt olarak görünür.',
-        defaultView: 'table',
-      };
+      const cfg = normalizeBaseConfig(
+        {
+          name: options.name.trim() || safe,
+          icon: options.icon || '🗂️',
+          description:
+            options.description ||
+            'Bu Base klasöründeki her .md notu canlı bir kayıt olarak görünür.',
+        },
+        rel,
+        options.name.trim() || safe,
+        DEFAULT_BASE_PROPERTIES
+      );
       const now = Date.now();
-      store.files[`${rel}/.terracota-db.json`] = {
+      store.files[`${rel}/.terracota-base.json`] = {
         raw: JSON.stringify(cfg, null, 2),
         updatedAt: now,
         createdAt: now,
@@ -380,7 +399,7 @@ function createBrowserFallbackAPI(): TerracotaAPI {
           done: false,
           tags: ['yeni'],
         },
-        'Bu kayıt yeni oluşturulan veritabanının ilk öğesidir.'
+        'Bu kayıt yeni oluşturulan Base tabanının ilk notudur.'
       );
       store.files[`${rel}/İlk Kayıt.md`] = { raw: firstRaw, updatedAt: now, createdAt: now };
       saveMemoryStore(store);
@@ -390,7 +409,7 @@ function createBrowserFallbackAPI(): TerracotaAPI {
     updateDatabaseConfig: async (config) => {
       const store = loadMemoryStore();
       const now = Date.now();
-      store.files[`${config.id}/.terracota-db.json`] = {
+      store.files[`${config.id}/.terracota-base.json`] = {
         raw: JSON.stringify(config, null, 2),
         updatedAt: now,
         createdAt: now,

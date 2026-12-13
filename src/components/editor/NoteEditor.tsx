@@ -576,9 +576,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     <div className="grid grid-cols-3 gap-1.5">
                       {(
                         [
-                          { id: 'sans', label: 'Jakarta', cls: 'notion-font-sans' },
-                          { id: 'serif', label: 'Newsreader', cls: 'notion-font-serif' },
-                          { id: 'mono', label: 'JetBrains', cls: 'notion-font-mono' },
+                          { id: 'sans', label: 'Varsayılan', cls: 'notion-font-sans' },
+                          { id: 'serif', label: 'Serif', cls: 'notion-font-serif' },
+                          { id: 'mono', label: 'Mono', cls: 'notion-font-mono' },
                         ] as const
                       ).map((f) => (
                         <button

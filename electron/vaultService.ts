@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type {
   BacklinkEntry,
-  DatabaseConfig,
+  BaseConfig,
   NoteDocument,
   NoteFrontmatter,
   NoteSummary,
@@ -20,9 +20,11 @@ import {
   parseFrontmatter,
   serializeFrontmatter,
 } from '../shared/frontmatter';
-import { DEFAULT_PROJECTS_DB, getStarterVaultFiles } from './starterVault';
+import { normalizeBaseConfig } from '../shared/baseEngine';
+import { DEFAULT_BASE_PROPERTIES, getStarterVaultFiles } from './starterVault';
 
-const DB_CONFIG_FILENAME = '.terracota-db.json';
+const BASE_CONFIG_FILENAME = '.terracota-base.json';
+const LEGACY_DB_CONFIG_FILENAME = '.terracota-db.json';
 
 function toPosix(relPath: string): string {
   return relPath.split(path.sep).join('/');
@@ -101,20 +103,41 @@ async function parseNoteFile(
   };
 }
 
+async function readBaseConfigInFolder(
+  vaultPath: string,
+  relPosix: string,
+  folderName: string
+): Promise<BaseConfig | null> {
+  for (const candidate of [BASE_CONFIG_FILENAME, LEGACY_DB_CONFIG_FILENAME]) {
+    const cfgPath = ensureInsideVault(vaultPath, `${relPosix}/${candidate}`);
+    try {
+      const raw = await fs.readFile(cfgPath, 'utf8');
+      const parsed = JSON.parse(raw) as Partial<BaseConfig>;
+      return normalizeBaseConfig(
+        parsed,
+        relPosix,
+        folderName,
+        DEFAULT_BASE_PROPERTIES
+      );
+    } catch {
+      // try next
+    }
+  }
+  return null;
+}
+
 export async function scanVault(vaultPath: string): Promise<VaultIndex> {
   await fs.mkdir(vaultPath, { recursive: true });
 
   const notes: NoteSummary[] = [];
   const noteContents = new Map<string, string>();
-  const databases: DatabaseConfig[] = [];
-  const databaseIds = new Set<string>();
+  const bases: BaseConfig[] = [];
 
   async function walk(relDir: string): Promise<VaultTreeNode[]> {
     const absDir = relDir ? ensureInsideVault(vaultPath, relDir) : vaultPath;
     const dirEntries = await fs.readdir(absDir, { withFileTypes: true });
     const nodes: VaultTreeNode[] = [];
 
-    // Sort: folders first, then alphabetically
     dirEntries.sort((a, b) => {
       if (a.isDirectory() && !b.isDirectory()) return -1;
       if (!a.isDirectory() && b.isDirectory()) return 1;
@@ -129,35 +152,24 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
       const relPosix = relDir ? `${relDir}/${entry.name}` : entry.name;
 
       if (entry.isDirectory()) {
-        const dbConfigPath = ensureInsideVault(
+        const baseConfig = await readBaseConfigInFolder(
           vaultPath,
-          `${relPosix}/${DB_CONFIG_FILENAME}`
+          relPosix,
+          entry.name
         );
-        let dbConfig: DatabaseConfig | null = null;
-        try {
-          const rawDb = await fs.readFile(dbConfigPath, 'utf8');
-          const parsed = JSON.parse(rawDb) as Partial<DatabaseConfig>;
-          dbConfig = {
-            ...DEFAULT_PROJECTS_DB,
-            ...parsed,
-            id: relPosix,
-            name: parsed.name || entry.name,
-            icon: parsed.icon || '🗂️',
-          };
-          databases.push(dbConfig);
-          databaseIds.add(relPosix);
-        } catch {
-          // Regular folder
+        if (baseConfig) {
+          bases.push(baseConfig);
         }
 
         const children = await walk(relPosix);
         nodes.push({
           id: relPosix,
-          name: dbConfig ? dbConfig.name : entry.name,
+          name: baseConfig ? baseConfig.name : entry.name,
           path: relPosix,
           type: 'folder',
-          icon: dbConfig?.icon,
-          isDatabase: Boolean(dbConfig),
+          icon: baseConfig?.icon,
+          isBase: Boolean(baseConfig),
+          isDatabase: Boolean(baseConfig),
           children,
         });
       } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
@@ -184,7 +196,6 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
 
   const tree = await walk('');
 
-  // Build lookup by lowercase note name, title, and id for wikilink resolution
   const targetLookup = new Map<string, NoteSummary>();
   for (const note of notes) {
     targetLookup.set(note.name.toLowerCase(), note);
@@ -192,7 +203,6 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
     targetLookup.set(note.id.replace(/\.md$/i, '').toLowerCase(), note);
   }
 
-  // Compute backlinks
   const backlinks: Record<string, BacklinkEntry[]> = {};
   for (const source of notes) {
     const sourceBody = noteContents.get(source.id) || '';
@@ -211,7 +221,6 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
     }
   }
 
-  // Aggregate tags
   const tagMap = new Map<string, number>();
   for (const note of notes) {
     for (const tag of note.tags) {
@@ -227,7 +236,8 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
     vaultName: path.basename(vaultPath),
     tree,
     notes,
-    databases,
+    bases,
+    databases: bases,
     backlinks,
     allTags,
   };
@@ -332,14 +342,13 @@ export async function renameNote(
   let targetAbs = ensureInsideVault(vaultPath, targetRel);
   try {
     await fs.access(targetAbs);
-    // Avoid overwriting another note
     const suffix = Date.now().toString().slice(-4);
     targetRel = existing.folder
       ? `${existing.folder}/${safeBase} ${suffix}.md`
       : `${safeBase} ${suffix}.md`;
     targetAbs = ensureInsideVault(vaultPath, targetRel);
   } catch {
-    // Target path available
+    // available
   }
 
   const raw = serializeFrontmatter(updatedFrontmatter, existing.content);
@@ -395,30 +404,32 @@ export async function createDatabase(
     icon?: string;
     description?: string;
   }
-): Promise<DatabaseConfig> {
+): Promise<BaseConfig> {
   const folderRel = await createFolder(
     vaultPath,
     options.parentFolder || '',
     options.name
   );
-  const config: DatabaseConfig = {
-    ...DEFAULT_PROJECTS_DB,
-    id: folderRel,
-    name: options.name.trim() || 'Yeni Veritabanı',
-    icon: options.icon || '🗂️',
-    description:
-      options.description ||
-      'Bu klasördeki her .md dosyası veritabanında bir kayıt olarak görünür.',
-    defaultView: 'table',
-  };
+
+  const config = normalizeBaseConfig(
+    {
+      name: options.name.trim() || 'Yeni Base',
+      icon: options.icon || '🗂️',
+      description:
+        options.description ||
+        'Bu Base klasöründeki her .md notu canlı bir kayıt olarak görünür.',
+    },
+    folderRel,
+    options.name.trim() || 'Yeni Base',
+    DEFAULT_BASE_PROPERTIES
+  );
 
   const configAbs = ensureInsideVault(
     vaultPath,
-    `${folderRel}/${DB_CONFIG_FILENAME}`
+    `${folderRel}/${BASE_CONFIG_FILENAME}`
   );
   await fs.writeFile(configAbs, JSON.stringify(config, null, 2), 'utf8');
 
-  // Seed one starter item so the database immediately feels alive
   await createNote(vaultPath, {
     folder: folderRel,
     title: 'İlk Kayıt',
@@ -430,7 +441,7 @@ export async function createDatabase(
       done: false,
       tags: ['yeni'],
     },
-    content: 'Bu kayıt yeni oluşturulan veritabanının ilk öğesidir. İstediğin gibi düzenleyebilir veya yeni bloklar ekleyebilirsin.',
+    content: 'Bu kayıt yeni oluşturulan Base tabanının ilk notudur.',
   });
 
   return config;
@@ -438,11 +449,11 @@ export async function createDatabase(
 
 export async function updateDatabaseConfig(
   vaultPath: string,
-  config: DatabaseConfig
-): Promise<DatabaseConfig> {
+  config: BaseConfig
+): Promise<BaseConfig> {
   const configAbs = ensureInsideVault(
     vaultPath,
-    `${config.id}/${DB_CONFIG_FILENAME}`
+    `${config.id}/${BASE_CONFIG_FILENAME}`
   );
   await fs.writeFile(configAbs, JSON.stringify(config, null, 2), 'utf8');
   return config;

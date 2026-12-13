@@ -64,14 +64,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     const q = query.trim().toLowerCase();
     const list: PaletteItem[] = [];
 
-    // Databases
+    // Bases
     for (const db of databases) {
-      if (!q || db.name.toLowerCase().includes(q) || 'veritabanı database kanban tablo'.includes(q)) {
+      if (!q || db.name.toLowerCase().includes(q) || 'base bases veritabanı kanban tablo galeri'.includes(q)) {
         list.push({
           id: `db:${db.id}`,
           kind: 'database',
           title: db.name,
-          subtitle: 'Veritabanı · Tablo / Kanban / Takvim',
+          subtitle: `Base · ${db.views?.length || 1} görünüm`,
           icon: <span className="text-sm">{db.icon}</span>,
           run: () => {
             onSelectDatabase(db.id);
@@ -130,8 +130,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'action:new-db',
         kind: 'action',
-        title: 'Yeni Veritabanı Oluştur',
-        subtitle: 'Tablo, Kanban ve Takvim destekli Vault klasörü',
+        title: 'Yeni Base Oluştur',
+        subtitle: 'Tablo, Pano, Galeri, Liste ve Takvim destekli Obsidian Base',
         icon: <Database size={14} className="text-[var(--sage)]" />,
         run: () => {
           onClose();

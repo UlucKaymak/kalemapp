@@ -15,7 +15,7 @@ import { StatusBar } from '@/components/vscode/StatusBar';
 import { NoteEditor } from '@/components/editor/NoteEditor';
 import { InspectorPanel } from '@/components/inspector/InspectorPanel';
 import { GraphView } from '@/components/graph/GraphView';
-import { DatabaseView } from '@/components/database/DatabaseView';
+import { BaseView } from '@/components/database/BaseView';
 import { CommandPalette } from '@/components/search/CommandPalette';
 import { FilePlus, Network, Database, X } from 'lucide-react';
 
@@ -469,7 +469,7 @@ export const App: React.FC = () => {
       return [vault.vaultName, ...activeNote.path.split('/')];
     }
     if (activeTab.kind === 'database' && activeDatabase) {
-      return [vault.vaultName, ...activeDatabase.id.split('/'), 'Veritabanı'];
+      return [vault.vaultName, ...activeDatabase.id.split('/'), 'Base'];
     }
     if (activeTab.kind === 'graph') {
       return [vault.vaultName, 'Graph View'];
@@ -496,7 +496,7 @@ export const App: React.FC = () => {
     activeTab?.kind === 'graph'
       ? 'Graph View'
       : activeTab?.kind === 'database'
-        ? 'Notion Veritabanı'
+        ? 'Base'
         : editorMode === 'rich'
           ? 'Notion Sayfa'
           : 'Markdown Kaynak';
@@ -595,13 +595,14 @@ export const App: React.FC = () => {
             )}
 
             {activeTab?.kind === 'database' && activeDatabase && (
-              <DatabaseView
-                database={activeDatabase}
-                notes={vault.notes}
+              <BaseView
+                base={activeDatabase}
+                allBases={vault.bases}
+                allNotes={vault.notes}
                 onOpenNote={openNote}
                 onUpdateNoteFrontmatter={handleUpdateRecordFrontmatter}
                 onCreateRecord={handleCreateDatabaseRecord}
-                onUpdateDatabaseConfig={handleUpdateDatabaseConfig}
+                onUpdateBaseConfig={handleUpdateDatabaseConfig}
               />
             )}
 
@@ -658,7 +659,7 @@ export const App: React.FC = () => {
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] transition cursor-pointer"
                   >
                     <Database size={14} className="text-[var(--sage)]" />
-                    Yeni Veritabanı
+                    Yeni Base
                   </button>
                 </div>
               </div>
@@ -727,7 +728,7 @@ export const App: React.FC = () => {
           >
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-semibold text-[var(--text-primary)]">
-                {modal.type === 'folder' ? 'Yeni Klasör Oluştur' : 'Yeni Veritabanı Oluştur'}
+                {modal.type === 'folder' ? 'Yeni Klasör Oluştur' : 'Yeni Base Oluştur'}
               </h3>
               <button
                 type="button"
@@ -763,7 +764,7 @@ export const App: React.FC = () => {
             )}
 
             <label className="block text-xs text-[var(--text-muted)] mb-1.5">
-              {modal.type === 'folder' ? 'Klasör Adı' : 'Veritabanı Adı'}
+              {modal.type === 'folder' ? 'Klasör Adı' : 'Base Adı'}
             </label>
             <input
               autoFocus

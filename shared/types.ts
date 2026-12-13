@@ -1,38 +1,107 @@
 export type ThemeMode = 'light' | 'dark';
 
-export type DatabaseViewType = 'table' | 'kanban' | 'calendar';
+export type BaseViewType = 'table' | 'board' | 'gallery' | 'list' | 'calendar';
 
-export type DatabasePropertyType =
-  | 'status'
+export type BasePropertyType =
+  | 'text'
+  | 'number'
   | 'select'
+  | 'multi_select'
+  | 'status'
   | 'priority'
+  | 'person'
   | 'date'
   | 'checkbox'
-  | 'text'
+  | 'url'
+  | 'files'
+  | 'relation'
+  | 'formula'
+  | 'created_time'
   | 'tags';
 
-export interface DatabaseOption {
+export type BaseNumberFormat = 'plain' | 'currency_try' | 'currency_usd' | 'percent';
+
+export type BaseFilterOperator =
+  | 'equals'
+  | 'not_equals'
+  | 'contains'
+  | 'not_contains'
+  | 'is_empty'
+  | 'is_not_empty'
+  | 'gt'
+  | 'lt';
+
+export type BaseCalculationType =
+  | 'none'
+  | 'count'
+  | 'count_values'
+  | 'sum'
+  | 'avg'
+  | 'min'
+  | 'max'
+  | 'percent_checked';
+
+export interface BaseOption {
   value: string;
   color: string;
 }
 
-export interface DatabasePropertyDef {
+export interface BasePropertyDef {
   key: string;
   label: string;
-  type: DatabasePropertyType;
-  options?: DatabaseOption[];
+  type: BasePropertyType;
+  options?: BaseOption[];
+  numberFormat?: BaseNumberFormat;
+  relationTarget?: string; // Target Base folder ID (empty = any vault note or same Base)
+  formulaExpr?: string; // e.g. "adet * fiyat"
+  width?: number;
 }
 
-export interface DatabaseConfig {
+export interface BaseFilterRule {
+  id: string;
+  property: string;
+  operator: BaseFilterOperator;
+  value: string;
+}
+
+export interface BaseSortRule {
+  property: string;
+  direction: 'asc' | 'desc';
+}
+
+export interface BaseViewConfig {
+  id: string;
+  name: string;
+  type: BaseViewType;
+  groupBy?: string;
+  dateProperty?: string;
+  filters: BaseFilterRule[];
+  sorts: BaseSortRule[];
+  hiddenProperties: string[];
+  calculations: Record<string, BaseCalculationType>;
+  subItemProperty?: string;
+}
+
+export interface BaseConfig {
   id: string; // relative folder path
   name: string;
   icon: string;
   description?: string;
-  defaultView: DatabaseViewType;
-  groupBy: string;
-  dateProperty: string;
-  properties: DatabasePropertyDef[];
+  activeViewId?: string;
+  // Legacy single-view fields preserved for smooth migration
+  defaultView?: BaseViewType | 'kanban';
+  groupBy?: string;
+  dateProperty?: string;
+  properties: BasePropertyDef[];
+  views: BaseViewConfig[];
 }
+
+// Type aliases for backward compatibility
+export type DatabaseViewType = BaseViewType;
+export type DatabasePropertyType = BasePropertyType;
+export type DatabaseOption = BaseOption;
+export type DatabasePropertyDef = BasePropertyDef;
+export type DatabaseConfig = BaseConfig;
 
 export type FrontmatterValue = string | number | boolean | string[] | null | undefined;
 
@@ -57,7 +126,7 @@ export interface NoteHeading {
 }
 
 export interface NoteSummary {
-  id: string; // relative POSIX path, e.g. "Projeler/Yol Haritasi.md"
+  id: string; // relative POSIX path, e.g. "Görevler/Blok Editör.md"
   path: string;
   folder: string; // "" for root
   name: string; // filename without .md
@@ -92,6 +161,8 @@ export interface VaultTreeNode {
   path: string;
   type: 'folder' | 'note';
   icon?: string;
+  isBase?: boolean;
+  /** @deprecated use isBase */
   isDatabase?: boolean;
   children?: VaultTreeNode[];
 }
@@ -106,7 +177,9 @@ export interface VaultIndex {
   vaultName: string;
   tree: VaultTreeNode[];
   notes: NoteSummary[];
-  databases: DatabaseConfig[];
+  bases: BaseConfig[];
+  /** @deprecated alias of bases */
+  databases: BaseConfig[];
   backlinks: Record<string, BacklinkEntry[]>;
   allTags: TagCount[];
 }
@@ -136,7 +209,7 @@ export interface TerracotaAPI {
     name: string;
     icon?: string;
     description?: string;
-  }) => Promise<DatabaseConfig>;
-  updateDatabaseConfig: (config: DatabaseConfig) => Promise<DatabaseConfig>;
+  }) => Promise<BaseConfig>;
+  updateDatabaseConfig: (config: BaseConfig) => Promise<BaseConfig>;
   onVaultChanged: (callback: () => void) => () => void;
 }

@@ -1,62 +1,212 @@
-import type { DatabaseConfig } from '../shared/types';
+import type { BaseConfig, BasePropertyDef } from '../shared/types';
 
 export interface StarterFile {
   relativePath: string;
   content: string;
 }
 
-export const DEFAULT_PROJECTS_DB: DatabaseConfig = {
-  id: 'Projeler',
-  name: 'Projeler & Görevler',
-  icon: '🏺',
-  description: 'Her satır/kart Vault içindeki gerçek bir .md notudur. YAML frontmatter üzerinden senkronize edilir.',
-  defaultView: 'kanban',
+export const DEFAULT_BASE_PROPERTIES: BasePropertyDef[] = [
+  {
+    key: 'status',
+    label: 'Durum',
+    type: 'status',
+    options: [
+      { value: 'Planlandı', color: 'slate' },
+      { value: 'Devam Ediyor', color: 'terracotta' },
+      { value: 'İncelemede', color: 'ochre' },
+      { value: 'Tamamlandı', color: 'sage' },
+    ],
+  },
+  {
+    key: 'priority',
+    label: 'Öncelik',
+    type: 'priority',
+    options: [
+      { value: 'Yüksek', color: 'crimson' },
+      { value: 'Orta', color: 'ochre' },
+      { value: 'Düşük', color: 'sage' },
+    ],
+  },
+  {
+    key: 'project',
+    label: 'Proje',
+    type: 'relation',
+    relationTarget: 'Projeler',
+  },
+  {
+    key: 'parentTask',
+    label: 'Üst Görev',
+    type: 'relation',
+    relationTarget: 'Görevler',
+  },
+  {
+    key: 'assignee',
+    label: 'Sorumlu',
+    type: 'person',
+  },
+  {
+    key: 'dueDate',
+    label: 'Deadline',
+    type: 'date',
+  },
+  {
+    key: 'hours',
+    label: 'Efor (Saat)',
+    type: 'number',
+    numberFormat: 'plain',
+  },
+  {
+    key: 'done',
+    label: 'Bitti',
+    type: 'checkbox',
+  },
+  {
+    key: 'tags',
+    label: 'Etiketler',
+    type: 'tags',
+  },
+];
+
+export const DEFAULT_TASKS_BASE: BaseConfig = {
+  id: 'Görevler',
+  name: 'Görev Takibi',
+  icon: '🧠',
+  description:
+    'Obsidian Bases mantığıyla çalışan canlı görev tabanı. Her satır gerçek bir .md notudur; Relation, Alt Görev, Filtre, Formül ve 5 görünüm destekler.',
+  activeViewId: 'view-board',
   groupBy: 'status',
   dateProperty: 'dueDate',
-  properties: [
+  properties: DEFAULT_BASE_PROPERTIES,
+  views: [
     {
-      key: 'status',
-      label: 'Durum',
-      type: 'status',
-      options: [
-        { value: 'Planlandı', color: 'slate' },
-        { value: 'Devam Ediyor', color: 'terracotta' },
-        { value: 'İncelemede', color: 'ochre' },
-        { value: 'Tamamlandı', color: 'sage' },
-      ],
+      id: 'view-table',
+      name: 'Tüm Görevler',
+      type: 'table',
+      groupBy: 'status',
+      dateProperty: 'dueDate',
+      filters: [],
+      sorts: [{ property: 'dueDate', direction: 'asc' }],
+      hiddenProperties: ['parentTask'],
+      calculations: {
+        hours: 'sum',
+        done: 'percent_checked',
+      },
+      subItemProperty: 'parentTask',
     },
     {
-      key: 'priority',
-      label: 'Öncelik',
-      type: 'priority',
-      options: [
-        { value: 'Yüksek', color: 'crimson' },
-        { value: 'Orta', color: 'ochre' },
-        { value: 'Düşük', color: 'sage' },
-      ],
+      id: 'view-board',
+      name: 'Kanban Panosu',
+      type: 'board',
+      groupBy: 'status',
+      dateProperty: 'dueDate',
+      filters: [],
+      sorts: [],
+      hiddenProperties: ['parentTask', 'done'],
+      calculations: {},
     },
     {
-      key: 'dueDate',
-      label: 'Hedef Tarih',
-      type: 'date',
+      id: 'view-list',
+      name: 'Öncelikli Liste',
+      type: 'list',
+      groupBy: 'priority',
+      dateProperty: 'dueDate',
+      filters: [{ id: 'f-1', property: 'status', operator: 'not_equals', value: 'Tamamlandı' }],
+      sorts: [{ property: 'priority', direction: 'desc' }],
+      hiddenProperties: [],
+      calculations: {},
     },
     {
-      key: 'assignee',
-      label: 'Sorumlu',
-      type: 'text',
-    },
-    {
-      key: 'done',
-      label: 'Bitti',
-      type: 'checkbox',
-    },
-    {
-      key: 'tags',
-      label: 'Etiketler',
-      type: 'tags',
+      id: 'view-calendar',
+      name: 'Takvim',
+      type: 'calendar',
+      groupBy: 'status',
+      dateProperty: 'dueDate',
+      filters: [],
+      sorts: [],
+      hiddenProperties: [],
+      calculations: {},
     },
   ],
 };
+
+export const DEFAULT_PROJECTS_BASE: BaseConfig = {
+  id: 'Projeler',
+  name: 'Projeler',
+  icon: '🎮',
+  description: 'Tüm projelerin durumu, bağlantıları ve bütçe hesapları (Multi-select, URL, Formül).',
+  activeViewId: 'proj-gallery',
+  groupBy: 'stage',
+  dateProperty: 'created',
+  properties: [
+    {
+      key: 'stage',
+      label: 'Aşama',
+      type: 'multi_select',
+      options: [
+        { value: 'Geliştirmede', color: 'sage' },
+        { value: 'Playtest', color: 'slate' },
+        { value: 'Demo', color: 'ochre' },
+        { value: 'Alpha', color: 'plum' },
+        { value: 'Yayınlandı', color: 'terracotta' },
+      ],
+    },
+    {
+      key: 'lead',
+      label: 'Lider',
+      type: 'person',
+    },
+    {
+      key: 'link',
+      label: 'Bağlantı (URL)',
+      type: 'url',
+    },
+    {
+      key: 'adet',
+      label: 'Sprint',
+      type: 'number',
+      numberFormat: 'plain',
+    },
+    {
+      key: 'fiyat',
+      label: 'Sprint Maliyeti',
+      type: 'number',
+      numberFormat: 'currency_try',
+    },
+    {
+      key: 'toplam',
+      label: 'Toplam (Formül)',
+      type: 'formula',
+      formulaExpr: 'adet * fiyat',
+      numberFormat: 'currency_try',
+    },
+  ],
+  views: [
+    {
+      id: 'proj-gallery',
+      name: 'Galeri',
+      type: 'gallery',
+      filters: [],
+      sorts: [],
+      hiddenProperties: ['adet', 'fiyat'],
+      calculations: {},
+    },
+    {
+      id: 'proj-table',
+      name: 'Tablo & Bütçe',
+      type: 'table',
+      filters: [],
+      sorts: [],
+      hiddenProperties: [],
+      calculations: {
+        adet: 'sum',
+        toplam: 'sum',
+      },
+    },
+  ],
+};
+
+// Keep legacy export name for smooth imports
+export const DEFAULT_PROJECTS_DB = DEFAULT_TASKS_BASE;
 
 function offsetDate(daysFromToday: number): string {
   const d = new Date();
@@ -79,35 +229,26 @@ tags: [başlangıç, rehber, terracota]
 created: ${offsetDate(0)}
 ---
 
-Terracota, **Obsidian.md**'nin yerel Markdown Vault ve bilgi grafiği yaklaşımını, **Notion**'ın blok tabanlı editör ve veritabanı esnekliğiyle birleştiren masaüstü çalışma alanındır.
+Terracota, **VS Code** tarzı hızlı çalışma alanı kabuğu, **Obsidian** tarzı yerel Markdown Vault + **Bases** + Graph View felsefesi ve **Notion** kalitesinde sayfa deneyimini bir araya getirir.
 
 > [!tip] Hızlı İpucu
-> Editörde \`/\` yazarak blok menüsünü açabilir, \`[[\` yazarak diğer notlara bağlantı verebilir ve \`Cmd+K\` ile tüm Vault içinde anında arama yapabilirsin.
+> Sayfa içinde \`/\` yazarak blok menüsünü açabilir, \`[[\` yazarak diğer notlara bağlantı verebilir, sol kenar \`⋮⋮\` tutamacıyla blokları dönüştürüp taşıyabilir ve \`Cmd+K\` ile anında arama yapabilirsin.
 
 ## Temel Yetenekler
 
-- [x] **Yerel Markdown Vault:** Tüm notların standart \`.md\` dosyaları ve YAML frontmatter olarak diske kaydedilir.
-- [x] **Çift Yönlü Bağlantılar:** [[Bilgi Ağı Felsefesi]] ve [[Tasarım Sistemi]] gibi sayfaları birbirine bağla, sağ panelden geri bağlantıları (Backlinks) gör.
-- [x] **Etkileşimli Graph View:** Sol menüden veya üst araç çubuğundan Graph görünümünü açarak notların arasındaki bağlantıları keşfet.
-- [x] **Canlı Veritabanları:** Sol menüdeki **Projeler & Görevler** veritabanına tıkla — Tablo, Kanban ve Takvim görünümlerindeki her kart gerçek bir Markdown notudur!
-
-## Hızlı Bağlantılar
-
-| Alan | Bağlantı | Açıklama |
-| --- | --- | --- |
-| Felsefe | [[Bilgi Ağı Felsefesi]] | Zettelkasten ve çift yönlü düşünme |
-| Tasarım | [[Tasarım Sistemi]] | Terracotta renk paleti ve tipografi |
-| Günlük | [[Günlük Not]] | Günün odakları ve notları |
-| Proje | [[Blok Editör Mimari]] | Hibrit editör teknik notları |
+- [x] **Yerel Markdown Vault:** Tüm notların standart \`.md\` dosyaları ve YAML Properties olarak diske kaydedilir.
+- [x] **Obsidian Bases Motoru:** Sol menüdeki **Projeler** ve **Görev Takibi** tabanlarına (Bases) göz at — Tablo, Pano (Kanban), Galeri, Liste ve Takvim görünümleri, Relation, Alt Görev, Filtre, Sıralama ve Formüller canlı çalışır!
+- [x] **Çift Yönlü Bağlantılar:** [[Bilgi Ağı Felsefesi]] ve [[Tasarım Sistemi]] gibi sayfaları birbirine bağla, Gezgin'den geri bağlantıları (Backlinks) takip et.
+- [x] **Etkileşimli Graph View:** Sol Activity Bar'dan veya \`Cmd+G\` ile bilgi ağını keşfet.
 
 <details>
 <summary>Klavye Kısayolları</summary>
 
-- **Cmd/Ctrl + K:** Hızlı Arama & Komut Paleti
-- **Cmd/Ctrl + N:** Yeni Not Oluştur
-- **Cmd/Ctrl + G:** Graph View Aç/Kapat
-- **/** (Editörde): Slash Blok Menüsü
-- **[[** (Editörde): Wikilink Otomatik Tamamlama
+- **Cmd/Ctrl + K veya P:** Hızlı Arama & Komut Paleti
+- **Cmd/Ctrl + B:** Sol Gezgin Panelini Aç/Kapat
+- **Cmd/Ctrl + N:** Yeni Sayfa Oluştur
+- **Cmd/Ctrl + W:** Aktif Sekmeyi Kapat
+- **Cmd/Ctrl + G:** Graph View Aç
 
 </details>
 
@@ -124,22 +265,14 @@ tags: [felsefe, zettelkasten, obsidian]
 created: ${offsetDate(-2)}
 ---
 
-Klasik hiyerarşik klasörler notları tek bir kutuya hapseder. Oysa insan düşüncesi bağlantılarla çalışır. Terracota'da hem düzenli klasörleri hem de organik bağlantıları birlikte kullanırsın.
+Klasik hiyerarşik klasörler notları tek bir kutuya hapseder. Terracota'da hem düzenli klasörler ve **Bases** tabanlarını hem de organik \`[[Wikilink]]\` bağlantılarını birlikte kullanırsın.
 
 > [!note] İki Dünyanın Birleşimi
-> Bir not hem **Projeler & Görevler** veritabanında bir Kanban kartı olabilir, hem de [[Hoş Geldin]] ve [[Tasarım Sistemi]] ile bağlantılı bir bilgi düğümü olarak Graph View'da parlayabilir.
+> Bir not hem **Görev Takibi** Base'inde bir Kanban kartı olabilir, hem de [[Hoş Geldin]] ve [[Tasarım Sistemi]] ile bağlantılı bir bilgi düğümü olarak Graph View'da parlayabilir.
 
-## Atomik Notlar
+İlgili notlar: [[Tasarım Sistemi]], [[Blok Editör Mimari]].
 
-Her not tek bir fikre veya kavrama odaklandığında yeniden kullanılabilir hale gelir:
-
-1. Kısa ve net bir başlık seç.
-2. İlgili kavramlara \`[[Wikilink]]\` ile bağlan: [[Tasarım Sistemi]], [[Blok Editör Mimari]].
-3. Ortak temaları etiketle: #zettelkasten #bilgi-yönetimi.
-
-## Neden Yerel Markdown?
-
-Dosyaların herhangi bir bulut formatına kilitlenmez. İstediğin an başka bir metin editöründe açabilir, Git ile versiyonlayabilir ve ömür boyu kendi diskinde saklayabilirsin.
+#zettelkasten #bilgi-yönetimi
 `,
     },
     {
@@ -152,17 +285,7 @@ tags: [tasarım, tema, ui]
 created: ${offsetDate(-1)}
 ---
 
-Terracota'nın görsel dili Akdeniz kili, sıcak parşömen kağıdı ve fırınlanmış toprak tonlarından ilham alır.
-
-> [!warning] Göz Yorgunluğunu Azaltan Kontrast
-> Saf beyaz (\`#FFFFFF\`) ve saf siyah (\`#000000\`) yerine, uzun okuma ve yazma seansları için yumuşatılmış sıcak nötr tonlar tercih edilir.
-
-## Renk Paleti
-
-- **Pişmiş Toprak (Terracotta):** Birincil vurgu, bağlantılar ve aktif durumlar.
-- **Adaçayı (Sage):** Tamamlanan görevler ve başarı rozetleri.
-- **Toprak Sarısı (Ochre):** Uyarılar, vurgular ve orta öncelikli işler.
-- **Kil Kömürü (Kiln Dark):** Gece çalışma seansları için koyu tema yüzeyi.
+VS Code'un üretken çoklu sekme + kenar çubuğu kabuğu, Notion'ın sade ve odaklanmış sayfa tipografisiyle buluşur.
 
 İlgili notlar: [[Hoş Geldin]], [[Bilgi Ağı Felsefesi]], [[Graph View Fizik Motoru]].
 
@@ -182,122 +305,161 @@ created: ${offsetDate(0)}
 
 Bugünün odak noktalarını ve hızlı fikirleri burada topla.
 
-## Bugünün Hedefleri
-
 - [x] Terracota çalışma alanını kur
 - [ ] [[Blok Editör Mimari]] notundaki görevleri gözden geçir
 - [ ] [[Graph View Fizik Motoru]] ayarlarını test et
-
-## Düşünce Akışı
-
-[[Bilgi Ağı Felsefesi]] üzerine düşünürken, veritabanı kayıtlarının düz Markdown olması büyük özgürlük sağlıyor. Her kartı açtığımda normal bir doküman gibi yazabiliyorum.
 
 #günlük #odak
 `,
     },
     {
-      relativePath: 'Projeler/.terracota-db.json',
-      content: JSON.stringify(DEFAULT_PROJECTS_DB, null, 2),
+      relativePath: 'Projeler/.terracota-base.json',
+      content: JSON.stringify(DEFAULT_PROJECTS_BASE, null, 2),
     },
     {
-      relativePath: 'Projeler/Blok Editör Mimari.md',
+      relativePath: 'Projeler/Terracota Core.md',
+      content: `---
+title: Terracota Core
+icon: 🏺
+cover: terracotta
+stage: [Geliştirmede, Playtest]
+lead: Uluç
+link: https://github.com/
+adet: 4
+fiyat: 12000
+tags: [ürün, çekirdek]
+created: ${offsetDate(-10)}
+---
+
+Terracota masaüstü uygulamasının çekirdek geliştirme projesi. İlgili görevler **Görev Takibi** Base'inde bu projeye bağlıdır.
+
+Bağlantılar: [[Hoş Geldin]], [[Tasarım Sistemi]]
+`,
+    },
+    {
+      relativePath: 'Projeler/Kardiya Prototip.md',
+      content: `---
+title: Kardiya Prototip
+icon: ♥️
+cover: kiln
+stage: [Geliştirmede, Demo]
+lead: Uluç
+link: https://store.steampowered.com/
+adet: 6
+fiyat: 15000
+tags: [oyun, prototip]
+created: ${offsetDate(-6)}
+---
+
+Oyun tasarım dokümanı, playtest geri bildirimleri ve sprint hedefleri.
+
+Bağlantılar: [[Bilgi Ağı Felsefesi]]
+`,
+    },
+    {
+      relativePath: 'Görevler/.terracota-base.json',
+      content: JSON.stringify(DEFAULT_TASKS_BASE, null, 2),
+    },
+    {
+      relativePath: 'Görevler/Blok Editör Mimari.md',
       content: `---
 title: Blok Editör Mimari
 icon: ✍️
 status: Tamamlandı
 priority: Yüksek
-dueDate: ${offsetDate(-1)}
+project: Terracota Core
 assignee: Uluç
+dueDate: ${offsetDate(-1)}
+hours: 8
 done: true
 tags: [editör, tiptap, markdown]
+created: ${offsetDate(-5)}
 ---
 
-TipTap tabanlı hibrit blok editör, arka planda temiz Markdown dosyalarıyla çift yönlü senkronize çalışır.
-
-> [!tip] Kaynak Modu
-> Üst çubuktaki **Markdown** düğmesine tıklayarak bu notun ham YAML frontmatter + Markdown halini anında düzenleyebilirsin.
-
-## Desteklenen Bloklar
-
-- [x] Başlıklar (H1, H2, H3)
-- [x] Slash (\`/\`) komut menüsü
-- [x] \`[[Wikilink]]\` otomatik tamamlama ve tıklanabilir çipler
-- [x] Obsidian tarzı Callout blokları (\`> [!note]\`, \`> [!tip]\`, \`> [!warning]\`)
-- [x] Katlanabilir Toggle blokları
-- [x] Markdown tabloları
+Notion tarzı hibrit blok editör, sol kenar \`⋮⋮\` tutamacı ve seçim balonuyla birlikte temiz Markdown dosyalarına yazar.
 
 İlgili: [[Hoş Geldin]], [[Tasarım Sistemi]]
 `,
     },
     {
-      relativePath: 'Projeler/Graph View Fizik Motoru.md',
+      relativePath: 'Görevler/Graph View Fizik Motoru.md',
       content: `---
 title: Graph View Fizik Motoru
 icon: ✨
 status: Devam Ediyor
 priority: Yüksek
-dueDate: ${offsetDate(2)}
+project: Terracota Core
 assignee: Uluç
+dueDate: ${offsetDate(2)}
+hours: 6
 done: false
-tags: [graph, canvas, görselleştirme]
+tags: [graph, canvas]
+created: ${offsetDate(-3)}
 ---
 
 HTML5 Canvas üzerinde 60fps çalışan force-directed bilgi ağı görselleştirmesi.
-
-## Özellikler
-
-- [x] Global ve Local Graph (aktif notun komşuları) modları
-- [x] Düğüm sürükleme, yakınlaştırma ve kaydırma (pan & zoom)
-- [x] Etiket düğümlerini göster/gizle seçeneği
-- [ ] Kümelenme renklendirmesi
 
 Bağlantılar: [[Bilgi Ağı Felsefesi]], [[Tasarım Sistemi]]
 `,
     },
     {
-      relativePath: 'Projeler/Veritabanı Görünümleri.md',
+      relativePath: 'Görevler/Obsidian Bases Motoru.md',
       content: `---
-title: Veritabanı Görünümleri
+title: Obsidian Bases Motoru
 icon: 🗂️
 status: İncelemede
-priority: Orta
-dueDate: ${offsetDate(4)}
+priority: Yüksek
+project: Terracota Core
 assignee: Uluç
+dueDate: ${offsetDate(3)}
+hours: 10
 done: false
-tags: [veritabanı, kanban, takvim]
+tags: [bases, kanban, takvim]
+created: ${offsetDate(-2)}
 ---
 
-Vault klasörlerini Notion tarzı canlı veritabanlarına dönüştüren görünüm motoru.
-
-## Görünümler
-
-1. **Tablo:** Hücre içi doğrudan düzenleme, sıralama ve arama.
-2. **Kanban:** Duruma göre gruplanmış kartlar ve sürükle-bırak ile anında frontmatter güncelleme.
-3. **Takvim:** \`dueDate\` alanına göre aylık takvim yerleşimi.
+Dinamik özellik tipleri (Multi-select, Relation, Formula, URL, Person), kayıtlı görünümler ve sütun hesaplamaları.
 
 Bağlantılar: [[Hoş Geldin]], [[Blok Editör Mimari]]
 `,
     },
     {
-      relativePath: 'Projeler/Klavye Odaklı Hızlı Arama.md',
+      relativePath: 'Görevler/Alt Görev — Formül Hesaplayıcı.md',
       content: `---
-title: Klavye Odaklı Hızlı Arama
-icon: ⌘
-status: Planlandı
-priority: Düşük
-dueDate: ${offsetDate(7)}
+title: Formül Hesaplayıcı Testi
+icon: 🧮
+status: Devam Ediyor
+priority: Orta
+project: Terracota Core
+parentTask: Obsidian Bases Motoru
 assignee: Uluç
+dueDate: ${offsetDate(4)}
+hours: 3
 done: false
-tags: [arama, verimlilik]
+tags: [bases, formül]
+created: ${offsetDate(-1)}
 ---
 
-\`Cmd+K\` komut paleti ile tüm notlarda, etiketlerde ve veritabanlarında anında geçiş.
+\`Obsidian Bases Motoru\` görevine bağlı bir alt görev örneği. Tablo görünümünde üst görevin altında açılıp kapanabilir!
+`,
+    },
+    {
+      relativePath: 'Görevler/Playtest Geri Bildirim Analizi.md',
+      content: `---
+title: Playtest Geri Bildirim Analizi
+icon: 🎮
+status: Planlandı
+priority: Orta
+project: Kardiya Prototip
+assignee: Uluç
+dueDate: ${offsetDate(6)}
+hours: 5
+done: false
+tags: [playtest, kardiya]
+created: ${offsetDate(0)}
+---
 
-- [ ] Tam metin içerik skorlaması
-- [ ] Hızlı not oluşturma aksiyonu
-- [ ] Tema ve görünüm geçiş komutları
-
-Bağlantılar: [[Hoş Geldin]]
+Oyuncu testlerinden gelen denge ve arayüz notlarını sınıflandır.
 `,
     },
   ];

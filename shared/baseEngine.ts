@@ -1,0 +1,394 @@
+import type {
+  BaseCalculationType,
+  BaseConfig,
+  BaseFilterRule,
+  BaseNumberFormat,
+  BasePropertyDef,
+  BaseSortRule,
+  BaseViewConfig,
+  BaseViewType,
+  NoteSummary,
+} from './types';
+
+export function normalizeBaseConfig(
+  raw: Partial<BaseConfig>,
+  folderId: string,
+  fallbackName: string,
+  defaultProperties: BasePropertyDef[]
+): BaseConfig {
+  const properties =
+    Array.isArray(raw.properties) && raw.properties.length > 0
+      ? raw.properties
+      : defaultProperties;
+
+  const groupBy =
+    raw.groupBy ||
+    properties.find((p) => p.type === 'status' || p.type === 'select')?.key ||
+    'status';
+
+  const dateProperty =
+    raw.dateProperty ||
+    properties.find((p) => p.type === 'date')?.key ||
+    'dueDate';
+
+  let views: BaseViewConfig[] = [];
+  if (Array.isArray(raw.views) && raw.views.length > 0) {
+    views = raw.views.map((v, idx) => ({
+      id: v.id || `view-${idx + 1}`,
+      name: v.name || 'Görünüm',
+      type: ((v.type as string) === 'kanban' ? 'board' : v.type) || 'table',
+      groupBy: v.groupBy || groupBy,
+      dateProperty: v.dateProperty || dateProperty,
+      filters: Array.isArray(v.filters) ? v.filters : [],
+      sorts: Array.isArray(v.sorts) ? v.sorts : [],
+      hiddenProperties: Array.isArray(v.hiddenProperties) ? v.hiddenProperties : [],
+      calculations: v.calculations || {},
+      subItemProperty: v.subItemProperty,
+    }));
+  } else {
+    const legacyDefault: BaseViewType =
+      raw.defaultView === 'kanban'
+        ? 'board'
+        : raw.defaultView || 'table';
+
+    views = [
+      {
+        id: 'view-table',
+        name: 'Tablo',
+        type: 'table',
+        groupBy,
+        dateProperty,
+        filters: [],
+        sorts: [{ property: dateProperty, direction: 'asc' }],
+        hiddenProperties: [],
+        calculations: {},
+      },
+      {
+        id: 'view-board',
+        name: 'Pano',
+        type: 'board',
+        groupBy,
+        dateProperty,
+        filters: [],
+        sorts: [],
+        hiddenProperties: [],
+        calculations: {},
+      },
+      {
+        id: 'view-gallery',
+        name: 'Galeri',
+        type: 'gallery',
+        groupBy,
+        dateProperty,
+        filters: [],
+        sorts: [],
+        hiddenProperties: [],
+        calculations: {},
+      },
+      {
+        id: 'view-list',
+        name: 'Liste',
+        type: 'list',
+        groupBy,
+        dateProperty,
+        filters: [],
+        sorts: [],
+        hiddenProperties: [],
+        calculations: {},
+      },
+      {
+        id: 'view-calendar',
+        name: 'Takvim',
+        type: 'calendar',
+        groupBy,
+        dateProperty,
+        filters: [],
+        sorts: [],
+        hiddenProperties: [],
+        calculations: {},
+      },
+    ];
+
+    const preferred = views.find((v) => v.type === legacyDefault);
+    if (preferred) {
+      raw.activeViewId = raw.activeViewId || preferred.id;
+    }
+  }
+
+  return {
+    id: folderId,
+    name: raw.name || fallbackName,
+    icon: raw.icon || '🗂️',
+    description: raw.description,
+    activeViewId: raw.activeViewId || views[0].id,
+    groupBy,
+    dateProperty,
+    properties,
+    views,
+  };
+}
+
+/**
+ * Safe arithmetic formula evaluator for Base `formula` properties.
+ * Supports property names directly (e.g. `adet * fiyat`), `prop("key")`,
+ * numbers, parentheses, and +, -, *, /.
+ */
+export function evaluateFormula(
+  expr: string | undefined,
+  note: NoteSummary
+): number | string {
+  if (!expr || !expr.trim()) return '';
+
+  try {
+    // Replace prop("key") or prop('key') first
+    let replaced = expr.replace(/prop\(\s*["']([^"']+)["']\s*\)/g, (_m, key: string) => {
+      const val = Number(note.frontmatter[key] ?? 0);
+      return Number.isFinite(val) ? String(val) : '0';
+    });
+
+    // Replace bare identifiers with their numeric frontmatter values
+    replaced = replaced.replace(/\b([a-zA-Z_][a-zA-Z0-9_-]*)\b/g, (key) => {
+      const raw = note.frontmatter[key];
+      const num = Number(raw ?? 0);
+      return Number.isFinite(num) ? String(num) : '0';
+    });
+
+    // Strict character allowlist — only arithmetic tokens allowed
+    if (!/^[\d\s+\-*/().]+$/.test(replaced)) {
+      return '—';
+    }
+
+    const result = Function(`"use strict"; return (${replaced});`)() as unknown;
+    if (typeof result === 'number' && Number.isFinite(result)) {
+      return Math.round(result * 100) / 100;
+    }
+    return '—';
+  } catch {
+    return '—';
+  }
+}
+
+export function formatNumberValue(
+  val: number | string | null | undefined,
+  format: BaseNumberFormat = 'plain'
+): string {
+  if (val === null || val === undefined || val === '') return '';
+  const num = typeof val === 'number' ? val : Number(val);
+  if (!Number.isFinite(num)) return String(val);
+
+  switch (format) {
+    case 'currency_try':
+      return `${num.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} ₺`;
+    case 'currency_usd':
+      return `$${num.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+    case 'percent':
+      return `%${num.toLocaleString('tr-TR', { maximumFractionDigits: 1 })}`;
+    default:
+      return num.toLocaleString('tr-TR', { maximumFractionDigits: 2 });
+  }
+}
+
+export function getRawPropertyValue(
+  note: NoteSummary,
+  propKey: string,
+  propDef?: BasePropertyDef
+): unknown {
+  if (propKey === 'title') return note.title;
+  if (propDef?.type === 'formula') {
+    return evaluateFormula(propDef.formulaExpr, note);
+  }
+  if (propDef?.type === 'created_time') {
+    return (
+      note.frontmatter.created ||
+      new Date(note.createdAt).toISOString().slice(0, 10)
+    );
+  }
+  if (propDef?.type === 'tags') {
+    return note.tags;
+  }
+  return note.frontmatter[propKey];
+}
+
+export function toStringList(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.map((v) => String(v).trim()).filter(Boolean);
+  }
+  if (typeof value === 'string') {
+    return value
+      .split(',')
+      .map((v) => v.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+export function matchesFilterRule(
+  note: NoteSummary,
+  rule: BaseFilterRule,
+  propDef?: BasePropertyDef
+): boolean {
+  const raw = getRawPropertyValue(note, rule.property, propDef);
+  const target = rule.value.trim().toLowerCase();
+
+  const isEmpty =
+    raw === undefined ||
+    raw === null ||
+    raw === '' ||
+    (Array.isArray(raw) && raw.length === 0);
+
+  switch (rule.operator) {
+    case 'is_empty':
+      return isEmpty;
+    case 'is_not_empty':
+      return !isEmpty;
+    case 'equals': {
+      if (Array.isArray(raw)) {
+        return raw.some((v) => String(v).toLowerCase() === target);
+      }
+      return String(raw ?? '').toLowerCase() === target;
+    }
+    case 'not_equals': {
+      if (Array.isArray(raw)) {
+        return !raw.some((v) => String(v).toLowerCase() === target);
+      }
+      return String(raw ?? '').toLowerCase() !== target;
+    }
+    case 'contains': {
+      const str = Array.isArray(raw) ? raw.join(' ') : String(raw ?? '');
+      return str.toLowerCase().includes(target);
+    }
+    case 'not_contains': {
+      const str = Array.isArray(raw) ? raw.join(' ') : String(raw ?? '');
+      return !str.toLowerCase().includes(target);
+    }
+    case 'gt': {
+      const a = Number(raw);
+      const b = Number(rule.value);
+      return Number.isFinite(a) && Number.isFinite(b) && a > b;
+    }
+    case 'lt': {
+      const a = Number(raw);
+      const b = Number(rule.value);
+      return Number.isFinite(a) && Number.isFinite(b) && a < b;
+    }
+    default:
+      return true;
+  }
+}
+
+export function applyBaseFiltersAndSorts(
+  notes: NoteSummary[],
+  properties: BasePropertyDef[],
+  filters: BaseFilterRule[],
+  sorts: BaseSortRule[],
+  searchQuery: string
+): NoteSummary[] {
+  const propMap = new Map(properties.map((p) => [p.key, p]));
+  const q = searchQuery.trim().toLowerCase();
+
+  const filtered = notes.filter((note) => {
+    if (q) {
+      const hay = [
+        note.title,
+        note.excerpt,
+        ...note.tags,
+        ...Object.values(note.frontmatter).map((v) =>
+          Array.isArray(v) ? v.join(' ') : String(v ?? '')
+        ),
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+
+    for (const rule of filters) {
+      if (!matchesFilterRule(note, rule, propMap.get(rule.property))) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  if (sorts.length === 0) return filtered;
+
+  return [...filtered].sort((a, b) => {
+    for (const sort of sorts) {
+      const prop = propMap.get(sort.property);
+      const va = getRawPropertyValue(a, sort.property, prop);
+      const vb = getRawPropertyValue(b, sort.property, prop);
+
+      let cmp = 0;
+      if (
+        (prop?.type === 'number' || prop?.type === 'formula') &&
+        Number.isFinite(Number(va)) &&
+        Number.isFinite(Number(vb))
+      ) {
+        cmp = Number(va) - Number(vb);
+      } else {
+        const sa = Array.isArray(va) ? va.join(', ') : String(va ?? '');
+        const sb = Array.isArray(vb) ? vb.join(', ') : String(vb ?? '');
+        cmp = sa.localeCompare(sb, 'tr');
+      }
+
+      if (cmp !== 0) {
+        return sort.direction === 'asc' ? cmp : -cmp;
+      }
+    }
+    return 0;
+  });
+}
+
+export function computeColumnCalculation(
+  notes: NoteSummary[],
+  prop: BasePropertyDef,
+  calc: BaseCalculationType
+): string {
+  if (!calc || calc === 'none') return '';
+
+  if (calc === 'count') {
+    return `${notes.length}`;
+  }
+
+  const rawValues = notes.map((n) => getRawPropertyValue(n, prop.key, prop));
+
+  if (calc === 'count_values') {
+    const filled = rawValues.filter((v) => {
+      if (v === undefined || v === null || v === '') return false;
+      if (Array.isArray(v) && v.length === 0) return false;
+      return true;
+    }).length;
+    return `${filled}`;
+  }
+
+  if (calc === 'percent_checked') {
+    if (notes.length === 0) return '%0';
+    const checked = rawValues.filter((v) => Boolean(v) === true).length;
+    return `%${Math.round((checked / notes.length) * 100)}`;
+  }
+
+  const nums = rawValues
+    .map((v) => Number(v))
+    .filter((n) => Number.isFinite(n));
+  if (nums.length === 0) return '—';
+
+  const fmt = prop.numberFormat || 'plain';
+  if (calc === 'sum') {
+    return formatNumberValue(
+      nums.reduce((acc, n) => acc + n, 0),
+      fmt
+    );
+  }
+  if (calc === 'avg') {
+    return formatNumberValue(
+      nums.reduce((acc, n) => acc + n, 0) / nums.length,
+      fmt
+    );
+  }
+  if (calc === 'min') {
+    return formatNumberValue(Math.min(...nums), fmt);
+  }
+  if (calc === 'max') {
+    return formatNumberValue(Math.max(...nums), fmt);
+  }
+  return '';
+}

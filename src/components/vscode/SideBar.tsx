@@ -82,6 +82,7 @@ export const SideBar: React.FC<SideBarProps> = ({
   onStartResize,
 }) => {
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({
+    Görevler: true,
     Projeler: true,
     Günlükler: true,
   });
@@ -122,7 +123,7 @@ export const SideBar: React.FC<SideBarProps> = ({
         ? 'ARA'
         : activePanel === 'tags'
           ? 'ETİKETLER'
-          : 'VERİTABANLARI';
+          : 'BASES';
 
   const renderTreeNode = (node: VaultTreeNode, depth = 0) => {
     if (node.type === 'folder') {
@@ -173,9 +174,9 @@ export const SideBar: React.FC<SideBarProps> = ({
 
             <span className="truncate flex-1 leading-none">{node.name}</span>
 
-            {node.isDatabase && (
+            {(node.isBase || node.isDatabase) && (
               <span className="text-[9px] font-mono-code px-1 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold">
-                DB
+                BASE
               </span>
             )}
 
@@ -258,7 +259,7 @@ export const SideBar: React.FC<SideBarProps> = ({
               type="button"
               onClick={onCreateDatabase}
               className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-              title="Yeni Veritabanı"
+              title="Yeni Base Oluştur"
             >
               <Database size={14} />
             </button>
@@ -591,7 +592,7 @@ export const SideBar: React.FC<SideBarProps> = ({
             className="w-full mb-3 py-1.5 px-3 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer transition"
           >
             <Plus size={13} />
-            Yeni Veritabanı
+            Yeni Base
           </button>
 
           <div className="flex-1 overflow-y-auto space-y-1.5">
@@ -615,7 +616,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                     <TableProperties size={13} className="text-[var(--text-muted)]" />
                   </div>
                   <div className="text-[11px] text-[var(--text-muted)] mt-1">
-                    {count} kayıt · Tablo / Kanban / Takvim
+                    {count} not · {db.views?.length || 1} görünüm
                   </div>
                 </button>
               );

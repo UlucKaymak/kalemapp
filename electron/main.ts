@@ -57,7 +57,7 @@ async function startWatcher(vaultPath: string) {
   }
 
   vaultWatcher = chokidar.watch(vaultPath, {
-    ignored: /(^|[\/\\])\.(?!terracota-db\.json)|node_modules/,
+    ignored: /(^|[\/\\])\.(?!terracota-(base|db)\.json)|node_modules/,
     ignoreInitial: true,
     persistent: true,
     depth: 10,

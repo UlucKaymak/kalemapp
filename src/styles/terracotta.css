@@ -1,10 +1,10 @@
 @import "tailwindcss";
 
 :root {
-  --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-notion-sans: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-notion-serif: 'Newsreader', Georgia, Cambria, 'Times New Roman', serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', Helvetica, Arial, sans-serif;
+  --font-notion-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Display', 'Segoe UI', Helvetica, 'Inter', Arial, sans-serif;
+  --font-notion-serif: 'Source Serif 4', Lyon-Text, Georgia, ui-serif, Cambria, 'Times New Roman', serif;
+  --font-mono: 'IBM Plex Mono', 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 :root,
@@ -196,7 +196,6 @@ body,
    ======================================================== */
 .notion-font-sans {
   font-family: var(--font-notion-sans);
-  font-feature-settings: 'ss01' 1, 'cv01' 1;
 }
 
 .notion-font-serif {
@@ -206,7 +205,6 @@ body,
 
 .notion-font-mono {
   font-family: var(--font-mono);
-  font-variant-ligatures: contextual;
 }
 
 .terracota-editor .ProseMirror {
@@ -214,21 +212,21 @@ body,
   min-height: 440px;
   padding-bottom: 180px;
   font-size: 16px;
-  line-height: 1.68;
-  letter-spacing: -0.006em;
+  line-height: 1.55;
+  letter-spacing: -0.003em;
   color: var(--text-primary);
-  caret-color: var(--accent);
+  caret-color: var(--text-primary);
 }
 
 .notion-font-serif .terracota-editor .ProseMirror {
-  font-size: 17.5px;
-  line-height: 1.72;
+  font-size: 17px;
+  line-height: 1.65;
   letter-spacing: 0;
 }
 
 .notion-font-mono .terracota-editor .ProseMirror {
   font-size: 14.5px;
-  line-height: 1.7;
+  line-height: 1.65;
 }
 
 .terracota-editor .ProseMirror > * {
