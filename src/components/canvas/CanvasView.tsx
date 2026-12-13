@@ -756,11 +756,13 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
   // Drag-and-drop notes from SideBar OR image files from Finder onto Canvas!
   const handleCanvasDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    if (e.dataTransfer.types.includes('application/x-terracota-tab')) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
   };
 
   const handleCanvasDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    if (e.dataTransfer.types.includes('application/x-terracota-tab')) return;
     e.preventDefault();
     const pt = screenToWorld(e.clientX, e.clientY);
     const files = e.dataTransfer.files;

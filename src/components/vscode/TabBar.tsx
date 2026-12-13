@@ -14,7 +14,17 @@ import {
   X,
 } from 'lucide-react';
 
+export type EditorGroupId = 'primary' | 'split';
+
+export interface TabDragPayload {
+  tabId: string;
+  fromGroup: EditorGroupId;
+}
+
+export const TAB_DRAG_MIME = 'application/x-terracota-tab';
+
 interface TabBarProps {
+  groupId: EditorGroupId;
   tabs: EditorTab[];
   activeTabId: string | null;
   breadcrumbSegments: string[];
@@ -22,16 +32,43 @@ interface TabBarProps {
   isNoteActive: boolean;
   isSplitOpen?: boolean;
   isGroupFocused?: boolean;
+  draggingTab?: TabDragPayload | null;
+  onDragTabStart?: (payload: TabDragPayload) => void;
+  onDragTabEnd?: () => void;
+  onDropTab?: (
+    payload: TabDragPayload,
+    toGroup: EditorGroupId,
+    targetTabId?: string,
+    placeAfter?: boolean
+  ) => void;
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
-  onReorderTabs?: (fromTabId: string, toTabId: string) => void;
   onToggleSplit?: () => void;
   onCloseGroup?: () => void;
   onNewNote: () => void;
   onToggleEditorMode?: () => void;
 }
 
+export function readTabDragPayload(
+  e: React.DragEvent,
+  fallback?: TabDragPayload | null
+): TabDragPayload | null {
+  try {
+    const raw = e.dataTransfer.getData(TAB_DRAG_MIME);
+    if (raw) {
+      const parsed = JSON.parse(raw) as TabDragPayload;
+      if (parsed && parsed.tabId && (parsed.fromGroup === 'primary' || parsed.fromGroup === 'split')) {
+        return parsed;
+      }
+    }
+  } catch {
+    // ignore malformed drag payloads
+  }
+  return fallback || null;
+}
+
 export const TabBar: React.FC<TabBarProps> = ({
+  groupId,
   tabs,
   activeTabId,
   breadcrumbSegments,
@@ -39,57 +76,120 @@ export const TabBar: React.FC<TabBarProps> = ({
   isNoteActive,
   isSplitOpen = false,
   isGroupFocused = true,
+  draggingTab = null,
+  onDragTabStart,
+  onDragTabEnd,
+  onDropTab,
   onSelectTab,
   onCloseTab,
-  onReorderTabs,
   onToggleSplit,
   onCloseGroup,
   onNewNote,
   onToggleEditorMode,
 }) => {
   const { t } = useI18n();
-  const [draggingTabId, setDraggingTabId] = useState<string | null>(null);
-  const [dragOverTabId, setDragOverTabId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{
+    tabId: string;
+    side: 'before' | 'after';
+  } | null>(null);
+  const [stripDropActive, setStripDropActive] = useState(false);
+
+  const isDraggingAnyTab = Boolean(draggingTab);
 
   return (
     <div className="shrink-0 select-none">
       {/* VS Code Editor Tabs Strip */}
       <div className="h-[35px] flex items-center justify-between bg-[var(--vsc-tabbar-bg)] border-b border-[var(--vsc-border)] overflow-hidden">
-        <div className="flex items-stretch h-full overflow-x-auto flex-1">
+        <div
+          className={`flex items-stretch h-full overflow-x-auto flex-1 transition-colors ${
+            stripDropActive ? 'bg-[var(--accent-soft)]/50' : ''
+          }`}
+          onDragOver={(e) => {
+            if (!isDraggingAnyTab || !onDropTab) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            if (!dropTarget) setStripDropActive(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setStripDropActive(false);
+              setDropTarget(null);
+            }
+          }}
+          onDrop={(e) => {
+            if (!onDropTab) return;
+            const payload = readTabDragPayload(e, draggingTab);
+            if (!payload) return;
+            e.preventDefault();
+            e.stopPropagation();
+            onDropTab(payload, groupId);
+            setStripDropActive(false);
+            setDropTarget(null);
+            onDragTabEnd?.();
+          }}
+        >
           {tabs.map((tab) => {
             const isActive = tab.id === activeTabId;
-            const isDragTarget =
-              dragOverTabId === tab.id && draggingTabId && draggingTabId !== tab.id;
+            const isBeingDragged =
+              draggingTab?.tabId === tab.id && draggingTab?.fromGroup === groupId;
+            const isDropBefore =
+              dropTarget?.tabId === tab.id &&
+              dropTarget.side === 'before' &&
+              !isBeingDragged;
+            const isDropAfter =
+              dropTarget?.tabId === tab.id &&
+              dropTarget.side === 'after' &&
+              !isBeingDragged;
+
             return (
               <div
                 key={tab.id}
-                draggable={Boolean(onReorderTabs)}
+                draggable={Boolean(onDropTab)}
                 onDragStart={(e) => {
-                  setDraggingTabId(tab.id);
+                  const payload: TabDragPayload = { tabId: tab.id, fromGroup: groupId };
                   e.dataTransfer.effectAllowed = 'move';
-                  e.dataTransfer.setData('text/plain', tab.id);
+                  e.dataTransfer.setData(TAB_DRAG_MIME, JSON.stringify(payload));
+                  onDragTabStart?.(payload);
                 }}
                 onDragOver={(e) => {
-                  if (!draggingTabId || draggingTabId === tab.id) return;
+                  if (!isDraggingAnyTab || !onDropTab) return;
                   e.preventDefault();
+                  e.stopPropagation();
                   e.dataTransfer.dropEffect = 'move';
-                  if (dragOverTabId !== tab.id) setDragOverTabId(tab.id);
+                  setStripDropActive(false);
+                  if (isBeingDragged) {
+                    if (dropTarget) setDropTarget(null);
+                    return;
+                  }
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const side: 'before' | 'after' =
+                    e.clientX - rect.left >= rect.width / 2 ? 'after' : 'before';
+                  if (dropTarget?.tabId !== tab.id || dropTarget.side !== side) {
+                    setDropTarget({ tabId: tab.id, side });
+                  }
                 }}
-                onDragLeave={() => {
-                  if (dragOverTabId === tab.id) setDragOverTabId(null);
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    if (dropTarget?.tabId === tab.id) setDropTarget(null);
+                  }
                 }}
                 onDrop={(e) => {
+                  if (!onDropTab) return;
+                  const payload = readTabDragPayload(e, draggingTab);
+                  if (!payload) return;
                   e.preventDefault();
-                  const fromId = draggingTabId || e.dataTransfer.getData('text/plain');
-                  if (fromId && fromId !== tab.id && onReorderTabs) {
-                    onReorderTabs(fromId, tab.id);
-                  }
-                  setDraggingTabId(null);
-                  setDragOverTabId(null);
+                  e.stopPropagation();
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const placeAfter = e.clientX - rect.left >= rect.width / 2;
+                  onDropTab(payload, groupId, tab.id, placeAfter);
+                  setDropTarget(null);
+                  setStripDropActive(false);
+                  onDragTabEnd?.();
                 }}
                 onDragEnd={() => {
-                  setDraggingTabId(null);
-                  setDragOverTabId(null);
+                  setDropTarget(null);
+                  setStripDropActive(false);
+                  onDragTabEnd?.();
                 }}
                 onClick={() => onSelectTab(tab.id)}
                 onMouseDown={(e) => {
@@ -102,11 +202,14 @@ export const TabBar: React.FC<TabBarProps> = ({
                   isActive
                     ? 'bg-[var(--vsc-tab-active-bg)] text-[var(--text-primary)]'
                     : 'bg-[var(--vsc-tab-inactive-bg)] text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-secondary)]'
-                } ${draggingTabId === tab.id ? 'opacity-50' : ''}`}
+                } ${isBeingDragged ? 'opacity-45' : ''}`}
               >
-                {/* Drop position indicator */}
-                {isDragTarget && (
-                  <span className="absolute left-0 top-0 bottom-0 w-[2px] bg-[var(--accent)] z-20" />
+                {/* Drop position indicators (left / right edge) */}
+                {isDropBefore && (
+                  <span className="absolute left-0 top-0 bottom-0 w-[2.5px] bg-[var(--accent)] z-20 pointer-events-none" />
+                )}
+                {isDropAfter && (
+                  <span className="absolute right-0 top-0 bottom-0 w-[2.5px] bg-[var(--accent)] z-20 pointer-events-none" />
                 )}
 
                 {/* Signature VS Code Active Tab Top Accent Border */}
@@ -164,6 +267,11 @@ export const TabBar: React.FC<TabBarProps> = ({
               </div>
             );
           })}
+
+          {/* Trailing drop cue when hovering empty strip space */}
+          {stripDropActive && (
+            <div className="w-[2.5px] h-full bg-[var(--accent)] shrink-0 pointer-events-none" />
+          )}
         </div>
 
         {/* Right-side VS Code Editor Group Actions */}

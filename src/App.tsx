@@ -33,7 +33,12 @@ import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { ActivityBar, type ActivityPanel } from '@/components/vscode/ActivityBar';
 import { SideBar, type EditorTab } from '@/components/vscode/SideBar';
 import { TitleBar } from '@/components/vscode/TitleBar';
-import { TabBar } from '@/components/vscode/TabBar';
+import {
+  TabBar,
+  readTabDragPayload,
+  type EditorGroupId,
+  type TabDragPayload,
+} from '@/components/vscode/TabBar';
 import { StatusBar } from '@/components/vscode/StatusBar';
 import {
   BottomPanel,
@@ -205,6 +210,10 @@ export const App: React.FC = () => {
   const [splitTabs, setSplitTabs] = useState<EditorTab[]>([]);
   const [splitActiveTabId, setSplitActiveTabId] = useState<string | null>(null);
   const [focusedGroup, setFocusedGroup] = useState<'primary' | 'split'>('primary');
+  const [draggingTab, setDraggingTab] = useState<TabDragPayload | null>(null);
+  const [paneDropZone, setPaneDropZone] = useState<
+    'primary' | 'split' | 'split-create' | null
+  >(null);
   const [splitRatio, setSplitRatio] = useState<number>(50);
   const [loadedNotes, setLoadedNotes] = useState<Record<string, NoteDocument>>({});
   const [loadedCanvases, setLoadedCanvases] = useState<Record<string, CanvasDocument>>({});
@@ -457,30 +466,96 @@ export const App: React.FC = () => {
     [t, openTabInGroup]
   );
 
-  // Reorder VS Code Tabs via Drag-and-Drop (Primary & Split groups)
-  const handleReorderTabs = useCallback((fromId: string, toId: string) => {
-    setOpenTabs((prev) => {
-      const fromIdx = prev.findIndex((t) => t.id === fromId);
-      const toIdx = prev.findIndex((t) => t.id === toId);
-      if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return prev;
-      const next = [...prev];
-      const [moved] = next.splice(fromIdx, 1);
-      next.splice(toIdx, 0, moved);
-      return next;
-    });
+  const handleDragTabEnd = useCallback(() => {
+    setDraggingTab(null);
+    setPaneDropZone(null);
   }, []);
 
-  const handleReorderSplitTabs = useCallback((fromId: string, toId: string) => {
-    setSplitTabs((prev) => {
-      const fromIdx = prev.findIndex((t) => t.id === fromId);
-      const toIdx = prev.findIndex((t) => t.id === toId);
-      if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return prev;
-      const next = [...prev];
-      const [moved] = next.splice(fromIdx, 1);
-      next.splice(toIdx, 0, moved);
-      return next;
-    });
-  }, []);
+  // Reorder tabs within a group OR move tabs across Primary <-> Split editor groups (VS Code behavior)
+  const handleMoveTab = useCallback(
+    (
+      payload: TabDragPayload,
+      toGroup: EditorGroupId,
+      targetTabId?: string,
+      placeAfter = false
+    ) => {
+      const { tabId, fromGroup } = payload;
+
+      const insertIntoList = (list: EditorTab[], tab: EditorTab): EditorTab[] => {
+        const cleaned = list.filter((t) => t.id !== tab.id);
+        if (!targetTabId) {
+          return [...cleaned, tab];
+        }
+        const idx = cleaned.findIndex((t) => t.id === targetTabId);
+        if (idx === -1) {
+          return [...cleaned, tab];
+        }
+        const insertAt = placeAfter ? idx + 1 : idx;
+        const next = [...cleaned];
+        next.splice(insertAt, 0, tab);
+        return next;
+      };
+
+      // 1. Same-group reorder
+      if (fromGroup === toGroup) {
+        if (targetTabId === tabId) return;
+        const reorder = (prev: EditorTab[]): EditorTab[] => {
+          const moved = prev.find((t) => t.id === tabId);
+          if (!moved) return prev;
+          return insertIntoList(prev, moved);
+        };
+        if (toGroup === 'primary') {
+          setOpenTabs(reorder);
+        } else {
+          setSplitTabs(reorder);
+        }
+        return;
+      }
+
+      // 2. Cross-group move (primary <-> split)
+      const sourceList = fromGroup === 'primary' ? openTabs : splitTabs;
+      const destList = toGroup === 'primary' ? openTabs : splitTabs;
+      const sourceIdx = sourceList.findIndex((t) => t.id === tabId);
+      if (sourceIdx === -1) return;
+      const movedTab = sourceList[sourceIdx];
+
+      const nextSource = sourceList.filter((t) => t.id !== tabId);
+      const nextDest = insertIntoList(destList, movedTab);
+
+      if (fromGroup === 'primary' && toGroup === 'split') {
+        // If the last remaining primary tab was moved to split, promote split back to primary cleanly
+        if (nextSource.length === 0) {
+          setOpenTabs(nextDest);
+          setActiveTabId(movedTab.id);
+          setSplitTabs([]);
+          setSplitActiveTabId(null);
+          setFocusedGroup('primary');
+          return;
+        }
+        setOpenTabs(nextSource);
+        if (activeTabId === tabId) {
+          const fallback = nextSource[Math.min(sourceIdx, nextSource.length - 1)] || null;
+          setActiveTabId(fallback ? fallback.id : null);
+        }
+        setSplitTabs(nextDest);
+        setSplitActiveTabId(movedTab.id);
+        setFocusedGroup('split');
+      } else {
+        // split -> primary
+        setOpenTabs(nextDest);
+        setActiveTabId(movedTab.id);
+        setSplitTabs(nextSource);
+        if (nextSource.length === 0) {
+          setSplitActiveTabId(null);
+        } else if (splitActiveTabId === tabId) {
+          const fallback = nextSource[Math.min(sourceIdx, nextSource.length - 1)] || null;
+          setSplitActiveTabId(fallback ? fallback.id : null);
+        }
+        setFocusedGroup('primary');
+      }
+    },
+    [openTabs, splitTabs, activeTabId, splitActiveTabId]
+  );
 
   const closeSplitGroup = useCallback(() => {
     setSplitTabs([]);
@@ -1692,6 +1767,7 @@ export const App: React.FC = () => {
               style={{ flex: isSplitOpen ? `0 0 ${splitRatio}%` : '1 1 0%' }}
             >
               <TabBar
+                groupId="primary"
                 tabs={openTabs}
                 activeTabId={activeTabId}
                 breadcrumbSegments={breadcrumbSegments}
@@ -1699,19 +1775,74 @@ export const App: React.FC = () => {
                 isNoteActive={activeTab?.kind === 'note'}
                 isSplitOpen={isSplitOpen}
                 isGroupFocused={!isSplitOpen || focusedGroup === 'primary'}
+                draggingTab={draggingTab}
+                onDragTabStart={setDraggingTab}
+                onDragTabEnd={handleDragTabEnd}
+                onDropTab={handleMoveTab}
                 onSelectTab={(id) => {
                   setFocusedGroup('primary');
                   setActiveTabId(id);
                 }}
                 onCloseTab={closeTab}
-                onReorderTabs={handleReorderTabs}
                 onToggleSplit={handleToggleSplit}
                 onNewNote={() => handleCreateNote('', 'Adsız', undefined, 'primary')}
                 onToggleEditorMode={() =>
                   setEditorMode((m) => (m === 'rich' ? 'source' : 'rich'))
                 }
               />
-              <div className="flex-1 flex min-w-0 min-h-0 overflow-hidden">
+              <div
+                className="flex-1 flex min-w-0 min-h-0 overflow-hidden relative"
+                onDragOverCapture={(e) => {
+                  if (!draggingTab) return;
+                  if (draggingTab.fromGroup === 'split') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.dataTransfer.dropEffect = 'move';
+                    if (paneDropZone !== 'primary') setPaneDropZone('primary');
+                    return;
+                  }
+                  // When split is closed and primary has 2+ tabs, dragging onto right 35% opens Split View
+                  if (!isSplitOpen && draggingTab.fromGroup === 'primary' && openTabs.length > 1) {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const inRightZone = e.clientX - rect.left >= rect.width * 0.65;
+                    if (inRightZone) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      e.dataTransfer.dropEffect = 'move';
+                      if (paneDropZone !== 'split-create') setPaneDropZone('split-create');
+                    } else if (paneDropZone === 'split-create') {
+                      setPaneDropZone(null);
+                    }
+                  }
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    if (paneDropZone === 'primary' || paneDropZone === 'split-create') {
+                      setPaneDropZone(null);
+                    }
+                  }
+                }}
+                onDropCapture={(e) => {
+                  const payload = readTabDragPayload(e, draggingTab);
+                  if (!payload) return;
+                  if (payload.fromGroup === 'split') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleMoveTab(payload, 'primary');
+                    handleDragTabEnd();
+                  } else if (
+                    !isSplitOpen &&
+                    payload.fromGroup === 'primary' &&
+                    openTabs.length > 1 &&
+                    paneDropZone === 'split-create'
+                  ) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleMoveTab(payload, 'split');
+                    handleDragTabEnd();
+                  }
+                }}
+              >
                 <ErrorBoundary
                   compact
                   fallbackTitle={t('error.viewTitle')}
@@ -1880,6 +2011,22 @@ export const App: React.FC = () => {
                   </div>
                 )}
                 </ErrorBoundary>
+
+                {/* Primary Pane / Drag-to-Split Drop Overlays */}
+                {paneDropZone === 'primary' && (
+                  <div className="absolute inset-2 z-40 rounded-lg border-2 border-dashed border-[var(--accent)] bg-[var(--accent-soft)]/45 pointer-events-none flex items-center justify-center">
+                    <span className="px-3 py-1.5 rounded-lg bg-[var(--vsc-elevated)] border border-[var(--vsc-border-strong)] text-xs font-medium text-[var(--text-primary)] shadow-md">
+                      {locale === 'en' ? 'Move tab here' : 'Sekmeyi buraya taşı'}
+                    </span>
+                  </div>
+                )}
+                {paneDropZone === 'split-create' && (
+                  <div className="absolute top-2 bottom-2 right-2 left-1/2 z-40 rounded-lg border-2 border-dashed border-[var(--accent)] bg-[var(--accent-soft)]/45 pointer-events-none flex items-center justify-center">
+                    <span className="px-3 py-1.5 rounded-lg bg-[var(--vsc-elevated)] border border-[var(--vsc-border-strong)] text-xs font-medium text-[var(--text-primary)] shadow-md">
+                      {locale === 'en' ? 'Split right' : 'Sağa böl'}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1896,18 +2043,22 @@ export const App: React.FC = () => {
                   className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-[var(--vsc-editor-bg)]"
                 >
                   <TabBar
+                    groupId="split"
                     tabs={splitTabs}
                     activeTabId={splitTab.id}
                     breadcrumbSegments={splitBreadcrumbSegments}
                     editorMode={splitEditorMode}
                     isNoteActive={splitTab.kind === 'note'}
                     isGroupFocused={focusedGroup === 'split'}
+                    draggingTab={draggingTab}
+                    onDragTabStart={setDraggingTab}
+                    onDragTabEnd={handleDragTabEnd}
+                    onDropTab={handleMoveTab}
                     onSelectTab={(id) => {
                       setFocusedGroup('split');
                       setSplitActiveTabId(id);
                     }}
                     onCloseTab={closeSplitTab}
-                    onReorderTabs={handleReorderSplitTabs}
                     onCloseGroup={closeSplitGroup}
                     onNewNote={() => handleCreateNote('', 'Adsız', undefined, 'split')}
                     onToggleEditorMode={() =>
@@ -1915,7 +2066,29 @@ export const App: React.FC = () => {
                     }
                   />
 
-                  <div className="flex-1 flex min-h-0 overflow-hidden">
+                  <div
+                    className="flex-1 flex min-h-0 overflow-hidden relative"
+                    onDragOverCapture={(e) => {
+                      if (!draggingTab || draggingTab.fromGroup !== 'primary') return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      e.dataTransfer.dropEffect = 'move';
+                      if (paneDropZone !== 'split') setPaneDropZone('split');
+                    }}
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                        if (paneDropZone === 'split') setPaneDropZone(null);
+                      }
+                    }}
+                    onDropCapture={(e) => {
+                      const payload = readTabDragPayload(e, draggingTab);
+                      if (!payload || payload.fromGroup !== 'primary') return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleMoveTab(payload, 'split');
+                      handleDragTabEnd();
+                    }}
+                  >
                     <ErrorBoundary
                       compact
                       fallbackTitle={t('error.splitTitle')}
@@ -2005,6 +2178,15 @@ export const App: React.FC = () => {
                         />
                       )}
                     </ErrorBoundary>
+
+                    {/* Split Pane Drop Overlay */}
+                    {paneDropZone === 'split' && (
+                      <div className="absolute inset-2 z-40 rounded-lg border-2 border-dashed border-[var(--accent)] bg-[var(--accent-soft)]/45 pointer-events-none flex items-center justify-center">
+                        <span className="px-3 py-1.5 rounded-lg bg-[var(--vsc-elevated)] border border-[var(--vsc-border-strong)] text-xs font-medium text-[var(--text-primary)] shadow-md">
+                          {locale === 'en' ? 'Move tab here' : 'Sekmeyi buraya taşı'}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
               </>

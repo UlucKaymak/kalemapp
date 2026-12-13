@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Split View & Sekme Grupları Arası Sürükle-Bırak Sekme Taşıma
+- **Çapraz Grup Sekme Taşıma (`src/components/vscode/TabBar.tsx`, `src/App.tsx`, `src/components/canvas/CanvasView.tsx`):**
+  - Sekmeler hem kendi sekme çubuğu içinde (sol/sağ yarım algılamalı ince bırakma çizgisiyle ve boş şerit sonuna bırakarak) yeniden sıralanabilir hem de **Birincil ↔ Bölünmüş (Split View)** panelleri arasında doğrudan sürüklenip taşınabilir.
+  - Bir sekme diğer panelin sekme çubuğuna veya doğrudan panel gövdesine bırakıldığında (`onDragOverCapture` / `onDropCapture`) otomatik olarak taşınır ve aktif hale gelir; özel `application/x-terracota-tab` MIME tipi sayesinde editörlere veya Canvas'a metin olarak düşmez.
+  - Split View kapalıyken (2+ sekme varken) bir sekmeyi editörün sağ kenarına sürükleyip bırakmak anında **Sağa Böl** ile Split View açar; bir paneldeki son sekme diğerine taşındığında boş kalan grup otomatik olarak kapanır.
+
 ### 2026-12-14 — Birleşik Material Icons (Material Symbols Rounded) + Native Emoji + Arama + Upload Seçici
 - **Yerel Çevrimdışı Material Symbols Rounded Motoru (`package.json`, `src/main.tsx`, `src/components/common/AppIcon.tsx`, `src/components/common/materialIconsCatalog.ts`):**
   - `material-symbols` paketi yerel WOFF2 değişken yazı tipi olarak projeye dahil edildi (`material-symbols/rounded.css`); tüm sayfa, Base, Callout ve `[[Wikilink]]` ikonları Material Symbols Rounded ile tutarlı şekilde çizilir (`ms:<sembol>` ve renkli `ms:<sembol>:<renk>` desteği, eski ikon adlarıyla tam geriye dönük uyumluluk).
