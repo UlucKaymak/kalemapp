@@ -456,6 +456,25 @@ body,
   margin: 1.15rem 0;
 }
 
+/* Override ProseMirror's hardcoded black horizontal gapcursor with a clean theme-aware vertical caret */
+.terracota-editor .ProseMirror-gapcursor {
+  position: relative;
+  height: 1.35em;
+}
+
+.terracota-editor .ProseMirror-gapcursor::after {
+  content: "";
+  display: block;
+  position: absolute;
+  top: 2px;
+  left: 0;
+  width: 0;
+  height: 1.2em;
+  border-top: none !important;
+  border-left: 1.5px solid var(--text-primary);
+  animation: ProseMirror-cursor-blink 1.1s steps(2, start) infinite;
+}
+
 .terracota-editor .ProseMirror mark {
   background-color: var(--ochre-soft);
   color: inherit;
