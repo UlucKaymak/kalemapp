@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AccentColorPreset,
   AppearanceMode,
@@ -15,9 +15,11 @@ import {
   THEME_STYLES,
 } from '@/lib/themeEngine';
 import { useI18n } from '@/lib/i18n';
+import { useDismissable } from '@/hooks/useDismissable';
 import {
   Check,
   CheckCircle2,
+  ChevronDown,
   FolderOpen,
   Globe,
   HardDrive,
@@ -91,6 +93,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const { t, locale, localeSetting, setLocaleSetting } = useI18n();
   const [category, setCategory] = useState<SettingsCategory>(initialCategory);
   const [query, setQuery] = useState('');
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const langMenuRef = useRef<HTMLDivElement | null>(null);
+  const closeLangMenu = useCallback(() => setLangMenuOpen(false), []);
+  useDismissable(langMenuOpen, closeLangMenu, langMenuRef);
   const q = query.trim().toLowerCase();
 
   useEffect(() => {
@@ -243,24 +249,59 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       {t('settings.lang.desc')}
                     </div>
                   </div>
-                  <div className="inline-flex rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] p-0.5 shrink-0">
-                    {languageOptions.map((opt) => {
-                      const active = localeSetting === opt.value;
-                      return (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          onClick={() => setLocaleSetting(opt.value)}
-                          className={`px-2.5 py-1 rounded text-[11.5px] transition cursor-pointer ${
-                            active
-                              ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
-                              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
+                  {/* Custom VS Code-styled Language Dropdown */}
+                  <div className="relative shrink-0" ref={langMenuRef}>
+                    <button
+                      type="button"
+                      onClick={() => setLangMenuOpen((v) => !v)}
+                      aria-haspopup="listbox"
+                      aria-expanded={langMenuOpen}
+                      className="inline-flex items-center justify-between gap-2 min-w-[176px] px-3 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[12px] text-[var(--text-primary)] transition cursor-pointer"
+                    >
+                      <span className="truncate">
+                        {languageOptions.find((o) => o.value === localeSetting)?.label}
+                      </span>
+                      <ChevronDown
+                        size={13}
+                        className={`text-[var(--text-muted)] shrink-0 transition-transform ${
+                          langMenuOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {langMenuOpen && (
+                      <div
+                        role="listbox"
+                        style={{ boxShadow: 'var(--shadow-md)' }}
+                        className="absolute right-0 mt-1.5 w-full min-w-[186px] z-40 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-[12px]"
+                      >
+                        {languageOptions.map((opt) => {
+                          const active = localeSetting === opt.value;
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              role="option"
+                              aria-selected={active}
+                              onClick={() => {
+                                setLocaleSetting(opt.value);
+                                setLangMenuOpen(false);
+                              }}
+                              className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-left transition cursor-pointer ${
+                                active
+                                  ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+                                  : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              <span className="truncate">{opt.label}</span>
+                              {active && (
+                                <Check size={12} className="text-[var(--accent)] shrink-0" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
