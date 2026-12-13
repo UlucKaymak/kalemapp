@@ -4,6 +4,7 @@ import type {
   ResolvedLocale,
   UpdateApplyOptions,
   UpdateApplyResult,
+  UpdateChannel,
   UpdateCheckResult,
   UpdateProgressEvent,
 } from '@shared/types';
@@ -15,17 +16,22 @@ import {
   Copy,
   Download,
   ExternalLink,
+  FlaskConical,
   GitBranch,
   GitCommitHorizontal,
   Loader2,
+  Package,
   RefreshCw,
   RotateCw,
+  ShieldCheck,
+  Tag,
   Terminal,
 } from 'lucide-react';
 
 interface UpdateSettingsSectionProps {
   locale: ResolvedLocale;
   buildInfo: AppBuildInfo | null;
+  updateChannel: UpdateChannel;
   updateCheck: UpdateCheckResult | null;
   checkingUpdates: boolean;
   applyingUpdate: boolean;
@@ -33,8 +39,9 @@ interface UpdateSettingsSectionProps {
   updateLogs: string[];
   lastApplyResult: UpdateApplyResult | null;
   autoCheckUpdates: boolean;
+  onChangeUpdateChannel: (channel: UpdateChannel) => void;
   onToggleAutoCheckUpdates: () => void;
-  onCheckForUpdates: () => void | Promise<unknown>;
+  onCheckForUpdates: (channel?: UpdateChannel) => void | Promise<unknown>;
   onApplyUpdate: (options?: UpdateApplyOptions) => void | Promise<unknown>;
   onRelaunchApp: () => void | Promise<unknown>;
   onOpenExternalUrl: (url: string) => void | Promise<unknown>;
@@ -65,6 +72,7 @@ function formatBytes(bytes: number): string {
 export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
   locale,
   buildInfo,
+  updateChannel,
   updateCheck,
   checkingUpdates,
   applyingUpdate,
@@ -72,6 +80,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
   updateLogs,
   lastApplyResult,
   autoCheckUpdates,
+  onChangeUpdateChannel,
   onToggleAutoCheckUpdates,
   onCheckForUpdates,
   onApplyUpdate,
@@ -84,6 +93,8 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
   const [showLogs, setShowLogs] = useState(false);
 
   const effectiveInfo = updateCheck?.current ?? buildInfo;
+  const activeChannel: UpdateChannel =
+    updateChannel === 'dev' && !effectiveInfo?.canUseDevChannel ? 'stable' : updateChannel;
   const repoUrl = effectiveInfo?.repoUrl || 'https://github.com/UlucKaymak/kalemapp';
   const commitUrl =
     effectiveInfo && effectiveInfo.commitHash && effectiveInfo.commitHash !== 'unknown'
@@ -102,14 +113,60 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
     }
   };
 
-  const canApplyGitUpdate =
-    effectiveInfo?.updateMode === 'git' &&
+  const canApplyDevGitUpdate =
+    activeChannel === 'dev' &&
+    Boolean(effectiveInfo?.canUseDevChannel) &&
     (updateCheck?.status === 'update-available' ||
       (updateCheck?.status === 'diverged' && (updateCheck?.behindBy ?? 0) > 0));
 
-  const recommendedAsset = updateCheck?.latestRelease?.recommendedAsset ?? null;
+  const latestRelease = updateCheck?.latestRelease ?? null;
+  const recommendedAsset = latestRelease?.recommendedAsset ?? null;
   const isDirtyBlocked = lastApplyResult?.error === 'DIRTY_WORKTREE';
+  const isWrongBranchBlocked = Boolean(
+    lastApplyResult?.error?.startsWith('NOT_ON_MAIN_BRANCH:')
+  );
   const readyToRestart = Boolean(lastApplyResult?.ok && lastApplyResult.requiresRestart);
+
+  const channelOptions = useMemo(() => {
+    const list: {
+      id: UpdateChannel;
+      label: string;
+      badge: string;
+      desc: string;
+      Icon: React.ComponentType<{ size?: number; className?: string }>;
+    }[] = [
+      {
+        id: 'stable',
+        label: isEn ? 'Stable' : 'Kararlı (Stable)',
+        badge: isEn ? 'Recommended' : 'Önerilen',
+        desc: isEn
+          ? 'Official tested GitHub Releases only (v1.0.0).'
+          : 'Yalnızca test edilmiş resmi GitHub sürümleri (v0.2.0).',
+        Icon: ShieldCheck,
+      },
+      {
+        id: 'beta',
+        label: isEn ? 'Beta' : 'Beta (Ön İzleme)',
+        badge: 'Pre-release',
+        desc: isEn
+          ? 'Early access beta releases (v0.2.0-beta.1) plus stable releases.'
+          : 'Erken erişim beta sürümleri (v0.2.0-beta.1) ve kararlı sürümler.',
+        Icon: FlaskConical,
+      },
+    ];
+    if (effectiveInfo?.canUseDevChannel) {
+      list.push({
+        id: 'dev',
+        label: isEn ? 'Dev (main)' : 'Geliştirici (main)',
+        badge: 'main',
+        desc: isEn
+          ? 'Source workspace only: pulls exclusively from origin/main and rebuilds.'
+          : 'Yalnızca kaynak kod: sadece origin/main commit’lerini çeker ve derler.',
+        Icon: GitBranch,
+      });
+    }
+    return list;
+  }, [effectiveInfo?.canUseDevChannel, isEn]);
 
   const stageLabel = useMemo(() => {
     const stage = updateProgress?.stage;
@@ -117,22 +174,24 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
     const map: Record<string, { tr: string; en: string }> = {
       checking: { tr: 'Git durumu denetleniyor…', en: 'Checking Git status…' },
       stashing: { tr: 'Yerel değişiklikler saklanıyor…', en: 'Stashing local changes…' },
-      fetching: { tr: "GitHub'dan son commit'ler alınıyor…", en: 'Fetching from GitHub…' },
-      pulling: { tr: 'Yeni değişiklikler çekiliyor…', en: 'Pulling changes…' },
+      fetching: { tr: "GitHub origin/main commit'leri alınıyor…", en: 'Fetching origin/main from GitHub…' },
+      pulling: { tr: 'origin/main değişiklikleri çekiliyor…', en: 'Pulling origin/main…' },
       installing: { tr: 'Bağımlılıklar güncelleniyor…', en: 'Installing dependencies…' },
       building: { tr: 'Kalem yeniden derleniyor…', en: 'Rebuilding Kalem…' },
-      downloading: { tr: 'Güncelleme paketi indiriliyor…', en: 'Downloading release…' },
+      downloading: { tr: 'Sürüm paketi indiriliyor…', en: 'Downloading release package…' },
       ready: { tr: 'Güncelleme tamamlandı', en: 'Update ready' },
       error: { tr: 'Güncelleme başarısız oldu', en: 'Update failed' },
     };
-    return (map[stage]?.[locale] || updateProgress?.message || '');
+    return map[stage]?.[locale] || updateProgress?.message || '';
   }, [locale, updateProgress]);
 
   const statusMeta = useMemo(() => {
     if (readyToRestart) {
       return {
         tone: 'success' as const,
-        title: isEn ? 'Update installed — restart required' : 'Güncelleme kuruldu — yeniden başlatma gerekli',
+        title: isEn
+          ? 'Update installed — restart required'
+          : 'Güncelleme kuruldu — yeniden başlatma gerekli',
         subtitle: isEn
           ? `Updated to commit ${lastApplyResult?.newShortHash || ''}. Restart Kalem to load the new build.`
           : `${lastApplyResult?.newShortHash || ''} commit'ine güncellendi. Yeni sürümü yüklemek için Kalem'i yeniden başlatın.`,
@@ -142,45 +201,101 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
       return {
         tone: 'neutral' as const,
         title: isEn ? 'Checking GitHub for updates…' : "GitHub'da güncellemeler denetleniyor…",
-        subtitle: `${effectiveInfo?.repoOwner || 'UlucKaymak'}/${effectiveInfo?.repoName || 'kalemapp'} · ${effectiveInfo?.branch || 'main'}`,
+        subtitle:
+          activeChannel === 'dev'
+            ? `${effectiveInfo?.repoOwner || 'UlucKaymak'}/${effectiveInfo?.repoName || 'kalemapp'} · origin/main`
+            : `${effectiveInfo?.repoOwner || 'UlucKaymak'}/${effectiveInfo?.repoName || 'kalemapp'} · ${activeChannel.toUpperCase()} Releases`,
       };
     }
-    if (!updateCheck) {
+    if (!updateCheck || updateCheck.channel !== activeChannel) {
       return {
         tone: 'neutral' as const,
-        title: isEn ? 'GitHub Self-Update System' : 'GitHub Otomatik Güncelleme Sistemi',
-        subtitle: isEn
-          ? 'Check GitHub to compare your current commit against the latest branch updates.'
-          : "Mevcut commit'inizi GitHub üzerindeki en güncel sürümle karşılaştırmak için denetleyin.",
+        title: isEn ? 'GitHub Release & Update System' : 'GitHub Sürüm & Güncelleme Sistemi',
+        subtitle:
+          activeChannel === 'dev'
+            ? isEn
+              ? 'Compares your local workspace strictly against origin/main.'
+              : 'Yerel çalışma alanını yalnızca origin/main dalıyla karşılaştırır.'
+            : activeChannel === 'beta'
+              ? isEn
+                ? 'Checks GitHub Releases including pre-release Beta builds.'
+                : 'Pre-release Beta sürümleri dahil GitHub Releases yayınlarını kontrol eder.'
+              : isEn
+                ? 'Checks official Stable GitHub Releases only.'
+                : 'Yalnızca resmi kararlı (Stable) GitHub Releases yayınlarını kontrol eder.',
+      };
+    }
+    if (updateCheck.status === 'no-release') {
+      return {
+        tone: 'neutral' as const,
+        title:
+          activeChannel === 'beta'
+            ? isEn
+              ? 'No Beta or Stable release published yet'
+              : 'Henüz Beta veya Kararlı sürüm yayınlanmadı'
+            : isEn
+              ? 'No Stable release published yet'
+              : 'Henüz Kararlı (Stable) sürüm yayınlanmadı',
+        subtitle:
+          activeChannel === 'beta'
+            ? isEn
+              ? 'Push a tag like v0.2.0-beta.1 to publish your first Beta release on GitHub.'
+              : 'İlk Beta sürümünü yayınlamak için v0.2.0-beta.1 gibi bir tag oluşturup GitHub’a gönderin.'
+            : isEn
+              ? 'Push a tag like v0.2.0 to publish a Stable release, or switch to Beta for pre-releases.'
+              : 'Kararlı sürüm için v0.2.0 gibi bir tag yayınlayın veya ön izlemeler için Beta kanalına geçin.',
       };
     }
     if (updateCheck.status === 'up-to-date') {
+      if (updateCheck.mode === 'release' && updateCheck.latestRelease) {
+        return {
+          tone: 'success' as const,
+          title: isEn ? 'Kalem is up to date' : 'Kalem güncel',
+          subtitle: isEn
+            ? `Running v${effectiveInfo?.version || '0.1.0'} (latest ${activeChannel} release: ${updateCheck.latestRelease.tagName}).`
+            : `v${effectiveInfo?.version || '0.1.0'} kullanılıyor (en güncel ${activeChannel === 'beta' ? 'Beta' : 'Kararlı'} sürüm: ${updateCheck.latestRelease.tagName}).`,
+        };
+      }
       return {
         tone: 'success' as const,
         title: isEn ? 'Kalem is up to date' : 'Kalem güncel',
         subtitle: isEn
-          ? `Your build matches GitHub ${updateCheck.branch} (${updateCheck.latestCommit?.shortHash || effectiveInfo?.shortHash || '—'}).`
-          : `Mevcut derleme GitHub ${updateCheck.branch} dalıyla eşleşiyor (${updateCheck.latestCommit?.shortHash || effectiveInfo?.shortHash || '—'}).`,
+          ? `Your build matches GitHub origin/main (${updateCheck.latestCommit?.shortHash || effectiveInfo?.shortHash || '—'}).`
+          : `Mevcut derleme GitHub origin/main ile eşleşiyor (${updateCheck.latestCommit?.shortHash || effectiveInfo?.shortHash || '—'}).`,
       };
     }
     if (updateCheck.status === 'update-available') {
+      if (updateCheck.mode === 'release' && updateCheck.latestRelease) {
+        const rel = updateCheck.latestRelease;
+        return {
+          tone: 'accent' as const,
+          title: rel.prerelease
+            ? isEn
+              ? `Beta update available: ${rel.tagName}`
+              : `Yeni Beta güncellemesi mevcut: ${rel.tagName}`
+            : isEn
+              ? `New release available: ${rel.tagName}`
+              : `Yeni kararlı sürüm mevcut: ${rel.tagName}`,
+          subtitle: rel.name !== rel.tagName ? rel.name : formatShortDate(rel.publishedAt, locale),
+        };
+      }
       const count = updateCheck.behindBy || updateCheck.incomingCommits.length || 1;
       return {
         tone: 'accent' as const,
         title: isEn
-          ? `Update available (${count} new ${count === 1 ? 'commit' : 'commits'})`
-          : `Yeni güncelleme mevcut (${count} yeni commit)`,
+          ? `origin/main has ${count} new ${count === 1 ? 'commit' : 'commits'}`
+          : `origin/main dalında ${count} yeni commit var`,
         subtitle: updateCheck.latestCommit
           ? `${updateCheck.latestCommit.shortHash} — ${updateCheck.latestCommit.message}`
-          : updateCheck.latestRelease?.tagName || '',
+          : '',
       };
     }
     if (updateCheck.status === 'ahead') {
       return {
         tone: 'neutral' as const,
         title: isEn
-          ? `Ahead of GitHub by ${updateCheck.aheadBy} ${updateCheck.aheadBy === 1 ? 'commit' : 'commits'}`
-          : `GitHub'dan ${updateCheck.aheadBy} commit ileridesiniz`,
+          ? `Ahead of origin/main by ${updateCheck.aheadBy} ${updateCheck.aheadBy === 1 ? 'commit' : 'commits'}`
+          : `origin/main dalından ${updateCheck.aheadBy} commit ileridesiniz`,
         subtitle: isEn
           ? 'Your local workspace has newer commits that have not been pushed yet.'
           : 'Yerel çalışma alanınızda henüz GitHub’a gönderilmemiş yeni commit’ler var.',
@@ -190,19 +305,29 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
       return {
         tone: 'warning' as const,
         title: isEn
-          ? `Branch diverged (+${updateCheck.aheadBy} local / -${updateCheck.behindBy} remote)`
-          : `Dal ayrıştı (+${updateCheck.aheadBy} yerel / -${updateCheck.behindBy} uzak)`,
+          ? `Branch diverged from origin/main (+${updateCheck.aheadBy} local / -${updateCheck.behindBy} remote)`
+          : `Dal origin/main ile ayrıştı (+${updateCheck.aheadBy} yerel / -${updateCheck.behindBy} uzak)`,
         subtitle: isEn
-          ? 'Both your local repo and GitHub have different commits. Fast-forward pull may require manual merge.'
-          : 'Hem yerelde hem GitHub’da farklı commit’ler bulunuyor. Hızlı güncelleme için manuel birleştirme gerekebilir.',
+          ? 'Both your local repo and origin/main have different commits. Fast-forward pull may require manual merge.'
+          : 'Hem yerelde hem origin/main üzerinde farklı commit’ler bulunuyor. Hızlı güncelleme için manuel birleştirme gerekebilir.',
       };
     }
     return {
       tone: 'error' as const,
       title: isEn ? 'Could not check for updates' : 'Güncellemeler denetlenemedi',
-      subtitle: updateCheck.error || (isEn ? 'Network or GitHub API error.' : 'Ağ veya GitHub API hatası.'),
+      subtitle:
+        updateCheck.error || (isEn ? 'Network or GitHub API error.' : 'Ağ veya GitHub API hatası.'),
     };
-  }, [readyToRestart, lastApplyResult, checkingUpdates, updateCheck, effectiveInfo, isEn]);
+  }, [
+    readyToRestart,
+    lastApplyResult,
+    checkingUpdates,
+    updateCheck,
+    activeChannel,
+    effectiveInfo,
+    isEn,
+    locale,
+  ]);
 
   return (
     <div className="space-y-6">
@@ -210,16 +335,71 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
       <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2">
         <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
           <RefreshCw size={14} className="text-[var(--accent)]" />
-          <span>{isEn ? 'GitHub Updates & Build Info' : 'GitHub Güncellemeleri & Derleme Bilgisi'}</span>
+          <span>
+            {isEn ? 'GitHub Updates & Build Info' : 'GitHub Güncellemeleri & Derleme Bilgisi'}
+          </span>
         </h2>
         <button
           type="button"
-          onClick={() => onOpenExternalUrl(repoUrl)}
+          onClick={() => onOpenExternalUrl(`${repoUrl}/releases`)}
           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
         >
-          <span>{effectiveInfo ? `${effectiveInfo.repoOwner}/${effectiveInfo.repoName}` : 'GitHub'}</span>
+          <Tag size={11} />
+          <span>{isEn ? 'GitHub Releases' : 'GitHub Sürümleri'}</span>
           <ExternalLink size={11} />
         </button>
+      </div>
+
+      {/* Update Channel Selector (Stable / Beta / Dev main) */}
+      <div className="space-y-2">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          {isEn ? 'Update Channel' : 'Güncelleme Kanalı'}
+        </div>
+        <div
+          className={`grid grid-cols-1 gap-2.5 ${
+            channelOptions.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+          }`}
+        >
+          {channelOptions.map((opt) => {
+            const Icon = opt.Icon;
+            const selected = activeChannel === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                disabled={applyingUpdate}
+                onClick={() => onChangeUpdateChannel(opt.id)}
+                className={`p-3 rounded-lg border text-left transition cursor-pointer disabled:opacity-60 ${
+                  selected
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50'
+                    : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 hover:border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--text-primary)]">
+                    <Icon
+                      size={13}
+                      className={selected ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'}
+                    />
+                    <span>{opt.label}</span>
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
+                      selected
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                        : 'bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {opt.badge}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[var(--text-muted)] mt-1.5 leading-snug">
+                  {opt.desc}
+                </p>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Status & Self-Update Action Card */}
@@ -251,7 +431,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
                   className={statusMeta.tone === 'error' ? 'text-rose-500' : 'text-amber-500'}
                 />
               ) : (
-                <RefreshCw size={15} className="text-[var(--text-muted)]" />
+                <Package size={15} className="text-[var(--text-muted)]" />
               )}
             </div>
             <div className="min-w-0">
@@ -263,12 +443,14 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
                   {statusMeta.subtitle}
                 </div>
               )}
-              {updateCheck?.checkedAt && !checkingUpdates && (
-                <div className="text-[10.5px] text-[var(--text-muted)] mt-1">
-                  {isEn ? 'Last checked:' : 'Son kontrol:'}{' '}
-                  {formatShortDate(new Date(updateCheck.checkedAt).toISOString(), locale)}
-                </div>
-              )}
+              {updateCheck?.checkedAt &&
+                updateCheck.channel === activeChannel &&
+                !checkingUpdates && (
+                  <div className="text-[10.5px] text-[var(--text-muted)] mt-1">
+                    {isEn ? 'Last checked:' : 'Son kontrol:'}{' '}
+                    {formatShortDate(new Date(updateCheck.checkedAt).toISOString(), locale)}
+                  </div>
+                )}
             </div>
           </div>
 
@@ -287,41 +469,40 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
                 <button
                   type="button"
                   disabled={checkingUpdates || applyingUpdate}
-                  onClick={() => onCheckForUpdates()}
+                  onClick={() => onCheckForUpdates(activeChannel)}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-xs font-medium text-[var(--text-primary)] disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
                 >
                   <RefreshCw size={12} className={checkingUpdates ? 'animate-spin' : ''} />
                   <span>{isEn ? 'Check for Updates' : 'Güncellemeleri Denetle'}</span>
                 </button>
 
-                {canApplyGitUpdate && (
+                {canApplyDevGitUpdate && (
                   <button
                     type="button"
                     disabled={applyingUpdate || checkingUpdates}
-                    onClick={() => onApplyUpdate({ stashLocalChanges })}
+                    onClick={() => onApplyUpdate({ channel: 'dev', stashLocalChanges })}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-medium hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
                   >
                     <Download size={12} />
-                    <span>
-                      {isEn ? 'Update & Rebuild' : "GitHub'dan Güncelle"}
-                    </span>
+                    <span>{isEn ? 'Pull main & Rebuild' : "main'i Çek ve Derle"}</span>
                   </button>
                 )}
 
-                {effectiveInfo?.updateMode === 'release' &&
-                  updateCheck?.status === 'update-available' && (
+                {activeChannel !== 'dev' &&
+                  updateCheck?.channel === activeChannel &&
+                  updateCheck?.status === 'update-available' &&
+                  latestRelease && (
                     <button
                       type="button"
                       disabled={applyingUpdate || checkingUpdates}
                       onClick={() =>
                         recommendedAsset
                           ? onApplyUpdate({
+                              channel: activeChannel,
                               assetUrl: recommendedAsset.downloadUrl,
                               assetName: recommendedAsset.name,
                             })
-                          : onOpenExternalUrl(
-                              updateCheck.latestRelease?.htmlUrl || `${repoUrl}/releases`
-                            )
+                          : onOpenExternalUrl(latestRelease.htmlUrl)
                       }
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-medium hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
                     >
@@ -329,11 +510,11 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
                       <span>
                         {recommendedAsset
                           ? isEn
-                            ? `Download (${formatBytes(recommendedAsset.size)})`
-                            : `İndir (${formatBytes(recommendedAsset.size)})`
+                            ? `Download ${latestRelease.tagName} (${formatBytes(recommendedAsset.size)})`
+                            : `${latestRelease.tagName} İndir (${formatBytes(recommendedAsset.size)})`
                           : isEn
-                            ? 'Open on GitHub'
-                            : "GitHub'da Aç"}
+                            ? 'Open Release on GitHub'
+                            : "Sürümü GitHub'da Aç"}
                       </span>
                     </button>
                   )}
@@ -342,8 +523,24 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
           </div>
         </div>
 
-        {/* Dirty worktree warning + safe auto-stash option in Git mode */}
-        {effectiveInfo?.updateMode === 'git' &&
+        {/* Non-main branch protection notice in Dev mode */}
+        {activeChannel === 'dev' &&
+          (isWrongBranchBlocked ||
+            (effectiveInfo?.branch && effectiveInfo.branch !== 'main')) &&
+          !readyToRestart && (
+            <div className="p-2.5 rounded-md border border-amber-500/35 bg-amber-500/[0.08] flex items-start gap-2 text-[11.5px] text-[var(--text-primary)]">
+              <AlertTriangle size={14} className="text-amber-500 shrink-0 mt-0.5" />
+              <span>
+                {isEn
+                  ? `Dev self-update pulls strictly from main. You are currently on "${effectiveInfo?.branch}" — switch to main before pulling.`
+                  : `Geliştirici güncellemesi güvenlik gereği yalnızca main dalından çeker. Şu an "${effectiveInfo?.branch}" dalındasınız; çekmeden önce main dalına geçin.`}
+              </span>
+            </div>
+          )}
+
+        {/* Dirty worktree warning + safe auto-stash option in Dev mode */}
+        {activeChannel === 'dev' &&
+          effectiveInfo?.canUseDevChannel &&
           (effectiveInfo.dirty || isDirtyBlocked) &&
           !readyToRestart && (
             <div className="p-2.5 rounded-md border border-amber-500/35 bg-amber-500/[0.08] space-y-2">
@@ -351,8 +548,8 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
                 <AlertTriangle size={14} className="text-amber-500 shrink-0 mt-0.5" />
                 <span>
                   {isEn
-                    ? 'You have uncommitted local changes in this workspace. Commit them first or enable automatic stash before pulling from GitHub.'
-                    : 'Bu çalışma alanında commit edilmemiş yerel değişiklikler bulunuyor. GitHub’dan güncellemeden önce commit edebilir veya otomatik saklama (git stash) seçeneğini açabilirsiniz.'}
+                    ? 'You have uncommitted local changes in this workspace. Commit them first or enable automatic stash before pulling origin/main.'
+                    : 'Bu çalışma alanında commit edilmemiş yerel değişiklikler bulunuyor. origin/main çekmeden önce commit edebilir veya otomatik saklama (git stash) seçeneğini açabilirsiniz.'}
                 </span>
               </div>
               <label className="inline-flex items-center gap-2 text-[11.5px] text-[var(--text-secondary)] cursor-pointer select-none pl-5">
@@ -371,8 +568,8 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
             </div>
           )}
 
-        {/* Apply error message (non-dirty) */}
-        {lastApplyResult && !lastApplyResult.ok && !isDirtyBlocked && (
+        {/* Apply error message (non-dirty, non-branch) */}
+        {lastApplyResult && !lastApplyResult.ok && !isDirtyBlocked && !isWrongBranchBlocked && (
           <div className="p-2.5 rounded-md border border-rose-500/35 bg-rose-500/[0.08] text-[11.5px] text-[var(--text-primary)] font-mono break-words">
             {lastApplyResult.error}
           </div>
@@ -426,48 +623,140 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
         )}
       </div>
 
-      {/* Incoming Commits from GitHub */}
-      {updateCheck && updateCheck.incomingCommits.length > 0 && (
-        <div className="space-y-2.5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-            {isEn
-              ? `Incoming Commits from GitHub (${updateCheck.incomingCommits.length})`
-              : `GitHub'dan Gelen Yeni Commit'ler (${updateCheck.incomingCommits.length})`}
-          </div>
-          <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 divide-y divide-[var(--vsc-border)] overflow-hidden">
-            {updateCheck.incomingCommits.map((commit) => (
-              <div
-                key={commit.hash}
-                className="px-3 py-2 flex items-start justify-between gap-3 hover:bg-[var(--vsc-hover)]/40 transition"
+      {/* Release Notes & Assets Card (Stable / Beta channels) */}
+      {activeChannel !== 'dev' &&
+        updateCheck?.channel === activeChannel &&
+        latestRelease && (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                {isEn ? 'Latest Release Details' : 'En Son Sürüm Detayları'}
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpenExternalUrl(latestRelease.htmlUrl)}
+                className="inline-flex items-center gap-1 text-[11px] text-[var(--accent)] hover:underline cursor-pointer"
               >
-                <div className="min-w-0 flex-1">
-                  <div className="text-[12px] font-medium text-[var(--text-primary)] truncate">
-                    {commit.message}
+                <span>{latestRelease.tagName}</span>
+                <ExternalLink size={10} />
+              </button>
+            </div>
+            <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <span className="text-[13px] font-semibold text-[var(--text-primary)]">
+                    {latestRelease.name}
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                      latestRelease.prerelease
+                        ? 'bg-amber-500/15 text-amber-500'
+                        : 'bg-emerald-500/15 text-emerald-500'
+                    }`}
+                  >
+                    {latestRelease.prerelease ? 'Beta' : 'Stable'}
+                  </span>
+                </div>
+                {latestRelease.publishedAt && (
+                  <span className="text-[11px] text-[var(--text-muted)]">
+                    {formatShortDate(latestRelease.publishedAt, locale)}
+                  </span>
+                )}
+              </div>
+
+              {latestRelease.notes && (
+                <pre className="text-[11.5px] font-sans text-[var(--text-secondary)] whitespace-pre-wrap break-words leading-relaxed max-h-48 overflow-y-auto p-2.5 rounded-md bg-[var(--vsc-editor-bg)]/80 border border-[var(--vsc-border)]">
+                  {latestRelease.notes.trim()}
+                </pre>
+              )}
+
+              {latestRelease.assets.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    {isEn ? 'Installers & Packages' : 'Kurulum Paketleri'}
                   </div>
-                  <div className="text-[10.5px] text-[var(--text-muted)] mt-0.5 flex items-center gap-2">
-                    <span>{commit.author}</span>
-                    {commit.date && (
-                      <>
-                        <span>·</span>
-                        <span>{formatShortDate(commit.date, locale)}</span>
-                      </>
-                    )}
+                  <div className="flex flex-wrap gap-1.5">
+                    {latestRelease.assets.map((asset) => {
+                      const isRec = recommendedAsset?.name === asset.name;
+                      return (
+                        <button
+                          key={asset.name}
+                          type="button"
+                          disabled={applyingUpdate}
+                          onClick={() =>
+                            onApplyUpdate({
+                              channel: activeChannel,
+                              assetUrl: asset.downloadUrl,
+                              assetName: asset.name,
+                            })
+                          }
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] transition cursor-pointer disabled:opacity-50 ${
+                            isRec
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50 text-[var(--text-primary)] font-medium'
+                              : 'border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <Download size={11} />
+                          <span>{asset.name}</span>
+                          {asset.size > 0 && (
+                            <span className="text-[10px] text-[var(--text-muted)]">
+                              ({formatBytes(asset.size)})
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onOpenExternalUrl(commit.url)}
-                  title={commit.hash}
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] font-mono text-[10.5px] text-[var(--text-secondary)] hover:text-[var(--accent)] hover:border-[var(--accent)]/60 transition shrink-0 cursor-pointer"
-                >
-                  <span>{commit.shortHash}</span>
-                  <ExternalLink size={9} />
-                </button>
-              </div>
-            ))}
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+
+      {/* Incoming Commits from origin/main (Dev channel only) */}
+      {activeChannel === 'dev' &&
+        updateCheck?.channel === 'dev' &&
+        updateCheck.incomingCommits.length > 0 && (
+          <div className="space-y-2.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              {isEn
+                ? `Incoming Commits on origin/main (${updateCheck.incomingCommits.length})`
+                : `origin/main Üzerindeki Yeni Commit'ler (${updateCheck.incomingCommits.length})`}
+            </div>
+            <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 divide-y divide-[var(--vsc-border)] overflow-hidden">
+              {updateCheck.incomingCommits.map((commit) => (
+                <div
+                  key={commit.hash}
+                  className="px-3 py-2 flex items-start justify-between gap-3 hover:bg-[var(--vsc-hover)]/40 transition"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[12px] font-medium text-[var(--text-primary)] truncate">
+                      {commit.message}
+                    </div>
+                    <div className="text-[10.5px] text-[var(--text-muted)] mt-0.5 flex items-center gap-2">
+                      <span>{commit.author}</span>
+                      {commit.date && (
+                        <>
+                          <span>·</span>
+                          <span>{formatShortDate(commit.date, locale)}</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenExternalUrl(commit.url)}
+                    title={commit.hash}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] font-mono text-[10.5px] text-[var(--text-secondary)] hover:text-[var(--accent)] hover:border-[var(--accent)]/60 transition shrink-0 cursor-pointer"
+                  >
+                    <span>{commit.shortHash}</span>
+                    <ExternalLink size={9} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
       {/* Current Build & Commit Metadata Card */}
       <div className="space-y-2.5">
@@ -476,9 +765,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
         </div>
         <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/70 divide-y divide-[var(--vsc-border)] text-[12px]">
           <div className="px-3.5 py-2.5 flex items-center justify-between gap-4">
-            <span className="text-[var(--text-muted)]">
-              {isEn ? 'Commit ID' : 'Commit ID'}
-            </span>
+            <span className="text-[var(--text-muted)]">Commit ID</span>
             <div className="flex items-center gap-1.5 min-w-0">
               <span
                 title={effectiveInfo?.commitHash || ''}
@@ -553,21 +840,6 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
               </span>
             </div>
           )}
-
-          <div className="px-3.5 py-2.5 flex items-center justify-between gap-4">
-            <span className="text-[var(--text-muted)]">
-              {isEn ? 'Update Channel' : 'Güncelleme Kanalı'}
-            </span>
-            <span className="text-[11.5px] text-[var(--text-secondary)]">
-              {effectiveInfo?.updateMode === 'git'
-                ? isEn
-                  ? 'GitHub Source Sync (git pull + auto rebuild)'
-                  : 'GitHub Kaynak Senkronizasyonu (git pull + otomatik derleme)'
-                : isEn
-                  ? 'GitHub Releases'
-                  : 'GitHub Sürümleri (Releases)'}
-            </span>
-          </div>
         </div>
       </div>
 
@@ -581,8 +853,8 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
           </div>
           <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
             {isEn
-              ? 'Silently checks GitHub when Kalem launches and shows a badge in Settings when new commits arrive.'
-              : 'Kalem açıldığında GitHub’ı sessizce kontrol eder ve yeni commit varsa Ayarlar’da bildirim rozeti gösterir.'}
+              ? 'Silently checks your selected release channel when Kalem launches.'
+              : 'Kalem açıldığında seçili güncelleme kanalını sessizce kontrol eder.'}
           </div>
         </div>
         <button

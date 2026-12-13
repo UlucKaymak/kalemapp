@@ -6,7 +6,6 @@ import type {
   CanvasDocument,
   CanvasStroke,
   CanvasSummary,
-  GitHubCommitSummary,
   InkDocument,
   KalemAPI,
   LocaleSetting,
@@ -16,6 +15,7 @@ import type {
   NoteFrontmatter,
   NoteSummary,
   TagCount,
+  UpdateChannel,
   UpdateCheckResult,
   VaultIndex,
   VaultTreeNode,
@@ -957,8 +957,10 @@ function createBrowserFallbackAPI(): KalemAPI {
     getAppBuildInfo: async (): Promise<AppBuildInfo> => {
       const embedded =
         typeof __KALEM_BUILD_INFO__ !== 'undefined' ? __KALEM_BUILD_INFO__ : undefined;
+      const version = embedded?.version || '0.1.0';
+      const defaultChannel: UpdateChannel = /-/.test(version) ? 'beta' : 'stable';
       return {
-        version: embedded?.version || '0.1.0',
+        version,
         commitHash: embedded?.commitHash || 'unknown',
         shortHash: embedded?.shortHash || 'unknown',
         branch: embedded?.branch || 'main',
@@ -970,14 +972,22 @@ function createBrowserFallbackAPI(): KalemAPI {
         repoUrl: embedded?.repoUrl || 'https://github.com/UlucKaymak/kalemapp',
         buildTime: embedded?.buildTime || '',
         updateMode: 'release',
+        canUseDevChannel: false,
+        defaultChannel,
         isPackaged: false,
       };
     },
-    checkForUpdates: async (): Promise<UpdateCheckResult> => {
+    checkForUpdates: async (requestedChannel?: UpdateChannel): Promise<UpdateCheckResult> => {
       const embedded =
         typeof __KALEM_BUILD_INFO__ !== 'undefined' ? __KALEM_BUILD_INFO__ : undefined;
+      const version = embedded?.version || '0.1.0';
+      const defaultChannel: UpdateChannel = /-/.test(version) ? 'beta' : 'stable';
+      const channel: UpdateChannel =
+        requestedChannel === 'beta' || requestedChannel === 'stable'
+          ? requestedChannel
+          : defaultChannel;
       const current: AppBuildInfo = {
-        version: embedded?.version || '0.1.0',
+        version,
         commitHash: embedded?.commitHash || 'unknown',
         shortHash: embedded?.shortHash || 'unknown',
         branch: embedded?.branch || 'main',
@@ -989,50 +999,88 @@ function createBrowserFallbackAPI(): KalemAPI {
         repoUrl: embedded?.repoUrl || 'https://github.com/UlucKaymak/kalemapp',
         buildTime: embedded?.buildTime || '',
         updateMode: 'release',
+        canUseDevChannel: false,
+        defaultChannel,
         isPackaged: false,
       };
       const checkedAt = Date.now();
       try {
         const apiBase = `https://api.github.com/repos/${current.repoOwner}/${current.repoName}`;
-        const res = await fetch(`${apiBase}/commits/${encodeURIComponent(current.branch)}`, {
+        const res = await fetch(`${apiBase}/releases?per_page=30`, {
           headers: { Accept: 'application/vnd.github+json' },
         });
         if (!res.ok) {
           throw new Error(`GitHub API HTTP ${res.status}`);
         }
-        const raw = (await res.json()) as {
-          sha: string;
+        const list = (await res.json()) as Array<{
+          tag_name: string;
+          name?: string;
+          draft?: boolean;
+          prerelease?: boolean;
+          published_at?: string;
           html_url: string;
-          commit?: { message?: string; author?: { name?: string; date?: string } };
-        };
-        const latestCommit: GitHubCommitSummary = {
-          hash: raw.sha,
-          shortHash: raw.sha.slice(0, 7),
-          message: (raw.commit?.message || '').split(/\r?\n/)[0] || '',
-          author: raw.commit?.author?.name || 'GitHub',
-          date: raw.commit?.author?.date || '',
-          url: raw.html_url,
-        };
-        const isSame = current.commitHash === latestCommit.hash;
+          body?: string;
+          assets?: Array<{ name: string; browser_download_url: string; size: number }>;
+        }>;
+        const eligible = list.filter((rel) => {
+          if (!rel || rel.draft) return false;
+          const isPre = Boolean(rel.prerelease) || /-/.test(rel.tag_name);
+          if (channel === 'stable' && isPre) return false;
+          return true;
+        });
+        const best = eligible[0];
+        if (!best) {
+          return {
+            status: 'no-release',
+            channel,
+            mode: 'release',
+            repoUrl: current.repoUrl,
+            branch: 'main',
+            current,
+            latestCommit: null,
+            latestRelease: null,
+            behindBy: 0,
+            aheadBy: 0,
+            incomingCommits: [],
+            checkedAt,
+          };
+        }
+        const cleanTag = best.tag_name.replace(/^v/i, '');
+        const isSame = cleanTag === version.replace(/^v/i, '');
         return {
           status: isSame ? 'up-to-date' : 'update-available',
+          channel,
           mode: 'release',
           repoUrl: current.repoUrl,
-          branch: current.branch,
+          branch: 'main',
           current,
-          latestCommit,
-          latestRelease: null,
+          latestCommit: null,
+          latestRelease: {
+            tagName: best.tag_name,
+            name: best.name || best.tag_name,
+            prerelease: Boolean(best.prerelease) || /-/.test(best.tag_name),
+            publishedAt: best.published_at || '',
+            htmlUrl: best.html_url,
+            notes: best.body || '',
+            assets: (best.assets || []).map((a) => ({
+              name: a.name,
+              downloadUrl: a.browser_download_url,
+              size: a.size,
+            })),
+            recommendedAsset: null,
+          },
           behindBy: isSame ? 0 : 1,
           aheadBy: 0,
-          incomingCommits: isSame ? [] : [latestCommit],
+          incomingCommits: [],
           checkedAt,
         };
       } catch (err) {
         return {
           status: 'error',
+          channel,
           mode: 'release',
           repoUrl: current.repoUrl,
-          branch: current.branch,
+          branch: 'main',
           current,
           latestCommit: null,
           latestRelease: null,

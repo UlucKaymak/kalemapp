@@ -14,6 +14,7 @@ import type {
   ThemeStyleId,
   UpdateApplyOptions,
   UpdateApplyResult,
+  UpdateChannel,
   UpdateCheckResult,
   UpdateProgressEvent,
   VaultIndex,
@@ -329,6 +330,11 @@ export const App: React.FC = () => {
   const [secretStorageAvailable, setSecretStorageAvailable] = useState<boolean>(false);
   const [userDataPath, setUserDataPath] = useState<string | null>(null);
   const [buildInfo, setBuildInfo] = useState<AppBuildInfo | null>(null);
+  const [updateChannel, setUpdateChannel] = useState<UpdateChannel>(() => {
+    const saved = localStorage.getItem('kalem_update_channel');
+    if (saved === 'stable' || saved === 'beta' || saved === 'dev') return saved;
+    return 'stable';
+  });
   const [updateCheck, setUpdateCheck] = useState<UpdateCheckResult | null>(null);
   const [checkingUpdates, setCheckingUpdates] = useState<boolean>(false);
   const [applyingUpdate, setApplyingUpdate] = useState<boolean>(false);
@@ -357,29 +363,52 @@ export const App: React.FC = () => {
     localStorage.setItem('kalem_auto_check_updates', String(autoCheckUpdates));
   }, [autoCheckUpdates]);
 
+  useEffect(() => {
+    localStorage.setItem('kalem_update_channel', updateChannel);
+  }, [updateChannel]);
+
   const handleToggleAutoCheckUpdates = useCallback(() => {
     setAutoCheckUpdates((v) => !v);
   }, []);
 
-  const handleCheckForUpdates = useCallback(async () => {
-    if (!client.checkForUpdates) return null;
-    setCheckingUpdates(true);
-    try {
-      const result = await client.checkForUpdates();
-      setUpdateCheck(result);
-      setBuildInfo(result.current);
-      if (result.status === 'update-available') {
-        appendLog(
-          `GitHub güncellemesi mevcut: ${result.latestCommit?.shortHash || ''} (+${result.behindBy || 1} commit)`
-        );
-      } else if (result.status === 'error' && result.error) {
-        appendLog(`Güncelleme denetimi başarısız: ${result.error}`, 'warn');
+  const handleCheckForUpdates = useCallback(
+    async (explicitChannel?: UpdateChannel) => {
+      if (!client.checkForUpdates) return null;
+      const targetChannel = explicitChannel ?? updateChannel;
+      setCheckingUpdates(true);
+      try {
+        const result = await client.checkForUpdates(targetChannel);
+        setUpdateCheck(result);
+        setBuildInfo(result.current);
+        if (result.channel !== targetChannel) {
+          setUpdateChannel(result.channel);
+        }
+        if (result.status === 'update-available') {
+          appendLog(
+            result.latestRelease
+              ? `Yeni GitHub sürümü mevcut (${result.channel}): ${result.latestRelease.tagName}`
+              : `GitHub origin/main güncellemesi mevcut: ${result.latestCommit?.shortHash || ''} (+${result.behindBy || 1} commit)`
+          );
+        } else if (result.status === 'error' && result.error) {
+          appendLog(`Güncelleme denetimi başarısız: ${result.error}`, 'warn');
+        }
+        return result;
+      } finally {
+        setCheckingUpdates(false);
       }
-      return result;
-    } finally {
-      setCheckingUpdates(false);
-    }
-  }, [appendLog, client]);
+    },
+    [appendLog, client, updateChannel]
+  );
+
+  const handleChangeUpdateChannel = useCallback(
+    (nextChannel: UpdateChannel) => {
+      setUpdateChannel(nextChannel);
+      setLastApplyResult(null);
+      setUpdateProgress(null);
+      void handleCheckForUpdates(nextChannel);
+    },
+    [handleCheckForUpdates]
+  );
 
   const handleApplyUpdate = useCallback(
     async (options?: UpdateApplyOptions) => {
@@ -393,7 +422,10 @@ export const App: React.FC = () => {
         percent: 5,
       });
       try {
-        const res = await client.applyUpdate(options);
+        const res = await client.applyUpdate({
+          channel: updateChannel,
+          ...options,
+        });
         setLastApplyResult(res);
         if (res.logs?.length) {
           setUpdateLogs(res.logs);
@@ -414,7 +446,7 @@ export const App: React.FC = () => {
         setApplyingUpdate(false);
       }
     },
-    [appendLog, client]
+    [appendLog, client, updateChannel]
   );
 
   const handleRelaunchApp = useCallback(async () => {
@@ -901,7 +933,15 @@ export const App: React.FC = () => {
       setVaultProfiles(profiles);
       setSecretStorageAvailable(secAvail);
       setUserDataPath(userDataDir);
-      if (appBuild) setBuildInfo(appBuild);
+      if (appBuild) {
+        setBuildInfo(appBuild);
+        const savedChannel = localStorage.getItem('kalem_update_channel');
+        if (!savedChannel) {
+          setUpdateChannel(appBuild.defaultChannel);
+        } else if (savedChannel === 'dev' && !appBuild.canUseDevChannel) {
+          setUpdateChannel('stable');
+        }
+      }
       setVault(index);
       appendLog(
         `Vault yüklendi: ${index.vaultName} (${index.notes.length} not, ${index.bases.length} Base)`
@@ -2485,6 +2525,7 @@ export const App: React.FC = () => {
                       client.pickFolderPath?.() ?? Promise.resolve(null)
                     }
                     buildInfo={buildInfo}
+                    updateChannel={updateChannel}
                     updateCheck={updateCheck}
                     checkingUpdates={checkingUpdates}
                     applyingUpdate={applyingUpdate}
@@ -2492,6 +2533,7 @@ export const App: React.FC = () => {
                     updateLogs={updateLogs}
                     lastApplyResult={lastApplyResult}
                     autoCheckUpdates={autoCheckUpdates}
+                    onChangeUpdateChannel={handleChangeUpdateChannel}
                     onToggleAutoCheckUpdates={handleToggleAutoCheckUpdates}
                     onCheckForUpdates={handleCheckForUpdates}
                     onApplyUpdate={handleApplyUpdate}
@@ -2823,6 +2865,7 @@ export const App: React.FC = () => {
                             client.pickFolderPath?.() ?? Promise.resolve(null)
                           }
                           buildInfo={buildInfo}
+                          updateChannel={updateChannel}
                           updateCheck={updateCheck}
                           checkingUpdates={checkingUpdates}
                           applyingUpdate={applyingUpdate}
@@ -2830,6 +2873,7 @@ export const App: React.FC = () => {
                           updateLogs={updateLogs}
                           lastApplyResult={lastApplyResult}
                           autoCheckUpdates={autoCheckUpdates}
+                          onChangeUpdateChannel={handleChangeUpdateChannel}
                           onToggleAutoCheckUpdates={handleToggleAutoCheckUpdates}
                           onCheckForUpdates={handleCheckForUpdates}
                           onApplyUpdate={handleApplyUpdate}

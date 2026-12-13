@@ -25,6 +25,18 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Stable / Beta / Dev (`main`) Sürüm Kanalları & Otomatik GitHub Releases Pipeline
+- **Kanal Tabanlı Güncelleme Motoru (`shared/types.ts`, `electron/updaterService.ts`, `electron/main.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
+  - **Stable (`Kararlı` — varsayılan):** Yalnızca `draft: false` ve `prerelease: false` olan resmi GitHub Releases yayınlarını denetler; geliştirme commit'lerini asla çekmez.
+  - **Beta (`Ön İzleme`):** Hem `prerelease: true` (`v0.2.0-beta.1` vb.) hem de daha yeni kararlı sürümleri kapsar; tam **SemVer 2.0** pre-release karşılaştırması (`0.2.0 > 0.2.0-rc.1 > 0.2.0-beta.10 > 0.2.0-beta.2`) uygular.
+  - **Dev (`main`):** Yalnızca yerel `.git` kaynak çalışma alanında görünür (`canUseDevChannel: true`), paketlenmiş uygulamalarda tamamen gizlenir ve güvenlik gereği **yalnızca `origin/main`** dalından çeker (`main` dışındaki dallarda otomatik çekmeyi engeller).
+- **Ayarlar → Güncellemeler Arayüzü (`src/components/vscode/UpdateSettingsSection.tsx`, `src/components/vscode/SettingsView.tsx`, `src/App.tsx`):**
+  - Kanal seçici kartlar (`Kararlı`, `Beta`, geliştirici ortamında `Geliştirici (main)`), sürüm notları (release notes), `Beta`/`Stable` rozeti ve platforma uygun tüm kurulum paketlerini tek tıkla indirme düğmeleri eklendi; seçili kanal `kalem_update_channel` olarak saklanır ve geçişte GitHub'ı anında denetler.
+- **Otomatik GitHub Actions Yayın Akışı (`.github/workflows/release.yml`, `package.json`):**
+  - `v*` tag gönderildiğinde (`v0.2.0-beta.1` → otomatik **Pre-release Beta**, `v0.2.0` → otomatik **Stable Release**) macOS (`.dmg`/`.zip`), Windows (`.exe`) ve Linux (`.AppImage`/`.deb`) kurulum paketlerini derleyip otomatik sürüm notlarıyla GitHub Releases'te yayınlar; `electron-builder` çıktısı `release/` klasörüne ayrıldı.
+- **Testler (`tests/updater.test.ts`):**
+  - SemVer 2.0 pre-release sıralama, varsayılan kanal çıkarımı, `dev` kanalının paketli uygulamada kısıtlanması ve `Stable` vs `Beta` release filtreleme testleri eklendi (43/43 test geçti).
+
 ### 2026-12-14 — Ayarlar Sol Alt Sürüm/Güncelleme Kartını Kaldırma (`SettingsView`)
 - **Sade Ayarlar Navigasyonu (`src/components/vscode/SettingsView.tsx`):**
   - Ayarlar sol menüsünün altına sabitlenmiş sürüm/commit/GitHub kontrol kartı kaldırıldı; tüm sürüm, commit ID ve güncelleme kontrolleri yalnızca yukarıdaki ayrı **Güncellemeler (`Updates`)** sekmesinde yer alır.

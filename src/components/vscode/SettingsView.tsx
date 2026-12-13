@@ -9,6 +9,7 @@ import type {
   ThemeStyleId,
   UpdateApplyOptions,
   UpdateApplyResult,
+  UpdateChannel,
   UpdateCheckResult,
   UpdateProgressEvent,
   VaultKind,
@@ -103,6 +104,7 @@ interface SettingsViewProps {
   onRemoveVaultProfile?: (path: string) => void;
   onPickFolderPath?: () => Promise<string | null>;
   buildInfo?: AppBuildInfo | null;
+  updateChannel?: UpdateChannel;
   updateCheck?: UpdateCheckResult | null;
   checkingUpdates?: boolean;
   applyingUpdate?: boolean;
@@ -110,8 +112,9 @@ interface SettingsViewProps {
   updateLogs?: string[];
   lastApplyResult?: UpdateApplyResult | null;
   autoCheckUpdates?: boolean;
+  onChangeUpdateChannel?: (channel: UpdateChannel) => void;
   onToggleAutoCheckUpdates?: () => void;
-  onCheckForUpdates?: () => void | Promise<unknown>;
+  onCheckForUpdates?: (channel?: UpdateChannel) => void | Promise<unknown>;
   onApplyUpdate?: (options?: UpdateApplyOptions) => void | Promise<unknown>;
   onRelaunchApp?: () => void | Promise<unknown>;
   onOpenExternalUrl?: (url: string) => void | Promise<unknown>;
@@ -155,6 +158,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onRemoveVaultProfile,
   onPickFolderPath,
   buildInfo = null,
+  updateChannel = 'stable',
   updateCheck = null,
   checkingUpdates = false,
   applyingUpdate = false,
@@ -162,6 +166,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   updateLogs = [],
   lastApplyResult = null,
   autoCheckUpdates = true,
+  onChangeUpdateChannel,
   onToggleAutoCheckUpdates,
   onCheckForUpdates,
   onApplyUpdate,
@@ -213,7 +218,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     } else if ('kısayol shortcut klavye keyboard'.includes(q)) {
       setCategory('shortcuts');
     } else if (
-      'güncelle update github commit sha sürüm version branch dal release'.includes(q)
+      'güncelle update github commit sha sürüm version branch dal release beta stable kanal channel'.includes(
+        q
+      )
     ) {
       setCategory('updates');
     }
@@ -1383,6 +1390,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <UpdateSettingsSection
               locale={locale}
               buildInfo={buildInfo}
+              updateChannel={updateChannel}
               updateCheck={updateCheck}
               checkingUpdates={checkingUpdates}
               applyingUpdate={applyingUpdate}
@@ -1390,8 +1398,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               updateLogs={updateLogs}
               lastApplyResult={lastApplyResult}
               autoCheckUpdates={autoCheckUpdates}
+              onChangeUpdateChannel={(ch) => onChangeUpdateChannel?.(ch)}
               onToggleAutoCheckUpdates={() => onToggleAutoCheckUpdates?.()}
-              onCheckForUpdates={() => onCheckForUpdates?.()}
+              onCheckForUpdates={(ch) => onCheckForUpdates?.(ch)}
               onApplyUpdate={(opts) => onApplyUpdate?.(opts)}
               onRelaunchApp={() => onRelaunchApp?.()}
               onOpenExternalUrl={(url) => onOpenExternalUrl?.(url)}

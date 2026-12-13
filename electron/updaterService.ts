@@ -11,6 +11,7 @@ import type {
   GitHubReleaseInfo,
   UpdateApplyOptions,
   UpdateApplyResult,
+  UpdateChannel,
   UpdateCheckResult,
   UpdateProgressEvent,
 } from '../shared/types';
@@ -19,6 +20,7 @@ const execFileAsync = promisify(execFile);
 
 const DEFAULT_REPO_OWNER = 'UlucKaymak';
 const DEFAULT_REPO_NAME = 'kalemapp';
+export const DEV_TRACKING_BRANCH = 'main';
 
 let updateLock = false;
 
@@ -48,24 +50,96 @@ export function parseGitHubRepoUrl(remoteUrl?: string | null): {
   };
 }
 
-export function parseSemverTuple(raw: string): [number, number, number] | null {
-  const clean = raw.trim().replace(/^v/i, '').split(/[-+]/)[0];
-  const parts = clean.split('.');
+export interface ParsedSemver {
+  major: number;
+  minor: number;
+  patch: number;
+  prerelease: string[];
+}
+
+export function parseSemver(raw: string): ParsedSemver | null {
+  const clean = raw.trim().replace(/^v/i, '').split('+')[0];
+  if (!clean) return null;
+  const dashIdx = clean.indexOf('-');
+  const corePart = dashIdx >= 0 ? clean.slice(0, dashIdx) : clean;
+  const prePart = dashIdx >= 0 ? clean.slice(dashIdx + 1) : '';
+  const parts = corePart.split('.');
   if (parts.length < 2 || parts.length > 3) return null;
   const nums = parts.map((p) => Number(p));
   if (nums.some((n) => !Number.isInteger(n) || n < 0)) return null;
-  return [nums[0] ?? 0, nums[1] ?? 0, nums[2] ?? 0];
+  const prerelease = prePart
+    ? prePart
+        .split('.')
+        .map((id) => id.trim())
+        .filter(Boolean)
+    : [];
+  return {
+    major: nums[0] ?? 0,
+    minor: nums[1] ?? 0,
+    patch: nums[2] ?? 0,
+    prerelease,
+  };
 }
 
+/**
+ * Full SemVer 2.0 comparison including pre-release precedence:
+ * 0.2.0 > 0.2.0-rc.1 > 0.2.0-beta.10 > 0.2.0-beta.2 > 0.1.0
+ */
 export function compareSemver(a: string, b: string): number {
-  const ta = parseSemverTuple(a);
-  const tb = parseSemverTuple(b);
-  if (!ta || !tb) return 0;
-  for (let i = 0; i < 3; i++) {
-    if (ta[i] > tb[i]) return 1;
-    if (ta[i] < tb[i]) return -1;
+  const pa = parseSemver(a);
+  const pb = parseSemver(b);
+  if (!pa || !pb) return 0;
+
+  if (pa.major !== pb.major) return pa.major > pb.major ? 1 : -1;
+  if (pa.minor !== pb.minor) return pa.minor > pb.minor ? 1 : -1;
+  if (pa.patch !== pb.patch) return pa.patch > pb.patch ? 1 : -1;
+
+  const aHasPre = pa.prerelease.length > 0;
+  const bHasPre = pb.prerelease.length > 0;
+  if (!aHasPre && !bHasPre) return 0;
+  if (!aHasPre && bHasPre) return 1; // stable > prerelease
+  if (aHasPre && !bHasPre) return -1;
+
+  const maxLen = Math.max(pa.prerelease.length, pb.prerelease.length);
+  for (let i = 0; i < maxLen; i++) {
+    const idA = pa.prerelease[i];
+    const idB = pb.prerelease[i];
+    if (idA === undefined) return -1;
+    if (idB === undefined) return 1;
+    if (idA === idB) continue;
+
+    const numA = /^\d+$/.test(idA) ? Number(idA) : null;
+    const numB = /^\d+$/.test(idB) ? Number(idB) : null;
+    if (numA !== null && numB !== null) {
+      return numA > numB ? 1 : -1;
+    }
+    if (numA !== null && numB === null) return -1; // numeric < non-numeric per SemVer 2.0
+    if (numA === null && numB !== null) return 1;
+    return idA > idB ? 1 : -1;
   }
   return 0;
+}
+
+export function isPrereleaseTag(tagOrVersion: string): boolean {
+  const parsed = parseSemver(tagOrVersion);
+  return Boolean(parsed && parsed.prerelease.length > 0);
+}
+
+export function inferDefaultChannel(version: string): UpdateChannel {
+  return isPrereleaseTag(version) ? 'beta' : 'stable';
+}
+
+export function resolveEffectiveChannel(
+  requested: UpdateChannel | undefined,
+  info: Pick<AppBuildInfo, 'canUseDevChannel' | 'defaultChannel'>
+): UpdateChannel {
+  if (requested === 'dev') {
+    return info.canUseDevChannel ? 'dev' : 'stable';
+  }
+  if (requested === 'beta' || requested === 'stable') {
+    return requested;
+  }
+  return info.defaultChannel;
 }
 
 export function pickRecommendedReleaseAsset(
@@ -120,6 +194,65 @@ export function pickRecommendedReleaseAsset(
     }
   }
   return best ? best.asset : null;
+}
+
+export interface GitHubReleaseApiItem {
+  tag_name: string;
+  name?: string;
+  draft?: boolean;
+  prerelease?: boolean;
+  target_commitish?: string;
+  published_at?: string;
+  html_url: string;
+  body?: string;
+  assets?: Array<{
+    name: string;
+    browser_download_url: string;
+    size: number;
+  }>;
+}
+
+export function selectReleaseForChannel(
+  releases: GitHubReleaseApiItem[],
+  channel: 'stable' | 'beta',
+  platform: NodeJS.Platform = process.platform,
+  arch: string = process.arch
+): GitHubReleaseInfo | null {
+  const eligible = releases.filter((rel) => {
+    if (!rel || rel.draft) return false;
+    const isPre = Boolean(rel.prerelease) || isPrereleaseTag(rel.tag_name);
+    if (channel === 'stable' && isPre) return false;
+    return true;
+  });
+
+  if (eligible.length === 0) return null;
+
+  eligible.sort((a, b) => {
+    const semverDiff = compareSemver(b.tag_name, a.tag_name);
+    if (semverDiff !== 0) return semverDiff;
+    const dateA = a.published_at ? Date.parse(a.published_at) : 0;
+    const dateB = b.published_at ? Date.parse(b.published_at) : 0;
+    return dateB - dateA;
+  });
+
+  const best = eligible[0];
+  const assets: GitHubReleaseAsset[] = (best.assets || []).map((a) => ({
+    name: a.name,
+    downloadUrl: a.browser_download_url,
+    size: a.size,
+  }));
+
+  return {
+    tagName: best.tag_name,
+    name: best.name || best.tag_name,
+    prerelease: Boolean(best.prerelease) || isPrereleaseTag(best.tag_name),
+    targetCommitish: best.target_commitish,
+    publishedAt: best.published_at || '',
+    htmlUrl: best.html_url,
+    notes: best.body || '',
+    assets,
+    recommendedAsset: pickRecommendedReleaseAsset(assets, platform, arch),
+  };
 }
 
 export function shouldRunNpmInstall(changedFiles: string[]): boolean {
@@ -246,7 +379,7 @@ export async function getAppBuildInfo(options: {
     version: options.appVersion || '0.1.0',
     commitHash: 'unknown',
     shortHash: 'unknown',
-    branch: 'main',
+    branch: DEV_TRACKING_BRANCH,
     commitDate: '',
     commitMessage: '',
     dirty: false,
@@ -256,12 +389,16 @@ export async function getAppBuildInfo(options: {
     buildTime: new Date().toISOString(),
   };
 
+  const version = options.appVersion || embedded.version || '0.1.0';
+  const defaultChannel = inferDefaultChannel(version);
   const gitRoot = await detectGitRepoRoot(options.appRoot, options.isPackaged);
   if (!gitRoot) {
     return {
       ...embedded,
-      version: embedded.version || options.appVersion || '0.1.0',
+      version,
       updateMode: 'release',
+      canUseDevChannel: false,
+      defaultChannel,
       isPackaged: options.isPackaged,
     };
   }
@@ -279,11 +416,11 @@ export async function getAppBuildInfo(options: {
       ]);
 
     const repo = parseGitHubRepoUrl(remoteUrl);
-    const branch = branchRaw && branchRaw !== 'HEAD' ? branchRaw : embedded.branch || 'main';
+    const branch = branchRaw && branchRaw !== 'HEAD' ? branchRaw : embedded.branch || DEV_TRACKING_BRANCH;
 
     return {
       ...embedded,
-      version: options.appVersion || embedded.version || '0.1.0',
+      version,
       commitHash: commitHash || embedded.commitHash,
       shortHash:
         shortHash ||
@@ -296,19 +433,26 @@ export async function getAppBuildInfo(options: {
       repoName: repo.name,
       repoUrl: repo.url,
       updateMode: 'git',
+      canUseDevChannel: true,
+      defaultChannel,
       isPackaged: options.isPackaged,
     };
   } catch {
     return {
       ...embedded,
-      version: options.appVersion || embedded.version || '0.1.0',
+      version,
       updateMode: 'git',
+      canUseDevChannel: true,
+      defaultChannel,
       isPackaged: options.isPackaged,
     };
   }
 }
 
-async function fetchGitHubJson<T>(url: string, version: string): Promise<{ ok: boolean; status: number; data?: T }> {
+async function fetchGitHubJson<T>(
+  url: string,
+  version: string
+): Promise<{ ok: boolean; status: number; data?: T }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
@@ -348,19 +492,6 @@ interface GitHubCompareApiResponse {
   commits?: GitHubCommitApiResponse[];
 }
 
-interface GitHubReleaseApiResponse {
-  tag_name: string;
-  name?: string;
-  published_at?: string;
-  html_url: string;
-  body?: string;
-  assets?: Array<{
-    name: string;
-    browser_download_url: string;
-    size: number;
-  }>;
-}
-
 function mapGitHubCommit(raw: GitHubCommitApiResponse): GitHubCommitSummary {
   const fullMessage = raw.commit?.message || '';
   const firstLine = fullMessage.split(/\r?\n/)[0] || '';
@@ -382,23 +513,71 @@ export async function checkForGitHubUpdates(options: {
   appRoot: string;
   isPackaged: boolean;
   appVersion: string;
+  channel?: UpdateChannel;
   embedded?: EmbeddedBuildMeta;
 }): Promise<UpdateCheckResult> {
   const current = await getAppBuildInfo(options);
+  const channel = resolveEffectiveChannel(options.channel, current);
   const checkedAt = Date.now();
   const apiBase = `https://api.github.com/repos/${current.repoOwner}/${current.repoName}`;
 
   try {
-    const [commitRes, releaseRes] = await Promise.all([
-      fetchGitHubJson<GitHubCommitApiResponse>(
-        `${apiBase}/commits/${encodeURIComponent(current.branch)}`,
+    // 1. STABLE or BETA channel -> GitHub Releases only (never pulls random commits)
+    if (channel === 'stable' || channel === 'beta') {
+      const releasesRes = await fetchGitHubJson<GitHubReleaseApiItem[]>(
+        `${apiBase}/releases?per_page=30`,
         current.version
-      ),
-      fetchGitHubJson<GitHubReleaseApiResponse>(
-        `${apiBase}/releases/latest`,
-        current.version
-      ).catch(() => ({ ok: false, status: 404, data: undefined })),
-    ]);
+      );
+
+      if (!releasesRes.ok || !Array.isArray(releasesRes.data)) {
+        throw new Error(
+          releasesRes.status === 403
+            ? 'GitHub API rate limit reached. Try again shortly.'
+            : `GitHub Releases API returned HTTP ${releasesRes.status}`
+        );
+      }
+
+      const latestRelease = selectReleaseForChannel(releasesRes.data, channel);
+      if (!latestRelease) {
+        return {
+          status: 'no-release',
+          channel,
+          mode: 'release',
+          repoUrl: current.repoUrl,
+          branch: DEV_TRACKING_BRANCH,
+          current,
+          latestCommit: null,
+          latestRelease: null,
+          behindBy: 0,
+          aheadBy: 0,
+          incomingCommits: [],
+          checkedAt,
+        };
+      }
+
+      const cmp = compareSemver(latestRelease.tagName, current.version);
+      return {
+        status: cmp > 0 ? 'update-available' : 'up-to-date',
+        channel,
+        mode: 'release',
+        repoUrl: current.repoUrl,
+        branch: DEV_TRACKING_BRANCH,
+        current,
+        latestCommit: null,
+        latestRelease,
+        behindBy: cmp > 0 ? 1 : 0,
+        aheadBy: 0,
+        incomingCommits: [],
+        checkedAt,
+      };
+    }
+
+    // 2. DEV channel (local Git workspace only) -> Strictly tracks origin/main
+    const targetBranch = DEV_TRACKING_BRANCH;
+    const commitRes = await fetchGitHubJson<GitHubCommitApiResponse>(
+      `${apiBase}/commits/${encodeURIComponent(targetBranch)}`,
+      current.version
+    );
 
     if (!commitRes.ok || !commitRes.data) {
       throw new Error(
@@ -409,37 +588,16 @@ export async function checkForGitHubUpdates(options: {
     }
 
     const latestCommit = mapGitHubCommit(commitRes.data);
-    let latestRelease: GitHubReleaseInfo | null = null;
-    if (releaseRes.ok && releaseRes.data) {
-      const assets: GitHubReleaseAsset[] = (releaseRes.data.assets || []).map((a) => ({
-        name: a.name,
-        downloadUrl: a.browser_download_url,
-        size: a.size,
-      }));
-      latestRelease = {
-        tagName: releaseRes.data.tag_name,
-        name: releaseRes.data.name || releaseRes.data.tag_name,
-        publishedAt: releaseRes.data.published_at || '',
-        htmlUrl: releaseRes.data.html_url,
-        notes: releaseRes.data.body || '',
-        assets,
-        recommendedAsset: pickRecommendedReleaseAsset(assets),
-      };
-    }
-
     if (current.commitHash === latestCommit.hash) {
-      const releaseNewer =
-        current.updateMode === 'release' &&
-        latestRelease &&
-        compareSemver(latestRelease.tagName, current.version) > 0;
       return {
-        status: releaseNewer ? 'update-available' : 'up-to-date',
-        mode: current.updateMode,
+        status: 'up-to-date',
+        channel: 'dev',
+        mode: 'git',
         repoUrl: current.repoUrl,
-        branch: current.branch,
+        branch: targetBranch,
         current,
         latestCommit,
-        latestRelease,
+        latestRelease: null,
         behindBy: 0,
         aheadBy: 0,
         incomingCommits: [],
@@ -455,12 +613,11 @@ export async function checkForGitHubUpdates(options: {
     const hasValidSha = /^[0-9a-f]{7,40}$/i.test(current.commitHash);
     if (hasValidSha) {
       const compareRes = await fetchGitHubJson<GitHubCompareApiResponse>(
-        `${apiBase}/compare/${encodeURIComponent(current.commitHash)}...${encodeURIComponent(current.branch)}`,
+        `${apiBase}/compare/${encodeURIComponent(current.commitHash)}...${encodeURIComponent(targetBranch)}`,
         current.version
       ).catch(() => ({ ok: false, status: 404, data: undefined }));
 
       if (compareRes.ok && compareRes.data) {
-        // compare/BASE...HEAD where BASE=local, HEAD=remote
         behindBy = compareRes.data.ahead_by || 0;
         aheadBy = compareRes.data.behind_by || 0;
         incomingCommits = (compareRes.data.commits || [])
@@ -468,24 +625,18 @@ export async function checkForGitHubUpdates(options: {
           .reverse()
           .slice(0, 20);
 
-        if (compareRes.data.status === 'identical') {
-          status = 'up-to-date';
-        } else if (compareRes.data.status === 'ahead') {
-          status = 'update-available';
-        } else if (compareRes.data.status === 'behind') {
-          status = 'ahead';
-        } else {
-          status = 'diverged';
-        }
-      } else if (current.updateMode === 'git') {
-        // Local HEAD may contain unpushed commits unknown to GitHub API -> use local git fetch + rev-list
+        if (compareRes.data.status === 'identical') status = 'up-to-date';
+        else if (compareRes.data.status === 'ahead') status = 'update-available';
+        else if (compareRes.data.status === 'behind') status = 'ahead';
+        else status = 'diverged';
+      } else {
         const gitRoot = await detectGitRepoRoot(options.appRoot, options.isPackaged);
         if (gitRoot) {
           try {
-            await runGit(gitRoot, ['fetch', '--quiet', 'origin', current.branch], 20000);
+            await runGit(gitRoot, ['fetch', '--quiet', 'origin', targetBranch], 20000);
             const counts = await runGit(
               gitRoot,
-              ['rev-list', '--left-right', '--count', `HEAD...origin/${current.branch}`],
+              ['rev-list', '--left-right', '--count', `HEAD...origin/${targetBranch}`],
               5000
             );
             const [leftStr, rightStr] = counts.split(/\s+/);
@@ -501,7 +652,7 @@ export async function checkForGitHubUpdates(options: {
                 gitRoot,
                 [
                   'log',
-                  `HEAD..origin/${current.branch}`,
+                  `HEAD..origin/${targetBranch}`,
                   '--max-count=20',
                   '--format=%H%x1f%h%x1f%s%x1f%an%x1f%cI',
                 ],
@@ -523,23 +674,10 @@ export async function checkForGitHubUpdates(options: {
                 });
             }
           } catch {
-            // fallback to latest commit comparison
             behindBy = 1;
             incomingCommits = [latestCommit];
             status = 'update-available';
           }
-        }
-      } else {
-        // Packaged mode without matching compare SHA
-        const releaseNewer =
-          latestRelease && compareSemver(latestRelease.tagName, current.version) > 0;
-        if (releaseNewer) {
-          status = 'update-available';
-          behindBy = 1;
-        } else {
-          status = 'update-available';
-          behindBy = 1;
-          incomingCommits = [latestCommit];
         }
       }
     } else {
@@ -550,12 +688,13 @@ export async function checkForGitHubUpdates(options: {
 
     return {
       status,
-      mode: current.updateMode,
+      channel: 'dev',
+      mode: 'git',
       repoUrl: current.repoUrl,
-      branch: current.branch,
+      branch: targetBranch,
       current,
       latestCommit,
-      latestRelease,
+      latestRelease: null,
       behindBy,
       aheadBy,
       incomingCommits,
@@ -564,9 +703,10 @@ export async function checkForGitHubUpdates(options: {
   } catch (err) {
     return {
       status: 'error',
-      mode: current.updateMode,
+      channel,
+      mode: channel === 'dev' ? 'git' : 'release',
       repoUrl: current.repoUrl,
-      branch: current.branch,
+      branch: DEV_TRACKING_BRANCH,
       current,
       latestCommit: null,
       latestRelease: null,
@@ -591,7 +731,7 @@ export async function applyGitHubUpdate(options: {
   if (updateLock) {
     return {
       ok: false,
-      mode: options.isPackaged ? 'release' : 'git',
+      mode: options.applyOptions?.channel === 'dev' ? 'git' : 'release',
       error: 'An update is already in progress.',
       logs: [],
     };
@@ -606,11 +746,21 @@ export async function applyGitHubUpdate(options: {
 
   try {
     const info = await getAppBuildInfo(options);
+    const channel = resolveEffectiveChannel(options.applyOptions?.channel, info);
 
-    if (info.updateMode === 'git') {
+    if (channel === 'dev' && info.canUseDevChannel) {
       const gitRoot = await detectGitRepoRoot(options.appRoot, options.isPackaged);
       if (!gitRoot) {
         throw new Error('Git repository root could not be resolved.');
+      }
+
+      if (info.branch !== DEV_TRACKING_BRANCH) {
+        return {
+          ok: false,
+          mode: 'git',
+          error: `NOT_ON_MAIN_BRANCH:${info.branch}`,
+          logs,
+        };
       }
 
       emit('checking', 'Checking local Git status…', 8);
@@ -638,19 +788,19 @@ export async function applyGitHubUpdate(options: {
 
       const previousCommit = await runGit(gitRoot, ['rev-parse', 'HEAD'], 5000);
 
-      emit('fetching', `Fetching latest commits from origin/${info.branch}…`, 32);
+      emit('fetching', `Fetching latest commits from origin/${DEV_TRACKING_BRANCH}…`, 32);
       await runCommandStreaming(
         'git',
-        ['fetch', 'origin', info.branch],
+        ['fetch', 'origin', DEV_TRACKING_BRANCH],
         gitRoot,
         (line) => emit('fetching', line, 36),
         60000
       );
 
-      emit('pulling', `Pulling origin/${info.branch} (fast-forward)…`, 50);
+      emit('pulling', `Pulling origin/${DEV_TRACKING_BRANCH} (fast-forward)…`, 50);
       await runCommandStreaming(
         'git',
-        ['pull', '--ff-only', 'origin', info.branch],
+        ['pull', '--ff-only', 'origin', DEV_TRACKING_BRANCH],
         gitRoot,
         (line) => emit('pulling', line, 55),
         60000
@@ -702,7 +852,7 @@ export async function applyGitHubUpdate(options: {
       };
     }
 
-    // Release / Packaged Mode
+    // Stable / Beta Release Mode
     const assetUrl = options.applyOptions?.assetUrl;
     const assetName = options.applyOptions?.assetName;
     if (!assetUrl || !assetName) {
@@ -777,7 +927,7 @@ export async function applyGitHubUpdate(options: {
     emit('error', message);
     return {
       ok: false,
-      mode: options.isPackaged ? 'release' : 'git',
+      mode: options.applyOptions?.channel === 'dev' ? 'git' : 'release',
       error: message,
       logs,
     };

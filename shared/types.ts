@@ -383,8 +383,12 @@ export interface EmbeddedBuildMeta {
   buildTime: string;
 }
 
+export type UpdateChannel = 'stable' | 'beta' | 'dev';
+
 export interface AppBuildInfo extends EmbeddedBuildMeta {
   updateMode: 'git' | 'release';
+  canUseDevChannel: boolean;
+  defaultChannel: UpdateChannel;
   isPackaged: boolean;
 }
 
@@ -406,6 +410,8 @@ export interface GitHubReleaseAsset {
 export interface GitHubReleaseInfo {
   tagName: string;
   name: string;
+  prerelease: boolean;
+  targetCommitish?: string;
   publishedAt: string;
   htmlUrl: string;
   notes: string;
@@ -418,10 +424,12 @@ export type UpdateCheckStatus =
   | 'update-available'
   | 'ahead'
   | 'diverged'
+  | 'no-release'
   | 'error';
 
 export interface UpdateCheckResult {
   status: UpdateCheckStatus;
+  channel: UpdateChannel;
   mode: 'git' | 'release';
   repoUrl: string;
   branch: string;
@@ -455,6 +463,7 @@ export interface UpdateProgressEvent {
 }
 
 export interface UpdateApplyOptions {
+  channel?: UpdateChannel;
   stashLocalChanges?: boolean;
   assetUrl?: string;
   assetName?: string;
@@ -551,7 +560,7 @@ export interface KalemAPI {
   consumePendingOpenTargets?: () => Promise<ExternalOpenTarget[]>;
   onOpenTarget?: (callback: (target: ExternalOpenTarget) => void) => () => void;
   getAppBuildInfo?: () => Promise<AppBuildInfo>;
-  checkForUpdates?: () => Promise<UpdateCheckResult>;
+  checkForUpdates?: (channel?: UpdateChannel) => Promise<UpdateCheckResult>;
   applyUpdate?: (options?: UpdateApplyOptions) => Promise<UpdateApplyResult>;
   relaunchApp?: () => Promise<void>;
   openExternalUrl?: (url: string) => Promise<boolean>;

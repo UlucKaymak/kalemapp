@@ -72,7 +72,7 @@ const api: KalemAPI = {
     };
   },
   getAppBuildInfo: () => ipcRenderer.invoke('app:get-build-info'),
-  checkForUpdates: () => ipcRenderer.invoke('updater:check'),
+  checkForUpdates: (channel) => ipcRenderer.invoke('updater:check', channel),
   applyUpdate: (options) => ipcRenderer.invoke('updater:apply', options),
   relaunchApp: () => ipcRenderer.invoke('updater:relaunch'),
   openExternalUrl: (url) => ipcRenderer.invoke('app:open-external-url', url),

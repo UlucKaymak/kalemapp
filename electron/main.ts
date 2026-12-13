@@ -29,6 +29,7 @@ import type {
   NoteFrontmatter,
   ResolvedLocale,
   UpdateApplyOptions,
+  UpdateChannel,
   VaultKind,
   VaultProfile,
 } from '../shared/types';
@@ -959,11 +960,12 @@ function registerIpcHandlers() {
     })
   );
 
-  ipcMain.handle('updater:check', async () =>
+  ipcMain.handle('updater:check', async (_event, channel?: UpdateChannel) =>
     checkForGitHubUpdates({
       appRoot: app.getAppPath(),
       isPackaged: app.isPackaged,
       appVersion: app.getVersion(),
+      channel,
       embedded: getEmbeddedMeta(),
     })
   );

@@ -21,7 +21,8 @@
     "appId": "app.kalem.desktop",
     "productName": "Kalem",
     "directories": {
-      "buildResources": "build"
+      "buildResources": "build",
+      "output": "release"
     },
     "files": [
       "dist/**/*",

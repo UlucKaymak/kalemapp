@@ -3,13 +3,18 @@ import path from 'node:path';
 import {
   compareSemver,
   getAppBuildInfo,
+  inferDefaultChannel,
+  isPrereleaseTag,
   isTrustedGitHubDownloadUrl,
   parseGitHubRepoUrl,
   pickRecommendedReleaseAsset,
+  resolveEffectiveChannel,
+  selectReleaseForChannel,
   shouldRunNpmInstall,
+  type GitHubReleaseApiItem,
 } from '../electron/updaterService';
 
-describe('GitHub Self-Updater Service', () => {
+describe('GitHub Release Channel & Self-Updater Service', () => {
   it('parses HTTPS and SSH GitHub remote URLs cleanly', () => {
     expect(parseGitHubRepoUrl('https://github.com/UlucKaymak/kalemapp.git')).toEqual({
       owner: 'UlucKaymak',
@@ -30,12 +35,112 @@ describe('GitHub Self-Updater Service', () => {
     });
   });
 
-  it('compares semantic versions accurately', () => {
+  it('compares SemVer 2.0 versions including prerelease tags accurately', () => {
     expect(compareSemver('v0.2.0', '0.1.0')).toBe(1);
     expect(compareSemver('0.1.0', 'v0.1.0')).toBe(0);
     expect(compareSemver('0.1.0', '0.1.1')).toBe(-1);
+    expect(compareSemver('0.2.0', '0.2.0-beta.1')).toBe(1); // stable > prerelease
+    expect(compareSemver('0.2.0-beta.2', '0.2.0-beta.1')).toBe(1);
+    expect(compareSemver('0.2.0-beta.10', '0.2.0-beta.2')).toBe(1); // numeric identifier order
+    expect(compareSemver('0.2.0-rc.1', '0.2.0-beta.9')).toBe(1);
     expect(compareSemver('1.0.0-beta.1', '0.9.9')).toBe(1);
     expect(compareSemver('not-a-version', '0.1.0')).toBe(0);
+  });
+
+  it('infers default channel and restricts dev channel to source workspaces', () => {
+    expect(isPrereleaseTag('0.2.0-beta.1')).toBe(true);
+    expect(isPrereleaseTag('v0.2.0')).toBe(false);
+    expect(inferDefaultChannel('0.2.0-beta.1')).toBe('beta');
+    expect(inferDefaultChannel('0.2.0')).toBe('stable');
+
+    expect(
+      resolveEffectiveChannel('dev', { canUseDevChannel: false, defaultChannel: 'stable' })
+    ).toBe('stable');
+    expect(
+      resolveEffectiveChannel('dev', { canUseDevChannel: true, defaultChannel: 'stable' })
+    ).toBe('dev');
+    expect(
+      resolveEffectiveChannel('beta', { canUseDevChannel: false, defaultChannel: 'stable' })
+    ).toBe('beta');
+    expect(
+      resolveEffectiveChannel(undefined, { canUseDevChannel: true, defaultChannel: 'beta' })
+    ).toBe('beta');
+  });
+
+  it('filters GitHub Releases properly for Stable vs Beta channels', () => {
+    const releases: GitHubReleaseApiItem[] = [
+      {
+        tag_name: 'v0.3.0-beta.1',
+        name: 'Kalem 0.3.0 Beta 1',
+        draft: true,
+        prerelease: true,
+        published_at: '2026-12-15T00:00:00Z',
+        html_url: 'https://github.com/UlucKaymak/kalemapp/releases/tag/v0.3.0-beta.1',
+        assets: [],
+      },
+      {
+        tag_name: 'v0.2.0-beta.2',
+        name: 'Kalem 0.2.0 Beta 2',
+        draft: false,
+        prerelease: true,
+        published_at: '2026-12-14T12:00:00Z',
+        html_url: 'https://github.com/UlucKaymak/kalemapp/releases/tag/v0.2.0-beta.2',
+        body: 'Beta features',
+        assets: [
+          {
+            name: 'Kalem-0.2.0-beta.2-arm64.dmg',
+            browser_download_url: 'https://github.com/UlucKaymak/kalemapp/releases/download/v0.2.0-beta.2/Kalem.dmg',
+            size: 42_000_000,
+          },
+        ],
+      },
+      {
+        tag_name: 'v0.2.0-beta.1',
+        name: 'Kalem 0.2.0 Beta 1',
+        draft: false,
+        prerelease: true,
+        published_at: '2026-12-13T12:00:00Z',
+        html_url: 'https://github.com/UlucKaymak/kalemapp/releases/tag/v0.2.0-beta.1',
+        assets: [],
+      },
+      {
+        tag_name: 'v0.1.5',
+        name: 'Kalem 0.1.5',
+        draft: false,
+        prerelease: false,
+        published_at: '2026-12-10T12:00:00Z',
+        html_url: 'https://github.com/UlucKaymak/kalemapp/releases/tag/v0.1.5',
+        body: 'Stable bugfixes',
+        assets: [],
+      },
+    ];
+
+    // Stable ignores drafts and prereleases
+    const stableChoice = selectReleaseForChannel(releases, 'stable', 'darwin', 'arm64');
+    expect(stableChoice?.tagName).toBe('v0.1.5');
+    expect(stableChoice?.prerelease).toBe(false);
+
+    // Beta ignores drafts, picks highest semver (v0.2.0-beta.2 > v0.2.0-beta.1 > v0.1.5)
+    const betaChoice = selectReleaseForChannel(releases, 'beta', 'darwin', 'arm64');
+    expect(betaChoice?.tagName).toBe('v0.2.0-beta.2');
+    expect(betaChoice?.prerelease).toBe(true);
+    expect(betaChoice?.recommendedAsset?.name).toBe('Kalem-0.2.0-beta.2-arm64.dmg');
+
+    // If a newer stable v0.2.0 arrives, Beta users also receive v0.2.0
+    const withNewStable: GitHubReleaseApiItem[] = [
+      ...releases,
+      {
+        tag_name: 'v0.2.0',
+        name: 'Kalem 0.2.0',
+        draft: false,
+        prerelease: false,
+        published_at: '2026-12-15T10:00:00Z',
+        html_url: 'https://github.com/UlucKaymak/kalemapp/releases/tag/v0.2.0',
+        assets: [],
+      },
+    ];
+    expect(selectReleaseForChannel(withNewStable, 'beta')?.tagName).toBe('v0.2.0');
+    expect(selectReleaseForChannel(withNewStable, 'stable')?.tagName).toBe('v0.2.0');
   });
 
   it('picks the best release asset per platform and architecture', () => {
@@ -91,6 +196,8 @@ describe('GitHub Self-Updater Service', () => {
     });
 
     expect(liveInfo.updateMode).toBe('git');
+    expect(liveInfo.canUseDevChannel).toBe(true);
+    expect(liveInfo.defaultChannel).toBe('stable');
     expect(liveInfo.commitHash).toMatch(/^[0-9a-f]{40}$/i);
     expect(liveInfo.shortHash).toBe(liveInfo.commitHash.slice(0, 7));
     expect(liveInfo.repoOwner).toBe('UlucKaymak');
@@ -99,9 +206,9 @@ describe('GitHub Self-Updater Service', () => {
     const packagedInfo = await getAppBuildInfo({
       appRoot: repoRoot,
       isPackaged: true,
-      appVersion: '0.1.0',
+      appVersion: '0.2.0-beta.1',
       embedded: {
-        version: '0.1.0',
+        version: '0.2.0-beta.1',
         commitHash: '1234567890abcdef1234567890abcdef12345678',
         shortHash: '1234567',
         branch: 'main',
@@ -116,6 +223,8 @@ describe('GitHub Self-Updater Service', () => {
     });
 
     expect(packagedInfo.updateMode).toBe('release');
+    expect(packagedInfo.canUseDevChannel).toBe(false);
+    expect(packagedInfo.defaultChannel).toBe('beta');
     expect(packagedInfo.shortHash).toBe('1234567');
   });
 });
