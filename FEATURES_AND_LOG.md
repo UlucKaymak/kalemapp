@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Çapraz Platform GitHub Actions Release Sertleştirmesi (macOS, Windows, Linux)
+- **`package.json` & `.github/workflows/release.yml`:**
+  - Linux `.deb` paketlemesinin Ubuntu CI üzerinde hatasız çalışması için `author`, `homepage`, `repository` ve `linux.maintainer` alanları eklendi.
+  - Tüm platformlar için standart çıktı dosya adları (`Kalem-${version}-mac-${arch}`, `Kalem-${version}-win-${arch}`, `Kalem-${version}-linux-${arch}`), macOS `arm64 + x64` (`.dmg` + `.zip`), Windows NSIS `.exe` ve Linux `.AppImage + .deb` hedefleri yapılandırıldı.
+  - GitHub Actions `workflow_dispatch` üzerinden manuel Mac/Windows/Linux build (isteğe bağlı `publish_release` anahtarıyla) desteği eklendi.
+
 ### 2026-12-14 — GitHub Hız Limiti / Private Repo Yedeklemesi, Keychain Token & `electron-builder` Paketleme
 - **Çok Katmanlı Güncelleme Yedeklemesi (`electron/updaterService.ts`, `electron/main.ts`, `shared/types.ts`):**
   - `api.github.com` 403 hız limiti (örn. iCloud Private Relay / paylaşımlı IP) veya özel (private) repo durumunda otomatik yedekleme eklendi: açık repolarda sıfır limitli `/releases.atom` + `expanded_assets` ayrıştırıcısı, yerel Git çalışma alanında ise mevcut Git kimliğiyle `git ls-remote --tags origin` ve `git fetch origin main`.

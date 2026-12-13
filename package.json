@@ -3,6 +3,12 @@
   "productName": "Kalem",
   "version": "0.1.0",
   "description": "Kalem — Local-first Markdown workspace uniting Obsidian wikilinks & Graph View, Notion blocks & Bases, and Miro infinite Canvas.",
+  "author": "UlucKaymak <uluckaymak@users.noreply.github.com>",
+  "homepage": "https://github.com/UlucKaymak/kalemapp",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/UlucKaymak/kalemapp.git"
+  },
   "main": "dist-electron/main.cjs",
   "scripts": {
     "dev": "node scripts/dev.mjs",
@@ -57,6 +63,7 @@
     "mac": {
       "category": "public.app-category.productivity",
       "icon": "build/icon.icns",
+      "artifactName": "Kalem-${version}-mac-${arch}.${ext}",
       "extendInfo": {
         "CFBundleDocumentTypes": [
           {
@@ -108,11 +115,26 @@
       }
     },
     "win": {
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "artifactName": "Kalem-${version}-win-${arch}.${ext}",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
     },
     "linux": {
       "category": "Office",
       "icon": "build/icon.png",
+      "maintainer": "UlucKaymak <uluckaymak@users.noreply.github.com>",
+      "artifactName": "Kalem-${version}-linux-${arch}.${ext}",
       "mimeTypes": [
         "text/markdown",
         "text/x-markdown",

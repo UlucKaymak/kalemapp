@@ -1,4 +1,4 @@
-name: Release Kalem (Stable & Beta)
+name: Release Kalem (macOS, Windows, Linux)
 
 on:
   push:
@@ -9,7 +9,13 @@ on:
       tag:
         description: 'Release tag (e.g. v0.1.0 or v0.1.1-beta)'
         required: true
+        default: 'v0.1.0-beta'
         type: string
+      publish_release:
+        description: 'Publish artifacts to GitHub Releases'
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: write
@@ -21,6 +27,7 @@ jobs:
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
+      should_publish: ${{ steps.meta.outputs.should_publish }}
     steps:
       - name: Resolve release metadata
         id: meta
@@ -28,8 +35,10 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             TAG="${{ github.event.inputs.tag }}"
+            SHOULD_PUBLISH="${{ github.event.inputs.publish_release }}"
           else
             TAG="${GITHUB_REF_NAME}"
+            SHOULD_PUBLISH="true"
           fi
           VERSION="${TAG#v}"
           if [[ "$VERSION" == *-* ]]; then
@@ -40,6 +49,7 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "should_publish=${SHOULD_PUBLISH}" >> "$GITHUB_OUTPUT"
 
   build:
     needs: prepare
@@ -49,13 +59,13 @@ jobs:
         include:
           - os: macos-latest
             platform: mac
-            builder_args: --mac dmg zip
+            builder_args: --mac dmg zip --arm64 --x64
           - os: windows-latest
             platform: win
-            builder_args: --win nsis
+            builder_args: --win nsis --x64
           - os: ubuntu-latest
             platform: linux
-            builder_args: --linux AppImage deb
+            builder_args: --linux AppImage deb --x64
 
     runs-on: ${{ matrix.os }}
     steps:
@@ -82,9 +92,10 @@ jobs:
           npm run typecheck
           npm test
 
-      - name: Build application & installer
+      - name: Build application & platform installers
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
+        shell: bash
         run: |
           npm run build
           npx electron-builder ${{ matrix.builder_args }} --publish never
@@ -101,17 +112,18 @@ jobs:
             -name '*.AppImage' -o \
             -name '*.deb' \
           \) ! -name '*.blockmap' -exec cp {} artifacts/ \;
-          ls -la artifacts
+          ls -lh artifacts
 
       - name: Upload platform artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: kalem-${{ matrix.platform }}
+          name: kalem-${{ matrix.platform }}-${{ needs.prepare.outputs.tag }}
           path: artifacts/*
           if-no-files-found: error
 
   publish:
     needs: [prepare, build]
+    if: ${{ needs.prepare.outputs.should_publish == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download all platform artifacts
@@ -119,6 +131,10 @@ jobs:
         with:
           path: dist-artifacts
           merge-multiple: true
+
+      - name: Verify downloaded artifacts
+        shell: bash
+        run: ls -lh dist-artifacts
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
