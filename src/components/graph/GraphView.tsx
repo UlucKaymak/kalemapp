@@ -1,14 +1,18 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { NoteSummary, ThemeMode } from '@shared/types';
 import { AppIcon } from '@/components/common/AppIcon';
 import {
+  ArrowUpRight,
   Crosshair,
   ExternalLink,
   Hash,
-  Search,
-  ZoomIn,
-  ZoomOut,
+  Maximize2,
+  Minus,
+  Plus,
   RotateCcw,
+  Search,
+  SlidersHorizontal,
+  X,
 } from 'lucide-react';
 
 interface GraphViewProps {
@@ -38,6 +42,44 @@ interface SimEdge {
   kind: 'wikilink' | 'tag';
 }
 
+interface GraphPalette {
+  bg: string;
+  accent: string;
+  accentSoft: string;
+  textPrimary: string;
+  textSecondary: string;
+  textMuted: string;
+  borderStrong: string;
+  tagColor: string;
+  isDark: boolean;
+}
+
+function readGraphPalette(fallbackTheme: ThemeMode): GraphPalette {
+  const root = document.documentElement;
+  const cs = getComputedStyle(root);
+  const get = (v: string, fb: string) => cs.getPropertyValue(v).trim() || fb;
+  const isDark =
+    (root.getAttribute('data-theme') || fallbackTheme) === 'dark';
+
+  return {
+    bg: get('--vsc-editor-bg', isDark ? '#141414' : '#ffffff'),
+    accent: get('--accent', isDark ? '#f0f0f0' : '#141414'),
+    accentSoft: get(
+      '--accent-soft',
+      isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)'
+    ),
+    textPrimary: get('--text-primary', isDark ? '#e6e6e6' : '#1a1a1a'),
+    textSecondary: get('--text-secondary', isDark ? '#a0a0a0' : '#555555'),
+    textMuted: get('--text-muted', isDark ? '#666666' : '#8a8a8a'),
+    borderStrong: get(
+      '--vsc-border-strong',
+      isDark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.16)'
+    ),
+    tagColor: get('--sage', isDark ? '#70c492' : '#2d7a4f'),
+    isDark,
+  };
+}
+
 export const GraphView: React.FC<GraphViewProps> = ({
   notes,
   activeNoteId,
@@ -49,10 +91,25 @@ export const GraphView: React.FC<GraphViewProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
+  // Filters & Display controls (Obsidian-style)
   const [localOnly, setLocalOnly] = useState(initialLocalMode);
-  const [showTags, setShowTags] = useState(true);
+  const [showTags, setShowTags] = useState(false);
+  const [showUnresolved, setShowUnresolved] = useState(true);
+  const [showOrphans, setShowOrphans] = useState(true);
+  const [showArrows, setShowArrows] = useState(false);
+  const [nodeScale, setNodeScale] = useState(1);
+  const [labelFadeZoom, setLabelFadeZoom] = useState(0.65);
+
+  // Force simulation controls
+  const [repulsion, setRepulsion] = useState(3200);
+  const [linkDistance, setLinkDistance] = useState(110);
+  const [centerGravity, setCenterGravity] = useState(0.01);
+
+  // UI state
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(activeNoteId);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [zoomPercent, setZoomPercent] = useState(100);
 
   const simNodesRef = useRef<SimNode[]>([]);
   const simEdgesRef = useRef<SimEdge[]>([]);
@@ -62,14 +119,28 @@ export const GraphView: React.FC<GraphViewProps> = ({
   const isPanningRef = useRef(false);
   const lastPointerRef = useRef({ x: 0, y: 0 });
   const dragMovedRef = useRef(false);
+  const paletteRef = useRef<GraphPalette>(readGraphPalette(theme));
 
-  // Sync initialLocalMode prop changes
+  // Keep live theme/accent palette synced whenever CSS vars or theme attributes change
+  useEffect(() => {
+    const syncPalette = () => {
+      paletteRef.current = readGraphPalette(theme);
+    };
+    syncPalette();
+    const obs = new MutationObserver(syncPalette);
+    obs.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['style', 'data-theme', 'data-theme-style'],
+    });
+    return () => obs.disconnect();
+  }, [theme]);
+
   useEffect(() => {
     setLocalOnly(initialLocalMode);
   }, [initialLocalMode]);
 
-  // Build graph model from vault notes
-  const { graphNodes, graphEdges } = useMemo(() => {
+  // Build graph nodes & edges from vault notes
+  const { graphNodes, graphEdges, adjacency } = useMemo(() => {
     const noteByKey = new Map<string, NoteSummary>();
     for (const n of notes) {
       noteByKey.set(n.name.toLowerCase(), n);
@@ -83,22 +154,22 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
     const addEdge = (a: string, b: string, kind: 'wikilink' | 'tag') => {
       if (a === b) return;
-      const key = a < b ? `${a}|${b}|${kind}` : `${b}|${a}|${kind}`;
+      const key = `${a}->${b}|${kind}`;
       if (edgeKeys.has(key)) return;
       edgeKeys.add(key);
       edges.push({ source: a, target: b, kind });
     };
 
     notes.forEach((n, idx) => {
-      const angle = (idx / Math.max(notes.length, 1)) * Math.PI * 2;
-      const radius = 140 + (idx % 3) * 55;
+      const goldenAngle = idx * 2.399963229728653;
+      const radius = 38 * Math.sqrt(idx + 1);
       nodeMap.set(n.id, {
         id: n.id,
         label: n.title,
         kind: 'note',
         note: n,
-        x: Math.cos(angle) * radius,
-        y: Math.sin(angle) * radius,
+        x: Math.cos(goldenAngle) * radius,
+        y: Math.sin(goldenAngle) * radius,
         vx: 0,
         vy: 0,
         degree: 0,
@@ -110,15 +181,16 @@ export const GraphView: React.FC<GraphViewProps> = ({
         const resolved = noteByKey.get(link.toLowerCase());
         if (resolved) {
           addEdge(n.id, resolved.id, 'wikilink');
-        } else {
+        } else if (showUnresolved) {
           const ghostId = `unresolved:${link.toLowerCase()}`;
           if (!nodeMap.has(ghostId)) {
+            const parent = nodeMap.get(n.id);
             nodeMap.set(ghostId, {
               id: ghostId,
               label: link,
               kind: 'unresolved',
-              x: (Math.random() - 0.5) * 300,
-              y: (Math.random() - 0.5) * 300,
+              x: (parent?.x ?? 0) + (Math.random() - 0.5) * 80,
+              y: (parent?.y ?? 0) + (Math.random() - 0.5) * 80,
               vx: 0,
               vy: 0,
               degree: 0,
@@ -132,12 +204,13 @@ export const GraphView: React.FC<GraphViewProps> = ({
         for (const tag of n.tags) {
           const tagId = `tag:${tag}`;
           if (!nodeMap.has(tagId)) {
+            const parent = nodeMap.get(n.id);
             nodeMap.set(tagId, {
               id: tagId,
               label: `#${tag}`,
               kind: 'tag',
-              x: (Math.random() - 0.5) * 360,
-              y: (Math.random() - 0.5) * 360,
+              x: (parent?.x ?? 0) + (Math.random() - 0.5) * 90,
+              y: (parent?.y ?? 0) + (Math.random() - 0.5) * 90,
               vx: 0,
               vy: 0,
               degree: 0,
@@ -148,7 +221,6 @@ export const GraphView: React.FC<GraphViewProps> = ({
       }
     }
 
-    // Filter to 1-hop neighborhood if localOnly and activeNoteId is set
     let finalNodes = Array.from(nodeMap.values());
     let finalEdges = edges;
 
@@ -163,19 +235,36 @@ export const GraphView: React.FC<GraphViewProps> = ({
     }
 
     const degreeCount = new Map<string, number>();
+    const adj = new Map<string, Set<string>>();
     for (const e of finalEdges) {
       degreeCount.set(e.source, (degreeCount.get(e.source) || 0) + 1);
       degreeCount.set(e.target, (degreeCount.get(e.target) || 0) + 1);
+      if (!adj.has(e.source)) adj.set(e.source, new Set());
+      if (!adj.has(e.target)) adj.set(e.target, new Set());
+      adj.get(e.source)!.add(e.target);
+      adj.get(e.target)!.add(e.source);
     }
+
     for (const n of finalNodes) {
       n.degree = degreeCount.get(n.id) || 0;
     }
 
-    return { graphNodes: finalNodes, graphEdges: finalEdges };
-  }, [notes, showTags, localOnly, activeNoteId]);
+    if (!showOrphans) {
+      const keepNonOrphans = new Set(
+        finalNodes
+          .filter((n) => n.degree > 0 || n.id === activeNoteId)
+          .map((n) => n.id)
+      );
+      finalNodes = finalNodes.filter((n) => keepNonOrphans.has(n.id));
+      finalEdges = finalEdges.filter(
+        (e) => keepNonOrphans.has(e.source) && keepNonOrphans.has(e.target)
+      );
+    }
+
+    return { graphNodes: finalNodes, graphEdges: finalEdges, adjacency: adj };
+  }, [notes, showTags, showUnresolved, showOrphans, localOnly, activeNoteId]);
 
   useEffect(() => {
-    // Preserve previous positions when toggling options
     const prevPos = new Map(simNodesRef.current.map((n) => [n.id, { x: n.x, y: n.y }]));
     simNodesRef.current = graphNodes.map((n) => {
       const prev = prevPos.get(n.id);
@@ -183,6 +272,52 @@ export const GraphView: React.FC<GraphViewProps> = ({
     });
     simEdgesRef.current = graphEdges;
   }, [graphNodes, graphEdges]);
+
+  // Fit all nodes cleanly into viewport
+  const fitToView = useCallback(() => {
+    const container = containerRef.current;
+    const simNodes = simNodesRef.current;
+    if (!container || simNodes.length === 0) {
+      cameraRef.current = { x: 0, y: 0, zoom: 1 };
+      setZoomPercent(100);
+      return;
+    }
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const n of simNodes) {
+      if (n.x < minX) minX = n.x;
+      if (n.x > maxX) maxX = n.x;
+      if (n.y < minY) minY = n.y;
+      if (n.y > maxY) maxY = n.y;
+    }
+    const rect = container.getBoundingClientRect();
+    const spanX = Math.max(120, maxX - minX + 120);
+    const spanY = Math.max(120, maxY - minY + 120);
+    const targetZoom = Math.min(
+      1.6,
+      Math.max(0.35, Math.min(rect.width / spanX, rect.height / spanY) * 0.86)
+    );
+    cameraRef.current = {
+      x: -(minX + maxX) / 2,
+      y: -(minY + maxY) / 2,
+      zoom: targetZoom,
+    };
+    setZoomPercent(Math.round(targetZoom * 100));
+  }, []);
+
+  const resetForcesAndDisplay = () => {
+    setShowTags(false);
+    setShowUnresolved(true);
+    setShowOrphans(true);
+    setShowArrows(false);
+    setNodeScale(1);
+    setLabelFadeZoom(0.65);
+    setRepulsion(3200);
+    setLinkDistance(110);
+    setCenterGravity(0.01);
+  };
 
   // Physics + 60fps Canvas Render Loop
   useEffect(() => {
@@ -209,41 +344,23 @@ export const GraphView: React.FC<GraphViewProps> = ({
     const ro = new ResizeObserver(resize);
     ro.observe(container);
 
-    const isDark = theme === 'dark';
-    const colors = {
-      note: isDark ? '#E5E5E5' : '#1A1A1A',
-      noteActive: isDark ? '#FFFFFF' : '#000000',
-      tag: isDark ? '#8C8C8C' : '#666666',
-      unresolved: isDark ? '#525252' : '#A3A3A3',
-      edgeLink: isDark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(0, 0, 0, 0.2)',
-      edgeTag: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.12)',
-      edgeHighlight: isDark ? '#FFFFFF' : '#000000',
-      label: isDark ? '#EAEAEA' : '#1A1A1A',
-      labelMuted: isDark ? 'rgba(255, 255, 255, 0.28)' : 'rgba(0, 0, 0, 0.28)',
-      bgGrid: isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(0, 0, 0, 0.05)',
-    };
-
     const q = searchQuery.trim().toLowerCase();
 
     const stepAndDraw = () => {
+      const pal = paletteRef.current;
       const simNodes = simNodesRef.current;
       const simEdges = simEdgesRef.current;
       const nodeById = new Map(simNodes.map((n) => [n.id, n]));
 
-      // Force simulation step
-      const repulsion = 3400;
-      const springLen = 115;
-      const springK = 0.014;
-      const gravity = 0.008;
-      const damping = 0.84;
+      const springK = 0.016;
+      const damping = 0.83;
 
       for (let i = 0; i < simNodes.length; i++) {
         const a = simNodes[i];
         if (draggingNodeRef.current?.id === a.id) continue;
 
-        // Center gravity
-        a.vx += -a.x * gravity;
-        a.vy += -a.y * gravity;
+        a.vx += -a.x * centerGravity;
+        a.vy += -a.y * centerGravity;
 
         for (let j = i + 1; j < simNodes.length; j++) {
           const b = simNodes[j];
@@ -277,7 +394,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        const targetLen = edge.kind === 'tag' ? springLen * 1.15 : springLen;
+        const targetLen = edge.kind === 'tag' ? linkDistance * 1.15 : linkDistance;
         const disp = dist - targetLen;
         const force = disp * springK;
         const fx = (dx / dist) * force;
@@ -304,7 +421,6 @@ export const GraphView: React.FC<GraphViewProps> = ({
         n.y += n.vy;
       }
 
-      // Draw frame
       const rect = container.getBoundingClientRect();
       const w = rect.width;
       const h = rect.height;
@@ -312,17 +428,19 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
       ctx.clearRect(0, 0, w, h);
 
-      // Subtle dot grid background
-      const gridSpacing = 36 * cam.zoom;
-      if (gridSpacing >= 12) {
-        ctx.fillStyle = colors.bgGrid;
-        const offsetX = ((w / 2 + cam.x * cam.zoom) % gridSpacing + gridSpacing) % gridSpacing;
-        const offsetY = ((h / 2 + cam.y * cam.zoom) % gridSpacing + gridSpacing) % gridSpacing;
+      // Subtle architectural dot grid synced with active theme
+      const gridSpacing = 32 * cam.zoom;
+      if (gridSpacing >= 14) {
+        ctx.fillStyle = pal.isDark
+          ? 'rgba(255, 255, 255, 0.035)'
+          : 'rgba(0, 0, 0, 0.045)';
+        const offsetX =
+          (((w / 2 + cam.x * cam.zoom) % gridSpacing) + gridSpacing) % gridSpacing;
+        const offsetY =
+          (((h / 2 + cam.y * cam.zoom) % gridSpacing) + gridSpacing) % gridSpacing;
         for (let gx = offsetX; gx < w; gx += gridSpacing) {
           for (let gy = offsetY; gy < h; gy += gridSpacing) {
-            ctx.beginPath();
-            ctx.arc(gx, gy, 1.2, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.fillRect(gx - 0.6, gy - 0.6, 1.2, 1.2);
           }
         }
       }
@@ -337,6 +455,16 @@ export const GraphView: React.FC<GraphViewProps> = ({
         }
       }
 
+      const getNodeRadius = (n: SimNode) => {
+        const base =
+          n.kind === 'tag'
+            ? 4.2 + Math.min(n.degree, 8) * 0.55
+            : n.kind === 'unresolved'
+              ? 4.2
+              : 5.2 + Math.min(n.degree, 12) * 0.95;
+        return base * nodeScale;
+      };
+
       ctx.save();
       ctx.translate(w / 2 + cam.x * cam.zoom, h / 2 + cam.y * cam.zoom);
       ctx.scale(cam.zoom, cam.zoom);
@@ -348,76 +476,125 @@ export const GraphView: React.FC<GraphViewProps> = ({
         if (!a || !b) continue;
 
         const isHighlighted =
-          focusId && (e.source === focusId || e.target === focusId);
+          Boolean(focusId) && (e.source === focusId || e.target === focusId);
 
+        ctx.save();
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
-        ctx.lineWidth = isHighlighted ? 2 / cam.zoom : 1.1 / cam.zoom;
-        ctx.strokeStyle = isHighlighted
-          ? colors.edgeHighlight
-          : focusId
-            ? isDark
-              ? 'rgba(255,255,255,0.06)'
-              : 'rgba(50,30,15,0.06)'
-            : e.kind === 'tag'
-              ? colors.edgeTag
-              : colors.edgeLink;
+        ctx.lineWidth = isHighlighted ? 1.6 / cam.zoom : 0.95 / cam.zoom;
+
+        if (isHighlighted) {
+          ctx.strokeStyle = pal.accent;
+          ctx.globalAlpha = 0.85;
+        } else if (focusId) {
+          ctx.strokeStyle = pal.textMuted;
+          ctx.globalAlpha = 0.1;
+        } else if (e.kind === 'tag') {
+          ctx.strokeStyle = pal.tagColor;
+          ctx.globalAlpha = 0.22;
+        } else {
+          ctx.strokeStyle = pal.textMuted;
+          ctx.globalAlpha = pal.isDark ? 0.28 : 0.24;
+        }
         ctx.stroke();
+
+        // Optional Obsidian-style directional arrowheads
+        if (showArrows && e.kind === 'wikilink' && (!focusId || isHighlighted)) {
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy);
+          const targetR = getNodeRadius(b) + 3;
+          if (dist > targetR + 8) {
+            const angle = Math.atan2(dy, dx);
+            const tipX = b.x - Math.cos(angle) * targetR;
+            const tipY = b.y - Math.sin(angle) * targetR;
+            const headLen = 5.5 / Math.max(cam.zoom, 0.75);
+            ctx.beginPath();
+            ctx.moveTo(tipX, tipY);
+            ctx.lineTo(
+              tipX - headLen * Math.cos(angle - Math.PI / 6),
+              tipY - headLen * Math.sin(angle - Math.PI / 6)
+            );
+            ctx.lineTo(
+              tipX - headLen * Math.cos(angle + Math.PI / 6),
+              tipY - headLen * Math.sin(angle + Math.PI / 6)
+            );
+            ctx.closePath();
+            ctx.fillStyle = isHighlighted ? pal.accent : pal.textMuted;
+            ctx.fill();
+          }
+        }
+        ctx.restore();
       }
 
       // Draw nodes
       for (const n of simNodes) {
-        const radius =
-          n.kind === 'tag'
-            ? 5.5 + Math.min(n.degree, 6) * 0.7
-            : n.kind === 'unresolved'
-              ? 5.5
-              : 7.5 + Math.min(n.degree, 10) * 1.15;
-
+        const radius = getNodeRadius(n);
         const matchesSearch = !q || n.label.toLowerCase().includes(q);
         const isDimmed =
-          (focusId && !connectedToFocus.has(n.id)) || (q && !matchesSearch);
-        const isFocus = n.id === focusId || n.id === activeNoteId;
+          (Boolean(focusId) && !connectedToFocus.has(n.id)) ||
+          (Boolean(q) && !matchesSearch);
+        const isFocused = n.id === focusId;
+        const isActive = n.id === activeNoteId;
+        const isSearchHit = Boolean(q) && matchesSearch;
 
         ctx.save();
-        ctx.globalAlpha = isDimmed ? 0.2 : 1;
+        ctx.globalAlpha = isDimmed ? 0.16 : 1;
 
-        // Soft terracotta halo for active / hovered / search match
-        if (isFocus || (q && matchesSearch)) {
+        // Subtle focus/search halo using live --accent
+        if (isFocused || isSearchHit || isActive) {
           ctx.beginPath();
-          ctx.arc(n.x, n.y, radius + 6, 0, Math.PI * 2);
-          ctx.fillStyle = isDark
-            ? 'rgba(255, 255, 255, 0.14)'
-            : 'rgba(0, 0, 0, 0.12)';
+          ctx.arc(n.x, n.y, radius + (isFocused ? 5.5 : 4), 0, Math.PI * 2);
+          ctx.fillStyle = pal.accentSoft;
           ctx.fill();
         }
 
         ctx.beginPath();
         ctx.arc(n.x, n.y, radius, 0, Math.PI * 2);
-        ctx.fillStyle =
-          n.kind === 'tag'
-            ? colors.tag
-            : n.kind === 'unresolved'
-              ? colors.unresolved
-              : n.id === activeNoteId
-                ? colors.noteActive
-                : colors.note;
-        ctx.fill();
 
-        if (n.id === selectedNodeId) {
-          ctx.lineWidth = 2.2 / cam.zoom;
-          ctx.strokeStyle = isDark ? '#FFF7EE' : '#241C17';
+        if (n.kind === 'unresolved') {
+          ctx.fillStyle = pal.bg;
+          ctx.fill();
+          ctx.setLineDash([2.5 / cam.zoom, 2 / cam.zoom]);
+          ctx.lineWidth = 1.35 / cam.zoom;
+          ctx.strokeStyle = isFocused ? pal.accent : pal.textMuted;
           ctx.stroke();
+        } else {
+          ctx.fillStyle =
+            isFocused || isActive || isSearchHit
+              ? pal.accent
+              : n.kind === 'tag'
+                ? pal.tagColor
+                : pal.textSecondary;
+          ctx.fill();
+
+          if (n.id === selectedNodeId) {
+            ctx.lineWidth = 1.8 / cam.zoom;
+            ctx.strokeStyle = pal.textPrimary;
+            ctx.stroke();
+          }
         }
 
-        // Label
-        if (cam.zoom > 0.55 || isFocus || (q && matchesSearch)) {
-          ctx.font = `${isFocus ? 600 : 500} ${12 / Math.max(cam.zoom, 0.7)}px "Plus Jakarta Sans", Inter, sans-serif`;
+        // Crisp zoom-faded Obsidian-style node label
+        const showLabel =
+          isFocused ||
+          isActive ||
+          isSearchHit ||
+          cam.zoom >= labelFadeZoom;
+
+        if (showLabel) {
+          const labelAlpha =
+            isFocused || isActive || isSearchHit
+              ? 1
+              : Math.min(1, (cam.zoom - labelFadeZoom + 0.25) / 0.35);
+          const fontSize = 11.5 / Math.max(cam.zoom, 0.72);
+          ctx.font = `${isFocused || isActive ? 600 : 400} ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'top';
-          ctx.fillStyle = isDimmed ? colors.labelMuted : colors.label;
-          ctx.fillText(n.label, n.x, n.y + radius + 5);
+          ctx.globalAlpha = isDimmed ? 0.12 : labelAlpha;
+          ctx.fillStyle = isFocused || isActive ? pal.textPrimary : pal.textSecondary;
+          ctx.fillText(n.label, n.x, n.y + radius + 4.5 / Math.max(cam.zoom, 0.75));
         }
 
         ctx.restore();
@@ -432,7 +609,18 @@ export const GraphView: React.FC<GraphViewProps> = ({
       cancelAnimationFrame(animId);
       ro.disconnect();
     };
-  }, [theme, searchQuery, selectedNodeId, activeNoteId]);
+  }, [
+    theme,
+    searchQuery,
+    selectedNodeId,
+    activeNoteId,
+    repulsion,
+    linkDistance,
+    centerGravity,
+    nodeScale,
+    labelFadeZoom,
+    showArrows,
+  ]);
 
   // Coordinate helpers
   const screenToWorld = (clientX: number, clientY: number) => {
@@ -452,7 +640,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
     const nodesList = simNodesRef.current;
     for (let i = nodesList.length - 1; i >= 0; i--) {
       const n = nodesList[i];
-      const hitRadius = 15 / cameraRef.current.zoom + Math.min(n.degree, 8);
+      const hitRadius = (13 / cameraRef.current.zoom + Math.min(n.degree, 8)) * nodeScale;
       const dx = n.x - wx;
       const dy = n.y - wy;
       if (dx * dx + dy * dy <= hitRadius * hitRadius) {
@@ -514,11 +702,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
     }
 
     if (!dragMovedRef.current) {
-      if (hit) {
-        setSelectedNodeId(hit.id);
-      } else {
-        setSelectedNodeId(null);
-      }
+      setSelectedNodeId(hit ? hit.id : null);
     }
   };
 
@@ -533,10 +717,31 @@ export const GraphView: React.FC<GraphViewProps> = ({
     }
   };
 
+  // Smooth zoom-to-cursor
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     e.preventDefault();
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left - rect.width / 2;
+    const sy = e.clientY - rect.top - rect.height / 2;
+
+    const cam = cameraRef.current;
+    const prevZoom = cam.zoom;
     const factor = e.deltaY < 0 ? 1.1 : 0.91;
-    cameraRef.current.zoom = Math.min(Math.max(cameraRef.current.zoom * factor, 0.35), 2.8);
+    const nextZoom = Math.min(Math.max(prevZoom * factor, 0.25), 3);
+
+    // Keep world point under cursor anchored
+    cam.x += sx / nextZoom - sx / prevZoom;
+    cam.y += sy / nextZoom - sy / prevZoom;
+    cam.zoom = nextZoom;
+    setZoomPercent(Math.round(nextZoom * 100));
+  };
+
+  const applyZoomStep = (factor: number) => {
+    const next = Math.min(Math.max(cameraRef.current.zoom * factor, 0.25), 3);
+    cameraRef.current.zoom = next;
+    setZoomPercent(Math.round(next * 100));
   };
 
   const selectedNode = useMemo(
@@ -544,97 +749,20 @@ export const GraphView: React.FC<GraphViewProps> = ({
     [graphNodes, selectedNodeId]
   );
 
+  const selectedNeighbors = useMemo(() => {
+    if (!selectedNode) return [];
+    const ids = adjacency.get(selectedNode.id);
+    if (!ids) return [];
+    const map = new Map(graphNodes.map((n) => [n.id, n]));
+    return Array.from(ids)
+      .map((id) => map.get(id))
+      .filter((n): n is SimNode => Boolean(n))
+      .slice(0, 8);
+  }, [selectedNode, adjacency, graphNodes]);
+
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden bg-[var(--bg-canvas)] relative">
-      {/* Graph Header Controls */}
-      <div className="flex items-center justify-between flex-wrap gap-3 px-5 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/95 z-10 shrink-0">
-        <div className="flex items-center gap-2.5">
-          <h2 className="font-serif-display text-2xl leading-none text-[var(--text-primary)]">
-            Bilgi Ağı (Graph View)
-          </h2>
-          <span className="text-xs px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--text-secondary)]">
-            {graphNodes.length} düğüm · {graphEdges.length} bağ
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="relative">
-            <Search
-              size={13}
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
-            />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Düğüm vurgula..."
-              className="pl-8 pr-3 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)] w-44"
-            />
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setLocalOnly((v) => !v)}
-            disabled={!activeNoteId}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs border transition cursor-pointer disabled:opacity-40 ${
-              localOnly
-                ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent'
-                : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--accent)]'
-            }`}
-          >
-            <Crosshair size={12} />
-            {localOnly ? 'Yerel Ağ' : 'Tüm Vault'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowTags((v) => !v)}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs border transition cursor-pointer ${
-              showTags
-                ? 'bg-[var(--sage-soft)] text-[var(--sage)] border-[var(--sage)]/40'
-                : 'bg-[var(--bg-elevated)] text-[var(--text-muted)] border-[var(--border-subtle)]'
-            }`}
-          >
-            <Hash size={12} />
-            Etiketler
-          </button>
-
-          <div className="flex items-center gap-0.5 bg-[var(--bg-sidebar)] p-0.5 rounded-lg border border-[var(--border-subtle)]">
-            <button
-              type="button"
-              onClick={() => {
-                cameraRef.current.zoom = Math.min(cameraRef.current.zoom * 1.2, 2.8);
-              }}
-              className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] cursor-pointer"
-              title="Yakınlaştır"
-            >
-              <ZoomIn size={13} />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                cameraRef.current.zoom = Math.max(cameraRef.current.zoom * 0.82, 0.35);
-              }}
-              className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] cursor-pointer"
-              title="Uzaklaştır"
-            >
-              <ZoomOut size={13} />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                cameraRef.current = { x: 0, y: 0, zoom: 1 };
-              }}
-              className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] cursor-pointer"
-              title="Merkezle"
-            >
-              <RotateCcw size={13} />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Interactive Canvas */}
+    <div className="flex-1 flex flex-col h-full w-full overflow-hidden bg-[var(--vsc-editor-bg)] relative select-none">
+      {/* Full-bleed Interactive Canvas */}
       <div ref={containerRef} className="flex-1 relative overflow-hidden">
         <canvas
           ref={canvasRef}
@@ -646,69 +774,267 @@ export const GraphView: React.FC<GraphViewProps> = ({
           className="block w-full h-full touch-none"
         />
 
-        {/* Legend Pill */}
-        <div className="absolute bottom-4 left-4 flex items-center gap-3 px-3 py-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/90 backdrop-blur-sm text-[11px] text-[var(--text-secondary)]">
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[var(--accent)]" />
-            Not
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[var(--sage)]" />
-            Etiket
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[var(--text-muted)]" />
-            Bekleyen Bağlantı
-          </span>
-          <span className="text-[var(--text-muted)] hidden sm:inline">
-            · Açmak için çift tıkla
+        {/* Top-Left Minimal Floating Toolbar (Search + Scope + Live Stats) */}
+        <div
+          style={{ boxShadow: 'var(--shadow-sm)' }}
+          className="absolute top-3.5 left-3.5 z-20 flex items-center gap-1.5 p-1 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/92 backdrop-blur-md"
+        >
+          <div className="relative flex items-center">
+            <Search
+              size={12}
+              className="absolute left-2.5 text-[var(--text-muted)] pointer-events-none"
+            />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Düğüm ara..."
+              className="w-40 pl-7 pr-6 py-1 rounded-md bg-[var(--vsc-sidebar-bg)]/80 border border-transparent focus:border-[var(--accent)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none transition"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-1.5 p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+              >
+                <X size={11} />
+              </button>
+            )}
+          </div>
+
+          <span className="w-px h-4 bg-[var(--vsc-border)]" />
+
+          {/* Segmented Scope Toggle: Global vs Local */}
+          <div className="flex items-center rounded-md bg-[var(--vsc-sidebar-bg)] p-0.5 border border-[var(--vsc-border)]">
+            <button
+              type="button"
+              onClick={() => setLocalOnly(false)}
+              className={`px-2 py-0.5 rounded text-[11px] font-medium transition cursor-pointer outline-none ${
+                !localOnly
+                  ? 'bg-[var(--vsc-elevated)] text-[var(--text-primary)] shadow-xs'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+              }`}
+            >
+              Tüm Vault
+            </button>
+            <button
+              type="button"
+              disabled={!activeNoteId}
+              onClick={() => setLocalOnly(true)}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium transition cursor-pointer outline-none disabled:opacity-35 disabled:cursor-not-allowed ${
+                localOnly
+                  ? 'bg-[var(--vsc-elevated)] text-[var(--text-primary)] shadow-xs'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+              }`}
+              title={activeNoteId ? 'Aktif notun 1. derece komşuları' : 'Önce bir not açın'}
+            >
+              <Crosshair size={10} />
+              <span>Yerel</span>
+            </button>
+          </div>
+
+          <span className="hidden sm:inline-flex items-center px-2 text-[11px] font-mono-code text-[var(--text-muted)]">
+            {graphNodes.length} düğüm · {graphEdges.length} bağ
           </span>
         </div>
 
-        {/* Selected Node Floating Card */}
+        {/* Top-Right Obsidian-style Graph Settings Trigger & Collapsible Panel */}
+        <div className="absolute top-3.5 right-3.5 z-20 flex flex-col items-end gap-2">
+          <button
+            type="button"
+            onClick={() => setSettingsOpen((v) => !v)}
+            style={{ boxShadow: 'var(--shadow-sm)' }}
+            className={`w-8 h-8 rounded-lg border flex items-center justify-center transition cursor-pointer outline-none backdrop-blur-md ${
+              settingsOpen
+                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/92 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+            }`}
+            title="Grafik Ayarları"
+          >
+            <SlidersHorizontal size={14} />
+          </button>
+
+          {settingsOpen && (
+            <div
+              style={{ boxShadow: 'var(--shadow-lg)' }}
+              className="w-64 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 backdrop-blur-md p-3 text-xs space-y-3.5 max-h-[calc(100vh-140px)] overflow-y-auto"
+            >
+              <div className="flex items-center justify-between border-b border-[var(--vsc-border)] pb-2">
+                <span className="text-[11.5px] font-semibold text-[var(--text-primary)]">
+                  Grafik Ayarları
+                </span>
+                <button
+                  type="button"
+                  onClick={resetForcesAndDisplay}
+                  className="inline-flex items-center gap-1 text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                  title="Varsayılanlara dön"
+                >
+                  <RotateCcw size={10} />
+                  <span>Sıfırla</span>
+                </button>
+              </div>
+
+              {/* Section 1: Filters */}
+              <div className="space-y-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Filtreler
+                </div>
+                <GraphToggleRow
+                  label="Etiketler (#tag)"
+                  checked={showTags}
+                  onChange={() => setShowTags((v) => !v)}
+                />
+                <GraphToggleRow
+                  label="Bekleyen bağlantılar"
+                  checked={showUnresolved}
+                  onChange={() => setShowUnresolved((v) => !v)}
+                />
+                <GraphToggleRow
+                  label="Bağlantısız notlar"
+                  checked={showOrphans}
+                  onChange={() => setShowOrphans((v) => !v)}
+                />
+              </div>
+
+              {/* Section 2: Display */}
+              <div className="space-y-2.5 pt-2 border-t border-[var(--vsc-border)]">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Görünüm
+                </div>
+                <GraphToggleRow
+                  label="Yön okları"
+                  checked={showArrows}
+                  onChange={() => setShowArrows((v) => !v)}
+                />
+                <GraphSliderRow
+                  label="Düğüm boyutu"
+                  value={nodeScale}
+                  min={0.6}
+                  max={1.8}
+                  step={0.1}
+                  display={`${Math.round(nodeScale * 100)}%`}
+                  onChange={setNodeScale}
+                />
+                <GraphSliderRow
+                  label="Etiket eşiği"
+                  value={labelFadeZoom}
+                  min={0.3}
+                  max={1.4}
+                  step={0.05}
+                  display={`${Math.round(labelFadeZoom * 100)}%`}
+                  onChange={setLabelFadeZoom}
+                />
+              </div>
+
+              {/* Section 3: Forces */}
+              <div className="space-y-2.5 pt-2 border-t border-[var(--vsc-border)]">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Fizik Kuvvetleri
+                </div>
+                <GraphSliderRow
+                  label="İtme kuvveti"
+                  value={repulsion}
+                  min={1000}
+                  max={7000}
+                  step={200}
+                  display={`${Math.round(repulsion / 100)}`}
+                  onChange={setRepulsion}
+                />
+                <GraphSliderRow
+                  label="Bağ uzunluğu"
+                  value={linkDistance}
+                  min={55}
+                  max={220}
+                  step={5}
+                  display={`${linkDistance}px`}
+                  onChange={setLinkDistance}
+                />
+                <GraphSliderRow
+                  label="Merkez çekimi"
+                  value={centerGravity}
+                  min={0.002}
+                  max={0.03}
+                  step={0.002}
+                  display={`${Math.round(centerGravity * 1000)}`}
+                  onChange={setCenterGravity}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Selected Node Floating Inspector Card (bottom-left above legend) */}
         {selectedNode && (
           <div
-            className="absolute top-4 right-4 w-72 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/95 backdrop-blur-md p-4"
-            style={{ boxShadow: 'var(--shadow-md)' }}
+            style={{ boxShadow: 'var(--shadow-lg)' }}
+            className="absolute bottom-14 left-3.5 z-20 w-72 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 backdrop-blur-md p-3.5 space-y-2.5"
           >
-            <div className="flex items-start justify-between gap-2 mb-2">
+            <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="leading-none flex items-center text-[var(--text-secondary)]">
+                <span className="w-7 h-7 rounded-lg bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] flex items-center justify-center text-[var(--text-secondary)] shrink-0">
                   <AppIcon
                     icon={selectedNode.note?.icon}
                     fallback={selectedNode.kind === 'tag' ? 'tag' : 'file-text'}
-                    size={16}
+                    size={14}
                   />
                 </span>
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                  <div className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
                     {selectedNode.label}
                   </div>
-                  <div className="text-[11px] text-[var(--text-muted)]">
+                  <div className="text-[10.5px] font-mono-code text-[var(--text-muted)] truncate">
                     {selectedNode.kind === 'note'
                       ? `${selectedNode.note?.folder || 'Kök Vault'} · ${selectedNode.degree} bağ`
                       : selectedNode.kind === 'tag'
                         ? `Etiket · ${selectedNode.degree} not`
-                        : 'Henüz oluşturulmamış not'}
+                        : `Bekleyen bağlantı · ${selectedNode.degree} referans`}
                   </div>
                 </div>
               </div>
+              <button
+                type="button"
+                onClick={() => setSelectedNodeId(null)}
+                className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none shrink-0"
+              >
+                <X size={12} />
+              </button>
             </div>
 
             {selectedNode.note?.excerpt && (
-              <p className="text-xs text-[var(--text-secondary)] leading-relaxed mb-3 line-clamp-3">
+              <p className="text-[11.5px] text-[var(--text-secondary)] leading-relaxed line-clamp-2">
                 {selectedNode.note.excerpt}
               </p>
+            )}
+
+            {selectedNeighbors.length > 0 && (
+              <div className="space-y-1">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Bağlı Düğümler
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {selectedNeighbors.map((nb) => (
+                    <button
+                      key={nb.id}
+                      type="button"
+                      onClick={() => setSelectedNodeId(nb.id)}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] border border-[var(--vsc-border)] text-[10.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] max-w-[125px] cursor-pointer transition outline-none"
+                    >
+                      <ArrowUpRight size={9} className="opacity-60 shrink-0" />
+                      <span className="truncate">{nb.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
 
             {selectedNode.kind === 'note' && selectedNode.note && (
               <button
                 type="button"
                 onClick={() => onOpenNote(selectedNode.note!.id)}
-                className="w-full py-1.5 px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium transition cursor-pointer flex items-center justify-center gap-1.5"
+                className="w-full py-1.5 px-3 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium transition cursor-pointer flex items-center justify-center gap-1.5 outline-none"
               >
                 <ExternalLink size={12} />
-                Notu Aç
+                <span>Notu Aç</span>
               </button>
             )}
 
@@ -716,15 +1042,136 @@ export const GraphView: React.FC<GraphViewProps> = ({
               <button
                 type="button"
                 onClick={() => onSelectTagFilter(selectedNode.label.replace(/^#/, ''))}
-                className="w-full py-1.5 px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium transition cursor-pointer flex items-center justify-center gap-1.5"
+                className="w-full py-1.5 px-3 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium transition cursor-pointer flex items-center justify-center gap-1.5 outline-none"
               >
                 <Hash size={12} />
-                Bu Etiketle Filtrele
+                <span>Bu Etiketle Filtrele</span>
               </button>
             )}
           </div>
         )}
+
+        {/* Bottom-Left Ultra-Clean Legend */}
+        <div className="absolute bottom-3.5 left-3.5 z-10 flex items-center gap-3 px-2.5 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-elevated)]/85 backdrop-blur-md text-[11px] text-[var(--text-muted)]">
+          <span className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[var(--accent)]" />
+            <span>Aktif</span>
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[var(--text-secondary)]" />
+            <span>Not</span>
+          </span>
+          {showTags && (
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[var(--sage)]" />
+              <span>Etiket</span>
+            </span>
+          )}
+          {showUnresolved && (
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full border border-dashed border-[var(--text-muted)]" />
+              <span>Bekleyen</span>
+            </span>
+          )}
+          <span className="hidden md:inline opacity-70">· Çift tıkla aç</span>
+        </div>
+
+        {/* Bottom-Right Compact Zoom & Fit Controls */}
+        <div
+          style={{ boxShadow: 'var(--shadow-sm)' }}
+          className="absolute bottom-3.5 right-3.5 z-10 flex items-center gap-0.5 p-0.5 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/92 backdrop-blur-md"
+        >
+          <button
+            type="button"
+            onClick={() => applyZoomStep(0.84)}
+            className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+            title="Uzaklaştır"
+          >
+            <Minus size={12} />
+          </button>
+          <span className="px-1.5 text-[10.5px] font-mono-code text-[var(--text-muted)] min-w-[40px] text-center">
+            {zoomPercent}%
+          </span>
+          <button
+            type="button"
+            onClick={() => applyZoomStep(1.18)}
+            className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+            title="Yakınlaştır"
+          >
+            <Plus size={12} />
+          </button>
+          <span className="w-px h-3.5 bg-[var(--vsc-border)] mx-0.5" />
+          <button
+            type="button"
+            onClick={fitToView}
+            className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+            title="Tümünü Ekrana Sığdır"
+          >
+            <Maximize2 size={11} />
+          </button>
+        </div>
       </div>
     </div>
   );
 };
+
+const GraphToggleRow: React.FC<{
+  label: string;
+  checked: boolean;
+  onChange: () => void;
+}> = ({ label, checked, onChange }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    onClick={onChange}
+    className="w-full flex items-center justify-between gap-2 text-left cursor-pointer outline-none group"
+  >
+    <span className="text-[12px] text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] transition">
+      {label}
+    </span>
+    <span
+      className={`relative w-7 h-4 rounded-full transition-colors shrink-0 ${
+        checked
+          ? 'bg-[var(--accent)]'
+          : 'bg-[var(--vsc-subtle)] border border-[var(--vsc-border-strong)]'
+      }`}
+    >
+      <span
+        className={`absolute top-[2px] left-[2px] w-2.5 h-2.5 rounded-full transition-transform ${
+          checked
+            ? 'translate-x-3 bg-[var(--accent-fg)]'
+            : 'translate-x-0 bg-[var(--text-muted)]'
+        }`}
+      />
+    </span>
+  </button>
+);
+
+const GraphSliderRow: React.FC<{
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  display: string;
+  onChange: (next: number) => void;
+}> = ({ label, value, min, max, step, display, onChange }) => (
+  <div className="space-y-1">
+    <div className="flex items-center justify-between text-[11.5px]">
+      <span className="text-[var(--text-secondary)]">{label}</span>
+      <span className="font-mono-code text-[10.5px] text-[var(--text-muted)]">
+        {display}
+      </span>
+    </div>
+    <input
+      type="range"
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+      className="w-full h-1 accent-[var(--accent)] cursor-pointer"
+    />
+  </div>
+);

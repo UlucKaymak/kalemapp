@@ -25,6 +25,13 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Baştan Tasarlanan Obsidian/VS Code Uyumlu Graph View & Native OS Emoji Seçici
+- **Baştan Tasarlanan Graph View (`src/components/graph/GraphView.tsx`):**
+  - Eski/uyumsuz üst başlık ve sabit renkler kaldırılarak tam ekran (`--vsc-editor-bg`) tuval tasarımına geçildi.
+  - Canvas paleti `MutationObserver` ile aktif tema tipi (`Monochrome / Contrast / Catppuccin`), ışık modu (`Koyu / Açık / Sistem`) ve canlı vurgu rengini (`--accent`) gerçek zamanlı okur.
+  - Sol üstte sade yüzer arama + `Tüm Vault / Yerel` kapsam anahtarı + canlı düğüm/bağ sayacı; sağ üstte Obsidian tarzı açılır **Grafik Ayarları** paneli (`Filtreler`: Etiketler, Bekleyen bağlantılar, Bağlantısız notlar; `Görünüm`: Yön okları, Düğüm boyutu, Etiket eşiği; `Fizik Kuvvetleri`: İtme, Bağ uzunluğu, Merkez çekimi); sağ altta imlece odaklı yakınlaştırma ve **Ekrana Sığdır (Fit)** denetimi; seçili düğüm için tıklanabilir komşu düğümlü yüzer kart eklendi.
+- **Native İşletim Sistemi Emoji Seçici (`main.ts`, `preload.ts`, `CalloutNode.tsx`, `NoteEditor.tsx`, `BaseView.tsx`):** Electron `app.showEmojiPanel()` ile Callout, Sayfa ve Base ikonları için macOS/Windows yerel emoji paneli entegre edildi.
+
 ### 2026-12-14 — Çoklu Blok Seçimi (Click & Drag Marquee), Bağımsız Split View Sekmeleri & Callout İkon Seçici
 - **Click & Drag Çoklu Blok Seçimi (`NoteEditor.tsx`, `terracotta.css`):**
   - Sayfa kenar boşluklarından, blok aralarından veya satır sonu boşluklarından tıklayıp sürükleyerek (metin içi seçimi bozmadan) Notion tarzı seçim dikdörtgeniyle birden fazla blok seçilebilir; kenarlara yaklaşınca otomatik kaydırma (auto-scroll) çalışır. `Shift+Tık` / `⌘+Tık` ile `⋮⋮` tutamacından da çoklu seçim yapılabilir.
