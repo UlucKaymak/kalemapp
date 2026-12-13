@@ -14,6 +14,8 @@ import {
 
 interface PropertiesBarProps {
   frontmatter: NoteFrontmatter;
+  forceShowAddMenu?: boolean;
+  onCloseForceAddMenu?: () => void;
   onChange: (next: NoteFrontmatter) => void;
   onSelectTag?: (tag: string) => void;
 }
@@ -33,12 +35,21 @@ const PRIORITY_OPTIONS = [
 
 export const PropertiesBar: React.FC<PropertiesBarProps> = ({
   frontmatter,
+  forceShowAddMenu = false,
+  onCloseForceAddMenu,
   onChange,
   onSelectTag,
 }) => {
   const [newTag, setNewTag] = useState('');
   const [addingTag, setAddingTag] = useState(false);
   const [showAddMenu, setShowAddMenu] = useState(false);
+
+  const hasTagsProp =
+    frontmatter.tags !== undefined &&
+    frontmatter.tags !== null &&
+    (Array.isArray(frontmatter.tags)
+      ? frontmatter.tags.length > 0
+      : String(frontmatter.tags).trim() !== '');
 
   const tags: string[] = Array.isArray(frontmatter.tags)
     ? frontmatter.tags.map(String)
@@ -76,10 +87,12 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
   };
 
   const removeTag = (tagToRemove: string) => {
-    updateKey(
-      'tags',
-      tags.filter((t) => t !== tagToRemove)
-    );
+    const remaining = tags.filter((t) => t !== tagToRemove);
+    if (remaining.length === 0) {
+      removeKey('tags');
+    } else {
+      updateKey('tags', remaining);
+    }
   };
 
   const hasStatus = frontmatter.status !== undefined && frontmatter.status !== null;
@@ -87,8 +100,20 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
   const hasDueDate = frontmatter.dueDate !== undefined && frontmatter.dueDate !== null;
   const hasAssignee = frontmatter.assignee !== undefined && frontmatter.assignee !== null;
   const hasDone = frontmatter.done !== undefined && frontmatter.done !== null;
+  const showTagsRow = hasTagsProp || addingTag;
+
+  const hasAnyProperty =
+    hasStatus || hasPriority || hasDueDate || hasAssignee || hasDone || showTagsRow;
+
+  const isMenuOpen = showAddMenu || forceShowAddMenu;
+
+  const closeMenu = () => {
+    setShowAddMenu(false);
+    onCloseForceAddMenu?.();
+  };
 
   const availableToAdd = [
+    { key: 'tags', label: 'Etiketler', defaultVal: [] as string[], exists: showTagsRow },
     { key: 'status', label: 'Durum', defaultVal: 'Planlandı', exists: hasStatus },
     { key: 'priority', label: 'Öncelik', defaultVal: 'Orta', exists: hasPriority },
     {
@@ -97,9 +122,14 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
       defaultVal: new Date().toISOString().slice(0, 10),
       exists: hasDueDate,
     },
-    { key: 'assignee', label: 'Sorumlu', defaultVal: 'Ben', exists: hasAssignee },
+    { key: 'assignee', label: 'Sorumlu', defaultVal: '', exists: hasAssignee },
     { key: 'done', label: 'Tamamlandı', defaultVal: false, exists: hasDone },
   ].filter((item) => !item.exists);
+
+  // Pure Notion behavior: if a page has no properties and add menu isn't open, render nothing
+  if (!hasAnyProperty && !isMenuOpen) {
+    return null;
+  }
 
   const activeStatusStyle =
     STATUS_OPTIONS.find((o) => o.value === String(frontmatter.status)) ||
@@ -109,7 +139,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
     PRIORITY_OPTIONS[1];
 
   return (
-    <div className="mb-6 pb-4 border-b border-[var(--vsc-border)]/70 text-[13px] space-y-0.5">
+    <div className="mb-6 pb-3 border-b border-[var(--vsc-border)]/70 text-[13px] space-y-0.5">
       {/* Status Row */}
       {hasStatus && (
         <div className="group flex items-center min-h-[32px] rounded px-1 -mx-1 hover:bg-[var(--notion-hover)] transition">
@@ -255,76 +285,92 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
         </div>
       )}
 
-      {/* Tags Row (Always cleanly available like Notion Multi-select) */}
-      <div className="flex items-center min-h-[32px] rounded px-1 -mx-1 hover:bg-[var(--notion-hover)] transition">
-        <div className="w-36 shrink-0 flex items-center gap-2 text-[var(--text-muted)] px-1.5">
-          <Tag size={14} />
-          <span>Etiketler</span>
-        </div>
-        <div className="flex-1 flex items-center flex-wrap gap-1.5 px-1.5 py-1">
-          {tags.map((tag) => (
-            <span
-              key={tag}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs bg-[var(--accent-soft)] text-[var(--accent)] font-medium"
-            >
+      {/* Tags Row (Only rendered when added or present in frontmatter) */}
+      {showTagsRow && (
+        <div className="group flex items-center min-h-[32px] rounded px-1 -mx-1 hover:bg-[var(--notion-hover)] transition">
+          <div className="w-36 shrink-0 flex items-center gap-2 text-[var(--text-muted)] px-1.5">
+            <Tag size={14} />
+            <span>Etiketler</span>
+          </div>
+          <div className="flex-1 flex items-center flex-wrap gap-1.5 px-1.5 py-1">
+            {tags.map((tag) => (
+              <span
+                key={tag}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs bg-[var(--accent-soft)] text-[var(--accent)] font-medium"
+              >
+                <button
+                  type="button"
+                  onClick={() => onSelectTag?.(tag)}
+                  className="flex items-center gap-0.5 cursor-pointer hover:underline"
+                >
+                  <Hash size={10} />
+                  {tag}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => removeTag(tag)}
+                  className="opacity-60 hover:opacity-100 cursor-pointer"
+                >
+                  <X size={10} />
+                </button>
+              </span>
+            ))}
+            {addingTag ? (
+              <input
+                autoFocus
+                type="text"
+                value={newTag}
+                onChange={(e) => setNewTag(e.target.value)}
+                onBlur={addTag}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') addTag();
+                  if (e.key === 'Escape') {
+                    setAddingTag(false);
+                    setNewTag('');
+                  }
+                }}
+                placeholder="etiket..."
+                className="w-24 px-1.5 py-0.5 rounded bg-[var(--vsc-elevated)] border border-[var(--accent)] outline-none text-xs text-[var(--text-primary)]"
+              />
+            ) : (
               <button
                 type="button"
-                onClick={() => onSelectTag?.(tag)}
-                className="flex items-center gap-0.5 cursor-pointer hover:underline"
+                onClick={() => setAddingTag(true)}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer"
               >
-                <Hash size={10} />
-                {tag}
+                <Plus size={12} />
               </button>
-              <button
-                type="button"
-                onClick={() => removeTag(tag)}
-                className="opacity-60 hover:opacity-100 cursor-pointer"
-              >
-                <X size={10} />
-              </button>
-            </span>
-          ))}
-          {addingTag ? (
-            <input
-              autoFocus
-              type="text"
-              value={newTag}
-              onChange={(e) => setNewTag(e.target.value)}
-              onBlur={addTag}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') addTag();
-                if (e.key === 'Escape') {
-                  setAddingTag(false);
-                  setNewTag('');
-                }
-              }}
-              placeholder="etiket..."
-              className="w-24 px-1.5 py-0.5 rounded bg-[var(--vsc-elevated)] border border-[var(--accent)] outline-none text-xs text-[var(--text-primary)]"
-            />
-          ) : (
-            <button
-              type="button"
-              onClick={() => setAddingTag(true)}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer"
-            >
-              {tags.length === 0 ? 'Boş' : <Plus size={12} />}
-            </button>
-          )}
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setAddingTag(false);
+              removeKey('tags');
+            }}
+            className="opacity-0 group-hover:opacity-60 hover:!opacity-100 p-1 text-[var(--text-muted)] cursor-pointer"
+            title="Etiketleri kaldır"
+          >
+            <X size={12} />
+          </button>
         </div>
-      </div>
+      )}
 
       {/* Notion "+ Özellik ekle" row */}
       {availableToAdd.length > 0 && (
         <div className="relative pt-1">
           <button
             type="button"
-            onClick={() => setShowAddMenu((v) => !v)}
+            onClick={() => {
+              if (isMenuOpen) closeMenu();
+              else setShowAddMenu(true);
+            }}
             className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] transition cursor-pointer"
           >
             <Plus size={13} />
             Özellik ekle
           </button>
-          {showAddMenu && (
+          {isMenuOpen && (
             <div
               className="absolute left-0 top-8 z-30 w-44 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1"
               style={{ boxShadow: 'var(--shadow-md)' }}
@@ -334,8 +380,12 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
                   key={item.key}
                   type="button"
                   onClick={() => {
-                    updateKey(item.key, item.defaultVal);
-                    setShowAddMenu(false);
+                    if (item.key === 'tags') {
+                      setAddingTag(true);
+                    } else {
+                      updateKey(item.key, item.defaultVal);
+                    }
+                    closeMenu();
                   }}
                   className="w-full text-left px-2.5 py-1.5 rounded text-xs text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer"
                 >

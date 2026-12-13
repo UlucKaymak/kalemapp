@@ -239,14 +239,11 @@ export const App: React.FC = () => {
   }, [client]);
 
   const handleCreateNote = useCallback(
-    async (folder = '', title = 'Yeni Sayfa', frontmatter?: NoteFrontmatter) => {
+    async (folder = '', title = 'Adsız', frontmatter?: NoteFrontmatter) => {
       const created = await client.createNote({
         folder,
         title,
-        frontmatter: {
-          icon: '📝',
-          ...frontmatter,
-        },
+        frontmatter: frontmatter ? { ...frontmatter } : {},
         content: '',
       });
       const index = await client.scanVault();

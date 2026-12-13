@@ -151,6 +151,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showCoverPicker, setShowCoverPicker] = useState(false);
   const [showPageMenu, setShowPageMenu] = useState(false);
+  const [forcePropertyMenu, setForcePropertyMenu] = useState(false);
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
 
   // Notion page style preferences (persisted)
   const [notionFont, setNotionFont] = useState<NotionFont>(() => {
@@ -522,11 +524,25 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setShowEmojiPicker(false);
     setShowCoverPicker(false);
     setShowPageMenu(false);
+    setForcePropertyMenu(false);
+
+    // Notion UX: auto-focus title on brand-new untitled pages
+    if (
+      (note.title === 'Adsız' || note.title === 'Yeni Sayfa') &&
+      !note.content.trim()
+    ) {
+      setTitleInput('');
+      window.setTimeout(() => titleInputRef.current?.focus(), 30);
+    }
 
     if (editor) {
-      suppressEditorChangeRef.current = true;
-      editor.commands.setContent(markdownToHtml(note.content), false);
-      suppressEditorChangeRef.current = false;
+      const currentMd = tiptapDocToMarkdown(editor.state.doc).trim();
+      const nextMd = note.content.trim();
+      if (currentMd !== nextMd) {
+        suppressEditorChangeRef.current = true;
+        editor.commands.setContent(markdownToHtml(note.content), false);
+        suppressEditorChangeRef.current = false;
+      }
     }
   }, [note.id, editor]);
 
@@ -883,6 +899,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   <ImageIcon size={13} />
                   {frontmatter.cover ? 'Kapağı değiştir' : 'Kapak ekle'}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForcePropertyMenu((v) => !v);
+                    setShowEmojiPicker(false);
+                    setShowCoverPicker(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                >
+                  <Plus size={13} />
+                  Özellik ekle
+                </button>
               </div>
 
               {/* Emoji Picker Popover */}
@@ -994,6 +1022,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
               {/* Pure Notion Large Bold Page Title */}
               <input
+                ref={titleInputRef}
                 type="text"
                 value={titleInput}
                 onChange={(e) => setTitleInput(e.target.value)}
@@ -1009,9 +1038,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               />
             </div>
 
-            {/* Borderless Notion Properties Table */}
+            {/* Borderless Notion Properties Table (hidden on clean pages until added) */}
             <PropertiesBar
               frontmatter={frontmatter}
+              forceShowAddMenu={forcePropertyMenu}
+              onCloseForceAddMenu={() => setForcePropertyMenu(false)}
               onChange={handleFrontmatterChange}
               onSelectTag={onSelectTag}
             />
