@@ -207,6 +207,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [turnIntoOpen, setTurnIntoOpen] = useState(false);
   const [dragState, setDragState] = useState<DragBlockState | null>(null);
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
   const suppressNextHandleClickRef = useRef(false);
 
   // Notion Floating Selection Bubble Toolbar
@@ -758,7 +759,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     await onRename(note.id, trimmed);
   };
 
-  // Track hovered top-level block for Notion + / ⋮⋮ handle
+  // Track hovered top-level block across the full page width (including left gutter & full-width Inline Bases)
   const handleEditorMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!editor || blockMenuOpen || dragState) return;
     if ((e.target as HTMLElement | null)?.closest?.('[data-block-handle="true"]')) {
@@ -773,12 +774,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const containerRect = container.getBoundingClientRect();
     const mouseY = e.clientY;
 
+    if (mouseY < containerRect.top - 12 || mouseY > containerRect.bottom + 24) {
+      if (hoveredBlock) setHoveredBlock(null);
+      return;
+    }
+
     let matchedChild: HTMLElement | null = null;
     let matchedIndex = -1;
     for (let i = 0; i < proseEl.children.length; i++) {
       const child = proseEl.children[i] as HTMLElement;
       const rect = child.getBoundingClientRect();
-      if (mouseY >= rect.top - 4 && mouseY <= rect.bottom + 4) {
+      if (mouseY >= rect.top - 6 && mouseY <= rect.bottom + 6) {
         matchedChild = child;
         matchedIndex = i;
         break;
@@ -796,15 +802,22 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         blockPos += doc.child(i).nodeSize;
       }
       const node = doc.child(matchedIndex);
-      const inlineBaseCard = matchedChild.querySelector(
-        '.terracota-inline-base-breakout > div'
+      const inlineBaseCard = (
+        matchedChild.matches('.terracota-inline-base-breakout')
+          ? matchedChild.firstElementChild
+          : matchedChild.querySelector('.terracota-inline-base-breakout > div')
       ) as HTMLElement | null;
       const targetBox = inlineBaseCard || matchedChild;
       const targetRect = targetBox.getBoundingClientRect();
       const handleWidth = 46;
+      const rawLeft = targetRect.left - containerRect.left - handleWidth;
+      const scrollerRect = scrollerRef.current?.getBoundingClientRect();
+      const minLeft = scrollerRect
+        ? scrollerRect.left - containerRect.left + 6
+        : -46;
       setHoveredBlock({
         top: targetRect.top - containerRect.top + (inlineBaseCard ? 8 : 3),
-        left: targetRect.left - containerRect.left - handleWidth,
+        left: Math.max(minLeft, rawLeft),
         pos: blockPos,
         nodeSize: node.nodeSize,
         index: matchedIndex,
@@ -1039,6 +1052,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     >
       {mode === 'rich' ? (
         <div
+          ref={scrollerRef}
+          onMouseMove={handleEditorMouseMove}
+          onMouseLeave={() => {
+            if (!blockMenuOpen) setHoveredBlock(null);
+          }}
           className="notion-page-scroller flex-1 overflow-y-auto overflow-x-hidden relative"
           onScroll={() => {
             if (bubble) setBubble(null);
@@ -1395,17 +1413,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             {/* Pure Notion Block Editor with Left-Gutter (+ and ⋮⋮) Handle */}
             <div
               ref={editorContainerRef}
-              onMouseMove={handleEditorMouseMove}
-              onMouseLeave={() => {
-                if (!blockMenuOpen) setHoveredBlock(null);
-              }}
               className={`terracota-editor relative ${smallText ? 'text-[14px]' : ''}`}
             >
               {/* Notion Left-Margin Floating Block Controls */}
               {hoveredBlock && (
                 <div
                   data-block-handle="true"
-                  className="absolute flex items-center gap-0.5 pr-1 z-20 transition-[top,opacity] duration-75"
+                  className="absolute flex items-center gap-0.5 pr-1 z-30 transition-[top,opacity] duration-75"
                   style={{ top: hoveredBlock.top, left: hoveredBlock.left }}
                 >
                   <button
