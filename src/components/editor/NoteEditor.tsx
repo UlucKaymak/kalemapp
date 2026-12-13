@@ -122,6 +122,16 @@ interface HoveredBlock {
   top: number;
   pos: number;
   nodeSize: number;
+  index: number;
+}
+
+interface DragBlockState {
+  fromIndex: number;
+  targetSlot: number; // 0..blockCount
+  indicatorTop: number;
+  previewText: string;
+  pointerY: number;
+  pointerX: number;
 }
 
 interface SelectionBubble {
@@ -186,11 +196,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [trigger, setTrigger] = useState<TriggerState | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
 
-  // Notion Left-Gutter Block Handle (+ and ⋮⋮)
+  // Notion Left-Gutter Block Handle (+ and ⋮⋮) + Drag-and-Drop Reorder
   const [hoveredBlock, setHoveredBlock] = useState<HoveredBlock | null>(null);
   const [blockMenuOpen, setBlockMenuOpen] = useState(false);
   const [turnIntoOpen, setTurnIntoOpen] = useState(false);
+  const [dragState, setDragState] = useState<DragBlockState | null>(null);
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
+  const suppressNextHandleClickRef = useRef(false);
 
   // Notion Floating Selection Bubble Toolbar
   const [bubble, setBubble] = useState<SelectionBubble | null>(null);
@@ -663,7 +675,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   // Track hovered top-level block for Notion + / ⋮⋮ handle
   const handleEditorMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!editor || blockMenuOpen) return;
+    if (!editor || blockMenuOpen || dragState) return;
     const container = editorContainerRef.current;
     if (!container) return;
 
@@ -674,33 +686,182 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const mouseY = e.clientY;
 
     let matchedChild: HTMLElement | null = null;
+    let matchedIndex = -1;
     for (let i = 0; i < proseEl.children.length; i++) {
       const child = proseEl.children[i] as HTMLElement;
       const rect = child.getBoundingClientRect();
       if (mouseY >= rect.top - 4 && mouseY <= rect.bottom + 4) {
         matchedChild = child;
+        matchedIndex = i;
         break;
       }
     }
 
-    if (!matchedChild) return;
+    if (!matchedChild || matchedIndex === -1) return;
 
     try {
-      const domPos = editor.view.posAtDOM(matchedChild, 0);
-      const $pos = editor.state.doc.resolve(domPos);
-      const depth = $pos.depth >= 1 ? 1 : 0;
-      const blockPos = depth === 1 ? $pos.before(1) : 0;
-      const node = editor.state.doc.nodeAt(blockPos);
-      if (!node) return;
+      // Walk exact top-level doc children by index for 100% accuracy (even on atom/NodeView blocks)
+      const doc = editor.state.doc;
+      if (matchedIndex >= doc.childCount) return;
+      let blockPos = 0;
+      for (let i = 0; i < matchedIndex; i++) {
+        blockPos += doc.child(i).nodeSize;
+      }
+      const node = doc.child(matchedIndex);
       const childRect = matchedChild.getBoundingClientRect();
       setHoveredBlock({
         top: childRect.top - containerRect.top + 3,
         pos: blockPos,
         nodeSize: node.nodeSize,
+        index: matchedIndex,
       });
     } catch {
       // ignore transient DOM sync
     }
+  };
+
+  // Single-transaction ProseMirror top-level block reorder (preserves NodeViews & Undo stack)
+  const reorderTopLevelBlock = useCallback(
+    (fromIndex: number, targetSlot: number) => {
+      if (!editor) return;
+      if (targetSlot === fromIndex || targetSlot === fromIndex + 1) return;
+
+      const { state, view } = editor;
+      const { doc } = state;
+      const count = doc.childCount;
+      if (fromIndex < 0 || fromIndex >= count) return;
+      if (targetSlot < 0 || targetSlot > count) return;
+
+      const offsets: { pos: number; size: number }[] = [];
+      let cursor = 0;
+      for (let i = 0; i < count; i++) {
+        const size = doc.child(i).nodeSize;
+        offsets.push({ pos: cursor, size });
+        cursor += size;
+      }
+
+      const movingNode = doc.child(fromIndex);
+      const { pos: fromPos, size: fromSize } = offsets[fromIndex];
+      const tr = state.tr;
+
+      if (targetSlot < fromIndex) {
+        const targetPos = offsets[targetSlot].pos;
+        tr.delete(fromPos, fromPos + fromSize);
+        tr.insert(targetPos, movingNode);
+      } else {
+        const targetPos =
+          targetSlot < count ? offsets[targetSlot].pos : doc.content.size;
+        tr.insert(targetPos, movingNode);
+        tr.delete(fromPos, fromPos + fromSize);
+      }
+
+      view.dispatch(tr.scrollIntoView());
+    },
+    [editor]
+  );
+
+  // Pointer-based smooth drag-and-drop on the ⋮⋮ handle
+  const handleGripPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 || !editor || !hoveredBlock) return;
+    const container = editorContainerRef.current;
+    const proseEl = container?.querySelector('.ProseMirror');
+    if (!container || !proseEl) return;
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const fromIndex = hoveredBlock.index;
+    const doc = editor.state.doc;
+    if (fromIndex < 0 || fromIndex >= doc.childCount) return;
+
+    const sourceNode = doc.child(fromIndex);
+    const previewText =
+      sourceNode.textContent.trim().slice(0, 46) ||
+      (sourceNode.type.name === 'inlineBase'
+        ? 'Gömülü Base'
+        : sourceNode.type.name === 'imageBlock'
+          ? 'Görsel'
+          : sourceNode.type.name === 'fileAttachment'
+            ? 'Dosya Eki'
+            : sourceNode.type.name === 'horizontalRule'
+              ? 'Ayırıcı Çizgi'
+              : 'Blok');
+
+    let isDragging = false;
+    let latestSlot = fromIndex;
+
+    const computeDropTarget = (clientY: number) => {
+      const containerRect = container.getBoundingClientRect();
+      const children = Array.from(proseEl.children) as HTMLElement[];
+      if (children.length === 0) return { slot: 0, top: 0 };
+
+      for (let i = 0; i < children.length; i++) {
+        const rect = children[i].getBoundingClientRect();
+        const midY = rect.top + rect.height / 2;
+        if (clientY < midY) {
+          return { slot: i, top: rect.top - containerRect.top - 1 };
+        }
+      }
+      const lastRect = children[children.length - 1].getBoundingClientRect();
+      return {
+        slot: children.length,
+        top: lastRect.bottom - containerRect.top + 1,
+      };
+    };
+
+    const onPointerMove = (ev: PointerEvent) => {
+      const dist = Math.hypot(ev.clientX - startX, ev.clientY - startY);
+      if (!isDragging && dist < 5) return;
+
+      if (!isDragging) {
+        isDragging = true;
+        suppressNextHandleClickRef.current = true;
+        setBlockMenuOpen(false);
+        setTurnIntoOpen(false);
+        document.body.style.cursor = 'grabbing';
+        document.body.style.userSelect = 'none';
+      }
+
+      const { slot, top } = computeDropTarget(ev.clientY);
+      latestSlot = slot;
+      setDragState({
+        fromIndex,
+        targetSlot: slot,
+        indicatorTop: top,
+        previewText,
+        pointerX: ev.clientX,
+        pointerY: ev.clientY,
+      });
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('keydown', onKeyDown);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      setDragState(null);
+    };
+
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        isDragging = false;
+        cleanup();
+      }
+    };
+
+    const onPointerUp = () => {
+      const didDrag = isDragging;
+      const finalSlot = latestSlot;
+      cleanup();
+      if (didDrag) {
+        reorderTopLevelBlock(fromIndex, finalSlot);
+        setHoveredBlock(null);
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('keydown', onKeyDown);
   };
 
   // Notion Left-Gutter "+" button: insert paragraph below & open slash menu
@@ -1158,12 +1319,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   <div ref={blockMenuRef} className="relative">
                     <button
                       type="button"
+                      onPointerDown={handleGripPointerDown}
                       onClick={() => {
+                        if (suppressNextHandleClickRef.current) {
+                          suppressNextHandleClickRef.current = false;
+                          return;
+                        }
                         setBlockMenuOpen((v) => !v);
                         setTurnIntoOpen(false);
                       }}
-                      title="Blok seçenekleri (Dönüştür, Taşı, Sil)"
-                      className="w-5 h-6 rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer outline-none"
+                      title="Sürükleyerek taşı · Tıklayarak menüyü aç"
+                      className="w-5 h-6 rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-grab active:cursor-grabbing outline-none"
                     >
                       <GripVertical size={14} />
                     </button>
@@ -1333,6 +1499,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 </div>
               )}
 
+              {/* Live Drop Indicator Line during Block Drag */}
+              {dragState && (
+                <div
+                  className="absolute left-0 right-0 pointer-events-none z-40 flex items-center"
+                  style={{ top: dragState.indicatorTop }}
+                >
+                  <span className="w-2 h-2 rounded-full bg-[var(--text-primary)] -ml-1 shrink-0" />
+                  <span className="h-[2px] flex-1 bg-[var(--text-primary)] rounded-full" />
+                  <span className="w-2 h-2 rounded-full bg-[var(--text-primary)] -mr-1 shrink-0" />
+                </div>
+              )}
+
               <EditorContent editor={editor} />
             </div>
           </div>
@@ -1477,6 +1655,21 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             <Link2 size={12} />
             Bağla
           </button>
+        </div>
+      )}
+
+      {/* Floating Drag Ghost Pill */}
+      {dragState && (
+        <div
+          className="fixed z-[150] pointer-events-none px-3 py-1.5 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 text-xs text-[var(--text-primary)] flex items-center gap-2 max-w-[260px]"
+          style={{
+            top: dragState.pointerY + 12,
+            left: dragState.pointerX + 14,
+            boxShadow: 'var(--shadow-lg)',
+          }}
+        >
+          <GripVertical size={12} className="text-[var(--text-muted)] shrink-0" />
+          <span className="truncate">{dragState.previewText}</span>
         </div>
       )}
 
