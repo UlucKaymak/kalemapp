@@ -40,6 +40,7 @@ import {
   ArrowUp,
   Bold,
   CheckSquare,
+  ChevronRight,
   Code,
   Copy,
   GripVertical,
@@ -186,6 +187,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   // Notion Left-Gutter Block Handle (+ and ⋮⋮)
   const [hoveredBlock, setHoveredBlock] = useState<HoveredBlock | null>(null);
   const [blockMenuOpen, setBlockMenuOpen] = useState(false);
+  const [turnIntoOpen, setTurnIntoOpen] = useState(false);
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Notion Floating Selection Bubble Toolbar
@@ -196,7 +198,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setShowCoverPicker(false);
   }, []);
   const closePageMenu = useCallback(() => setShowPageMenu(false), []);
-  const closeBlockMenu = useCallback(() => setBlockMenuOpen(false), []);
+  const closeBlockMenu = useCallback(() => {
+    setBlockMenuOpen(false);
+    setTurnIntoOpen(false);
+  }, []);
   const closeBubble = useCallback(() => setBubble(null), []);
   const closeTrigger = useCallback(() => setTrigger(null), []);
 
@@ -1129,133 +1134,172 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   <div ref={blockMenuRef} className="relative">
                     <button
                       type="button"
-                      onClick={() => setBlockMenuOpen((v) => !v)}
+                      onClick={() => {
+                        setBlockMenuOpen((v) => !v);
+                        setTurnIntoOpen(false);
+                      }}
                       title="Blok seçenekleri (Dönüştür, Taşı, Sil)"
-                      className="w-5 h-6 rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer"
+                      className="w-5 h-6 rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer outline-none"
                     >
                       <GripVertical size={14} />
                     </button>
 
                     {blockMenuOpen && editor && (
                       <div
-                        className="absolute left-0 top-7 w-52 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1.5 text-xs z-50"
+                        className="absolute left-0 top-7 w-44 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-xs z-50 select-none"
                         style={{ boxShadow: 'var(--shadow-lg)' }}
                         onMouseDown={(e) => e.preventDefault()}
                       >
-                        <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                          Dönüştür
+                        <div className="relative">
+                          <button
+                            type="button"
+                            onClick={() => setTurnIntoOpen((v) => !v)}
+                            className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none ${
+                              turnIntoOpen ? 'bg-[var(--vsc-hover)]' : ''
+                            }`}
+                          >
+                            <span className="flex items-center gap-2">
+                              <Type size={13} className="text-[var(--text-secondary)]" />
+                              <span>Dönüştür</span>
+                            </span>
+                            <ChevronRight
+                              size={12}
+                              className="text-[var(--text-muted)]"
+                            />
+                          </button>
+
+                          {turnIntoOpen && (
+                            <div
+                              className="absolute left-full top-0 ml-1 w-44 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-xs z-50"
+                              style={{ boxShadow: 'var(--shadow-lg)' }}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (focusHoveredBlock()) {
+                                    editor.chain().focus().setParagraph().run();
+                                    closeBlockMenu();
+                                  }
+                                }}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                              >
+                                <Type size={13} className="text-[var(--text-secondary)]" /> Metin
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (focusHoveredBlock()) {
+                                    editor.chain().focus().toggleHeading({ level: 1 }).run();
+                                    closeBlockMenu();
+                                  }
+                                }}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                              >
+                                <Heading1 size={13} className="text-[var(--text-secondary)]" /> Başlık 1
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (focusHoveredBlock()) {
+                                    editor.chain().focus().toggleHeading({ level: 2 }).run();
+                                    closeBlockMenu();
+                                  }
+                                }}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                              >
+                                <Heading2 size={13} className="text-[var(--text-secondary)]" /> Başlık 2
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (focusHoveredBlock()) {
+                                    editor.chain().focus().toggleHeading({ level: 3 }).run();
+                                    closeBlockMenu();
+                                  }
+                                }}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                              >
+                                <Heading3 size={13} className="text-[var(--text-secondary)]" /> Başlık 3
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (focusHoveredBlock()) {
+                                    editor.chain().focus().toggleTaskList().run();
+                                    closeBlockMenu();
+                                  }
+                                }}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                              >
+                                <CheckSquare size={13} className="text-[var(--text-secondary)]" /> Yapılacaklar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (focusHoveredBlock()) {
+                                    editor.chain().focus().toggleBulletList().run();
+                                    closeBlockMenu();
+                                  }
+                                }}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                              >
+                                <List size={13} className="text-[var(--text-secondary)]" /> Madde Listesi
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (focusHoveredBlock()) {
+                                    editor.chain().focus().toggleBlockquote().run();
+                                    closeBlockMenu();
+                                  }
+                                }}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                              >
+                                <Quote size={13} className="text-[var(--text-secondary)]" /> Alıntı
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (focusHoveredBlock()) {
+                                    editor.chain().focus().toggleCodeBlock().run();
+                                    closeBlockMenu();
+                                  }
+                                }}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                              >
+                                <Code size={13} className="text-[var(--text-secondary)]" /> Kod Bloğu
+                              </button>
+                            </div>
+                          )}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (focusHoveredBlock()) {
-                              editor.chain().focus().setParagraph().run();
-                              setBlockMenuOpen(false);
-                            }
-                          }}
-                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer"
-                        >
-                          <Type size={13} /> Metin
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (focusHoveredBlock()) {
-                              editor.chain().focus().toggleHeading({ level: 1 }).run();
-                              setBlockMenuOpen(false);
-                            }
-                          }}
-                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer"
-                        >
-                          <Heading1 size={13} /> Başlık 1
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (focusHoveredBlock()) {
-                              editor.chain().focus().toggleHeading({ level: 2 }).run();
-                              setBlockMenuOpen(false);
-                            }
-                          }}
-                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer"
-                        >
-                          <Heading2 size={13} /> Başlık 2
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (focusHoveredBlock()) {
-                              editor.chain().focus().toggleHeading({ level: 3 }).run();
-                              setBlockMenuOpen(false);
-                            }
-                          }}
-                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer"
-                        >
-                          <Heading3 size={13} /> Başlık 3
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (focusHoveredBlock()) {
-                              editor.chain().focus().toggleTaskList().run();
-                              setBlockMenuOpen(false);
-                            }
-                          }}
-                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer"
-                        >
-                          <CheckSquare size={13} /> Yapılacaklar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (focusHoveredBlock()) {
-                              editor.chain().focus().toggleBulletList().run();
-                              setBlockMenuOpen(false);
-                            }
-                          }}
-                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer"
-                        >
-                          <List size={13} /> Madde Listesi
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (focusHoveredBlock()) {
-                              editor.chain().focus().toggleBlockquote().run();
-                              setBlockMenuOpen(false);
-                            }
-                          }}
-                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer"
-                        >
-                          <Quote size={13} /> Alıntı
-                        </button>
 
                         <div className="my-1 border-t border-[var(--vsc-border)]" />
                         <button
                           type="button"
                           onClick={() => handleMoveBlock('up')}
-                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer"
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
                         >
-                          <ArrowUp size={13} /> Yukarı Taşı
+                          <ArrowUp size={13} className="text-[var(--text-secondary)]" /> Yukarı Taşı
                         </button>
                         <button
                           type="button"
                           onClick={() => handleMoveBlock('down')}
-                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer"
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
                         >
-                          <ArrowDown size={13} /> Aşağı Taşı
+                          <ArrowDown size={13} className="text-[var(--text-secondary)]" /> Aşağı Taşı
                         </button>
                         <button
                           type="button"
                           onClick={handleDuplicateBlock}
-                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer"
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
                         >
-                          <Copy size={13} /> Çoğalt
+                          <Copy size={13} className="text-[var(--text-secondary)]" /> Çoğalt
                         </button>
+                        <div className="my-1 border-t border-[var(--vsc-border)]" />
                         <button
                           type="button"
                           onClick={handleDeleteBlock}
-                          className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer"
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer outline-none"
                         >
                           <Trash2 size={13} /> Sil
                         </button>
