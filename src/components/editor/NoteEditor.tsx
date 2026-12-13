@@ -408,9 +408,74 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       handleKeyDown: (view, event) => {
         const active = triggerRef.current;
         if (!active) {
-          // Notion-like keyboard transition: ArrowUp or Backspace at very start of body -> focus Title end
+          const { selection, doc, schema } = view.state;
+          const { $from } = selection;
+          const PROTECTED_PREV_BLOCKS = new Set([
+            'inlineBase',
+            'imageBlock',
+            'fileAttachment',
+            'table',
+          ]);
+
+          // 1. Backspace at start of a Heading -> always convert Heading to Paragraph first (never delete previous block!)
+          if (
+            event.key === 'Backspace' &&
+            selection.empty &&
+            $from.parentOffset === 0 &&
+            $from.parent.type.name === 'heading'
+          ) {
+            event.preventDefault();
+            const tr = view.state.tr.setBlockType(
+              $from.before(),
+              $from.after(),
+              schema.nodes.paragraph
+            );
+            view.dispatch(tr.scrollIntoView());
+            return true;
+          }
+
+          // 2. Backspace at start of a block right below an Inline Base / Table / Image / File -> NEVER delete that block above!
+          if (
+            event.key === 'Backspace' &&
+            selection.empty &&
+            $from.parentOffset === 0 &&
+            $from.depth === 1 &&
+            $from.index(0) > 0
+          ) {
+            const curIdx = $from.index(0);
+            const prevNode = doc.child(curIdx - 1);
+            if (PROTECTED_PREV_BLOCKS.has(prevNode.type.name)) {
+              event.preventDefault();
+              const isEmptyPara =
+                $from.parent.type.name === 'paragraph' && $from.parent.content.size === 0;
+              if (isEmptyPara && curIdx < doc.childCount - 1) {
+                const delFrom = $from.before(1);
+                const delTo = $from.after(1);
+                const tr = view.state.tr.delete(delFrom, delTo);
+                tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(delFrom, tr.doc.content.size))));
+                view.dispatch(tr.scrollIntoView());
+              }
+              return true;
+            }
+          }
+
+          // 3. Forward Delete at end of a block directly above an Inline Base / Image / File -> don't silently nuke it
+          if (
+            event.key === 'Delete' &&
+            selection.empty &&
+            $from.parentOffset === $from.parent.content.size &&
+            $from.depth === 1 &&
+            $from.index(0) < doc.childCount - 1
+          ) {
+            const nextNode = doc.child($from.index(0) + 1);
+            if (PROTECTED_PREV_BLOCKS.has(nextNode.type.name)) {
+              event.preventDefault();
+              return true;
+            }
+          }
+
+          // 4. Notion-like keyboard transition: ArrowUp or Backspace at very start of body -> focus Title end
           if (event.key === 'ArrowUp' || event.key === 'Backspace') {
-            const { selection, doc } = view.state;
             if (selection.empty && selection.from <= 1) {
               const firstChild = doc.firstChild;
               const isEmptyFirstParagraph =
