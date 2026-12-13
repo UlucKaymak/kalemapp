@@ -337,6 +337,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   const [editingUrl, setEditingUrl] = useState(false);
   const [dragOptVal, setDragOptVal] = useState<string | null>(null);
   const [overOptVal, setOverOptVal] = useState<string | null>(null);
+  const [overStatusGroup, setOverStatusGroup] = useState<BaseStatusGroup | null>(null);
   const [editingOptVal, setEditingOptVal] = useState<string | null>(null);
 
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -344,6 +345,9 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     setPopoverOpen(false);
     setDraftInput('');
     setEditingOptVal(null);
+    setDragOptVal(null);
+    setOverOptVal(null);
+    setOverStatusGroup(null);
   }, []);
 
   const reorderOption = (options: BaseOption[], fromVal: string, toVal: string) => {
@@ -354,6 +358,40 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     const next = [...options];
     const [moved] = next.splice(fromIdx, 1);
     next.splice(toIdx, 0, moved);
+    onUpdateOptions(prop.key, next);
+  };
+
+  const moveStatusOption = (
+    options: BaseOption[],
+    fromVal: string,
+    targetGroup: BaseStatusGroup,
+    targetVal?: string
+  ) => {
+    if (!onUpdateOptions) return;
+    const fromIdx = options.findIndex((o) => o.value === fromVal);
+    if (fromIdx === -1) return;
+    const next = [...options];
+    const [rawMoved] = next.splice(fromIdx, 1);
+    const moved: BaseOption = { ...rawMoved, group: targetGroup };
+
+    if (targetVal && targetVal !== fromVal) {
+      const toIdx = next.findIndex((o) => o.value === targetVal);
+      if (toIdx !== -1) {
+        next.splice(toIdx, 0, moved);
+        onUpdateOptions(prop.key, next);
+        return;
+      }
+    }
+
+    // Append after the last item in targetGroup (or at end)
+    let insertAt = next.length;
+    for (let i = next.length - 1; i >= 0; i--) {
+      if (inferStatusGroup(next[i]) === targetGroup) {
+        insertAt = i + 1;
+        break;
+      }
+    }
+    next.splice(insertAt, 0, moved);
     onUpdateOptions(prop.key, next);
   };
 
@@ -587,15 +625,34 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                   const grpOpts = filteredOptions.filter(
                     (o) => inferStatusGroup(o) === grp.id
                   );
-                  if (grpOpts.length === 0) return null;
+                  if (grpOpts.length === 0 && !dragOptVal) return null;
+                  const isGroupOver = overStatusGroup === grp.id && !overOptVal;
                   return (
                     <div
                       key={grp.id}
-                      className={
+                      onDragOver={(e) => {
+                        if (!dragOptVal || !onUpdateOptions) return;
+                        e.preventDefault();
+                        setOverStatusGroup(grp.id);
+                      }}
+                      onDragLeave={() => {
+                        setOverStatusGroup((curr) => (curr === grp.id ? null : curr));
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const from = dragOptVal || e.dataTransfer.getData('text/plain');
+                        setDragOptVal(null);
+                        setOverOptVal(null);
+                        setOverStatusGroup(null);
+                        if (from) {
+                          moveStatusOption(effectiveOptions, from, grp.id);
+                        }
+                      }}
+                      className={`rounded-md transition ${
                         grpIdx > 0
                           ? 'mt-1.5 pt-1.5 border-t border-[var(--vsc-border)]/80'
                           : ''
-                      }
+                      } ${isGroupOver ? 'bg-[var(--vsc-hover)]/70' : ''}`}
                     >
                       <div className="px-2.5 pt-0.5 pb-1 text-[11px] font-medium text-[var(--text-muted)]">
                         {grp.label}
@@ -604,9 +661,69 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                         {grpOpts.map((opt) => {
                           const c = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
                           const isSelected = opt.value === val;
+                          const isOver =
+                            overOptVal === opt.value &&
+                            dragOptVal &&
+                            dragOptVal !== opt.value;
                           return (
                             <div key={opt.value}>
-                              <div className="group/opt flex items-center justify-between gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--vsc-hover)] transition">
+                              <div
+                                draggable={Boolean(onUpdateOptions)}
+                                onDragStart={(e) => {
+                                  setDragOptVal(opt.value);
+                                  e.dataTransfer.setData('text/plain', opt.value);
+                                  e.dataTransfer.effectAllowed = 'move';
+                                }}
+                                onDragOver={(e) => {
+                                  if (!dragOptVal || dragOptVal === opt.value) return;
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setOverOptVal(opt.value);
+                                  setOverStatusGroup(grp.id);
+                                }}
+                                onDragLeave={() => {
+                                  setOverOptVal((curr) =>
+                                    curr === opt.value ? null : curr
+                                  );
+                                }}
+                                onDrop={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  const from =
+                                    dragOptVal || e.dataTransfer.getData('text/plain');
+                                  setDragOptVal(null);
+                                  setOverOptVal(null);
+                                  setOverStatusGroup(null);
+                                  if (from && from !== opt.value) {
+                                    moveStatusOption(
+                                      effectiveOptions,
+                                      from,
+                                      grp.id,
+                                      opt.value
+                                    );
+                                  }
+                                }}
+                                onDragEnd={() => {
+                                  setDragOptVal(null);
+                                  setOverOptVal(null);
+                                  setOverStatusGroup(null);
+                                }}
+                                className={`group/opt flex items-center gap-1.5 px-1.5 py-1 rounded-md hover:bg-[var(--vsc-hover)] transition ${
+                                  dragOptVal === opt.value ? 'opacity-40' : ''
+                                } ${
+                                  isOver
+                                    ? 'border-t-2 border-[var(--text-primary)]'
+                                    : ''
+                                }`}
+                              >
+                                {onUpdateOptions && (
+                                  <span
+                                    className="text-[var(--text-muted)] opacity-55 group-hover/opt:opacity-100 cursor-grab active:cursor-grabbing shrink-0"
+                                    title="Sırayı veya grubu değiştirmek için sürükle"
+                                  >
+                                    <GripVertical size={12} />
+                                  </span>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => selectOption(opt)}
