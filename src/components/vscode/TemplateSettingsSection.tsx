@@ -443,9 +443,10 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
               : 'Yeni not oluşturulduğunda (⌘N veya Yeni Sayfa) otomatik uygulanacak şablon.'}
           </div>
         </div>
-        <div className="w-[240px] shrink-0">
+        <div className="w-[280px] shrink-0">
           <PortalSelect
             value={settings.defaultTemplateId}
+            minWidth={280}
             options={settings.templates.map((tpl) => ({
               value: tpl.id,
               label: tpl.name,
@@ -459,7 +460,7 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
       </div>
 
       {/* Split Master-Detail Template Builder */}
-      <div className="grid grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)] gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[264px_minmax(0,1fr)] gap-5 items-start">
         {/* Left: Template List */}
         <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/45 p-2 space-y-1">
           <div className="flex items-center justify-between px-2 py-1">
@@ -525,7 +526,7 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
 
         {/* Right: Selected Template Editor */}
         {selectedTemplate && (
-          <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/35 p-4 space-y-4">
+          <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/35 p-5 space-y-5">
             {/* Top Bar: Icon + Name + Actions */}
             <div className="flex items-start gap-3">
               <div className="relative" ref={iconPickerRef}>
@@ -643,7 +644,7 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
             </div>
 
             {/* Created Time Format & Target Folder */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-[var(--vsc-border)]/70">
+            <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-4 pt-3 border-t border-[var(--vsc-border)]/70">
               <div className="space-y-1.5">
                 <label className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                   <CalendarClock size={12} />
@@ -793,15 +794,15 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
               )}
 
               {selectedTemplate.properties.length > 0 && (
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   {selectedTemplate.properties.map((prop, idx) => (
                     <div
                       key={`${prop.key}-${idx}`}
-                      className="flex flex-wrap items-center gap-2 p-2 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/80"
+                      className="grid grid-cols-1 sm:grid-cols-[18px_minmax(130px,1fr)_165px_minmax(150px,1.25fr)_28px] items-center gap-2.5 p-2.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/80"
                     >
                       <PropertyTypeIcon
                         type={prop.type}
-                        size={13}
+                        size={14}
                         className="text-[var(--accent)] shrink-0"
                       />
                       <input
@@ -810,12 +811,12 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
                         onChange={(e) =>
                           handleUpdateProperty(idx, { label: e.target.value })
                         }
-                        className="w-32 px-2 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[11.5px] font-medium text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                        className="w-full min-w-0 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[12px] font-medium text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
                       />
-                      <div className="w-36">
+                      <div className="w-full min-w-0">
                         <PortalSelect
                           value={prop.type}
-                          minWidth={150}
+                          minWidth={165}
                           options={TEMPLATE_NATIVE_PROPERTY_TYPES.map((pt) => ({
                             value: pt.value,
                             label: isEn ? pt.labelEn : pt.labelTr,
@@ -839,10 +840,10 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
                               defaultValue: !Boolean(prop.defaultValue),
                             })
                           }
-                          className={`px-2 py-1 rounded border text-[11px] cursor-pointer transition ${
+                          className={`w-full px-2.5 py-1.5 rounded-md border text-[11.5px] text-left cursor-pointer transition ${
                             prop.defaultValue
                               ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                              : 'border-[var(--vsc-border)] text-[var(--text-muted)]'
+                              : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-muted)]'
                           }`}
                         >
                           {prop.defaultValue
@@ -878,16 +879,16 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
                                 ? 'Default value...'
                                 : 'Varsayılan değer...'
                           }
-                          className="flex-1 min-w-[120px] px-2 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] font-mono-code text-[11px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                          className="w-full min-w-0 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] font-mono-code text-[11.5px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
                         />
                       )}
                       <button
                         type="button"
                         onClick={() => handleRemoveProperty(idx)}
-                        className="p-1 rounded hover:bg-[var(--crimson-soft)] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer"
+                        className="p-1.5 rounded-md hover:bg-[var(--crimson-soft)] text-[var(--text-muted)] hover:text-[var(--crimson)] flex items-center justify-center cursor-pointer"
                         title={isEn ? 'Remove property' : 'Özelliği kaldır'}
                       >
-                        <Trash2 size={12} />
+                        <Trash2 size={13} />
                       </button>
                     </div>
                   ))}

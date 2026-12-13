@@ -25,6 +25,10 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Daha Ferah Ayarlar Düzeni & Genişletilmiş Not Şablonu Editörü
+- **Ayarlar & Şablon Genişliği (`src/components/vscode/SettingsView.tsx`, `src/components/vscode/TemplateSettingsSection.tsx`):**
+  - Ayarlar konteyneri `max-w-4xl` (`896px`) yerine **`max-w-[1360px]`** olarak genişletildi; özellikle **Not Şablonları** master-detail düzeni (`264px` liste + geniş sağ editör), tarih formatı açılır menüsü ve tek satırlık hizalanmış native özellik grid'iyle kırpılmasız ve ferah bir görünüme kavuştu.
+
 ### 2026-12-14 — Ayarlar Commit ID Göstergesi & GitHub Otomatik Güncelleme Sistemi
 - **Derleme & Git Commit Metaverisi (`scripts/build-meta.mjs`, `scripts/build-electron.mjs`, `vite.config.ts`, `shared/types.ts`, `src/global.d.ts`):**
   - Hem Electron ana sürecine (`esbuild` `define`) hem Renderer/tarayıcı önizlemesine (`vite` `define`) `__KALEM_BUILD_INFO__` gömüldü (`version`, `commitHash`, `shortHash`, `branch`, `commitDate`, `commitMessage`, `dirty`, `repoOwner/Name/Url`, `buildTime`).

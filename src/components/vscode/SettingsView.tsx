@@ -350,8 +350,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   return (
     <div className="flex-1 flex flex-col h-full min-w-0 bg-[var(--vsc-editor-bg)] overflow-hidden">
       {/* VS Code Settings Search Header */}
-      <div className="shrink-0 px-8 pt-6 pb-4 border-b border-[var(--vsc-border)]">
-        <div className="max-w-4xl mx-auto">
+      <div className="shrink-0 px-6 lg:px-10 pt-6 pb-4 border-b border-[var(--vsc-border)]">
+        <div className="max-w-[1360px] w-full mx-auto">
           <div className="flex items-center justify-between gap-3 mb-3">
             <h1 className="text-lg font-semibold text-[var(--text-primary)]">
               {t('settings.title')}
@@ -386,8 +386,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       {/* VS Code Split Category Nav + Content */}
-      <div className="flex-1 flex min-h-0 overflow-hidden max-w-4xl w-full mx-auto px-8 py-6 gap-8">
-        <nav className="w-[210px] shrink-0 flex flex-col gap-1 select-none min-h-0">
+      <div className="flex-1 flex min-h-0 overflow-hidden max-w-[1360px] w-full mx-auto px-6 lg:px-10 py-6 gap-8">
+        <nav className="w-[220px] shrink-0 flex flex-col gap-1 select-none min-h-0">
           {categories.map((cat) => {
             const Icon = cat.icon;
             const active = category === cat.id;
