@@ -692,6 +692,8 @@ export const App: React.FC = () => {
             onRenameNote={handleRenameNote}
             onDeleteNote={handleDeleteNote}
             onDeleteFolder={handleDeleteFolder}
+            onRevealInFileManager={(relPath) => client.revealInFileManager(relPath)}
+            platform={client.platform}
             onNavigateWikilink={handleNavigateWikilink}
             onOpenLocalGraph={() => openGraphTab(true)}
             onSelectCurrentUser={setCurrentUserHandle}

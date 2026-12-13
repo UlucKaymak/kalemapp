@@ -347,6 +347,10 @@ function createBrowserFallbackAPI(): TerracotaAPI {
   };
 
   return {
+    platform:
+      typeof navigator !== 'undefined' && /win/i.test(navigator.platform)
+        ? 'win32'
+        : 'darwin',
     getVaultInfo: async () => ({
       vaultPath: 'Tarayıcı Önizleme Vault',
       vaultName: 'Terracota Vault',
@@ -452,6 +456,7 @@ function createBrowserFallbackAPI(): TerracotaAPI {
       notify();
       return true;
     },
+    revealInFileManager: async () => false,
     createDatabase: async (options) => {
       const store = loadMemoryStore();
       const safe = sanitizeName(options.name);

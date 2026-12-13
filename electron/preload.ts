@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { TerracotaAPI } from '../shared/types';
 
 const api: TerracotaAPI = {
+  platform: process.platform,
   getVaultInfo: () => ipcRenderer.invoke('vault:get-info'),
   selectVaultFolder: () => ipcRenderer.invoke('vault:select-folder'),
   scanVault: () => ipcRenderer.invoke('vault:scan'),
@@ -14,6 +15,8 @@ const api: TerracotaAPI = {
   createFolder: (parentFolder, name) =>
     ipcRenderer.invoke('folder:create', parentFolder, name),
   deleteFolder: (folderPath) => ipcRenderer.invoke('folder:delete', folderPath),
+  revealInFileManager: (relativePath) =>
+    ipcRenderer.invoke('fs:reveal', relativePath),
   createDatabase: (options) => ipcRenderer.invoke('db:create', options),
   updateDatabaseConfig: (config) => ipcRenderer.invoke('db:update-config', config),
   saveAsset: (payload) => ipcRenderer.invoke('asset:save', payload),

@@ -239,6 +239,16 @@ function registerIpcHandlers() {
     }
   });
 
+  ipcMain.handle('fs:reveal', async (_event, relativePath: string) => {
+    try {
+      const absPath = resolveSafeAssetAbsPath(activeVaultPath, relativePath);
+      shell.showItemInFolder(absPath);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
   ipcMain.handle(
     'db:create',
     async (

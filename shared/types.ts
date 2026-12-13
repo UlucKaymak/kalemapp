@@ -209,6 +209,7 @@ export interface VaultIndex {
 }
 
 export interface TerracotaAPI {
+  platform: string;
   getVaultInfo: () => Promise<{ vaultPath: string; vaultName: string }>;
   selectVaultFolder: () => Promise<VaultIndex | null>;
   scanVault: () => Promise<VaultIndex>;
@@ -228,6 +229,7 @@ export interface TerracotaAPI {
   deleteNote: (noteId: string) => Promise<boolean>;
   createFolder: (parentFolder: string, name: string) => Promise<string>;
   deleteFolder: (folderPath: string) => Promise<boolean>;
+  revealInFileManager: (relativePath: string) => Promise<boolean>;
   createDatabase: (options: {
     parentFolder?: string;
     name: string;

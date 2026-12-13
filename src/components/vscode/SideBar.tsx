@@ -21,6 +21,7 @@ import {
   ChevronRight,
   ChevronsDownUp,
   Database,
+  ExternalLink,
   FilePlus,
   FileText,
   Folder,
@@ -69,6 +70,8 @@ interface SideBarProps {
   onRenameNote: (noteId: string, newTitle: string) => Promise<void>;
   onDeleteNote: (noteId: string) => Promise<void>;
   onDeleteFolder: (folderPath: string) => Promise<void>;
+  onRevealInFileManager: (relativePath: string) => Promise<boolean>;
+  platform: string;
   onNavigateWikilink: (target: string) => void;
   onOpenLocalGraph: () => void;
   onSelectCurrentUser: (handle: string) => void;
@@ -103,6 +106,8 @@ export const SideBar: React.FC<SideBarProps> = ({
   onRenameNote,
   onDeleteNote,
   onDeleteFolder,
+  onRevealInFileManager,
+  platform,
   onNavigateWikilink,
   onOpenLocalGraph,
   onSelectCurrentUser,
@@ -884,17 +889,17 @@ export const SideBar: React.FC<SideBarProps> = ({
         title="Genişliği ayarla"
       />
 
-      {/* Right-Click Context Menu Portal (Rename / Delete) */}
+      {/* Right-Click Context Menu Portal (Rename / Reveal / Delete) */}
       {contextMenu &&
         createPortal(
           <div
             ref={contextMenuRef}
             style={{
-              top: Math.min(contextMenu.y, window.innerHeight - 140),
-              left: Math.min(contextMenu.x, window.innerWidth - 190),
+              top: Math.min(contextMenu.y, window.innerHeight - 170),
+              left: Math.min(contextMenu.x, window.innerWidth - 210),
               boxShadow: 'var(--shadow-lg)',
             }}
-            className="fixed z-[120] w-44 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-xs select-none"
+            className="fixed z-[120] w-48 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-xs select-none"
           >
             {contextMenu.node.type === 'folder' && (
               <button
@@ -922,6 +927,27 @@ export const SideBar: React.FC<SideBarProps> = ({
                 <span>Rename</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={async () => {
+                const targetPath = contextMenu.node.path;
+                setContextMenu(null);
+                await onRevealInFileManager(targetPath);
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+            >
+              <ExternalLink size={13} className="text-[var(--text-secondary)]" />
+              <span>
+                {platform === 'darwin'
+                  ? "Finder'da Göster"
+                  : platform === 'win32'
+                    ? "Explorer'da Göster"
+                    : 'Dosya Yöneticisinde Göster'}
+              </span>
+            </button>
+
+            <div className="my-1 border-t border-[var(--vsc-border)]" />
 
             <button
               type="button"
