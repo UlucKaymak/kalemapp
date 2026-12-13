@@ -188,15 +188,31 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [trigger, setTrigger] = useState<TriggerState | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
 
-  // Notion Left-Gutter Block Handle (+ and ⋮⋮) + Drag-and-Drop Reorder
+  // Notion Left-Gutter Block Handle (+ and ⋮⋮) + Drag-and-Drop Reorder + Marquee Multi-Block Selection
   const [hoveredBlock, setHoveredBlock] = useState<HoveredBlock | null>(null);
   const [blockMenuOpen, setBlockMenuOpen] = useState(false);
   const [turnIntoOpen, setTurnIntoOpen] = useState(false);
   const [blockColorOpen, setBlockColorOpen] = useState(false);
   const [dragState, setDragState] = useState<DragBlockState | null>(null);
+  const [selectedBlockIndices, setSelectedBlockIndices] = useState<number[]>([]);
+  const [marqueeRect, setMarqueeRect] = useState<{
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null>(null);
+  const [multiColorOpen, setMultiColorOpen] = useState(false);
+  const selectedBlockIndicesRef = useRef<number[]>([]);
+  selectedBlockIndicesRef.current = selectedBlockIndices;
+  const isMarqueeDraggingRef = useRef(false);
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const suppressNextHandleClickRef = useRef(false);
+
+  const clearBlockSelection = useCallback(() => {
+    setSelectedBlockIndices([]);
+    setMultiColorOpen(false);
+  }, []);
 
   // Notion Floating Selection Bubble Toolbar
   const [bubble, setBubble] = useState<SelectionBubble | null>(null);
@@ -632,6 +648,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     },
     onSelectionUpdate: ({ editor: ed }) => {
       if (linkInputOpenRef.current) return;
+      if (
+        !isMarqueeDraggingRef.current &&
+        selectedBlockIndicesRef.current.length > 0 &&
+        ed.view.hasFocus()
+      ) {
+        clearBlockSelection();
+      }
       const { selection } = ed.state;
       if (
         !(selection instanceof TextSelection) ||
@@ -743,6 +766,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setFrontmatter(note.frontmatter);
     setRawText(note.raw);
     setTrigger(null);
+    clearBlockSelection();
     setBubble(null);
     setHoveredBlock(null);
     setBlockMenuOpen(false);
@@ -933,47 +957,401 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     }
   };
 
-  // Single-transaction ProseMirror top-level block reorder (preserves NodeViews & Undo stack)
-  const reorderTopLevelBlock = useCallback(
-    (fromIndex: number, targetSlot: number) => {
-      if (!editor) return;
-      if (targetSlot === fromIndex || targetSlot === fromIndex + 1) return;
+  // Sync visual `data-block-selected="true"` attribute onto ProseMirror top-level block DOM nodes
+  useEffect(() => {
+    const proseEl = editorContainerRef.current?.querySelector('.ProseMirror');
+    if (!proseEl) return;
+    const selectedSet = new Set(selectedBlockIndices);
+    const children = Array.from(proseEl.children) as HTMLElement[];
+    children.forEach((child, idx) => {
+      if (selectedSet.has(idx)) {
+        child.setAttribute('data-block-selected', 'true');
+      } else {
+        child.removeAttribute('data-block-selected');
+      }
+    });
+    return () => {
+      children.forEach((child) => child.removeAttribute('data-block-selected'));
+    };
+  }, [selectedBlockIndices, editor, mode]);
 
+  // Multi-block batch operations (Delete, Duplicate, Copy Markdown, Color, Group Reorder)
+  const getTopLevelOffsets = useCallback(() => {
+    if (!editor) return [] as { index: number; pos: number; size: number }[];
+    const doc = editor.state.doc;
+    const out: { index: number; pos: number; size: number }[] = [];
+    let cursor = 0;
+    for (let i = 0; i < doc.childCount; i++) {
+      const size = doc.child(i).nodeSize;
+      out.push({ index: i, pos: cursor, size });
+      cursor += size;
+    }
+    return out;
+  }, [editor]);
+
+  const reorderTopLevelBlocks = useCallback(
+    (indices: number[], targetSlot: number) => {
+      if (!editor || indices.length === 0) return;
+      const sorted = Array.from(new Set(indices)).sort((a, b) => a - b);
       const { state, view } = editor;
       const { doc } = state;
       const count = doc.childCount;
-      if (fromIndex < 0 || fromIndex >= count) return;
+      if (sorted.some((i) => i < 0 || i >= count)) return;
       if (targetSlot < 0 || targetSlot > count) return;
 
-      const offsets: { pos: number; size: number }[] = [];
-      let cursor = 0;
-      for (let i = 0; i < count; i++) {
-        const size = doc.child(i).nodeSize;
-        offsets.push({ pos: cursor, size });
-        cursor += size;
+      // No-op if contiguous block group is dropped right onto itself
+      const isContiguous = sorted[sorted.length - 1] - sorted[0] === sorted.length - 1;
+      if (
+        isContiguous &&
+        targetSlot >= sorted[0] &&
+        targetSlot <= sorted[sorted.length - 1] + 1
+      ) {
+        return;
       }
 
-      const movingNode = doc.child(fromIndex);
-      const { pos: fromPos, size: fromSize } = offsets[fromIndex];
-      const tr = state.tr;
+      const offsets = getTopLevelOffsets();
+      const movingNodes = sorted.map((i) => doc.child(i));
+      const removedBefore = sorted.filter((i) => i < targetSlot).length;
+      const adjustedSlot = targetSlot - removedBefore;
 
-      if (targetSlot < fromIndex) {
-        const targetPos = offsets[targetSlot].pos;
-        tr.delete(fromPos, fromPos + fromSize);
-        tr.insert(targetPos, movingNode);
-      } else {
-        const targetPos =
-          targetSlot < count ? offsets[targetSlot].pos : doc.content.size;
-        tr.insert(targetPos, movingNode);
-        tr.delete(fromPos, fromPos + fromSize);
+      const tr = state.tr;
+      // 1. Delete selected blocks from bottom to top
+      for (let k = sorted.length - 1; k >= 0; k--) {
+        const { pos, size } = offsets[sorted[k]];
+        tr.delete(pos, pos + size);
+      }
+
+      // 2. Compute insertion position in the post-delete document
+      let insertPos = 0;
+      for (let i = 0; i < adjustedSlot && i < tr.doc.childCount; i++) {
+        insertPos += tr.doc.child(i).nodeSize;
+      }
+
+      // 3. Insert all moved blocks preserving order
+      for (let k = movingNodes.length - 1; k >= 0; k--) {
+        tr.insert(insertPos, movingNodes[k]);
       }
 
       view.dispatch(tr.scrollIntoView());
+      if (sorted.length > 1) {
+        setSelectedBlockIndices(
+          movingNodes.map((_n, offsetIdx) => adjustedSlot + offsetIdx)
+        );
+      }
     },
-    [editor]
+    [editor, getTopLevelOffsets]
   );
 
-  // Pointer-based smooth drag-and-drop on the ⋮⋮ handle
+  const handleDeleteSelectedBlocks = useCallback(() => {
+    if (!editor || selectedBlockIndices.length === 0) return;
+    const sorted = Array.from(new Set(selectedBlockIndices)).sort((a, b) => a - b);
+    const offsets = getTopLevelOffsets();
+    const { state, view } = editor;
+    const tr = state.tr;
+    for (let k = sorted.length - 1; k >= 0; k--) {
+      const entry = offsets[sorted[k]];
+      if (!entry) continue;
+      tr.delete(entry.pos, entry.pos + entry.size);
+    }
+    if (tr.doc.childCount === 0) {
+      const pType = state.schema.nodes.paragraph;
+      if (pType) tr.insert(0, pType.create());
+    }
+    view.dispatch(tr.scrollIntoView());
+    clearBlockSelection();
+    setHoveredBlock(null);
+  }, [editor, selectedBlockIndices, getTopLevelOffsets, clearBlockSelection]);
+
+  const handleDuplicateSelectedBlocks = useCallback(() => {
+    if (!editor || selectedBlockIndices.length === 0) return;
+    const sorted = Array.from(new Set(selectedBlockIndices)).sort((a, b) => a - b);
+    const offsets = getTopLevelOffsets();
+    const { state, view } = editor;
+    const nodes = sorted
+      .map((i) => (i >= 0 && i < state.doc.childCount ? state.doc.child(i) : null))
+      .filter((n): n is NonNullable<typeof n> => Boolean(n));
+    const lastEntry = offsets[sorted[sorted.length - 1]];
+    if (!lastEntry || nodes.length === 0) return;
+
+    const insertPos = lastEntry.pos + lastEntry.size;
+    const tr = state.tr;
+    for (let k = nodes.length - 1; k >= 0; k--) {
+      tr.insert(insertPos, nodes[k]);
+    }
+    view.dispatch(tr.scrollIntoView());
+    const startNew = sorted[sorted.length - 1] + 1;
+    setSelectedBlockIndices(nodes.map((_n, idx) => startNew + idx));
+  }, [editor, selectedBlockIndices, getTopLevelOffsets]);
+
+  const handleCopySelectedBlocks = useCallback(async () => {
+    if (!editor || selectedBlockIndices.length === 0) return;
+    const sorted = Array.from(new Set(selectedBlockIndices)).sort((a, b) => a - b);
+    const { doc, schema } = editor.state;
+    const nodes = sorted
+      .map((i) => (i >= 0 && i < doc.childCount ? doc.child(i) : null))
+      .filter((n): n is NonNullable<typeof n> => Boolean(n));
+    if (nodes.length === 0) return;
+    try {
+      const tempDoc = schema.topNodeType.create(null, nodes);
+      const md = tiptapDocToMarkdown(tempDoc);
+      await navigator.clipboard.writeText(md);
+    } catch {
+      // Fallback plain text copy
+      const plain = nodes.map((n) => n.textContent).join('\n\n');
+      void navigator.clipboard.writeText(plain).catch(() => {});
+    }
+  }, [editor, selectedBlockIndices]);
+
+  const handleApplyColorToSelectedBlocks = useCallback(
+    (kind: 'color' | 'bg', value: NotionColorId) => {
+      if (!editor || selectedBlockIndices.length === 0) return;
+      const sorted = Array.from(new Set(selectedBlockIndices)).sort((a, b) => a - b);
+      const offsets = getTopLevelOffsets();
+      const { state, view } = editor;
+      const attrName = kind === 'color' ? 'blockColor' : 'blockBg';
+      const attrVal = value === 'default' ? null : value;
+      const tr = state.tr;
+      for (const idx of sorted) {
+        const entry = offsets[idx];
+        if (!entry) continue;
+        const node = tr.doc.nodeAt(entry.pos);
+        if (!node || !(attrName in node.attrs)) continue;
+        tr.setNodeMarkup(entry.pos, undefined, {
+          ...node.attrs,
+          [attrName]: attrVal,
+        });
+      }
+      view.dispatch(tr);
+      setMultiColorOpen(false);
+    },
+    [editor, selectedBlockIndices, getTopLevelOffsets]
+  );
+
+  // Keyboard shortcuts while multiple blocks are selected (Backspace/Delete, Escape, Cmd+C, Cmd+D)
+  useEffect(() => {
+    if (selectedBlockIndices.length === 0) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT')
+      ) {
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        clearBlockSelection();
+      } else if (e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault();
+        handleDeleteSelectedBlocks();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        void handleCopySelectedBlocks();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'x') {
+        e.preventDefault();
+        void handleCopySelectedBlocks().then(() => handleDeleteSelectedBlocks());
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        handleDuplicateSelectedBlocks();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    selectedBlockIndices,
+    clearBlockSelection,
+    handleDeleteSelectedBlocks,
+    handleCopySelectedBlocks,
+    handleDuplicateSelectedBlocks,
+  ]);
+
+  // Helper: detect if pointer coordinates land directly over non-empty text inside a block
+  const isPointOverText = (el: HTMLElement, x: number, y: number): boolean => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    let node: Node | null;
+    while ((node = walker.nextNode())) {
+      if (!node.textContent || !node.textContent.trim()) continue;
+      range.selectNodeContents(node);
+      const rects = range.getClientRects();
+      for (let i = 0; i < rects.length; i++) {
+        const r = rects[i];
+        if (
+          x >= r.left - 6 &&
+          x <= r.right + 6 &&
+          y >= r.top - 3 &&
+          y <= r.bottom + 3
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  // Notion-style Click-and-Drag Marquee Multi-Block Selection on the editor canvas & margins
+  const handleScrollerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || mode !== 'rich' || !editor) return;
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+
+    // Never hijack interactive controls, popovers, header inputs, properties, tables, or code blocks
+    if (
+      target.closest(
+        'button, input, textarea, select, a, [data-block-handle], [data-multi-toolbar], [data-type="inline-base"], .terracota-base-table, pre, code, [role="menu"], [role="dialog"]'
+      ) ||
+      (headerRef.current && headerRef.current.contains(target)) ||
+      (pageMenuRef.current && pageMenuRef.current.contains(target))
+    ) {
+      return;
+    }
+
+    const proseEl = editorContainerRef.current?.querySelector('.ProseMirror') as HTMLElement | null;
+    const scroller = scrollerRef.current;
+    if (!proseEl || !scroller) return;
+
+    // If pointerdown is inside ProseMirror, only allow marquee when starting in empty space
+    // (e.g. to the right of a line, on an empty line, or between blocks — NOT over text!)
+    if (proseEl.contains(target)) {
+      let blockEl: HTMLElement | null = target;
+      while (blockEl && blockEl.parentElement !== proseEl) {
+        blockEl = blockEl.parentElement;
+      }
+      if (blockEl && isPointOverText(blockEl, e.clientX, e.clientY)) {
+        if (selectedBlockIndicesRef.current.length > 0) {
+          clearBlockSelection();
+        }
+        return;
+      }
+    }
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startScrollTop = scroller.scrollTop;
+    const anchorContentY = startY + startScrollTop;
+    let isMarquee = false;
+    let autoScrollRaf: number | null = null;
+    let lastClientX = startX;
+    let lastClientY = startY;
+
+    const updateSelectionFromPointer = (curX: number, curY: number) => {
+      const scrollerRect = scroller.getBoundingClientRect();
+      const currentAnchorY = anchorContentY - scroller.scrollTop;
+
+      const left = Math.min(startX, curX);
+      const right = Math.max(startX, curX);
+      const top = Math.max(scrollerRect.top, Math.min(currentAnchorY, curY));
+      const bottom = Math.min(scrollerRect.bottom, Math.max(currentAnchorY, curY));
+
+      setMarqueeRect({
+        left,
+        top,
+        width: Math.max(1, right - left),
+        height: Math.max(1, bottom - top),
+      });
+
+      const rawTop = Math.min(currentAnchorY, curY);
+      const rawBottom = Math.max(currentAnchorY, curY);
+      const proseRect = proseEl.getBoundingClientRect();
+      const overlapsHorizontally =
+        right >= proseRect.left - 96 && left <= proseRect.right + 96;
+
+      if (!overlapsHorizontally) {
+        setSelectedBlockIndices([]);
+        return;
+      }
+
+      const children = Array.from(proseEl.children) as HTMLElement[];
+      const hit: number[] = [];
+      for (let i = 0; i < children.length; i++) {
+        const r = children[i].getBoundingClientRect();
+        if (r.bottom >= rawTop && r.top <= rawBottom) {
+          hit.push(i);
+        }
+      }
+      setSelectedBlockIndices(hit);
+    };
+
+    const tickAutoScroll = () => {
+      if (!isMarquee) return;
+      const rect = scroller.getBoundingClientRect();
+      const edge = 44;
+      let delta = 0;
+      if (lastClientY < rect.top + edge) {
+        delta = -Math.ceil(((rect.top + edge - lastClientY) / edge) * 14);
+      } else if (lastClientY > rect.bottom - edge) {
+        delta = Math.ceil(((lastClientY - (rect.bottom - edge)) / edge) * 14);
+      }
+      if (delta !== 0) {
+        scroller.scrollTop += delta;
+        updateSelectionFromPointer(lastClientX, lastClientY);
+        autoScrollRaf = window.requestAnimationFrame(tickAutoScroll);
+      } else {
+        autoScrollRaf = null;
+      }
+    };
+
+    const onPointerMove = (ev: PointerEvent) => {
+      lastClientX = ev.clientX;
+      lastClientY = ev.clientY;
+      const dist = Math.hypot(ev.clientX - startX, ev.clientY - startY);
+      if (!isMarquee && dist < 5) return;
+
+      if (!isMarquee) {
+        isMarquee = true;
+        isMarqueeDraggingRef.current = true;
+        window.getSelection()?.removeAllRanges();
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+        setBubble(null);
+        setBlockMenuOpen(false);
+        setMultiColorOpen(false);
+        document.body.style.userSelect = 'none';
+      }
+
+      updateSelectionFromPointer(ev.clientX, ev.clientY);
+      if (autoScrollRaf === null) {
+        autoScrollRaf = window.requestAnimationFrame(tickAutoScroll);
+      }
+    };
+
+    const cleanup = () => {
+      if (autoScrollRaf !== null) {
+        window.cancelAnimationFrame(autoScrollRaf);
+        autoScrollRaf = null;
+      }
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('keydown', onKeyDown);
+      document.body.style.userSelect = '';
+      isMarqueeDraggingRef.current = false;
+      setMarqueeRect(null);
+    };
+
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        cleanup();
+        clearBlockSelection();
+      }
+    };
+
+    const onPointerUp = () => {
+      const didMarquee = isMarquee;
+      cleanup();
+      if (!didMarquee && selectedBlockIndicesRef.current.length > 0) {
+        clearBlockSelection();
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('keydown', onKeyDown);
+  };
+
+  // Pointer-based smooth drag-and-drop on the ⋮⋮ handle (supports single OR multi-selected blocks!)
   const handleGripPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0 || !editor || !hoveredBlock) return;
     const container = editorContainerRef.current;
@@ -986,20 +1364,28 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const doc = editor.state.doc;
     if (fromIndex < 0 || fromIndex >= doc.childCount) return;
 
+    const activeMulti =
+      selectedBlockIndicesRef.current.length > 1 &&
+      selectedBlockIndicesRef.current.includes(fromIndex)
+        ? selectedBlockIndicesRef.current
+        : [fromIndex];
+
     const sourceNode = doc.child(fromIndex);
     const previewText =
-      sourceNode.textContent.trim().slice(0, 46) ||
-      (sourceNode.type.name === 'inlineBase'
-        ? 'Gömülü Base'
-        : sourceNode.type.name === 'columns'
-          ? 'Çoklu Sütun'
-          : sourceNode.type.name === 'imageBlock'
-          ? 'Görsel'
-          : sourceNode.type.name === 'fileAttachment'
-            ? 'Dosya Eki'
-            : sourceNode.type.name === 'horizontalRule'
-              ? 'Ayırıcı Çizgi'
-              : 'Blok');
+      activeMulti.length > 1
+        ? `${activeMulti.length} blok taşınıyor`
+        : sourceNode.textContent.trim().slice(0, 46) ||
+          (sourceNode.type.name === 'inlineBase'
+            ? 'Gömülü Base'
+            : sourceNode.type.name === 'columns'
+              ? 'Çoklu Sütun'
+              : sourceNode.type.name === 'imageBlock'
+                ? 'Görsel'
+                : sourceNode.type.name === 'fileAttachment'
+                  ? 'Dosya Eki'
+                  : sourceNode.type.name === 'horizontalRule'
+                    ? 'Ayırıcı Çizgi'
+                    : 'Blok');
 
     let isDragging = false;
     let latestSlot = fromIndex;
@@ -1069,7 +1455,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       const finalSlot = latestSlot;
       cleanup();
       if (didDrag) {
-        reorderTopLevelBlock(fromIndex, finalSlot);
+        reorderTopLevelBlocks(activeMulti, finalSlot);
         setHoveredBlock(null);
       }
     };
@@ -1159,6 +1545,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       {mode === 'rich' ? (
         <div
           ref={scrollerRef}
+          onPointerDown={handleScrollerPointerDown}
           onMouseMove={handleEditorMouseMove}
           onMouseLeave={() => {
             if (!blockMenuOpen) setHoveredBlock(null);
@@ -1567,9 +1954,27 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     <button
                       type="button"
                       onPointerDown={handleGripPointerDown}
-                      onClick={() => {
+                      onClick={(ev) => {
                         if (suppressNextHandleClickRef.current) {
                           suppressNextHandleClickRef.current = false;
+                          return;
+                        }
+                        if ((ev.shiftKey || ev.metaKey || ev.ctrlKey) && hoveredBlock) {
+                          ev.stopPropagation();
+                          const idx = hoveredBlock.index;
+                          setSelectedBlockIndices((prev) => {
+                            if (ev.shiftKey && prev.length > 0) {
+                              const anchor = prev[0];
+                              const lo = Math.min(anchor, idx);
+                              const hi = Math.max(anchor, idx);
+                              const range: number[] = [];
+                              for (let i = lo; i <= hi; i++) range.push(i);
+                              return range;
+                            }
+                            return prev.includes(idx)
+                              ? prev.filter((x) => x !== idx)
+                              : [...prev, idx].sort((a, b) => a - b);
+                          });
                           return;
                         }
                         setBlockMenuOpen((v) => !v);
@@ -2126,6 +2531,96 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         >
           <GripVertical size={12} className="text-[var(--text-muted)] shrink-0" />
           <span className="truncate">{dragState.previewText}</span>
+        </div>
+      )}
+
+      {/* Notion-style Marquee Selection Rectangle */}
+      {marqueeRect && (
+        <div
+          className="fixed z-[140] pointer-events-none rounded-[4px] border border-[var(--accent)]"
+          style={{
+            left: marqueeRect.left,
+            top: marqueeRect.top,
+            width: marqueeRect.width,
+            height: marqueeRect.height,
+            backgroundColor: 'var(--accent-soft)',
+          }}
+        />
+      )}
+
+      {/* Floating Multi-Block Action Bar */}
+      {mode === 'rich' && selectedBlockIndices.length > 0 && !marqueeRect && (
+        <div
+          data-multi-toolbar="true"
+          style={{ boxShadow: 'var(--shadow-lg)' }}
+          className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[145] flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none"
+        >
+          <span className="px-2 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] font-semibold text-[11.5px]">
+            {selectedBlockIndices.length} blok seçildi
+          </span>
+          <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
+
+          {/* Batch Color Picker */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setMultiColorOpen((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md transition cursor-pointer outline-none ${
+                multiColorOpen
+                  ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+              }`}
+              title="Seçili blokların rengini değiştir"
+            >
+              <Palette size={13} />
+              <span>Renk</span>
+            </button>
+
+            {multiColorOpen && (
+              <div
+                style={{ boxShadow: 'var(--shadow-lg)' }}
+                className="absolute bottom-full left-0 mb-2 w-56 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2.5 z-50"
+              >
+                <NotionColorPickerContent
+                  activeTextColor="default"
+                  activeBgColor="default"
+                  onPickText={(c) => handleApplyColorToSelectedBlocks('color', c)}
+                  onPickBg={(bg) => handleApplyColorToSelectedBlocks('bg', bg)}
+                />
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleDuplicateSelectedBlocks}
+            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+            title="Seçili blokları çoğalt (⌘D)"
+          >
+            <Copy size={13} />
+            <span>Çoğalt</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDeleteSelectedBlocks}
+            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[var(--crimson)] hover:bg-[var(--crimson-soft)] transition cursor-pointer outline-none"
+            title="Seçili blokları sil (Backspace)"
+          >
+            <Trash2 size={13} />
+            <span>Sil</span>
+          </button>
+
+          <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
+
+          <button
+            type="button"
+            onClick={clearBlockSelection}
+            className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+            title="Seçimi temizle (Esc)"
+          >
+            <X size={13} />
+          </button>
         </div>
       )}
 

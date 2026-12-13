@@ -25,6 +25,13 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Çoklu Blok Seçimi (Click & Drag Marquee), Bağımsız Split View Sekmeleri & Callout İkon Seçici
+- **Click & Drag Çoklu Blok Seçimi (`NoteEditor.tsx`, `terracotta.css`):**
+  - Sayfa kenar boşluklarından, blok aralarından veya satır sonu boşluklarından tıklayıp sürükleyerek (metin içi seçimi bozmadan) Notion tarzı seçim dikdörtgeniyle birden fazla blok seçilebilir; kenarlara yaklaşınca otomatik kaydırma (auto-scroll) çalışır. `Shift+Tık` / `⌘+Tık` ile `⋮⋮` tutamacından da çoklu seçim yapılabilir.
+  - Seçili bloklar için alt yüzer aksiyon çubuğu (**Renk**, **Çoğalt `⌘D`**, **Sil `Backspace/Delete`**, **Markdown Kopyala/Kes `⌘C/⌘X`**) ve seçili blokların tamamını `⋮⋮` tutamacından **grup halinde sürükleyip taşıma** eklendi.
+- **Bağımsız Split View Sekme Çubuğu (`App.tsx`, `TabBar.tsx`):** `Bölünmüş` dropdown'u yerine sağ bölünmüş panel için kendi sekme çubuğu, odak takibi ve oturum kalıcılığı eklendi.
+- **Callout İkon Seçici (`CalloutNode.tsx`, `markdown.ts`):** Callout ikonuna tıklandığında 24 aranabilir Lucide vektör ikonlu popover açılır ve `> [!note|icon=...]` olarak Markdown'a kalıcı kaydedilir.
+
 ### 2026-12-14 — Sıfır Emoji & Tam Lucide Vektör İkon Sistemi (`AppIcon`)
 - **Merkezi Vektör İkon Motoru (`src/components/common/AppIcon.tsx`):**
   - Uygulama genelindeki tüm emojiler (`📄`, `🗂️`, `📝`, `💡`, `🌿`, `⚠️`, `👤`, `🏷️`, `📁`, `🖼️`, `▶`, `📎` vb.) tamamen kaldırılarak yerine tek tip Lucide vektör ikon sistemi getirildi.
