@@ -25,6 +25,12 @@ import {
   normalizeHex,
   resolveAccentHex,
 } from '../src/lib/themeEngine';
+import {
+  EN_STRINGS,
+  resolveLocale,
+  TR_STRINGS,
+  translate,
+} from '../src/lib/i18n';
 
 function makeNote(frontmatter: NoteSummary['frontmatter']): NoteSummary {
   return {
@@ -228,5 +234,28 @@ describe('Color Themes & Dynamic System Accent Engine', () => {
     expect(resolveAccentHex('monochrome', '#ff3b30', '#000000', 'light')).toBe('#141414');
     expect(resolveAccentHex('custom', null, '#10b981', 'dark')).toBe('#10b981');
     expect(COLOR_THEMES.length).toBeGreaterThanOrEqual(8);
+  });
+});
+
+describe('Internationalization (i18n TR / EN + System Auto)', () => {
+  it('resolves system locale and explicit overrides accurately', () => {
+    expect(resolveLocale('auto', 'tr-TR')).toBe('tr');
+    expect(resolveLocale('auto', 'en-US')).toBe('en');
+    expect(resolveLocale('auto', 'de-DE')).toBe('en');
+    expect(resolveLocale('tr', 'en-US')).toBe('tr');
+    expect(resolveLocale('en', 'tr-TR')).toBe('en');
+  });
+
+  it('maintains 100% dictionary key parity between Turkish and English and interpolates params', () => {
+    const trKeys = Object.keys(TR_STRINGS).sort();
+    const enKeys = Object.keys(EN_STRINGS).sort();
+    expect(enKeys).toEqual(trKeys);
+
+    expect(translate('tr', 'status.wordCount', { words: 240, min: 2 })).toBe(
+      '240 kelime · ~2 dk'
+    );
+    expect(translate('en', 'status.wordCount', { words: 240, min: 2 })).toBe(
+      '240 words · ~2 min'
+    );
   });
 });

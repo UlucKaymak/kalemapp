@@ -1,5 +1,6 @@
 import React from 'react';
 import type { VaultKind } from '@shared/types';
+import { useI18n } from '@/lib/i18n';
 import {
   AlertTriangle,
   Database,
@@ -34,6 +35,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   onOpenProblems,
   onHide,
 }) => {
+  const { t } = useI18n();
   const readingMinutes =
     activeWordCount !== undefined ? Math.max(1, Math.ceil(activeWordCount / 200)) : null;
 
@@ -49,24 +51,24 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           onClick={onSwitchVault}
           title={
             vaultKind === 'team'
-              ? 'Ekip Vault (Gerçek Zamanlı) — Vault değiştir'
-              : 'Kişisel Vault (Yerel) — Vault değiştir'
+              ? t('status.teamVaultTooltip')
+              : t('status.personalVaultTooltip')
           }
           className="inline-flex items-center gap-1 px-1.5 h-[22px] hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer truncate"
         >
           {vaultKind === 'team' ? <Users size={11} /> : <HardDrive size={11} />}
           <span className="font-medium truncate max-w-[160px]">{vaultName}</span>
           <span className="text-[10px] opacity-70">
-            ({vaultKind === 'team' ? 'Ekip' : 'Kişisel'})
+            ({vaultKind === 'team' ? t('common.team') : t('common.personal')})
           </span>
         </button>
 
-        <span className="inline-flex items-center gap-1" title="Toplam not sayısı">
+        <span className="inline-flex items-center gap-1" title={t('status.totalNotes')}>
           <FileText size={11} />
           <span>{noteCount}</span>
         </span>
 
-        <span className="inline-flex items-center gap-1" title="Toplam Base sayısı">
+        <span className="inline-flex items-center gap-1" title={t('status.totalBases')}>
           <Database size={11} />
           <span>{baseCount}</span>
         </span>
@@ -79,8 +81,8 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           }`}
           title={
             brokenLinkCount > 0
-              ? `${brokenLinkCount} çözümlenmemiş [[Wikilink]] — Problems panelini aç`
-              : 'Kırık wikilink yok — Problems panelini aç'
+              ? t('status.brokenLinks', { count: brokenLinkCount })
+              : t('status.noBrokenLinks')
           }
         >
           <AlertTriangle size={11} />
@@ -90,9 +92,9 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
       {/* Right VS Code Status Items */}
       <div className="flex items-center gap-3 shrink-0">
-        {activeWordCount !== undefined && (
-          <span title="Aktif not kelime sayısı ve tahmini okuma süresi">
-            {activeWordCount} kelime · ~{readingMinutes} dk
+        {activeWordCount !== undefined && readingMinutes !== null && (
+          <span title={t('status.wordCountTooltip')}>
+            {t('status.wordCount', { words: activeWordCount, min: readingMinutes })}
           </span>
         )}
         {activeViewLabel && <span>{activeViewLabel}</span>}
@@ -100,7 +102,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         <button
           type="button"
           onClick={onHide}
-          title="Status Bar'ı Gizle (⌘⇧B)"
+          title={t('status.hide')}
           className="inline-flex items-center justify-center w-4 h-4 rounded hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] transition cursor-pointer"
         >
           <X size={10} />

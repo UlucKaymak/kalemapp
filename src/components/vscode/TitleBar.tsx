@@ -1,5 +1,6 @@
 import React from 'react';
 import { PanelBottom, PanelLeft, PanelRight, Search } from 'lucide-react';
+import { useI18n } from '@/lib/i18n';
 
 interface TitleBarProps {
   vaultName: string;
@@ -22,6 +23,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   onToggleInspector,
   onOpenCommandPalette,
 }) => {
+  const { t } = useI18n();
   return (
     <header className="titlebar-drag h-[36px] shrink-0 flex items-center justify-between px-3 border-b border-[var(--vsc-border)] bg-[var(--vsc-titlebar-bg)] select-none z-30">
       {/* Left: clearance for macOS traffic lights + workspace label */}
@@ -40,7 +42,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         <Search size={12} className="text-[var(--text-muted)] shrink-0" />
         <span className="truncate">{vaultName}</span>
         <span className="text-[11px] text-[var(--text-muted)] hidden sm:inline">
-          — Ara veya Komut Çalıştır
+          — {t('titlebar.searchPlaceholder')}
         </span>
         <kbd className="text-[10px] font-mono-code text-[var(--text-muted)] ml-1">
           ⌘P
@@ -57,7 +59,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
               ? 'text-[var(--text-primary)] bg-[var(--vsc-hover)]'
               : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
           }`}
-          title="Sol Gezgin Panelini Aç/Kapat (⌘B)"
+          title={t('titlebar.toggleSidebar')}
         >
           <PanelLeft size={15} />
         </button>
@@ -69,7 +71,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
               ? 'text-[var(--text-primary)] bg-[var(--vsc-hover)]'
               : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
           }`}
-          title="Alt Paneli Aç/Kapat — Problems & Output (⌘J)"
+          title={t('titlebar.toggleBottomPanel')}
         >
           <PanelBottom size={15} />
         </button>
@@ -81,7 +83,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
               ? 'text-[var(--text-primary)] bg-[var(--vsc-hover)]'
               : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
           }`}
-          title="Sağ Yardımcı Paneli Aç/Kapat"
+          title={t('titlebar.toggleInspector')}
         >
           <PanelRight size={15} />
         </button>

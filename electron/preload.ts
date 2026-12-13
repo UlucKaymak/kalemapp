@@ -38,6 +38,7 @@ const api: TerracotaAPI = {
   getSecret: (key) => ipcRenderer.invoke('secrets:get', key),
   deleteSecret: (key) => ipcRenderer.invoke('secrets:delete', key),
   getSystemAccentColor: () => ipcRenderer.invoke('system:accent-color'),
+  setAppLocale: (locale) => ipcRenderer.invoke('app:set-locale', locale),
   onSystemAccentColorChanged: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, hex: string) =>
       callback(hex);

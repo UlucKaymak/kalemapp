@@ -1,5 +1,8 @@
 export type ThemeMode = 'light' | 'dark';
 
+export type LocaleSetting = 'auto' | 'tr' | 'en';
+export type ResolvedLocale = 'tr' | 'en';
+
 export type ColorThemeId =
   | 'obsidian-dark'
   | 'paper-light'
@@ -288,6 +291,7 @@ export interface TerracotaAPI {
   deleteSecret: (key: string) => Promise<boolean>;
   getSystemAccentColor: () => Promise<string | null>;
   onSystemAccentColorChanged: (callback: (hex: string) => void) => () => void;
+  setAppLocale?: (locale: ResolvedLocale) => Promise<void>;
   onMenuAction?: (callback: (action: string) => void) => () => void;
   onVaultChanged: (callback: () => void) => () => void;
 }

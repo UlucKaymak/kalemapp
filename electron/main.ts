@@ -19,6 +19,7 @@ import { buildApplicationMenu } from './appMenu';
 import type {
   DatabaseConfig,
   NoteFrontmatter,
+  ResolvedLocale,
   VaultKind,
   VaultProfile,
 } from '../shared/types';
@@ -504,6 +505,18 @@ function registerIpcHandlers() {
 
   // OS System Accent Color Detection (macOS / Windows)
   ipcMain.handle('system:accent-color', async () => readSystemAccentColor());
+
+  // Sync Native Application Menu Language (TR / EN)
+  ipcMain.handle('app:set-locale', async (_event, locale: ResolvedLocale) => {
+    const resolved: ResolvedLocale = locale === 'en' ? 'en' : 'tr';
+    Menu.setApplicationMenu(
+      buildApplicationMenu({
+        getMainWindow: () => mainWindow,
+        getActiveVaultPath: () => activeVaultPath,
+        locale: resolved,
+      })
+    );
+  });
 }
 
 function normalizeElectronAccentHex(raw: string | undefined): string | null {

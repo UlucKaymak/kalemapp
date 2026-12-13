@@ -3,6 +3,7 @@ import type {
   AccentColorPreset,
   ColorThemeId,
   DatabaseConfig,
+  LocaleSetting,
   NoteDocument,
   NoteFrontmatter,
   ThemeMode,
@@ -16,6 +17,12 @@ import {
   COLOR_THEMES,
   getColorTheme,
 } from '@/lib/themeEngine';
+import {
+  I18nProvider,
+  resolveLocale,
+  translate,
+  type TranslationKey,
+} from '@/lib/i18n';
 import { WorkspaceProvider } from '@/context/WorkspaceContext';
 import { useDismissable } from '@/hooks/useDismissable';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
@@ -85,6 +92,35 @@ export const App: React.FC = () => {
   const [customAccentHex, setCustomAccentHex] = useState<string>(() => {
     return localStorage.getItem('terracota_custom_accent') || '#d96b43';
   });
+
+  const [localeSetting, setLocaleSetting] = useState<LocaleSetting>(() => {
+    const saved = localStorage.getItem('terracota_locale');
+    return saved === 'auto' || saved === 'tr' || saved === 'en' ? saved : 'auto';
+  });
+
+  const locale = useMemo(() => resolveLocale(localeSetting), [localeSetting]);
+  const t = useCallback(
+    (key: TranslationKey, params?: Record<string, string | number>) =>
+      translate(locale, key, params),
+    [locale]
+  );
+
+  useEffect(() => {
+    localStorage.setItem('terracota_locale', localeSetting);
+    document.documentElement.lang = locale;
+    void client.setAppLocale?.(locale);
+    // Keep open Settings tab title in sync with active language
+    setOpenTabs((prev) =>
+      prev.map((tab) =>
+        tab.kind === 'settings' ? { ...tab, title: translate(locale, 'settings.title') } : tab
+      )
+    );
+  }, [localeSetting, locale, client]);
+
+  const i18nCtxValue = useMemo(
+    () => ({ localeSetting, locale, setLocaleSetting, t }),
+    [localeSetting, locale, t]
+  );
 
   const [systemAccentHex, setSystemAccentHex] = useState<string | null>(null);
   const lastDarkThemeRef = useRef<ColorThemeId>('obsidian-dark');
@@ -333,15 +369,18 @@ export const App: React.FC = () => {
   }, []);
 
   // Open Settings in a VS Code Tab (⌘,)
-  const openSettingsTab = useCallback((section: SettingsCategory = 'workbench') => {
-    setSettingsCategory(section);
-    const tabId = 'settings:main';
-    setOpenTabs((prev) => {
-      if (prev.some((t) => t.id === tabId)) return prev;
-      return [...prev, { id: tabId, kind: 'settings', title: 'Ayarlar' }];
-    });
-    setActiveTabId(tabId);
-  }, []);
+  const openSettingsTab = useCallback(
+    (section: SettingsCategory = 'workbench') => {
+      setSettingsCategory(section);
+      const tabId = 'settings:main';
+      setOpenTabs((prev) => {
+        if (prev.some((t) => t.id === tabId)) return prev;
+        return [...prev, { id: tabId, kind: 'settings', title: t('settings.title') }];
+      });
+      setActiveTabId(tabId);
+    },
+    [t]
+  );
 
   // Reorder VS Code Tabs via Drag-and-Drop
   const handleReorderTabs = useCallback((fromId: string, toId: string) => {
@@ -1088,13 +1127,13 @@ export const App: React.FC = () => {
             sourceId: n.id,
             sourceTitle: n.title,
             target: link,
-            message: `Çözümlenmemiş bağlantı: [[${link}]]`,
+            message: t('problem.unresolvedLink', { target: link }),
           });
         }
       }
     }
     return problems;
-  }, [vault]);
+  }, [vault, t]);
 
   const brokenLinkCount = vaultProblems.length;
 
@@ -1155,10 +1194,10 @@ export const App: React.FC = () => {
       return [vault.vaultName, 'Graph View'];
     }
     if (activeTab.kind === 'settings') {
-      return [vault.vaultName, 'Ayarlar'];
+      return [vault.vaultName, t('settings.title')];
     }
     return [];
-  }, [vault, activeTab, activeNote, activeDatabase]);
+  }, [vault, activeTab, activeNote, activeDatabase, t]);
 
   const splitTab = useMemo(
     () => (splitTabId ? openTabs.find((t) => t.id === splitTabId) || null : null),
@@ -1202,7 +1241,7 @@ export const App: React.FC = () => {
             T
           </div>
           <span className="text-xs text-[var(--text-muted)]">
-            Terracota Vault açılıyor…
+            {t('app.loading')}
           </span>
         </div>
       </div>
@@ -1210,6 +1249,7 @@ export const App: React.FC = () => {
   }
 
   return (
+    <I18nProvider value={i18nCtxValue}>
     <WorkspaceProvider value={workspaceCtxValue}>
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-[var(--vsc-editor-bg)] text-[var(--text-primary)]">
       {/* 1. VS Code Top Title Bar with Command Center */}
@@ -1319,7 +1359,7 @@ export const App: React.FC = () => {
             >
               <ErrorBoundary
                 compact
-                fallbackTitle="Aktif görünüm yüklenirken hata oluştu"
+                fallbackTitle={t('error.viewTitle')}
                 key={activeTabId || 'empty'}
               >
                 {activeTab?.kind === 'note' && activeNote && (
@@ -1398,12 +1438,12 @@ export const App: React.FC = () => {
                     <div className="flex flex-col gap-2.5 w-[216px]">
                       <button
                         type="button"
-                        onClick={() => handleCreateNote('', 'Adsız')}
+                        onClick={() => handleCreateNote('', t('empty.untitled'))}
                         className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[14px] text-[var(--text-primary)] transition cursor-pointer"
                       >
                         <span className="flex items-center gap-3">
                           <SquarePen size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
-                          <span>Yeni not</span>
+                          <span>{t('empty.newNote')}</span>
                         </span>
                         <kbd className="text-[11px] font-mono-code px-2 py-0.5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-secondary)]">
                           ⌘ N
@@ -1421,7 +1461,7 @@ export const App: React.FC = () => {
                       >
                         <span className="flex items-center gap-3">
                           <TableProperties size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
-                          <span>Yeni base</span>
+                          <span>{t('empty.newBase')}</span>
                         </span>
                       </button>
 
@@ -1432,7 +1472,7 @@ export const App: React.FC = () => {
                       >
                         <span className="flex items-center gap-3">
                           <Network size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
-                          <span>Graph view</span>
+                          <span>{t('empty.graphView')}</span>
                         </span>
                         <kbd className="text-[11px] font-mono-code px-2 py-0.5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-secondary)]">
                           ⌘ G
@@ -1446,7 +1486,7 @@ export const App: React.FC = () => {
                       >
                         <span className="flex items-center gap-3">
                           <Search size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
-                          <span>Dosyaya git</span>
+                          <span>{t('empty.goToFile')}</span>
                         </span>
                         <kbd className="text-[11px] font-mono-code px-2 py-0.5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-secondary)]">
                           ⌘ P
@@ -1464,14 +1504,14 @@ export const App: React.FC = () => {
                 <div
                   onMouseDown={handleStartSplitResize}
                   className="w-[4px] shrink-0 cursor-col-resize bg-[var(--vsc-border)] hover:bg-[var(--accent)]/50 transition-colors"
-                  title="Bölünmüş ekranı yeniden boyutlandır"
+                  title={t('split.resize')}
                 />
                 <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-[var(--vsc-editor-bg)]">
                   {/* Split Group Mini Tab Header */}
                   <div className="h-[30px] shrink-0 flex items-center justify-between px-3 border-b border-[var(--vsc-border)] bg-[var(--vsc-tabbar-bg)] text-[11.5px] select-none">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                        Bölünmüş
+                        {t('split.label')}
                       </span>
                       <select
                         value={splitTab.id}
@@ -1492,7 +1532,7 @@ export const App: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setSplitTabId(null)}
-                      title="Bölünmüş Görünümü Kapat (⌘\\)"
+                      title={t('split.close')}
                       className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
                     >
                       <X size={12} />
@@ -1502,7 +1542,7 @@ export const App: React.FC = () => {
                   <div className="flex-1 flex min-h-0 overflow-hidden">
                     <ErrorBoundary
                       compact
-                      fallbackTitle="Bölünmüş görünüm yüklenirken hata oluştu"
+                      fallbackTitle={t('error.splitTitle')}
                       key={`split:${splitTab.id}`}
                     >
                       {splitTab.kind === 'note' && splitNote && (
@@ -1649,7 +1689,7 @@ export const App: React.FC = () => {
                 : activeTab?.kind === 'graph'
                   ? 'Graph View'
                   : activeTab?.kind === 'settings'
-                    ? 'Ayarlar'
+                    ? t('settings.title')
                     : undefined
           }
           onSwitchVault={handleSwitchVault}
@@ -1705,7 +1745,7 @@ export const App: React.FC = () => {
           >
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-semibold text-[var(--text-primary)]">
-                {modal.type === 'folder' ? 'Yeni Klasör Oluştur' : 'Yeni Base Oluştur'}
+                {modal.type === 'folder' ? t('modal.newFolder') : t('modal.newBase')}
               </h3>
               <button
                 type="button"
@@ -1719,7 +1759,7 @@ export const App: React.FC = () => {
             {modal.type === 'database' && (
               <div className="mb-3">
                 <label className="block text-xs text-[var(--text-muted)] mb-1.5">
-                  İkon Seç
+                  {t('modal.pickIcon')}
                 </label>
                 <div className="flex gap-1.5 flex-wrap">
                   {['🗂️', '🏺', '🚀', '📚', '✅', '🎯', '💡', '📅'].map((ic) => (
@@ -1741,7 +1781,7 @@ export const App: React.FC = () => {
             )}
 
             <label className="block text-xs text-[var(--text-muted)] mb-1.5">
-              {modal.type === 'folder' ? 'Klasör Adı' : 'Base Adı'}
+              {modal.type === 'folder' ? t('modal.folderName') : t('modal.baseName')}
             </label>
             <input
               autoFocus
@@ -1749,7 +1789,9 @@ export const App: React.FC = () => {
               value={modalInput}
               onChange={(e) => setModalInput(e.target.value)}
               placeholder={
-                modal.type === 'folder' ? 'Örn: Araştırmalar' : 'Örn: Okuma Listesi'
+                modal.type === 'folder'
+                  ? t('modal.folderPlaceholder')
+                  : t('modal.basePlaceholder')
               }
               className="w-full px-3 py-2 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)] mb-4"
             />
@@ -1760,13 +1802,13 @@ export const App: React.FC = () => {
                 onClick={() => setModal(null)}
                 className="px-3 py-1.5 rounded text-xs text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] cursor-pointer"
               >
-                İptal
+                {t('common.cancel')}
               </button>
               <button
                 type="submit"
                 className="px-4 py-1.5 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-semibold cursor-pointer"
               >
-                Oluştur
+                {t('common.create')}
               </button>
             </div>
           </form>
@@ -1774,5 +1816,6 @@ export const App: React.FC = () => {
       )}
     </div>
     </WorkspaceProvider>
+    </I18nProvider>
   );
 };

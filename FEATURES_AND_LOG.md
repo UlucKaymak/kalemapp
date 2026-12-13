@@ -25,6 +25,15 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Çoklu Dil Desteği (Türkçe / English / Sistem Dili) & Canlı Native Menü Senkronizasyonu
+- **i18n Çekirdek Motoru (`src/lib/i18n.tsx`, `shared/types.ts`):**
+  - `Sistem Dili (Otomatik)` (`auto`), `Türkçe` (`tr`) ve `English` (`en`) dil seçenekleri eklendi (`localStorage` kalıcı, `document.documentElement.lang` canlı güncellenir).
+  - Tüm çeviri anahtarları `TR_STRINGS` ve `EN_STRINGS` arasında %100 anahtar eşliğiyle tip güvenli ve parametreli (`{count}`, `{words}`, `{hex}` vb.) hale getirildi.
+- **Native Uygulama Menüsü Dil Senkronizasyonu (`electron/appMenu.ts`, `electron/main.ts`, `electron/preload.ts`):**
+  - Dil değiştirildiğinde `app:set-locale` IPC kanalı üzerinden macOS/masaüstü üst menü çubuğu (`Dosya / File`, `Düzenle / Edit`, `Görünüm / View`, `Git / Go`, `Pencere / Window`, `Yardım / Help`) yeniden başlatma gerektirmeden anında seçilen dile geçer.
+- **Arayüz Entegrasyonu:** `SettingsView` (Workbench & Görünüm üstünde 3'lü dil anahtarı), `ActivityBar` Manage menüsü (tek tık `Dil / Language` geçişi), `CommandPalette`, `TitleBar`, `TabBar`, `StatusBar`, `BottomPanel`, `SideBar` bağlam menüsü ve `App.tsx` tamamen i18n'e bağlandı.
+- **Testler (`tests/core.test.ts`):** 13/13 test geçti (`TR`/`EN` sözlük eşliği, sistem dili çözümleme ve parametreli çeviri testleri dahil).
+
 ### 2026-12-13 — Native Uygulama Menüsü, VS Code Manage Menüsü & Accent Color Düzeni
 - **Native macOS / Masaüstü Uygulama Menüsü (`electron/appMenu.ts`, `electron/main.ts`, `preload.ts`, `App.tsx`):**
   - Varsayılan Electron menüsü yerine tam Türkçe **Terracota** menü çubuğu (`Terracota`, `Dosya`, `Düzenle`, `Görünüm`, `Git`, `Pencere`, `Yardım`) eklendi; tüm kısayollar (`⌘N`, `⌘W`, `⌘,`, `⌘P`, `⌘⇧P`, `⌘B`, `⌘J`, `⌘⇧B`, `⌘\`, `⌘G`, `⌘⇧F`, `⌘⇧O`) doğrudan `menu:action` IPC üzerinden uygulamaya bağlandı.

@@ -12,6 +12,7 @@ import type {
 } from '@shared/types';
 import type { ActivityPanel } from './ActivityBar';
 import { useDismissable } from '@/hooks/useDismissable';
+import { useI18n } from '@/lib/i18n';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -134,6 +135,7 @@ export const SideBar: React.FC<SideBarProps> = ({
   const [secBacklinks, setSecBacklinks] = useState(true);
 
   // Search panel state
+  const { t } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
 
   // Tags panel state
@@ -974,7 +976,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                 className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
               >
                 <FilePlus size={13} className="text-[var(--text-secondary)]" />
-                <span>Yeni Not</span>
+                <span>{t('sidebar.newNote')}</span>
               </button>
             )}
 
@@ -986,7 +988,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                   className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
                 >
                   <Pencil size={13} className="text-[var(--text-secondary)]" />
-                  <span>Yeniden Adlandır</span>
+                  <span>{t('common.rename')}</span>
                 </button>
                 <button
                   type="button"
@@ -998,7 +1000,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                   className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
                 >
                   <Copy size={13} className="text-[var(--text-secondary)]" />
-                  <span>Çoğalt</span>
+                  <span>{t('common.duplicate')}</span>
                 </button>
               </>
             )}
@@ -1015,10 +1017,10 @@ export const SideBar: React.FC<SideBarProps> = ({
               <ExternalLink size={13} className="text-[var(--text-secondary)]" />
               <span>
                 {platform === 'darwin'
-                  ? "Finder'da Göster"
+                  ? t('sidebar.revealMac')
                   : platform === 'win32'
-                    ? "Explorer'da Göster"
-                    : 'Dosya Yöneticisinde Göster'}
+                    ? t('sidebar.revealWin')
+                    : t('sidebar.revealLinux')}
               </span>
             </button>
 
@@ -1038,7 +1040,7 @@ export const SideBar: React.FC<SideBarProps> = ({
               className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer outline-none"
             >
               <Trash2 size={13} />
-              <span>Sil</span>
+              <span>{t('common.delete')}</span>
             </button>
           </div>,
           document.body

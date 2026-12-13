@@ -1,12 +1,14 @@
 import React, { useCallback, useRef, useState } from 'react';
 import type { ThemeMode } from '@shared/types';
 import { useDismissable } from '@/hooks/useDismissable';
+import { useI18n } from '@/lib/i18n';
 import {
   AtSign,
   Command,
   Database,
   Files,
   FolderSync,
+  Globe,
   Hash,
   Keyboard,
   Moon,
@@ -57,6 +59,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
   onSwitchVault,
   onToggleTheme,
 }) => {
+  const { t, locale, setLocaleSetting } = useI18n();
   const [manageOpen, setManageOpen] = useState(false);
   const manageMenuRef = useRef<HTMLDivElement | null>(null);
   const closeManage = useCallback(() => setManageOpen(false), []);
@@ -68,16 +71,16 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
     icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
     badge?: number;
   }[] = [
-    { id: 'explorer', label: 'Gezgin (Explorer)', icon: Files },
-    { id: 'search', label: 'Vault İçi Arama (⌘⇧F)', icon: Search },
+    { id: 'explorer', label: t('activity.explorer'), icon: Files },
+    { id: 'search', label: t('activity.search'), icon: Search },
     {
       id: 'inbox',
-      label: '@Mention & Görevlerim (Inbox)',
+      label: t('activity.inbox'),
       icon: AtSign,
       badge: unreadMentionsCount,
     },
-    { id: 'tags', label: 'Etiketler (#tags)', icon: Hash },
-    { id: 'databases', label: 'Bases (Tabanlar)', icon: Database },
+    { id: 'tags', label: t('activity.tags'), icon: Hash },
+    { id: 'databases', label: t('activity.bases'), icon: Database },
   ];
 
   const runAndClose = (fn?: () => void) => {
@@ -126,7 +129,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
         <button
           type="button"
           onClick={onOpenGraph}
-          title="Graph View (⌘G)"
+          title={t('activity.graph')}
           className={`relative w-full h-11 flex items-center justify-center transition cursor-pointer ${
             isGraphActive
               ? 'text-[var(--accent)]'
@@ -145,7 +148,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
         <button
           type="button"
           onClick={onToggleTheme}
-          title={theme === 'dark' ? 'Açık Temaya Geç' : 'Koyu Temaya Geç'}
+          title={theme === 'dark' ? t('activity.switchLight') : t('activity.switchDark')}
           className="w-full h-10 flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer"
         >
           {theme === 'dark' ? (
@@ -158,7 +161,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
         <button
           type="button"
           onClick={() => setManageOpen((v) => !v)}
-          title="Yönet & Ayarlar (⌘,)"
+          title={t('activity.manage')}
           aria-expanded={manageOpen}
           aria-haspopup="menu"
           className={`relative w-full h-11 flex items-center justify-center transition cursor-pointer ${
@@ -182,32 +185,39 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
           >
             <MenuItem
               icon={<Command size={13} />}
-              label="Komut Paleti…"
+              label={t('menu.commandPalette')}
               shortcut="⌘⇧P"
               onClick={() => runAndClose(onOpenCommandPalette)}
             />
             <div className="my-1 border-t border-[var(--vsc-border)]" />
             <MenuItem
               icon={<Settings size={13} />}
-              label="Ayarlar"
+              label={t('menu.settings')}
               shortcut="⌘,"
               onClick={() => runAndClose(() => onOpenSettings?.('workbench'))}
             />
             <MenuItem
               icon={<Palette size={13} />}
-              label="Renk Teması & Vurgu Rengi"
+              label={t('menu.themeAndAccent')}
               onClick={() => runAndClose(() => onOpenSettings?.('workbench'))}
             />
             <MenuItem
+              icon={<Globe size={13} />}
+              label={`${t('menu.language')} (${locale.toUpperCase()})`}
+              onClick={() =>
+                runAndClose(() => setLocaleSetting(locale === 'tr' ? 'en' : 'tr'))
+              }
+            />
+            <MenuItem
               icon={<Keyboard size={13} />}
-              label="Klavye Kısayolları"
+              label={t('menu.shortcuts')}
               onClick={() => runAndClose(() => onOpenSettings?.('shortcuts'))}
             />
             <div className="my-1 border-t border-[var(--vsc-border)]" />
             {onToggleStatusBar && (
               <MenuItem
                 icon={<PanelBottom size={13} />}
-                label={showStatusBar ? 'Status Bar Gizle' : 'Status Bar Göster'}
+                label={showStatusBar ? t('menu.hideStatusBar') : t('menu.showStatusBar')}
                 shortcut="⌘⇧B"
                 onClick={() => runAndClose(onToggleStatusBar)}
               />
@@ -215,7 +225,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
             {onToggleBottomPanel && (
               <MenuItem
                 icon={<PanelBottom size={13} />}
-                label={bottomPanelOpen ? 'Alt Paneli Gizle' : 'Alt Paneli Aç'}
+                label={bottomPanelOpen ? t('menu.hideBottomPanel') : t('menu.showBottomPanel')}
                 shortcut="⌘J"
                 onClick={() => runAndClose(onToggleBottomPanel)}
               />
@@ -223,7 +233,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
             <div className="my-1 border-t border-[var(--vsc-border)]" />
             <MenuItem
               icon={<FolderSync size={13} />}
-              label="Vault Klasörü Değiştir…"
+              label={t('menu.switchVault')}
               shortcut="⌘⇧O"
               onClick={() => runAndClose(onSwitchVault)}
             />

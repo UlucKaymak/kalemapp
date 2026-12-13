@@ -7,12 +7,14 @@ import type {
   ThemeMode,
 } from '@shared/types';
 import { COLOR_THEMES } from '@/lib/themeEngine';
+import { useI18n } from '@/lib/i18n';
 import {
   Columns2,
   Database,
   FilePlus,
   FileText,
   FolderSync,
+  Globe,
   Moon,
   Network,
   Palette,
@@ -82,6 +84,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onToggleBottomPanel,
   onSwitchVault,
 }) => {
+  const { t, locale, setLocaleSetting } = useI18n();
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -98,12 +101,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
     // Bases
     for (const db of databases) {
-      if (!q || db.name.toLowerCase().includes(q) || 'base bases veritabanı kanban tablo galeri'.includes(q)) {
+      if (!q || db.name.toLowerCase().includes(q) || 'base bases veritabanı database kanban tablo table galeri gallery'.includes(q)) {
         list.push({
           id: `db:${db.id}`,
           kind: 'database',
           title: db.name,
-          subtitle: `Base · ${db.views?.length || 1} görünüm`,
+          subtitle: t('palette.baseViews', { count: db.views?.length || 1 }),
           icon: <span className="text-sm">{db.icon}</span>,
           run: () => {
             onSelectDatabase(db.id);
@@ -121,7 +124,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           id: `note:${note.id}`,
           kind: 'note',
           title: note.title,
-          subtitle: `${note.folder || 'Kök Vault'}${note.tags.length ? ` · #${note.tags.slice(0, 3).join(' #')}` : ''}`,
+          subtitle: `${note.folder || t('palette.rootVault')}${note.tags.length ? ` · #${note.tags.slice(0, 3).join(' #')}` : ''}`,
           icon: note.icon ? <span className="text-sm">{note.icon}</span> : <FileText size={14} />,
           run: () => {
             onSelectNote(note.id);
@@ -136,8 +139,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       list.push({
         id: 'action:create-from-query',
         kind: 'action',
-        title: `"${query.trim()}" adında yeni not oluştur`,
-        subtitle: 'Vault kök klasöründe .md dosyası oluşturur',
+        title: t('palette.createNoteTitle', { query: query.trim() }),
+        subtitle: t('palette.createNoteSub'),
         icon: <FilePlus size={14} className="text-[var(--accent)]" />,
         run: () => {
           onCreateNoteWithTitle(query.trim());
@@ -151,8 +154,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'action:graph',
         kind: 'action',
-        title: 'Graph View Aç',
-        subtitle: 'Tüm notlar ve bağlantılar bilgi ağı haritası',
+        title: t('palette.openGraph'),
+        subtitle: t('palette.openGraphSub'),
         icon: <Network size={14} className="text-[var(--accent)]" />,
         run: () => {
           onOpenGraph();
@@ -162,8 +165,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'action:new-db',
         kind: 'action',
-        title: 'Yeni Base Oluştur',
-        subtitle: 'Tablo, Pano, Galeri, Liste ve Takvim destekli Obsidian Base',
+        title: t('palette.newBase'),
+        subtitle: t('palette.newBaseSub'),
         icon: <Database size={14} className="text-[var(--sage)]" />,
         run: () => {
           onClose();
@@ -173,8 +176,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'action:theme',
         kind: 'action',
-        title: theme === 'dark' ? 'Açık Temaya Geç (Warm Parchment)' : 'Koyu Temaya Geç (Kiln Charcoal)',
-        subtitle: 'Terracotta tema modunu değiştir',
+        title: theme === 'dark' ? t('palette.switchLight') : t('palette.switchDark'),
+        subtitle: t('palette.switchThemeSub'),
         icon: theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />,
         run: () => {
           onToggleTheme();
@@ -182,10 +185,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         },
       },
       {
+        id: 'action:language',
+        kind: 'action',
+        title: locale === 'tr' ? t('palette.switchLangToEn') : t('palette.switchLangToTr'),
+        subtitle: t('palette.switchLangSub'),
+        icon: <Globe size={14} className="text-[var(--accent)]" />,
+        run: () => {
+          setLocaleSetting(locale === 'tr' ? 'en' : 'tr');
+          onClose();
+        },
+      },
+      {
         id: 'action:vault',
         kind: 'action',
-        title: 'Yerel Vault Klasörü Değiştir',
-        subtitle: 'Diskte başka bir Markdown klasörü aç',
+        title: t('palette.switchVault'),
+        subtitle: t('palette.switchVaultSub'),
         icon: <FolderSync size={14} />,
         run: () => {
           onClose();
@@ -197,8 +211,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             {
               id: 'action:status-bar',
               kind: 'action' as const,
-              title: showStatusBar ? 'Status Bar Gizle' : 'Status Bar Göster',
-              subtitle: 'Opsiyonel VS Code alt durum çubuğunu aç/kapat (⌘⇧B)',
+              title: showStatusBar ? t('menu.hideStatusBar') : t('menu.showStatusBar'),
+              subtitle: t('palette.statusBarSub'),
               icon: <PanelBottom size={14} />,
               run: () => {
                 onToggleStatusBar();
@@ -212,10 +226,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             {
               id: 'action:bottom-panel',
               kind: 'action' as const,
-              title: bottomPanelOpen
-                ? 'Alt Paneli Gizle (Problems & Output)'
-                : 'Alt Paneli Aç (Problems & Output)',
-              subtitle: 'Kırık [[Wikilink]] tanılama ve çıktı günlüğü (⌘J)',
+              title: bottomPanelOpen ? t('menu.hideBottomPanel') : t('menu.showBottomPanel'),
+              subtitle: t('palette.bottomPanelSub'),
               icon: <PanelBottom size={14} />,
               run: () => {
                 onToggleBottomPanel();
@@ -229,8 +241,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             {
               id: 'action:split-editor',
               kind: 'action' as const,
-              title: 'Editörü Sağda Böl (Split View)',
-              subtitle: 'İki notu veya Base + Notu yan yana görüntüle (⌘\\)',
+              title: t('palette.splitTitle'),
+              subtitle: t('palette.splitSub'),
               icon: <Columns2 size={14} />,
               run: () => {
                 onToggleSplit();
@@ -244,8 +256,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             {
               id: 'action:settings',
               kind: 'action' as const,
-              title: 'Ayarlar Sekmesini Aç',
-              subtitle: 'Tema, Accent Color, Vault profilleri ve Kısayollar (⌘,)',
+              title: t('palette.settingsTitle'),
+              subtitle: t('palette.settingsSub'),
               icon: <Settings size={14} />,
               run: () => {
                 onOpenSettings();
@@ -259,8 +271,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             {
               id: 'action:accent-system',
               kind: 'action' as const,
-              title: 'Vurgu Rengi: Cihaz Rengini Kullan (Otomatik)',
-              subtitle: 'macOS / Windows sistem accent color algılamasını etkinleştir',
+              title: t('palette.accentSystemTitle'),
+              subtitle: t('palette.accentSystemSub'),
               icon: <Sparkles size={14} className="text-[var(--accent)]" />,
               run: () => {
                 onSelectAccentPreset('system');
@@ -270,14 +282,16 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           ]
         : []),
       ...(onSelectColorTheme && q
-        ? COLOR_THEMES.map((t) => ({
-            id: `action:theme:${t.id}`,
+        ? COLOR_THEMES.map((th) => ({
+            id: `action:theme:${th.id}`,
             kind: 'action' as const,
-            title: `Tema: ${t.name}${t.id === colorThemeId ? ' (Aktif)' : ''}`,
-            subtitle: `${t.mode === 'dark' ? 'Koyu' : 'Açık'} tema — ${t.description}`,
+            title: `${locale === 'en' ? 'Theme' : 'Tema'}: ${th.name}${
+              th.id === colorThemeId ? ` (${t('common.active')})` : ''
+            }`,
+            subtitle: `${th.mode === 'dark' ? t('common.dark') : t('common.light')} — ${th.description}`,
             icon: <Palette size={14} />,
             run: () => {
-              onSelectColorTheme(t.id);
+              onSelectColorTheme(th.id);
               onClose();
             },
           }))
@@ -312,6 +326,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     onSelectColorTheme,
     onSelectAccentPreset,
     onToggleStatusBar,
+    t,
+    locale,
+    setLocaleSetting,
     onToggleBottomPanel,
     onSwitchVault,
   ]);
@@ -356,7 +373,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Not, etiket (#), veritabanı veya komut ara..."
+            placeholder={t('palette.placeholder')}
             className="flex-1 bg-transparent border-none outline-none text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
           />
           <kbd className="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--text-muted)]">
@@ -367,7 +384,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         <div className="max-h-[380px] overflow-y-auto p-2 space-y-0.5">
           {items.length === 0 ? (
             <div className="py-10 text-center text-xs text-[var(--text-muted)]">
-              Sonuç bulunamadı.
+              {t('palette.noResults')}
             </div>
           ) : (
             items.map((item, idx) => {
@@ -405,8 +422,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         </div>
 
         <div className="px-4 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)]/60 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-          <span>↑↓ gezin · Enter aç</span>
-          <span>Terracota Hızlı Komut Paleti</span>
+          <span>{locale === 'en' ? '↑↓ navigate · Enter open' : '↑↓ gezin · Enter aç'}</span>
+          <span>{locale === 'en' ? 'Terracota Command Palette' : 'Terracota Hızlı Komut Paleti'}</span>
         </div>
       </div>
     </div>

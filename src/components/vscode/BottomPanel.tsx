@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { useI18n } from '@/lib/i18n';
 import {
   AlertTriangle,
   FilePlus,
@@ -51,6 +52,7 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
   onCreateMissingNote,
   onClearLogs,
 }) => {
+  const { t } = useI18n();
   const resizingRef = useRef(false);
 
   const handleStartResize = (e: React.MouseEvent) => {
@@ -84,7 +86,7 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
       <div
         onMouseDown={handleStartResize}
         className="absolute top-0 left-0 right-0 h-[4px] -translate-y-[2px] cursor-ns-resize hover:bg-[var(--accent)]/40 transition-colors z-20"
-        title="Alt paneli boyutlandır"
+        title={t('bottom.resize')}
       />
 
       {/* VS Code Panel Header Tabs */}
@@ -99,7 +101,7 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
                 : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
             }`}
           >
-            <span>Problems</span>
+            <span>{t('bottom.problems')}</span>
             <span
               className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono-code ${
                 problems.length > 0
@@ -124,7 +126,7 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
             }`}
           >
             <Terminal size={11} />
-            <span>Output</span>
+            <span>{t('bottom.output')}</span>
             {activeTab === 'output' && (
               <span className="absolute bottom-0 left-0 right-0 h-[1.5px] bg-[var(--accent)]" />
             )}
@@ -136,7 +138,7 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
             <button
               type="button"
               onClick={onClearLogs}
-              title="Çıktı günlüğünü temizle"
+              title={t('bottom.clearLogs')}
               className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
             >
               <Trash2 size={13} />
@@ -145,7 +147,7 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
           <button
             type="button"
             onClick={onClose}
-            title="Alt Paneli Kapat (⌘J)"
+            title={t('bottom.close')}
             className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
           >
             <X size={13} />
@@ -158,7 +160,7 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
         {activeTab === 'problems' ? (
           problems.length === 0 ? (
             <div className="h-full flex items-center justify-center text-[var(--text-muted)] text-xs">
-              Vault içinde çözümlenmemiş [[Wikilink]] veya formül sorunu bulunamadı.
+              {t('bottom.noProblems')}
             </div>
           ) : (
             <div className="flex flex-col gap-0.5">
@@ -192,10 +194,10 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
                         onCreateMissingNote(p.target!);
                       }}
                       className="opacity-0 group-hover:opacity-100 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--vsc-subtle)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] text-[11px] text-[var(--text-secondary)] transition shrink-0 cursor-pointer"
-                      title={`"${p.target}" notunu oluştur`}
+                      title={t('bottom.createMissing', { title: p.target })}
                     >
                       <FilePlus size={11} />
-                      <span>Oluştur</span>
+                      <span>{t('common.create')}</span>
                     </button>
                   )}
                 </div>
@@ -204,7 +206,7 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
           )
         ) : logs.length === 0 ? (
           <div className="h-full flex items-center justify-center text-[var(--text-muted)] text-xs">
-            Henüz çalışma alanı aktivite kaydı yok.
+            {t('bottom.noLogs')}
           </div>
         ) : (
           <div className="flex flex-col gap-0.5 font-mono-code text-[11.5px] select-text">

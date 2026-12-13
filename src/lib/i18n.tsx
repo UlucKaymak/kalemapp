@@ -1,0 +1,412 @@
+import React, { createContext, useContext } from 'react';
+import type { LocaleSetting, ResolvedLocale } from '@shared/types';
+
+export const TR_STRINGS = {
+  // General
+  'app.loading': 'Terracota Vault açılıyor…',
+  'common.cancel': 'İptal',
+  'common.create': 'Oluştur',
+  'common.open': 'Aç',
+  'common.close': 'Kapat',
+  'common.delete': 'Sil',
+  'common.rename': 'Yeniden Adlandır',
+  'common.duplicate': 'Çoğalt',
+  'common.active': 'Aktif',
+  'common.dark': 'Koyu',
+  'common.light': 'Açık',
+  'common.personal': 'Kişisel',
+  'common.team': 'Ekip',
+
+  // TitleBar
+  'titlebar.searchPlaceholder': 'Ara veya Komut Çalıştır',
+  'titlebar.toggleSidebar': 'Sol Gezgin Panelini Aç/Kapat (⌘B)',
+  'titlebar.toggleBottomPanel': 'Alt Paneli Aç/Kapat — Problems & Output (⌘J)',
+  'titlebar.toggleInspector': 'Sağ Yardımcı Paneli Aç/Kapat',
+
+  // ActivityBar & Manage Menu
+  'activity.explorer': 'Gezgin (Explorer)',
+  'activity.search': 'Vault İçi Arama (⌘⇧F)',
+  'activity.inbox': '@Mention & Görevlerim (Inbox)',
+  'activity.tags': 'Etiketler (#tags)',
+  'activity.bases': 'Bases (Tabanlar)',
+  'activity.graph': 'Graph View (⌘G)',
+  'activity.switchLight': 'Açık Temaya Geç',
+  'activity.switchDark': 'Koyu Temaya Geç',
+  'activity.manage': 'Yönet & Ayarlar (⌘,)',
+  'menu.commandPalette': 'Komut Paleti…',
+  'menu.settings': 'Ayarlar',
+  'menu.themeAndAccent': 'Renk Teması & Vurgu Rengi',
+  'menu.language': 'Dil / Language',
+  'menu.shortcuts': 'Klavye Kısayolları',
+  'menu.showStatusBar': 'Status Bar Göster',
+  'menu.hideStatusBar': 'Status Bar Gizle',
+  'menu.showBottomPanel': 'Alt Paneli Aç',
+  'menu.hideBottomPanel': 'Alt Paneli Gizle',
+  'menu.switchVault': 'Vault Klasörü Değiştir…',
+
+  // TabBar & Empty State & Split View
+  'tab.markdown': 'Markdown',
+  'tab.preview': 'Önizleme',
+  'tab.toSource': 'Ham Markdown Kaynağına Geç',
+  'tab.toRich': 'Sayfa Görünümüne Geç',
+  'tab.splitEditor': 'Editörü Sağda Böl (⌘\\)',
+  'tab.newPage': 'Yeni Sayfa (⌘N)',
+  'tab.close': 'Kapat (⌘W)',
+  'split.label': 'Bölünmüş',
+  'split.close': 'Bölünmüş Görünümü Kapat (⌘\\)',
+  'split.resize': 'Bölünmüş ekranı yeniden boyutlandır',
+  'empty.newNote': 'Yeni not',
+  'empty.newBase': 'Yeni base',
+  'empty.graphView': 'Graph view',
+  'empty.goToFile': 'Dosyaya git',
+  'empty.untitled': 'Adsız',
+
+  // StatusBar
+  'status.teamVaultTooltip': 'Ekip Vault (Gerçek Zamanlı) — Vault değiştir',
+  'status.personalVaultTooltip': 'Kişisel Vault (Yerel) — Vault değiştir',
+  'status.totalNotes': 'Toplam not sayısı',
+  'status.totalBases': 'Toplam Base sayısı',
+  'status.brokenLinks': '{count} çözümlenmemiş [[Wikilink]] — Problems panelini aç',
+  'status.noBrokenLinks': 'Kırık wikilink yok — Problems panelini aç',
+  'status.wordCount': '{words} kelime · ~{min} dk',
+  'status.wordCountTooltip': 'Aktif not kelime sayısı ve tahmini okuma süresi',
+  'status.hide': "Status Bar'ı Gizle (⌘⇧B)",
+
+  // BottomPanel
+  'bottom.resize': 'Alt paneli boyutlandır',
+  'bottom.problems': 'Problems',
+  'bottom.output': 'Output',
+  'bottom.clearLogs': 'Çıktı günlüğünü temizle',
+  'bottom.close': 'Alt Paneli Kapat (⌘J)',
+  'bottom.noProblems': 'Vault içinde çözümlenmemiş [[Wikilink]] veya formül sorunu bulunamadı.',
+  'bottom.noLogs': 'Henüz çalışma alanı aktivite kaydı yok.',
+  'bottom.createMissing': '"{title}" notunu oluştur',
+  'problem.unresolvedLink': 'Çözümlenmemiş bağlantı: [[{target}]]',
+
+  // SettingsView
+  'settings.title': 'Ayarlar',
+  'settings.searchPlaceholder': 'Ayarlarda ara (örn: dil, status bar, tema, vault, kısayol)...',
+  'settings.cat.workbench': 'Workbench & Görünüm',
+  'settings.cat.vaults': 'Kişisel & Ekip Vaultlar',
+  'settings.cat.security': 'Güvenlik & Veri Motoru',
+  'settings.cat.shortcuts': 'Klavye Kısayolları',
+  'settings.lang.title': 'Dil (Language)',
+  'settings.lang.desc': 'Arayüz, ayarlar ve uygulama menüsü dilini seçin.',
+  'settings.lang.auto': 'Sistem Dili (Otomatik)',
+  'settings.lang.tr': 'Türkçe',
+  'settings.lang.en': 'English',
+  'settings.accent.title': 'Vurgu Rengi (Accent Color)',
+  'settings.accent.systemTitle': 'Cihaz Vurgu Rengini Kullan (Otomatik)',
+  'settings.accent.detected': 'Algılanan sistem rengi: {hex}',
+  'settings.accent.watching': 'macOS / Windows sistem rengi otomatik izlenir',
+  'settings.accent.manual': 'Manuel Renk Seçimi',
+  'settings.accent.customTooltip': 'Özel renk seç',
+  'settings.themes.title': 'Renk Temaları',
+  'settings.panels.title': 'Workbench Panelleri',
+  'settings.panels.statusBarTitle': 'Alt Status Bar (Opsiyonel)',
+  'settings.panels.statusBarDesc': 'Aktif Vault tipi, kırık [[Wikilink]] sayacı ve kelime sayısını gösteren VS Code alt durum çubuğu (⌘⇧B).',
+  'settings.panels.bottomPanelTitle': 'Alt Panel — Problems & Output',
+  'settings.panels.bottomPanelDesc': 'Kırık [[Wikilink]] listesi ve çalışma alanı çıktı günlüğünü gösteren açılır-kapanır alt panel (⌘J).',
+  'settings.panels.sidebarTitle': 'Sol Gezgin Paneli (Primary Side Bar)',
+  'settings.panels.sidebarDesc': 'Açık sekmeler, Vault ağacı, Outline ve Backlinks panelini göster/gizle (⌘B).',
+  'settings.vaults.title': 'Kişisel & Ekip Çalışma Alanları',
+  'settings.vaults.personalBadge': 'Kişisel Vault · Yerel Disk',
+  'settings.vaults.teamBadge': 'Ekip Vault · Gerçek Zamanlı',
+  'settings.vaults.chooseFolder': 'Klasör Seç',
+  'settings.vaults.recentTitle': 'Kayıtlı Kişisel Vault Profilleri',
+  'settings.vaults.noRecent': 'Kayıtlı başka Vault bulunmuyor.',
+  'settings.vaults.teamTitle': 'Gerçek Zamanlı Ekip Vault (Yjs CRDT)',
+  'settings.vaults.teamPlanned': 'Faz 3 Planlı',
+  'settings.vaults.teamDesc': "Kişisel Vault'larınız her zaman %100 yerel ve sunucusuz kalır. Ekip Vault desteği aktif olduğunda gerçek zamanlı çok kullanıcılı düzenleme, canlı imleçler ve rol bazlı yetkilendirme ayrı çalışma alanları olarak buradan yönetilecektir.",
+  'settings.security.title': 'Güvenlik & Yerel Veri Bütünlüğü',
+  'settings.security.safeStorageTitle': 'İşletim Sistemi Şifreli Anahtar Deposu (safeStorage)',
+  'settings.security.safeStorageActive': 'Aktif — OAuth token ve bağlantı sırları macOS Keychain / Windows DPAPI ile şifrelenir.',
+  'settings.security.safeStorageBrowser': 'Tarayıcı önizleme modunda devre dışı (Electron masaüstünde otomatik aktiftir).',
+  'settings.security.atomicTitle': 'Atomik Dosya Yazımı & Artımlı Vault Önbelleği',
+  'settings.security.atomicDesc': 'Tüm .md ve .terracota-base.json kayıtları geçici dosya + atomik yeniden adlandırma ile yazılır; değişmeyen dosyalar tekrar parse edilmez.',
+  'settings.security.cspTitle': 'CSP-Uyumlu AST Formül Motoru & Sandbox',
+  'settings.security.cspDesc': 'Base formülleri eval()/Function() kullanmadan güvenli aritmetik parser ile çalışır; Renderer süreci sandbox + contextIsolation altındadır.',
+  'settings.shortcuts.title': 'VS Code Klavye Kısayolları',
+
+  // CommandPalette
+  'palette.placeholder': 'Not, Base veya komut ara…',
+  'palette.noResults': 'Eşleşen sonuç bulunamadı.',
+  'palette.createNoteTitle': '"{query}" adında yeni not oluştur',
+  'palette.createNoteSub': 'Vault kök klasöründe .md dosyası oluşturur',
+  'palette.openGraph': 'Graph View Aç',
+  'palette.openGraphSub': 'Tüm notlar ve bağlantılar bilgi ağı haritası',
+  'palette.newBase': 'Yeni Base Oluştur',
+  'palette.newBaseSub': 'Tablo, Pano, Galeri, Liste ve Takvim destekli Obsidian Base',
+  'palette.switchLight': 'Açık Temaya Geç',
+  'palette.switchDark': 'Koyu Temaya Geç',
+  'palette.switchThemeSub': 'Açık / koyu tema modunu değiştir',
+  'palette.switchVault': 'Yerel Vault Klasörü Değiştir',
+  'palette.switchVaultSub': 'Diskte başka bir Markdown klasörü aç',
+  'palette.statusBarSub': 'Opsiyonel VS Code alt durum çubuğunu aç/kapat (⌘⇧B)',
+  'palette.bottomPanelSub': 'Kırık [[Wikilink]] tanılama ve çıktı günlüğü (⌘J)',
+  'palette.splitTitle': 'Editörü Sağda Böl (Split View)',
+  'palette.splitSub': 'İki notu veya Base + Notu yan yana görüntüle (⌘\\)',
+  'palette.settingsTitle': 'Ayarlar Sekmesini Aç',
+  'palette.settingsSub': 'Dil, Tema, Accent Color, Vault profilleri ve Kısayollar (⌘,)',
+  'palette.accentSystemTitle': 'Vurgu Rengi: Cihaz Rengini Kullan (Otomatik)',
+  'palette.accentSystemSub': 'macOS / Windows sistem accent color algılamasını etkinleştir',
+  'palette.switchLangToEn': 'Dil: English (İngilizceye Geç)',
+  'palette.switchLangToTr': 'Language: Türkçe (Switch to Turkish)',
+  'palette.switchLangSub': 'Arayüz ve menü dilini anında değiştir',
+  'palette.rootVault': 'Kök Vault',
+  'palette.baseViews': 'Base · {count} görünüm',
+
+  // Modals & SideBar Context
+  'modal.newFolder': 'Yeni Klasör Oluştur',
+  'modal.newBase': 'Yeni Base Oluştur',
+  'modal.pickIcon': 'İkon Seç',
+  'modal.folderName': 'Klasör Adı',
+  'modal.baseName': 'Base Adı',
+  'modal.folderPlaceholder': 'Örn: Araştırmalar',
+  'modal.basePlaceholder': 'Örn: Okuma Listesi',
+  'sidebar.newNote': 'Yeni Not',
+  'sidebar.revealMac': "Finder'da Göster",
+  'sidebar.revealWin': "Explorer'da Göster",
+  'sidebar.revealLinux': 'Dosya Yöneticisinde Göster',
+
+  // ErrorBoundary
+  'error.defaultTitle': 'Beklenmeyen bir arayüz hatası oluştu',
+  'error.appTitle': 'Terracota çalışma alanında bir hata oluştu',
+  'error.viewTitle': 'Aktif görünüm yüklenirken hata oluştu',
+  'error.splitTitle': 'Bölünmüş görünüm yüklenirken hata oluştu',
+  'error.safeNote': 'Yerel Vault dosyalarınız güvendedir. Aşağıdaki seçeneklerle görünümü kurtarabilirsiniz.',
+  'error.recover': 'Görünümü Kurtar',
+  'error.reload': 'Uygulamayı Yenile',
+} as const;
+
+export type TranslationKey = keyof typeof TR_STRINGS;
+
+export const EN_STRINGS: Record<TranslationKey, string> = {
+  // General
+  'app.loading': 'Opening Terracota Vault…',
+  'common.cancel': 'Cancel',
+  'common.create': 'Create',
+  'common.open': 'Open',
+  'common.close': 'Close',
+  'common.delete': 'Delete',
+  'common.rename': 'Rename',
+  'common.duplicate': 'Duplicate',
+  'common.active': 'Active',
+  'common.dark': 'Dark',
+  'common.light': 'Light',
+  'common.personal': 'Personal',
+  'common.team': 'Team',
+
+  // TitleBar
+  'titlebar.searchPlaceholder': 'Search or Run Command',
+  'titlebar.toggleSidebar': 'Toggle Primary Side Bar (⌘B)',
+  'titlebar.toggleBottomPanel': 'Toggle Bottom Panel — Problems & Output (⌘J)',
+  'titlebar.toggleInspector': 'Toggle Right Auxiliary Panel',
+
+  // ActivityBar & Manage Menu
+  'activity.explorer': 'Explorer',
+  'activity.search': 'Search in Vault (⌘⇧F)',
+  'activity.inbox': '@Mentions & My Tasks (Inbox)',
+  'activity.tags': 'Tags (#tags)',
+  'activity.bases': 'Bases',
+  'activity.graph': 'Graph View (⌘G)',
+  'activity.switchLight': 'Switch to Light Theme',
+  'activity.switchDark': 'Switch to Dark Theme',
+  'activity.manage': 'Manage & Settings (⌘,)',
+  'menu.commandPalette': 'Command Palette…',
+  'menu.settings': 'Settings',
+  'menu.themeAndAccent': 'Color Theme & Accent Color',
+  'menu.language': 'Language / Dil',
+  'menu.shortcuts': 'Keyboard Shortcuts',
+  'menu.showStatusBar': 'Show Status Bar',
+  'menu.hideStatusBar': 'Hide Status Bar',
+  'menu.showBottomPanel': 'Show Bottom Panel',
+  'menu.hideBottomPanel': 'Hide Bottom Panel',
+  'menu.switchVault': 'Switch Vault Folder…',
+
+  // TabBar & Empty State & Split View
+  'tab.markdown': 'Markdown',
+  'tab.preview': 'Preview',
+  'tab.toSource': 'Switch to Raw Markdown Source',
+  'tab.toRich': 'Switch to Rich Page View',
+  'tab.splitEditor': 'Split Editor Right (⌘\\)',
+  'tab.newPage': 'New Page (⌘N)',
+  'tab.close': 'Close (⌘W)',
+  'split.label': 'Split',
+  'split.close': 'Close Split View (⌘\\)',
+  'split.resize': 'Resize split view',
+  'empty.newNote': 'New note',
+  'empty.newBase': 'New base',
+  'empty.graphView': 'Graph view',
+  'empty.goToFile': 'Go to file',
+  'empty.untitled': 'Untitled',
+
+  // StatusBar
+  'status.teamVaultTooltip': 'Team Vault (Real-Time) — Switch vault',
+  'status.personalVaultTooltip': 'Personal Vault (Local) — Switch vault',
+  'status.totalNotes': 'Total notes',
+  'status.totalBases': 'Total Bases',
+  'status.brokenLinks': '{count} unresolved [[Wikilink]]s — Open Problems panel',
+  'status.noBrokenLinks': 'No broken wikilinks — Open Problems panel',
+  'status.wordCount': '{words} words · ~{min} min',
+  'status.wordCountTooltip': 'Active note word count and estimated reading time',
+  'status.hide': 'Hide Status Bar (⌘⇧B)',
+
+  // BottomPanel
+  'bottom.resize': 'Resize bottom panel',
+  'bottom.problems': 'Problems',
+  'bottom.output': 'Output',
+  'bottom.clearLogs': 'Clear output log',
+  'bottom.close': 'Close Bottom Panel (⌘J)',
+  'bottom.noProblems': 'No unresolved [[Wikilink]] or formula issues found in Vault.',
+  'bottom.noLogs': 'No workspace activity logs yet.',
+  'bottom.createMissing': 'Create note "{title}"',
+  'problem.unresolvedLink': 'Unresolved link: [[{target}]]',
+
+  // SettingsView
+  'settings.title': 'Settings',
+  'settings.searchPlaceholder': 'Search settings (e.g. language, status bar, theme, vault, shortcut)...',
+  'settings.cat.workbench': 'Workbench & Appearance',
+  'settings.cat.vaults': 'Personal & Team Vaults',
+  'settings.cat.security': 'Security & Data Engine',
+  'settings.cat.shortcuts': 'Keyboard Shortcuts',
+  'settings.lang.title': 'Language',
+  'settings.lang.desc': 'Choose the display language for the workbench UI and native menus.',
+  'settings.lang.auto': 'System Language (Auto)',
+  'settings.lang.tr': 'Türkçe',
+  'settings.lang.en': 'English',
+  'settings.accent.title': 'Accent Color',
+  'settings.accent.systemTitle': 'Use Device Accent Color (Auto)',
+  'settings.accent.detected': 'Detected system color: {hex}',
+  'settings.accent.watching': 'Automatically follows macOS / Windows accent color',
+  'settings.accent.manual': 'Manual Color Selection',
+  'settings.accent.customTooltip': 'Pick custom color',
+  'settings.themes.title': 'Color Themes',
+  'settings.panels.title': 'Workbench Panels',
+  'settings.panels.statusBarTitle': 'Status Bar (Optional)',
+  'settings.panels.statusBarDesc': 'Compact VS Code bottom bar showing Vault type, broken [[Wikilink]] count, and word count (⌘⇧B).',
+  'settings.panels.bottomPanelTitle': 'Bottom Panel — Problems & Output',
+  'settings.panels.bottomPanelDesc': 'Collapsible bottom panel showing unresolved [[Wikilink]]s and workspace output logs (⌘J).',
+  'settings.panels.sidebarTitle': 'Primary Side Bar',
+  'settings.panels.sidebarDesc': 'Show or hide Open Editors, Vault tree, Outline, and Backlinks (⌘B).',
+  'settings.vaults.title': 'Personal & Team Workspaces',
+  'settings.vaults.personalBadge': 'Personal Vault · Local Disk',
+  'settings.vaults.teamBadge': 'Team Vault · Real-Time',
+  'settings.vaults.chooseFolder': 'Choose Folder',
+  'settings.vaults.recentTitle': 'Saved Personal Vault Profiles',
+  'settings.vaults.noRecent': 'No other saved vaults yet.',
+  'settings.vaults.teamTitle': 'Real-Time Team Vault (Yjs CRDT)',
+  'settings.vaults.teamPlanned': 'Planned · Phase 3',
+  'settings.vaults.teamDesc': 'Personal Vaults remain 100% local and serverless. Once Team Vaults launch, real-time multi-user editing, live cursors, and role-based permissions will be managed here as isolated workspaces.',
+  'settings.security.title': 'Security & Local Data Integrity',
+  'settings.security.safeStorageTitle': 'OS Encrypted Keychain (safeStorage)',
+  'settings.security.safeStorageActive': 'Active — OAuth tokens and integration secrets are encrypted via macOS Keychain / Windows DPAPI.',
+  'settings.security.safeStorageBrowser': 'Disabled in browser preview mode (automatically active in Electron desktop app).',
+  'settings.security.atomicTitle': 'Atomic File Writes & Incremental Vault Cache',
+  'settings.security.atomicDesc': 'All .md and .terracota-base.json writes use temp file + atomic rename; unchanged files are never re-parsed.',
+  'settings.security.cspTitle': 'CSP-Safe AST Formula Engine & Sandbox',
+  'settings.security.cspDesc': 'Base formulas run via a safe arithmetic parser without eval()/Function(); Renderer runs under sandbox + contextIsolation.',
+  'settings.shortcuts.title': 'VS Code Keyboard Shortcuts',
+
+  // CommandPalette
+  'palette.placeholder': 'Search notes, Bases, or commands…',
+  'palette.noResults': 'No matching results found.',
+  'palette.createNoteTitle': 'Create new note "{query}"',
+  'palette.createNoteSub': 'Creates a .md file in the Vault root folder',
+  'palette.openGraph': 'Open Graph View',
+  'palette.openGraphSub': 'Interactive knowledge graph of all notes and links',
+  'palette.newBase': 'Create New Base',
+  'palette.newBaseSub': 'Obsidian Base with Table, Board, Gallery, List, and Calendar views',
+  'palette.switchLight': 'Switch to Light Theme',
+  'palette.switchDark': 'Switch to Dark Theme',
+  'palette.switchThemeSub': 'Toggle between light and dark theme modes',
+  'palette.switchVault': 'Switch Local Vault Folder',
+  'palette.switchVaultSub': 'Open another Markdown folder on disk',
+  'palette.statusBarSub': 'Toggle optional VS Code bottom status bar (⌘⇧B)',
+  'palette.bottomPanelSub': 'Unresolved [[Wikilink]] diagnostics and output logs (⌘J)',
+  'palette.splitTitle': 'Split Editor Right (Split View)',
+  'palette.splitSub': 'View two notes or a Base and a Note side by side (⌘\\)',
+  'palette.settingsTitle': 'Open Settings Tab',
+  'palette.settingsSub': 'Language, Theme, Accent Color, Vault profiles, and Shortcuts (⌘,)',
+  'palette.accentSystemTitle': 'Accent Color: Use Device Color (Auto)',
+  'palette.accentSystemSub': 'Enable live macOS / Windows system accent detection',
+  'palette.switchLangToEn': 'Language: Switch to English',
+  'palette.switchLangToTr': 'Dil: Türkçeye Geç (Switch to Turkish)',
+  'palette.switchLangSub': 'Immediately switch UI and menu language',
+  'palette.rootVault': 'Root Vault',
+  'palette.baseViews': 'Base · {count} views',
+
+  // Modals & SideBar Context
+  'modal.newFolder': 'Create New Folder',
+  'modal.newBase': 'Create New Base',
+  'modal.pickIcon': 'Choose Icon',
+  'modal.folderName': 'Folder Name',
+  'modal.baseName': 'Base Name',
+  'modal.folderPlaceholder': 'e.g. Research',
+  'modal.basePlaceholder': 'e.g. Reading List',
+  'sidebar.newNote': 'New Note',
+  'sidebar.revealMac': 'Reveal in Finder',
+  'sidebar.revealWin': 'Reveal in Explorer',
+  'sidebar.revealLinux': 'Show in File Manager',
+
+  // ErrorBoundary
+  'error.defaultTitle': 'An unexpected UI error occurred',
+  'error.appTitle': 'An error occurred in Terracota workspace',
+  'error.viewTitle': 'Failed to render the active view',
+  'error.splitTitle': 'Failed to render the split view',
+  'error.safeNote': 'Your local Vault files are safe. Use the options below to recover the view.',
+  'error.recover': 'Recover View',
+  'error.reload': 'Reload App',
+};
+
+export function resolveLocale(
+  setting: LocaleSetting,
+  navigatorLang?: string
+): ResolvedLocale {
+  if (setting === 'tr' || setting === 'en') return setting;
+  const lang = (
+    navigatorLang ??
+    (typeof navigator !== 'undefined' ? navigator.language : 'tr')
+  ).toLowerCase();
+  return lang.startsWith('tr') ? 'tr' : 'en';
+}
+
+export function translate(
+  locale: ResolvedLocale,
+  key: TranslationKey,
+  params?: Record<string, string | number>
+): string {
+  const dict = locale === 'en' ? EN_STRINGS : TR_STRINGS;
+  let text: string = dict[key] ?? TR_STRINGS[key] ?? key;
+  if (params) {
+    for (const [k, v] of Object.entries(params)) {
+      text = text.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
+    }
+  }
+  return text;
+}
+
+export interface I18nContextValue {
+  localeSetting: LocaleSetting;
+  locale: ResolvedLocale;
+  setLocaleSetting: (setting: LocaleSetting) => void;
+  t: (key: TranslationKey, params?: Record<string, string | number>) => string;
+}
+
+const I18nContext = createContext<I18nContextValue>({
+  localeSetting: 'auto',
+  locale: 'tr',
+  setLocaleSetting: () => {},
+  t: (key, params) => translate('tr', key, params),
+});
+
+export const I18nProvider: React.FC<{
+  value: I18nContextValue;
+  children: React.ReactNode;
+}> = ({ value, children }) => (
+  <I18nContext.Provider value={value}>{children}</I18nContext.Provider>
+);
+
+export function useI18n(): I18nContextValue {
+  return useContext(I18nContext);
+}

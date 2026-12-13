@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { EditorTab } from './SideBar';
+import { useI18n } from '@/lib/i18n';
 import {
   ChevronRight,
   Code2,
@@ -41,6 +42,7 @@ export const TabBar: React.FC<TabBarProps> = ({
   onNewNote,
   onToggleEditorMode,
 }) => {
+  const { t } = useI18n();
   const [draggingTabId, setDraggingTabId] = useState<string | null>(null);
   const [dragOverTabId, setDragOverTabId] = useState<string | null>(null);
 
@@ -132,7 +134,7 @@ export const TabBar: React.FC<TabBarProps> = ({
                       ? 'opacity-70 hover:opacity-100'
                       : 'opacity-0 group-hover:opacity-70 hover:!opacity-100'
                   }`}
-                  title="Kapat (⌘W)"
+                  title={t('tab.close')}
                 >
                   <X size={12} />
                 </button>
@@ -148,21 +150,17 @@ export const TabBar: React.FC<TabBarProps> = ({
               type="button"
               onClick={onToggleEditorMode}
               className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
-              title={
-                editorMode === 'rich'
-                  ? 'Ham Markdown Kaynağına Geç'
-                  : 'Sayfa Görünümüne Geç'
-              }
+              title={editorMode === 'rich' ? t('tab.toSource') : t('tab.toRich')}
             >
               {editorMode === 'rich' ? (
                 <>
                   <Code2 size={13} />
-                  <span>Markdown</span>
+                  <span>{t('tab.markdown')}</span>
                 </>
               ) : (
                 <>
                   <Eye size={13} className="text-[var(--accent)]" />
-                  <span>Önizleme</span>
+                  <span>{t('tab.preview')}</span>
                 </>
               )}
             </button>
@@ -176,7 +174,7 @@ export const TabBar: React.FC<TabBarProps> = ({
                   ? 'text-[var(--text-primary)] bg-[var(--vsc-hover)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
               }`}
-              title="Editörü Sağda Böl (⌘\\)"
+              title={t('tab.splitEditor')}
             >
               <Columns2 size={14} />
             </button>
@@ -185,7 +183,7 @@ export const TabBar: React.FC<TabBarProps> = ({
             type="button"
             onClick={onNewNote}
             className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
-            title="Yeni Sayfa (⌘N)"
+            title={t('tab.newPage')}
           >
             <FilePlus size={14} />
           </button>

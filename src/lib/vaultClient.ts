@@ -592,6 +592,7 @@ function createBrowserFallbackAPI(): TerracotaAPI {
       }
     },
     onSystemAccentColorChanged: () => () => {},
+    setAppLocale: async () => {},
     onMenuAction: () => () => {},
     onVaultChanged: (callback) => {
       listeners.add(callback);
