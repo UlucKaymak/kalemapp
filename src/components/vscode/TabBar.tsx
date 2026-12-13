@@ -103,7 +103,7 @@ export const TabBar: React.FC<TabBarProps> = ({
               title={
                 editorMode === 'rich'
                   ? 'Ham Markdown Kaynağına Geç'
-                  : 'Notion Sayfa Görünümüne Geç'
+                  : 'Sayfa Görünümüne Geç'
               }
             >
               {editorMode === 'rich' ? (
@@ -114,7 +114,7 @@ export const TabBar: React.FC<TabBarProps> = ({
               ) : (
                 <>
                   <Eye size={13} className="text-[var(--accent)]" />
-                  <span>Notion</span>
+                  <span>Önizleme</span>
                 </>
               )}
             </button>

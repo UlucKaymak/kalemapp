@@ -124,11 +124,11 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
         <button
           type="button"
           onClick={() => setMode((m) => (m === 'rich' ? 'source' : 'rich'))}
-          title={mode === 'rich' ? 'Markdown kaynağı' : 'Notion görünümü'}
+          title={mode === 'rich' ? 'Markdown kaynağı' : 'Sayfa görünümü'}
           className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] cursor-pointer transition outline-none shrink-0"
         >
           {mode === 'rich' ? <Code2 size={12} /> : <Eye size={12} />}
-          <span>{mode === 'rich' ? 'MD' : 'Notion'}</span>
+          <span>{mode === 'rich' ? 'MD' : 'Önizleme'}</span>
         </button>
       </div>
 

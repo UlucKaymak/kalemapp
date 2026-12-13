@@ -94,7 +94,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     label: 'Callout',
     description: 'Vurgulu bilgi/not kutusu',
     keywords: ['callout', 'note', 'kutu', 'not'],
-    group: 'Notion & Obsidian Blokları',
+    group: 'Gelişmiş Bloklar',
     icon: Flame,
     run: (editor) =>
       editor.chain().focus().setCallout({ calloutType: 'note', title: '' }).run(),
@@ -104,7 +104,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     label: 'İpucu Callout',
     description: 'Yeşil tonlu ipucu kutusu',
     keywords: ['tip', 'ipucu', 'callout', 'hint'],
-    group: 'Notion & Obsidian Blokları',
+    group: 'Gelişmiş Bloklar',
     icon: Lightbulb,
     run: (editor) =>
       editor.chain().focus().setCallout({ calloutType: 'tip', title: '' }).run(),
@@ -114,7 +114,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     label: 'Uyarı Callout',
     description: 'Sarı tonlu dikkat kutusu',
     keywords: ['warning', 'uyari', 'dikkat', 'callout'],
-    group: 'Notion & Obsidian Blokları',
+    group: 'Gelişmiş Bloklar',
     icon: AlertTriangle,
     run: (editor) =>
       editor.chain().focus().setCallout({ calloutType: 'warning', title: '' }).run(),
@@ -124,25 +124,25 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     label: 'Toggle Bloğu',
     description: 'Açılıp kapanabilen detay bölümü',
     keywords: ['toggle', 'details', 'katlanabilir', 'acilir', 'collapse'],
-    group: 'Notion & Obsidian Blokları',
+    group: 'Gelişmiş Bloklar',
     icon: ChevronRightSquare,
     run: (editor) => editor.chain().focus().insertToggle({ summary: 'Detayları göster' }).run(),
   },
   {
     id: 'columns-2',
     label: '2 Sütun (Columns)',
-    description: 'İki sütunlu yan yana Notion yerleşimi',
+    description: 'İki sütunlu yan yana yerleşim',
     keywords: ['column', 'columns', 'sutun', '2col', 'iki', 'layout', 'grid'],
-    group: 'Notion & Obsidian Blokları',
+    group: 'Gelişmiş Bloklar',
     icon: Columns2,
     run: (editor) => editor.chain().focus().insertColumns(2).run(),
   },
   {
     id: 'columns-3',
     label: '3 Sütun (Columns)',
-    description: 'Üç sütunlu yan yana Notion yerleşimi',
+    description: 'Üç sütunlu yan yana yerleşim',
     keywords: ['column', 'columns', 'sutun', '3col', 'uc', 'layout', 'grid'],
-    group: 'Notion & Obsidian Blokları',
+    group: 'Gelişmiş Bloklar',
     icon: Columns3,
     run: (editor) => editor.chain().focus().insertColumns(3).run(),
   },
@@ -151,7 +151,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     label: 'Tablo',
     description: '3x3 Markdown uyumlu tablo',
     keywords: ['table', 'tablo', 'grid'],
-    group: 'Notion & Obsidian Blokları',
+    group: 'Gelişmiş Bloklar',
     icon: Table2,
     run: (editor) =>
       editor
@@ -165,7 +165,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     label: 'Gömülü Base (Inline / Linked)',
     description: 'Sayfa içine canlı Base görünümü yerleştir',
     keywords: ['base', 'database', 'veritabani', 'inline', 'linked', 'kanban'],
-    group: 'Notion & Obsidian Blokları',
+    group: 'Gelişmiş Bloklar',
     icon: Database,
     run: (editor) => editor.chain().focus().insertInlineBase().run(),
   },
@@ -174,7 +174,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     label: 'Kişi veya Tarih (@Mention)',
     description: 'Ekip üyesi veya tarih etiketi ekle',
     keywords: ['mention', 'at', 'kisi', 'tarih', 'user', 'date'],
-    group: 'Notion & Obsidian Blokları',
+    group: 'Gelişmiş Bloklar',
     icon: AtSign,
     run: (editor) => {
       editor.chain().focus().insertContent('@').run();
@@ -207,7 +207,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     label: 'Wikilink ([[Not]])',
     description: 'Başka bir nota çift yönlü bağlantı ekle',
     keywords: ['wiki', 'link', 'baglanti', 'not'],
-    group: 'Notion & Obsidian Blokları',
+    group: 'Gelişmiş Bloklar',
     icon: Link2,
     run: (editor) => {
       editor.chain().focus().insertContent('[[').run();
