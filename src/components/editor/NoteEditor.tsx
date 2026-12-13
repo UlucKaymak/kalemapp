@@ -165,6 +165,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [showCoverPicker, setShowCoverPicker] = useState(false);
   const [repositioningCover, setRepositioningCover] = useState(false);
   const [coverPosDraft, setCoverPosDraft] = useState<number>(50);
+  const [coverHeightDraft, setCoverHeightDraft] = useState<number | null>(null);
   const [showPageMenu, setShowPageMenu] = useState(false);
   const [forcePropertyMenu, setForcePropertyMenu] = useState(false);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
@@ -1752,16 +1753,31 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 ? Math.min(100, Math.max(0, frontmatter.coverPosition))
                 : 50;
             const displayPos = repositioningCover ? coverPosDraft : savedPos;
+            const savedHeight =
+              typeof frontmatter.coverHeight === 'number' &&
+              Number.isFinite(frontmatter.coverHeight)
+                ? Math.min(680, Math.max(180, Math.round(frontmatter.coverHeight)))
+                : null;
+            const resolvedHeightStyle: React.CSSProperties =
+              coverHeightDraft !== null
+                ? { height: `${coverHeightDraft}px` }
+                : savedHeight !== null
+                  ? { height: `${savedHeight}px` }
+                  : compact
+                    ? { height: '220px' }
+                    : { height: 'clamp(300px, 38vh, 440px)' };
 
             return (
               <div
+                style={resolvedHeightStyle}
                 onPointerDown={(e) => {
                   if (!repositioningCover || !isImgCover) return;
                   e.preventDefault();
                   const startY = e.clientY;
                   const startPos = coverPosDraft;
+                  const boxH = Math.max(180, e.currentTarget.clientHeight || 340);
                   const onMove = (ev: PointerEvent) => {
-                    const deltaPct = ((startY - ev.clientY) / 192) * 100;
+                    const deltaPct = ((startY - ev.clientY) / boxH) * 100;
                     setCoverPosDraft(Math.round(Math.min(100, Math.max(0, startPos + deltaPct))));
                   };
                   const onUp = () => {
@@ -1771,7 +1787,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   window.addEventListener('pointermove', onMove);
                   window.addEventListener('pointerup', onUp);
                 }}
-                className={`group/cover h-52 w-full relative overflow-hidden ${
+                className={`group/cover w-full relative overflow-hidden ${
                   isImgCover ? 'bg-[var(--vsc-sidebar-bg)]' : `cover-${coverVal}`
                 } ${repositioningCover ? 'cursor-ns-resize select-none' : ''}`}
               >
@@ -1895,8 +1911,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           const next = { ...frontmatter };
                           delete next.cover;
                           delete next.coverPosition;
+                          delete next.coverHeight;
                           handleFrontmatterChange(next);
                           setRepositioningCover(false);
+                          setCoverHeightDraft(null);
                         }}
                         className="px-2.5 py-1 rounded-md bg-black/55 hover:bg-black/75 text-white text-xs backdrop-blur-sm cursor-pointer transition"
                       >
@@ -1905,6 +1923,56 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     </>
                   )}
                 </div>
+
+                {/* Bottom-edge vertical resize handle for Hero Cover */}
+                {!repositioningCover && (
+                  <div
+                    role="separator"
+                    aria-orientation="horizontal"
+                    title="Kapak yüksekliğini sürükleyerek ayarla (çift tıkla sıfırla)"
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const coverEl = e.currentTarget.parentElement;
+                      const startY = e.clientY;
+                      const startH = coverEl ? coverEl.getBoundingClientRect().height : 340;
+                      let latestH = Math.round(startH);
+                      setCoverHeightDraft(latestH);
+
+                      const onMove = (ev: PointerEvent) => {
+                        latestH = Math.round(
+                          Math.min(680, Math.max(180, startH + (ev.clientY - startY)))
+                        );
+                        setCoverHeightDraft(latestH);
+                      };
+                      const onUp = () => {
+                        window.removeEventListener('pointermove', onMove);
+                        window.removeEventListener('pointerup', onUp);
+                        setCoverHeightDraft(null);
+                        handleFrontmatterChange({
+                          ...frontmatter,
+                          coverHeight: latestH,
+                        });
+                      };
+                      window.addEventListener('pointermove', onMove);
+                      window.addEventListener('pointerup', onUp);
+                    }}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      const next = { ...frontmatter };
+                      delete next.coverHeight;
+                      handleFrontmatterChange(next);
+                      setCoverHeightDraft(null);
+                    }}
+                    className={`absolute bottom-0 inset-x-0 h-3 cursor-ns-resize flex items-center justify-center group/resize z-10 ${
+                      coverHeightDraft !== null
+                        ? 'opacity-100'
+                        : 'opacity-0 group-hover/cover:opacity-100'
+                    } transition-opacity`}
+                  >
+                    <span className="w-12 h-1 rounded-full bg-white/75 shadow-sm group-hover/resize:bg-white transition" />
+                  </div>
+                )}
               </div>
             );
           })()}
@@ -2022,6 +2090,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       const next = { ...frontmatter };
                       delete next.cover;
                       delete next.coverPosition;
+                      delete next.coverHeight;
                       handleFrontmatterChange(next);
                       setShowCoverPicker(false);
                     }}

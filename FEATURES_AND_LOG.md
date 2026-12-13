@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Daha Geniş & Sürüklenebilir Hero Kapak Görselleri (`NoteEditor`)
+- **Genişletilmiş Varsayılan Hero Yüksekliği (`src/components/editor/NoteEditor.tsx`):**
+  - Sayfa kapak görsellerinin varsayılan yüksekliği sabit `208px` (`h-52`) yerine viewport'a uyumlu **`clamp(300px, 38vh, 440px)`** olarak genişletildi (Side Peek / kompakt görünümde `220px`); The Met Museum ve özel görsellerin çok daha büyük bir bölümü kesilmeden görünür.
+  - Kapak alt kenarına sürükleyerek yükseklik ayarlama tutamacı (`180px` – `680px`, `frontmatter.coverHeight` olarak kaydedilir; çift tıkla varsayılana döner) eklendi.
+
 ### 2026-12-14 — İçi Dolu (Filled) Material İkonlar
 - **Dolu İkon Stili (`src/styles/terracotta.css`, `src/components/common/AppIcon.tsx`, `src/components/vscode/SideBar.tsx`, `src/components/vscode/TabBar.tsx`):**
   - Material Symbols Rounded değişken font ekseni `'FILL' 1, 'wght' 400` olarak güncellendi; tüm sayfa, Base, şablon, callout, komut paleti ve ikon seçici (`IconPickerPopover`) ikonları artık içi dolu (filled) görünür.
