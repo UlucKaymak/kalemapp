@@ -10,6 +10,7 @@ import type {
 } from '@shared/types';
 import {
   ACCENT_PRESETS,
+  getRelativeLuminance,
   resolveAccentHex,
   THEME_STYLES,
 } from '@/lib/themeEngine';
@@ -25,9 +26,9 @@ import {
   Monitor,
   Moon,
   Palette,
+  Plus,
   Search,
   ShieldCheck,
-  Sparkles,
   Sun,
   Users,
 } from 'lucide-react';
@@ -264,122 +265,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
 
-              {/* Accent Color Section */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between border-b border-[var(--vsc-border)] pb-2">
-                  <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
-                    <Sparkles size={14} className="text-[var(--accent)]" />
-                    <span>{t('settings.accent.title')}</span>
-                  </h2>
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-mono-code text-[var(--text-muted)]">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full border border-white/15"
-                      style={{ backgroundColor: activeAccentHex }}
-                    />
-                    {activeAccentHex.toUpperCase()}
-                  </span>
-                </div>
-
-                {/* System OS Accent Auto Row */}
-                <div className="flex items-center justify-between gap-4 p-3 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/70">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      className="w-5 h-5 rounded-full border border-white/20 shrink-0"
-                      style={{ backgroundColor: systemAccentHex || '#007aff' }}
-                    />
-                    <div className="min-w-0">
-                      <div className="text-[12.5px] font-medium text-[var(--text-primary)]">
-                        {t('settings.accent.systemTitle')}
-                      </div>
-                      <div className="text-[11px] text-[var(--text-muted)] truncate">
-                        {systemAccentHex
-                          ? t('settings.accent.detected', {
-                              hex: systemAccentHex.toUpperCase(),
-                            })
-                          : t('settings.accent.watching')}
-                      </div>
-                    </div>
-                  </div>
-                  <ToggleSwitch
-                    checked={accentPreset === 'system'}
-                    onChange={() =>
-                      onSelectAccentPreset(
-                        accentPreset === 'system' ? 'monochrome' : 'system'
-                      )
-                    }
-                  />
-                </div>
-
-                {/* Uniform Swatch Palette Row */}
-                <div className="flex items-center justify-between gap-3 pt-1">
-                  <span className="text-xs text-[var(--text-secondary)]">
-                    {t('settings.accent.manual')}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {ACCENT_PRESETS.filter((p) => p.id !== 'system').map((preset) => {
-                      const swatchHex =
-                        preset.id === 'monochrome'
-                          ? theme === 'dark'
-                            ? '#f0f0f0'
-                            : '#141414'
-                          : preset.hex!;
-                      const selected = accentPreset === preset.id;
-                      return (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          onClick={() => onSelectAccentPreset(preset.id)}
-                          title={preset.label}
-                          aria-label={preset.label}
-                          className={`w-6 h-6 rounded-full flex items-center justify-center transition cursor-pointer ${
-                            selected
-                              ? 'ring-2 ring-offset-2 ring-offset-[var(--vsc-editor-bg)] ring-[var(--accent)] scale-105'
-                              : 'hover:scale-110 opacity-85 hover:opacity-100'
-                          }`}
-                          style={{
-                            backgroundColor: swatchHex,
-                            border: '1px solid rgba(128,128,128,0.28)',
-                          }}
-                        >
-                          {selected && (
-                            <Check
-                              size={11}
-                              strokeWidth={3}
-                              style={{
-                                color:
-                                  preset.id === 'monochrome' && theme === 'dark'
-                                    ? '#111111'
-                                    : '#ffffff',
-                              }}
-                            />
-                          )}
-                        </button>
-                      );
-                    })}
-
-                    <label
-                      title={t('settings.accent.customTooltip')}
-                      className={`w-6 h-6 rounded-full overflow-hidden flex items-center justify-center border border-[var(--vsc-border-strong)] transition cursor-pointer ${
-                        accentPreset === 'custom'
-                          ? 'ring-2 ring-offset-2 ring-offset-[var(--vsc-editor-bg)] ring-[var(--accent)] scale-105'
-                          : 'hover:scale-110'
-                      }`}
-                      style={{ backgroundColor: customAccentHex }}
-                    >
-                      <input
-                        type="color"
-                        value={customAccentHex}
-                        onChange={(e) => {
-                          onChangeCustomAccent(e.target.value);
-                          onSelectAccentPreset('custom');
-                        }}
-                        className="opacity-0 w-full h-full cursor-pointer"
-                      />
-                    </label>
-                  </div>
-                </div>
-              </div>
-
               {/* Light Mode (Appearance: Dark / Light / System) */}
               <div className="space-y-3">
                 <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2 border-b border-[var(--vsc-border)] pb-2">
@@ -424,12 +309,141 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
 
-              {/* 3 Theme Styles: Contrast / Monochrome / Solarized */}
+              {/* 3 Theme Styles + Inline Accent Color Circles */}
               <div className="space-y-3">
-                <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2 border-b border-[var(--vsc-border)] pb-2">
-                  <Palette size={14} className="text-[var(--accent)]" />
-                  <span>{t('settings.themes.title')}</span>
-                </h2>
+                <div className="flex items-center justify-between gap-4 border-b border-[var(--vsc-border)] pb-2">
+                  <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                    <Palette size={14} className="text-[var(--accent)]" />
+                    <span>{t('settings.themes.title')}</span>
+                  </h2>
+
+                  {/* Single compact row of circular accent swatches: White first, System (A), Presets, Custom */}
+                  <div className="flex items-center gap-2">
+                    {/* 1. White / Monochrome (First) */}
+                    <button
+                      type="button"
+                      onClick={() => onSelectAccentPreset('monochrome')}
+                      title={locale === 'en' ? 'White / Monochrome' : 'Beyaz / Monochrome'}
+                      aria-label="White"
+                      className={`w-5 h-5 rounded-full flex items-center justify-center transition cursor-pointer ${
+                        accentPreset === 'monochrome'
+                          ? 'ring-2 ring-offset-2 ring-offset-[var(--vsc-editor-bg)] ring-[var(--accent)] scale-105'
+                          : 'hover:scale-110 opacity-90 hover:opacity-100'
+                      }`}
+                      style={{
+                        backgroundColor: '#f5f5f5',
+                        border: '1px solid rgba(128,128,128,0.45)',
+                      }}
+                    >
+                      {accentPreset === 'monochrome' && (
+                        <Check size={10} strokeWidth={3} color="#111111" />
+                      )}
+                    </button>
+
+                    {/* 2. System Auto Circle with "A" */}
+                    {(() => {
+                      const sysHex = systemAccentHex || '#007aff';
+                      const sysFg = getRelativeLuminance(sysHex) > 0.42 ? '#111111' : '#ffffff';
+                      const selected = accentPreset === 'system';
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => onSelectAccentPreset('system')}
+                          title={
+                            systemAccentHex
+                              ? t('settings.accent.detected', {
+                                  hex: systemAccentHex.toUpperCase(),
+                                })
+                              : t('settings.accent.systemTitle')
+                          }
+                          aria-label={t('settings.accent.systemTitle')}
+                          className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold leading-none transition cursor-pointer ${
+                            selected
+                              ? 'ring-2 ring-offset-2 ring-offset-[var(--vsc-editor-bg)] ring-[var(--accent)] scale-105'
+                              : 'hover:scale-110 opacity-90 hover:opacity-100'
+                          }`}
+                          style={{
+                            backgroundColor: sysHex,
+                            color: sysFg,
+                            border: '1px solid rgba(128,128,128,0.35)',
+                          }}
+                        >
+                          A
+                        </button>
+                      );
+                    })()}
+
+                    {/* 3. Curated Color Circles */}
+                    {ACCENT_PRESETS.filter(
+                      (p) => p.id !== 'system' && p.id !== 'monochrome'
+                    ).map((preset) => {
+                      const swatchHex = preset.hex!;
+                      const selected = accentPreset === preset.id;
+                      const fg =
+                        getRelativeLuminance(swatchHex) > 0.42 ? '#111111' : '#ffffff';
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => onSelectAccentPreset(preset.id)}
+                          title={preset.label}
+                          aria-label={preset.label}
+                          className={`w-5 h-5 rounded-full flex items-center justify-center transition cursor-pointer ${
+                            selected
+                              ? 'ring-2 ring-offset-2 ring-offset-[var(--vsc-editor-bg)] ring-[var(--accent)] scale-105'
+                              : 'hover:scale-110 opacity-85 hover:opacity-100'
+                          }`}
+                          style={{
+                            backgroundColor: swatchHex,
+                            border: '1px solid rgba(128,128,128,0.28)',
+                          }}
+                        >
+                          {selected && <Check size={10} strokeWidth={3} color={fg} />}
+                        </button>
+                      );
+                    })}
+
+                    {/* 4. Custom Color Picker Circle */}
+                    <label
+                      title={t('settings.accent.customTooltip')}
+                      className={`relative w-5 h-5 rounded-full overflow-hidden flex items-center justify-center transition cursor-pointer ${
+                        accentPreset === 'custom'
+                          ? 'ring-2 ring-offset-2 ring-offset-[var(--vsc-editor-bg)] ring-[var(--accent)] scale-105'
+                          : 'hover:scale-110 opacity-90 hover:opacity-100'
+                      }`}
+                      style={{
+                        background:
+                          accentPreset === 'custom'
+                            ? customAccentHex
+                            : 'conic-gradient(#f43f5e, #f59e0b, #10b981, #3b82f6, #8b5cf6, #f43f5e)',
+                        border: '1px solid rgba(128,128,128,0.35)',
+                      }}
+                    >
+                      {accentPreset === 'custom' ? (
+                        <Check
+                          size={10}
+                          strokeWidth={3}
+                          color={
+                            getRelativeLuminance(customAccentHex) > 0.42
+                              ? '#111111'
+                              : '#ffffff'
+                          }
+                        />
+                      ) : (
+                        <Plus size={10} strokeWidth={3} color="#ffffff" />
+                      )}
+                      <input
+                        type="color"
+                        value={customAccentHex}
+                        onChange={(e) => {
+                          onChangeCustomAccent(e.target.value);
+                          onSelectAccentPreset('custom');
+                        }}
+                        className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                      />
+                    </label>
+                  </div>
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {THEME_STYLES.map((styleDef) => {
                     const selected = styleDef.id === themeStyle;
