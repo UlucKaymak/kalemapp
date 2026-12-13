@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Sayfa Özelliklerine Tıklayıp Düzenleme ve Silme (`PropertiesBar`)
+- **Özellik Düzenleme & Silme Menüsü (`src/components/editor/PropertiesBar.tsx`):**
+  - Hem Base sayfalarında hem bağımsız `.md` sayfalarında herhangi bir özellik adına tıklandığında (veya sağ tıklandığında) portallanmış Notion tarzı düzenleme paneli açılır (`PropertyEditPopover`).
+  - Özellik adı anında yeniden adlandırılabilir, **Tür** satırından 22 Notion özellik tipi arasında geçiş yapılabilir (sayı biçimi, formül, hedef Base, ID öneki, düğme etiketi ve açıklama dahil), özellik çoğaltılabilir veya tek tıkla silinebilir.
+
 ### 2026-12-14 — Ayarlar: Arayüz Düzenleme (Dropdown Tercihleri & Yeni Sayfa Buton Konumları)
 - **Arayüz Düzenleme Ayarları (`src/lib/interfacePrefs.ts`, `src/components/vscode/SettingsView.tsx`):**
   - Ayarlara özel **`Arayüz Düzenleme` (`interface`)** kategorisi ve her tercih için portallanmış VS Code açılır menü (`SettingsDropdown` / `SettingsMultiDropdown`) bileşenleri eklendi; tüm tercihler `localStorage` (`kalem_ui_layout_prefs`) üzerinde kalıcı saklanır ve **Varsayılanlara Sıfırla** düğmesiyle tek tıkta sıfırlanabilir.
