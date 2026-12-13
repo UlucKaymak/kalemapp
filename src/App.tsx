@@ -194,15 +194,24 @@ export const App: React.FC = () => {
     localStorage.setItem('terracota_show_status_bar', String(showStatusBar));
   }, [showStatusBar]);
 
-  // Multi-Tab & Split Editor Workbench State (VS Code style)
+  // Multi-Tab & Split Editor Workbench State (VS Code style — two independent tab groups)
   const [openTabs, setOpenTabs] = useState<EditorTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
-  const [splitTabId, setSplitTabId] = useState<string | null>(null);
+  const [splitTabs, setSplitTabs] = useState<EditorTab[]>([]);
+  const [splitActiveTabId, setSplitActiveTabId] = useState<string | null>(null);
+  const [focusedGroup, setFocusedGroup] = useState<'primary' | 'split'>('primary');
   const [splitRatio, setSplitRatio] = useState<number>(50);
   const [loadedNotes, setLoadedNotes] = useState<Record<string, NoteDocument>>({});
   const [peekNoteId, setPeekNoteId] = useState<string | null>(null);
   const [editorMode, setEditorMode] = useState<'rich' | 'source'>('rich');
+  const [splitEditorMode, setSplitEditorMode] = useState<'rich' | 'source'>('rich');
   const [graphLocalMode, setGraphLocalMode] = useState(false);
+
+  const isSplitOpen = splitTabs.length > 0;
+  const focusedGroupRef = useRef<'primary' | 'split'>('primary');
+  const isSplitOpenRef = useRef<boolean>(false);
+  focusedGroupRef.current = focusedGroup;
+  isSplitOpenRef.current = isSplitOpen;
 
   // VS Code Bottom Panel (Problems & Output) + Vault Profiles + Secret Store state
   const [bottomPanelOpen, setBottomPanelOpen] = useState<boolean>(false);
@@ -328,27 +337,50 @@ export const App: React.FC = () => {
     window.addEventListener('mouseup', onUp);
   }, [sidebarWidth]);
 
+  // Upsert & activate a tab inside the target (or currently focused) VS Code editor group
+  const openTabInGroup = useCallback(
+    (tab: EditorTab, group?: 'primary' | 'split') => {
+      const target =
+        group ?? (isSplitOpenRef.current ? focusedGroupRef.current : 'primary');
+      if (target === 'split') {
+        setSplitTabs((prev) => {
+          if (prev.some((t) => t.id === tab.id)) {
+            return prev.map((t) =>
+              t.id === tab.id ? { ...t, title: tab.title, icon: tab.icon } : t
+            );
+          }
+          return [...prev, tab];
+        });
+        setSplitActiveTabId(tab.id);
+        setFocusedGroup('split');
+      } else {
+        setOpenTabs((prev) => {
+          if (prev.some((t) => t.id === tab.id)) {
+            return prev.map((t) =>
+              t.id === tab.id ? { ...t, title: tab.title, icon: tab.icon } : t
+            );
+          }
+          return [...prev, tab];
+        });
+        setActiveTabId(tab.id);
+        setFocusedGroup('primary');
+      }
+    },
+    []
+  );
+
   // Open a Note in a VS Code Tab
   const openNote = useCallback(
-    async (noteId: string) => {
+    async (noteId: string, group?: 'primary' | 'split') => {
       const doc = await client.readNote(noteId);
       if (!doc) return;
       setLoadedNotes((prev) => ({ ...prev, [doc.id]: doc }));
-      const tabId = `note:${doc.id}`;
-      setOpenTabs((prev) => {
-        if (prev.some((t) => t.id === tabId)) {
-          return prev.map((t) =>
-            t.id === tabId ? { ...t, title: doc.title, icon: doc.icon } : t
-          );
-        }
-        return [
-          ...prev,
-          { id: tabId, kind: 'note', title: doc.title, icon: doc.icon },
-        ];
-      });
-      setActiveTabId(tabId);
+      openTabInGroup(
+        { id: `note:${doc.id}`, kind: 'note', title: doc.title, icon: doc.icon },
+        group
+      );
     },
-    [client]
+    [client, openTabInGroup]
   );
 
   // Open a Note in Notion Side Peek (right drawer, without leaving current page/Base)
@@ -364,52 +396,44 @@ export const App: React.FC = () => {
 
   // Open a Database in a VS Code Tab
   const openDatabase = useCallback(
-    (dbId: string, dbMeta?: DatabaseConfig) => {
+    (dbId: string, dbMeta?: DatabaseConfig, group?: 'primary' | 'split') => {
       const db = dbMeta || vault?.databases.find((d) => d.id === dbId);
-      const tabId = `db:${dbId}`;
-      setOpenTabs((prev) => {
-        if (prev.some((t) => t.id === tabId)) return prev;
-        return [
-          ...prev,
-          {
-            id: tabId,
-            kind: 'database',
-            title: db?.name || dbId,
-            icon: db?.icon || 'database',
-          },
-        ];
-      });
-      setActiveTabId(tabId);
+      openTabInGroup(
+        {
+          id: `db:${dbId}`,
+          kind: 'database',
+          title: db?.name || dbId,
+          icon: db?.icon || 'database',
+        },
+        group
+      );
     },
-    [vault]
+    [vault, openTabInGroup]
   );
 
   // Open Graph View in a VS Code Tab
-  const openGraphTab = useCallback((local = false) => {
-    setGraphLocalMode(local);
-    const tabId = 'graph:main';
-    setOpenTabs((prev) => {
-      if (prev.some((t) => t.id === tabId)) return prev;
-      return [...prev, { id: tabId, kind: 'graph', title: 'Graph View' }];
-    });
-    setActiveTabId(tabId);
-  }, []);
+  const openGraphTab = useCallback(
+    (local = false) => {
+      setGraphLocalMode(local);
+      openTabInGroup({ id: 'graph:main', kind: 'graph', title: 'Graph View' });
+    },
+    [openTabInGroup]
+  );
 
   // Open Settings in a VS Code Tab (⌘,)
   const openSettingsTab = useCallback(
     (section: SettingsCategory = 'workbench') => {
       setSettingsCategory(section);
-      const tabId = 'settings:main';
-      setOpenTabs((prev) => {
-        if (prev.some((t) => t.id === tabId)) return prev;
-        return [...prev, { id: tabId, kind: 'settings', title: t('settings.title') }];
+      openTabInGroup({
+        id: 'settings:main',
+        kind: 'settings',
+        title: t('settings.title'),
       });
-      setActiveTabId(tabId);
     },
-    [t]
+    [t, openTabInGroup]
   );
 
-  // Reorder VS Code Tabs via Drag-and-Drop
+  // Reorder VS Code Tabs via Drag-and-Drop (Primary & Split groups)
   const handleReorderTabs = useCallback((fromId: string, toId: string) => {
     setOpenTabs((prev) => {
       const fromIdx = prev.findIndex((t) => t.id === fromId);
@@ -422,17 +446,41 @@ export const App: React.FC = () => {
     });
   }, []);
 
+  const handleReorderSplitTabs = useCallback((fromId: string, toId: string) => {
+    setSplitTabs((prev) => {
+      const fromIdx = prev.findIndex((t) => t.id === fromId);
+      const toIdx = prev.findIndex((t) => t.id === toId);
+      if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return next;
+    });
+  }, []);
+
+  const closeSplitGroup = useCallback(() => {
+    setSplitTabs([]);
+    setSplitActiveTabId(null);
+    setFocusedGroup('primary');
+  }, []);
+
   // Toggle VS Code Split Editor Right (⌘\)
   const handleToggleSplit = useCallback(() => {
-    setSplitTabId((prev) => {
-      if (prev) return null;
-      const candidate =
-        openTabs.find((t) => t.id !== activeTabId)?.id || activeTabId || null;
-      return candidate;
-    });
-  }, [openTabs, activeTabId]);
+    if (splitTabs.length > 0) {
+      closeSplitGroup();
+      return;
+    }
+    const candidate =
+      openTabs.find((t) => t.id !== activeTabId) ||
+      openTabs.find((t) => t.id === activeTabId) ||
+      null;
+    if (!candidate) return;
+    setSplitTabs([candidate]);
+    setSplitActiveTabId(candidate.id);
+    setFocusedGroup('split');
+  }, [splitTabs.length, openTabs, activeTabId, closeSplitGroup]);
 
-  // Close a VS Code Tab
+  // Close a VS Code Tab in Primary Group
   const closeTab = useCallback(
     (tabId: string) => {
       setOpenTabs((prev) => {
@@ -445,14 +493,33 @@ export const App: React.FC = () => {
         }
         return next;
       });
-      setSplitTabId((prev) => (prev === tabId ? null : prev));
     },
     [activeTabId]
   );
 
-  // Lazy-load note documents whenever activeTabId or splitTabId points to a restored note
+  // Close a VS Code Tab in Split Group (auto-closes split pane if last tab is closed)
+  const closeSplitTab = useCallback(
+    (tabId: string) => {
+      setSplitTabs((prev) => {
+        const idx = prev.findIndex((t) => t.id === tabId);
+        if (idx === -1) return prev;
+        const next = prev.filter((t) => t.id !== tabId);
+        if (next.length === 0) {
+          setSplitActiveTabId(null);
+          setFocusedGroup('primary');
+        } else if (splitActiveTabId === tabId) {
+          const fallback = next[Math.min(idx, next.length - 1)] || null;
+          setSplitActiveTabId(fallback ? fallback.id : null);
+        }
+        return next;
+      });
+    },
+    [splitActiveTabId]
+  );
+
+  // Lazy-load note documents whenever activeTabId or splitActiveTabId points to a restored note
   useEffect(() => {
-    const noteTabIds = [activeTabId, splitTabId].filter(
+    const noteTabIds = [activeTabId, splitActiveTabId].filter(
       (id): id is string => Boolean(id && id.startsWith('note:'))
     );
     for (const tabId of noteTabIds) {
@@ -465,9 +532,9 @@ export const App: React.FC = () => {
         });
       }
     }
-  }, [activeTabId, splitTabId, loadedNotes, client]);
+  }, [activeTabId, splitActiveTabId, loadedNotes, client]);
 
-  // Persist VS Code workbench session per vault (open tabs, active/split tab, layout)
+  // Persist VS Code workbench session per vault (open tabs, split tabs, layout)
   useEffect(() => {
     if (!vault || sessionRestoredRef.current !== vault.vaultPath) return;
     try {
@@ -477,7 +544,8 @@ export const App: React.FC = () => {
         JSON.stringify({
           openTabs,
           activeTabId,
-          splitTabId,
+          splitTabs,
+          splitActiveTabId,
           sidebarOpen,
           sidebarWidth,
           bottomPanelOpen,
@@ -491,7 +559,8 @@ export const App: React.FC = () => {
     vault,
     openTabs,
     activeTabId,
-    splitTabId,
+    splitTabs,
+    splitActiveTabId,
     sidebarOpen,
     sidebarWidth,
     bottomPanelOpen,
@@ -525,6 +594,8 @@ export const App: React.FC = () => {
           const saved = JSON.parse(raw) as {
             openTabs?: EditorTab[];
             activeTabId?: string | null;
+            splitTabs?: EditorTab[];
+            splitActiveTabId?: string | null;
             splitTabId?: string | null;
             sidebarOpen?: boolean;
             sidebarWidth?: number;
@@ -541,23 +612,36 @@ export const App: React.FC = () => {
           }
           const noteIdSet = new Set(index.notes.map((n) => n.id));
           const baseIdSet = new Set(index.bases.map((b) => b.id));
-          const validTabs = (saved.openTabs || []).filter((t) => {
-            if (t.kind === 'note') return noteIdSet.has(t.id.replace(/^note:/, ''));
-            if (t.kind === 'database') return baseIdSet.has(t.id.replace(/^db:/, ''));
-            return t.kind === 'graph' || t.kind === 'settings';
-          });
+          const filterValid = (list?: EditorTab[]) =>
+            (list || []).filter((t) => {
+              if (t.kind === 'note') return noteIdSet.has(t.id.replace(/^note:/, ''));
+              if (t.kind === 'database') return baseIdSet.has(t.id.replace(/^db:/, ''));
+              return t.kind === 'graph' || t.kind === 'settings';
+            });
+          const validTabs = filterValid(saved.openTabs);
+          const validSplitTabs = filterValid(saved.splitTabs);
           if (validTabs.length > 0) {
             const nextActive =
               saved.activeTabId && validTabs.some((t) => t.id === saved.activeTabId)
                 ? saved.activeTabId
                 : validTabs[0].id;
-            const nextSplit =
-              saved.splitTabId && validTabs.some((t) => t.id === saved.splitTabId)
-                ? saved.splitTabId
-                : null;
             setOpenTabs(validTabs);
             setActiveTabId(nextActive);
-            setSplitTabId(nextSplit);
+            if (validSplitTabs.length > 0) {
+              const nextSplitActive =
+                saved.splitActiveTabId &&
+                validSplitTabs.some((t) => t.id === saved.splitActiveTabId)
+                  ? saved.splitActiveTabId
+                  : validSplitTabs[0].id;
+              setSplitTabs(validSplitTabs);
+              setSplitActiveTabId(nextSplitActive);
+            } else if (saved.splitTabId) {
+              const legacy = validTabs.find((t) => t.id === saved.splitTabId);
+              if (legacy) {
+                setSplitTabs([legacy]);
+                setSplitActiveTabId(legacy.id);
+              }
+            }
             restored = true;
           }
         }
@@ -615,7 +699,12 @@ export const App: React.FC = () => {
   }, [client]);
 
   const handleCreateNote = useCallback(
-    async (folder = '', title = 'Adsız', frontmatter?: NoteFrontmatter) => {
+    async (
+      folder = '',
+      title = 'Adsız',
+      frontmatter?: NoteFrontmatter,
+      group?: 'primary' | 'split'
+    ) => {
       const created = await client.createNote({
         folder,
         title,
@@ -625,15 +714,16 @@ export const App: React.FC = () => {
       const index = await client.scanVault();
       setVault(index);
       setLoadedNotes((prev) => ({ ...prev, [created.id]: created }));
-      const tabId = `note:${created.id}`;
-      setOpenTabs((prev) => [
-        ...prev,
-        { id: tabId, kind: 'note', title: created.title, icon: created.icon },
-      ]);
-      setActiveTabId(tabId);
-      setEditorMode('rich');
+      const target =
+        group ?? (isSplitOpenRef.current ? focusedGroupRef.current : 'primary');
+      openTabInGroup(
+        { id: `note:${created.id}`, kind: 'note', title: created.title, icon: created.icon },
+        target
+      );
+      if (target === 'split') setSplitEditorMode('rich');
+      else setEditorMode('rich');
     },
-    [client]
+    [client, openTabInGroup]
   );
 
   // Global VS Code Keyboard Shortcuts
@@ -687,7 +777,10 @@ export const App: React.FC = () => {
         e.preventDefault();
         handleCreateNote('');
       } else if (key === 'w') {
-        if (activeTabId) {
+        if (focusedGroup === 'split' && splitActiveTabId) {
+          e.preventDefault();
+          closeSplitTab(splitActiveTabId);
+        } else if (activeTabId) {
           e.preventDefault();
           closeTab(activeTabId);
         }
@@ -705,20 +798,24 @@ export const App: React.FC = () => {
     paletteMode,
     handleToggleSplit,
     closeTab,
+    closeSplitTab,
     activeTabId,
+    splitActiveTabId,
+    focusedGroup,
   ]);
 
   const handleSaveNote = useCallback(
     async (noteId: string, content: string, frontmatter: NoteFrontmatter) => {
       const updated = await client.writeNote(noteId, { content, frontmatter });
       setLoadedNotes((prev) => ({ ...prev, [noteId]: updated }));
-      setOpenTabs((prev) =>
-        prev.map((t) =>
+      const syncTab = (list: EditorTab[]) =>
+        list.map((t) =>
           t.id === `note:${noteId}`
             ? { ...t, title: updated.title, icon: updated.icon }
             : t
-        )
-      );
+        );
+      setOpenTabs(syncTab);
+      setSplitTabs(syncTab);
       const index = await client.scanVault();
       setVault(index);
     },
@@ -729,13 +826,14 @@ export const App: React.FC = () => {
     async (noteId: string, raw: string) => {
       const updated = await client.writeNoteRaw(noteId, raw);
       setLoadedNotes((prev) => ({ ...prev, [noteId]: updated }));
-      setOpenTabs((prev) =>
-        prev.map((t) =>
+      const syncTab = (list: EditorTab[]) =>
+        list.map((t) =>
           t.id === `note:${noteId}`
             ? { ...t, title: updated.title, icon: updated.icon }
             : t
-        )
-      );
+        );
+      setOpenTabs(syncTab);
+      setSplitTabs(syncTab);
       const index = await client.scanVault();
       setVault(index);
     },
@@ -754,19 +852,21 @@ export const App: React.FC = () => {
       });
       const oldTabId = `note:${noteId}`;
       const newTabId = `note:${renamed.id}`;
-      setOpenTabs((prev) =>
-        prev.map((t) =>
+      const renameInList = (list: EditorTab[]) =>
+        list.map((t) =>
           t.id === oldTabId
             ? { ...t, id: newTabId, title: renamed.title, icon: renamed.icon }
             : t
-        )
-      );
+        );
+      setOpenTabs(renameInList);
+      setSplitTabs(renameInList);
       if (activeTabId === oldTabId) setActiveTabId(newTabId);
+      if (splitActiveTabId === oldTabId) setSplitActiveTabId(newTabId);
       setPeekNoteId((curr) => (curr === noteId ? renamed.id : curr));
       const index = await client.scanVault();
       setVault(index);
     },
-    [client, activeTabId]
+    [client, activeTabId, splitActiveTabId]
   );
 
   const handleMoveNote = useCallback(
@@ -781,19 +881,21 @@ export const App: React.FC = () => {
       });
       const oldTabId = `note:${noteId}`;
       const newTabId = `note:${moved.id}`;
-      setOpenTabs((prev) =>
-        prev.map((t) =>
+      const moveInList = (list: EditorTab[]) =>
+        list.map((t) =>
           t.id === oldTabId
             ? { ...t, id: newTabId, title: moved.title, icon: moved.icon }
             : t
-        )
-      );
+        );
+      setOpenTabs(moveInList);
+      setSplitTabs(moveInList);
       if (activeTabId === oldTabId) setActiveTabId(newTabId);
+      if (splitActiveTabId === oldTabId) setSplitActiveTabId(newTabId);
       setPeekNoteId((curr) => (curr === noteId ? moved.id : curr));
       const index = await client.scanVault();
       setVault(index);
     },
-    [client, activeTabId]
+    [client, activeTabId, splitActiveTabId]
   );
 
   const handleDuplicateNote = useCallback(
@@ -809,20 +911,21 @@ export const App: React.FC = () => {
       const index = await client.scanVault();
       setVault(index);
       setLoadedNotes((prev) => ({ ...prev, [created.id]: created }));
-      const tabId = `note:${created.id}`;
-      setOpenTabs((prev) => [
-        ...prev,
-        { id: tabId, kind: 'note', title: created.title, icon: created.icon },
-      ]);
-      setActiveTabId(tabId);
+      openTabInGroup({
+        id: `note:${created.id}`,
+        kind: 'note',
+        title: created.title,
+        icon: created.icon,
+      });
     },
-    [client]
+    [client, openTabInGroup]
   );
 
   const handleDeleteNote = useCallback(
     async (noteId: string) => {
       await client.deleteNote(noteId);
       closeTab(`note:${noteId}`);
+      closeSplitTab(`note:${noteId}`);
       setPeekNoteId((curr) => (curr === noteId ? null : curr));
       setLoadedNotes((prev) => {
         const next = { ...prev };
@@ -832,30 +935,44 @@ export const App: React.FC = () => {
       const index = await client.scanVault();
       setVault(index);
     },
-    [client, closeTab]
+    [client, closeTab, closeSplitTab]
   );
 
   const handleDeleteFolder = useCallback(
     async (folderPath: string) => {
       await client.deleteFolder(folderPath);
-      setOpenTabs((prev) =>
-        prev.filter(
+      const keep = (list: EditorTab[]) =>
+        list.filter(
           (t) =>
             t.id !== `db:${folderPath}` &&
             !t.id.startsWith(`note:${folderPath}/`)
-        )
-      );
+        );
+      setOpenTabs(keep);
+      setSplitTabs((prev) => {
+        const next = keep(prev);
+        if (next.length === 0) {
+          setSplitActiveTabId(null);
+          setFocusedGroup('primary');
+        }
+        return next;
+      });
       if (
         activeTabId === `db:${folderPath}` ||
         activeTabId?.startsWith(`note:${folderPath}/`)
       ) {
         setActiveTabId(null);
       }
+      if (
+        splitActiveTabId === `db:${folderPath}` ||
+        splitActiveTabId?.startsWith(`note:${folderPath}/`)
+      ) {
+        setSplitActiveTabId(null);
+      }
       setPeekNoteId((curr) => (curr?.startsWith(`${folderPath}/`) ? null : curr));
       const index = await client.scanVault();
       setVault(index);
     },
-    [client, activeTabId]
+    [client, activeTabId, splitActiveTabId]
   );
 
   const handleNavigateWikilink = useCallback(
@@ -920,13 +1037,14 @@ export const App: React.FC = () => {
   const handleUpdateDatabaseConfig = useCallback(
     async (config: DatabaseConfig) => {
       await client.updateDatabaseConfig(config);
-      setOpenTabs((prev) =>
-        prev.map((t) =>
+      const syncDb = (list: EditorTab[]) =>
+        list.map((t) =>
           t.id === `db:${config.id}`
             ? { ...t, title: config.name, icon: config.icon }
             : t
-        )
-      );
+        );
+      setOpenTabs(syncDb);
+      setSplitTabs(syncDb);
       const index = await client.scanVault();
       setVault(index);
     },
@@ -937,9 +1055,11 @@ export const App: React.FC = () => {
     async (newIndex: VaultIndex) => {
       setVault(newIndex);
       setOpenTabs([]);
+      setSplitTabs([]);
       setLoadedNotes({});
       setActiveTabId(null);
-      setSplitTabId(null);
+      setSplitActiveTabId(null);
+      setFocusedGroup('primary');
       setPeekNoteId(null);
       sessionRestoredRef.current = newIndex.vaultPath;
       const [info, profiles] = await Promise.all([
@@ -1032,7 +1152,11 @@ export const App: React.FC = () => {
           void handleSwitchVault();
           break;
         case 'close-tab':
-          if (activeTabId) closeTab(activeTabId);
+          if (focusedGroup === 'split' && splitActiveTabId) {
+            closeSplitTab(splitActiveTabId);
+          } else if (activeTabId) {
+            closeTab(activeTabId);
+          }
           break;
         case 'find-in-vault':
           setActivePanel('search');
@@ -1101,7 +1225,10 @@ export const App: React.FC = () => {
   }, [
     client,
     activeTabId,
+    splitActiveTabId,
+    focusedGroup,
     closeTab,
+    closeSplitTab,
     handleCreateNote,
     handleSwitchVault,
     handleToggleSplit,
@@ -1275,8 +1402,11 @@ export const App: React.FC = () => {
   }, [vault, activeTab, activeNote, activeDatabase, t]);
 
   const splitTab = useMemo(
-    () => (splitTabId ? openTabs.find((t) => t.id === splitTabId) || null : null),
-    [openTabs, splitTabId]
+    () =>
+      splitActiveTabId
+        ? splitTabs.find((t) => t.id === splitActiveTabId) || splitTabs[0] || null
+        : null,
+    [splitTabs, splitActiveTabId]
   );
   const splitNoteId =
     splitTab?.kind === 'note' ? splitTab.id.replace(/^note:/, '') : null;
@@ -1287,6 +1417,23 @@ export const App: React.FC = () => {
     () => vault?.databases.find((d) => d.id === splitDatabaseId) || null,
     [vault, splitDatabaseId]
   );
+
+  const splitBreadcrumbSegments = useMemo(() => {
+    if (!vault || !splitTab) return [];
+    if (splitTab.kind === 'note' && splitNote) {
+      return [vault.vaultName, ...splitNote.path.split('/')];
+    }
+    if (splitTab.kind === 'database' && splitDatabase) {
+      return [vault.vaultName, ...splitDatabase.id.split('/'), 'Base'];
+    }
+    if (splitTab.kind === 'graph') {
+      return [vault.vaultName, 'Graph View'];
+    }
+    if (splitTab.kind === 'settings') {
+      return [vault.vaultName, t('settings.title')];
+    }
+    return [];
+  }, [vault, splitTab, splitNote, splitDatabase, t]);
 
   const handleStartSplitResize = useCallback(
     (e: React.MouseEvent) => {
@@ -1412,36 +1559,41 @@ export const App: React.FC = () => {
           />
         )}
 
-        {/* Main Editor Group + Optional Split Pane + Collapsible Bottom Panel */}
+        {/* Main Editor Group + Optional Split Editor Group + Collapsible Bottom Panel */}
         <main className="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--vsc-editor-bg)]">
-          <TabBar
-            tabs={openTabs}
-            activeTabId={activeTabId}
-            breadcrumbSegments={breadcrumbSegments}
-            editorMode={editorMode}
-            isNoteActive={activeTab?.kind === 'note'}
-            isSplitOpen={Boolean(splitTab)}
-            onSelectTab={setActiveTabId}
-            onCloseTab={closeTab}
-            onReorderTabs={handleReorderTabs}
-            onToggleSplit={handleToggleSplit}
-            onNewNote={() => handleCreateNote('')}
-            onToggleEditorMode={() =>
-              setEditorMode((m) => (m === 'rich' ? 'source' : 'rich'))
-            }
-          />
-
           <div className="flex-1 flex min-h-0 overflow-hidden">
-            {/* Primary Editor Pane */}
+            {/* Primary Editor Group */}
             <div
-              className="flex min-w-0 min-h-0 overflow-hidden"
-              style={{ flex: splitTab ? `0 0 ${splitRatio}%` : '1 1 0%' }}
+              onMouseDown={() => setFocusedGroup('primary')}
+              className="flex flex-col min-w-0 min-h-0 overflow-hidden"
+              style={{ flex: isSplitOpen ? `0 0 ${splitRatio}%` : '1 1 0%' }}
             >
-              <ErrorBoundary
-                compact
-                fallbackTitle={t('error.viewTitle')}
-                key={activeTabId || 'empty'}
-              >
+              <TabBar
+                tabs={openTabs}
+                activeTabId={activeTabId}
+                breadcrumbSegments={breadcrumbSegments}
+                editorMode={editorMode}
+                isNoteActive={activeTab?.kind === 'note'}
+                isSplitOpen={isSplitOpen}
+                isGroupFocused={!isSplitOpen || focusedGroup === 'primary'}
+                onSelectTab={(id) => {
+                  setFocusedGroup('primary');
+                  setActiveTabId(id);
+                }}
+                onCloseTab={closeTab}
+                onReorderTabs={handleReorderTabs}
+                onToggleSplit={handleToggleSplit}
+                onNewNote={() => handleCreateNote('', 'Adsız', undefined, 'primary')}
+                onToggleEditorMode={() =>
+                  setEditorMode((m) => (m === 'rich' ? 'source' : 'rich'))
+                }
+              />
+              <div className="flex-1 flex min-w-0 min-h-0 overflow-hidden">
+                <ErrorBoundary
+                  compact
+                  fallbackTitle={t('error.viewTitle')}
+                  key={activeTabId || 'empty'}
+                >
                 {activeTab?.kind === 'note' && activeNote && (
                   <NoteEditor
                     note={activeNote}
@@ -1582,49 +1734,41 @@ export const App: React.FC = () => {
                     </div>
                   </div>
                 )}
-              </ErrorBoundary>
+                </ErrorBoundary>
+              </div>
             </div>
 
-            {/* Secondary Split Editor Pane (⌘\) */}
-            {splitTab && (
+            {/* Secondary Split Editor Group (⌘\) — Independent VS Code TabBar */}
+            {isSplitOpen && splitTab && (
               <>
                 <div
                   onMouseDown={handleStartSplitResize}
                   className="w-[4px] shrink-0 cursor-col-resize bg-[var(--vsc-border)] hover:bg-[var(--accent)]/50 transition-colors"
                   title={t('split.resize')}
                 />
-                <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-[var(--vsc-editor-bg)]">
-                  {/* Split Group Mini Tab Header */}
-                  <div className="h-[30px] shrink-0 flex items-center justify-between px-3 border-b border-[var(--vsc-border)] bg-[var(--vsc-tabbar-bg)] text-[11.5px] select-none">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                        {t('split.label')}
-                      </span>
-                      <select
-                        value={splitTab.id}
-                        onChange={(e) => setSplitTabId(e.target.value)}
-                        className="bg-transparent text-[var(--text-primary)] font-medium outline-none cursor-pointer truncate max-w-[220px]"
-                      >
-                        {openTabs.map((t) => (
-                          <option
-                            key={t.id}
-                            value={t.id}
-                            className="bg-[var(--vsc-elevated)] text-[var(--text-primary)]"
-                          >
-                            {t.title}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setSplitTabId(null)}
-                      title={t('split.close')}
-                      className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
-                    >
-                      <X size={12} />
-                    </button>
-                  </div>
+                <div
+                  onMouseDown={() => setFocusedGroup('split')}
+                  className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-[var(--vsc-editor-bg)]"
+                >
+                  <TabBar
+                    tabs={splitTabs}
+                    activeTabId={splitTab.id}
+                    breadcrumbSegments={splitBreadcrumbSegments}
+                    editorMode={splitEditorMode}
+                    isNoteActive={splitTab.kind === 'note'}
+                    isGroupFocused={focusedGroup === 'split'}
+                    onSelectTab={(id) => {
+                      setFocusedGroup('split');
+                      setSplitActiveTabId(id);
+                    }}
+                    onCloseTab={closeSplitTab}
+                    onReorderTabs={handleReorderSplitTabs}
+                    onCloseGroup={closeSplitGroup}
+                    onNewNote={() => handleCreateNote('', 'Adsız', undefined, 'split')}
+                    onToggleEditorMode={() =>
+                      setSplitEditorMode((m) => (m === 'rich' ? 'source' : 'rich'))
+                    }
+                  />
 
                   <div className="flex-1 flex min-h-0 overflow-hidden">
                     <ErrorBoundary
@@ -1636,7 +1780,7 @@ export const App: React.FC = () => {
                         <NoteEditor
                           note={splitNote}
                           allNotes={vault.notes}
-                          mode="rich"
+                          mode={splitEditorMode}
                           onSave={handleSaveNote}
                           onSaveRaw={handleSaveNoteRaw}
                           onRename={handleRenameNote}
@@ -1662,10 +1806,10 @@ export const App: React.FC = () => {
                       {splitTab.kind === 'graph' && (
                         <GraphView
                           notes={vault.notes}
-                          activeNoteId={activeNoteId}
+                          activeNoteId={splitNoteId || activeNoteId}
                           initialLocalMode={graphLocalMode}
                           theme={theme}
-                          onOpenNote={openNote}
+                          onOpenNote={(id) => openNote(id, 'split')}
                           onSelectTagFilter={() => {
                             setActivePanel('tags');
                             setSidebarOpen(true);
@@ -1700,6 +1844,9 @@ export const App: React.FC = () => {
                           onOpenVaultProfile={handleOpenVaultProfile}
                           onUpdateVaultProfile={handleUpdateVaultProfile}
                           onRemoveVaultProfile={handleRemoveVaultProfile}
+                          onPickFolderPath={() =>
+                            client.pickFolderPath?.() ?? Promise.resolve(null)
+                          }
                         />
                       )}
                     </ErrorBoundary>

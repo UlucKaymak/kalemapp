@@ -10,7 +10,6 @@ import {
   FilePlus,
   Network,
   Settings,
-  TableProperties,
   X,
 } from 'lucide-react';
 
@@ -21,10 +20,12 @@ interface TabBarProps {
   editorMode?: 'rich' | 'source';
   isNoteActive: boolean;
   isSplitOpen?: boolean;
+  isGroupFocused?: boolean;
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
   onReorderTabs?: (fromTabId: string, toTabId: string) => void;
   onToggleSplit?: () => void;
+  onCloseGroup?: () => void;
   onNewNote: () => void;
   onToggleEditorMode?: () => void;
 }
@@ -36,10 +37,12 @@ export const TabBar: React.FC<TabBarProps> = ({
   editorMode = 'rich',
   isNoteActive,
   isSplitOpen = false,
+  isGroupFocused = true,
   onSelectTab,
   onCloseTab,
   onReorderTabs,
   onToggleSplit,
+  onCloseGroup,
   onNewNote,
   onToggleEditorMode,
 }) => {
@@ -107,7 +110,13 @@ export const TabBar: React.FC<TabBarProps> = ({
 
                 {/* Signature VS Code Active Tab Top Accent Border */}
                 {isActive && (
-                  <span className="absolute top-0 left-0 right-0 h-[2px] bg-[var(--accent)]" />
+                  <span
+                    className={`absolute top-0 left-0 right-0 h-[2px] ${
+                      isGroupFocused
+                        ? 'bg-[var(--accent)]'
+                        : 'bg-[var(--vsc-border-strong)]'
+                    }`}
+                  />
                 )}
 
                 <span className="leading-none shrink-0 flex items-center">
@@ -198,6 +207,16 @@ export const TabBar: React.FC<TabBarProps> = ({
           >
             <FilePlus size={14} />
           </button>
+          {onCloseGroup && (
+            <button
+              type="button"
+              onClick={onCloseGroup}
+              className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+              title={t('split.close')}
+            >
+              <X size={14} />
+            </button>
+          )}
         </div>
       </div>
 
