@@ -141,8 +141,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   onSelectTag,
 }) => {
   const {
+    bases,
     members,
     onOpenNote,
+    onOpenBase,
     pickAssetFile,
     saveAsset,
     resolveAssetUrl,
@@ -217,6 +219,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const triggerRef = useRef<TriggerState | null>(null);
   const selectedIndexRef = useRef(0);
   const allNotesRef = useRef(allNotes);
+  const basesRef = useRef(bases);
   const membersRef = useRef(members);
   const suppressEditorChangeRef = useRef(false);
   const prevModeRef = useRef(mode);
@@ -225,6 +228,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   triggerRef.current = trigger;
   selectedIndexRef.current = selectedIndex;
   allNotesRef.current = allNotes;
+  basesRef.current = bases;
   membersRef.current = members;
 
   const scheduleRichSave = useCallback(
@@ -280,15 +284,23 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     (ed: ReturnType<typeof useEditor>, choice: MentionChoice) => {
       const active = triggerRef.current;
       if (!ed || !active) return;
-      ed.chain()
-        .focus()
-        .deleteRange({ from: active.rangeFrom, to: active.rangeTo })
-        .insertMention({
-          kind: choice.kind,
-          id: choice.id,
-          label: choice.kind === 'date' ? choice.id : choice.label,
-        })
-        .run();
+      if (choice.kind === 'base') {
+        ed.chain()
+          .focus()
+          .deleteRange({ from: active.rangeFrom, to: active.rangeTo })
+          .insertWikilink({ target: choice.id, label: choice.label })
+          .run();
+      } else {
+        ed.chain()
+          .focus()
+          .deleteRange({ from: active.rangeFrom, to: active.rangeTo })
+          .insertMention({
+            kind: choice.kind,
+            id: choice.id,
+            label: choice.kind === 'date' ? choice.id : choice.label,
+          })
+          .run();
+      }
       setTrigger(null);
       setSelectedIndex(0);
     },
@@ -352,8 +364,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           active.type === 'slash'
             ? filterSlashCommands(active.query).length
             : active.type === 'wikilink'
-              ? getWikilinkChoices(allNotesRef.current, active.query).length
-              : getMentionChoices(membersRef.current, active.query).length;
+              ? getWikilinkChoices(allNotesRef.current, basesRef.current, active.query).length
+              : getMentionChoices(membersRef.current, basesRef.current, active.query).length;
 
         if (event.key === 'ArrowDown') {
           event.preventDefault();
@@ -378,11 +390,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             const chosen = cmds[selectedIndexRef.current] || cmds[0];
             if (chosen && editor) applySlashCommand(editor, chosen);
           } else if (active.type === 'wikilink') {
-            const choices = getWikilinkChoices(allNotesRef.current, active.query);
+            const choices = getWikilinkChoices(
+              allNotesRef.current,
+              basesRef.current,
+              active.query
+            );
             const chosen = choices[selectedIndexRef.current] || choices[0];
             if (chosen && editor) applyWikilinkChoice(editor, chosen);
           } else {
-            const choices = getMentionChoices(membersRef.current, active.query);
+            const choices = getMentionChoices(
+              membersRef.current,
+              basesRef.current,
+              active.query
+            );
             const chosen = choices[selectedIndexRef.current] || choices[0];
             if (chosen && editor) applyMentionChoice(editor, chosen);
           }
@@ -413,6 +433,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               onOpenNote(found.id);
               return true;
             }
+          } else if (kind === 'base' && id) {
+            event.preventDefault();
+            onOpenBase(id);
+            return true;
           }
         }
         return false;
@@ -1471,6 +1495,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       {trigger?.type === 'wikilink' && editor && (
         <WikilinkPopup
           notes={allNotes}
+          bases={bases}
           query={trigger.query}
           position={trigger.position}
           selectedIndex={selectedIndex}
@@ -1483,6 +1508,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       {trigger?.type === 'mention' && editor && (
         <MentionPopup
           members={members}
+          bases={bases}
           query={trigger.query}
           position={trigger.position}
           selectedIndex={selectedIndex}

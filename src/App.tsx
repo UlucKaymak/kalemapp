@@ -411,6 +411,14 @@ export const App: React.FC = () => {
     async (target: string) => {
       if (!vault) return;
       const lower = target.toLowerCase();
+      const foundBase = vault.bases.find(
+        (b) => b.id.toLowerCase() === lower || b.name.toLowerCase() === lower
+      );
+      if (foundBase) {
+        openDatabase(foundBase.id, foundBase);
+        return;
+      }
+
       const found = vault.notes.find(
         (n) =>
           n.name.toLowerCase() === lower ||
@@ -420,10 +428,10 @@ export const App: React.FC = () => {
       if (found) {
         await openNote(found.id);
       } else {
-        await handleCreateNote('', target, { icon: '✨' });
+        await handleCreateNote('', target);
       }
     },
-    [vault, openNote, handleCreateNote]
+    [vault, openDatabase, openNote, handleCreateNote]
   );
 
   const handleUpdateRecordFrontmatter = useCallback(

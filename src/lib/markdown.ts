@@ -21,9 +21,9 @@ function replaceInlineMentionsOutsideCode(line: string): string {
     .map((seg) => {
       if (seg.startsWith('`')) return seg;
       return seg.replace(
-        /@\[([^\]]+)\]\((member|date):([^)]+)\)/g,
+        /@\[([^\]]+)\]\((member|date|base):([^)]+)\)/g,
         (_m, label: string, kind: string, id: string) => {
-          return `<span data-type="mention" data-mention-kind="${escapeAttr(kind)}" data-mention-id="${escapeAttr(id.trim())}" data-mention-label="${escapeAttr(label.trim())}">@${label.trim()}</span>`;
+          return `<span data-type="mention" data-mention-kind="${escapeAttr(kind)}" data-mention-id="${escapeAttr(id.trim())}" data-mention-label="${escapeAttr(label.trim())}">${kind === 'base' ? label.trim() : `@${label.trim()}`}</span>`;
         }
       );
     })
@@ -172,11 +172,11 @@ function transformInlineTokensInHtml(html: string): string {
           return `<span data-type="wikilink" data-target="${escapeAttr(cleanTarget)}" data-label="${escapeAttr(cleanLabel)}">${cleanLabel}</span>`;
         }
       );
-      // Structured user & date mentions: @[Label](member:handle) or @[2026-12-13](date:2026-12-13)
+      // Structured user, date & base mentions: @[Label](member|date|base:id)
       next = next.replace(
-        /@\[([^\]]+)\]\((member|date):([^)]+)\)/g,
+        /@\[([^\]]+)\]\((member|date|base):([^)]+)\)/g,
         (_m, label: string, kind: string, id: string) => {
-          return `<span data-type="mention" data-mention-kind="${escapeAttr(kind)}" data-mention-id="${escapeAttr(id.trim())}" data-mention-label="${escapeAttr(label.trim())}">@${label.trim()}</span>`;
+          return `<span data-type="mention" data-mention-kind="${escapeAttr(kind)}" data-mention-id="${escapeAttr(id.trim())}" data-mention-label="${escapeAttr(label.trim())}">${kind === 'base' ? label.trim() : `@${label.trim()}`}</span>`;
         }
       );
       next = next.replace(/==([^=\n]+)==/g, '<mark>$1</mark>');

@@ -1,9 +1,9 @@
 import React, { useMemo } from 'react';
-import type { MemberProfile } from '@shared/types';
-import { Calendar, User } from 'lucide-react';
+import type { BaseConfig, MemberProfile } from '@shared/types';
+import { Calendar, Database, User } from 'lucide-react';
 
 export interface MentionChoice {
-  kind: 'member' | 'date';
+  kind: 'member' | 'date' | 'base';
   id: string;
   label: string;
   subtitle: string;
@@ -20,6 +20,7 @@ function offsetIso(days: number): string {
 
 export function getMentionChoices(
   members: MemberProfile[],
+  bases: BaseConfig[],
   query: string
 ): MentionChoice[] {
   const q = query.trim().toLowerCase();
@@ -38,6 +39,19 @@ export function getMentionChoices(
     }
   }
 
+  for (const b of bases) {
+    const hay = `${b.name} ${b.id} base veritabani`.toLowerCase();
+    if (!q || hay.includes(q)) {
+      list.push({
+        kind: 'base',
+        id: b.id,
+        label: b.name,
+        subtitle: `Base · ${b.views.length} görünüm`,
+        icon: b.icon,
+      });
+    }
+  }
+
   const today = offsetIso(0);
   const tomorrow = offsetIso(1);
   const nextWeek = offsetIso(7);
@@ -47,7 +61,6 @@ export function getMentionChoices(
     { kind: 'date', id: nextWeek, label: 'Gelecek Hafta', subtitle: nextWeek },
   ];
 
-  // Allow direct YYYY-MM-DD typing like @2026-12-20
   if (/^\d{4}-\d{2}-\d{2}$/.test(q)) {
     list.push({
       kind: 'date',
@@ -68,11 +81,12 @@ export function getMentionChoices(
     }
   }
 
-  return list.slice(0, 10);
+  return list.slice(0, 12);
 }
 
 interface MentionPopupProps {
   members: MemberProfile[];
+  bases: BaseConfig[];
   query: string;
   position: { top: number; left: number };
   selectedIndex: number;
@@ -82,6 +96,7 @@ interface MentionPopupProps {
 
 export const MentionPopup: React.FC<MentionPopupProps> = ({
   members,
+  bases,
   query,
   position,
   selectedIndex,
@@ -89,16 +104,16 @@ export const MentionPopup: React.FC<MentionPopupProps> = ({
   onHoverIndex,
 }) => {
   const choices = useMemo(
-    () => getMentionChoices(members, query),
-    [members, query]
+    () => getMentionChoices(members, bases, query),
+    [members, bases, query]
   );
 
   const clampedLeft = Math.min(position.left, window.innerWidth - 300);
-  const clampedTop = Math.min(position.top + 8, window.innerHeight - 280);
+  const clampedTop = Math.min(position.top + 8, window.innerHeight - 300);
 
   return (
     <div
-      className="fixed z-50 w-[280px] max-h-[280px] overflow-y-auto rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1.5"
+      className="fixed z-50 w-[270px] max-h-[290px] overflow-y-auto rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1"
       style={{
         top: Math.max(12, clampedTop),
         left: Math.max(12, clampedLeft),
@@ -107,13 +122,13 @@ export const MentionPopup: React.FC<MentionPopupProps> = ({
       onMouseDown={(e) => e.preventDefault()}
     >
       <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)] flex items-center justify-between">
-        <span>Kişi veya Tarih Etiketle</span>
-        <span className="font-mono-code text-[var(--accent)]">@{query}</span>
+        <span>Üye, Base veya Tarih</span>
+        <span className="font-mono-code text-[var(--text-secondary)]">@{query}</span>
       </div>
 
       {choices.length === 0 ? (
         <div className="px-3 py-4 text-center text-xs text-[var(--text-muted)]">
-          Eşleşen üye veya tarih bulunamadı.
+          Eşleşen sonuç bulunamadı.
         </div>
       ) : (
         choices.map((choice, idx) => {
@@ -124,19 +139,21 @@ export const MentionPopup: React.FC<MentionPopupProps> = ({
               type="button"
               onClick={() => onSelect(choice)}
               onMouseEnter={() => onHoverIndex(idx)}
-              className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-left transition cursor-pointer ${
+              className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-left transition cursor-pointer outline-none ${
                 isActive
-                  ? 'bg-[var(--vsc-active)] text-[var(--text-primary)]'
+                  ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)]'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
               }`}
             >
-              <span className="w-6 h-6 rounded-full bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] flex items-center justify-center text-xs shrink-0">
+              <span className="w-6 h-6 rounded-md bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] flex items-center justify-center text-xs shrink-0">
                 {choice.kind === 'date' ? (
-                  <Calendar size={12} className="text-[var(--ochre)]" />
+                  <Calendar size={12} className="text-[var(--text-secondary)]" />
+                ) : choice.kind === 'base' ? (
+                  choice.icon || <Database size={12} className="text-[var(--text-secondary)]" />
                 ) : choice.icon ? (
                   choice.icon
                 ) : (
-                  <User size={12} className="text-[var(--accent)]" />
+                  <User size={12} className="text-[var(--text-secondary)]" />
                 )}
               </span>
               <div className="min-w-0 flex-1">

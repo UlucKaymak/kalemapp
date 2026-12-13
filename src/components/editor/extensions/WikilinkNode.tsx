@@ -5,7 +5,7 @@ import {
   type NodeViewProps,
 } from '@tiptap/react';
 import React from 'react';
-import { FileText } from 'lucide-react';
+import { Database, FileText } from 'lucide-react';
 import { useWorkspace } from '@/context/WorkspaceContext';
 
 export interface WikilinkOptions {
@@ -21,22 +21,30 @@ declare module '@tiptap/core' {
 }
 
 const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
-  const { notes, resolveAssetUrl } = useWorkspace();
+  const { notes, bases, resolveAssetUrl } = useWorkspace();
   const target = String(node.attrs.target || '');
   const label = String(node.attrs.label || target);
 
   const lower = target.toLowerCase();
-  const resolved = notes.find(
-    (n) =>
-      n.name.toLowerCase() === lower ||
-      n.title.toLowerCase() === lower ||
-      n.id.replace(/\.md$/i, '').toLowerCase() === lower
+  const resolvedBase = bases.find(
+    (b) => b.id.toLowerCase() === lower || b.name.toLowerCase() === lower
   );
+  const resolvedNote = resolvedBase
+    ? undefined
+    : notes.find(
+        (n) =>
+          n.name.toLowerCase() === lower ||
+          n.title.toLowerCase() === lower ||
+          n.id.replace(/\.md$/i, '').toLowerCase() === lower
+      );
 
+  const resolved = resolvedBase || resolvedNote;
   const displayTitle =
-    label && label !== target ? label : resolved?.title || target;
+    label && label !== target
+      ? label
+      : resolvedBase?.name || resolvedNote?.title || target;
 
-  const icon = resolved?.icon;
+  const icon = resolvedBase?.icon || resolvedNote?.icon;
   const isImageIcon =
     icon &&
     (icon.includes('/') || icon.startsWith('http') || icon.startsWith('data:'));
@@ -54,7 +62,13 @@ const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
       data-type="wikilink"
       data-target={target}
       onClick={handleClick}
-      title={resolved ? resolved.path : `Yeni sayfa oluştur: ${target}`}
+      title={
+        resolvedBase
+          ? `Base'i aç: ${resolvedBase.name}`
+          : resolvedNote
+            ? resolvedNote.path
+            : `Yeni sayfa oluştur: ${target}`
+      }
       className={`terracota-wikilink ${resolved ? '' : 'terracota-wikilink-unresolved'}`}
       contentEditable={false}
     >
@@ -67,6 +81,8 @@ const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
           />
         ) : icon ? (
           <span className="text-[0.92em] leading-none">{icon}</span>
+        ) : resolvedBase ? (
+          <Database size={13} strokeWidth={1.75} />
         ) : (
           <FileText size={13} strokeWidth={1.75} />
         )}

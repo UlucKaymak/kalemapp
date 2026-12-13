@@ -1,18 +1,40 @@
 import React, { useMemo } from 'react';
-import type { NoteSummary } from '@shared/types';
-import { FileText, PlusCircle } from 'lucide-react';
+import type { BaseConfig, NoteSummary } from '@shared/types';
+import { Database, FileText, PlusCircle } from 'lucide-react';
 
 export interface WikilinkChoice {
   target: string;
   label: string;
   subtitle: string;
   icon?: string;
+  isBase?: boolean;
   isNew?: boolean;
 }
 
-export function getWikilinkChoices(notes: NoteSummary[], query: string): WikilinkChoice[] {
+export function getWikilinkChoices(
+  notes: NoteSummary[],
+  bases: BaseConfig[],
+  query: string
+): WikilinkChoice[] {
   const q = query.trim().toLowerCase();
-  const matched = notes
+
+  const matchedBases = bases
+    .filter(
+      (b) =>
+        !q ||
+        b.name.toLowerCase().includes(q) ||
+        b.id.toLowerCase().includes(q) ||
+        'base'.includes(q)
+    )
+    .map<WikilinkChoice>((b) => ({
+      target: b.id,
+      label: b.name,
+      subtitle: `Base · ${b.views.length} görünüm`,
+      icon: b.icon,
+      isBase: true,
+    }));
+
+  const matchedNotes = notes
     .filter(
       (n) =>
         !q ||
@@ -28,8 +50,13 @@ export function getWikilinkChoices(notes: NoteSummary[], query: string): Wikilin
       icon: n.icon,
     }));
 
+  const matched = [...matchedBases, ...matchedNotes].slice(0, 10);
+
   if (
     q &&
+    !bases.some(
+      (b) => b.id.toLowerCase() === q || b.name.toLowerCase() === q
+    ) &&
     !notes.some(
       (n) => n.name.toLowerCase() === q || n.title.toLowerCase() === q
     )
@@ -47,6 +74,7 @@ export function getWikilinkChoices(notes: NoteSummary[], query: string): Wikilin
 
 interface WikilinkPopupProps {
   notes: NoteSummary[];
+  bases: BaseConfig[];
   query: string;
   position: { top: number; left: number };
   selectedIndex: number;
@@ -56,13 +84,17 @@ interface WikilinkPopupProps {
 
 export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
   notes,
+  bases,
   query,
   position,
   selectedIndex,
   onSelect,
   onHoverIndex,
 }) => {
-  const choices = useMemo(() => getWikilinkChoices(notes, query), [notes, query]);
+  const choices = useMemo(
+    () => getWikilinkChoices(notes, bases, query),
+    [notes, bases, query]
+  );
 
   const clampedLeft = Math.min(position.left, window.innerWidth - 300);
   const clampedTop = Math.min(position.top + 8, window.innerHeight - 280);
@@ -101,11 +133,13 @@ export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
                   : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
               }`}
             >
-              <span className="w-6 h-6 rounded-md bg-[var(--bg-sidebar)] flex items-center justify-center text-xs shrink-0">
+              <span className="w-6 h-6 rounded-md bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] flex items-center justify-center text-xs shrink-0">
                 {choice.isNew ? (
-                  <PlusCircle size={14} className="text-[var(--accent)]" />
+                  <PlusCircle size={14} className="text-[var(--text-secondary)]" />
                 ) : choice.icon ? (
                   choice.icon
+                ) : choice.isBase ? (
+                  <Database size={13} className="text-[var(--text-secondary)]" />
                 ) : (
                   <FileText size={13} />
                 )}

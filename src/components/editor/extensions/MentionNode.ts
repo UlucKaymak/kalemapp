@@ -4,7 +4,7 @@ declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     mention: {
       insertMention: (attrs: {
-        kind: 'member' | 'date';
+        kind: 'member' | 'date' | 'base';
         id: string;
         label: string;
       }) => ReturnType;
@@ -84,13 +84,17 @@ export const MentionNode = Node.create({
         class:
           kind === 'date'
             ? 'terracota-mention terracota-mention-date'
-            : 'terracota-mention terracota-mention-member',
+            : kind === 'base'
+              ? 'terracota-mention terracota-mention-base'
+              : 'terracota-mention terracota-mention-member',
         title:
           kind === 'date'
             ? `Tarih: ${id}`
-            : `Üye profilini aç: @${id}`,
+            : kind === 'base'
+              ? `Base'i aç: ${display}`
+              : `Üye profilini aç: @${id}`,
       }),
-      `@${display}`,
+      kind === 'base' ? display : `@${display}`,
     ];
   },
 
