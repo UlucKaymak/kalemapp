@@ -50,6 +50,8 @@ const CALLOUT_ORDER = ['note', 'tip', 'info', 'warning'];
 const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
   const calloutType = String(node.attrs.calloutType || 'note');
   const title = String(node.attrs.title || '');
+  const blockColor = node.attrs.blockColor ? String(node.attrs.blockColor) : undefined;
+  const blockBg = node.attrs.blockBg ? String(node.attrs.blockBg) : undefined;
   const meta = CALLOUT_META[calloutType] || CALLOUT_META.note;
   const [editingTitle, setEditingTitle] = useState(false);
 
@@ -63,6 +65,8 @@ const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
     <NodeViewWrapper
       className="terracota-callout"
       data-callout-type={calloutType}
+      data-block-color={blockColor}
+      data-block-bg={blockBg}
     >
       <div className="flex items-start gap-3">
         <button

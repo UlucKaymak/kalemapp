@@ -8,8 +8,6 @@ import {
   ListOrdered,
   CheckSquare,
   Flame,
-  Lightbulb,
-  AlertTriangle,
   ChevronRightSquare,
   Quote,
   Code2,
@@ -92,32 +90,12 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
   {
     id: 'callout-note',
     label: 'Callout',
-    description: 'Vurgulu bilgi/not kutusu',
-    keywords: ['callout', 'note', 'kutu', 'not'],
+    description: 'Vurgulu not kutusu (⋮⋮ menüsünden renklendirilebilir)',
+    keywords: ['callout', 'note', 'kutu', 'not', 'tip', 'ipucu', 'uyari', 'warning'],
     group: 'Gelişmiş Bloklar',
     icon: Flame,
     run: (editor) =>
       editor.chain().focus().setCallout({ calloutType: 'note', title: '' }).run(),
-  },
-  {
-    id: 'callout-tip',
-    label: 'İpucu Callout',
-    description: 'Yeşil tonlu ipucu kutusu',
-    keywords: ['tip', 'ipucu', 'callout', 'hint'],
-    group: 'Gelişmiş Bloklar',
-    icon: Lightbulb,
-    run: (editor) =>
-      editor.chain().focus().setCallout({ calloutType: 'tip', title: '' }).run(),
-  },
-  {
-    id: 'callout-warning',
-    label: 'Uyarı Callout',
-    description: 'Sarı tonlu dikkat kutusu',
-    keywords: ['warning', 'uyari', 'dikkat', 'callout'],
-    group: 'Gelişmiş Bloklar',
-    icon: AlertTriangle,
-    run: (editor) =>
-      editor.chain().focus().setCallout({ calloutType: 'warning', title: '' }).run(),
   },
   {
     id: 'toggle',

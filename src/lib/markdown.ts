@@ -261,12 +261,33 @@ function convertMarkedTaskListsToTipTap(html: string): string {
   return doc.body.innerHTML;
 }
 
+function applyBlockStyleCommentsInHtml(html: string): string {
+  if (!html.includes('block-style:')) return html;
+  return html.replace(
+    /(?:<p>\s*)?<!--\s*block-style:\s*([^>]+?)\s*-->(?:\s*<\/p>)?\s*<([a-zA-Z0-9-]+)([^>]*)>/g,
+    (_match, spec: string, tag: string, attrs: string) => {
+      const extra: string[] = [];
+      const colorMatch = spec.match(/\bcolor=([a-z]+)\b/i);
+      const bgMatch = spec.match(/\bbg=([a-z]+)\b/i);
+      if (colorMatch) {
+        extra.push(`data-block-color="${escapeAttr(colorMatch[1].toLowerCase())}"`);
+      }
+      if (bgMatch) {
+        extra.push(`data-block-bg="${escapeAttr(bgMatch[1].toLowerCase())}"`);
+      }
+      if (extra.length === 0) return `<${tag}${attrs}>`;
+      return `<${tag} ${extra.join(' ')}${attrs}>`;
+    }
+  );
+}
+
 export function markdownToHtml(markdown: string): string {
   if (!markdown || !markdown.trim()) return '<p></p>';
   const preprocessed = preprocessObsidianSyntax(markdown);
   const rawHtml = marked.parse(preprocessed) as string;
   const withInline = transformInlineTokensInHtml(rawHtml);
-  return convertMarkedTaskListsToTipTap(withInline);
+  const withTasks = convertMarkedTaskListsToTipTap(withInline);
+  return applyBlockStyleCommentsInHtml(withTasks);
 }
 
 // ---------- ProseMirror Document -> Clean Markdown Serializer ----------
@@ -299,6 +320,16 @@ function serializeInlineContent(node: PMNode): string {
           case 'highlight':
             text = `==${text}==`;
             break;
+          case 'textColor':
+            if (mark.attrs.color) {
+              text = `<span data-text-color="${escapeAttr(String(mark.attrs.color))}">${text}</span>`;
+            }
+            break;
+          case 'textBg':
+            if (mark.attrs.bg) {
+              text = `<span data-bg-color="${escapeAttr(String(mark.attrs.bg))}">${text}</span>`;
+            }
+            break;
           case 'link':
             text = `[${text}](${mark.attrs.href || ''})`;
             break;
@@ -327,19 +358,32 @@ function serializeInlineContent(node: PMNode): string {
   return result;
 }
 
+function formatBlockStylePrefix(node: PMNode, indent: string): string {
+  const parts: string[] = [];
+  if (node.attrs?.blockColor) parts.push(`color=${String(node.attrs.blockColor)}`);
+  if (node.attrs?.blockBg) parts.push(`bg=${String(node.attrs.blockBg)}`);
+  if (parts.length === 0) return '';
+  return `${indent}<!-- block-style: ${parts.join(' ')} -->\n`;
+}
+
 function serializeBlocks(node: PMNode, indent = ''): string {
   const blocks: string[] = [];
 
   node.forEach((child) => {
+    const stylePrefix = formatBlockStylePrefix(child, indent);
+    const pushBlock = (body: string) => {
+      blocks.push(stylePrefix ? `${stylePrefix}${body}` : body);
+    };
+
     switch (child.type.name) {
       case 'paragraph': {
         const text = serializeInlineContent(child);
-        blocks.push(indent + text);
+        pushBlock(indent + text);
         break;
       }
       case 'heading': {
         const level = Math.min(Math.max(Number(child.attrs.level) || 1, 1), 6);
-        blocks.push(`${indent}${'#'.repeat(level)} ${serializeInlineContent(child)}`);
+        pushBlock(`${indent}${'#'.repeat(level)} ${serializeInlineContent(child)}`);
         break;
       }
       case 'bulletList': {
@@ -347,7 +391,7 @@ function serializeBlocks(node: PMNode, indent = ''): string {
         child.forEach((li) => {
           items.push(serializeListItem(li, `${indent}- `, `${indent}  `));
         });
-        blocks.push(items.join('\n'));
+        pushBlock(items.join('\n'));
         break;
       }
       case 'orderedList': {
@@ -357,7 +401,7 @@ function serializeBlocks(node: PMNode, indent = ''): string {
           items.push(serializeListItem(li, `${indent}${idx}. `, `${indent}   `));
           idx += 1;
         });
-        blocks.push(items.join('\n'));
+        pushBlock(items.join('\n'));
         break;
       }
       case 'taskList': {
@@ -366,7 +410,7 @@ function serializeBlocks(node: PMNode, indent = ''): string {
           const check = ti.attrs.checked ? 'x' : ' ';
           items.push(serializeListItem(ti, `${indent}- [${check}] `, `${indent}  `));
         });
-        blocks.push(items.join('\n'));
+        pushBlock(items.join('\n'));
         break;
       }
       case 'blockquote': {
@@ -375,7 +419,7 @@ function serializeBlocks(node: PMNode, indent = ''): string {
           .split('\n')
           .map((l) => `${indent}> ${l}`)
           .join('\n');
-        blocks.push(quoted);
+        pushBlock(quoted);
         break;
       }
       case 'callout': {
@@ -389,7 +433,7 @@ function serializeBlocks(node: PMNode, indent = ''): string {
         const header = title
           ? `${indent}> [!${calloutType}] ${title}`
           : `${indent}> [!${calloutType}]`;
-        blocks.push(`${header}\n${bodyLines}`);
+        pushBlock(`${header}\n${bodyLines}`);
         break;
       }
       case 'columns': {
@@ -406,7 +450,7 @@ function serializeBlocks(node: PMNode, indent = ''): string {
       case 'toggle': {
         const summary = String(child.attrs.summary || 'Detaylar');
         const inner = serializeBlocks(child, '');
-        blocks.push(`${indent}<details>\n<summary>${summary}</summary>\n\n${inner}\n\n</details>`);
+        pushBlock(`${indent}<details>\n<summary>${summary}</summary>\n\n${inner}\n\n</details>`);
         break;
       }
       case 'codeBlock': {

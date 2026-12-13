@@ -32,6 +32,7 @@ import {
   TR_STRINGS,
   translate,
 } from '../src/lib/i18n';
+import { markdownToHtml } from '../src/lib/markdown';
 
 function makeNote(frontmatter: NoteSummary['frontmatter']): NoteSummary {
   return {
@@ -266,5 +267,26 @@ describe('Internationalization (i18n TR / EN + System Auto)', () => {
     expect(translate('en', 'status.wordCount', { words: 240, min: 2 })).toBe(
       '240 words · ~2 min'
     );
+  });
+});
+
+describe('Markdown Block & Inline Color Round-Trip', () => {
+  it('hydrates block-style comments into data-block-color and data-block-bg attributes and preserves inline spans', () => {
+    const md = [
+      '<!-- block-style: color=blue bg=yellow -->',
+      'Renkli paragraf ve <span data-text-color="red"><span data-bg-color="pink">vurgulu</span></span> yazı.',
+      '',
+      '<!-- block-style: bg=green -->',
+      '> [!note]',
+      '> Yeşil callout',
+    ].join('\n');
+
+    const html = markdownToHtml(md);
+    expect(html).toContain('data-block-color="blue"');
+    expect(html).toContain('data-block-bg="yellow"');
+    expect(html).toContain('data-text-color="red"');
+    expect(html).toContain('data-bg-color="pink"');
+    expect(html).toContain('data-block-bg="green"');
+    expect(html).toContain('data-type="callout"');
   });
 });

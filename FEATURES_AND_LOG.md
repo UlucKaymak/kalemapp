@@ -25,6 +25,14 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Her Blok ve Yazı İçin Notion Renk Sistemi & Sadeleştirilmiş Callout
+- **Metin & Blok Renk Motoru (`ColorSystem.ts`, `terracotta.css`):**
+  - 9 Notion kalibreli renk (`Gri`, `Kahverengi`, `Turuncu`, `Sarı`, `Yeşil`, `Mavi`, `Mor`, `Pembe`, `Kırmızı`) + `Varsayılan` desteği hem açık hem koyu temalara uyumlu şekilde eklendi.
+  - **Satır İçi Yazı Rengi (`TextColorMark`) & Arka Planı (`TextBgMark`):** Seçim araç çubuğundaki tek sarı vurgu düğmesi yerine **`A`** renk seçicisi eklendi (10 metin rengi + 10 arka plan rengi).
+  - **Blok Rengi (`BlockColorExtension`):** `⋮⋮` blok menüsüne **Renk** alt menüsü eklendi — paragraf, başlık, Callout, Toggle, alıntı, madde/görev listesi dahil her bloğun metin ve arka plan rengi değiştirilebilir.
+- **Sadeleştirilmiş Slash Menüsü (`SlashMenu.tsx`):** `İpucu Callout` ve `Uyarı Callout` kaldırılarak tek ve renklendirilebilir `Callout` bloğu bırakıldı.
+- **Taşınabilir Markdown Round-Trip (`markdown.ts`, `tests/core.test.ts`):** Satır içi renkler `<span data-text-color/data-bg-color>`, blok renkleri ise harici okuyucularda görünmez `<!-- block-style: color=... bg=... -->` yorumuyla kayıpsız kaydedilip geri yüklenir (14/14 test geçti).
+
 ### 2026-12-14 — Obsidian Tarzı Sol Alt Vault Switcher & Ayarlar'da Vault Profilleri Yönetimi
 - **Sol Alt Vault Switcher Çubuğu (`SideBar.tsx`):** Sol panelin en altına Obsidian'daki gibi `[⇅ Vault Adı | (?) Yardım | ⚙ Ayarlar]` alt çubuğu eklendi. Vault adına tıklanınca yukarı açılan menüden kayıtlı profiller arasında tek tık geçiş, yeni klasör açma veya Vault Profilleri ayarına gitme sağlanır.
 - **Vault Profilleri Yönetimi (`SettingsView.tsx`, `electron/main.ts`, `preload.ts`, `App.tsx`):**

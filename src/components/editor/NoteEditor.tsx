@@ -23,6 +23,13 @@ import { ImageBlockNode } from './extensions/ImageBlockNode';
 import { FileAttachmentNode } from './extensions/FileAttachmentNode';
 import { ColumnsNode, ColumnNode } from './extensions/ColumnsNode';
 import { CodeBlockNode } from './extensions/CodeBlockNode';
+import {
+  BlockColorExtension,
+  NOTION_COLORS,
+  TextBgMark,
+  TextColorMark,
+  type NotionColorId,
+} from './extensions/ColorSystem';
 import { SlashMenu, filterSlashCommands, type SlashCommandItem } from './SlashMenu';
 import {
   WikilinkPopup,
@@ -57,6 +64,7 @@ import {
   Link2,
   List,
   MoreHorizontal,
+  Palette,
   Plus,
   Quote,
   Smile,
@@ -209,6 +217,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [hoveredBlock, setHoveredBlock] = useState<HoveredBlock | null>(null);
   const [blockMenuOpen, setBlockMenuOpen] = useState(false);
   const [turnIntoOpen, setTurnIntoOpen] = useState(false);
+  const [blockColorOpen, setBlockColorOpen] = useState(false);
   const [dragState, setDragState] = useState<DragBlockState | null>(null);
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -216,6 +225,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   // Notion Floating Selection Bubble Toolbar
   const [bubble, setBubble] = useState<SelectionBubble | null>(null);
+  const [bubbleColorOpen, setBubbleColorOpen] = useState(false);
   const [linkInputOpen, setLinkInputOpen] = useState(false);
   const [linkUrlInput, setLinkUrlInput] = useState('');
   const bubbleRef = useRef<HTMLDivElement | null>(null);
@@ -231,8 +241,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const closeBlockMenu = useCallback(() => {
     setBlockMenuOpen(false);
     setTurnIntoOpen(false);
+    setBlockColorOpen(false);
   }, []);
   const closeBubble = useCallback(() => {
+    setBubbleColorOpen(false);
     setLinkInputOpen(false);
     setLinkUrlInput('');
     linkRangeRef.current = null;
@@ -408,6 +420,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       TableCell,
       Link.configure({ openOnClick: false }),
       Highlight,
+      TextColorMark,
+      TextBgMark,
+      BlockColorExtension,
       WikilinkNode.configure({ onNavigate: onNavigateWikilink }),
       CalloutNode,
       ToggleNode,
@@ -1694,6 +1709,63 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           )}
                         </div>
 
+                        {/* Block Color Submenu (Text + Background Color for any block) */}
+                        <div className="relative">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBlockColorOpen((v) => !v);
+                              setTurnIntoOpen(false);
+                            }}
+                            className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                          >
+                            <span className="flex items-center gap-2">
+                              <Palette size={13} className="text-[var(--text-secondary)]" />
+                              Renk
+                            </span>
+                            <ChevronRight size={12} className="text-[var(--text-muted)]" />
+                          </button>
+
+                          {blockColorOpen && hoveredBlock && (
+                            <div
+                              style={{ boxShadow: 'var(--shadow-lg)' }}
+                              className="absolute left-full top-0 ml-1 w-56 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2.5 z-50"
+                            >
+                              {(() => {
+                                const blockNode = editor.state.doc.nodeAt(hoveredBlock.pos);
+                                const activeFg =
+                                  (blockNode?.attrs?.blockColor as NotionColorId | null) ||
+                                  'default';
+                                const activeBg =
+                                  (blockNode?.attrs?.blockBg as NotionColorId | null) ||
+                                  'default';
+                                return (
+                                  <NotionColorPickerContent
+                                    activeTextColor={activeFg}
+                                    activeBgColor={activeBg}
+                                    onPickText={(c) => {
+                                      editor
+                                        .chain()
+                                        .focus()
+                                        .setBlockColorAtPos(hoveredBlock.pos, c)
+                                        .run();
+                                      closeBlockMenu();
+                                    }}
+                                    onPickBg={(bg) => {
+                                      editor
+                                        .chain()
+                                        .focus()
+                                        .setBlockBgAtPos(hoveredBlock.pos, bg)
+                                        .run();
+                                      closeBlockMenu();
+                                    }}
+                                  />
+                                );
+                              })()}
+                            </div>
+                          )}
+                        </div>
+
                         <div className="my-1 border-t border-[var(--vsc-border)]" />
                         <button
                           type="button"
@@ -1930,18 +2002,63 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               >
                 <Code size={13} />
               </button>
-              <button
-                type="button"
-                onClick={() => editor.chain().focus().toggleHighlight().run()}
-                className={`p-1.5 rounded cursor-pointer ${
-                  editor.isActive('highlight')
-                    ? 'bg-[var(--ochre-soft)] text-[var(--ochre)]'
-                    : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-                }`}
-                title="Vurgula"
-              >
-                <Highlighter size={13} />
-              </button>
+              {/* Notion Text & Background Color Picker Button (Icon-only) */}
+              <div className="relative">
+                {(() => {
+                  const activeTextColor =
+                    (editor.getAttributes('textColor')?.color as NotionColorId | undefined) ||
+                    'default';
+                  const activeBgColor =
+                    (editor.getAttributes('textBg')?.bg as NotionColorId | undefined) ||
+                    'default';
+                  const fgDef = NOTION_COLORS.find((c) => c.id === activeTextColor);
+                  const bgDef = NOTION_COLORS.find((c) => c.id === activeBgColor);
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setBubbleColorOpen((v) => !v)}
+                        className={`w-[26px] h-[26px] rounded flex items-center justify-center font-semibold text-[12.5px] cursor-pointer transition ${
+                          bubbleColorOpen ||
+                          activeTextColor !== 'default' ||
+                          activeBgColor !== 'default'
+                            ? 'ring-1 ring-[var(--accent)]/60'
+                            : 'hover:bg-[var(--vsc-hover)]'
+                        }`}
+                        style={{
+                          color: fgDef?.textVar || 'var(--text-primary)',
+                          backgroundColor:
+                            activeBgColor !== 'default' ? bgDef?.bgVar : undefined,
+                        }}
+                        title="Metin ve Arka Plan Rengi"
+                        aria-label="Metin ve Arka Plan Rengi"
+                      >
+                        A
+                      </button>
+
+                      {bubbleColorOpen && (
+                        <div
+                          style={{ boxShadow: 'var(--shadow-lg)' }}
+                          className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-56 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2.5 z-50"
+                        >
+                          <NotionColorPickerContent
+                            activeTextColor={activeTextColor}
+                            activeBgColor={activeBgColor}
+                            onPickText={(c) => {
+                              editor.chain().focus().setTextColor(c).run();
+                              setBubbleColorOpen(false);
+                            }}
+                            onPickBg={(bg) => {
+                              editor.chain().focus().setTextBg(bg).run();
+                              setBubbleColorOpen(false);
+                            }}
+                          />
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
 
               <div className="w-px h-4 bg-[var(--vsc-border-strong)] mx-1" />
 
@@ -1954,6 +2071,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   const existingHref =
                     (editor.getAttributes('link')?.href as string | undefined) || '';
                   setLinkUrlInput(existingHref);
+                  setBubbleColorOpen(false);
                   setLinkInputOpen(true);
                 }}
                 className={`p-1.5 rounded cursor-pointer transition ${
@@ -2049,3 +2167,71 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     </div>
   );
 };
+
+const NotionColorPickerContent: React.FC<{
+  activeTextColor: NotionColorId;
+  activeBgColor: NotionColorId;
+  onPickText: (color: NotionColorId) => void;
+  onPickBg: (bg: NotionColorId) => void;
+}> = ({ activeTextColor, activeBgColor, onPickText, onPickBg }) => (
+  <div className="space-y-2.5 select-none">
+    <div>
+      <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1.5">
+        Metin Rengi
+      </div>
+      <div className="grid grid-cols-5 gap-1.5">
+        {NOTION_COLORS.map((c) => {
+          const active = activeTextColor === c.id;
+          return (
+            <button
+              key={`fg:${c.id}`}
+              type="button"
+              onClick={() => onPickText(c.id)}
+              title={c.labelTr}
+              className={`h-7 rounded-md border flex items-center justify-center font-semibold text-xs transition cursor-pointer ${
+                active
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]'
+                  : 'border-[var(--vsc-border-strong)]/70 bg-[var(--vsc-editor-bg)]/60 hover:bg-[var(--vsc-hover)]'
+              }`}
+              style={{ color: c.textVar }}
+            >
+              A
+            </button>
+          );
+        })}
+      </div>
+    </div>
+
+    <div>
+      <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1.5">
+        Arka Plan Rengi
+      </div>
+      <div className="grid grid-cols-5 gap-1.5">
+        {NOTION_COLORS.map((c) => {
+          const active = activeBgColor === c.id;
+          return (
+            <button
+              key={`bg:${c.id}`}
+              type="button"
+              onClick={() => onPickBg(c.id)}
+              title={c.labelTr}
+              className={`h-7 rounded-md border flex items-center justify-center transition cursor-pointer ${
+                active
+                  ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]'
+                  : 'border-[var(--vsc-border-strong)]/70 hover:scale-105'
+              }`}
+              style={{
+                backgroundColor:
+                  c.id === 'default' ? 'var(--vsc-editor-bg)' : c.bgVar,
+              }}
+            >
+              {c.id === 'default' && (
+                <span className="text-[10px] text-[var(--text-muted)]">∅</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  </div>
+);

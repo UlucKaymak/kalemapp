@@ -18,9 +18,15 @@ declare module '@tiptap/core' {
 const ToggleView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
   const [open, setOpen] = useState(true);
   const summary = String(node.attrs.summary || 'Toggle');
+  const blockColor = node.attrs.blockColor ? String(node.attrs.blockColor) : undefined;
+  const blockBg = node.attrs.blockBg ? String(node.attrs.blockBg) : undefined;
 
   return (
-    <NodeViewWrapper className="terracota-toggle">
+    <NodeViewWrapper
+      className="terracota-toggle"
+      data-block-color={blockColor}
+      data-block-bg={blockBg}
+    >
       <div className="flex items-center gap-1.5 select-none" contentEditable={false}>
         <button
           type="button"
