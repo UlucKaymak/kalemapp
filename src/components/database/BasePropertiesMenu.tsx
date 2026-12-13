@@ -1,0 +1,355 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import type {
+  BaseConfig,
+  BaseNumberFormat,
+  BasePropertyDef,
+  BasePropertyType,
+  BaseViewConfig,
+} from '@shared/types';
+import { useDismissable } from '@/hooks/useDismissable';
+import { Eye, EyeOff, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react';
+
+export const PROPERTY_TYPE_OPTIONS: { type: BasePropertyType; label: string }[] = [
+  { type: 'text', label: 'Metin (Text)' },
+  { type: 'number', label: 'Sayı (Number)' },
+  { type: 'select', label: 'Tekli Seçim (Select)' },
+  { type: 'multi_select', label: 'Çoklu Seçim (Multi-select)' },
+  { type: 'status', label: 'Durum (Status)' },
+  { type: 'priority', label: 'Öncelik (Priority)' },
+  { type: 'person', label: 'Kişi (Person)' },
+  { type: 'date', label: 'Tarih (Date)' },
+  { type: 'checkbox', label: 'Onay Kutusu (Checkbox)' },
+  { type: 'url', label: 'Bağlantı (URL)' },
+  { type: 'files', label: 'Dosya & Medya (Files)' },
+  { type: 'relation', label: 'İlişki (Relation)' },
+  { type: 'formula', label: 'Formül (Formula)' },
+  { type: 'created_time', label: 'Oluşturulma Tarihi' },
+  { type: 'tags', label: 'Etiketler (#tags)' },
+];
+
+interface BasePropertiesTriggerProps {
+  base: BaseConfig;
+  allBases: BaseConfig[];
+  view: BaseViewConfig;
+  onUpdateBase: (nextBase: BaseConfig) => void;
+  onChangeView: (patch: Partial<BaseViewConfig>) => void;
+}
+
+export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
+  base,
+  allBases,
+  view,
+  onUpdateBase,
+  onChangeView,
+}) => {
+  const [panel, setPanel] = useState<null | 'list' | 'add'>(null);
+  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+
+  const [newPropLabel, setNewPropLabel] = useState('');
+  const [newPropType, setNewPropType] = useState<BasePropertyType>('text');
+  const [newPropNumberFmt, setNewPropNumberFmt] = useState<BaseNumberFormat>('plain');
+  const [newPropRelation, setNewPropRelation] = useState('');
+  const [newPropFormula, setNewPropFormula] = useState('');
+
+  const close = useCallback(() => setPanel(null), []);
+  useDismissable(panel !== null, close, panelRef);
+
+  const width = panel === 'add' ? 288 : 264;
+
+  useEffect(() => {
+    if (!panel || !btnRef.current) return;
+    const update = () => {
+      if (!btnRef.current) return;
+      const rect = btnRef.current.getBoundingClientRect();
+      const left = Math.min(
+        Math.max(10, rect.right - width),
+        window.innerWidth - width - 10
+      );
+      const top = Math.min(rect.bottom + 6, window.innerHeight - 320);
+      setCoords({ top: Math.max(10, top), left });
+    };
+    update();
+    window.addEventListener('scroll', update, true);
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('resize', update);
+    };
+  }, [panel, width]);
+
+  const handleAddProperty = (e: React.FormEvent) => {
+    e.preventDefault();
+    const label = newPropLabel.trim();
+    if (!label) return;
+    const rawKey = label
+      .toLowerCase()
+      .replace(/ğ/g, 'g')
+      .replace(/ü/g, 'u')
+      .replace(/ş/g, 's')
+      .replace(/ı/g, 'i')
+      .replace(/ö/g, 'o')
+      .replace(/ç/g, 'c')
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    const key =
+      rawKey && !base.properties.some((p) => p.key === rawKey)
+        ? rawKey
+        : `${rawKey || 'prop'}_${Date.now().toString().slice(-3)}`;
+
+    const newProp: BasePropertyDef = {
+      key,
+      label,
+      type: newPropType,
+      ...(newPropType === 'number' || newPropType === 'formula'
+        ? { numberFormat: newPropNumberFmt }
+        : {}),
+      ...(newPropType === 'relation' && newPropRelation
+        ? { relationTarget: newPropRelation }
+        : {}),
+      ...(newPropType === 'formula' ? { formulaExpr: newPropFormula.trim() } : {}),
+      ...(newPropType === 'status'
+        ? {
+            options: [
+              { value: 'Not started', color: 'slate', group: 'not_started' as const },
+              { value: 'In progress', color: 'blue', group: 'in_progress' as const },
+              { value: 'Finished', color: 'sage', group: 'finished' as const },
+            ],
+          }
+        : newPropType === 'select' ||
+            newPropType === 'multi_select' ||
+            newPropType === 'priority'
+          ? {
+              options: [
+                { value: 'Seçenek 1', color: 'slate' },
+                { value: 'Seçenek 2', color: 'blue' },
+                { value: 'Seçenek 3', color: 'sage' },
+              ],
+            }
+          : {}),
+    };
+
+    onUpdateBase({
+      ...base,
+      properties: [...base.properties, newProp],
+    });
+    setNewPropLabel('');
+    setNewPropFormula('');
+    setPanel('list');
+  };
+
+  const handleDeleteProperty = (propKey: string) => {
+    onUpdateBase({
+      ...base,
+      properties: base.properties.filter((p) => p.key !== propKey),
+    });
+  };
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        onClick={() => setPanel((curr) => (curr ? null : 'list'))}
+        className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] cursor-pointer transition outline-none"
+        title="Özellikleri yönet / sütun ekle"
+      >
+        <SlidersHorizontal size={12} />
+        <span>Özellikler</span>
+      </button>
+
+      {panel &&
+        coords &&
+        createPortal(
+          <div
+            ref={panelRef}
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            style={{
+              top: coords.top,
+              left: coords.left,
+              width,
+              boxShadow: 'var(--shadow-lg)',
+            }}
+            className="fixed z-[130] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2.5 text-xs select-none notion-font-sans"
+          >
+            {panel === 'list' ? (
+              <div className="space-y-2">
+                <div className="font-semibold text-[var(--text-primary)] px-0.5">
+                  Özellikler ({base.properties.length})
+                </div>
+                <div className="max-h-56 overflow-y-auto space-y-0.5">
+                  {base.properties.map((p) => {
+                    const hidden = view.hiddenProperties.includes(p.key);
+                    return (
+                      <div
+                        key={p.key}
+                        className="flex items-center justify-between gap-2 px-1.5 py-1 rounded-md hover:bg-[var(--vsc-hover)]"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-[var(--text-primary)]">
+                            {p.label}
+                          </div>
+                          <div className="text-[10px] text-[var(--text-muted)]">
+                            {p.type}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextHidden = hidden
+                              ? view.hiddenProperties.filter((k) => k !== p.key)
+                              : [...view.hiddenProperties, p.key];
+                            onChangeView({ hiddenProperties: nextHidden });
+                          }}
+                          className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                          title={hidden ? 'Göster' : 'Gizle'}
+                        >
+                          {hidden ? <EyeOff size={13} /> : <Eye size={13} />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteProperty(p.key)}
+                          className="p-1 text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer outline-none"
+                          title="Özelliği sil"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPanel('add')}
+                  className="w-full py-1.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] font-medium transition cursor-pointer flex items-center justify-center gap-1 outline-none"
+                >
+                  <Plus size={13} /> Yeni Özellik Ekle
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleAddProperty} className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-[var(--text-primary)]">
+                    Yeni Base Özelliği
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPanel('list')}
+                    className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] text-[var(--text-muted)] mb-1">
+                    Özellik Adı
+                  </label>
+                  <input
+                    autoFocus
+                    type="text"
+                    value={newPropLabel}
+                    onChange={(e) => setNewPropLabel(e.target.value)}
+                    placeholder="Örn: Bütçe, Platform, Proje..."
+                    className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] text-[var(--text-muted)] mb-1">
+                    Tip
+                  </label>
+                  <select
+                    value={newPropType}
+                    onChange={(e) => setNewPropType(e.target.value as BasePropertyType)}
+                    className="w-full px-2 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] outline-none"
+                  >
+                    {PROPERTY_TYPE_OPTIONS.map((opt) => (
+                      <option key={opt.type} value={opt.type}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {(newPropType === 'number' || newPropType === 'formula') && (
+                  <div>
+                    <label className="block text-[11px] text-[var(--text-muted)] mb-1">
+                      Sayı Biçimi
+                    </label>
+                    <select
+                      value={newPropNumberFmt}
+                      onChange={(e) =>
+                        setNewPropNumberFmt(e.target.value as BaseNumberFormat)
+                      }
+                      className="w-full px-2 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] outline-none"
+                    >
+                      <option value="plain">Sade Sayı</option>
+                      <option value="currency_try">Türk Lirası (₺)</option>
+                      <option value="currency_usd">Dolar ($)</option>
+                      <option value="percent">Yüzde (%)</option>
+                    </select>
+                  </div>
+                )}
+
+                {newPropType === 'relation' && (
+                  <div>
+                    <label className="block text-[11px] text-[var(--text-muted)] mb-1">
+                      Hedef Base (İlişki)
+                    </label>
+                    <select
+                      value={newPropRelation}
+                      onChange={(e) => setNewPropRelation(e.target.value)}
+                      className="w-full px-2 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] outline-none"
+                    >
+                      <option value="">Tüm Vault Notları</option>
+                      {allBases.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.icon} {b.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {newPropType === 'formula' && (
+                  <div>
+                    <label className="block text-[11px] text-[var(--text-muted)] mb-1">
+                      Formül İfadesi
+                    </label>
+                    <input
+                      type="text"
+                      value={newPropFormula}
+                      onChange={(e) => setNewPropFormula(e.target.value)}
+                      placeholder="Örn: adet * fiyat"
+                      className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] font-mono-code text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                    />
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setPanel('list')}
+                    className="px-2.5 py-1 rounded-md text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                  >
+                    Geri
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-3 py-1 rounded-md bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer outline-none"
+                  >
+                    Oluştur
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>,
+          document.body
+        )}
+    </>
+  );
+};

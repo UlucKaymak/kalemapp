@@ -12,6 +12,7 @@ export interface WorkspaceContextValue {
   members: MemberProfile[];
   currentUserHandle: string;
   onOpenNote: (noteId: string) => void;
+  onPeekNote: (noteId: string) => void;
   onOpenBase: (baseId: string) => void;
   onUpdateNoteFrontmatter: (
     noteId: string,

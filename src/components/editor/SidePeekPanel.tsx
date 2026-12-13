@@ -1,0 +1,155 @@
+import React, { useEffect, useRef, useState } from 'react';
+import type { NoteDocument, NoteFrontmatter, NoteSummary } from '@shared/types';
+import { NoteEditor } from './NoteEditor';
+import { ChevronsRight, Code2, Eye, Maximize2 } from 'lucide-react';
+
+interface SidePeekPanelProps {
+  note: NoteDocument;
+  allNotes: NoteSummary[];
+  onClose: () => void;
+  onExpandFull: (noteId: string) => void;
+  onSave: (noteId: string, content: string, frontmatter: NoteFrontmatter) => Promise<void>;
+  onSaveRaw: (noteId: string, raw: string) => Promise<void>;
+  onRename: (noteId: string, newTitle: string) => Promise<void>;
+  onDelete: (noteId: string) => Promise<void>;
+  onNavigateWikilink: (target: string) => void;
+  onSelectTag?: (tag: string) => void;
+}
+
+export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
+  note,
+  allNotes,
+  onClose,
+  onExpandFull,
+  onSave,
+  onSaveRaw,
+  onRename,
+  onDelete,
+  onNavigateWikilink,
+  onSelectTag,
+}) => {
+  const [width, setWidth] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('terracota_sidepeek_width'));
+    return Number.isFinite(saved) && saved >= 400 && saved <= 900 ? saved : 580;
+  });
+  const [mode, setMode] = useState<'rich' | 'source'>('rich');
+  const resizingRef = useRef(false);
+
+  useEffect(() => {
+    localStorage.setItem('terracota_sidepeek_width', String(width));
+  }, [width]);
+
+  // Bubble-phase Esc closes Side Peek only when no inner popover/menu already handled Esc
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, false);
+    return () => window.removeEventListener('keydown', onKeyDown, false);
+  }, [onClose]);
+
+  const handleStartResize = (e: React.MouseEvent) => {
+    e.preventDefault();
+    resizingRef.current = true;
+    const startX = e.clientX;
+    const startWidth = width;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    const onMove = (ev: MouseEvent) => {
+      if (!resizingRef.current) return;
+      const next = Math.min(
+        Math.max(startWidth - (ev.clientX - startX), 400),
+        Math.min(920, window.innerWidth - 280)
+      );
+      setWidth(next);
+    };
+
+    const onUp = () => {
+      resizingRef.current = false;
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  return (
+    <aside
+      style={{
+        width,
+        boxShadow: 'var(--shadow-lg)',
+      }}
+      className="h-full shrink-0 border-l border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] flex flex-col relative z-30"
+    >
+      {/* Left Resizable Sash */}
+      <div
+        onMouseDown={handleStartResize}
+        title="Genişliği ayarla"
+        className="absolute left-0 top-0 bottom-0 w-1.5 -ml-0.5 cursor-col-resize hover:bg-[var(--accent)]/40 transition-colors z-40"
+      />
+
+      {/* Notion Side Peek Top Bar */}
+      <div className="h-[38px] px-3 border-b border-[var(--vsc-border)] flex items-center justify-between gap-2 shrink-0 select-none bg-[var(--vsc-editor-bg)]">
+        <div className="flex items-center gap-1 min-w-0">
+          <button
+            type="button"
+            onClick={onClose}
+            title="Yan önizlemeyi kapat (Esc)"
+            className="p-1.5 rounded-md hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition outline-none"
+          >
+            <ChevronsRight size={15} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onExpandFull(note.id)}
+            title="Tam sayfa olarak aç"
+            className="p-1.5 rounded-md hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition outline-none"
+          >
+            <Maximize2 size={13} />
+          </button>
+
+          <span className="text-[11px] text-[var(--text-muted)] truncate ml-1">
+            {note.folder ? `${note.folder} / ` : ''}
+            <span className="text-[var(--text-secondary)] font-medium">{note.title}</span>
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setMode((m) => (m === 'rich' ? 'source' : 'rich'))}
+          title={mode === 'rich' ? 'Markdown kaynağı' : 'Notion görünümü'}
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] cursor-pointer transition outline-none shrink-0"
+        >
+          {mode === 'rich' ? <Code2 size={12} /> : <Eye size={12} />}
+          <span>{mode === 'rich' ? 'MD' : 'Notion'}</span>
+        </button>
+      </div>
+
+      {/* Full Live Notion Editor Inside Side Peek */}
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        <NoteEditor
+          note={note}
+          allNotes={allNotes}
+          mode={mode}
+          compact
+          onSave={onSave}
+          onSaveRaw={onSaveRaw}
+          onRename={onRename}
+          onDelete={async (id) => {
+            await onDelete(id);
+            onClose();
+          }}
+          onNavigateWikilink={onNavigateWikilink}
+          onSelectTag={onSelectTag}
+        />
+      </div>
+    </aside>
+  );
+};

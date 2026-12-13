@@ -7,13 +7,14 @@ import {
 import React, { useMemo, useState } from 'react';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { applyBaseFiltersAndSorts } from '@shared/baseEngine';
-import type { BaseFilterRule } from '@shared/types';
+import type { BaseFilterRule, BaseOption, NoteFrontmatter } from '@shared/types';
 import { BasePropertyCell, getOptionColors } from '@/components/database/BasePropertyCell';
 import {
   FilterSortTriggers,
   toggleColumnSort,
 } from '@/components/database/BaseFilterSortBar';
 import { BaseViewsBar } from '@/components/database/BaseViewsBar';
+import { BasePropertiesTrigger } from '@/components/database/BasePropertiesMenu';
 import {
   ArrowDown,
   ArrowUp,
@@ -63,6 +64,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     bases,
     notes,
     onOpenNote,
+    onPeekNote,
     onOpenBase,
     onUpdateNoteFrontmatter,
     onCreateRecord,
@@ -77,9 +79,19 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
   const [newBaseName, setNewBaseName] = useState('');
   const [creating, setCreating] = useState(false);
   const [search, setSearch] = useState('');
+  const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
+  const [dragOverCol, setDragOverCol] = useState<string | null>(null);
   const now = new Date();
   const [calYear, setCalYear] = useState(now.getFullYear());
   const [calMonth, setCalMonth] = useState(now.getMonth());
+
+  const openRecord = (noteId: string, e?: React.MouseEvent) => {
+    if (e && (e.metaKey || e.ctrlKey)) {
+      onOpenNote(noteId);
+    } else {
+      onPeekNote(noteId);
+    }
+  };
 
   const base = useMemo(
     () => bases.find((b) => b.id === source || b.name === source) || null,
@@ -126,15 +138,36 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     );
   }, [base, activeView]);
 
-  const handleQuickAdd = async () => {
+  const handleAddOptionToProperty = (propKey: string, option: BaseOption) => {
+    if (!base) return;
+    const nextProps = base.properties.map((p) => {
+      if (p.key !== propKey) return p;
+      const existing = p.options || [];
+      if (existing.some((o) => o.value === option.value)) return p;
+      return { ...p, options: [...existing, option] };
+    });
+    onUpdateBaseConfig({ ...base, properties: nextProps });
+  };
+
+  const handleQuickAdd = async (overrides: Partial<NoteFrontmatter> = {}) => {
     if (!base) return;
     await onCreateRecord(base.id, 'Yeni Kayıt', {
       icon: '📝',
       ...(base.properties[0]?.type === 'status' && base.properties[0].options?.[0]
         ? { [base.properties[0].key]: base.properties[0].options[0].value }
         : {}),
+      ...overrides,
     });
   };
+
+  const groupableProps = useMemo(() => {
+    if (!base) return [];
+    return base.properties.filter((p) =>
+      ['status', 'select', 'priority', 'person', 'relation', 'multi_select'].includes(
+        p.type
+      )
+    );
+  }, [base]);
 
   // Picker state when no Base is linked yet
   if (!base) {
@@ -258,6 +291,31 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               />
             )}
 
+            {activeView?.type === 'board' && groupableProps.length > 0 && (
+              <select
+                value={activeView.groupBy || groupableProps[0]?.key || ''}
+                onChange={(e) => patchActiveView({ groupBy: e.target.value })}
+                title="Gruplama özelliği"
+                className="bg-transparent hover:bg-[var(--notion-hover)] rounded-md px-1.5 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] outline-none cursor-pointer"
+              >
+                {groupableProps.map((p) => (
+                  <option key={p.key} value={p.key}>
+                    Grup: {p.label}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {activeView && (
+              <BasePropertiesTrigger
+                base={base}
+                allBases={bases}
+                view={activeView}
+                onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
+                onChangeView={patchActiveView}
+              />
+            )}
+
             <div className="relative">
               <Search
                 size={11}
@@ -274,7 +332,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
 
             <button
               type="button"
-              onClick={handleQuickAdd}
+              onClick={() => handleQuickAdd()}
               className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer"
             >
               <Plus size={11} /> Yeni
@@ -297,7 +355,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               {records.map((rec) => (
                 <div
                   key={rec.id}
-                  onClick={() => onOpenNote(rec.id)}
+                  onClick={(e) => openRecord(rec.id, e)}
                   className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] overflow-hidden hover:border-[var(--accent)] transition cursor-pointer group"
                 >
                   <div
@@ -333,7 +391,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               {records.map((rec) => (
                 <div
                   key={rec.id}
-                  onClick={() => onOpenNote(rec.id)}
+                  onClick={(e) => openRecord(rec.id, e)}
                   className="flex items-center justify-between gap-2 px-2 py-1.5 rounded hover:bg-[var(--notion-hover)] cursor-pointer"
                 >
                   <span className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)] truncate">
@@ -360,17 +418,75 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               {(() => {
                 const gProp =
                   base.properties.find((p) => p.key === activeView.groupBy) ||
-                  base.properties.find((p) => p.type === 'status' || p.type === 'select');
-                const cols = gProp?.options || [{ value: 'Tümü', color: 'slate' }];
+                  groupableProps[0] ||
+                  null;
+                const seen = new Map<string, { value: string; color: string }>();
+                for (const opt of gProp?.options || []) seen.set(opt.value, opt);
+                if (gProp) {
+                  for (const rec of records) {
+                    const raw = rec.frontmatter[gProp.key];
+                    const vals = Array.isArray(raw)
+                      ? raw.map(String)
+                      : raw
+                        ? [String(raw)]
+                        : ['Atanmamış'];
+                    for (const v of vals) {
+                      if (!seen.has(v)) seen.set(v, { value: v, color: 'slate' });
+                    }
+                  }
+                }
+                const cols =
+                  seen.size > 0
+                    ? Array.from(seen.values())
+                    : [{ value: 'Tümü', color: 'slate' }];
+
                 return cols.map((col) => {
                   const colItems = gProp
-                    ? records.filter((r) => String(r.frontmatter[gProp.key] || '') === col.value)
+                    ? records.filter((r) => {
+                        const raw = r.frontmatter[gProp.key];
+                        if (col.value === 'Atanmamış') {
+                          return (
+                            raw === undefined ||
+                            raw === null ||
+                            raw === '' ||
+                            (Array.isArray(raw) && raw.length === 0)
+                          );
+                        }
+                        if (Array.isArray(raw)) return raw.map(String).includes(col.value);
+                        return String(raw || '') === col.value;
+                      })
                     : records;
                   const c = getOptionColors(gProp?.options, col.value);
+                  const isOver = dragOverCol === col.value;
                   return (
                     <div
                       key={col.value}
-                      className="w-52 shrink-0 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 p-2"
+                      onDragOver={(e) => {
+                        if (!gProp) return;
+                        e.preventDefault();
+                        setDragOverCol(col.value);
+                      }}
+                      onDragLeave={() => setDragOverCol(null)}
+                      onDrop={async (e) => {
+                        e.preventDefault();
+                        setDragOverCol(null);
+                        if (!gProp || !draggedNoteId) return;
+                        const nextVal = col.value === 'Atanmamış' ? '' : col.value;
+                        await onUpdateNoteFrontmatter(draggedNoteId, {
+                          [gProp.key]:
+                            gProp.type === 'multi_select'
+                              ? nextVal
+                                ? [nextVal]
+                                : []
+                              : nextVal,
+                        });
+                        setDraggedNoteId(null);
+                      }}
+                      className={`w-56 shrink-0 rounded-lg border p-2 transition ${
+                        isOver
+                          ? 'border-[var(--accent)] bg-[var(--vsc-hover)]/60'
+                          : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50'
+                      }`}
                     >
                       <div className="flex items-center justify-between mb-2">
                         <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-primary)] text-[10.5px] font-medium">
@@ -388,12 +504,59 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                         {colItems.map((item) => (
                           <div
                             key={item.id}
-                            onClick={() => onOpenNote(item.id)}
-                            className="p-2 rounded border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] cursor-pointer text-xs font-medium text-[var(--text-primary)] truncate"
+                            draggable={Boolean(gProp)}
+                            onDragStart={() => setDraggedNoteId(item.id)}
+                            onDragEnd={() => {
+                              setDraggedNoteId(null);
+                              setDragOverCol(null);
+                            }}
+                            onClick={(e) => openRecord(item.id, e)}
+                            className="p-2 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] cursor-pointer text-xs font-medium text-[var(--text-primary)] space-y-1.5"
                           >
-                            {item.icon || '📄'} {item.title}
+                            <div className="truncate">
+                              {item.icon || '📄'} {item.title}
+                            </div>
+                            <div className="flex flex-wrap gap-1">
+                              {visibleProps
+                                .filter((p) => p.key !== gProp?.key)
+                                .slice(0, 2)
+                                .map((p) => (
+                                  <BasePropertyCell
+                                    key={p.key}
+                                    note={item}
+                                    prop={p}
+                                    allNotes={notes}
+                                    compact
+                                    onUpdate={(patch) =>
+                                      onUpdateNoteFrontmatter(item.id, patch)
+                                    }
+                                    onAddOption={handleAddOptionToProperty}
+                                    onOpenNote={(id) => openRecord(id)}
+                                  />
+                                ))}
+                            </div>
                           </div>
                         ))}
+                        {gProp && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleQuickAdd(
+                                col.value === 'Atanmamış'
+                                  ? {}
+                                  : {
+                                      [gProp.key]:
+                                        gProp.type === 'multi_select'
+                                          ? [col.value]
+                                          : col.value,
+                                    }
+                              )
+                            }
+                            className="w-full text-left px-2 py-1 rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] flex items-center gap-1 cursor-pointer"
+                          >
+                            <Plus size={11} /> Yeni
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -512,7 +675,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                             <button
                               key={item.id}
                               type="button"
-                              onClick={() => onOpenNote(item.id)}
+                              onClick={(e) => openRecord(item.id, e)}
                               className="w-full text-left px-1.5 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] text-[10.5px] text-[var(--text-primary)] truncate block cursor-pointer"
                             >
                               {item.icon || '📄'} {item.title}
@@ -590,7 +753,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                       <td className="py-2 px-3 min-w-[280px] max-w-[420px]">
                         <button
                           type="button"
-                          onClick={() => onOpenNote(rec.id)}
+                          onClick={(e) => openRecord(rec.id, e)}
                           className="flex items-center gap-2 font-medium text-[var(--text-primary)] hover:opacity-80 cursor-pointer text-left w-full outline-none"
                         >
                           <span className="shrink-0">{rec.icon || '📄'}</span>
@@ -604,12 +767,24 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                             prop={p}
                             allNotes={notes}
                             onUpdate={(patch) => onUpdateNoteFrontmatter(rec.id, patch)}
-                            onOpenNote={onOpenNote}
+                            onAddOption={handleAddOptionToProperty}
+                            onOpenNote={(id) => openRecord(id)}
                           />
                         </td>
                       ))}
                     </tr>
                   ))}
+                  <tr>
+                    <td colSpan={visibleProps.length + 1} className="py-1.5 px-3">
+                      <button
+                        type="button"
+                        onClick={() => handleQuickAdd()}
+                        className="inline-flex items-center gap-1 text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                      >
+                        <Plus size={12} /> Yeni
+                      </button>
+                    </td>
+                  </tr>
                 </tbody>
               </table>
             </div>

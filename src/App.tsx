@@ -14,6 +14,7 @@ import { SideBar, type EditorTab } from '@/components/vscode/SideBar';
 import { TitleBar } from '@/components/vscode/TitleBar';
 import { TabBar } from '@/components/vscode/TabBar';
 import { NoteEditor } from '@/components/editor/NoteEditor';
+import { SidePeekPanel } from '@/components/editor/SidePeekPanel';
 import { InspectorPanel } from '@/components/inspector/InspectorPanel';
 import { GraphView } from '@/components/graph/GraphView';
 import { BaseView } from '@/components/database/BaseView';
@@ -53,6 +54,7 @@ export const App: React.FC = () => {
   const [openTabs, setOpenTabs] = useState<EditorTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [loadedNotes, setLoadedNotes] = useState<Record<string, NoteDocument>>({});
+  const [peekNoteId, setPeekNoteId] = useState<string | null>(null);
   const [editorMode, setEditorMode] = useState<'rich' | 'source'>('rich');
   const [graphLocalMode, setGraphLocalMode] = useState(false);
 
@@ -160,6 +162,17 @@ export const App: React.FC = () => {
         ];
       });
       setActiveTabId(tabId);
+    },
+    [client]
+  );
+
+  // Open a Note in Notion Side Peek (right drawer, without leaving current page/Base)
+  const openPeekNote = useCallback(
+    async (noteId: string) => {
+      const doc = await client.readNote(noteId);
+      if (!doc) return;
+      setLoadedNotes((prev) => ({ ...prev, [doc.id]: doc }));
+      setPeekNoteId(doc.id);
     },
     [client]
   );
@@ -364,6 +377,7 @@ export const App: React.FC = () => {
         )
       );
       if (activeTabId === oldTabId) setActiveTabId(newTabId);
+      setPeekNoteId((curr) => (curr === noteId ? renamed.id : curr));
       const index = await client.scanVault();
       setVault(index);
     },
@@ -374,6 +388,7 @@ export const App: React.FC = () => {
     async (noteId: string) => {
       await client.deleteNote(noteId);
       closeTab(`note:${noteId}`);
+      setPeekNoteId((curr) => (curr === noteId ? null : curr));
       setLoadedNotes((prev) => {
         const next = { ...prev };
         delete next[noteId];
@@ -401,6 +416,7 @@ export const App: React.FC = () => {
       ) {
         setActiveTabId(null);
       }
+      setPeekNoteId((curr) => (curr?.startsWith(`${folderPath}/`) ? null : curr));
       const index = await client.scanVault();
       setVault(index);
     },
@@ -452,7 +468,7 @@ export const App: React.FC = () => {
 
   const handleCreateDatabaseRecord = useCallback(
     async (folder: string, title: string, frontmatter: NoteFrontmatter) => {
-      await client.createNote({
+      const created = await client.createNote({
         folder,
         title,
         frontmatter,
@@ -460,6 +476,8 @@ export const App: React.FC = () => {
       });
       const index = await client.scanVault();
       setVault(index);
+      setLoadedNotes((prev) => ({ ...prev, [created.id]: created }));
+      setPeekNoteId(created.id);
     },
     [client]
   );
@@ -480,6 +498,7 @@ export const App: React.FC = () => {
     setOpenTabs([]);
     setLoadedNotes({});
     setActiveTabId(null);
+    setPeekNoteId(null);
     if (newIndex.notes.length > 0) {
       const first = await client.readNote(newIndex.notes[0].id);
       if (first) {
@@ -535,6 +554,7 @@ export const App: React.FC = () => {
   const activeNoteId =
     activeTab?.kind === 'note' ? activeTab.id.replace(/^note:/, '') : null;
   const activeNote = activeNoteId ? loadedNotes[activeNoteId] || null : null;
+  const peekNote = peekNoteId ? loadedNotes[peekNoteId] || null : null;
 
   const activeDatabaseId =
     activeTab?.kind === 'database' ? activeTab.id.replace(/^db:/, '') : null;
@@ -575,6 +595,7 @@ export const App: React.FC = () => {
       members: vault?.members || [],
       currentUserHandle,
       onOpenNote: openNote,
+      onPeekNote: openPeekNote,
       onOpenBase: (baseId: string) => openDatabase(baseId),
       onUpdateNoteFrontmatter: handleUpdateRecordFrontmatter,
       onCreateRecord: handleCreateDatabaseRecord,
@@ -591,6 +612,7 @@ export const App: React.FC = () => {
       vault,
       currentUserHandle,
       openNote,
+      openPeekNote,
       openDatabase,
       handleUpdateRecordFrontmatter,
       handleCreateDatabaseRecord,
@@ -742,7 +764,7 @@ export const App: React.FC = () => {
                 base={activeDatabase}
                 allBases={vault.bases}
                 allNotes={vault.notes}
-                onOpenNote={openNote}
+                onOpenNote={openPeekNote}
                 onUpdateNoteFrontmatter={handleUpdateRecordFrontmatter}
                 onCreateRecord={handleCreateDatabaseRecord}
                 onUpdateBaseConfig={handleUpdateDatabaseConfig}
@@ -829,8 +851,30 @@ export const App: React.FC = () => {
           </div>
         </main>
 
+        {/* Notion Side Peek Panel (opens Base records right alongside your page/Base) */}
+        {peekNote && (
+          <SidePeekPanel
+            note={peekNote}
+            allNotes={vault.notes}
+            onClose={() => setPeekNoteId(null)}
+            onExpandFull={(id) => {
+              setPeekNoteId(null);
+              openNote(id);
+            }}
+            onSave={handleSaveNote}
+            onSaveRaw={handleSaveNoteRaw}
+            onRename={handleRenameNote}
+            onDelete={handleDeleteNote}
+            onNavigateWikilink={handleNavigateWikilink}
+            onSelectTag={() => {
+              setActivePanel('tags');
+              setSidebarOpen(true);
+            }}
+          />
+        )}
+
         {/* Optional VS Code Right Auxiliary Panel (Backlinks & Outline) */}
-        {inspectorOpen && activeTab?.kind === 'note' && activeNote && (
+        {!peekNote && inspectorOpen && activeTab?.kind === 'note' && activeNote && (
           <InspectorPanel
             note={activeNote}
             allNotes={vault.notes}

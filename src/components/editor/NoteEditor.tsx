@@ -65,6 +65,7 @@ interface NoteEditorProps {
   note: NoteDocument;
   allNotes: NoteSummary[];
   mode: 'rich' | 'source';
+  compact?: boolean;
   onSave: (noteId: string, content: string, frontmatter: NoteFrontmatter) => Promise<void>;
   onSaveRaw: (noteId: string, raw: string) => Promise<void>;
   onRename: (noteId: string, newTitle: string) => Promise<void>;
@@ -144,6 +145,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   note,
   allNotes,
   mode,
+  compact = false,
   onSave,
   onSaveRaw,
   onRename,
@@ -1090,9 +1092,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
           {/* Centered Notion Page Column */}
           <div
-            className={`mx-auto px-12 sm:px-20 pb-36 transition-all duration-200 ${
-              fullWidth ? 'max-w-[1140px]' : 'max-w-[780px]'
-            } ${frontmatter.cover ? 'pt-0' : 'pt-14'}`}
+            className={`mx-auto pb-36 transition-all duration-200 ${
+              compact
+                ? 'px-12 max-w-none'
+                : `px-12 sm:px-20 ${fullWidth ? 'max-w-[1140px]' : 'max-w-[780px]'}`
+            } ${frontmatter.cover ? 'pt-0' : compact ? 'pt-8' : 'pt-14'}`}
           >
             {/* Notion Page Header Block (Icon + Hover Action Row + Bold Title) */}
             <div ref={headerRef} className="group/header relative">
