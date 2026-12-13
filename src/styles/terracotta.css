@@ -553,6 +553,41 @@ body,
   background: transparent;
 }
 
+/* Pure Notion Multi-Column Layout */
+.terracota-columns {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  margin: 0.65rem 0;
+  align-items: start;
+}
+
+.terracota-column {
+  min-width: 0;
+  padding: 0.35rem 0.45rem;
+  border-radius: 6px;
+  border: 1px dashed transparent;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.terracota-columns:hover .terracota-column {
+  border-color: var(--vsc-border);
+}
+
+.terracota-column:focus-within {
+  border-color: var(--vsc-border-strong);
+  background: var(--vsc-sidebar-bg);
+}
+
+.terracota-column > *:first-child {
+  margin-top: 0;
+}
+
+.terracota-column > *:last-child {
+  margin-bottom: 0;
+}
+
 /* Pure Notion Simple Table (strictly Markdown tables, not Inline Base tables) */
 .terracota-editor .ProseMirror table:not(.terracota-base-table) {
   border-collapse: collapse;

@@ -21,6 +21,7 @@ import { MentionNode } from './extensions/MentionNode';
 import { InlineBaseNode } from './extensions/InlineBaseNode';
 import { ImageBlockNode } from './extensions/ImageBlockNode';
 import { FileAttachmentNode } from './extensions/FileAttachmentNode';
+import { ColumnsNode, ColumnNode } from './extensions/ColumnsNode';
 import { SlashMenu, filterSlashCommands, type SlashCommandItem } from './SlashMenu';
 import {
   WikilinkPopup,
@@ -395,6 +396,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       InlineBaseNode,
       ImageBlockNode,
       FileAttachmentNode,
+      ColumnsNode,
+      ColumnNode,
     ],
     content: markdownToHtml(note.content),
     editorProps: {
@@ -866,7 +869,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       sourceNode.textContent.trim().slice(0, 46) ||
       (sourceNode.type.name === 'inlineBase'
         ? 'Gömülü Base'
-        : sourceNode.type.name === 'imageBlock'
+        : sourceNode.type.name === 'columns'
+          ? 'Çoklu Sütun'
+          : sourceNode.type.name === 'imageBlock'
           ? 'Görsel'
           : sourceNode.type.name === 'fileAttachment'
             ? 'Dosya Eki'

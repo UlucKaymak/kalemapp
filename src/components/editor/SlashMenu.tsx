@@ -20,6 +20,8 @@ import {
   Image as ImageIcon,
   Paperclip,
   AtSign,
+  Columns2,
+  Columns3,
 } from 'lucide-react';
 
 export interface SlashCommandItem {
@@ -125,6 +127,24 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     group: 'Notion & Obsidian Blokları',
     icon: ChevronRightSquare,
     run: (editor) => editor.chain().focus().insertToggle({ summary: 'Detayları göster' }).run(),
+  },
+  {
+    id: 'columns-2',
+    label: '2 Sütun (Columns)',
+    description: 'İki sütunlu yan yana Notion yerleşimi',
+    keywords: ['column', 'columns', 'sutun', '2col', 'iki', 'layout', 'grid'],
+    group: 'Notion & Obsidian Blokları',
+    icon: Columns2,
+    run: (editor) => editor.chain().focus().insertColumns(2).run(),
+  },
+  {
+    id: 'columns-3',
+    label: '3 Sütun (Columns)',
+    description: 'Üç sütunlu yan yana Notion yerleşimi',
+    keywords: ['column', 'columns', 'sutun', '3col', 'uc', 'layout', 'grid'],
+    group: 'Notion & Obsidian Blokları',
+    icon: Columns3,
+    run: (editor) => editor.chain().focus().insertColumns(3).run(),
   },
   {
     id: 'table',

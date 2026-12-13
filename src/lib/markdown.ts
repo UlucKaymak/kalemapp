@@ -99,6 +99,45 @@ function preprocessObsidianSyntax(markdown: string): string {
       continue;
     }
 
+    // Multi-column Notion block:
+    // :::columns
+    // :::column
+    // ...
+    // :::column
+    // ...
+    // :::
+    if (/^:::columns\s*$/i.test(line.trim())) {
+      i += 1;
+      const colChunks: string[][] = [];
+      let currentCol: string[] | null = null;
+      while (i < lines.length && !/^:::\s*$/.test(lines[i].trim())) {
+        if (/^:::column\s*$/i.test(lines[i].trim())) {
+          currentCol = [];
+          colChunks.push(currentCol);
+        } else {
+          if (!currentCol) {
+            currentCol = [];
+            colChunks.push(currentCol);
+          }
+          currentCol.push(lines[i]);
+        }
+        i += 1;
+      }
+      if (i < lines.length && /^:::\s*$/.test(lines[i].trim())) {
+        i += 1; // skip closing :::
+      }
+      const colsHtml = (colChunks.length > 0 ? colChunks : [[''], ['']])
+        .map((chunk) => {
+          const colMd = chunk.join('\n').trim();
+          const colPre = colMd ? preprocessObsidianSyntax(colMd) : '';
+          const colHtml = colPre ? (marked.parse(colPre) as string) : '<p></p>';
+          return `<div data-type="column">${colHtml}</div>`;
+        })
+        .join('');
+      output.push(`<div data-type="columns">${colsHtml}</div>`);
+      continue;
+    }
+
     // Obsidian Callout: > [!tip] Optional Title
     const calloutMatch = line.match(/^>\s*\[!(note|info|tip|warning)\]\s*(.*)$/i);
     if (calloutMatch) {
@@ -349,6 +388,17 @@ function serializeBlocks(node: PMNode, indent = ''): string {
           ? `${indent}> [!${calloutType}] ${title}`
           : `${indent}> [!${calloutType}]`;
         blocks.push(`${header}\n${bodyLines}`);
+        break;
+      }
+      case 'columns': {
+        const colBlocks: string[] = [];
+        child.forEach((col) => {
+          if (col.type.name === 'column') {
+            const inner = serializeBlocks(col, '');
+            colBlocks.push(`:::column\n${inner}`);
+          }
+        });
+        blocks.push(`:::columns\n${colBlocks.join('\n')}\n:::`);
         break;
       }
       case 'toggle': {
