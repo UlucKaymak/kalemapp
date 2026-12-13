@@ -224,6 +224,15 @@ export const App: React.FC = () => {
   }, []);
 
   const [searchOpen, setSearchOpen] = useState(false);
+  const [paletteMode, setPaletteMode] = useState<'files' | 'commands'>('files');
+  const openQuickOpen = useCallback(() => {
+    setPaletteMode('files');
+    setSearchOpen(true);
+  }, []);
+  const openCommandPalette = useCallback(() => {
+    setPaletteMode('commands');
+    setSearchOpen(true);
+  }, []);
   const [modal, setModal] = useState<PromptModalState | null>(null);
   const [modalInput, setModalInput] = useState('');
   const [modalIcon, setModalIcon] = useState('🗂️');
@@ -633,12 +642,19 @@ export const App: React.FC = () => {
       if (!meta) return;
       const key = e.key.toLowerCase();
 
-      if (key === 'k' || key === 'o' || (key === 'p' && !e.shiftKey)) {
+      if (key === 'p' && e.shiftKey) {
         e.preventDefault();
-        setSearchOpen((v) => !v);
-      } else if (key === 'p' && e.shiftKey) {
+        openCommandPalette();
+      } else if (key === 'p' && !e.shiftKey) {
         e.preventDefault();
-        setSearchOpen(true);
+        if (searchOpen && paletteMode === 'files') {
+          setSearchOpen(false);
+        } else {
+          openQuickOpen();
+        }
+      } else if (key === 'k' && !e.shiftKey) {
+        e.preventDefault();
+        openQuickOpen();
       } else if (key === 'b' && e.shiftKey) {
         e.preventDefault();
         setShowStatusBar((v) => !v);
@@ -682,6 +698,10 @@ export const App: React.FC = () => {
     handleCreateNote,
     openGraphTab,
     openSettingsTab,
+    openQuickOpen,
+    openCommandPalette,
+    searchOpen,
+    paletteMode,
     handleToggleSplit,
     closeTab,
     activeTabId,
@@ -985,8 +1005,10 @@ export const App: React.FC = () => {
           setSidebarOpen(true);
           break;
         case 'command-palette':
+          openCommandPalette();
+          break;
         case 'quick-open':
-          setSearchOpen(true);
+          openQuickOpen();
           break;
         case 'toggle-sidebar':
           setSidebarOpen((v) => !v);
@@ -1052,6 +1074,8 @@ export const App: React.FC = () => {
     handleToggleDarkLight,
     openGraphTab,
     openSettingsTab,
+    openQuickOpen,
+    openCommandPalette,
   ]);
 
   const handleSelectActivityPanel = (panel: ActivityPanel) => {
@@ -1278,7 +1302,7 @@ export const App: React.FC = () => {
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
         onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
         onToggleInspector={() => setInspectorOpen((v) => !v)}
-        onOpenCommandPalette={() => setSearchOpen(true)}
+        onOpenCommandPalette={openQuickOpen}
       />
 
       {/* 2. VS Code Workbench Body: ActivityBar | SideBar | Editor Area | Auxiliary Inspector */}
@@ -1295,7 +1319,7 @@ export const App: React.FC = () => {
           onSelectPanel={handleSelectActivityPanel}
           onOpenGraph={() => openGraphTab(false)}
           onOpenSettings={openSettingsTab}
-          onOpenCommandPalette={() => setSearchOpen(true)}
+          onOpenCommandPalette={openCommandPalette}
           onToggleStatusBar={() => setShowStatusBar((v) => !v)}
           onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
           onSwitchVault={handleSwitchVault}
@@ -1500,7 +1524,7 @@ export const App: React.FC = () => {
 
                       <button
                         type="button"
-                        onClick={() => setSearchOpen(true)}
+                        onClick={openQuickOpen}
                         className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[14px] text-[var(--text-primary)] transition cursor-pointer"
                       >
                         <span className="flex items-center gap-3">
@@ -1725,6 +1749,7 @@ export const App: React.FC = () => {
       {/* VS Code Quick Open / Command Palette (⌘K / ⌘P / ⌘⇧P) */}
       <CommandPalette
         open={searchOpen}
+        initialMode={paletteMode}
         notes={vault.notes}
         databases={vault.databases}
         theme={theme}

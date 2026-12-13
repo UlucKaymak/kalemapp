@@ -30,6 +30,7 @@ import {
 
 interface CommandPaletteProps {
   open: boolean;
+  initialMode?: 'files' | 'commands';
   notes: NoteSummary[];
   databases: DatabaseConfig[];
   theme: ThemeMode;
@@ -66,6 +67,7 @@ interface PaletteItem {
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
   open,
+  initialMode = 'files',
   notes,
   databases,
   theme,
@@ -96,66 +98,70 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   useEffect(() => {
     if (open) {
-      setQuery('');
+      setQuery(initialMode === 'commands' ? '> ' : '');
       setSelectedIndex(0);
     }
-  }, [open]);
+  }, [open, initialMode]);
 
   const items = useMemo<PaletteItem[]>(() => {
-    const q = query.trim().toLowerCase();
+    const trimmed = query.trim();
+    const isCommandMode = trimmed.startsWith('>');
+    const q = (isCommandMode ? trimmed.slice(1).trim() : trimmed).toLowerCase();
     const list: PaletteItem[] = [];
 
-    // Bases
-    for (const db of databases) {
-      if (!q || db.name.toLowerCase().includes(q) || 'base bases veritabanı database kanban tablo table galeri gallery'.includes(q)) {
+    if (!isCommandMode) {
+      // Bases
+      for (const db of databases) {
+        if (!q || db.name.toLowerCase().includes(q) || 'base bases veritabanı database kanban tablo table galeri gallery'.includes(q)) {
+          list.push({
+            id: `db:${db.id}`,
+            kind: 'database',
+            title: db.name,
+            subtitle: t('palette.baseViews', { count: db.views?.length || 1 }),
+            icon: <span className="text-sm">{db.icon}</span>,
+            run: () => {
+              onSelectDatabase(db.id);
+              onClose();
+            },
+          });
+        }
+      }
+
+      // Notes
+      for (const note of notes) {
+        const hay = `${note.title} ${note.name} ${note.folder} ${note.excerpt} ${note.tags.join(' ')}`.toLowerCase();
+        if (!q || hay.includes(q)) {
+          list.push({
+            id: `note:${note.id}`,
+            kind: 'note',
+            title: note.title,
+            subtitle: `${note.folder || t('palette.rootVault')}${note.tags.length ? ` · #${note.tags.slice(0, 3).join(' #')}` : ''}`,
+            icon: note.icon ? <span className="text-sm">{note.icon}</span> : <FileText size={14} />,
+            run: () => {
+              onSelectNote(note.id);
+              onClose();
+            },
+          });
+        }
+      }
+
+      // Quick Create Note if query is typed
+      if (q) {
         list.push({
-          id: `db:${db.id}`,
-          kind: 'database',
-          title: db.name,
-          subtitle: t('palette.baseViews', { count: db.views?.length || 1 }),
-          icon: <span className="text-sm">{db.icon}</span>,
+          id: 'action:create-from-query',
+          kind: 'action',
+          title: t('palette.createNoteTitle', { query: trimmed }),
+          subtitle: t('palette.createNoteSub'),
+          icon: <FilePlus size={14} className="text-[var(--accent)]" />,
           run: () => {
-            onSelectDatabase(db.id);
+            onCreateNoteWithTitle(trimmed);
             onClose();
           },
         });
       }
     }
 
-    // Notes
-    for (const note of notes) {
-      const hay = `${note.title} ${note.name} ${note.folder} ${note.excerpt} ${note.tags.join(' ')}`.toLowerCase();
-      if (!q || hay.includes(q)) {
-        list.push({
-          id: `note:${note.id}`,
-          kind: 'note',
-          title: note.title,
-          subtitle: `${note.folder || t('palette.rootVault')}${note.tags.length ? ` · #${note.tags.slice(0, 3).join(' #')}` : ''}`,
-          icon: note.icon ? <span className="text-sm">{note.icon}</span> : <FileText size={14} />,
-          run: () => {
-            onSelectNote(note.id);
-            onClose();
-          },
-        });
-      }
-    }
-
-    // Quick Create Note if query is typed
-    if (q) {
-      list.push({
-        id: 'action:create-from-query',
-        kind: 'action',
-        title: t('palette.createNoteTitle', { query: query.trim() }),
-        subtitle: t('palette.createNoteSub'),
-        icon: <FilePlus size={14} className="text-[var(--accent)]" />,
-        run: () => {
-          onCreateNoteWithTitle(query.trim());
-          onClose();
-        },
-      });
-    }
-
-    // Global Actions
+    // Global Actions (shown in Command Mode `>` or when searching in Quick Open)
     const actions: PaletteItem[] = [
       {
         id: 'action:graph',
@@ -302,7 +308,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             },
           ]
         : []),
-      ...(onSelectThemeStyle && q
+      ...(onSelectThemeStyle && (isCommandMode || q)
         ? THEME_STYLES.map((st) => ({
             id: `action:style:${st.id}`,
             kind: 'action' as const,
@@ -319,13 +325,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         : []),
     ];
 
-    for (const act of actions) {
-      if (!q || `${act.title} ${act.subtitle}`.toLowerCase().includes(q)) {
-        list.push(act);
+    if (isCommandMode || q) {
+      for (const act of actions) {
+        if (!q || `${act.title} ${act.subtitle}`.toLowerCase().includes(q)) {
+          list.push(act);
+        }
       }
     }
 
-    return list.slice(0, 14);
+    return list.slice(0, 16);
   }, [
     query,
     notes,
