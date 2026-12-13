@@ -203,118 +203,86 @@
 }
 
 /* ============================================================================
-   Curated VS Code Color Themes (override surface & chrome variables cleanly)
+   Theme Styles × Appearance Modes (Monochrome baseline + Contrast + Solarized)
    ============================================================================ */
 
-[data-color-theme="vscode-dark-modern"] {
-  --vsc-activity-bg: #181818;
-  --vsc-sidebar-bg: #181818;
-  --vsc-titlebar-bg: #181818;
-  --vsc-tabbar-bg: #181818;
-  --vsc-tab-inactive-bg: #181818;
-  --vsc-tab-active-bg: #1f1f1f;
-  --vsc-editor-bg: #1f1f1f;
-  --vsc-elevated: #252526;
-  --vsc-subtle: #2d2d2d;
-  --vsc-border: #2b2b2b;
-  --vsc-border-strong: #3c3c3c;
-  --vsc-statusbar-bg: #181818;
-  --text-primary: #cccccc;
-  --text-secondary: #9d9d9d;
-  --text-muted: #6e7681;
-  --notion-callout-bg: #252526;
-  --notion-code-bg: #181818;
+/* High Contrast — Dark */
+[data-theme="dark"][data-theme-style="contrast"] {
+  --vsc-activity-bg: #000000;
+  --vsc-sidebar-bg: #050505;
+  --vsc-titlebar-bg: #000000;
+  --vsc-tabbar-bg: #000000;
+  --vsc-tab-inactive-bg: #000000;
+  --vsc-tab-active-bg: #0c0c0c;
+  --vsc-editor-bg: #000000;
+  --vsc-elevated: #0d0d0d;
+  --vsc-subtle: #1c1c1c;
+  --vsc-hover: rgba(255, 255, 255, 0.12);
+  --vsc-active: rgba(255, 255, 255, 0.2);
+  --vsc-border: #4d4d4d;
+  --vsc-border-strong: #808080;
+  --vsc-tree-indent: rgba(255, 255, 255, 0.22);
+  --vsc-statusbar-bg: #000000;
+  --vsc-statusbar-fg: #ffffff;
+  --text-primary: #ffffff;
+  --text-secondary: #e0e0e0;
+  --text-muted: #a6a6a6;
+  --notion-callout-bg: #0f0f0f;
+  --notion-code-bg: #0c0c0c;
 }
 
-[data-color-theme="terracotta-dark"] {
-  --vsc-activity-bg: #171311;
-  --vsc-sidebar-bg: #1d1815;
-  --vsc-titlebar-bg: #171311;
-  --vsc-tabbar-bg: #171311;
-  --vsc-tab-inactive-bg: #171311;
-  --vsc-tab-active-bg: #221c19;
-  --vsc-editor-bg: #221c19;
-  --vsc-elevated: #2a221e;
-  --vsc-subtle: #342a25;
-  --vsc-hover: rgba(245, 224, 210, 0.06);
-  --vsc-active: rgba(245, 224, 210, 0.11);
-  --vsc-border: #352b26;
-  --vsc-border-strong: #4a3c35;
-  --vsc-statusbar-bg: #171311;
-  --text-primary: #f5ece6;
-  --text-secondary: #baa89d;
-  --text-muted: #827167;
-  --notion-callout-bg: #2a221e;
-  --notion-code-bg: #1b1613;
+/* High Contrast — Light */
+[data-theme="light"][data-theme-style="contrast"] {
+  --vsc-activity-bg: #ffffff;
+  --vsc-sidebar-bg: #fafafa;
+  --vsc-titlebar-bg: #ffffff;
+  --vsc-tabbar-bg: #f5f5f5;
+  --vsc-tab-inactive-bg: #f5f5f5;
+  --vsc-tab-active-bg: #ffffff;
+  --vsc-editor-bg: #ffffff;
+  --vsc-elevated: #ffffff;
+  --vsc-subtle: #e8e8e8;
+  --vsc-hover: rgba(0, 0, 0, 0.08);
+  --vsc-active: rgba(0, 0, 0, 0.14);
+  --vsc-border: #666666;
+  --vsc-border-strong: #262626;
+  --vsc-tree-indent: rgba(0, 0, 0, 0.22);
+  --vsc-statusbar-bg: #ffffff;
+  --vsc-statusbar-fg: #000000;
+  --text-primary: #000000;
+  --text-secondary: #1f1f1f;
+  --text-muted: #4a4a4a;
+  --notion-callout-bg: #f5f5f5;
+  --notion-code-bg: #f2f2f2;
 }
 
-[data-color-theme="parchment-light"] {
-  --vsc-activity-bg: #efe9df;
-  --vsc-sidebar-bg: #f4efe6;
-  --vsc-titlebar-bg: #efe9df;
-  --vsc-tabbar-bg: #efe9df;
-  --vsc-tab-inactive-bg: #efe9df;
-  --vsc-tab-active-bg: #fbf8f3;
-  --vsc-editor-bg: #fbf8f3;
-  --vsc-elevated: #fdfbf7;
-  --vsc-subtle: #e7dfd2;
-  --vsc-hover: rgba(36, 30, 25, 0.05);
-  --vsc-active: rgba(36, 30, 25, 0.09);
-  --vsc-border: #e2d9cb;
-  --vsc-border-strong: #cbbda9;
-  --vsc-statusbar-bg: #efe9df;
-  --text-primary: #241e19;
-  --text-secondary: #5c5046;
-  --text-muted: #8c7e71;
-  --notion-callout-bg: #f1ebe1;
-  --notion-code-bg: #f3ede3;
+/* Solarized — Dark (Classic Base03/Base02/Base1/Base2) */
+[data-theme="dark"][data-theme-style="solarized"] {
+  --vsc-activity-bg: #00212b;
+  --vsc-sidebar-bg: #073642;
+  --vsc-titlebar-bg: #00212b;
+  --vsc-tabbar-bg: #00212b;
+  --vsc-tab-inactive-bg: #00212b;
+  --vsc-tab-active-bg: #002b36;
+  --vsc-editor-bg: #002b36;
+  --vsc-elevated: #093d4a;
+  --vsc-subtle: #0e4a59;
+  --vsc-hover: rgba(147, 161, 161, 0.1);
+  --vsc-active: rgba(147, 161, 161, 0.18);
+  --vsc-border: #114350;
+  --vsc-border-strong: #266070;
+  --vsc-tree-indent: rgba(147, 161, 161, 0.16);
+  --vsc-statusbar-bg: #00212b;
+  --vsc-statusbar-fg: #93a1a1;
+  --text-primary: #eee8d5;
+  --text-secondary: #93a1a1;
+  --text-muted: #657b83;
+  --notion-callout-bg: #073642;
+  --notion-code-bg: #00212b;
 }
 
-[data-color-theme="nord-dark"] {
-  --vsc-activity-bg: #242933;
-  --vsc-sidebar-bg: #292e39;
-  --vsc-titlebar-bg: #242933;
-  --vsc-tabbar-bg: #242933;
-  --vsc-tab-inactive-bg: #242933;
-  --vsc-tab-active-bg: #2e3440;
-  --vsc-editor-bg: #2e3440;
-  --vsc-elevated: #353c4a;
-  --vsc-subtle: #3b4252;
-  --vsc-hover: rgba(216, 222, 233, 0.07);
-  --vsc-active: rgba(216, 222, 233, 0.12);
-  --vsc-border: #3b4252;
-  --vsc-border-strong: #4c566a;
-  --vsc-statusbar-bg: #242933;
-  --text-primary: #eceff4;
-  --text-secondary: #d8dee9;
-  --text-muted: #8190a8;
-  --notion-callout-bg: #353c4a;
-  --notion-code-bg: #272c36;
-}
-
-[data-color-theme="catppuccin-mocha"] {
-  --vsc-activity-bg: #11111b;
-  --vsc-sidebar-bg: #181825;
-  --vsc-titlebar-bg: #11111b;
-  --vsc-tabbar-bg: #11111b;
-  --vsc-tab-inactive-bg: #11111b;
-  --vsc-tab-active-bg: #1e1e2e;
-  --vsc-editor-bg: #1e1e2e;
-  --vsc-elevated: #262637;
-  --vsc-subtle: #313244;
-  --vsc-hover: rgba(205, 214, 244, 0.07);
-  --vsc-active: rgba(205, 214, 244, 0.12);
-  --vsc-border: #313244;
-  --vsc-border-strong: #45475a;
-  --vsc-statusbar-bg: #11111b;
-  --text-primary: #cdd6f4;
-  --text-secondary: #a6adc8;
-  --text-muted: #7f849c;
-  --notion-callout-bg: #262637;
-  --notion-code-bg: #181825;
-}
-
-[data-color-theme="solarized-light"] {
+/* Solarized — Light (Classic Base3/Base2/Base01/Base00) */
+[data-theme="light"][data-theme-style="solarized"] {
   --vsc-activity-bg: #e6dfc9;
   --vsc-sidebar-bg: #eee8d5;
   --vsc-titlebar-bg: #e6dfc9;
@@ -325,10 +293,12 @@
   --vsc-elevated: #fffbf0;
   --vsc-subtle: #e5dec9;
   --vsc-hover: rgba(7, 54, 66, 0.06);
-  --vsc-active: rgba(7, 54, 66, 0.1);
-  --vsc-border: #dcd3bb;
-  --vsc-border-strong: #c7bca2;
+  --vsc-active: rgba(7, 54, 66, 0.11);
+  --vsc-border: #d8cfb6;
+  --vsc-border-strong: #bfb497;
+  --vsc-tree-indent: rgba(7, 54, 66, 0.12);
   --vsc-statusbar-bg: #e6dfc9;
+  --vsc-statusbar-fg: #586e75;
   --text-primary: #073642;
   --text-secondary: #586e75;
   --text-muted: #839496;

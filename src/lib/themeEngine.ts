@@ -1,17 +1,24 @@
-import type { AccentColorPreset, ColorThemeId, ThemeMode } from '@shared/types';
+import type {
+  AccentColorPreset,
+  AppearanceMode,
+  ResolvedLocale,
+  ThemeMode,
+  ThemeStyleId,
+} from '@shared/types';
 
-export interface ColorThemeDef {
-  id: ColorThemeId;
-  name: string;
-  mode: ThemeMode;
-  description: string;
-  preview: {
-    activity: string;
-    sidebar: string;
-    editor: string;
-    border: string;
-    text: string;
-  };
+export interface ThemeStylePreview {
+  activity: string;
+  sidebar: string;
+  editor: string;
+  border: string;
+  text: string;
+}
+
+export interface ThemeStyleDef {
+  id: ThemeStyleId;
+  name: Record<ResolvedLocale, string>;
+  description: Record<ResolvedLocale, string>;
+  preview: Record<ThemeMode, ThemeStylePreview>;
 }
 
 export interface AccentPresetDef {
@@ -29,109 +36,77 @@ export interface DerivedAccentTokens {
   selection: string;
 }
 
-export const COLOR_THEMES: ColorThemeDef[] = [
+export const THEME_STYLES: ThemeStyleDef[] = [
   {
-    id: 'obsidian-dark',
-    name: 'Kiln Monochrome',
-    mode: 'dark',
-    description: 'Saf nötr koyu siyah-beyaz çalışma alanı',
+    id: 'monochrome',
+    name: { tr: 'Monochrome', en: 'Monochrome' },
+    description: {
+      tr: 'Saf nötr siyah-beyaz ve dengeli gri yüzeyler',
+      en: 'Pure neutral black, white, and balanced grays',
+    },
     preview: {
-      activity: '#111111',
-      sidebar: '#161616',
-      editor: '#191919',
-      border: '#262626',
-      text: '#f2f2f2',
+      dark: {
+        activity: '#111111',
+        sidebar: '#161616',
+        editor: '#191919',
+        border: '#262626',
+        text: '#f2f2f2',
+      },
+      light: {
+        activity: '#f3f3f3',
+        sidebar: '#f8f8f8',
+        editor: '#ffffff',
+        border: '#e5e5e5',
+        text: '#141414',
+      },
     },
   },
   {
-    id: 'paper-light',
-    name: 'Paper Monochrome',
-    mode: 'light',
-    description: 'Saf beyaz kağıt ve yüksek kontrastlı mürekkep',
+    id: 'contrast',
+    name: { tr: 'Contrast', en: 'Contrast' },
+    description: {
+      tr: 'Maksimum okunabilirlik için keskin kenarlıklar ve derin kontrast',
+      en: 'Crisp borders and maximum foreground/background contrast',
+    },
     preview: {
-      activity: '#f3f3f3',
-      sidebar: '#f8f8f8',
-      editor: '#ffffff',
-      border: '#e5e5e5',
-      text: '#141414',
+      dark: {
+        activity: '#000000',
+        sidebar: '#060606',
+        editor: '#000000',
+        border: '#5a5a5a',
+        text: '#ffffff',
+      },
+      light: {
+        activity: '#ffffff',
+        sidebar: '#fafafa',
+        editor: '#ffffff',
+        border: '#404040',
+        text: '#000000',
+      },
     },
   },
   {
-    id: 'vscode-dark-modern',
-    name: 'VS Code Dark Modern',
-    mode: 'dark',
-    description: 'Klasik VS Code Modern geliştirici koyu teması',
-    preview: {
-      activity: '#181818',
-      sidebar: '#181818',
-      editor: '#1f1f1f',
-      border: '#2b2b2b',
-      text: '#cccccc',
+    id: 'solarized',
+    name: { tr: 'Solarized', en: 'Solarized' },
+    description: {
+      tr: 'Uzun okuma ve yazım için göz yormayan klasik Solarized paleti',
+      en: 'Eye-friendly classic Solarized palette for long writing sessions',
     },
-  },
-  {
-    id: 'terracotta-dark',
-    name: 'Terracotta Kiln',
-    mode: 'dark',
-    description: 'Sıcak pişmiş toprak ve derin kil kahvesi tonları',
     preview: {
-      activity: '#171311',
-      sidebar: '#1d1815',
-      editor: '#221c19',
-      border: '#352b26',
-      text: '#f5ece6',
-    },
-  },
-  {
-    id: 'parchment-light',
-    name: 'Warm Parchment',
-    mode: 'light',
-    description: 'Göz yormayan sıcak krem parşömen kağıdı',
-    preview: {
-      activity: '#efe9df',
-      sidebar: '#f4efe6',
-      editor: '#fbf8f3',
-      border: '#e2d9cb',
-      text: '#241e19',
-    },
-  },
-  {
-    id: 'nord-dark',
-    name: 'Nord Polar',
-    mode: 'dark',
-    description: 'Kuzey mavisi-gri kutup paleti',
-    preview: {
-      activity: '#242933',
-      sidebar: '#292e39',
-      editor: '#2e3440',
-      border: '#3b4252',
-      text: '#eceff4',
-    },
-  },
-  {
-    id: 'catppuccin-mocha',
-    name: 'Catppuccin Mocha',
-    mode: 'dark',
-    description: 'Yumuşak pastel gece teması',
-    preview: {
-      activity: '#11111b',
-      sidebar: '#181825',
-      editor: '#1e1e2e',
-      border: '#313244',
-      text: '#cdd6f4',
-    },
-  },
-  {
-    id: 'solarized-light',
-    name: 'Solarized Warm',
-    mode: 'light',
-    description: 'Uzun yazım seansları için dengeli sıcak açık tema',
-    preview: {
-      activity: '#e6dfc9',
-      sidebar: '#eee8d5',
-      editor: '#fdf6e3',
-      border: '#dcd3bb',
-      text: '#073642',
+      dark: {
+        activity: '#00212b',
+        sidebar: '#073642',
+        editor: '#002b36',
+        border: '#194b58',
+        text: '#eee8d5',
+      },
+      light: {
+        activity: '#e6dfc9',
+        sidebar: '#eee8d5',
+        editor: '#fdf6e3',
+        border: '#d6ccb2',
+        text: '#073642',
+      },
     },
   },
 ];
@@ -147,8 +122,22 @@ export const ACCENT_PRESETS: AccentPresetDef[] = [
   { id: 'rose', label: 'Rose', hex: '#f43f5e' },
 ];
 
-export function getColorTheme(id: string | null | undefined): ColorThemeDef {
-  return COLOR_THEMES.find((t) => t.id === id) || COLOR_THEMES[0];
+export function getThemeStyle(id: string | null | undefined): ThemeStyleDef {
+  return THEME_STYLES.find((t) => t.id === id) || THEME_STYLES[0];
+}
+
+export function resolveAppearanceMode(
+  appearance: AppearanceMode,
+  systemPrefersDark?: boolean
+): ThemeMode {
+  if (appearance === 'dark' || appearance === 'light') return appearance;
+  if (typeof systemPrefersDark === 'boolean') {
+    return systemPrefersDark ? 'dark' : 'light';
+  }
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  return 'dark';
 }
 
 export function normalizeHex(input: string | null | undefined): string | null {
@@ -261,24 +250,25 @@ export function resolveAccentHex(
 }
 
 export function applyThemeAndAccentToDom(
-  themeId: ColorThemeId,
+  themeStyle: ThemeStyleId,
+  resolvedMode: ThemeMode,
   accentPreset: AccentColorPreset,
   systemAccentHex: string | null,
   customAccentHex: string
-): { themeDef: ColorThemeDef; resolvedAccentHex: string } {
-  const themeDef = getColorTheme(themeId);
+): { resolvedAccentHex: string } {
   const resolvedAccentHex = resolveAccentHex(
     accentPreset,
     systemAccentHex,
     customAccentHex,
-    themeDef.mode
+    resolvedMode
   );
-  const tokens = computeAccentTokens(resolvedAccentHex, themeDef.mode);
+  const tokens = computeAccentTokens(resolvedAccentHex, resolvedMode);
 
   if (typeof document !== 'undefined') {
     const root = document.documentElement;
-    root.setAttribute('data-theme', themeDef.mode);
-    root.setAttribute('data-color-theme', themeDef.id);
+    root.setAttribute('data-theme', resolvedMode);
+    root.setAttribute('data-theme-style', themeStyle);
+    root.removeAttribute('data-color-theme');
     root.style.setProperty('--accent', tokens.accent);
     root.style.setProperty('--accent-hover', tokens.accentHover);
     root.style.setProperty('--accent-fg', tokens.accentFg);
@@ -287,5 +277,5 @@ export function applyThemeAndAccentToDom(
     root.style.setProperty('--notion-selection', tokens.selection);
   }
 
-  return { themeDef, resolvedAccentHex };
+  return { resolvedAccentHex };
 }

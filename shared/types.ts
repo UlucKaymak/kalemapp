@@ -1,17 +1,11 @@
 export type ThemeMode = 'light' | 'dark';
 
+export type AppearanceMode = 'dark' | 'light' | 'system';
+
+export type ThemeStyleId = 'monochrome' | 'contrast' | 'solarized';
+
 export type LocaleSetting = 'auto' | 'tr' | 'en';
 export type ResolvedLocale = 'tr' | 'en';
-
-export type ColorThemeId =
-  | 'obsidian-dark'
-  | 'paper-light'
-  | 'terracotta-dark'
-  | 'parchment-light'
-  | 'vscode-dark-modern'
-  | 'nord-dark'
-  | 'catppuccin-mocha'
-  | 'solarized-light';
 
 export type AccentColorPreset =
   | 'system'

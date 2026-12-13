@@ -1,16 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type {
   AccentColorPreset,
-  ColorThemeId,
+  AppearanceMode,
   LocaleSetting,
   ThemeMode,
+  ThemeStyleId,
   VaultKind,
   VaultProfile,
 } from '@shared/types';
 import {
   ACCENT_PRESETS,
-  COLOR_THEMES,
   resolveAccentHex,
+  THEME_STYLES,
 } from '@/lib/themeEngine';
 import { useI18n } from '@/lib/i18n';
 import {
@@ -22,10 +23,12 @@ import {
   Keyboard,
   Lock,
   Monitor,
+  Moon,
   Palette,
   Search,
   ShieldCheck,
   Sparkles,
+  Sun,
   Users,
 } from 'lucide-react';
 
@@ -34,7 +37,8 @@ export type SettingsCategory = 'workbench' | 'vaults' | 'security' | 'shortcuts'
 interface SettingsViewProps {
   initialCategory?: SettingsCategory;
   theme: ThemeMode;
-  colorThemeId: ColorThemeId;
+  appearanceMode: AppearanceMode;
+  themeStyle: ThemeStyleId;
   accentPreset: AccentColorPreset;
   customAccentHex: string;
   systemAccentHex: string | null;
@@ -46,7 +50,8 @@ interface SettingsViewProps {
   sidebarOpen: boolean;
   vaultProfiles: VaultProfile[];
   secretStorageAvailable: boolean;
-  onSelectColorTheme: (id: ColorThemeId) => void;
+  onSelectAppearanceMode: (mode: AppearanceMode) => void;
+  onSelectThemeStyle: (style: ThemeStyleId) => void;
   onSelectAccentPreset: (preset: AccentColorPreset) => void;
   onChangeCustomAccent: (hex: string) => void;
   onToggleStatusBar: () => void;
@@ -59,7 +64,8 @@ interface SettingsViewProps {
 export const SettingsView: React.FC<SettingsViewProps> = ({
   initialCategory = 'workbench',
   theme,
-  colorThemeId,
+  appearanceMode,
+  themeStyle,
   accentPreset,
   customAccentHex,
   systemAccentHex,
@@ -71,7 +77,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   sidebarOpen,
   vaultProfiles,
   secretStorageAvailable,
-  onSelectColorTheme,
+  onSelectAppearanceMode,
+  onSelectThemeStyle,
   onSelectAccentPreset,
   onChangeCustomAccent,
   onToggleStatusBar,
@@ -92,7 +99,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   useEffect(() => {
     if (!q) return;
     if (
-      'dil language türkçe english status bar tema theme renk color accent vurgu nord catppuccin solarized terracotta koyu açık dark light panel workbench'.includes(
+      'dil language türkçe english status bar tema theme renk color accent vurgu contrast monochrome solarized koyu açık sistem dark light system ışık appearance panel workbench'.includes(
         q
       )
     ) {
@@ -373,39 +380,84 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
 
-              {/* Visual Color Theme Gallery */}
+              {/* Light Mode (Appearance: Dark / Light / System) */}
+              <div className="space-y-3">
+                <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2 border-b border-[var(--vsc-border)] pb-2">
+                  <Sun size={14} className="text-[var(--accent)]" />
+                  <span>{t('settings.appearance.title')}</span>
+                </h2>
+                <div className="flex items-center justify-between gap-4 p-3 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/70">
+                  <div className="min-w-0">
+                    <div className="text-[12.5px] font-medium text-[var(--text-primary)]">
+                      {t('settings.appearance.title')}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                      {t('settings.appearance.desc')}
+                    </div>
+                  </div>
+                  <div className="inline-flex rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] p-0.5 shrink-0">
+                    {(
+                      [
+                        { value: 'dark' as const, label: t('common.dark'), Icon: Moon },
+                        { value: 'light' as const, label: t('common.light'), Icon: Sun },
+                        { value: 'system' as const, label: t('common.system'), Icon: Monitor },
+                      ] as const
+                    ).map(({ value, label, Icon }) => {
+                      const active = appearanceMode === value;
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          onClick={() => onSelectAppearanceMode(value)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11.5px] transition cursor-pointer ${
+                            active
+                              ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <Icon size={12} />
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* 3 Theme Styles: Contrast / Monochrome / Solarized */}
               <div className="space-y-3">
                 <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2 border-b border-[var(--vsc-border)] pb-2">
                   <Palette size={14} className="text-[var(--accent)]" />
                   <span>{t('settings.themes.title')}</span>
                 </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {COLOR_THEMES.map((th) => {
-                    const selected = th.id === colorThemeId;
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {THEME_STYLES.map((styleDef) => {
+                    const selected = styleDef.id === themeStyle;
+                    const pv = styleDef.preview[theme];
                     return (
                       <button
-                        key={th.id}
+                        key={styleDef.id}
                         type="button"
-                        onClick={() => onSelectColorTheme(th.id)}
+                        onClick={() => onSelectThemeStyle(styleDef.id)}
                         className={`group flex flex-col gap-2.5 p-3 rounded-lg border text-left transition cursor-pointer ${
                           selected
                             ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
                             : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 hover:border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)]'
                         }`}
                       >
-                        {/* Mini VS Code Workbench Preview */}
+                        {/* Mini VS Code Workbench Preview adapting to active Dark/Light mode */}
                         <div
                           className="w-full h-14 rounded-md overflow-hidden flex border"
                           style={{
-                            borderColor: th.preview.border,
-                            backgroundColor: th.preview.editor,
+                            borderColor: pv.border,
+                            backgroundColor: pv.editor,
                           }}
                         >
                           <div
                             className="w-3 h-full flex flex-col items-center pt-1.5 gap-1"
                             style={{
-                              backgroundColor: th.preview.activity,
-                              borderRight: `1px solid ${th.preview.border}`,
+                              backgroundColor: pv.activity,
+                              borderRight: `1px solid ${pv.border}`,
                             }}
                           >
                             <span
@@ -414,57 +466,57 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             />
                             <span
                               className="w-1.5 h-1.5 rounded-full opacity-35"
-                              style={{ backgroundColor: th.preview.text }}
+                              style={{ backgroundColor: pv.text }}
                             />
                           </div>
                           <div
-                            className="w-11 h-full p-1.5 flex flex-col gap-1"
+                            className="w-9 h-full p-1.5 flex flex-col gap-1"
                             style={{
-                              backgroundColor: th.preview.sidebar,
-                              borderRight: `1px solid ${th.preview.border}`,
+                              backgroundColor: pv.sidebar,
+                              borderRight: `1px solid ${pv.border}`,
                             }}
                           >
                             <span
-                              className="h-1 w-7 rounded opacity-45"
-                              style={{ backgroundColor: th.preview.text }}
+                              className="h-1 w-5 rounded opacity-50"
+                              style={{ backgroundColor: pv.text }}
+                            />
+                            <span
+                              className="h-1 w-4 rounded opacity-25"
+                              style={{ backgroundColor: pv.text }}
                             />
                             <span
                               className="h-1 w-5 rounded opacity-25"
-                              style={{ backgroundColor: th.preview.text }}
-                            />
-                            <span
-                              className="h-1 w-6 rounded opacity-25"
-                              style={{ backgroundColor: th.preview.text }}
+                              style={{ backgroundColor: pv.text }}
                             />
                           </div>
                           <div className="flex-1 h-full flex flex-col">
                             <div
-                              className="h-2.5 flex items-center px-1.5 gap-1"
+                              className="h-2.5 flex items-center px-1 gap-1"
                               style={{
-                                backgroundColor: th.preview.activity,
-                                borderBottom: `1px solid ${th.preview.border}`,
+                                backgroundColor: pv.activity,
+                                borderBottom: `1px solid ${pv.border}`,
                               }}
                             >
                               <span
-                                className="h-full w-6 border-t-[1.5px]"
+                                className="h-full w-5 border-t-[1.5px]"
                                 style={{
-                                  backgroundColor: th.preview.editor,
+                                  backgroundColor: pv.editor,
                                   borderTopColor: activeAccentHex,
                                 }}
                               />
                             </div>
-                            <div className="flex-1 p-2 flex flex-col gap-1.5">
+                            <div className="flex-1 p-1.5 flex flex-col gap-1.5">
                               <span
-                                className="h-1.5 w-14 rounded opacity-80"
-                                style={{ backgroundColor: th.preview.text }}
+                                className="h-1.5 w-10 rounded opacity-85"
+                                style={{ backgroundColor: pv.text }}
                               />
                               <span
-                                className="h-1 w-20 rounded opacity-30"
-                                style={{ backgroundColor: th.preview.text }}
+                                className="h-1 w-14 rounded opacity-35"
+                                style={{ backgroundColor: pv.text }}
                               />
                               <span
-                                className="h-1 w-16 rounded opacity-25"
-                                style={{ backgroundColor: th.preview.text }}
+                                className="h-1 w-11 rounded opacity-25"
+                                style={{ backgroundColor: pv.text }}
                               />
                             </div>
                           </div>
@@ -472,16 +524,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                                {th.name}
-                              </span>
-                              <span className="px-1.5 py-0.2 rounded text-[9.5px] bg-[var(--vsc-subtle)] text-[var(--text-muted)]">
-                                {th.mode === 'dark' ? t('common.dark') : t('common.light')}
-                              </span>
+                            <div className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                              {styleDef.name[locale]}
                             </div>
-                            <p className="text-[11px] text-[var(--text-muted)] mt-0.5 truncate">
-                              {th.description}
+                            <p className="text-[11px] text-[var(--text-muted)] mt-0.5 line-clamp-2 leading-snug">
+                              {styleDef.description[locale]}
                             </p>
                           </div>
                           {selected && (

@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type {
   AccentColorPreset,
-  ColorThemeId,
+  AppearanceMode,
   DatabaseConfig,
   NoteSummary,
   ThemeMode,
+  ThemeStyleId,
 } from '@shared/types';
-import { COLOR_THEMES } from '@/lib/themeEngine';
+import { THEME_STYLES } from '@/lib/themeEngine';
 import { useI18n } from '@/lib/i18n';
 import {
   Columns2,
@@ -15,6 +16,7 @@ import {
   FileText,
   FolderSync,
   Globe,
+  Monitor,
   Moon,
   Network,
   Palette,
@@ -31,7 +33,8 @@ interface CommandPaletteProps {
   notes: NoteSummary[];
   databases: DatabaseConfig[];
   theme: ThemeMode;
-  colorThemeId?: ColorThemeId;
+  appearanceMode?: AppearanceMode;
+  themeStyle?: ThemeStyleId;
   accentPreset?: AccentColorPreset;
   showStatusBar?: boolean;
   bottomPanelOpen?: boolean;
@@ -44,7 +47,8 @@ interface CommandPaletteProps {
   onOpenSettings?: () => void;
   onToggleSplit?: () => void;
   onToggleTheme: () => void;
-  onSelectColorTheme?: (id: ColorThemeId) => void;
+  onSelectAppearanceMode?: (mode: AppearanceMode) => void;
+  onSelectThemeStyle?: (style: ThemeStyleId) => void;
   onSelectAccentPreset?: (preset: AccentColorPreset) => void;
   onToggleStatusBar?: () => void;
   onToggleBottomPanel?: () => void;
@@ -65,7 +69,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   notes,
   databases,
   theme,
-  colorThemeId,
+  appearanceMode,
+  themeStyle,
   accentPreset,
   showStatusBar = false,
   bottomPanelOpen = false,
@@ -78,7 +83,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenSettings,
   onToggleSplit,
   onToggleTheme,
-  onSelectColorTheme,
+  onSelectAppearanceMode,
+  onSelectThemeStyle,
   onSelectAccentPreset,
   onToggleStatusBar,
   onToggleBottomPanel,
@@ -281,17 +287,32 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             },
           ]
         : []),
-      ...(onSelectColorTheme && q
-        ? COLOR_THEMES.map((th) => ({
-            id: `action:theme:${th.id}`,
+      ...(onSelectAppearanceMode && appearanceMode !== 'system'
+        ? [
+            {
+              id: 'action:appearance:system',
+              kind: 'action' as const,
+              title: `${t('settings.appearance.title')}: ${t('common.system')}`,
+              subtitle: t('settings.appearance.desc'),
+              icon: <Monitor size={14} />,
+              run: () => {
+                onSelectAppearanceMode('system');
+                onClose();
+              },
+            },
+          ]
+        : []),
+      ...(onSelectThemeStyle && q
+        ? THEME_STYLES.map((st) => ({
+            id: `action:style:${st.id}`,
             kind: 'action' as const,
-            title: `${locale === 'en' ? 'Theme' : 'Tema'}: ${th.name}${
-              th.id === colorThemeId ? ` (${t('common.active')})` : ''
+            title: `${t('settings.themes.title')}: ${st.name[locale]}${
+              st.id === themeStyle ? ` (${t('common.active')})` : ''
             }`,
-            subtitle: `${th.mode === 'dark' ? t('common.dark') : t('common.light')} — ${th.description}`,
+            subtitle: st.description[locale],
             icon: <Palette size={14} />,
             run: () => {
-              onSelectColorTheme(th.id);
+              onSelectThemeStyle(st.id);
               onClose();
             },
           }))
@@ -310,7 +331,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     notes,
     databases,
     theme,
-    colorThemeId,
+    appearanceMode,
+    themeStyle,
     accentPreset,
     showStatusBar,
     bottomPanelOpen,
@@ -323,7 +345,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     onOpenSettings,
     onToggleSplit,
     onToggleTheme,
-    onSelectColorTheme,
+    onSelectAppearanceMode,
+    onSelectThemeStyle,
     onSelectAccentPreset,
     onToggleStatusBar,
     t,

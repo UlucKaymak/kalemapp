@@ -25,6 +25,14 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — 3 Tema Tipi (Monochrome / Contrast / Solarized) × 3 Işık Modu (Koyu / Açık / Sistem)
+- **Ortogonal Tema Sistemi (`src/lib/themeEngine.ts`, `src/styles/terracotta.css`, `shared/types.ts`):**
+  - **3 Işık Modu (`AppearanceMode`):** **Koyu**, **Açık** ve işletim sisteminin `prefers-color-scheme` ayarını canlı takip eden **Sistem** modu.
+  - **3 Tema Tipi (`ThemeStyleId`):** **Monochrome**, **Contrast** (yüksek kontrastlı keskin kenarlıklar) ve **Solarized** (klasik Solarized Dark + Light) — her biri Koyu ve Açık mod için ayrı ayrı kalibre edildi (6 kombinasyon) ve dinamik vurgu rengi (Accent Color) motoruyla uyumlu çalışır.
+- **Ayarlar & Komut Paleti (`SettingsView.tsx`, `CommandPalette.tsx`, `App.tsx`, `i18n.tsx`):**
+  - Ayarlar (`⌘,`) sekmesinde **Işık Modu (`Koyu | Açık | Sistem`)** 3'lü kontrolü ve aktif ışık moduna göre canlı güncellenen 3 sütunlu **Tema Tipi (`Monochrome`, `Contrast`, `Solarized`)** önizleme kartları eklendi.
+- **Doğrulama:** `npm run typecheck`, `npm test` (13/13 geçti) ve `npm run build` sıfır hata ile geçti.
+
 ### 2026-12-14 — Çoklu Dil Desteği (Türkçe / English / Sistem Dili) & Canlı Native Menü Senkronizasyonu
 - **i18n Çekirdek Motoru (`src/lib/i18n.tsx`, `shared/types.ts`):**
   - `Sistem Dili (Otomatik)` (`auto`), `Türkçe` (`tr`) ve `English` (`en`) dil seçenekleri eklendi (`localStorage` kalıcı, `document.documentElement.lang` canlı güncellenir).

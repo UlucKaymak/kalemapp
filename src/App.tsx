@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AccentColorPreset,
-  ColorThemeId,
+  AppearanceMode,
   DatabaseConfig,
   LocaleSetting,
   NoteDocument,
   NoteFrontmatter,
   ThemeMode,
+  ThemeStyleId,
   VaultIndex,
   VaultKind,
   VaultProfile,
@@ -14,8 +15,7 @@ import type {
 import { getVaultClient } from '@/lib/vaultClient';
 import {
   applyThemeAndAccentToDom,
-  COLOR_THEMES,
-  getColorTheme,
+  resolveAppearanceMode,
 } from '@/lib/themeEngine';
 import {
   I18nProvider,
@@ -62,14 +62,40 @@ interface PromptModalState {
 export const App: React.FC = () => {
   const client = useMemo(() => getVaultClient(), []);
 
-  const [colorThemeId, setColorThemeId] = useState<ColorThemeId>(() => {
-    const saved = localStorage.getItem('terracota_color_theme');
-    if (saved && COLOR_THEMES.some((t) => t.id === saved)) {
-      return saved as ColorThemeId;
+  const [appearanceMode, setAppearanceMode] = useState<AppearanceMode>(() => {
+    const saved = localStorage.getItem('terracota_appearance_mode');
+    if (saved === 'dark' || saved === 'light' || saved === 'system') {
+      return saved;
     }
     const legacy = localStorage.getItem('terracota_theme');
-    return legacy === 'light' ? 'paper-light' : 'obsidian-dark';
+    if (legacy === 'dark' || legacy === 'light') return legacy;
+    return 'system';
   });
+
+  const [themeStyle, setThemeStyle] = useState<ThemeStyleId>(() => {
+    const saved = localStorage.getItem('terracota_theme_style');
+    if (saved === 'monochrome' || saved === 'contrast' || saved === 'solarized') {
+      return saved;
+    }
+    const legacy = localStorage.getItem('terracota_color_theme');
+    if (legacy === 'solarized-light') return 'solarized';
+    return 'monochrome';
+  });
+
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      return window.matchMedia('(prefers-color-scheme: dark)').matches;
+    }
+    return true;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   const [accentPreset, setAccentPreset] = useState<AccentColorPreset>(() => {
     const saved = localStorage.getItem('terracota_accent_preset');
@@ -123,12 +149,10 @@ export const App: React.FC = () => {
   );
 
   const [systemAccentHex, setSystemAccentHex] = useState<string | null>(null);
-  const lastDarkThemeRef = useRef<ColorThemeId>('obsidian-dark');
-  const lastLightThemeRef = useRef<ColorThemeId>('paper-light');
 
   const theme: ThemeMode = useMemo(
-    () => getColorTheme(colorThemeId).mode,
-    [colorThemeId]
+    () => resolveAppearanceMode(appearanceMode, systemPrefersDark),
+    [appearanceMode, systemPrefersDark]
   );
 
   // Detect live OS accent color (macOS / Windows) and subscribe to changes
@@ -147,16 +171,11 @@ export const App: React.FC = () => {
   }, [client]);
 
   const handleToggleDarkLight = useCallback(() => {
-    setColorThemeId((curr) => {
-      const def = getColorTheme(curr);
-      if (def.mode === 'dark') {
-        lastDarkThemeRef.current = curr;
-        return lastLightThemeRef.current;
-      }
-      lastLightThemeRef.current = curr;
-      return lastDarkThemeRef.current;
+    setAppearanceMode((curr) => {
+      const resolved = resolveAppearanceMode(curr, systemPrefersDark);
+      return resolved === 'dark' ? 'light' : 'dark';
     });
-  }, []);
+  }, [systemPrefersDark]);
 
   const [vault, setVault] = useState<VaultIndex | null>(null);
 
@@ -262,21 +281,19 @@ export const App: React.FC = () => {
   const isResizingRef = useRef(false);
 
   useEffect(() => {
-    const def = getColorTheme(colorThemeId);
-    if (def.mode === 'dark') lastDarkThemeRef.current = colorThemeId;
-    else lastLightThemeRef.current = colorThemeId;
-
     applyThemeAndAccentToDom(
-      colorThemeId,
+      themeStyle,
+      theme,
       accentPreset,
       systemAccentHex,
       customAccentHex
     );
-    localStorage.setItem('terracota_color_theme', colorThemeId);
-    localStorage.setItem('terracota_theme', def.mode);
+    localStorage.setItem('terracota_appearance_mode', appearanceMode);
+    localStorage.setItem('terracota_theme_style', themeStyle);
+    localStorage.setItem('terracota_theme', theme);
     localStorage.setItem('terracota_accent_preset', accentPreset);
     localStorage.setItem('terracota_custom_accent', customAccentHex);
-  }, [colorThemeId, accentPreset, systemAccentHex, customAccentHex]);
+  }, [appearanceMode, themeStyle, theme, accentPreset, systemAccentHex, customAccentHex]);
 
   // Resizable VS Code Sidebar Sash handlers
   const handleStartResize = useCallback((e: React.MouseEvent) => {
@@ -1409,7 +1426,8 @@ export const App: React.FC = () => {
                   <SettingsView
                     initialCategory={settingsCategory}
                     theme={theme}
-                    colorThemeId={colorThemeId}
+                    appearanceMode={appearanceMode}
+                    themeStyle={themeStyle}
                     accentPreset={accentPreset}
                     customAccentHex={customAccentHex}
                     systemAccentHex={systemAccentHex}
@@ -1421,7 +1439,8 @@ export const App: React.FC = () => {
                     sidebarOpen={sidebarOpen}
                     vaultProfiles={vaultProfiles}
                     secretStorageAvailable={secretStorageAvailable}
-                    onSelectColorTheme={setColorThemeId}
+                    onSelectAppearanceMode={setAppearanceMode}
+                    onSelectThemeStyle={setThemeStyle}
                     onSelectAccentPreset={setAccentPreset}
                     onChangeCustomAccent={setCustomAccentHex}
                     onToggleStatusBar={() => setShowStatusBar((v) => !v)}
@@ -1589,7 +1608,8 @@ export const App: React.FC = () => {
                         <SettingsView
                           initialCategory={settingsCategory}
                           theme={theme}
-                          colorThemeId={colorThemeId}
+                          appearanceMode={appearanceMode}
+                          themeStyle={themeStyle}
                           accentPreset={accentPreset}
                           customAccentHex={customAccentHex}
                           systemAccentHex={systemAccentHex}
@@ -1601,7 +1621,8 @@ export const App: React.FC = () => {
                           sidebarOpen={sidebarOpen}
                           vaultProfiles={vaultProfiles}
                           secretStorageAvailable={secretStorageAvailable}
-                          onSelectColorTheme={setColorThemeId}
+                          onSelectAppearanceMode={setAppearanceMode}
+                          onSelectThemeStyle={setThemeStyle}
                           onSelectAccentPreset={setAccentPreset}
                           onChangeCustomAccent={setCustomAccentHex}
                           onToggleStatusBar={() => setShowStatusBar((v) => !v)}
@@ -1707,7 +1728,8 @@ export const App: React.FC = () => {
         notes={vault.notes}
         databases={vault.databases}
         theme={theme}
-        colorThemeId={colorThemeId}
+        appearanceMode={appearanceMode}
+        themeStyle={themeStyle}
         accentPreset={accentPreset}
         showStatusBar={showStatusBar}
         bottomPanelOpen={bottomPanelOpen}
@@ -1724,7 +1746,8 @@ export const App: React.FC = () => {
         onOpenSettings={openSettingsTab}
         onToggleSplit={handleToggleSplit}
         onToggleTheme={handleToggleDarkLight}
-        onSelectColorTheme={setColorThemeId}
+        onSelectAppearanceMode={setAppearanceMode}
+        onSelectThemeStyle={setThemeStyle}
         onSelectAccentPreset={setAccentPreset}
         onToggleStatusBar={() => setShowStatusBar((v) => !v)}
         onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}

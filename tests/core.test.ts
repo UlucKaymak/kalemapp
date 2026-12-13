@@ -20,10 +20,11 @@ import {
   writeNote,
 } from '../electron/vaultService';
 import {
-  COLOR_THEMES,
   computeAccentTokens,
   normalizeHex,
   resolveAccentHex,
+  resolveAppearanceMode,
+  THEME_STYLES,
 } from '../src/lib/themeEngine';
 import {
   EN_STRINGS,
@@ -228,12 +229,20 @@ describe('Color Themes & Dynamic System Accent Engine', () => {
     expect(darkAccent.accentBorder).toMatch(/^rgba\(/);
   });
 
-  it('resolves system OS accent color, monochrome mode, and custom colors accurately', () => {
+  it('resolves system OS accent color, monochrome mode, custom colors, 3 theme styles, and 3 appearance modes', () => {
     expect(resolveAccentHex('system', '#ff3b30', '#000000', 'dark')).toBe('#ff3b30');
     expect(resolveAccentHex('monochrome', '#ff3b30', '#000000', 'dark')).toBe('#f0f0f0');
     expect(resolveAccentHex('monochrome', '#ff3b30', '#000000', 'light')).toBe('#141414');
     expect(resolveAccentHex('custom', null, '#10b981', 'dark')).toBe('#10b981');
-    expect(COLOR_THEMES.length).toBeGreaterThanOrEqual(8);
+    expect(THEME_STYLES.map((s) => s.id)).toEqual([
+      'monochrome',
+      'contrast',
+      'solarized',
+    ]);
+    expect(resolveAppearanceMode('dark', false)).toBe('dark');
+    expect(resolveAppearanceMode('light', true)).toBe('light');
+    expect(resolveAppearanceMode('system', true)).toBe('dark');
+    expect(resolveAppearanceMode('system', false)).toBe('light');
   });
 });
 
