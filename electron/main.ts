@@ -211,7 +211,13 @@ function registerIpcHandlers() {
 
   ipcMain.handle('note:delete', async (_event, noteId: string) => {
     suppressWatchBriefly();
-    return deleteNote(activeVaultPath, noteId);
+    try {
+      const absPath = resolveSafeAssetAbsPath(activeVaultPath, noteId);
+      await shell.trashItem(absPath);
+      return true;
+    } catch {
+      return deleteNote(activeVaultPath, noteId);
+    }
   });
 
   ipcMain.handle(
@@ -224,7 +230,13 @@ function registerIpcHandlers() {
 
   ipcMain.handle('folder:delete', async (_event, folderPath: string) => {
     suppressWatchBriefly();
-    return deleteFolder(activeVaultPath, folderPath);
+    try {
+      const absPath = resolveSafeAssetAbsPath(activeVaultPath, folderPath);
+      await shell.trashItem(absPath);
+      return true;
+    } catch {
+      return deleteFolder(activeVaultPath, folderPath);
+    }
   });
 
   ipcMain.handle(

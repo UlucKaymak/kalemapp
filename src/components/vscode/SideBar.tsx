@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type {
   BacklinkEntry,
   DatabaseConfig,
@@ -10,6 +11,7 @@ import type {
   VaultTreeNode,
 } from '@shared/types';
 import type { ActivityPanel } from './ActivityBar';
+import { useDismissable } from '@/hooks/useDismissable';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -26,9 +28,11 @@ import {
   FolderPlus,
   Hash,
   Network,
+  Pencil,
   Plus,
   Search,
   TableProperties,
+  Trash2,
   X,
 } from 'lucide-react';
 
@@ -62,6 +66,9 @@ interface SideBarProps {
   onCreateNote: (folder?: string) => void;
   onCreateFolder: (parentFolder?: string) => void;
   onCreateDatabase: () => void;
+  onRenameNote: (noteId: string, newTitle: string) => Promise<void>;
+  onDeleteNote: (noteId: string) => Promise<void>;
+  onDeleteFolder: (folderPath: string) => Promise<void>;
   onNavigateWikilink: (target: string) => void;
   onOpenLocalGraph: () => void;
   onSelectCurrentUser: (handle: string) => void;
@@ -93,6 +100,9 @@ export const SideBar: React.FC<SideBarProps> = ({
   onCreateNote,
   onCreateFolder,
   onCreateDatabase,
+  onRenameNote,
+  onDeleteNote,
+  onDeleteFolder,
   onNavigateWikilink,
   onOpenLocalGraph,
   onSelectCurrentUser,
@@ -118,6 +128,34 @@ export const SideBar: React.FC<SideBarProps> = ({
 
   // Tags panel state
   const [expandedTag, setExpandedTag] = useState<string | null>(null);
+
+  // Right-click Context Menu & Inline Rename state
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    node: VaultTreeNode;
+  } | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const contextMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const closeContextMenu = useCallback(() => setContextMenu(null), []);
+  useDismissable(Boolean(contextMenu), closeContextMenu, contextMenuRef);
+
+  const startInlineRename = (node: VaultTreeNode) => {
+    setContextMenu(null);
+    setRenamingId(node.id);
+    setRenameDraft(node.name);
+  };
+
+  const commitInlineRename = async (node: VaultTreeNode) => {
+    const trimmed = renameDraft.trim();
+    setRenamingId(null);
+    if (!trimmed || trimmed === node.name) return;
+    if (node.type === 'note') {
+      await onRenameNote(node.id, trimmed);
+    }
+  };
 
   const toggleFolder = (folderId: string) => {
     setExpandedFolders((prev) => ({ ...prev, [folderId]: !prev[folderId] }));
@@ -181,6 +219,11 @@ export const SideBar: React.FC<SideBarProps> = ({
               } else {
                 toggleFolder(node.id);
               }
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setContextMenu({ x: e.clientX, y: e.clientY, node });
             }}
             className={`group flex items-center gap-1 h-[24px] pr-2 text-[13px] cursor-pointer select-none transition-colors ${
               isActiveDb
@@ -251,12 +294,51 @@ export const SideBar: React.FC<SideBarProps> = ({
     }
 
     const isActive = activeTabId === `note:${node.id}`;
+    const isRenaming = renamingId === node.id;
+
+    if (isRenaming) {
+      return (
+        <div
+          key={node.id}
+          className="flex items-center gap-1.5 h-[26px] pr-2 bg-[var(--vsc-active)]"
+          style={{ paddingLeft: `${22 + depth * 12}px` }}
+        >
+          <span className="shrink-0 w-4 flex items-center justify-center text-[12px] leading-none">
+            {node.icon ? node.icon : <FileText size={13} className="text-[var(--text-muted)]" />}
+          </span>
+          <input
+            autoFocus
+            type="text"
+            value={renameDraft}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => setRenameDraft(e.target.value)}
+            onBlur={() => commitInlineRename(node)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitInlineRename(node);
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setRenamingId(null);
+              }
+            }}
+            className="flex-1 min-w-0 h-[20px] px-1.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--accent)] text-[12.5px] text-[var(--text-primary)] outline-none"
+          />
+        </div>
+      );
+    }
+
     return (
       <button
         key={node.id}
         type="button"
         onClick={() => onSelectNote(node.id)}
-        className={`w-full flex items-center gap-1.5 h-[24px] pr-2 text-[13px] text-left cursor-pointer select-none transition-colors ${
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setContextMenu({ x: e.clientX, y: e.clientY, node });
+        }}
+        className={`w-full flex items-center gap-1.5 h-[24px] pr-2 text-[13px] text-left cursor-pointer select-none transition-colors outline-none ${
           isActive
             ? 'bg-[var(--vsc-active)] text-[var(--text-primary)] font-medium'
             : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
@@ -801,6 +883,65 @@ export const SideBar: React.FC<SideBarProps> = ({
         className="absolute top-0 right-0 bottom-0 w-[4px] cursor-col-resize hover:bg-[var(--accent)]/60 transition-colors z-30"
         title="Genişliği ayarla"
       />
+
+      {/* Right-Click Context Menu Portal (Rename / Delete) */}
+      {contextMenu &&
+        createPortal(
+          <div
+            ref={contextMenuRef}
+            style={{
+              top: Math.min(contextMenu.y, window.innerHeight - 140),
+              left: Math.min(contextMenu.x, window.innerWidth - 190),
+              boxShadow: 'var(--shadow-lg)',
+            }}
+            className="fixed z-[120] w-44 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-xs select-none"
+          >
+            {contextMenu.node.type === 'folder' && (
+              <button
+                type="button"
+                onClick={() => {
+                  const targetPath = contextMenu.node.path;
+                  setExpandedFolders((prev) => ({ ...prev, [targetPath]: true }));
+                  setContextMenu(null);
+                  onCreateNote(targetPath);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+              >
+                <FilePlus size={13} className="text-[var(--text-secondary)]" />
+                <span>Yeni Not</span>
+              </button>
+            )}
+
+            {contextMenu.node.type === 'note' && (
+              <button
+                type="button"
+                onClick={() => startInlineRename(contextMenu.node)}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+              >
+                <Pencil size={13} className="text-[var(--text-secondary)]" />
+                <span>Rename</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={async () => {
+                const target = contextMenu.node;
+                setContextMenu(null);
+                if (target.type === 'note') {
+                  await onDeleteNote(target.id);
+                } else {
+                  await onDeleteFolder(target.path);
+                }
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer outline-none"
+            >
+              <Trash2 size={13} />
+              <span>Delete</span>
+            </button>
+          </div>,
+          document.body
+        )}
     </aside>
   );
 };

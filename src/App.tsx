@@ -385,6 +385,28 @@ export const App: React.FC = () => {
     [client, closeTab]
   );
 
+  const handleDeleteFolder = useCallback(
+    async (folderPath: string) => {
+      await client.deleteFolder(folderPath);
+      setOpenTabs((prev) =>
+        prev.filter(
+          (t) =>
+            t.id !== `db:${folderPath}` &&
+            !t.id.startsWith(`note:${folderPath}/`)
+        )
+      );
+      if (
+        activeTabId === `db:${folderPath}` ||
+        activeTabId?.startsWith(`note:${folderPath}/`)
+      ) {
+        setActiveTabId(null);
+      }
+      const index = await client.scanVault();
+      setVault(index);
+    },
+    [client, activeTabId]
+  );
+
   const handleNavigateWikilink = useCallback(
     async (target: string) => {
       if (!vault) return;
@@ -659,6 +681,9 @@ export const App: React.FC = () => {
               setModalInput('');
               setModalIcon('🗂️');
             }}
+            onRenameNote={handleRenameNote}
+            onDeleteNote={handleDeleteNote}
+            onDeleteFolder={handleDeleteFolder}
             onNavigateWikilink={handleNavigateWikilink}
             onOpenLocalGraph={() => openGraphTab(true)}
             onSelectCurrentUser={setCurrentUserHandle}
