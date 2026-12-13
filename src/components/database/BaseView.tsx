@@ -3,15 +3,11 @@ import { useDismissable } from '@/hooks/useDismissable';
 import type {
   BaseCalculationType,
   BaseConfig,
-  BaseFilterOperator,
-  BaseFilterRule,
   BaseNumberFormat,
   BaseOption,
   BasePropertyDef,
   BasePropertyType,
-  BaseSortRule,
   BaseViewConfig,
-  BaseViewType,
   NoteFrontmatter,
   NoteSummary,
 } from '@shared/types';
@@ -29,21 +25,17 @@ import {
   FilterSortTriggers,
   toggleColumnSort,
 } from './BaseFilterSortBar';
+import { BaseViewsBar } from './BaseViewsBar';
 import {
   ArrowDown,
   ArrowUp,
-  Calendar as CalendarIcon,
   ChevronLeft,
   ChevronRight,
-  Columns3,
   Eye,
   EyeOff,
-  LayoutGrid,
-  List as ListIcon,
   Plus,
   Search,
   SlidersHorizontal,
-  Table2,
   Trash2,
   X,
 } from 'lucide-react';
@@ -64,17 +56,6 @@ interface BaseViewProps {
   ) => Promise<void>;
   onUpdateBaseConfig: (config: BaseConfig) => Promise<void>;
 }
-
-const VIEW_TYPE_META: Record<
-  BaseViewType,
-  { label: string; icon: React.ComponentType<{ size?: number }> }
-> = {
-  table: { label: 'Tablo', icon: Table2 },
-  board: { label: 'Pano', icon: Columns3 },
-  gallery: { label: 'Galeri', icon: LayoutGrid },
-  list: { label: 'Liste', icon: ListIcon },
-  calendar: { label: 'Takvim', icon: CalendarIcon },
-};
 
 const PROPERTY_TYPE_OPTIONS: { type: BasePropertyType; label: string }[] = [
   { type: 'text', label: 'Metin (Text)' },
@@ -103,17 +84,6 @@ const CALC_OPTIONS: { value: BaseCalculationType; label: string }[] = [
   { value: 'min', label: 'En Küçük' },
   { value: 'max', label: 'En Büyük' },
   { value: 'percent_checked', label: '% İşaretli' },
-];
-
-const FILTER_OPERATORS: { value: BaseFilterOperator; label: string }[] = [
-  { value: 'contains', label: 'içerir' },
-  { value: 'not_contains', label: 'içermez' },
-  { value: 'equals', label: 'eşittir' },
-  { value: 'not_equals', label: 'eşit değildir' },
-  { value: 'is_empty', label: 'boş' },
-  { value: 'is_not_empty', label: 'boş değil' },
-  { value: 'gt', label: 'büyüktür (>)' },
-  { value: 'lt', label: 'küçüktür (<)' },
 ];
 
 const TR_MONTHS = [
@@ -147,15 +117,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
   );
   const [search, setSearch] = useState('');
   const [openPopover, setOpenPopover] = useState<
-    null | 'properties' | 'add-view' | 'add-prop'
+    null | 'properties' | 'add-prop'
   >(null);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const closePopover = useCallback(() => setOpenPopover(null), []);
   useDismissable(openPopover !== null, closePopover, toolbarRef);
-
-  // Add View draft state
-  const [newViewName, setNewViewName] = useState('');
-  const [newViewType, setNewViewType] = useState<BaseViewType>('table');
 
   // Add Property draft state
   const [newPropLabel, setNewPropLabel] = useState('');
@@ -225,39 +191,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const handleSelectView = (viewId: string) => {
     setActiveViewId(viewId);
     onUpdateBaseConfig({ ...base, activeViewId: viewId });
-  };
-
-  const handleAddView = (e: React.FormEvent) => {
-    e.preventDefault();
-    const id = `view-${Date.now()}`;
-    const name = newViewName.trim() || VIEW_TYPE_META[newViewType].label;
-    const newView: BaseViewConfig = {
-      id,
-      name,
-      type: newViewType,
-      groupBy: activeView.groupBy || base.groupBy,
-      dateProperty: activeView.dateProperty || base.dateProperty,
-      filters: [],
-      sorts: [],
-      hiddenProperties: [],
-      calculations: {},
-    };
-    onUpdateBaseConfig({
-      ...base,
-      activeViewId: id,
-      views: [...base.views, newView],
-    });
-    setActiveViewId(id);
-    setNewViewName('');
-    setOpenPopover(null);
-  };
-
-  const handleDeleteView = (viewId: string) => {
-    if (base.views.length <= 1) return;
-    const remaining = base.views.filter((v) => v.id !== viewId);
-    const nextActive = activeViewId === viewId ? remaining[0].id : activeViewId;
-    setActiveViewId(nextActive);
-    onUpdateBaseConfig({ ...base, activeViewId: nextActive, views: remaining });
   };
 
   const handleAddProperty = (e: React.FormEvent) => {
@@ -621,112 +554,16 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
         {/* Saved Views Tabs + Notion Database Toolbar */}
         <div ref={toolbarRef} className="flex items-center justify-between gap-3 flex-wrap">
-          {/* Multi-View Tabs */}
-          <div className="flex items-center gap-0.5 overflow-x-auto">
-            {base.views.map((v) => {
-              const Icon = VIEW_TYPE_META[v.type]?.icon || Table2;
-              const isActive = v.id === activeView.id;
-              return (
-                <div
-                  key={v.id}
-                  onClick={() => handleSelectView(v.id)}
-                  className={`group relative flex items-center gap-1.5 px-3 py-2 text-xs font-medium cursor-pointer transition whitespace-nowrap ${
-                    isActive
-                      ? 'text-[var(--text-primary)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <Icon size={13} />
-                  <span>{v.name}</span>
-                  {base.views.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDeleteView(v.id);
-                      }}
-                      className="opacity-0 group-hover:opacity-70 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-hover)] cursor-pointer"
-                      title="Görünümü sil"
-                    >
-                      <X size={10} />
-                    </button>
-                  )}
-                  {isActive && (
-                    <span className="absolute bottom-0 left-1 right-1 h-[2px] bg-[var(--text-primary)] rounded-t" />
-                  )}
-                </div>
-              );
-            })}
-
-            {/* + Add Saved View */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() =>
-                  setOpenPopover(openPopover === 'add-view' ? null : 'add-view')
-                }
-                className="p-1.5 ml-1 rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                title="Yeni Görünüm Sekmesi Ekle"
-              >
-                <Plus size={14} />
-              </button>
-
-              {openPopover === 'add-view' && (
-                <form
-                  onSubmit={handleAddView}
-                  className="absolute left-0 top-9 z-50 w-64 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-3 space-y-2.5 text-xs"
-                  style={{ boxShadow: 'var(--shadow-lg)' }}
-                >
-                  <div className="font-semibold text-[var(--text-primary)]">
-                    Yeni Görünüm Ekle
-                  </div>
-                  <input
-                    autoFocus
-                    type="text"
-                    value={newViewName}
-                    onChange={(e) => setNewViewName(e.target.value)}
-                    placeholder="Görünüm adı (ör. Aktif İşler)"
-                    className="w-full px-2.5 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                  />
-                  <div className="grid grid-cols-5 gap-1">
-                    {(Object.keys(VIEW_TYPE_META) as BaseViewType[]).map((t) => {
-                      const Icon = VIEW_TYPE_META[t].icon;
-                      return (
-                        <button
-                          key={t}
-                          type="button"
-                          onClick={() => setNewViewType(t)}
-                          title={VIEW_TYPE_META[t].label}
-                          className={`p-2 rounded border flex flex-col items-center gap-1 cursor-pointer ${
-                            newViewType === t
-                              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                              : 'border-[var(--vsc-border)] text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
-                          }`}
-                        >
-                          <Icon size={14} />
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="flex justify-end gap-1.5 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setOpenPopover(null)}
-                      className="px-2.5 py-1 rounded text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] cursor-pointer"
-                    >
-                      İptal
-                    </button>
-                    <button
-                      type="submit"
-                      className="px-3 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer"
-                    >
-                      Ekle
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-          </div>
+          <BaseViewsBar
+            base={base}
+            activeViewId={activeView.id}
+            variant="full"
+            onSelectView={handleSelectView}
+            onUpdateBase={(nextBase) => {
+              if (nextBase.activeViewId) setActiveViewId(nextBase.activeViewId);
+              onUpdateBaseConfig(nextBase);
+            }}
+          />
 
           {/* Right Toolbar: Filter | Sort | Group | Properties | Search */}
           <div className="flex items-center gap-1 pb-1.5 relative">

@@ -7,22 +7,21 @@ import {
 import React, { useMemo, useState } from 'react';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { applyBaseFiltersAndSorts } from '@shared/baseEngine';
-import type { BaseFilterRule, BaseViewType } from '@shared/types';
+import type { BaseFilterRule } from '@shared/types';
 import { BasePropertyCell, getOptionColors } from '@/components/database/BasePropertyCell';
 import {
   FilterSortTriggers,
   toggleColumnSort,
 } from '@/components/database/BaseFilterSortBar';
+import { BaseViewsBar } from '@/components/database/BaseViewsBar';
 import {
   ArrowDown,
   ArrowUp,
-  Columns3,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
-  LayoutGrid,
-  List as ListIcon,
   Plus,
   Search,
-  Table2,
   Trash2,
 } from 'lucide-react';
 
@@ -78,6 +77,9 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
   const [newBaseName, setNewBaseName] = useState('');
   const [creating, setCreating] = useState(false);
   const [search, setSearch] = useState('');
+  const now = new Date();
+  const [calYear, setCalYear] = useState(now.getFullYear());
+  const [calMonth, setCalMonth] = useState(now.getMonth());
 
   const base = useMemo(
     () => bases.find((b) => b.id === source || b.name === source) || null,
@@ -218,13 +220,6 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     );
   }
 
-  const viewIcon = (t: BaseViewType) => {
-    if (t === 'board') return <Columns3 size={11} />;
-    if (t === 'gallery') return <LayoutGrid size={11} />;
-    if (t === 'list') return <ListIcon size={11} />;
-    return <Table2 size={11} />;
-  };
-
   return (
     <NodeViewWrapper
       className="terracota-inline-base-breakout my-6 select-none"
@@ -233,11 +228,11 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
       <div className="rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] overflow-hidden">
         {/* Compact Notion Inline Base Header */}
         <div className="flex items-center justify-between gap-2 px-3.5 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 flex-wrap">
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
             <button
               type="button"
               onClick={() => onOpenBase(base.id)}
-              className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] transition cursor-pointer"
+              className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] transition cursor-pointer shrink-0"
               title="Base'i tam sekmede aç"
             >
               <span>{base.icon}</span>
@@ -245,26 +240,13 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               <ExternalLink size={11} className="opacity-60" />
             </button>
 
-            <div className="flex items-center gap-0.5 ml-2">
-              {base.views.slice(0, 4).map((v) => {
-                const active = v.id === activeView?.id;
-                return (
-                  <button
-                    key={v.id}
-                    type="button"
-                    onClick={() => updateAttributes({ viewId: v.id })}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] transition cursor-pointer ${
-                      active
-                        ? 'bg-[var(--vsc-elevated)] text-[var(--text-primary)] font-medium shadow-xs'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {viewIcon(v.type)}
-                    <span>{v.name}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <BaseViewsBar
+              base={base}
+              activeViewId={activeView?.id || base.views[0]?.id || ''}
+              variant="inline"
+              onSelectView={(nextId) => updateAttributes({ viewId: nextId })}
+              onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
+            />
           </div>
 
           <div className="flex items-center gap-1 flex-wrap">
@@ -418,6 +400,131 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                 });
               })()}
             </div>
+          ) : activeView?.type === 'calendar' ? (
+            (() => {
+              const dateProp =
+                base.properties.find((p) => p.key === activeView.dateProperty) ||
+                base.properties.find((p) => p.type === 'date');
+              const dateKey = dateProp?.key || '';
+              const firstDay = new Date(calYear, calMonth, 1);
+              const startOffset = (firstDay.getDay() + 6) % 7;
+              const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+              const cells: (number | null)[] = [
+                ...Array<null>(startOffset).fill(null),
+                ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+              ];
+              while (cells.length % 7 !== 0) cells.push(null);
+
+              const byDate = new Map<string, typeof records>();
+              for (const rec of records) {
+                const raw = dateKey
+                  ? String(rec.frontmatter[dateKey] || '')
+                  : new Date(rec.updatedAt).toISOString().slice(0, 10);
+                const iso = raw.slice(0, 10);
+                if (!iso) continue;
+                const list = byDate.get(iso) || [];
+                list.push(rec);
+                byDate.set(iso, list);
+              }
+
+              const monthLabel = new Date(calYear, calMonth, 1).toLocaleDateString(
+                'tr-TR',
+                { month: 'long', year: 'numeric' }
+              );
+              const todayIso = new Date().toISOString().slice(0, 10);
+
+              return (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between px-1">
+                    <span className="text-xs font-semibold capitalize text-[var(--text-primary)]">
+                      {monthLabel}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const t = new Date();
+                          setCalYear(t.getFullYear());
+                          setCalMonth(t.getMonth());
+                        }}
+                        className="px-2 py-0.5 rounded border border-[var(--vsc-border)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        Bugün
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (calMonth === 0) {
+                            setCalMonth(11);
+                            setCalYear((y) => y - 1);
+                          } else setCalMonth((m) => m - 1);
+                        }}
+                        className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] cursor-pointer"
+                      >
+                        <ChevronLeft size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (calMonth === 11) {
+                            setCalMonth(0);
+                            setCalYear((y) => y + 1);
+                          } else setCalMonth((m) => m + 1);
+                        }}
+                        className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] cursor-pointer"
+                      >
+                        <ChevronRight size={13} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-7 border-t border-l border-[var(--vsc-border)] rounded-md overflow-hidden">
+                    {['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'].map((wd) => (
+                      <div
+                        key={wd}
+                        className="px-2 py-1 text-[10.5px] font-medium text-[var(--text-muted)] border-r border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50"
+                      >
+                        {wd}
+                      </div>
+                    ))}
+                    {cells.map((day, idx) => {
+                      const iso = day
+                        ? `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+                        : '';
+                      const dayItems = iso ? byDate.get(iso) || [] : [];
+                      const isToday = iso === todayIso;
+                      return (
+                        <div
+                          key={idx}
+                          className="min-h-[68px] p-1 border-r border-b border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] space-y-1"
+                        >
+                          {day && (
+                            <div
+                              className={`text-[10.5px] w-5 h-5 flex items-center justify-center rounded-full ${
+                                isToday
+                                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-semibold'
+                                  : 'text-[var(--text-muted)]'
+                              }`}
+                            >
+                              {day}
+                            </div>
+                          )}
+                          {dayItems.map((item) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => onOpenNote(item.id)}
+                              className="w-full text-left px-1.5 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] text-[10.5px] text-[var(--text-primary)] truncate block cursor-pointer"
+                            >
+                              {item.icon || '📄'} {item.title}
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()
           ) : (
             /* Full-width clean Table */
             <div className="overflow-x-auto">
