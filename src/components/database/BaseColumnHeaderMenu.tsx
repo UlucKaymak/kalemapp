@@ -10,6 +10,8 @@ import type {
   BaseViewConfig,
 } from '@shared/types';
 import { useDismissable } from '@/hooks/useDismissable';
+import { AppIcon } from '@/components/common/AppIcon';
+import { getBaseSourceFolder } from '@shared/baseEngine';
 import { PropertyTypeIcon } from './BasePropertyCell';
 import {
   ArrowDown,
@@ -587,20 +589,32 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                         >
                           Tüm Vault Notları
                         </button>
-                        {allBases.map((b) => (
-                          <button
-                            key={b.id}
-                            type="button"
-                            onClick={() => updateProp({ relationTarget: b.id })}
-                            className={`w-full text-left px-2 py-1 rounded text-[11px] cursor-pointer truncate ${
-                              prop.relationTarget === b.id
-                                ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
-                                : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
-                            }`}
-                          >
-                            {b.icon} {b.name}
-                          </button>
-                        ))}
+                        {allBases.map((b) => {
+                          const isSelected =
+                            prop.relationTarget === b.id ||
+                            (Boolean(prop.relationTarget) &&
+                              prop.relationTarget === getBaseSourceFolder(b));
+                          return (
+                            <button
+                              key={b.id}
+                              type="button"
+                              onClick={() => updateProp({ relationTarget: b.id })}
+                              className={`w-full flex items-center gap-1.5 text-left px-2 py-1 rounded text-[11px] cursor-pointer truncate ${
+                                isSelected
+                                  ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+                                  : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
+                              }`}
+                            >
+                              <AppIcon
+                                icon={b.icon}
+                                fallback="database"
+                                size={12}
+                                className="shrink-0 opacity-80"
+                              />
+                              <span className="truncate">{b.name}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
 

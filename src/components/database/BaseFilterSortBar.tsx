@@ -10,6 +10,7 @@ import type {
   BaseViewConfig,
 } from '@shared/types';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { resolveRelationFolder } from '@shared/baseEngine';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
   BADGE_STYLES,
@@ -200,7 +201,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
   view,
   onChangeView,
 }) => {
-  const { members, notes } = useWorkspace();
+  const { bases, members, notes } = useWorkspace();
   const [openMenu, setOpenMenu] = useState<null | 'filter' | 'sort'>(null);
 
   // Filter sub-UI states
@@ -575,8 +576,16 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
     }
 
     if (prop?.type === 'relation') {
+      const targetFolder = prop.relationTarget
+        ? resolveRelationFolder(prop.relationTarget, bases)
+        : '';
       const candidates = prop.relationTarget
-        ? notes.filter((n) => n.folder === prop.relationTarget)
+        ? notes.filter(
+            (n) =>
+              !targetFolder ||
+              n.folder === targetFolder ||
+              n.folder.startsWith(`${targetFolder}/`)
+          )
         : notes;
       return (
         <div className="mt-1.5 pt-1.5 border-t border-[var(--vsc-border)]/70 max-h-44 overflow-y-auto space-y-0.5">

@@ -26,6 +26,8 @@ const api: KalemAPI = {
     ipcRenderer.invoke('fs:reveal', relativePath),
   createDatabase: (options) => ipcRenderer.invoke('db:create', options),
   updateDatabaseConfig: (config) => ipcRenderer.invoke('db:update-config', config),
+  renameDatabase: (baseId, newName) => ipcRenderer.invoke('db:rename', baseId, newName),
+  deleteDatabase: (baseId) => ipcRenderer.invoke('db:delete', baseId),
   readCanvas: (canvasId) => ipcRenderer.invoke('canvas:read', canvasId),
   writeCanvas: (canvasId, data) => ipcRenderer.invoke('canvas:write', canvasId, data),
   createCanvas: (options) => ipcRenderer.invoke('canvas:create', options),

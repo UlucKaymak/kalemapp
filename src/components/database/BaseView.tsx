@@ -9,6 +9,8 @@ import type {
 } from '@shared/types';
 import {
   applyBaseFiltersAndSorts,
+  getBaseSourceFolder,
+  noteMatchesBase,
   toStringList,
 } from '@shared/baseEngine';
 import {
@@ -142,8 +144,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
   }, [base.views, activeViewId]);
 
   const baseNotes = useMemo(
-    () => allNotes.filter((n) => n.folder === base.id),
-    [allNotes, base.id]
+    () => allNotes.filter((n) => noteMatchesBase(n, base)),
+    [allNotes, base]
   );
 
   const visibleRecords = useMemo(
@@ -201,7 +203,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
         defaults[prop.key] = false;
       }
     }
-    await onCreateRecord(base.id, 'Yeni Kayıt', {
+    await onCreateRecord(getBaseSourceFolder(base), 'Yeni Kayıt', {
       ...defaults,
       ...overrides,
     });

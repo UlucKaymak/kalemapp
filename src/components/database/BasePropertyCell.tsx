@@ -11,6 +11,7 @@ import type {
 import {
   evaluateFormula,
   formatNumberValue,
+  resolveRelationFolder,
   toStringList,
 } from '@shared/baseEngine';
 import { useWorkspace } from '@/context/WorkspaceContext';
@@ -362,7 +363,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   onUpdateOptions,
   onOpenNote,
 }) => {
-  const { members, pickAssetFile, openAsset } = useWorkspace();
+  const { bases, members, pickAssetFile, openAsset } = useWorkspace();
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [draftInput, setDraftInput] = useState('');
   const [newStatusGroup, setNewStatusGroup] = useState<BaseStatusGroup>('in_progress');
@@ -1378,9 +1379,16 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
       : rawVal
         ? [String(rawVal).trim()].filter(Boolean)
         : [];
+    const targetFolder = prop.relationTarget
+      ? resolveRelationFolder(prop.relationTarget, bases)
+      : '';
     const candidates = prop.relationTarget
       ? allNotes.filter(
-          (n) => n.folder === prop.relationTarget && n.id !== note.id
+          (n) =>
+            n.id !== note.id &&
+            (!targetFolder ||
+              n.folder === targetFolder ||
+              n.folder.startsWith(`${targetFolder}/`))
         )
       : allNotes.filter((n) => n.id !== note.id);
 

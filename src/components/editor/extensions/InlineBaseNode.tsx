@@ -6,7 +6,11 @@ import {
 } from '@tiptap/react';
 import React, { useMemo, useState } from 'react';
 import { useWorkspace } from '@/context/WorkspaceContext';
-import { applyBaseFiltersAndSorts } from '@shared/baseEngine';
+import {
+  applyBaseFiltersAndSorts,
+  getBaseSourceFolder,
+  noteMatchesBase,
+} from '@shared/baseEngine';
 import type {
   BaseConfig,
   BaseFilterRule,
@@ -103,10 +107,24 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     }
   };
 
-  const base = useMemo(
-    () => bases.find((b) => b.id === source || b.name === source) || null,
-    [bases, source]
-  );
+  const base = useMemo(() => {
+    const q = source.trim().toLowerCase();
+    if (!q) return null;
+    const qNoExt = q.replace(/\.base$/i, '');
+    return (
+      bases.find((b) => {
+        const idLower = b.id.toLowerCase();
+        const idNoExt = idLower.replace(/\.base$/i, '');
+        const folderLower = getBaseSourceFolder(b).toLowerCase();
+        return (
+          idLower === q ||
+          idNoExt === qNoExt ||
+          b.name.toLowerCase() === q ||
+          (folderLower && folderLower === qNoExt)
+        );
+      }) || null
+    );
+  }, [bases, source]);
 
   // Per-instance independent views (100% isolated from the source Base & other linked views!)
   const localViews = useMemo<BaseViewConfig[]>(() => {
@@ -170,7 +188,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
 
   const records = useMemo(() => {
     if (!base || !activeView) return [];
-    const inBase = notes.filter((n) => n.folder === base.id);
+    const inBase = notes.filter((n) => noteMatchesBase(n, base));
     const mergedFilters = [
       ...activeView.filters,
       ...parseQuickFilter(filterStr),
@@ -236,7 +254,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
 
   const handleQuickAdd = async (overrides: Partial<NoteFrontmatter> = {}) => {
     if (!base) return;
-    await onCreateRecord(base.id, 'Yeni Kayıt', {
+    await onCreateRecord(getBaseSourceFolder(base), 'Yeni Kayıt', {
       ...(base.properties[0]?.type === 'status' && base.properties[0].options?.[0]
         ? { [base.properties[0].key]: base.properties[0].options[0].value }
         : {}),
@@ -321,7 +339,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                     {b.name}
                   </div>
                   <div className="text-[10.5px] text-[var(--text-muted)]">
-                    {notes.filter((n) => n.folder === b.id).length} not ·{' '}
+                    {notes.filter((n) => noteMatchesBase(n, b)).length} not ·{' '}
                     {b.views.length} görünüm
                   </div>
                 </div>

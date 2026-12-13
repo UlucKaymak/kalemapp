@@ -148,7 +148,9 @@ export interface BaseViewConfig {
 }
 
 export interface BaseConfig {
-  id: string; // relative folder path
+  id: string; // relative .base file path (e.g. "Projeler.base") or legacy folder path
+  filePath?: string; // relative .base file path when stored as a .base file
+  sourceFolder?: string; // folder containing .md records ("" = entire vault)
   name: string;
   icon: string;
   description?: string;
@@ -313,7 +315,7 @@ export interface VaultTreeNode {
   id: string;
   name: string;
   path: string;
-  type: 'folder' | 'note' | 'canvas';
+  type: 'folder' | 'note' | 'canvas' | 'base';
   icon?: string;
   isBase?: boolean;
   /** @deprecated use isBase */
@@ -398,8 +400,11 @@ export interface KalemAPI {
     name: string;
     icon?: string;
     description?: string;
+    sourceFolder?: string;
   }) => Promise<BaseConfig>;
   updateDatabaseConfig: (config: BaseConfig) => Promise<BaseConfig>;
+  renameDatabase?: (baseId: string, newName: string) => Promise<BaseConfig | null>;
+  deleteDatabase?: (baseId: string) => Promise<boolean>;
   readCanvas: (canvasId: string) => Promise<CanvasDocument | null>;
   writeCanvas: (canvasId: string, data: CanvasData) => Promise<CanvasDocument>;
   createCanvas: (options: {

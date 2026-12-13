@@ -31,6 +31,7 @@ import {
   createFolder,
   createNote,
   deleteCanvas,
+  deleteDatabase,
   deleteFolder,
   deleteNote,
   ensureStarterVault,
@@ -39,6 +40,7 @@ import {
   readInk,
   readNote,
   renameCanvas,
+  renameDatabase,
   renameNote,
   resolveSafeAssetAbsPath,
   saveAssetBuffer,
@@ -521,6 +523,7 @@ function registerIpcHandlers() {
         name: string;
         icon?: string;
         description?: string;
+        sourceFolder?: string;
       }
     ) => {
       suppressWatchBriefly();
@@ -531,6 +534,16 @@ function registerIpcHandlers() {
   ipcMain.handle('db:update-config', async (_event, config: DatabaseConfig) => {
     suppressWatchBriefly();
     return updateDatabaseConfig(activeVaultPath, config);
+  });
+
+  ipcMain.handle('db:rename', async (_event, baseId: string, newName: string) => {
+    suppressWatchBriefly();
+    return renameDatabase(activeVaultPath, baseId, newName);
+  });
+
+  ipcMain.handle('db:delete', async (_event, baseId: string) => {
+    suppressWatchBriefly();
+    return deleteDatabase(activeVaultPath, baseId);
   });
 
   ipcMain.handle('canvas:read', async (_event, canvasId: string) =>
@@ -785,6 +798,13 @@ app.whenReady().then(async () => {
     const dockIcon = resolveAppIcon();
     if (dockIcon) app.dock.setIcon(dockIcon);
   }
+
+  app.setAboutPanelOptions({
+    applicationName: 'Kalem',
+    applicationVersion: app.getVersion(),
+    version: '',
+    copyright: 'Kalem — Local-First Spatial Workspace',
+  });
 
   Menu.setApplicationMenu(
     buildApplicationMenu({

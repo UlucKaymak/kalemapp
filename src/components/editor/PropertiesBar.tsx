@@ -15,6 +15,7 @@ import {
   parsePageCustomProps,
   serializePageCustomProps,
 } from '@shared/frontmatter';
+import { getBaseSourceFolder } from '@shared/baseEngine';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
@@ -441,7 +442,10 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
               </div>
               <div className="max-h-28 overflow-y-auto space-y-0.5">
                 {bases.map((b) => {
-                  const active = prop.relationTarget === b.id;
+                  const active =
+                    prop.relationTarget === b.id ||
+                    (Boolean(prop.relationTarget) &&
+                      prop.relationTarget === getBaseSourceFolder(b));
                   return (
                     <button
                       key={b.id}
@@ -584,7 +588,10 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
   const closeEditMenu = useCallback(() => setEditingPropMenu(null), []);
 
   const ownerBase = useMemo(
-    () => (note.folder ? bases.find((b) => b.id === note.folder) || null : null),
+    () =>
+      note.folder
+        ? bases.find((b) => getBaseSourceFolder(b) === note.folder) || null
+        : null,
     [bases, note.folder]
   );
 

@@ -13,6 +13,7 @@ import type { ActivityPanel } from './ActivityBar';
 import { useDismissable } from '@/hooks/useDismissable';
 import { useI18n } from '@/lib/i18n';
 import { AppIcon } from '@/components/common/AppIcon';
+import { noteMatchesBase } from '@shared/baseEngine';
 import { buildNoteSearchIndex, queryNoteSearchIndex } from '@/lib/searchEngine';
 import {
   AtSign,
@@ -73,14 +74,16 @@ interface SideBarProps {
   onCloseTab: (tabId: string) => void;
   onCreateNote: (folder?: string) => void;
   onCreateFolder: (parentFolder?: string) => void;
-  onCreateDatabase: () => void;
+  onCreateDatabase: (parentFolder?: string) => void;
   onCreateCanvas?: (folder?: string) => void;
   onRenameNote: (noteId: string, newTitle: string) => Promise<void>;
   onRenameCanvas?: (canvasId: string, newName: string) => Promise<void>;
+  onRenameDatabase?: (baseId: string, newName: string) => Promise<void>;
   onMoveNote: (noteId: string, targetFolder: string) => Promise<void>;
   onDuplicateNote: (noteId: string) => Promise<void>;
   onDeleteNote: (noteId: string) => Promise<void>;
   onDeleteCanvas?: (canvasId: string) => Promise<void>;
+  onDeleteDatabase?: (baseId: string) => Promise<void>;
   onDeleteFolder: (folderPath: string) => Promise<void>;
   onRevealInFileManager: (relativePath: string) => Promise<boolean>;
   platform: string;
@@ -127,10 +130,12 @@ export const SideBar: React.FC<SideBarProps> = ({
   onCreateCanvas,
   onRenameNote,
   onRenameCanvas,
+  onRenameDatabase,
   onMoveNote,
   onDuplicateNote,
   onDeleteNote,
   onDeleteCanvas,
+  onDeleteDatabase,
   onDeleteFolder,
   onRevealInFileManager,
   platform,
@@ -202,6 +207,8 @@ export const SideBar: React.FC<SideBarProps> = ({
       await onRenameNote(node.id, trimmed);
     } else if (node.type === 'canvas') {
       await onRenameCanvas?.(node.id, trimmed);
+    } else if (node.type === 'base') {
+      await onRenameDatabase?.(node.id, trimmed);
     }
   };
 
@@ -366,9 +373,12 @@ export const SideBar: React.FC<SideBarProps> = ({
     }
 
     const isCanvas = node.type === 'canvas';
-    const isActive = isCanvas
-      ? activeTabId === `canvas:${node.id}`
-      : activeTabId === `note:${node.id}`;
+    const isBaseFile = node.type === 'base';
+    const isActive = isBaseFile
+      ? activeTabId === `db:${node.id}`
+      : isCanvas
+        ? activeTabId === `canvas:${node.id}`
+        : activeTabId === `note:${node.id}`;
     const isRenaming = renamingId === node.id;
 
     if (isRenaming) {
@@ -379,7 +389,14 @@ export const SideBar: React.FC<SideBarProps> = ({
           style={{ paddingLeft: `${22 + depth * 12}px` }}
         >
           <span className="shrink-0 w-4 flex items-center justify-center text-[12px] leading-none">
-            {isCanvas ? (
+            {isBaseFile ? (
+              <AppIcon
+                icon={node.icon}
+                fallback="database"
+                size={13}
+                className="text-[var(--accent)]"
+              />
+            ) : isCanvas ? (
               <LayoutDashboard size={13} className="text-[var(--accent)]" />
             ) : (
               <AppIcon
@@ -416,9 +433,9 @@ export const SideBar: React.FC<SideBarProps> = ({
       <button
         key={node.id}
         type="button"
-        draggable={!isCanvas}
+        draggable={!isCanvas && !isBaseFile}
         onDragStart={(e) => {
-          if (isCanvas) return;
+          if (isCanvas || isBaseFile) return;
           setDraggedNoteId(node.id);
           e.dataTransfer.setData('text/plain', node.id);
           e.dataTransfer.effectAllowed = 'copyMove';
@@ -427,13 +444,21 @@ export const SideBar: React.FC<SideBarProps> = ({
           setDraggedNoteId(null);
           setDropTargetFolder(null);
         }}
-        onClick={() => (isCanvas ? onSelectCanvas?.(node.id) : onSelectNote(node.id))}
+        onClick={() =>
+          isBaseFile
+            ? onSelectDatabase(node.id)
+            : isCanvas
+              ? onSelectCanvas?.(node.id)
+              : onSelectNote(node.id)
+        }
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
           setContextMenu({ x: e.clientX, y: e.clientY, node });
         }}
-        className={`w-full flex items-center gap-1.5 h-[24px] pr-2 text-[13px] text-left cursor-pointer select-none transition-colors outline-none ${
+        className={`w-full flex items-center gap-1.5 ${
+          compactDensity ? 'h-[21px]' : 'h-[24px]'
+        } pr-2 text-[13px] text-left cursor-pointer select-none transition-colors outline-none ${
           draggedNoteId === node.id ? 'opacity-45' : ''
         } ${
           isActive
@@ -443,7 +468,14 @@ export const SideBar: React.FC<SideBarProps> = ({
         style={{ paddingLeft: `${22 + depth * 12}px` }}
       >
         <span className="shrink-0 w-4 flex items-center justify-center text-[12px] leading-none">
-          {isCanvas ? (
+          {isBaseFile ? (
+            <AppIcon
+              icon={node.icon}
+              fallback="database"
+              size={13}
+              className="text-[var(--accent)]"
+            />
+          ) : isCanvas ? (
             <LayoutDashboard size={13} className="text-[var(--accent)]" />
           ) : (
             <AppIcon
@@ -455,6 +487,11 @@ export const SideBar: React.FC<SideBarProps> = ({
           )}
         </span>
         <span className="truncate flex-1 leading-none">{node.name}</span>
+        {isBaseFile && (
+          <span className="text-[9px] font-mono-code px-1 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold">
+            BASE
+          </span>
+        )}
         {isCanvas && (
           <span className="text-[9px] font-mono-code px-1 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)]">
             CANVAS
@@ -499,9 +536,9 @@ export const SideBar: React.FC<SideBarProps> = ({
             {showNewBaseButton && (
               <button
                 type="button"
-                onClick={onCreateDatabase}
+                onClick={() => onCreateDatabase()}
                 className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                title="Yeni Base Oluştur"
+                title="Yeni Base Oluştur (.base)"
               >
                 <Database size={14} />
               </button>
@@ -907,7 +944,7 @@ export const SideBar: React.FC<SideBarProps> = ({
         <div className="flex-1 flex flex-col min-h-0 px-3 pb-3">
           <button
             type="button"
-            onClick={onCreateDatabase}
+            onClick={() => onCreateDatabase()}
             className="w-full mb-3 py-1.5 px-3 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer transition"
           >
             <Plus size={13} />
@@ -916,7 +953,7 @@ export const SideBar: React.FC<SideBarProps> = ({
 
           <div className="flex-1 overflow-y-auto space-y-1.5">
             {databases.map((db) => {
-              const count = notes.filter((n) => n.folder === db.id).length;
+              const count = notes.filter((n) => noteMatchesBase(n, db)).length;
               const isActive = activeTabId === `db:${db.id}`;
               return (
                 <button
@@ -937,7 +974,13 @@ export const SideBar: React.FC<SideBarProps> = ({
                       className="text-[var(--text-secondary)]"
                     />
                     <span className="truncate flex-1">{db.name}</span>
-                    <TableProperties size={13} className="text-[var(--text-muted)]" />
+                    {db.filePath ? (
+                      <span className="text-[9.5px] font-mono-code px-1 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-medium">
+                        .base
+                      </span>
+                    ) : (
+                      <TableProperties size={13} className="text-[var(--text-muted)]" />
+                    )}
                   </div>
                   <div className="text-[11px] text-[var(--text-muted)] mt-1">
                     {count} not · {db.views?.length || 1} görünüm
@@ -1061,6 +1104,19 @@ export const SideBar: React.FC<SideBarProps> = ({
                   <FilePlus size={13} className="text-[var(--text-secondary)]" />
                   <span>{t('sidebar.newNote')}</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetPath = contextMenu.node.path;
+                    setExpandedFolders((prev) => ({ ...prev, [targetPath]: true }));
+                    setContextMenu(null);
+                    onCreateDatabase(targetPath);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                >
+                  <Database size={13} className="text-[var(--text-secondary)]" />
+                  <span>Yeni Base (.base)</span>
+                </button>
                 {onCreateCanvas && (
                   <button
                     type="button"
@@ -1079,7 +1135,9 @@ export const SideBar: React.FC<SideBarProps> = ({
               </>
             )}
 
-            {(contextMenu.node.type === 'note' || contextMenu.node.type === 'canvas') && (
+            {(contextMenu.node.type === 'note' ||
+              contextMenu.node.type === 'canvas' ||
+              contextMenu.node.type === 'base') && (
               <>
                 <button
                   type="button"
@@ -1136,6 +1194,8 @@ export const SideBar: React.FC<SideBarProps> = ({
                   await onDeleteNote(target.id);
                 } else if (target.type === 'canvas') {
                   await onDeleteCanvas?.(target.id);
+                } else if (target.type === 'base') {
+                  await onDeleteDatabase?.(target.id);
                 } else {
                   await onDeleteFolder(target.path);
                 }

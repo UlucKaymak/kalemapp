@@ -6,7 +6,7 @@
 
 ## Mimari Kararlar
 - **Platform:** Electron + React 19 + TypeScript + Vite + Tailwind CSS v4
-- **Depolama (Local-First Vault):** Tüm notlar standart `.md` + YAML frontmatter dosyaları olarak yerel klasörde saklanır (`~/Documents/Kalem Vault` varsayılan, kullanıcı istediği klasörü seçebilir). Veritabanları `.kalem-base.json` (eski `.terracota-base.json` / `.terracota-db.json` ile geriye uyumlu) şeması içeren Vault klasörleridir; her satır/kart/etkinlik aynı zamanda gerçek bir `.md` notudur.
+- **Depolama (Local-First Vault):** Tüm notlar standart `.md` + YAML frontmatter dosyaları olarak yerel klasörde saklanır (`~/Documents/Kalem Vault` varsayılan, kullanıcı istediği klasörü seçebilir). Veritabanları doğrudan diskte okunabilir YAML biçiminde **`.base`** dosyaları olarak saklanır (eski klasör tabanlı `.kalem-base.json` / `.terracota-base.json` / `.terracota-db.json` yapılarıyla %100 geriye uyumludur); her satır/kart/etkinlik aynı zamanda gerçek bir `.md` notudur.
 - **Editör:** TipTap (ProseMirror) tabanlı hibrit blok editör — Slash (`/`) komut menüsü, Callout blokları (`> [!note|tip|info|warning]`), katlanabilir Toggle blokları (`<details>`), görev listeleri, tablolar, `[[Wikilink]]` otomatik tamamlama/tıklanabilir çipler ve ham Markdown + YAML kaynak modu.
 - **Tasarım Sistemi:** Sıcak pişmiş toprak / kil (**Terracotta**) renk paleti, Açık (Warm Parchment) ve Koyu (Kiln Charcoal) tema desteği.
 
@@ -24,6 +24,17 @@
 ---
 
 ## Geliştirme Günlüğü
+
+### 2026-12-14 — Birinci Sınıf `.base` YAML Veritabanı Dosyaları
+- **`.base` Dosya Motoru (`shared/types.ts`, `shared/baseEngine.ts`, `electron/vaultService.ts`, `electron/main.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
+  - Yeni oluşturulan tüm veritabanları artık doğrudan Vault içinde insan tarafından okunabilir YAML biçiminde `<Ad>.base` dosyası olarak saklanır (`name`, `icon`, `description`, `sourceFolder`, `properties`, `views`, `activeViewId`).
+  - `sourceFolder` desteğiyle bir `.base` dosyası kendi kayıt klasöründeki (veya boş bırakıldığında tüm Vault'taki) `.md` notlarını sorgulayabilir; eski `.kalem-base.json` / `.terracota-base.json` / `.terracota-db.json` klasör tabanlı veritabanları kayıpsız biçimde taranmaya devam eder.
+  - `db:rename` ve `db:delete` IPC kanalları eklendi; `.base` dosyasını yeniden adlandırmak veya silmek bağlı `.md` kayıt klasörünü korur.
+- **Gezgin & Base Arayüzü (`SideBar.tsx`, `App.tsx`, `BaseView.tsx`, `PropertiesBar.tsx`, `BasePropertyCell.tsx`, `BaseFilterSortBar.tsx`, `BaseColumnHeaderMenu.tsx`, `InlineBaseNode.tsx`):**
+  - `.base` dosyaları Sol Gezginde `BASE` rozetli birinci sınıf dosya öğesi olarak listelenir; satır içi yeniden adlandırma, Finder/Dosya Yöneticisinde gösterme, klasör sağ tıkından **Yeni Base (.base)** oluşturma ve silme desteklenir.
+  - İlişki (`relation`), filtreler, gömülü Inline Base blokları ve `[[Wikilink]]` yönlendirmesi hem `.base` dosya kimliklerini (`Projeler.base`) hem de kaynak klasör adlarını (`Projeler`) sorunsuz çözümler.
+- **Testler (`tests/core.test.ts`):**
+  - `.base` YAML serileştirme/ayrıştırma, oluşturma, tarama, güncelleme, yeniden adlandırma, silme, ilişki çözümleme ve eski `.kalem-base.json` geriye uyumluluk testleri eklendi (32/32 test geçti).
 
 ### 2026-12-14 — Ayarlardan Kullanıcı Ayarları Klasörünü Açma (`userData`)
 - **Electron IPC & API (`electron/main.ts`, `electron/preload.ts`, `shared/types.ts`, `src/lib/vaultClient.ts`):**

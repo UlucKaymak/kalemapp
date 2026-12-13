@@ -1,3 +1,4 @@
+import YAML from 'yaml';
 import type {
   BaseCalculationType,
   BaseConfig,
@@ -10,11 +11,86 @@ import type {
   NoteSummary,
 } from './types';
 
+export function isBaseFilePath(idOrPath?: string | null): boolean {
+  return Boolean(idOrPath && idOrPath.toLowerCase().endsWith('.base'));
+}
+
+export function getBaseSourceFolder(
+  base: Pick<BaseConfig, 'id' | 'sourceFolder'>
+): string {
+  if (typeof base.sourceFolder === 'string') return base.sourceFolder;
+  return isBaseFilePath(base.id) ? '' : base.id;
+}
+
+export function noteMatchesBase(
+  note: Pick<NoteSummary, 'folder'>,
+  base: Pick<BaseConfig, 'id' | 'sourceFolder'>
+): boolean {
+  const target = getBaseSourceFolder(base);
+  if (!target) return true;
+  return note.folder === target || note.folder.startsWith(`${target}/`);
+}
+
+export function resolveRelationFolder(
+  relationTarget: string | undefined,
+  bases: Pick<BaseConfig, 'id' | 'name' | 'sourceFolder'>[]
+): string {
+  if (!relationTarget) return '';
+  const lower = relationTarget.toLowerCase();
+  const matched = bases.find(
+    (b) =>
+      b.id.toLowerCase() === lower ||
+      b.id.replace(/\.base$/i, '').toLowerCase() === lower ||
+      b.name.toLowerCase() === lower ||
+      getBaseSourceFolder(b).toLowerCase() === lower
+  );
+  if (matched) return getBaseSourceFolder(matched);
+  return relationTarget.replace(/\.base$/i, '');
+}
+
+export function parseBaseFileContent(raw: string): Partial<BaseConfig> {
+  const trimmed = raw.trim();
+  if (!trimmed) return {};
+  try {
+    const parsed = YAML.parse(trimmed);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as Partial<BaseConfig>;
+    }
+    return {};
+  } catch {
+    try {
+      return JSON.parse(trimmed) as Partial<BaseConfig>;
+    } catch {
+      return {};
+    }
+  }
+}
+
+export function serializeBaseFileContent(config: BaseConfig): string {
+  const payload: Record<string, unknown> = {
+    name: config.name,
+    icon: config.icon || 'ms:database',
+  };
+  if (config.description) payload.description = config.description;
+  if (typeof config.sourceFolder === 'string') {
+    payload.sourceFolder = config.sourceFolder;
+  }
+  if (config.titleLabel) payload.titleLabel = config.titleLabel;
+  if (config.titleDescription) payload.titleDescription = config.titleDescription;
+  if (config.activeViewId) payload.activeViewId = config.activeViewId;
+  if (config.groupBy) payload.groupBy = config.groupBy;
+  if (config.dateProperty) payload.dateProperty = config.dateProperty;
+  payload.properties = config.properties;
+  payload.views = config.views;
+  return YAML.stringify(payload, { lineWidth: 120 });
+}
+
 export function normalizeBaseConfig(
   raw: Partial<BaseConfig>,
-  folderId: string,
+  baseId: string,
   fallbackName: string,
-  defaultProperties: BasePropertyDef[]
+  defaultProperties: BasePropertyDef[],
+  opts?: { filePath?: string; defaultSourceFolder?: string }
 ): BaseConfig {
   const properties =
     Array.isArray(raw.properties) && raw.properties.length > 0
@@ -119,10 +195,22 @@ export function normalizeBaseConfig(
     }
   }
 
+  const filePath = opts?.filePath || raw.filePath;
+  const sourceFolder =
+    typeof raw.sourceFolder === 'string'
+      ? raw.sourceFolder
+      : opts?.defaultSourceFolder !== undefined
+        ? opts.defaultSourceFolder
+        : isBaseFilePath(baseId)
+          ? ''
+          : baseId;
+
   return {
-    id: folderId,
+    id: baseId,
+    ...(filePath ? { filePath } : {}),
+    sourceFolder,
     name: raw.name || fallbackName,
-    icon: raw.icon || 'database',
+    icon: raw.icon || 'ms:database',
     description: raw.description,
     titleLabel: raw.titleLabel,
     titleDescription: raw.titleDescription,

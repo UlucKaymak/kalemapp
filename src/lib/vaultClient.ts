@@ -29,7 +29,12 @@ import {
   serializeFrontmatter,
   slugifyHandle,
 } from '@shared/frontmatter';
-import { normalizeBaseConfig } from '@shared/baseEngine';
+import {
+  isBaseFilePath,
+  normalizeBaseConfig,
+  parseBaseFileContent,
+  serializeBaseFileContent,
+} from '@shared/baseEngine';
 import {
   DEFAULT_BASE_PROPERTIES,
   getStarterVaultFiles,
@@ -186,9 +191,27 @@ function createBrowserFallbackAPI(): KalemAPI {
     const canvases: CanvasSummary[] = [];
     const bases: BaseConfig[] = [];
     const baseByFolder = new Map<string, BaseConfig>();
+    const standaloneBaseFiles: BaseConfig[] = [];
 
     for (const [filePath, entry] of Object.entries(store.files)) {
-      if (
+      if (filePath.toLowerCase().endsWith('.base')) {
+        try {
+          const parsed = parseBaseFileContent(entry.raw);
+          const parts = filePath.split('/');
+          const parentDir = parts.length > 1 ? parts.slice(0, -1).join('/') : '';
+          const fallbackName = parts[parts.length - 1].replace(/\.base$/i, '');
+          const cfg = normalizeBaseConfig(
+            parsed,
+            filePath,
+            fallbackName,
+            DEFAULT_BASE_PROPERTIES,
+            { filePath, defaultSourceFolder: parentDir }
+          );
+          standaloneBaseFiles.push(cfg);
+        } catch {
+          // ignore
+        }
+      } else if (
         filePath.endsWith('/.kalem-base.json') ||
         filePath.endsWith('/.terracota-base.json') ||
         filePath.endsWith('/.terracota-db.json')
@@ -203,7 +226,8 @@ function createBrowserFallbackAPI(): KalemAPI {
             parsed,
             folder,
             folder.split('/').pop() || folder,
-            DEFAULT_BASE_PROPERTIES
+            DEFAULT_BASE_PROPERTIES,
+            { defaultSourceFolder: folder }
           );
           baseByFolder.set(folder, cfg);
         } catch {
@@ -235,6 +259,9 @@ function createBrowserFallbackAPI(): KalemAPI {
       }
     }
 
+    for (const cfg of standaloneBaseFiles) {
+      bases.push(cfg);
+    }
     for (const cfg of baseByFolder.values()) {
       bases.push(cfg);
     }
@@ -281,6 +308,26 @@ function createBrowserFallbackAPI(): KalemAPI {
       };
       if (note.folder) {
         const parent = ensureFolderNode(note.folder);
+        parent.children!.push(node);
+      } else {
+        roots.push(node);
+      }
+    }
+
+    for (const b of standaloneBaseFiles) {
+      const parts = b.id.split('/');
+      const parentDir = parts.length > 1 ? parts.slice(0, -1).join('/') : '';
+      const node: VaultTreeNode = {
+        id: b.id,
+        name: b.name,
+        path: b.id,
+        type: 'base',
+        icon: b.icon,
+        isBase: true,
+        isDatabase: true,
+      };
+      if (parentDir) {
+        const parent = ensureFolderNode(parentDir);
         parent.children!.push(node);
       } else {
         roots.push(node);
@@ -579,40 +626,65 @@ function createBrowserFallbackAPI(): KalemAPI {
     revealInFileManager: async () => false,
     createDatabase: async (options) => {
       const store = loadMemoryStore();
-      const safe = sanitizeName(options.name);
-      const rel = options.parentFolder ? `${options.parentFolder}/${safe}` : safe;
-      if (!store.folders.includes(rel)) store.folders.push(rel);
+      const displayName = options.name.trim() || 'Yeni Base';
+      const safe = sanitizeName(displayName);
+      const parent = (options.parentFolder || '').replace(/^\/+|\/+$/g, '');
+      let candidate = safe;
+      let fileRel = parent ? `${parent}/${candidate}.base` : `${candidate}.base`;
+      let counter = 2;
+      while (store.files[fileRel]) {
+        candidate = `${safe} ${counter}`;
+        fileRel = parent ? `${parent}/${candidate}.base` : `${candidate}.base`;
+        counter += 1;
+      }
+      const sourceFolder =
+        typeof options.sourceFolder === 'string'
+          ? options.sourceFolder
+          : parent
+            ? `${parent}/${candidate}`
+            : candidate;
+      if (sourceFolder && !store.folders.includes(sourceFolder)) {
+        store.folders.push(sourceFolder);
+      }
       const cfg = normalizeBaseConfig(
         {
-          name: options.name.trim() || safe,
-          icon: options.icon || 'database',
+          name: displayName,
+          icon: options.icon || 'ms:database',
           description:
             options.description ||
-            'Bu Base klasöründeki her .md notu canlı bir kayıt olarak görünür.',
+            'Bu Base dosyasındaki her .md notu canlı bir kayıt olarak görünür.',
+          sourceFolder,
         },
-        rel,
-        options.name.trim() || safe,
-        DEFAULT_BASE_PROPERTIES
+        fileRel,
+        displayName,
+        DEFAULT_BASE_PROPERTIES,
+        { filePath: fileRel, defaultSourceFolder: sourceFolder }
       );
       const now = Date.now();
-      store.files[`${rel}/.kalem-base.json`] = {
-        raw: JSON.stringify(cfg, null, 2),
+      store.files[fileRel] = {
+        raw: serializeBaseFileContent(cfg),
         updatedAt: now,
         createdAt: now,
       };
-      const firstRaw = serializeFrontmatter(
-        {
-          title: 'İlk Kayıt',
-          icon: 'sparkles',
-          status: 'Planlandı',
-          priority: 'Orta',
-          dueDate: new Date().toISOString().slice(0, 10),
-          done: false,
-          tags: ['yeni'],
-        },
-        'Bu kayıt yeni oluşturulan Base tabanının ilk notudur.'
-      );
-      store.files[`${rel}/İlk Kayıt.md`] = { raw: firstRaw, updatedAt: now, createdAt: now };
+      if (sourceFolder && options.sourceFolder === undefined) {
+        const firstRaw = serializeFrontmatter(
+          {
+            title: 'İlk Kayıt',
+            icon: 'ms:stars',
+            status: 'Not started',
+            priority: 'Orta',
+            dueDate: new Date().toISOString().slice(0, 10),
+            done: false,
+            tags: ['yeni'],
+          },
+          'Bu kayıt yeni oluşturulan Base veritabanının ilk notudur.'
+        );
+        store.files[`${sourceFolder}/İlk Kayıt.md`] = {
+          raw: firstRaw,
+          updatedAt: now,
+          createdAt: now,
+        };
+      }
       saveMemoryStore(store);
       notify();
       return cfg;
@@ -620,14 +692,74 @@ function createBrowserFallbackAPI(): KalemAPI {
     updateDatabaseConfig: async (config) => {
       const store = loadMemoryStore();
       const now = Date.now();
-      store.files[`${config.id}/.kalem-base.json`] = {
-        raw: JSON.stringify(config, null, 2),
-        updatedAt: now,
-        createdAt: now,
-      };
+      const targetFile = config.filePath || (isBaseFilePath(config.id) ? config.id : null);
+      if (targetFile) {
+        store.files[targetFile] = {
+          raw: serializeBaseFileContent(config),
+          updatedAt: now,
+          createdAt: store.files[targetFile]?.createdAt || now,
+        };
+      } else {
+        store.files[`${config.id}/.kalem-base.json`] = {
+          raw: JSON.stringify(config, null, 2),
+          updatedAt: now,
+          createdAt: now,
+        };
+      }
       saveMemoryStore(store);
       notify();
       return config;
+    },
+    renameDatabase: async (baseId, newName) => {
+      const store = loadMemoryStore();
+      const cleanName = newName.trim();
+      if (!cleanName) return null;
+      if (isBaseFilePath(baseId)) {
+        const entry = store.files[baseId];
+        if (!entry) return null;
+        const parts = baseId.split('/');
+        const parent = parts.length > 1 ? parts.slice(0, -1).join('/') : '';
+        const safe = sanitizeName(cleanName);
+        let nextRel = parent ? `${parent}/${safe}.base` : `${safe}.base`;
+        if (nextRel.toLowerCase() !== baseId.toLowerCase()) {
+          let counter = 2;
+          while (store.files[nextRel]) {
+            nextRel = parent ? `${parent}/${safe} ${counter}.base` : `${safe} ${counter}.base`;
+            counter += 1;
+          }
+        }
+        const parsed = parseBaseFileContent(entry.raw);
+        const updated = normalizeBaseConfig(
+          { ...parsed, name: cleanName },
+          nextRel,
+          cleanName,
+          DEFAULT_BASE_PROPERTIES,
+          { filePath: nextRel, defaultSourceFolder: parent }
+        );
+        delete store.files[baseId];
+        store.files[nextRel] = {
+          raw: serializeBaseFileContent(updated),
+          updatedAt: Date.now(),
+          createdAt: entry.createdAt,
+        };
+        saveMemoryStore(store);
+        notify();
+        return updated;
+      }
+      return null;
+    },
+    deleteDatabase: async (baseId) => {
+      const store = loadMemoryStore();
+      if (isBaseFilePath(baseId)) {
+        delete store.files[baseId];
+      } else {
+        delete store.files[`${baseId}/.kalem-base.json`];
+        delete store.files[`${baseId}/.terracota-base.json`];
+        delete store.files[`${baseId}/.terracota-db.json`];
+      }
+      saveMemoryStore(store);
+      notify();
+      return true;
     },
     readCanvas: async (canvasId) => {
       const store = loadMemoryStore();

@@ -31,7 +31,12 @@ import {
   serializeFrontmatter,
   slugifyHandle,
 } from '../shared/frontmatter';
-import { normalizeBaseConfig } from '../shared/baseEngine';
+import {
+  isBaseFilePath,
+  normalizeBaseConfig,
+  parseBaseFileContent,
+  serializeBaseFileContent,
+} from '../shared/baseEngine';
 import { DEFAULT_BASE_PROPERTIES, getStarterVaultFiles } from './starterVault';
 
 const BASE_CONFIG_FILENAME = '.kalem-base.json';
@@ -225,6 +230,31 @@ async function parseNoteFile(
   };
 }
 
+async function readBaseFile(
+  vaultPath: string,
+  relPosix: string,
+  parentRelDir: string
+): Promise<BaseConfig | null> {
+  try {
+    const absPath = ensureInsideVault(vaultPath, relPosix);
+    const raw = await fs.readFile(absPath, 'utf8');
+    const parsed = parseBaseFileContent(raw);
+    const baseName = path.posix.basename(relPosix).replace(/\.base$/i, '');
+    return normalizeBaseConfig(
+      parsed,
+      relPosix,
+      baseName,
+      DEFAULT_BASE_PROPERTIES,
+      {
+        filePath: relPosix,
+        defaultSourceFolder: parentRelDir,
+      }
+    );
+  } catch {
+    return null;
+  }
+}
+
 async function readBaseConfigInFolder(
   vaultPath: string,
   relPosix: string,
@@ -239,7 +269,8 @@ async function readBaseConfigInFolder(
         parsed,
         relPosix,
         folderName,
-        DEFAULT_BASE_PROPERTIES
+        DEFAULT_BASE_PROPERTIES,
+        { defaultSourceFolder: relPosix }
       );
     } catch {
       // try next
@@ -307,6 +338,24 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
           isDatabase: Boolean(baseConfig),
           children,
         });
+      } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.base')) {
+        try {
+          const baseCfg = await readBaseFile(vaultPath, relPosix, relDir);
+          if (baseCfg) {
+            bases.push(baseCfg);
+            nodes.push({
+              id: baseCfg.id,
+              name: baseCfg.name,
+              path: relPosix,
+              type: 'base',
+              icon: baseCfg.icon,
+              isBase: true,
+              isDatabase: true,
+            });
+          }
+        } catch (err) {
+          console.error('[kalem] Failed to parse .base file:', relPosix, err);
+        }
       } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.canvas')) {
         try {
           const doc = await readCanvas(vaultPath, relPosix);
@@ -791,46 +840,67 @@ export async function createDatabase(
     name: string;
     icon?: string;
     description?: string;
+    sourceFolder?: string;
   }
 ): Promise<BaseConfig> {
-  const folderRel = await createFolder(
-    vaultPath,
-    options.parentFolder || '',
-    options.name
-  );
+  const displayName = options.name.trim() || 'Yeni Base';
+  const safeBase = sanitizeFileName(displayName);
+  const parent = (options.parentFolder || '').replace(/^\/+|\/+$/g, '');
+
+  // Pick unique .base filename in parentFolder
+  let candidateBase = safeBase;
+  let counter = 2;
+  let fileRel = parent ? `${parent}/${candidateBase}.base` : `${candidateBase}.base`;
+  while (true) {
+    try {
+      await fs.access(ensureInsideVault(vaultPath, fileRel));
+      candidateBase = `${safeBase} ${counter}`;
+      fileRel = parent ? `${parent}/${candidateBase}.base` : `${candidateBase}.base`;
+      counter += 1;
+    } catch {
+      break;
+    }
+  }
+
+  // Companion folder for this Base's .md records (unless an explicit sourceFolder was passed)
+  const sourceFolder =
+    typeof options.sourceFolder === 'string'
+      ? options.sourceFolder
+      : await createFolder(vaultPath, parent, candidateBase);
 
   const config = normalizeBaseConfig(
     {
-      name: options.name.trim() || 'Yeni Base',
-      icon: options.icon || 'database',
+      name: displayName,
+      icon: options.icon || 'ms:database',
       description:
         options.description ||
-        'Bu Base klasöründeki her .md notu canlı bir kayıt olarak görünür.',
+        'Bu Base dosyasındaki her .md notu canlı bir kayıt olarak görünür.',
+      sourceFolder,
     },
-    folderRel,
-    options.name.trim() || 'Yeni Base',
-    DEFAULT_BASE_PROPERTIES
+    fileRel,
+    displayName,
+    DEFAULT_BASE_PROPERTIES,
+    { filePath: fileRel, defaultSourceFolder: sourceFolder }
   );
 
-  const configAbs = ensureInsideVault(
-    vaultPath,
-    `${folderRel}/${BASE_CONFIG_FILENAME}`
-  );
-  await atomicWriteFile(configAbs, JSON.stringify(config, null, 2));
+  const fileAbs = ensureInsideVault(vaultPath, fileRel);
+  await atomicWriteFile(fileAbs, serializeBaseFileContent(config));
 
-  await createNote(vaultPath, {
-    folder: folderRel,
-    title: 'İlk Kayıt',
-    frontmatter: {
-      icon: 'sparkles',
-      status: 'Planlandı',
-      priority: 'Orta',
-      dueDate: new Date().toISOString().slice(0, 10),
-      done: false,
-      tags: ['yeni'],
-    },
-    content: 'Bu kayıt yeni oluşturulan Base tabanının ilk notudur.',
-  });
+  if (sourceFolder && options.sourceFolder === undefined) {
+    await createNote(vaultPath, {
+      folder: sourceFolder,
+      title: 'İlk Kayıt',
+      frontmatter: {
+        icon: 'ms:stars',
+        status: 'Not started',
+        priority: 'Orta',
+        dueDate: new Date().toISOString().slice(0, 10),
+        done: false,
+        tags: ['yeni'],
+      },
+      content: 'Bu kayıt yeni oluşturulan Base veritabanının ilk notudur.',
+    });
+  }
 
   return config;
 }
@@ -839,12 +909,99 @@ export async function updateDatabaseConfig(
   vaultPath: string,
   config: BaseConfig
 ): Promise<BaseConfig> {
+  const targetFile = config.filePath || (isBaseFilePath(config.id) ? config.id : null);
+  if (targetFile) {
+    const abs = ensureInsideVault(vaultPath, targetFile);
+    await atomicWriteFile(abs, serializeBaseFileContent(config));
+    return config;
+  }
   const configAbs = ensureInsideVault(
     vaultPath,
     `${config.id}/${BASE_CONFIG_FILENAME}`
   );
   await atomicWriteFile(configAbs, JSON.stringify(config, null, 2));
   return config;
+}
+
+export async function renameDatabase(
+  vaultPath: string,
+  baseId: string,
+  newName: string
+): Promise<BaseConfig | null> {
+  const cleanName = newName.trim();
+  if (!cleanName) return null;
+
+  if (isBaseFilePath(baseId)) {
+    const oldAbs = ensureInsideVault(vaultPath, baseId);
+    let raw = '';
+    try {
+      raw = await fs.readFile(oldAbs, 'utf8');
+    } catch {
+      return null;
+    }
+    const dir = path.posix.dirname(baseId);
+    const parent = dir === '.' ? '' : dir;
+    const safeNew = sanitizeFileName(cleanName);
+    let targetRel = parent ? `${parent}/${safeNew}.base` : `${safeNew}.base`;
+
+    if (targetRel.toLowerCase() !== baseId.toLowerCase()) {
+      let counter = 2;
+      while (true) {
+        try {
+          await fs.access(ensureInsideVault(vaultPath, targetRel));
+          targetRel = parent
+            ? `${parent}/${safeNew} ${counter}.base`
+            : `${safeNew} ${counter}.base`;
+          counter += 1;
+        } catch {
+          break;
+        }
+      }
+    }
+
+    const parsed = parseBaseFileContent(raw);
+    const updated = normalizeBaseConfig(
+      { ...parsed, name: cleanName },
+      targetRel,
+      cleanName,
+      DEFAULT_BASE_PROPERTIES,
+      { filePath: targetRel, defaultSourceFolder: parent }
+    );
+
+    const newAbs = ensureInsideVault(vaultPath, targetRel);
+    await atomicWriteFile(newAbs, serializeBaseFileContent(updated));
+    if (path.resolve(oldAbs) !== path.resolve(newAbs)) {
+      await fs.unlink(oldAbs).catch(() => {});
+    }
+    return updated;
+  }
+
+  // Legacy folder-based Base: update its display name inside config
+  const legacy = await readBaseConfigInFolder(vaultPath, baseId, baseId);
+  if (!legacy) return null;
+  const updated = { ...legacy, name: cleanName };
+  return updateDatabaseConfig(vaultPath, updated);
+}
+
+export async function deleteDatabase(
+  vaultPath: string,
+  baseId: string
+): Promise<boolean> {
+  try {
+    if (isBaseFilePath(baseId)) {
+      const abs = ensureInsideVault(vaultPath, baseId);
+      await fs.unlink(abs);
+      return true;
+    }
+    // Legacy folder-base: remove config dotfile(s) while preserving user .md notes
+    for (const candidate of [BASE_CONFIG_FILENAME, ...LEGACY_BASE_CONFIG_FILENAMES]) {
+      const abs = ensureInsideVault(vaultPath, `${baseId}/${candidate}`);
+      await fs.unlink(abs).catch(() => {});
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function saveAssetBuffer(

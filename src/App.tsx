@@ -1166,8 +1166,12 @@ export const App: React.FC = () => {
     async (target: string) => {
       if (!vault) return;
       const lower = target.toLowerCase();
+      const lowerNoExt = lower.replace(/\.base$/i, '');
       const foundBase = vault.bases.find(
-        (b) => b.id.toLowerCase() === lower || b.name.toLowerCase() === lower
+        (b) =>
+          b.id.toLowerCase() === lower ||
+          b.id.replace(/\.base$/i, '').toLowerCase() === lowerNoExt ||
+          b.name.toLowerCase() === lower
       );
       if (foundBase) {
         openDatabase(foundBase.id, foundBase);
@@ -1303,6 +1307,41 @@ export const App: React.FC = () => {
       setVault(index);
     },
     [client]
+  );
+
+  const handleRenameDatabase = useCallback(
+    async (baseId: string, newName: string) => {
+      if (!client.renameDatabase) return;
+      const renamed = await client.renameDatabase(baseId, newName);
+      if (!renamed) return;
+      const oldTabId = `db:${baseId}`;
+      const newTabId = `db:${renamed.id}`;
+      const renameInList = (list: EditorTab[]) =>
+        list.map((t) =>
+          t.id === oldTabId
+            ? { ...t, id: newTabId, title: renamed.name, icon: renamed.icon }
+            : t
+        );
+      setOpenTabs(renameInList);
+      setSplitTabs(renameInList);
+      if (activeTabId === oldTabId) setActiveTabId(newTabId);
+      if (splitActiveTabId === oldTabId) setSplitActiveTabId(newTabId);
+      const index = await client.scanVault();
+      setVault(index);
+    },
+    [client, activeTabId, splitActiveTabId]
+  );
+
+  const handleDeleteDatabase = useCallback(
+    async (baseId: string) => {
+      if (!client.deleteDatabase) return;
+      await client.deleteDatabase(baseId);
+      closeTab(`db:${baseId}`);
+      closeSplitTab(`db:${baseId}`);
+      const index = await client.scanVault();
+      setVault(index);
+    },
+    [client, closeTab, closeSplitTab]
   );
 
   const applySwitchedVault = useCallback(
@@ -1902,18 +1941,20 @@ export const App: React.FC = () => {
               setModal({ type: 'folder', parentFolder: parentFolder || '' });
               setModalInput('');
             }}
-            onCreateDatabase={() => {
-              setModal({ type: 'database', parentFolder: '' });
+            onCreateDatabase={(parentFolder) => {
+              setModal({ type: 'database', parentFolder: parentFolder || '' });
               setModalInput('');
               setModalIcon('database');
             }}
             onCreateCanvas={(folder) => handleCreateCanvas(folder || '')}
             onRenameNote={handleRenameNote}
             onRenameCanvas={handleRenameCanvas}
+            onRenameDatabase={handleRenameDatabase}
             onMoveNote={handleMoveNote}
             onDuplicateNote={handleDuplicateNote}
             onDeleteNote={handleDeleteNote}
             onDeleteCanvas={handleDeleteCanvas}
+            onDeleteDatabase={handleDeleteDatabase}
             onDeleteFolder={handleDeleteFolder}
             onRevealInFileManager={(relPath) => client.revealInFileManager(relPath)}
             platform={client.platform}
