@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+:root {
+  --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-notion-sans: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-notion-serif: 'Newsreader', Georgia, Cambria, 'Times New Roman', serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 :root,
 [data-theme="dark"] {
   /* VS Code Dark+ Chrome with warm Terracotta identity */
@@ -133,8 +140,12 @@ body,
   padding: 0;
   background-color: var(--vsc-editor-bg);
   color: var(--text-primary);
-  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+  font-family: var(--font-ui);
+  font-optical-sizing: auto;
+  font-feature-settings: 'cv02' 1, 'cv03' 1, 'cv04' 1, 'cv11' 1;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
   overflow: hidden;
 }
 
@@ -171,26 +182,31 @@ body,
 }
 
 .font-serif-display {
-  font-family: 'Instrument Serif', Georgia, Cambria, serif;
+  font-family: var(--font-notion-serif);
+  font-optical-sizing: auto;
 }
 
 .font-mono-code {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
+  font-variant-ligatures: contextual;
 }
 
 /* ========================================================
    PURE NOTION PAGE CANVAS STYLING (ProseMirror / TipTap)
    ======================================================== */
 .notion-font-sans {
-  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Helvetica, sans-serif;
+  font-family: var(--font-notion-sans);
+  font-feature-settings: 'ss01' 1, 'cv01' 1;
 }
 
 .notion-font-serif {
-  font-family: Georgia, 'Instrument Serif', Cambria, 'Times New Roman', serif;
+  font-family: var(--font-notion-serif);
+  font-optical-sizing: auto;
 }
 
 .notion-font-mono {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
+  font-variant-ligatures: contextual;
 }
 
 .terracota-editor .ProseMirror {
@@ -198,9 +214,21 @@ body,
   min-height: 440px;
   padding-bottom: 180px;
   font-size: 16px;
-  line-height: 1.6;
+  line-height: 1.68;
+  letter-spacing: -0.006em;
   color: var(--text-primary);
-  caret-color: var(--text-primary);
+  caret-color: var(--accent);
+}
+
+.notion-font-serif .terracota-editor .ProseMirror {
+  font-size: 17.5px;
+  line-height: 1.72;
+  letter-spacing: 0;
+}
+
+.notion-font-mono .terracota-editor .ProseMirror {
+  font-size: 14.5px;
+  line-height: 1.7;
 }
 
 .terracota-editor .ProseMirror > * {
@@ -306,9 +334,19 @@ body,
   background: transparent;
 }
 
+.notion-font-serif .terracota-editor .ProseMirror h1 {
+  font-weight: 500;
+  letter-spacing: -0.025em;
+}
+
+.notion-font-serif .terracota-editor .ProseMirror blockquote {
+  font-style: italic;
+}
+
 /* Pure Notion Inline Code */
 .terracota-editor .ProseMirror code {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-family: var(--font-mono);
+  font-variant-ligatures: contextual;
   font-size: 85%;
   background: var(--notion-hover);
   color: #eb5757;
@@ -318,9 +356,10 @@ body,
 
 /* Pure Notion Code Block */
 .terracota-editor .ProseMirror pre {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-family: var(--font-mono);
+  font-variant-ligatures: contextual;
   font-size: 0.85rem;
-  line-height: 1.55;
+  line-height: 1.58;
   background: var(--notion-code-bg);
   border-radius: 6px;
   padding: 1.15rem 1.35rem;

@@ -134,10 +134,25 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [showCoverPicker, setShowCoverPicker] = useState(false);
   const [showPageMenu, setShowPageMenu] = useState(false);
 
-  // Notion page style preferences
-  const [notionFont, setNotionFont] = useState<NotionFont>('sans');
-  const [fullWidth, setFullWidth] = useState(false);
-  const [smallText, setSmallText] = useState(false);
+  // Notion page style preferences (persisted)
+  const [notionFont, setNotionFont] = useState<NotionFont>(() => {
+    const saved = localStorage.getItem('terracota_notion_font');
+    return saved === 'serif' || saved === 'mono' || saved === 'sans' ? saved : 'sans';
+  });
+  const [fullWidth, setFullWidth] = useState(() => localStorage.getItem('terracota_full_width') === 'true');
+  const [smallText, setSmallText] = useState(() => localStorage.getItem('terracota_small_text') === 'true');
+
+  useEffect(() => {
+    localStorage.setItem('terracota_notion_font', notionFont);
+  }, [notionFont]);
+
+  useEffect(() => {
+    localStorage.setItem('terracota_full_width', String(fullWidth));
+  }, [fullWidth]);
+
+  useEffect(() => {
+    localStorage.setItem('terracota_small_text', String(smallText));
+  }, [smallText]);
 
   // Slash & Wikilink popups
   const [trigger, setTrigger] = useState<TriggerState | null>(null);
@@ -561,9 +576,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     <div className="grid grid-cols-3 gap-1.5">
                       {(
                         [
-                          { id: 'sans', label: 'Varsayılan', cls: 'notion-font-sans' },
-                          { id: 'serif', label: 'Serif', cls: 'notion-font-serif' },
-                          { id: 'mono', label: 'Mono', cls: 'notion-font-mono' },
+                          { id: 'sans', label: 'Jakarta', cls: 'notion-font-sans' },
+                          { id: 'serif', label: 'Newsreader', cls: 'notion-font-serif' },
+                          { id: 'mono', label: 'JetBrains', cls: 'notion-font-mono' },
                         ] as const
                       ).map((f) => (
                         <button

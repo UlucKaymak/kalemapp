@@ -413,7 +413,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
         // Label
         if (cam.zoom > 0.55 || isFocus || (q && matchesSearch)) {
-          ctx.font = `${isFocus ? 600 : 500} ${12 / Math.max(cam.zoom, 0.7)}px Inter, sans-serif`;
+          ctx.font = `${isFocus ? 600 : 500} ${12 / Math.max(cam.zoom, 0.7)}px "Plus Jakarta Sans", Inter, sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'top';
           ctx.fillStyle = isDimmed ? colors.labelMuted : colors.label;

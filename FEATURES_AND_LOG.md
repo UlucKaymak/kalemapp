@@ -25,6 +25,14 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-13 — Tipografi & Font Sistemi İyileştirmesi
+- Türkçe karakter (`ğ, ü, ş, ı, İ, ö, ç`) tam destekli, optik ölçeklemeli modern font eşleşmesi eklendi:
+  - **VS Code Arayüzü:** `Inter` (optical sizing + OpenType `cv02/cv03/cv04/cv11`)
+  - **Notion Sayfa (Varsayılan):** `Plus Jakarta Sans`
+  - **Notion Sayfa (Serif):** `Newsreader` (editöryal optik serif)
+  - **Kod, Markdown & Mono:** `JetBrains Mono` (ligatür destekli)
+- Seçilen sayfa fontu, küçük metin ve tam genişlik tercihleri `localStorage` üzerinden kalıcı hale getirildi.
+
 ### 2026-12-13 — VS Code Çalışma Alanı Kabuğu + Saf Notion Sayfa Deneyimi
 - **VS Code Arayüz Kabuğu (`src/components/vscode/`):**
   - **Activity Bar:** Gezgin (Explorer), Vault İçi Arama, Etiketler (`#tags`), Veritabanları, Graph View, Komut Paleti, Vault Değiştirici ve Tema geçişi.
