@@ -19,11 +19,25 @@ import { pathToFileURL } from 'node:url';
 import { buildApplicationMenu } from './appMenu';
 import type {
   DatabaseConfig,
+  ExternalOpenTarget,
   NoteFrontmatter,
   ResolvedLocale,
   VaultKind,
   VaultProfile,
 } from '../shared/types';
+import {
+  classifyOpenTargetPath,
+  extractOpenPathsFromArgv,
+  fromExternalId,
+  isExternalId,
+  readExternalCanvas,
+  readExternalNote,
+  resolveContainingVault,
+  toExternalId,
+  writeExternalCanvas,
+  writeExternalNote,
+  writeExternalNoteRaw,
+} from './openWith';
 import {
   clearVaultCache,
   createCanvas,
@@ -80,6 +94,9 @@ let activeLocale: ResolvedLocale = 'en';
 let vaultWatcher: FSWatcher | null = null;
 let watchDebounceTimer: NodeJS.Timeout | null = null;
 let suppressWatcherUntil = 0;
+let rendererReadyForOpenTargets = false;
+const pendingOsPaths: string[] = [];
+const authorizedExternalFiles = new Set<string>();
 
 interface AppConfig {
   vaultPath?: string;
@@ -311,7 +328,119 @@ function createWindow() {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    rendererReadyForOpenTargets = false;
   });
+}
+
+function focusMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+async function resolveAndOpenOsPath(
+  rawPath: string
+): Promise<ExternalOpenTarget | null> {
+  if (!rawPath) return null;
+  const absPath = path.resolve(rawPath);
+  let stat: import('node:fs').Stats;
+  try {
+    stat = await fs.stat(absPath);
+  } catch {
+    return null;
+  }
+
+  // Case 1: Directory opened via Open With / Dock drop -> switch active Vault
+  if (stat.isDirectory()) {
+    const resolvedDir = absPath;
+    if (path.resolve(activeVaultPath) !== resolvedDir) {
+      clearVaultCache(activeVaultPath);
+      activeVaultPath = resolvedDir;
+      activeVaultKind = 'personal';
+      await ensureStarterVault(activeVaultPath, activeLocale);
+      await recordVaultProfile(activeVaultPath, activeVaultKind);
+      await startWatcher(activeVaultPath);
+      return { kind: 'vault', id: resolvedDir, vaultSwitched: true };
+    }
+    return { kind: 'vault', id: resolvedDir, vaultSwitched: false };
+  }
+
+  if (!stat.isFile()) return null;
+
+  const kind = classifyOpenTargetPath(absPath);
+  if (!kind) return null;
+
+  const cfg = await loadConfig();
+  const recentPaths = (cfg.recentVaults || []).map((p) => p.path);
+  const match = resolveContainingVault(absPath, activeVaultPath, recentPaths);
+
+  // Case 2: File lives inside active Vault or a saved recent Vault
+  if (match) {
+    let vaultSwitched = false;
+    if (!match.isActive) {
+      const profile = (cfg.recentVaults || []).find(
+        (p) => path.resolve(p.path) === match.vaultPath
+      );
+      clearVaultCache(activeVaultPath);
+      activeVaultPath = match.vaultPath;
+      activeVaultKind = profile?.kind || 'personal';
+      await recordVaultProfile(activeVaultPath, activeVaultKind);
+      await startWatcher(activeVaultPath);
+      vaultSwitched = true;
+    }
+
+    return {
+      kind,
+      id: match.relativePosix,
+      vaultSwitched,
+    };
+  }
+
+  // Case 3: Standalone .base file outside any known Vault -> open its parent folder as Vault
+  if (kind === 'base') {
+    const parentDir = path.dirname(absPath);
+    clearVaultCache(activeVaultPath);
+    activeVaultPath = parentDir;
+    activeVaultKind = 'personal';
+    await recordVaultProfile(activeVaultPath, activeVaultKind);
+    await startWatcher(activeVaultPath);
+    return {
+      kind: 'base',
+      id: path.basename(absPath),
+      vaultSwitched: true,
+    };
+  }
+
+  // Case 4: Standalone .md / .markdown / .canvas file outside any known Vault
+  // Authorize this exact path and open it directly in its own editor tab without disturbing active Vault.
+  authorizedExternalFiles.add(absPath);
+  return {
+    kind,
+    id: toExternalId(absPath),
+    externalPath: absPath,
+  };
+}
+
+async function handleIncomingOsPath(rawPath: string): Promise<void> {
+  if (!rawPath) return;
+  const absPath = path.resolve(rawPath);
+
+  if (!app.isReady() || !rendererReadyForOpenTargets || !mainWindow || mainWindow.isDestroyed()) {
+    if (!pendingOsPaths.includes(absPath)) {
+      pendingOsPaths.push(absPath);
+    }
+    if (app.isReady() && (!mainWindow || mainWindow.isDestroyed())) {
+      createWindow();
+    }
+    return;
+  }
+
+  focusMainWindow();
+  const target = await resolveAndOpenOsPath(absPath);
+  if (target && mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('app:open-target', target);
+  }
 }
 
 function registerIpcHandlers() {
@@ -421,9 +550,14 @@ function registerIpcHandlers() {
 
   ipcMain.handle('vault:scan', async () => scanVault(activeVaultPath));
 
-  ipcMain.handle('note:read', async (_event, noteId: string) =>
-    readNote(activeVaultPath, noteId)
-  );
+  ipcMain.handle('note:read', async (_event, noteId: string) => {
+    if (isExternalId(noteId)) {
+      const absPath = fromExternalId(noteId);
+      if (!absPath || !authorizedExternalFiles.has(absPath)) return null;
+      return readExternalNote(absPath);
+    }
+    return readNote(activeVaultPath, noteId);
+  });
 
   ipcMain.handle(
     'note:write',
@@ -432,12 +566,26 @@ function registerIpcHandlers() {
       noteId: string,
       payload: { content: string; frontmatter: NoteFrontmatter }
     ) => {
+      if (isExternalId(noteId)) {
+        const absPath = fromExternalId(noteId);
+        if (!absPath || !authorizedExternalFiles.has(absPath)) {
+          throw new Error('Unauthorized external file path.');
+        }
+        return writeExternalNote(absPath, payload.content, payload.frontmatter);
+      }
       suppressWatchBriefly();
       return writeNote(activeVaultPath, noteId, payload);
     }
   );
 
   ipcMain.handle('note:write-raw', async (_event, noteId: string, raw: string) => {
+    if (isExternalId(noteId)) {
+      const absPath = fromExternalId(noteId);
+      if (!absPath || !authorizedExternalFiles.has(absPath)) {
+        throw new Error('Unauthorized external file path.');
+      }
+      return writeExternalNoteRaw(absPath, raw);
+    }
     suppressWatchBriefly();
     return writeNoteRaw(activeVaultPath, noteId, raw);
   });
@@ -506,6 +654,12 @@ function registerIpcHandlers() {
 
   ipcMain.handle('fs:reveal', async (_event, relativePath: string) => {
     try {
+      if (isExternalId(relativePath)) {
+        const absPath = fromExternalId(relativePath);
+        if (!absPath || !authorizedExternalFiles.has(absPath)) return false;
+        shell.showItemInFolder(absPath);
+        return true;
+      }
       const absPath = resolveSafeAssetAbsPath(activeVaultPath, relativePath);
       shell.showItemInFolder(absPath);
       return true;
@@ -546,13 +700,25 @@ function registerIpcHandlers() {
     return deleteDatabase(activeVaultPath, baseId);
   });
 
-  ipcMain.handle('canvas:read', async (_event, canvasId: string) =>
-    readCanvas(activeVaultPath, canvasId)
-  );
+  ipcMain.handle('canvas:read', async (_event, canvasId: string) => {
+    if (isExternalId(canvasId)) {
+      const absPath = fromExternalId(canvasId);
+      if (!absPath || !authorizedExternalFiles.has(absPath)) return null;
+      return readExternalCanvas(absPath);
+    }
+    return readCanvas(activeVaultPath, canvasId);
+  });
 
   ipcMain.handle(
     'canvas:write',
     async (_event, canvasId: string, data: import('../shared/types').CanvasData) => {
+      if (isExternalId(canvasId)) {
+        const absPath = fromExternalId(canvasId);
+        if (!absPath || !authorizedExternalFiles.has(absPath)) {
+          throw new Error('Unauthorized external file path.');
+        }
+        return writeExternalCanvas(absPath, data);
+      }
       suppressWatchBriefly();
       return writeCanvas(activeVaultPath, canvasId, data);
     }
@@ -735,6 +901,37 @@ function registerIpcHandlers() {
       return false;
     }
   });
+
+  ipcMain.handle('app:consume-pending-open-targets', async () => {
+    rendererReadyForOpenTargets = true;
+    const targets: ExternalOpenTarget[] = [];
+    while (pendingOsPaths.length > 0) {
+      const nextPath = pendingOsPaths.shift();
+      if (!nextPath) continue;
+      const target = await resolveAndOpenOsPath(nextPath);
+      if (target) targets.push(target);
+    }
+    return targets;
+  });
+
+  ipcMain.handle('app:open-file-dialog', async () => {
+    if (!mainWindow) return null;
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: activeLocale === 'en' ? 'Open File in Kalem' : "Kalem'de Dosya Aç",
+      properties: ['openFile'],
+      filters: [
+        {
+          name: 'Kalem Files',
+          extensions: ['md', 'markdown', 'mdown', 'mkd', 'canvas', 'base'],
+        },
+        { name: 'Markdown', extensions: ['md', 'markdown', 'mdown', 'mkd'] },
+        { name: 'Canvas', extensions: ['canvas'] },
+        { name: 'Base', extensions: ['base'] },
+      ],
+    });
+    if (result.canceled || result.filePaths.length === 0) return null;
+    return resolveAndOpenOsPath(result.filePaths[0]);
+  });
 }
 
 function normalizeElectronAccentHex(raw: string | undefined): string | null {
@@ -790,53 +987,80 @@ function subscribeSystemAccentChanges() {
 
 app.setName('Kalem');
 
-app.whenReady().then(async () => {
-  await initVault();
-  installProductionCSP();
-
-  if (process.platform === 'darwin' && app.dock) {
-    const dockIcon = resolveAppIcon();
-    if (dockIcon) app.dock.setIcon(dockIcon);
-  }
-
-  app.setAboutPanelOptions({
-    applicationName: 'Kalem',
-    applicationVersion: app.getVersion(),
-    version: '',
-    copyright: 'Kalem — Local-First Spatial Workspace',
-  });
-
-  Menu.setApplicationMenu(
-    buildApplicationMenu({
-      getMainWindow: () => mainWindow,
-      getActiveVaultPath: () => activeVaultPath,
-      locale: activeLocale,
-    })
-  );
-
-  const handleAssetProtocol = (request: Request) => {
-    try {
-      const url = new URL(request.url);
-      const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '');
-      const absPath = resolveSafeAssetAbsPath(activeVaultPath, rel);
-      return net.fetch(pathToFileURL(absPath).toString());
-    } catch {
-      return new Response('Not found', { status: 404 });
-    }
-  };
-  protocol.handle('kalem-asset', handleAssetProtocol);
-  protocol.handle('terracota-asset', handleAssetProtocol);
-
-  registerIpcHandlers();
-  subscribeSystemAccentChanges();
-  createWindow();
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
-    }
-  });
+// Register macOS "Open With" / Dock drop listener BEFORE app.whenReady()
+// so cold-launch file open events are never missed.
+app.on('open-file', (event, filePath) => {
+  event.preventDefault();
+  void handleIncomingOsPath(filePath);
 });
+
+// Queue any CLI / Windows / Linux "Open With" file paths passed at launch
+for (const p of extractOpenPathsFromArgv(process.argv, app.isPackaged)) {
+  if (!pendingOsPaths.includes(p)) {
+    pendingOsPaths.push(p);
+  }
+}
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, commandLine) => {
+    focusMainWindow();
+    const paths = extractOpenPathsFromArgv(commandLine, app.isPackaged);
+    for (const p of paths) {
+      void handleIncomingOsPath(p);
+    }
+  });
+
+  app.whenReady().then(async () => {
+    await initVault();
+    installProductionCSP();
+
+    if (process.platform === 'darwin' && app.dock) {
+      const dockIcon = resolveAppIcon();
+      if (dockIcon) app.dock.setIcon(dockIcon);
+    }
+
+    app.setAboutPanelOptions({
+      applicationName: 'Kalem',
+      applicationVersion: app.getVersion(),
+      version: '',
+      copyright: 'Kalem — Local-First Spatial Workspace',
+    });
+
+    Menu.setApplicationMenu(
+      buildApplicationMenu({
+        getMainWindow: () => mainWindow,
+        getActiveVaultPath: () => activeVaultPath,
+        locale: activeLocale,
+      })
+    );
+
+    const handleAssetProtocol = (request: Request) => {
+      try {
+        const url = new URL(request.url);
+        const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+        const absPath = resolveSafeAssetAbsPath(activeVaultPath, rel);
+        return net.fetch(pathToFileURL(absPath).toString());
+      } catch {
+        return new Response('Not found', { status: 404 });
+      }
+    };
+    protocol.handle('kalem-asset', handleAssetProtocol);
+    protocol.handle('terracota-asset', handleAssetProtocol);
+
+    registerIpcHandlers();
+    subscribeSystemAccentChanges();
+    createWindow();
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createWindow();
+      }
+    });
+  });
+}
 
 app.on('window-all-closed', async () => {
   if (vaultWatcher) {

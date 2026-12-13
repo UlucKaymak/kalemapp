@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { KalemAPI } from '../shared/types';
+import type { ExternalOpenTarget, KalemAPI } from '../shared/types';
 
 const api: KalemAPI = {
   platform: process.platform,
@@ -54,6 +54,19 @@ const api: KalemAPI = {
   setAppLocale: (locale) => ipcRenderer.invoke('app:set-locale', locale),
   getUserDataPath: () => ipcRenderer.invoke('app:get-user-data-path'),
   openUserDataFolder: () => ipcRenderer.invoke('app:open-user-data-folder'),
+  openFileDialog: () => ipcRenderer.invoke('app:open-file-dialog'),
+  consumePendingOpenTargets: () =>
+    ipcRenderer.invoke('app:consume-pending-open-targets'),
+  onOpenTarget: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      target: ExternalOpenTarget
+    ) => callback(target);
+    ipcRenderer.on('app:open-target', listener);
+    return () => {
+      ipcRenderer.removeListener('app:open-target', listener);
+    };
+  },
   onSystemAccentColorChanged: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, hex: string) =>
       callback(hex);

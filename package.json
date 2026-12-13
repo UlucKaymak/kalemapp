@@ -17,6 +17,108 @@
     "postinstall": "node scripts/patch-macos-dev-bundle.mjs",
     "package": "npm run build && electron-builder"
   },
+  "build": {
+    "appId": "app.kalem.desktop",
+    "productName": "Kalem",
+    "directories": {
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "build/icon.*"
+    ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "md",
+          "markdown",
+          "mdown",
+          "mkd"
+        ],
+        "name": "Markdown Document",
+        "description": "Markdown Note",
+        "role": "Editor"
+      },
+      {
+        "ext": "canvas",
+        "name": "Kalem Canvas",
+        "description": "JSON Canvas Board",
+        "role": "Editor"
+      },
+      {
+        "ext": "base",
+        "name": "Kalem Base",
+        "description": "Kalem Base Database",
+        "role": "Editor"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.icns",
+      "extendInfo": {
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "Markdown Document",
+            "CFBundleTypeRole": "Editor",
+            "LSHandlerRank": "Alternate",
+            "CFBundleTypeExtensions": [
+              "md",
+              "markdown",
+              "mdown",
+              "mkd"
+            ],
+            "LSItemContentTypes": [
+              "net.daringfireball.markdown",
+              "public.plain-text"
+            ]
+          },
+          {
+            "CFBundleTypeName": "Kalem Canvas",
+            "CFBundleTypeRole": "Editor",
+            "LSHandlerRank": "Alternate",
+            "CFBundleTypeExtensions": [
+              "canvas"
+            ],
+            "LSItemContentTypes": [
+              "public.json"
+            ]
+          },
+          {
+            "CFBundleTypeName": "Kalem Base",
+            "CFBundleTypeRole": "Editor",
+            "LSHandlerRank": "Alternate",
+            "CFBundleTypeExtensions": [
+              "base"
+            ],
+            "LSItemContentTypes": [
+              "public.yaml"
+            ]
+          },
+          {
+            "CFBundleTypeName": "Kalem Vault Folder",
+            "CFBundleTypeRole": "Editor",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "public.folder"
+            ]
+          }
+        ]
+      }
+    },
+    "win": {
+      "icon": "build/icon.png"
+    },
+    "linux": {
+      "category": "Office",
+      "icon": "build/icon.png",
+      "mimeTypes": [
+        "text/markdown",
+        "text/x-markdown",
+        "application/json"
+      ]
+    }
+  },
   "dependencies": {
     "@tiptap/extension-code-block-lowlight": "^2.27.3",
     "@tiptap/extension-highlight": "^2.11.5",

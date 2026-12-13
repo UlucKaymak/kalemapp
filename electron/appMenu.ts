@@ -5,6 +5,7 @@ export type NativeMenuAction =
   | 'new-note'
   | 'new-base'
   | 'new-folder'
+  | 'open-file'
   | 'switch-vault'
   | 'close-tab'
   | 'find-in-vault'
@@ -39,6 +40,7 @@ const MENU_TEXT: Record<
     newNote: string;
     newBase: string;
     newFolder: string;
+    openFile: string;
     openVault: string;
     revealVaultMac: string;
     revealVaultOther: string;
@@ -99,6 +101,7 @@ const MENU_TEXT: Record<
     newNote: 'Yeni Not',
     newBase: 'Yeni Base',
     newFolder: 'Yeni Klasör',
+    openFile: 'Dosya Aç…',
     openVault: 'Vault Klasörü Aç…',
     revealVaultMac: "Vault'u Finder'da Göster",
     revealVaultOther: "Vault'u Dosya Yöneticisinde Göster",
@@ -158,6 +161,7 @@ const MENU_TEXT: Record<
     newNote: 'New Note',
     newBase: 'New Base',
     newFolder: 'New Folder',
+    openFile: 'Open File…',
     openVault: 'Open Vault Folder…',
     revealVaultMac: 'Reveal Vault in Finder',
     revealVaultOther: 'Reveal Vault in File Manager',
@@ -266,6 +270,11 @@ export function buildApplicationMenu(options: {
           click: () => sendAction('new-folder'),
         },
         { type: 'separator' },
+        {
+          label: m.openFile,
+          accelerator: 'CmdOrCtrl+O',
+          click: () => sendAction('open-file'),
+        },
         {
           label: m.openVault,
           accelerator: 'CmdOrCtrl+Shift+O',

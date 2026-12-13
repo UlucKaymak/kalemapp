@@ -42,6 +42,18 @@ import {
 } from '../electron/vaultService';
 import { getStarterVaultFiles } from '../electron/starterVault';
 import {
+  classifyOpenTargetPath,
+  extractOpenPathsFromArgv,
+  fromExternalId,
+  isExternalId,
+  readExternalCanvas,
+  readExternalNote,
+  resolveContainingVault,
+  toExternalId,
+  writeExternalCanvas,
+  writeExternalNote,
+} from '../electron/openWith';
+import {
   computeAccentTokens,
   normalizeHex,
   resolveAccentHex,
@@ -737,6 +749,84 @@ describe('Notion Pro Base Column Calculations', () => {
     } finally {
       clearVaultCache(emptyVaultDir);
       await fs.rm(emptyVaultDir, { recursive: true, force: true });
+    }
+  });
+
+  it('classifies Open With file targets, resolves containing vaults safely, and edits standalone external files', async () => {
+    expect(classifyOpenTargetPath('/tmp/readme.md')).toBe('note');
+    expect(classifyOpenTargetPath('/tmp/spec.markdown')).toBe('note');
+    expect(classifyOpenTargetPath('/tmp/board.canvas')).toBe('canvas');
+    expect(classifyOpenTargetPath('/tmp/tasks.base')).toBe('base');
+    expect(classifyOpenTargetPath('/tmp/photo.png')).toBeNull();
+
+    expect(
+      extractOpenPathsFromArgv(['/Applications/Kalem', '--enable-logging', '/tmp/note.md'], true)
+    ).toEqual([path.resolve('/tmp/note.md')]);
+    expect(
+      extractOpenPathsFromArgv(['/path/electron', '.', '/tmp/board.canvas', '--foo'], false)
+    ).toEqual([path.resolve('/tmp/board.canvas')]);
+
+    // Vault containment must avoid prefix collisions (/Vault vs /Vault2)
+    const activeMatch = resolveContainingVault(
+      '/Users/demo/Vault/Sub/Note.md',
+      '/Users/demo/Vault',
+      ['/Users/demo/Vault2']
+    );
+    expect(activeMatch).toEqual({
+      vaultPath: path.resolve('/Users/demo/Vault'),
+      relativePosix: 'Sub/Note.md',
+      isActive: true,
+    });
+
+    const prefixCollision = resolveContainingVault(
+      '/Users/demo/Vault2/Other.md',
+      '/Users/demo/Vault',
+      []
+    );
+    expect(prefixCollision).toBeNull();
+
+    const deepestSaved = resolveContainingVault(
+      '/Users/demo/Work/SubVault/Doc.md',
+      '/Users/demo/Personal',
+      ['/Users/demo/Work', '/Users/demo/Work/SubVault']
+    );
+    expect(deepestSaved).toEqual({
+      vaultPath: path.resolve('/Users/demo/Work/SubVault'),
+      relativePosix: 'Doc.md',
+      isActive: false,
+    });
+
+    // Standalone external .md & .canvas read/write round-trip
+    const extTmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-open-with-'));
+    try {
+      const extMd = path.join(extTmpDir, 'Standalone.markdown');
+      await fs.writeFile(extMd, '---\ntitle: Standalone Spec\n---\n\nInitial body.\n', 'utf8');
+      const extId = toExternalId(extMd);
+      expect(isExternalId(extId)).toBe(true);
+      expect(fromExternalId(extId)).toBe(path.resolve(extMd));
+
+      const readDoc = await readExternalNote(extMd);
+      expect(readDoc?.id).toBe(extId);
+      expect(readDoc?.title).toBe('Standalone Spec');
+      expect(readDoc?.content.trim()).toBe('Initial body.');
+
+      const updated = await writeExternalNote(extMd, 'Updated body.', { title: 'Standalone Spec' });
+      expect(updated.content.trim()).toBe('Updated body.');
+      expect(await fs.readFile(extMd, 'utf8')).toContain('Updated body.');
+
+      const extCanvas = path.join(extTmpDir, 'Sketch.canvas');
+      await fs.writeFile(extCanvas, JSON.stringify({ nodes: [], edges: [], strokes: [] }), 'utf8');
+      const savedCanvas = await writeExternalCanvas(extCanvas, {
+        nodes: [{ id: 'n1', type: 'text', x: 0, y: 0, width: 200, height: 100, text: 'Hi' }],
+        edges: [],
+        strokes: [],
+      });
+      expect(savedCanvas.nodeCount).toBe(1);
+      const reloadedCanvas = await readExternalCanvas(extCanvas);
+      expect(reloadedCanvas?.id).toBe(toExternalId(extCanvas));
+      expect(reloadedCanvas?.nodeCount).toBe(1);
+    } finally {
+      await fs.rm(extTmpDir, { recursive: true, force: true });
     }
   });
 });

@@ -25,6 +25,15 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — İşletim Sistemi "Open With Kalem" (Birlikte Aç) & Dosya Aç (`⌘O`)
+- **Dosya İlişkilendirmeleri (`package.json`, `scripts/patch-macos-dev-bundle.mjs`):**
+  - `electron-builder` yapılandırmasına ve macOS geliştirme paketi yamasına `.md`, `.markdown`, `.mdown`, `.mkd`, `.canvas`, `.base` dosyaları ile klasörler için `fileAssociations` ve `CFBundleDocumentTypes` tanımları eklendi; Finder'da sağ tık → **Birlikte Aç (Open With) → Kalem** ve Dock üzerine bırakma desteklenir.
+- **Akıllı Açılış & Tek Örnek Kilidi (`electron/openWith.ts`, `electron/main.ts`, `electron/preload.ts`, `shared/types.ts`):**
+  - `app.requestSingleInstanceLock()`, `second-instance`, soğuk başlatma `process.argv` ve macOS `open-file` olayları yakalanarak kuyruklanır ve pencere hazır olduğunda otomatik açılır.
+  - Açılan dosya aktif Vault içindeyse doğrudan sekmede açılır; kayıtlı başka bir Vault içindeyse ilgili Vault'a geçilip açılır; herhangi bir Vault dışındaki bağımsız `.md`/`.markdown`/`.canvas` dosyaları ise yalnızca main sürecinin yetkilendirdiği `ext::` kimliğiyle aktif Vault'u bozmadan ayrı sekmede düzenlenip atomik olarak diske kaydedilir.
+- **Menü & Kısayol (`electron/appMenu.ts`, `src/App.tsx`, `SettingsView.tsx`):**
+  - **Dosya → Dosya Aç… (`⌘O`)** menü öğesi ve klavye kısayolu eklendi; `tests/core.test.ts` içinde hedef sınıflandırma, Vault kapsama ve harici dosya okuma/yazma testleri eklendi.
+
 ### 2026-12-14 — Birinci Sınıf `.base` YAML Veritabanı Dosyaları
 - **`.base` Dosya Motoru (`shared/types.ts`, `shared/baseEngine.ts`, `electron/vaultService.ts`, `electron/main.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
   - Yeni oluşturulan tüm veritabanları artık doğrudan Vault içinde insan tarafından okunabilir YAML biçiminde `<Ad>.base` dosyası olarak saklanır (`name`, `icon`, `description`, `sourceFolder`, `properties`, `views`, `activeViewId`).

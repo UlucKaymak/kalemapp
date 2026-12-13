@@ -5,6 +5,7 @@ import type {
   CanvasData,
   CanvasDocument,
   DatabaseConfig,
+  ExternalOpenTarget,
   LocaleSetting,
   NoteDocument,
   NoteFrontmatter,
@@ -300,6 +301,9 @@ export const App: React.FC = () => {
   const [vaultProfiles, setVaultProfiles] = useState<VaultProfile[]>([]);
   const [secretStorageAvailable, setSecretStorageAvailable] = useState<boolean>(false);
   const [userDataPath, setUserDataPath] = useState<string | null>(null);
+  const pendingTargetsConsumedRef = useRef(false);
+  const handleOpenTargetRef = useRef<((target: ExternalOpenTarget) => Promise<void>) | null>(null);
+  const handleOpenFileDialogRef = useRef<(() => Promise<void>) | null>(null);
   const sessionRestoredRef = useRef<string | null>(null);
 
   const appendLog = useCallback((message: string, level: 'info' | 'warn' = 'info') => {
@@ -959,6 +963,9 @@ export const App: React.FC = () => {
       } else if (key === 'g') {
         e.preventDefault();
         openGraphTab(false);
+      } else if (key === 'o' && !e.shiftKey) {
+        e.preventDefault();
+        void handleOpenFileDialogRef.current?.();
       } else if (key === 'n') {
         e.preventDefault();
         handleCreateNote('');
@@ -1003,8 +1010,10 @@ export const App: React.FC = () => {
         );
       setOpenTabs(syncTab);
       setSplitTabs(syncTab);
-      const index = await client.scanVault();
-      setVault(index);
+      if (!noteId.startsWith('ext::')) {
+        const index = await client.scanVault();
+        setVault(index);
+      }
     },
     [client]
   );
@@ -1021,8 +1030,10 @@ export const App: React.FC = () => {
         );
       setOpenTabs(syncTab);
       setSplitTabs(syncTab);
-      const index = await client.scanVault();
-      setVault(index);
+      if (!noteId.startsWith('ext::')) {
+        const index = await client.scanVault();
+        setVault(index);
+      }
     },
     [client]
   );
@@ -1378,6 +1389,81 @@ export const App: React.FC = () => {
     [client, appendLog]
   );
 
+  const handleOpenTarget = useCallback(
+    async (target: ExternalOpenTarget) => {
+      let currentIndex = vault;
+      if (target.vaultSwitched) {
+        const scanned = await client.scanVault();
+        currentIndex = scanned;
+        await applySwitchedVault(scanned, {
+          skipDefaultNote: target.kind !== 'vault',
+        });
+      }
+
+      if (target.kind === 'note') {
+        await openNote(target.id);
+        appendLog(
+          target.externalPath
+            ? `Harici dosya açıldı: ${target.externalPath}`
+            : `Dosya açıldı: ${target.id}`
+        );
+      } else if (target.kind === 'canvas') {
+        await openCanvas(target.id);
+        appendLog(
+          target.externalPath
+            ? `Harici Canvas açıldı: ${target.externalPath}`
+            : `Canvas açıldı: ${target.id}`
+        );
+      } else if (target.kind === 'base') {
+        const baseMeta = currentIndex?.bases.find((b) => b.id === target.id);
+        openDatabase(target.id, baseMeta);
+        appendLog(`Base açıldı: ${target.id}`);
+      }
+    },
+    [
+      vault,
+      client,
+      applySwitchedVault,
+      openNote,
+      openCanvas,
+      openDatabase,
+      appendLog,
+    ]
+  );
+
+  const handleOpenFileDialog = useCallback(async () => {
+    const target = await client.openFileDialog?.();
+    if (target) {
+      await handleOpenTarget(target);
+    }
+  }, [client, handleOpenTarget]);
+
+  handleOpenTargetRef.current = handleOpenTarget;
+  handleOpenFileDialogRef.current = handleOpenFileDialog;
+
+  // OS "Open With" / Dock Drop / Second-Instance live target listener
+  useEffect(() => {
+    const unsubscribe = client.onOpenTarget?.((target) => {
+      void handleOpenTargetRef.current?.(target);
+    });
+    return () => {
+      unsubscribe?.();
+    };
+  }, [client]);
+
+  // Flush any cold-launch "Open With" file paths once the initial Vault is ready
+  useEffect(() => {
+    if (!vault || pendingTargetsConsumedRef.current) return;
+    pendingTargetsConsumedRef.current = true;
+    (async () => {
+      const pending = await client.consumePendingOpenTargets?.();
+      if (!pending || pending.length === 0) return;
+      for (const target of pending) {
+        await handleOpenTargetRef.current?.(target);
+      }
+    })();
+  }, [vault, client]);
+
   const handleSwitchVault = useCallback(async () => {
     const newIndex = await client.selectVaultFolder();
     if (!newIndex) return;
@@ -1441,6 +1527,9 @@ export const App: React.FC = () => {
         case 'new-folder':
           setModal({ type: 'folder', parentFolder: '' });
           setModalInput('');
+          break;
+        case 'open-file':
+          void handleOpenFileDialog();
           break;
         case 'switch-vault':
           void handleSwitchVault();
@@ -1524,6 +1613,7 @@ export const App: React.FC = () => {
     closeTab,
     closeSplitTab,
     handleCreateNote,
+    handleOpenFileDialog,
     handleSwitchVault,
     handleToggleSplit,
     handleToggleDarkLight,

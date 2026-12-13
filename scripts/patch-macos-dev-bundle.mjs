@@ -65,6 +65,62 @@ export async function patchMacOsDevBundle() {
       }
     }
 
+    // Register CFBundleDocumentTypes so macOS Finder "Open With -> Kalem" works
+    const docTypes = [
+      {
+        CFBundleTypeName: 'Markdown Document',
+        CFBundleTypeRole: 'Editor',
+        LSHandlerRank: 'Alternate',
+        CFBundleTypeExtensions: ['md', 'markdown', 'mdown', 'mkd'],
+        LSItemContentTypes: ['net.daringfireball.markdown', 'public.plain-text'],
+      },
+      {
+        CFBundleTypeName: 'Kalem Canvas',
+        CFBundleTypeRole: 'Editor',
+        LSHandlerRank: 'Alternate',
+        CFBundleTypeExtensions: ['canvas'],
+        LSItemContentTypes: ['public.json'],
+      },
+      {
+        CFBundleTypeName: 'Kalem Base',
+        CFBundleTypeRole: 'Editor',
+        LSHandlerRank: 'Alternate',
+        CFBundleTypeExtensions: ['base'],
+        LSItemContentTypes: ['public.yaml'],
+      },
+      {
+        CFBundleTypeName: 'Kalem Vault Folder',
+        CFBundleTypeRole: 'Editor',
+        LSHandlerRank: 'Alternate',
+        LSItemContentTypes: ['public.folder'],
+      },
+    ];
+    const desiredDocTypesJson = JSON.stringify(docTypes);
+    let currentDocTypesJson = '';
+    try {
+      const { stdout } = await execFileAsync('plutil', [
+        '-extract',
+        'CFBundleDocumentTypes',
+        'json',
+        '-o',
+        '-',
+        plistPath,
+      ]);
+      currentDocTypesJson = JSON.stringify(JSON.parse(stdout));
+    } catch {
+      // missing or non-matching
+    }
+    if (currentDocTypesJson !== desiredDocTypesJson) {
+      await execFileAsync('plutil', [
+        '-replace',
+        'CFBundleDocumentTypes',
+        '-json',
+        desiredDocTypesJson,
+        plistPath,
+      ]);
+      changed = true;
+    }
+
     const srcIcns = path.join(rootDir, 'build/icon.icns');
     const dstIcns = path.join(electronApp, 'Contents/Resources/electron.icns');
     if (await exists(srcIcns)) {

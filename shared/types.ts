@@ -362,6 +362,13 @@ export interface VaultIndex {
   allTags: TagCount[];
 }
 
+export interface ExternalOpenTarget {
+  kind: 'note' | 'canvas' | 'base' | 'vault';
+  id: string;
+  vaultSwitched?: boolean;
+  externalPath?: string;
+}
+
 export interface KalemAPI {
   platform: string;
   getVaultInfo: () => Promise<{ vaultPath: string; vaultName: string; vaultKind: VaultKind }>;
@@ -435,6 +442,9 @@ export interface KalemAPI {
   setAppLocale?: (locale: ResolvedLocale) => Promise<void>;
   getUserDataPath?: () => Promise<string | null>;
   openUserDataFolder?: () => Promise<boolean>;
+  openFileDialog?: () => Promise<ExternalOpenTarget | null>;
+  consumePendingOpenTargets?: () => Promise<ExternalOpenTarget[]>;
+  onOpenTarget?: (callback: (target: ExternalOpenTarget) => void) => () => void;
   onMenuAction?: (callback: (action: string) => void) => () => void;
   onVaultChanged: (callback: () => void) => () => void;
 }

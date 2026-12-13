@@ -948,6 +948,9 @@ function createBrowserFallbackAPI(): KalemAPI {
     setAppLocale: async () => {},
     getUserDataPath: async () => null,
     openUserDataFolder: async () => false,
+    openFileDialog: async () => null,
+    consumePendingOpenTargets: async () => [],
+    onOpenTarget: () => () => {},
     onMenuAction: () => () => {},
     onVaultChanged: (callback) => {
       listeners.add(callback);
