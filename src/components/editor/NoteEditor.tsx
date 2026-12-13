@@ -41,10 +41,12 @@ import {
   ArrowDown,
   ArrowUp,
   Bold,
+  Check,
   CheckSquare,
   ChevronRight,
   Code,
   Copy,
+  FilePlus2,
   GripVertical,
   Heading1,
   Heading2,
@@ -61,6 +63,8 @@ import {
   Strikethrough,
   Trash2,
   Type,
+  Unlink,
+  X,
 } from 'lucide-react';
 
 interface NoteEditorProps {
@@ -212,6 +216,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   // Notion Floating Selection Bubble Toolbar
   const [bubble, setBubble] = useState<SelectionBubble | null>(null);
+  const [linkInputOpen, setLinkInputOpen] = useState(false);
+  const [linkUrlInput, setLinkUrlInput] = useState('');
+  const bubbleRef = useRef<HTMLDivElement | null>(null);
+  const linkInputOpenRef = useRef(false);
+  const linkRangeRef = useRef<{ from: number; to: number } | null>(null);
+  linkInputOpenRef.current = linkInputOpen;
 
   const closeHeaderPickers = useCallback(() => {
     setShowEmojiPicker(false);
@@ -222,13 +232,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setBlockMenuOpen(false);
     setTurnIntoOpen(false);
   }, []);
-  const closeBubble = useCallback(() => setBubble(null), []);
+  const closeBubble = useCallback(() => {
+    setLinkInputOpen(false);
+    setLinkUrlInput('');
+    linkRangeRef.current = null;
+    setBubble(null);
+  }, []);
   const closeTrigger = useCallback(() => setTrigger(null), []);
 
   useDismissable(showEmojiPicker || showCoverPicker, closeHeaderPickers, headerRef);
   useDismissable(showPageMenu, closePageMenu, pageMenuRef);
   useDismissable(blockMenuOpen, closeBlockMenu, blockMenuRef);
-  useDismissable(Boolean(bubble), closeBubble);
+  useDismissable(Boolean(bubble), closeBubble, bubbleRef);
   useDismissable(Boolean(trigger), closeTrigger);
 
   const noteIdRef = useRef(note.id);
@@ -622,9 +637,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       },
     },
     onBlur: () => {
+      if (linkInputOpenRef.current) return;
       setBubble(null);
     },
     onSelectionUpdate: ({ editor: ed }) => {
+      if (linkInputOpenRef.current) return;
       const { selection } = ed.state;
       if (
         !(selection instanceof TextSelection) ||
@@ -1751,124 +1768,230 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       {/* Pure Notion Floating Selection Bubble Toolbar */}
       {mode === 'rich' && bubble && editor && (
         <div
+          ref={bubbleRef}
           className="fixed z-50 -translate-x-1/2 flex items-center gap-0.5 px-1.5 py-1 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs"
           style={{
             top: bubble.top,
             left: bubble.left,
             boxShadow: 'var(--shadow-lg)',
           }}
-          onMouseDown={(e) => e.preventDefault()}
+          onMouseDown={(e) => {
+            if (!linkInputOpen) e.preventDefault();
+          }}
         >
-          <button
-            type="button"
-            onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-            className={`px-1.5 py-1 rounded font-semibold cursor-pointer ${
-              editor.isActive('heading', { level: 1 })
-                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
-            }`}
-            title="Başlık 1"
-          >
-            H1
-          </button>
-          <button
-            type="button"
-            onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-            className={`px-1.5 py-1 rounded font-semibold cursor-pointer ${
-              editor.isActive('heading', { level: 2 })
-                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
-            }`}
-            title="Başlık 2"
-          >
-            H2
-          </button>
+          {linkInputOpen ? (
+            <form
+              className="flex items-center gap-1 px-1"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const raw = linkUrlInput.trim();
+                const range = linkRangeRef.current;
+                if (raw) {
+                  const href = /^(https?:\/\/|mailto:|tel:|\/|#)/i.test(raw)
+                    ? raw
+                    : `https://${raw}`;
+                  const chain = editor.chain().focus();
+                  if (range) chain.setTextSelection(range);
+                  chain.extendMarkRange('link').setLink({ href }).run();
+                } else {
+                  const chain = editor.chain().focus();
+                  if (range) chain.setTextSelection(range);
+                  chain.extendMarkRange('link').unsetLink().run();
+                }
+                closeBubble();
+              }}
+            >
+              <Link2 size={13} className="text-[var(--accent)] shrink-0 ml-0.5" />
+              <input
+                autoFocus
+                type="text"
+                value={linkUrlInput}
+                onChange={(e) => setLinkUrlInput(e.target.value)}
+                onMouseDown={(e) => e.stopPropagation()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setLinkInputOpen(false);
+                    editor.commands.focus();
+                  }
+                }}
+                placeholder="https://…"
+                className="w-48 px-1.5 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] outline-none"
+              />
+              <button
+                type="submit"
+                className="p-1 rounded text-[var(--accent)] hover:bg-[var(--accent-soft)] cursor-pointer transition"
+                title="Linki Uygula"
+              >
+                <Check size={13} />
+              </button>
+              {editor.isActive('link') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const range = linkRangeRef.current;
+                    const chain = editor.chain().focus();
+                    if (range) chain.setTextSelection(range);
+                    chain.extendMarkRange('link').unsetLink().run();
+                    closeBubble();
+                  }}
+                  className="p-1 rounded text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer transition"
+                  title="Linki Kaldır"
+                >
+                  <Unlink size={13} />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setLinkInputOpen(false);
+                  editor.commands.focus();
+                }}
+                className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition"
+                title="İptal"
+              >
+                <X size={13} />
+              </button>
+            </form>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+                className={`px-1.5 py-1 rounded font-semibold cursor-pointer ${
+                  editor.isActive('heading', { level: 1 })
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
+                }`}
+                title="Başlık 1"
+              >
+                H1
+              </button>
+              <button
+                type="button"
+                onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+                className={`px-1.5 py-1 rounded font-semibold cursor-pointer ${
+                  editor.isActive('heading', { level: 2 })
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
+                }`}
+                title="Başlık 2"
+              >
+                H2
+              </button>
 
-          <div className="w-px h-4 bg-[var(--vsc-border-strong)] mx-1" />
+              <div className="w-px h-4 bg-[var(--vsc-border-strong)] mx-1" />
 
-          <button
-            type="button"
-            onClick={() => editor.chain().focus().toggleBold().run()}
-            className={`p-1.5 rounded cursor-pointer ${
-              editor.isActive('bold')
-                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-            }`}
-            title="Kalın (⌘B)"
-          >
-            <Bold size={13} />
-          </button>
-          <button
-            type="button"
-            onClick={() => editor.chain().focus().toggleItalic().run()}
-            className={`p-1.5 rounded cursor-pointer ${
-              editor.isActive('italic')
-                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-            }`}
-            title="İtalik (⌘I)"
-          >
-            <Italic size={13} />
-          </button>
-          <button
-            type="button"
-            onClick={() => editor.chain().focus().toggleStrike().run()}
-            className={`p-1.5 rounded cursor-pointer ${
-              editor.isActive('strike')
-                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-            }`}
-            title="Üstü Çizili"
-          >
-            <Strikethrough size={13} />
-          </button>
-          <button
-            type="button"
-            onClick={() => editor.chain().focus().toggleCode().run()}
-            className={`p-1.5 rounded cursor-pointer ${
-              editor.isActive('code')
-                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-            }`}
-            title="Satır İçi Kod"
-          >
-            <Code size={13} />
-          </button>
-          <button
-            type="button"
-            onClick={() => editor.chain().focus().toggleHighlight().run()}
-            className={`p-1.5 rounded cursor-pointer ${
-              editor.isActive('highlight')
-                ? 'bg-[var(--ochre-soft)] text-[var(--ochre)]'
-                : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-            }`}
-            title="Vurgula"
-          >
-            <Highlighter size={13} />
-          </button>
+              <button
+                type="button"
+                onClick={() => editor.chain().focus().toggleBold().run()}
+                className={`p-1.5 rounded cursor-pointer ${
+                  editor.isActive('bold')
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                }`}
+                title="Kalın (⌘B)"
+              >
+                <Bold size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => editor.chain().focus().toggleItalic().run()}
+                className={`p-1.5 rounded cursor-pointer ${
+                  editor.isActive('italic')
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                }`}
+                title="İtalik (⌘I)"
+              >
+                <Italic size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => editor.chain().focus().toggleStrike().run()}
+                className={`p-1.5 rounded cursor-pointer ${
+                  editor.isActive('strike')
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                }`}
+                title="Üstü Çizili"
+              >
+                <Strikethrough size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => editor.chain().focus().toggleCode().run()}
+                className={`p-1.5 rounded cursor-pointer ${
+                  editor.isActive('code')
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                }`}
+                title="Satır İçi Kod"
+              >
+                <Code size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => editor.chain().focus().toggleHighlight().run()}
+                className={`p-1.5 rounded cursor-pointer ${
+                  editor.isActive('highlight')
+                    ? 'bg-[var(--ochre-soft)] text-[var(--ochre)]'
+                    : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                }`}
+                title="Vurgula"
+              >
+                <Highlighter size={13} />
+              </button>
 
-          <div className="w-px h-4 bg-[var(--vsc-border-strong)] mx-1" />
+              <div className="w-px h-4 bg-[var(--vsc-border-strong)] mx-1" />
 
-          <button
-            type="button"
-            onClick={() => {
-              const { from, to } = editor.state.selection;
-              const selectedText = editor.state.doc.textBetween(from, to).trim();
-              if (!selectedText) return;
-              editor
-                .chain()
-                .focus()
-                .deleteRange({ from, to })
-                .insertWikilink({ target: selectedText, label: selectedText })
-                .run();
-              setBubble(null);
-            }}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded text-[var(--accent)] hover:bg-[var(--accent-soft)] cursor-pointer font-medium"
-            title="Seçili metni [[Wikilink]] bağlantısına çevir"
-          >
-            <Link2 size={12} />
-            Bağla
-          </button>
+              {/* Icon-only: Add / Edit URL Link */}
+              <button
+                type="button"
+                onClick={() => {
+                  const { from, to } = editor.state.selection;
+                  linkRangeRef.current = { from, to };
+                  const existingHref =
+                    (editor.getAttributes('link')?.href as string | undefined) || '';
+                  setLinkUrlInput(existingHref);
+                  setLinkInputOpen(true);
+                }}
+                className={`p-1.5 rounded cursor-pointer transition ${
+                  editor.isActive('link')
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                }`}
+                title="Link Ekle"
+                aria-label="Link Ekle"
+              >
+                <Link2 size={13} />
+              </button>
+
+              {/* Icon-only: Turn Selection into Page (Wikilink + Create/Open Note) */}
+              <button
+                type="button"
+                onClick={() => {
+                  const { from, to } = editor.state.selection;
+                  const selectedText = editor.state.doc.textBetween(from, to).trim();
+                  if (!selectedText) return;
+                  editor
+                    .chain()
+                    .focus()
+                    .deleteRange({ from, to })
+                    .insertWikilink({ target: selectedText, label: selectedText })
+                    .run();
+                  closeBubble();
+                  flushPendingSave();
+                  onNavigateWikilink(selectedText);
+                }}
+                className="p-1.5 rounded text-[var(--accent)] hover:bg-[var(--accent-soft)] cursor-pointer transition"
+                title="Sayfa Haline Getir"
+                aria-label="Sayfa Haline Getir"
+              >
+                <FilePlus2 size={13} />
+              </button>
+            </>
+          )}
         </div>
       )}
 
