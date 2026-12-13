@@ -597,7 +597,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
           <button
             type="button"
             onClick={() => handleQuickAdd()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-semibold transition cursor-pointer"
           >
             <Plus size={14} />
             Yeni Not
@@ -703,7 +703,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     </button>
                     <button
                       type="submit"
-                      className="px-3 py-1 rounded bg-[var(--accent)] text-white font-medium cursor-pointer"
+                      className="px-3 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer"
                     >
                       Ekle
                     </button>
@@ -1055,7 +1055,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setOpenPopover('add-prop')}
-                    className="w-full py-1.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white font-medium transition cursor-pointer flex items-center justify-center gap-1"
+                    className="w-full py-1.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] font-medium transition cursor-pointer flex items-center justify-center gap-1"
                   >
                     <Plus size={13} /> Yeni Özellik Ekle
                   </button>
@@ -1180,7 +1180,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     </button>
                     <button
                       type="submit"
-                      className="px-3 py-1 rounded bg-[var(--accent)] text-white font-medium cursor-pointer"
+                      className="px-3 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer"
                     >
                       Oluştur
                     </button>
@@ -1642,7 +1642,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                       <span
                         className={`text-xs font-medium w-6 h-6 rounded-full flex items-center justify-center ${
                           isToday
-                            ? 'bg-[var(--accent)] text-white font-bold'
+                            ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-bold'
                             : 'text-[var(--text-secondary)]'
                         }`}
                       >

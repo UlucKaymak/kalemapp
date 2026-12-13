@@ -191,7 +191,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                   setCreating(false);
                 }
               }}
-              className="px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium disabled:opacity-40 cursor-pointer"
+              className="px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium disabled:opacity-40 cursor-pointer"
             >
               + Oluştur & Göm
             </button>
@@ -251,7 +251,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
             <button
               type="button"
               onClick={handleQuickAdd}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[11px] font-medium cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer"
             >
               <Plus size={11} /> Yeni
             </button>

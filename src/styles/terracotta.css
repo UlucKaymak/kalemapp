@@ -9,25 +9,24 @@
 
 :root,
 [data-theme="dark"] {
-  /* VS Code Dark+ Chrome with warm Terracotta identity */
-  --vsc-activity-bg: #181818;
-  --vsc-sidebar-bg: #1f1f1f;
-  --vsc-titlebar-bg: #181818;
-  --vsc-tabbar-bg: #181818;
-  --vsc-tab-inactive-bg: #181818;
+  /* Monochrome Dark Chrome (Pure Neutral Black & White) */
+  --vsc-activity-bg: #111111;
+  --vsc-sidebar-bg: #161616;
+  --vsc-titlebar-bg: #111111;
+  --vsc-tabbar-bg: #111111;
+  --vsc-tab-inactive-bg: #111111;
   --vsc-tab-active-bg: #191919;
   --vsc-editor-bg: #191919;
-  --vsc-elevated: #252526;
-  --vsc-subtle: #2d2d2d;
+  --vsc-elevated: #212121;
+  --vsc-subtle: #2a2a2a;
   --vsc-hover: rgba(255, 255, 255, 0.06);
-  --vsc-active: rgba(224, 115, 77, 0.16);
-  --vsc-border: #2b2b2b;
-  --vsc-border-strong: #3c3c3c;
+  --vsc-active: rgba(255, 255, 255, 0.1);
+  --vsc-border: #262626;
+  --vsc-border-strong: #3a3a3a;
   --vsc-tree-indent: rgba(255, 255, 255, 0.09);
-  --vsc-statusbar-bg: #181818;
+  --vsc-statusbar-bg: #111111;
   --vsc-statusbar-fg: #cccccc;
 
-  /* Mapped legacy tokens for seamless compatibility */
   --bg-canvas: var(--vsc-editor-bg);
   --bg-sidebar: var(--vsc-sidebar-bg);
   --bg-elevated: var(--vsc-elevated);
@@ -37,55 +36,56 @@
   --border-subtle: var(--vsc-border);
   --border-strong: var(--vsc-border-strong);
 
-  /* Notion Dark Typography & Surfaces inside pages */
-  --text-primary: rgba(255, 255, 255, 0.88);
-  --text-secondary: rgba(255, 255, 255, 0.62);
-  --text-muted: rgba(255, 255, 255, 0.38);
+  /* Crisp Monochrome Typography */
+  --text-primary: #f2f2f2;
+  --text-secondary: #a3a3a3;
+  --text-muted: #6b6b6b;
 
-  --notion-callout-bg: #252525;
-  --notion-code-bg: #242424;
-  --notion-hover: rgba(255, 255, 255, 0.055);
-  --notion-selection: rgba(224, 115, 77, 0.28);
+  --notion-callout-bg: #222222;
+  --notion-code-bg: #202020;
+  --notion-hover: rgba(255, 255, 255, 0.06);
+  --notion-selection: rgba(255, 255, 255, 0.18);
 
-  /* Terracotta Accent Palette */
-  --accent: #e0734d;
-  --accent-hover: #ee8561;
-  --accent-soft: rgba(224, 115, 77, 0.16);
-  --accent-border: rgba(224, 115, 77, 0.35);
+  /* Pure Neutral Monochrome Accent & Tones */
+  --accent: #f0f0f0;
+  --accent-hover: #ffffff;
+  --accent-fg: #111111;
+  --accent-soft: rgba(255, 255, 255, 0.1);
+  --accent-border: rgba(255, 255, 255, 0.24);
 
-  --sage: #7ea881;
-  --sage-soft: rgba(126, 168, 129, 0.16);
-  --ochre: #e0a748;
-  --ochre-soft: rgba(224, 167, 72, 0.16);
-  --slate: #7fa3be;
-  --slate-soft: rgba(127, 163, 190, 0.16);
-  --plum: #bd83a2;
-  --plum-soft: rgba(189, 131, 162, 0.16);
-  --crimson: #e06c64;
-  --crimson-soft: rgba(224, 108, 100, 0.16);
+  --sage: #d4d4d4;
+  --sage-soft: rgba(255, 255, 255, 0.09);
+  --ochre: #bdbdbd;
+  --ochre-soft: rgba(255, 255, 255, 0.08);
+  --slate: #a3a3a3;
+  --slate-soft: rgba(255, 255, 255, 0.07);
+  --plum: #cccccc;
+  --plum-soft: rgba(255, 255, 255, 0.085);
+  --crimson: #e5e5e5;
+  --crimson-soft: rgba(255, 255, 255, 0.12);
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
-  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.65);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.7);
 }
 
 [data-theme="light"] {
-  /* VS Code Light+ Chrome */
-  --vsc-activity-bg: #ececec;
-  --vsc-sidebar-bg: #f3f3f3;
-  --vsc-titlebar-bg: #ececec;
-  --vsc-tabbar-bg: #ececec;
-  --vsc-tab-inactive-bg: #ececec;
+  /* Monochrome Light Chrome (Pure Paper & Black Ink) */
+  --vsc-activity-bg: #f3f3f3;
+  --vsc-sidebar-bg: #f8f8f8;
+  --vsc-titlebar-bg: #f3f3f3;
+  --vsc-tabbar-bg: #f3f3f3;
+  --vsc-tab-inactive-bg: #f3f3f3;
   --vsc-tab-active-bg: #ffffff;
   --vsc-editor-bg: #ffffff;
   --vsc-elevated: #ffffff;
-  --vsc-subtle: #e8e8e8;
+  --vsc-subtle: #ebebeb;
   --vsc-hover: rgba(0, 0, 0, 0.05);
-  --vsc-active: rgba(198, 88, 51, 0.12);
-  --vsc-border: #e2e2e2;
+  --vsc-active: rgba(0, 0, 0, 0.08);
+  --vsc-border: #e5e5e5;
   --vsc-border-strong: #cccccc;
   --vsc-tree-indent: rgba(0, 0, 0, 0.09);
-  --vsc-statusbar-bg: #ececec;
+  --vsc-statusbar-bg: #f3f3f3;
   --vsc-statusbar-fg: #444444;
 
   --bg-canvas: var(--vsc-editor-bg);
@@ -97,35 +97,35 @@
   --border-subtle: var(--vsc-border);
   --border-strong: var(--vsc-border-strong);
 
-  /* Crisp Notion Light Page Interior */
-  --text-primary: #37352f;
-  --text-secondary: rgba(55, 53, 47, 0.68);
-  --text-muted: rgba(55, 53, 47, 0.45);
+  --text-primary: #141414;
+  --text-secondary: #525252;
+  --text-muted: #8a8a8a;
 
-  --notion-callout-bg: #f1f1ef;
-  --notion-code-bg: #f7f6f3;
-  --notion-hover: rgba(55, 53, 47, 0.06);
-  --notion-selection: rgba(198, 88, 51, 0.22);
+  --notion-callout-bg: #f4f4f4;
+  --notion-code-bg: #f7f7f7;
+  --notion-hover: rgba(0, 0, 0, 0.05);
+  --notion-selection: rgba(0, 0, 0, 0.14);
 
-  --accent: #c65833;
-  --accent-hover: #ab4725;
-  --accent-soft: rgba(198, 88, 51, 0.11);
-  --accent-border: rgba(198, 88, 51, 0.3);
+  --accent: #141414;
+  --accent-hover: #2e2e2e;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(0, 0, 0, 0.075);
+  --accent-border: rgba(0, 0, 0, 0.22);
 
-  --sage: #448361;
-  --sage-soft: rgba(68, 131, 97, 0.13);
-  --ochre: #cb912f;
-  --ochre-soft: rgba(203, 145, 47, 0.14);
-  --slate: #337ea9;
-  --slate-soft: rgba(51, 126, 169, 0.13);
-  --plum: #9065b0;
-  --plum-soft: rgba(144, 101, 176, 0.13);
-  --crimson: #d44c47;
-  --crimson-soft: rgba(212, 76, 71, 0.13);
+  --sage: #333333;
+  --sage-soft: rgba(0, 0, 0, 0.07);
+  --ochre: #4a4a4a;
+  --ochre-soft: rgba(0, 0, 0, 0.065);
+  --slate: #5c5c5c;
+  --slate-soft: rgba(0, 0, 0, 0.055);
+  --plum: #3d3d3d;
+  --plum-soft: rgba(0, 0, 0, 0.065);
+  --crimson: #141414;
+  --crimson-soft: rgba(0, 0, 0, 0.1);
 
-  --shadow-sm: 0 1px 2px rgba(15, 15, 15, 0.06);
-  --shadow-md: 0 8px 24px rgba(15, 15, 15, 0.1);
-  --shadow-lg: 0 18px 48px rgba(15, 15, 15, 0.16);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.1);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.16);
 }
 
 * {
@@ -341,14 +341,15 @@ body,
   font-style: italic;
 }
 
-/* Pure Notion Inline Code */
+/* Pure Notion Inline Code (Monochrome) */
 .terracota-editor .ProseMirror code {
   font-family: var(--font-mono);
   font-variant-ligatures: contextual;
   font-size: 85%;
   background: var(--notion-hover);
-  color: #eb5757;
-  padding: 0.15em 0.38em;
+  color: var(--text-primary);
+  border: 1px solid var(--vsc-border);
+  padding: 0.12em 0.38em;
   border-radius: 4px;
 }
 
@@ -448,7 +449,7 @@ body,
 
 .terracota-mention-member:hover {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--accent-fg);
 }
 
 .terracota-mention-date {
@@ -511,19 +512,19 @@ body,
   color: var(--text-primary);
 }
 
-/* Cover banner gradients */
+/* Monochrome architectural cover gradients */
 .cover-terracotta {
-  background: linear-gradient(125deg, #c65833 0%, #e08d58 48%, #d9b48f 100%);
+  background: linear-gradient(125deg, #171717 0%, #3a3a3a 52%, #737373 100%);
 }
 .cover-kiln {
-  background: linear-gradient(125deg, #4b2c20 0%, #8c3f27 52%, #c65833 100%);
+  background: linear-gradient(125deg, #0a0a0a 0%, #262626 55%, #4a4a4a 100%);
 }
 .cover-sage {
-  background: linear-gradient(125deg, #3e5842 0%, #6f8f71 55%, #c5d1b8 100%);
+  background: linear-gradient(125deg, #2b2b2b 0%, #5c5c5c 55%, #a3a3a3 100%);
 }
 .cover-desert {
-  background: linear-gradient(125deg, #9f6a3b 0%, #d49c59 55%, #f0d7b5 100%);
+  background: linear-gradient(125deg, #525252 0%, #999999 55%, #d9d9d9 100%);
 }
 .cover-mediterranean {
-  background: linear-gradient(125deg, #314c63 0%, #5a7d96 55%, #c8a282 100%);
+  background: linear-gradient(125deg, #1f1f1f 0%, #4d4d4d 55%, #8c8c8c 100%);
 }

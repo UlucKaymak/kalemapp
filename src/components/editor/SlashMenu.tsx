@@ -303,7 +303,7 @@ export const SlashMenu: React.FC<SlashMenuProps> = ({
                 <span
                   className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 border ${
                     isActive
-                      ? 'bg-[var(--accent)] text-white border-transparent'
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent'
                       : 'bg-[var(--bg-sidebar)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
                   }`}
                 >

@@ -759,7 +759,7 @@ export const SideBar: React.FC<SideBarProps> = ({
           <button
             type="button"
             onClick={onCreateDatabase}
-            className="w-full mb-3 py-1.5 px-3 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer transition"
+            className="w-full mb-3 py-1.5 px-3 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer transition"
           >
             <Plus size={13} />
             Yeni Base

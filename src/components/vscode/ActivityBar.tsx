@@ -85,7 +85,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
               )}
               <Icon size={20} strokeWidth={1.7} />
               {item.badge !== undefined && item.badge > 0 && (
-                <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[var(--accent)] text-white text-[9.5px] font-bold flex items-center justify-center leading-none">
+                <span className="absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] text-[9.5px] font-bold flex items-center justify-center leading-none">
                   {item.badge > 99 ? '99+' : item.badge}
                 </span>
               )}

@@ -100,11 +100,11 @@ const EMOJI_PRESETS = [
 ];
 
 const COVER_PRESETS = [
-  { id: 'terracotta', label: 'Terracotta' },
-  { id: 'kiln', label: 'Fırın Kili' },
-  { id: 'sage', label: 'Adaçayı' },
-  { id: 'desert', label: 'Çöl Kumu' },
-  { id: 'mediterranean', label: 'Akdeniz' },
+  { id: 'terracotta', label: 'Kömür' },
+  { id: 'kiln', label: 'Obsidyen' },
+  { id: 'sage', label: 'Grafit' },
+  { id: 'desert', label: 'Gümüş' },
+  { id: 'mediterranean', label: 'Bazalt' },
 ];
 
 interface TriggerState {
@@ -1012,7 +1012,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           setShowCoverPicker(false);
                         }
                       }}
-                      className="w-full py-1.5 rounded-md bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-white text-xs font-medium transition cursor-pointer"
+                      className="w-full py-1.5 rounded-md bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] text-xs font-medium transition cursor-pointer"
                     >
                       🖼️ Diskten Kapak Görseli Seç
                     </button>

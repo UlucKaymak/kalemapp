@@ -210,16 +210,16 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
     const isDark = theme === 'dark';
     const colors = {
-      note: isDark ? '#E0734D' : '#C65833',
-      noteActive: isDark ? '#F5A65B' : '#9E3818',
-      tag: isDark ? '#7EA881' : '#547357',
-      unresolved: isDark ? '#7D6F65' : '#A9998C',
-      edgeLink: isDark ? 'rgba(224, 115, 77, 0.34)' : 'rgba(198, 88, 51, 0.28)',
-      edgeTag: isDark ? 'rgba(126, 168, 129, 0.22)' : 'rgba(84, 115, 87, 0.2)',
-      edgeHighlight: isDark ? '#E0734D' : '#C65833',
-      label: isDark ? '#ECE2D8' : '#2E231C',
-      labelMuted: isDark ? 'rgba(236, 226, 216, 0.35)' : 'rgba(46, 35, 28, 0.32)',
-      bgGrid: isDark ? 'rgba(255,255,255,0.035)' : 'rgba(120,75,45,0.05)',
+      note: isDark ? '#E5E5E5' : '#1A1A1A',
+      noteActive: isDark ? '#FFFFFF' : '#000000',
+      tag: isDark ? '#8C8C8C' : '#666666',
+      unresolved: isDark ? '#525252' : '#A3A3A3',
+      edgeLink: isDark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(0, 0, 0, 0.2)',
+      edgeTag: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.12)',
+      edgeHighlight: isDark ? '#FFFFFF' : '#000000',
+      label: isDark ? '#EAEAEA' : '#1A1A1A',
+      labelMuted: isDark ? 'rgba(255, 255, 255, 0.28)' : 'rgba(0, 0, 0, 0.28)',
+      bgGrid: isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(0, 0, 0, 0.05)',
     };
 
     const q = searchQuery.trim().toLowerCase();
@@ -386,10 +386,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
         if (isFocus || (q && matchesSearch)) {
           ctx.beginPath();
           ctx.arc(n.x, n.y, radius + 6, 0, Math.PI * 2);
-          ctx.fillStyle =
-            n.kind === 'tag'
-              ? 'rgba(126, 168, 129, 0.25)'
-              : 'rgba(224, 115, 77, 0.25)';
+          ctx.fillStyle = isDark
+            ? 'rgba(255, 255, 255, 0.14)'
+            : 'rgba(0, 0, 0, 0.12)';
           ctx.fill();
         }
 
@@ -578,7 +577,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
             disabled={!activeNoteId}
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs border transition cursor-pointer disabled:opacity-40 ${
               localOnly
-                ? 'bg-[var(--accent)] text-white border-transparent'
+                ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent'
                 : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--accent)]'
             }`}
           >
@@ -701,7 +700,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenNote(selectedNode.note!.id)}
-                className="w-full py-1.5 px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium transition cursor-pointer flex items-center justify-center gap-1.5"
+                className="w-full py-1.5 px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium transition cursor-pointer flex items-center justify-center gap-1.5"
               >
                 <ExternalLink size={12} />
                 Notu Aç
@@ -712,7 +711,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
               <button
                 type="button"
                 onClick={() => onSelectTagFilter(selectedNode.label.replace(/^#/, ''))}
-                className="w-full py-1.5 px-3 rounded-lg bg-[var(--sage)] text-white text-xs font-medium transition cursor-pointer flex items-center justify-center gap-1.5"
+                className="w-full py-1.5 px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium transition cursor-pointer flex items-center justify-center gap-1.5"
               >
                 <Hash size={12} />
                 Bu Etiketle Filtrele

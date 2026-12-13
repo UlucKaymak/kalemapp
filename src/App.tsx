@@ -578,7 +578,7 @@ export const App: React.FC = () => {
     return (
       <div className="h-screen w-screen flex items-center justify-center bg-[var(--vsc-editor-bg)] text-[var(--text-secondary)]">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-[var(--accent)] text-white flex items-center justify-center font-bold text-lg">
+          <div className="w-10 h-10 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center font-bold text-lg">
             T
           </div>
           <span className="text-xs text-[var(--text-muted)]">
@@ -733,7 +733,7 @@ export const App: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleCreateNote('', 'Yeni Sayfa')}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-medium transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] font-medium transition cursor-pointer"
                   >
                     <FilePlus size={14} />
                     Yeni Sayfa (⌘N)
@@ -870,7 +870,7 @@ export const App: React.FC = () => {
               </button>
               <button
                 type="submit"
-                className="px-4 py-1.5 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold cursor-pointer"
+                className="px-4 py-1.5 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-semibold cursor-pointer"
               >
                 Oluştur
               </button>
