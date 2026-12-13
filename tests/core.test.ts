@@ -294,6 +294,13 @@ describe('Markdown Block & Inline Color Round-Trip', () => {
     expect(html).toContain('data-bg-color="pink"');
     expect(html).toContain('data-block-bg="green"');
     expect(html).toContain('data-type="callout"');
+
+    // Callout custom icon persistence (both Lucide icon names and user-picked native emojis)
+    const calloutHtml = markdownToHtml(
+      '> [!note|icon=rocket] Başlık\n> İçerik\n\n> [!tip|icon=\u{1F525}]\n> Ateşli not'
+    );
+    expect(calloutHtml).toContain('data-callout-icon="rocket"');
+    expect(calloutHtml).toContain('data-callout-icon="\u{1F525}"');
   });
 });
 

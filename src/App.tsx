@@ -1368,6 +1368,8 @@ export const App: React.FC = () => {
         client.pickAssetFile(opts),
       saveAsset: (payload: { fileName: string; base64Data: string }) =>
         client.saveAsset(payload),
+      showEmojiPanel: () =>
+        client.showEmojiPanel ? client.showEmojiPanel() : Promise.resolve(false),
     }),
     [
       vault,

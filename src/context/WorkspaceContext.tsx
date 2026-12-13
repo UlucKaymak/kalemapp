@@ -37,6 +37,7 @@ export interface WorkspaceContextValue {
     fileName: string;
     base64Data: string;
   }) => Promise<{ relativePath: string; fileName: string; url: string }>;
+  showEmojiPanel: () => Promise<boolean>;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);

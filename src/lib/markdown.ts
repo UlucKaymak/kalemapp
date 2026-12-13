@@ -142,13 +142,13 @@ function preprocessObsidianSyntax(markdown: string): string {
       continue;
     }
 
-    // Obsidian Callout: > [!tip] Optional Title  or  > [!note|icon=rocket] Optional Title
+    // Obsidian Callout: > [!tip] Optional Title  or  > [!note|icon=...] Optional Title
     const calloutMatch = line.match(
-      /^>\s*\[!(note|info|tip|warning)(?:\|icon=([a-z0-9-]+))?\]\s*(.*)$/i
+      /^>\s*\[!(note|info|tip|warning)(?:\|icon=([^\]\s]+))?\]\s*(.*)$/i
     );
     if (calloutMatch) {
       const calloutType = calloutMatch[1].toLowerCase();
-      const calloutIcon = (calloutMatch[2] || '').toLowerCase();
+      const calloutIcon = calloutMatch[2] || '';
       const title = calloutMatch[3].trim();
       const bodyLines: string[] = [];
       i += 1;

@@ -568,6 +568,15 @@ function registerIpcHandlers() {
   // OS System Accent Color Detection (macOS / Windows)
   ipcMain.handle('system:accent-color', async () => readSystemAccentColor());
 
+  // Native OS Emoji Picker (macOS Character Viewer / Windows Emoji Panel)
+  ipcMain.handle('system:show-emoji-panel', () => {
+    if (app.isEmojiPanelSupported()) {
+      app.showEmojiPanel();
+      return true;
+    }
+    return false;
+  });
+
   // Sync Native Application Menu Language (TR / EN)
   ipcMain.handle('app:set-locale', async (_event, locale: ResolvedLocale) => {
     const resolved: ResolvedLocale = locale === 'en' ? 'en' : 'tr';

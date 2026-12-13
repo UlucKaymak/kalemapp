@@ -42,7 +42,11 @@ import {
   type MentionChoice,
 } from './MentionPopup';
 import { PropertiesBar } from './PropertiesBar';
-import { AppIcon, NOTE_ICON_PRESETS } from '@/components/common/AppIcon';
+import {
+  AppIcon,
+  NOTE_ICON_PRESETS,
+  extractFirstGrapheme,
+} from '@/components/common/AppIcon';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
@@ -150,6 +154,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     pickAssetFile,
     saveAsset,
     resolveAssetUrl,
+    showEmojiPanel,
   } = useWorkspace();
 
   const [titleInput, setTitleInput] = useState(note.title);
@@ -160,6 +165,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [showPageMenu, setShowPageMenu] = useState(false);
   const [forcePropertyMenu, setForcePropertyMenu] = useState(false);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const pageEmojiInputRef = useRef<HTMLInputElement | null>(null);
   const pageMenuRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const blockMenuRef = useRef<HTMLDivElement | null>(null);
@@ -1815,6 +1821,36 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       </button>
                     )}
                   </div>
+
+                  {/* Native OS Emoji Picker Trigger */}
+                  <div className="mb-2.5 flex items-center gap-1.5 px-2 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus-within:border-[var(--accent)] bg-[var(--vsc-bg)]/50">
+                    <Smile size={13} className="text-[var(--text-muted)] shrink-0" />
+                    <input
+                      ref={pageEmojiInputRef}
+                      type="text"
+                      value=""
+                      onChange={(e) => {
+                        const picked = extractFirstGrapheme(e.target.value);
+                        if (picked) {
+                          handleFrontmatterChange({ ...frontmatter, icon: picked });
+                          setShowEmojiPicker(false);
+                        }
+                      }}
+                      placeholder="Sistem emojisi seç..."
+                      className="flex-1 min-w-0 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        pageEmojiInputRef.current?.focus();
+                        window.requestAnimationFrame(() => void showEmojiPanel());
+                      }}
+                      className="px-2 py-0.5 rounded bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] text-[10.5px] font-medium transition cursor-pointer shrink-0 outline-none"
+                    >
+                      Emoji Paneli
+                    </button>
+                  </div>
+
                   <div className="grid grid-cols-8 gap-1">
                     {NOTE_ICON_PRESETS.map((iconName) => (
                       <button

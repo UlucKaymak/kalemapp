@@ -603,6 +603,7 @@ function createBrowserFallbackAPI(): TerracotaAPI {
       }
     },
     onSystemAccentColorChanged: () => () => {},
+    showEmojiPanel: async () => false,
     setAppLocale: async () => {},
     onMenuAction: () => () => {},
     onVaultChanged: (callback) => {

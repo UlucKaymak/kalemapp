@@ -326,6 +326,7 @@ export interface TerracotaAPI {
   getSecret: (key: string) => Promise<string | null>;
   deleteSecret: (key: string) => Promise<boolean>;
   getSystemAccentColor: () => Promise<string | null>;
+  showEmojiPanel?: () => Promise<boolean>;
   onSystemAccentColorChanged: (callback: (hex: string) => void) => () => void;
   setAppLocale?: (locale: ResolvedLocale) => Promise<void>;
   onMenuAction?: (callback: (action: string) => void) => () => void;

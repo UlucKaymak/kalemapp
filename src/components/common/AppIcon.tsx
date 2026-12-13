@@ -276,6 +276,30 @@ export function isImageIconPath(icon?: string | null): boolean {
   );
 }
 
+const EMOJI_TEST_RE = /\p{Extended_Pictographic}/u;
+
+export function isUserEmojiIcon(icon?: string | null): boolean {
+  if (!icon) return false;
+  const trimmed = icon.trim();
+  if (!trimmed || trimmed in ICON_MAP || isImageIconPath(trimmed)) return false;
+  return EMOJI_TEST_RE.test(trimmed);
+}
+
+/**
+ * Extracts the first complete Unicode grapheme cluster (preserves ZWJ & skin-tone emojis).
+ */
+export function extractFirstGrapheme(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+    const seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+    for (const part of seg.segment(trimmed)) {
+      if (part.segment.trim()) return part.segment;
+    }
+  }
+  return Array.from(trimmed)[0] || '';
+}
+
 export function resolveLucideIcon(
   icon?: string | null,
   fallback: AppIconName = 'file-text'
@@ -301,8 +325,8 @@ interface AppIconProps {
 }
 
 /**
- * Renders either a custom uploaded image icon or a crisp Lucide vector icon.
- * Guarantees zero emoji characters are ever rendered anywhere in Terracota.
+ * Renders a custom uploaded image icon, a user-chosen native OS emoji,
+ * or a crisp monochrome Lucide vector icon (zero hardcoded default emojis).
  */
 export const AppIcon: React.FC<AppIconProps> = ({
   icon,
@@ -322,6 +346,18 @@ export const AppIcon: React.FC<AppIconProps> = ({
         style={{ width: size, height: size }}
         className={`rounded-sm object-cover shrink-0 ${className}`}
       />
+    );
+  }
+
+  if (isUserEmojiIcon(icon)) {
+    return (
+      <span
+        aria-hidden="true"
+        style={{ fontSize: size, lineHeight: 1 }}
+        className={`inline-flex items-center justify-center shrink-0 select-none ${className}`}
+      >
+        {icon!.trim()}
+      </span>
     );
   }
 

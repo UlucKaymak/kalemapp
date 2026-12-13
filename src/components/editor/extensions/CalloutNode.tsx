@@ -5,15 +5,16 @@ import {
   ReactNodeViewRenderer,
   type NodeViewProps,
 } from '@tiptap/react';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AppIcon,
-  CALLOUT_ICON_PRESETS,
+  extractFirstGrapheme,
   type AppIconName,
 } from '@/components/common/AppIcon';
+import { useWorkspace } from '@/context/WorkspaceContext';
 import { useDismissable } from '@/hooks/useDismissable';
-import { Search } from 'lucide-react';
+import { RotateCcw, Smile } from 'lucide-react';
 
 const TR_SHORT_MONTHS = [
   'Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz',
@@ -58,39 +59,34 @@ const DEFAULT_ICON_BY_TYPE: Record<string, AppIconName> = {
 };
 
 const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
+  const { showEmojiPanel } = useWorkspace();
   const calloutType = String(node.attrs.calloutType || 'note');
   const iconAttr = String(node.attrs.icon || '');
   const title = String(node.attrs.title || '');
   const blockColor = node.attrs.blockColor ? String(node.attrs.blockColor) : undefined;
   const blockBg = node.attrs.blockBg ? String(node.attrs.blockBg) : undefined;
-  const effectiveIcon: AppIconName =
-    (iconAttr as AppIconName) || DEFAULT_ICON_BY_TYPE[calloutType] || 'lightbulb';
+  const effectiveIcon =
+    iconAttr || DEFAULT_ICON_BY_TYPE[calloutType] || 'lightbulb';
 
   const [editingTitle, setEditingTitle] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [iconQuery, setIconQuery] = useState('');
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
   const btnRef = useRef<HTMLButtonElement | null>(null);
   const popRef = useRef<HTMLDivElement | null>(null);
+  const emojiInputRef = useRef<HTMLInputElement | null>(null);
 
   const closePicker = useCallback(() => {
     setPickerOpen(false);
-    setIconQuery('');
   }, []);
   useDismissable(pickerOpen, closePicker, popRef);
 
   useEffect(() => {
     if (!pickerOpen || !btnRef.current) return;
-    const width = 264;
+    const width = 228;
     const update = () => {
       if (!btnRef.current) return;
       const rect = btnRef.current.getBoundingClientRect();
-      const spaceBelow = window.innerHeight - rect.bottom;
-      const estH = 210;
-      const top =
-        spaceBelow < estH && rect.top > estH
-          ? Math.max(8, rect.top - estH - 6)
-          : rect.bottom + 6;
+      const top = rect.bottom + 6;
       const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 10);
       setCoords({ top, left });
     };
@@ -103,14 +99,17 @@ const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
     };
   }, [pickerOpen]);
 
-  const filteredIcons = useMemo(() => {
-    const q = iconQuery.trim().toLowerCase();
-    if (!q) return CALLOUT_ICON_PRESETS;
-    return CALLOUT_ICON_PRESETS.filter(
-      (item) =>
-        item.label.toLowerCase().includes(q) || item.name.toLowerCase().includes(q)
-    );
-  }, [iconQuery]);
+  // Auto-focus capture input & open native OS Emoji Picker (macOS Character Viewer / Windows Emoji Panel)
+  useEffect(() => {
+    if (!pickerOpen || !coords) return;
+    const timer = window.setTimeout(() => {
+      emojiInputRef.current?.focus();
+      window.requestAnimationFrame(() => {
+        void showEmojiPanel();
+      });
+    }, 20);
+    return () => window.clearTimeout(timer);
+  }, [pickerOpen, coords, showEmojiPanel]);
 
   return (
     <NodeViewWrapper
@@ -128,7 +127,7 @@ const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
             e.stopPropagation();
             setPickerOpen((v) => !v);
           }}
-          title="İkon seç"
+          title="Emoji seç (Sistem Emoji Paneli)"
           className="w-7 h-7 rounded-md hover:bg-[var(--notion-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center shrink-0 cursor-pointer select-none transition outline-none"
         >
           <AppIcon icon={effectiveIcon} fallback="lightbulb" size={16} strokeWidth={1.8} />
@@ -145,26 +144,42 @@ const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
               style={{
                 top: coords.top,
                 left: coords.left,
-                width: 264,
+                width: 228,
                 boxShadow: 'var(--shadow-lg)',
               }}
-              className="fixed z-[150] rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2.5 text-xs select-none notion-font-sans"
+              className="fixed z-[150] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2 text-xs select-none notion-font-sans space-y-1.5"
             >
-              <div className="flex items-center justify-between gap-2 pb-2 mb-1.5 border-b border-[var(--vsc-border)]">
-                <div className="flex-1 flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-bg)]/50">
-                  <Search size={11} className="text-[var(--text-muted)] shrink-0" />
-                  <input
-                    autoFocus
-                    type="text"
-                    value={iconQuery}
-                    onChange={(e) => setIconQuery(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Escape') closePicker();
-                    }}
-                    placeholder="İkon ara..."
-                    className="flex-1 min-w-0 bg-transparent text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
-                  />
-                </div>
+              <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-md border border-[var(--accent)] bg-[var(--vsc-bg)]/50">
+                <Smile size={13} className="text-[var(--accent)] shrink-0" />
+                <input
+                  ref={emojiInputRef}
+                  type="text"
+                  value=""
+                  onChange={(e) => {
+                    const picked = extractFirstGrapheme(e.target.value);
+                    if (picked) {
+                      updateAttributes({ icon: picked });
+                      closePicker();
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') closePicker();
+                  }}
+                  placeholder="Emoji seç (⌃⌘Space)..."
+                  className="flex-1 min-w-0 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                />
+              </div>
+              <div className="flex items-center justify-between gap-1 px-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    emojiInputRef.current?.focus();
+                    void showEmojiPanel();
+                  }}
+                  className="text-[11px] text-[var(--accent)] hover:underline cursor-pointer outline-none"
+                >
+                  Sistem panelini aç
+                </button>
                 {iconAttr && (
                   <button
                     type="button"
@@ -172,43 +187,14 @@ const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
                       updateAttributes({ icon: '' });
                       closePicker();
                     }}
-                    className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] px-1 cursor-pointer outline-none shrink-0"
+                    className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
                     title="Varsayılan ikona dön"
                   >
-                    Sıfırla
+                    <RotateCcw size={10} />
+                    <span>Sıfırla</span>
                   </button>
                 )}
               </div>
-
-              {filteredIcons.length === 0 ? (
-                <div className="py-4 text-center text-[11px] text-[var(--text-muted)]">
-                  İkon bulunamadı.
-                </div>
-              ) : (
-                <div className="grid grid-cols-6 gap-1">
-                  {filteredIcons.map((item) => {
-                    const selected = effectiveIcon === item.name;
-                    return (
-                      <button
-                        key={item.name}
-                        type="button"
-                        title={item.label}
-                        onClick={() => {
-                          updateAttributes({ icon: item.name });
-                          closePicker();
-                        }}
-                        className={`h-8 rounded-md flex items-center justify-center transition cursor-pointer outline-none ${
-                          selected
-                            ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-1 ring-[var(--accent)]/60'
-                            : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
-                        }`}
-                      >
-                        <AppIcon icon={item.name} size={15} />
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
             </div>,
             document.body
           )}
