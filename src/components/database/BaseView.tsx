@@ -1366,10 +1366,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   }`}
                 >
                   <div className="flex items-center justify-between px-1 mb-2.5">
-                    <span
-                      style={{ backgroundColor: colColors.bg, color: colColors.fg }}
-                      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-semibold"
-                    >
+                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-primary)] text-xs font-medium">
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: colColors.dot }}
+                      />
                       {col.value}
                     </span>
                     <span className="text-xs font-mono-code text-[var(--text-muted)]">

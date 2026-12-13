@@ -60,7 +60,7 @@ interface FloatingPopoverProps {
  */
 const FloatingPopover: React.FC<FloatingPopoverProps> = ({
   anchorEl,
-  width = 236,
+  width = 216,
   onClose,
   children,
 }) => {
@@ -73,7 +73,7 @@ const FloatingPopover: React.FC<FloatingPopoverProps> = ({
     if (!anchorEl) return;
     const update = () => {
       const rect = anchorEl.getBoundingClientRect();
-      const estimatedHeight = 290;
+      const estimatedHeight = 270;
       const spaceBelow = window.innerHeight - rect.bottom;
       const top =
         spaceBelow < estimatedHeight && rect.top > estimatedHeight
@@ -104,13 +104,43 @@ const FloatingPopover: React.FC<FloatingPopoverProps> = ({
         width,
         boxShadow: 'var(--shadow-lg)',
       }}
-      className="fixed z-[100] rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] overflow-hidden text-xs notion-font-sans"
+      className="fixed z-[120] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-xs select-none notion-font-sans"
     >
       {children}
     </div>,
     document.body
   );
 };
+
+/** Clean monochrome bordered pill matching the right-click menu aesthetic */
+const TagPill: React.FC<{
+  label: string;
+  dotColor?: string;
+  onRemove?: () => void;
+}> = ({ label, dotColor, onRemove }) => (
+  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-primary)] text-[11.5px] font-medium whitespace-nowrap leading-tight">
+    {dotColor && (
+      <span
+        className="w-1.5 h-1.5 rounded-full shrink-0"
+        style={{ backgroundColor: dotColor }}
+      />
+    )}
+    <span>{label}</span>
+    {onRemove && (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onRemove();
+        }}
+        className="opacity-55 hover:opacity-100 cursor-pointer outline-none -mr-0.5"
+        title="Kaldır"
+      >
+        <X size={10} />
+      </button>
+    )}
+  </span>
+);
 
 interface BasePropertyCellProps {
   note: NoteSummary;
@@ -243,24 +273,10 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   if (prop.type === 'select' || prop.type === 'status' || prop.type === 'priority') {
     const val = String(rawVal || '');
     const colors = val ? getOptionColors(prop.options, val) : null;
-    const isStatus = prop.type === 'status';
 
     if (compact) {
       if (!val) return null;
-      return (
-        <span
-          style={colors ? { backgroundColor: colors.bg, color: colors.fg } : undefined}
-          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap"
-        >
-          {isStatus && colors && (
-            <span
-              className="w-1.5 h-1.5 rounded-full shrink-0"
-              style={{ backgroundColor: colors.dot }}
-            />
-          )}
-          {val}
-        </span>
-      );
+      return <TagPill label={val} dotColor={colors?.dot} />;
     }
 
     const q = draftInput.trim().toLowerCase();
@@ -279,50 +295,20 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
           }}
           type="button"
           onClick={() => setPopoverOpen((v) => !v)}
-          style={colors ? { backgroundColor: colors.bg, color: colors.fg } : undefined}
-          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11.5px] font-medium cursor-pointer transition whitespace-nowrap outline-none focus:outline-none ${
-            val
-              ? 'hover:brightness-110'
-              : 'text-[var(--text-muted)] hover:bg-[var(--notion-hover)]'
-          }`}
+          className="inline-flex items-center cursor-pointer transition outline-none focus:outline-none rounded-md hover:opacity-85"
         >
-          {isStatus && colors && (
-            <span
-              className="w-1.5 h-1.5 rounded-full shrink-0"
-              style={{ backgroundColor: colors.dot }}
-            />
+          {val ? (
+            <TagPill label={val} dotColor={colors?.dot} />
+          ) : (
+            <span className="px-1.5 py-0.5 text-[11.5px] text-[var(--text-muted)] hover:bg-[var(--notion-hover)] rounded-md">
+              Seç...
+            </span>
           )}
-          {val || 'Seç...'}
         </button>
 
         {popoverOpen && (
-          <FloatingPopover anchorEl={triggerRef.current} width={230} onClose={closePopover}>
-            {/* Notion-style Top Search / Create Bar */}
-            <div className="px-2.5 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/70 flex items-center gap-1.5 flex-wrap">
-              {val && colors && (
-                <span
-                  style={{ backgroundColor: colors.bg, color: colors.fg }}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium"
-                >
-                  {isStatus && (
-                    <span
-                      className="w-1.5 h-1.5 rounded-full"
-                      style={{ backgroundColor: colors.dot }}
-                    />
-                  )}
-                  {val}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onUpdate({ [prop.key]: null });
-                    }}
-                    className="opacity-65 hover:opacity-100 cursor-pointer outline-none"
-                    title="Temizle"
-                  >
-                    <X size={10} />
-                  </button>
-                </span>
-              )}
+          <FloatingPopover anchorEl={triggerRef.current} width={212} onClose={closePopover}>
+            <div className="px-2 py-1.5 border-b border-[var(--vsc-border)] mb-1">
               <input
                 autoFocus
                 type="text"
@@ -343,79 +329,83 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                     closePopover();
                   }
                 }}
-                placeholder="Seçenek ara veya oluştur..."
-                className="flex-1 min-w-[100px] bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none py-0.5"
+                placeholder="Ara veya oluştur..."
+                className="w-full bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
               />
             </div>
 
-            <div className="p-1.5">
-              <div className="px-2 py-1 text-[10.5px] font-medium text-[var(--text-muted)]">
-                Bir seçenek seç veya oluştur
-              </div>
-              <div className="max-h-52 overflow-y-auto space-y-0.5">
-                {filteredOptions.map((opt) => {
-                  const c = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
-                  const isSelected = opt.value === val;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => {
-                        const patch: Partial<NoteFrontmatter> = {
-                          [prop.key]: opt.value,
-                        };
-                        if (prop.type === 'status') {
-                          patch.done =
-                            opt.value === 'Done' || opt.value === 'Tamamlandı';
-                        }
-                        onUpdate(patch);
-                        closePopover();
-                      }}
-                      className={`w-full text-left px-2 py-1.5 rounded-md flex items-center justify-between gap-2 cursor-pointer transition outline-none ${
-                        isSelected
-                          ? 'bg-[var(--vsc-hover)]'
-                          : 'hover:bg-[var(--vsc-hover)]'
-                      }`}
-                    >
+            <div className="max-h-52 overflow-y-auto space-y-0.5">
+              {filteredOptions.map((opt) => {
+                const c = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
+                const isSelected = opt.value === val;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      const patch: Partial<NoteFrontmatter> = {
+                        [prop.key]: opt.value,
+                      };
+                      if (prop.type === 'status') {
+                        patch.done =
+                          opt.value === 'Done' || opt.value === 'Tamamlandı';
+                      }
+                      onUpdate(patch);
+                      closePopover();
+                    }}
+                    className={`w-full text-left px-2.5 py-1.5 rounded-md flex items-center justify-between gap-2 cursor-pointer transition outline-none ${
+                      isSelected
+                        ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
+                        : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 truncate">
                       <span
-                        style={{ backgroundColor: c.bg, color: c.fg }}
-                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11.5px] font-medium"
-                      >
-                        {isStatus && (
-                          <span
-                            className="w-1.5 h-1.5 rounded-full"
-                            style={{ backgroundColor: c.dot }}
-                          />
-                        )}
-                        {opt.value}
-                      </span>
-                      {isSelected && (
-                        <Check size={13} className="text-[var(--text-primary)] shrink-0" />
-                      )}
-                    </button>
-                  );
-                })}
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: c.dot }}
+                      />
+                      <span className="truncate">{opt.value}</span>
+                    </span>
+                    {isSelected && (
+                      <Check size={12} className="text-[var(--text-secondary)] shrink-0" />
+                    )}
+                  </button>
+                );
+              })}
 
-                {q && !exactExists && onAddOption && (
+              {q && !exactExists && onAddOption && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const newVal = draftInput.trim();
+                    const color =
+                      COLOR_CYCLE[(prop.options?.length || 0) % COLOR_CYCLE.length];
+                    onAddOption(prop.key, { value: newVal, color });
+                    onUpdate({ [prop.key]: newVal });
+                    closePopover();
+                  }}
+                  className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] flex items-center gap-1.5 text-xs text-[var(--text-secondary)] cursor-pointer outline-none"
+                >
+                  <Plus size={12} />
+                  <span>&ldquo;{draftInput.trim()}&rdquo; oluştur</span>
+                </button>
+              )}
+
+              {val && (
+                <>
+                  <div className="my-1 border-t border-[var(--vsc-border)]" />
                   <button
                     type="button"
                     onClick={() => {
-                      const newVal = draftInput.trim();
-                      const color =
-                        COLOR_CYCLE[(prop.options?.length || 0) % COLOR_CYCLE.length];
-                      onAddOption(prop.key, { value: newVal, color });
-                      onUpdate({ [prop.key]: newVal });
+                      onUpdate({ [prop.key]: null });
                       closePopover();
                     }}
-                    className="w-full text-left px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer outline-none"
+                    className="w-full text-left px-2.5 py-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
                   >
-                    <span className="text-[var(--text-muted)]">Oluştur</span>
-                    <span className="px-2 py-0.5 rounded-md bg-[var(--pill-gray-bg)] text-[var(--text-primary)] font-medium">
-                      {draftInput.trim()}
-                    </span>
+                    Temizle
                   </button>
-                )}
-              </div>
+                </>
+              )}
             </div>
           </FloatingPopover>
         )}
@@ -434,13 +424,11 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
           {selected.slice(0, 3).map((item) => {
             const c = getOptionColors(prop.options, item);
             return (
-              <span
+              <TagPill
                 key={item}
-                style={{ backgroundColor: c.bg, color: c.fg }}
-                className="px-2 py-0.5 rounded-md text-[10.5px] font-medium whitespace-nowrap"
-              >
-                {prop.type === 'tags' ? `#${item}` : item}
-              </span>
+                label={prop.type === 'tags' ? `#${item}` : item}
+                dotColor={prop.type === 'tags' ? undefined : c.dot}
+              />
             );
           })}
         </div>
@@ -470,49 +458,45 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
           }}
           type="button"
           onClick={() => setPopoverOpen((v) => !v)}
-          className="flex items-center flex-wrap gap-1 min-h-[24px] text-left rounded-md px-1 py-0.5 hover:bg-[var(--notion-hover)] cursor-pointer outline-none focus:outline-none"
+          className="flex items-center flex-wrap gap-1 min-h-[24px] text-left rounded-md px-0.5 py-0.5 hover:opacity-90 cursor-pointer outline-none focus:outline-none"
         >
           {selected.length === 0 ? (
-            <span className="text-[11.5px] text-[var(--text-muted)] px-1">—</span>
+            <span className="text-[11.5px] text-[var(--text-muted)] px-1.5 py-0.5 hover:bg-[var(--notion-hover)] rounded-md">
+              —
+            </span>
           ) : (
             selected.map((item) => {
               const c = getOptionColors(prop.options, item);
               return (
-                <span
+                <TagPill
                   key={item}
-                  style={{ backgroundColor: c.bg, color: c.fg }}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap"
-                >
-                  {prop.type === 'tags' ? `#${item}` : item}
-                </span>
+                  label={prop.type === 'tags' ? `#${item}` : item}
+                  dotColor={prop.type === 'tags' ? undefined : c.dot}
+                />
               );
             })
           )}
         </button>
 
         {popoverOpen && (
-          <FloatingPopover anchorEl={triggerRef.current} width={250} onClose={closePopover}>
-            {/* Top selected chips + search/create input */}
-            <div className="px-2.5 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/70 flex flex-wrap items-center gap-1.5">
-              {selected.map((item) => {
-                const c = getOptionColors(prop.options, item);
-                return (
-                  <span
-                    key={item}
-                    style={{ backgroundColor: c.bg, color: c.fg }}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium"
-                  >
-                    {item}
-                    <button
-                      type="button"
-                      onClick={() => toggleItem(item)}
-                      className="opacity-70 hover:opacity-100 cursor-pointer outline-none"
-                    >
-                      <X size={10} />
-                    </button>
-                  </span>
-                );
-              })}
+          <FloatingPopover anchorEl={triggerRef.current} width={228} onClose={closePopover}>
+            {selected.length > 0 && (
+              <div className="px-2 pt-1.5 pb-1.5 flex flex-wrap gap-1 border-b border-[var(--vsc-border)]">
+                {selected.map((item) => {
+                  const c = getOptionColors(prop.options, item);
+                  return (
+                    <TagPill
+                      key={item}
+                      label={prop.type === 'tags' ? `#${item}` : item}
+                      dotColor={prop.type === 'tags' ? undefined : c.dot}
+                      onRemove={() => toggleItem(item)}
+                    />
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="px-2 py-1.5 border-b border-[var(--vsc-border)] mb-1">
               <input
                 autoFocus
                 type="text"
@@ -535,66 +519,62 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                     setDraftInput('');
                   }
                 }}
-                placeholder="Seçenek ara veya oluştur..."
-                className="flex-1 min-w-[100px] bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none py-0.5"
+                placeholder="Ara veya oluştur..."
+                className="w-full bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
               />
             </div>
 
-            <div className="p-1.5">
-              <div className="px-2 py-1 text-[10.5px] font-medium text-[var(--text-muted)]">
-                Bir seçenek seç veya oluştur
-              </div>
-              <div className="max-h-48 overflow-y-auto space-y-0.5">
-                {filteredOptions.map((opt) => {
-                  const active = selected.includes(opt.value);
-                  const c = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => toggleItem(opt.value)}
-                      className="w-full text-left px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] flex items-center justify-between cursor-pointer outline-none"
-                    >
-                      <span
-                        style={{ backgroundColor: c.bg, color: c.fg }}
-                        className="px-2 py-0.5 rounded-md text-[11.5px] font-medium"
-                      >
-                        {opt.value}
-                      </span>
-                      {active && (
-                        <Check size={13} className="text-[var(--text-primary)] shrink-0" />
-                      )}
-                    </button>
-                  );
-                })}
-
-                {q && !exactExists && (
+            <div className="max-h-48 overflow-y-auto space-y-0.5">
+              {filteredOptions.map((opt) => {
+                const active = selected.includes(opt.value);
+                const c = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
+                return (
                   <button
+                    key={opt.value}
                     type="button"
-                    onClick={() => {
-                      const clean =
-                        prop.type === 'tags'
-                          ? draftInput.replace(/^#/, '').trim().toLowerCase()
-                          : draftInput.trim();
-                      if (prop.type === 'multi_select' && onAddOption) {
-                        const color =
-                          COLOR_CYCLE[(prop.options?.length || 0) % COLOR_CYCLE.length];
-                        onAddOption(prop.key, { value: clean, color });
-                      }
-                      if (!selected.includes(clean)) {
-                        onUpdate({ [prop.key]: [...selected, clean] });
-                      }
-                      setDraftInput('');
-                    }}
-                    className="w-full text-left px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer outline-none"
+                    onClick={() => toggleItem(opt.value)}
+                    className={`w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] flex items-center justify-between gap-2 cursor-pointer outline-none ${
+                      active ? 'bg-[var(--vsc-hover)] font-medium' : ''
+                    }`}
                   >
-                    <span className="text-[var(--text-muted)]">Oluştur</span>
-                    <span className="px-2 py-0.5 rounded-md bg-[var(--pill-gray-bg)] text-[var(--text-primary)] font-medium">
-                      {draftInput.trim()}
+                    <span className="flex items-center gap-2 truncate text-[var(--text-primary)]">
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: c.dot }}
+                      />
+                      <span className="truncate">{opt.value}</span>
                     </span>
+                    {active && (
+                      <Check size={12} className="text-[var(--text-secondary)] shrink-0" />
+                    )}
                   </button>
-                )}
-              </div>
+                );
+              })}
+
+              {q && !exactExists && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const clean =
+                      prop.type === 'tags'
+                        ? draftInput.replace(/^#/, '').trim().toLowerCase()
+                        : draftInput.trim();
+                    if (prop.type === 'multi_select' && onAddOption) {
+                      const color =
+                        COLOR_CYCLE[(prop.options?.length || 0) % COLOR_CYCLE.length];
+                      onAddOption(prop.key, { value: clean, color });
+                    }
+                    if (!selected.includes(clean)) {
+                      onUpdate({ [prop.key]: [...selected, clean] });
+                    }
+                    setDraftInput('');
+                  }}
+                  className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] flex items-center gap-1.5 text-xs text-[var(--text-secondary)] cursor-pointer outline-none"
+                >
+                  <Plus size={12} />
+                  <span>&ldquo;{draftInput.trim()}&rdquo; oluştur</span>
+                </button>
+              )}
             </div>
           </FloatingPopover>
         )}

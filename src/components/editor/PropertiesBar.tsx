@@ -155,11 +155,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
             <select
               value={String(frontmatter.status || 'Planlandı')}
               onChange={(e) => updateKey('status', e.target.value)}
-              style={{
-                backgroundColor: activeStatusStyle.bg,
-                color: activeStatusStyle.fg,
-              }}
-              className="rounded px-2 py-0.5 text-xs font-medium outline-none border-none cursor-pointer"
+              className="rounded-md border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-primary)] px-2 py-0.5 text-xs font-medium outline-none cursor-pointer"
             >
               {STATUS_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -190,11 +186,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
             <select
               value={String(frontmatter.priority || 'Orta')}
               onChange={(e) => updateKey('priority', e.target.value)}
-              style={{
-                backgroundColor: activePriorityStyle.bg,
-                color: activePriorityStyle.fg,
-              }}
-              className="rounded px-2 py-0.5 text-xs font-medium outline-none border-none cursor-pointer"
+              className="rounded-md border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-primary)] px-2 py-0.5 text-xs font-medium outline-none cursor-pointer"
             >
               {PRIORITY_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -300,20 +292,20 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
             {tags.map((tag) => (
               <span
                 key={tag}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs bg-[var(--accent-soft)] text-[var(--accent)] font-medium"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-primary)] text-[11.5px] font-medium"
               >
                 <button
                   type="button"
                   onClick={() => onSelectTag?.(tag)}
-                  className="flex items-center gap-0.5 cursor-pointer hover:underline"
+                  className="flex items-center gap-0.5 cursor-pointer hover:underline outline-none"
                 >
-                  <Hash size={10} />
+                  <Hash size={10} className="text-[var(--text-muted)]" />
                   {tag}
                 </button>
                 <button
                   type="button"
                   onClick={() => removeTag(tag)}
-                  className="opacity-60 hover:opacity-100 cursor-pointer"
+                  className="opacity-55 hover:opacity-100 cursor-pointer outline-none"
                 >
                   <X size={10} />
                 </button>

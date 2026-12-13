@@ -349,10 +349,11 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                       className="w-52 shrink-0 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 p-2"
                     >
                       <div className="flex items-center justify-between mb-2">
-                        <span
-                          style={{ backgroundColor: c.bg, color: c.fg }}
-                          className="px-1.5 py-0.5 rounded text-[10.5px] font-semibold"
-                        >
+                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-primary)] text-[10.5px] font-medium">
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: c.dot }}
+                          />
                           {col.value}
                         </span>
                         <span className="text-[10px] font-mono-code text-[var(--text-muted)]">
