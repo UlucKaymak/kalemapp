@@ -21,6 +21,7 @@ import { BaseViewsBar } from './BaseViewsBar';
 import { BasePropertiesTrigger } from './BasePropertiesMenu';
 import { BaseTableView } from './BaseTableView';
 import { BaseListView } from './BaseListView';
+import { AppIcon, BASE_ICON_PRESETS } from '@/components/common/AppIcon';
 import {
   ChevronLeft,
   ChevronRight,
@@ -61,11 +62,6 @@ const TR_MONTHS = [
 ];
 
 const TR_WEEKDAYS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
-
-const BASE_ICON_PRESETS = [
-  '🗂️', '🧠', '🎮', '👥', '📋', '🎯', '🚀', '✨',
-  '📚', '💡', '📅', '🛠️', '🎨', '🧪', '📌', '🌱',
-];
 
 export const BaseView: React.FC<BaseViewProps> = ({
   base,
@@ -184,7 +180,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
   const handleQuickAdd = async (overrides: Partial<NoteFrontmatter> = {}) => {
     const today = new Date().toISOString().slice(0, 10);
-    const defaults: NoteFrontmatter = { icon: '📝' };
+    const defaults: NoteFrontmatter = {};
     for (const prop of base.properties) {
       if (prop.type === 'status' && prop.options?.[0]) {
         defaults[prop.key] = prop.options[0].value;
@@ -305,14 +301,14 @@ export const BaseView: React.FC<BaseViewProps> = ({
               <button
                 type="button"
                 onClick={() => setIconPickerOpen((v) => !v)}
-                className="text-4xl leading-none mt-0.5 p-1 -m-1 rounded-lg hover:bg-[var(--notion-hover)] transition cursor-pointer outline-none"
+                className="mt-0.5 p-1.5 -m-1 rounded-lg hover:bg-[var(--notion-hover)] text-[var(--text-primary)] transition cursor-pointer outline-none flex items-center justify-center"
                 title="Base ikonunu değiştir"
               >
-                {base.icon}
+                <AppIcon icon={base.icon} fallback="database" size={28} strokeWidth={1.6} />
               </button>
               {iconPickerOpen && (
                 <div
-                  className="absolute left-0 top-12 z-50 w-52 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2 grid grid-cols-8 gap-1"
+                  className="absolute left-0 top-12 z-50 w-56 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2 grid grid-cols-8 gap-1"
                   style={{ boxShadow: 'var(--shadow-lg)' }}
                 >
                   {BASE_ICON_PRESETS.map((ic) => (
@@ -323,9 +319,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         onUpdateBaseConfig({ ...base, icon: ic });
                         setIconPickerOpen(false);
                       }}
-                      className="w-6 h-6 rounded hover:bg-[var(--vsc-hover)] flex items-center justify-center text-sm cursor-pointer outline-none"
+                      className="w-6 h-6 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer outline-none transition"
                     >
-                      {ic}
+                      <AppIcon icon={ic} size={14} />
                     </button>
                   ))}
                 </div>
@@ -600,9 +596,12 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         style={{ boxShadow: 'var(--shadow-sm)' }}
                       >
                         <div className="flex items-start gap-2 mb-2">
-                          <span className="text-sm leading-none mt-0.5">
-                            {card.icon || '📄'}
-                          </span>
+                          <AppIcon
+                            icon={card.icon}
+                            fallback="file-text"
+                            size={14}
+                            className="text-[var(--text-muted)] mt-0.5"
+                          />
                           <div className="text-[13.5px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] leading-snug">
                             {card.title}
                           </div>
@@ -668,15 +667,24 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   }`}
                 >
                   {!card.cover && (
-                    <span className="text-4xl opacity-80">{card.icon || '📄'}</span>
+                    <AppIcon
+                      icon={card.icon}
+                      fallback="file-text"
+                      size={32}
+                      strokeWidth={1.5}
+                      className="text-[var(--text-muted)] opacity-75"
+                    />
                   )}
                 </div>
 
                 <div className="p-3.5 flex-1 flex flex-col">
                   <div className="flex items-center gap-1.5 mb-2">
-                    <span className="text-base leading-none">
-                      {card.icon || '📄'}
-                    </span>
+                    <AppIcon
+                      icon={card.icon}
+                      fallback="file-text"
+                      size={14}
+                      className="text-[var(--text-muted)]"
+                    />
                     <div className="text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] truncate">
                       {card.title}
                     </div>
@@ -855,7 +863,12 @@ export const BaseView: React.FC<BaseViewProps> = ({
                             style={{ backgroundColor: c.bg, color: c.fg }}
                             className="w-full text-left px-1.5 py-0.5 rounded text-[11px] font-medium truncate hover:brightness-95 transition cursor-pointer flex items-center gap-1"
                           >
-                            <span>{item.icon || '📄'}</span>
+                            <AppIcon
+                              icon={item.icon}
+                              fallback="file-text"
+                              size={11}
+                              className="opacity-75"
+                            />
                             <span className="truncate">{item.title}</span>
                           </button>
                         );

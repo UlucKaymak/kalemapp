@@ -78,8 +78,10 @@ function preprocessObsidianSyntax(markdown: string): string {
       continue;
     }
 
-    // Standalone file attachment line: [📎 filename](_assets/...)
-    const fileMatch = line.trim().match(/^\[📎\s*([^\]]+)\]\(([^)]+)\)$/);
+    // Standalone file attachment line: [file: filename](_assets/...) or legacy clip-prefix
+    const fileMatch = line
+      .trim()
+      .match(/^\[(?:file:|\u{1F4CE})\s*([^\]]+)\]\(([^)]+)\)$/u);
     if (fileMatch) {
       output.push(
         `<div data-type="file-attachment" data-name="${escapeAttr(fileMatch[1].trim())}" data-src="${escapeAttr(fileMatch[2].trim())}"></div>`
@@ -485,7 +487,7 @@ function serializeBlocks(node: PMNode, indent = ''): string {
       case 'fileAttachment': {
         const src = String(child.attrs.src || '');
         const name = String(child.attrs.name || 'Dosya');
-        blocks.push(`${indent}[📎 ${name}](${src})`);
+        blocks.push(`${indent}[file: ${name}](${src})`);
         break;
       }
       default: {

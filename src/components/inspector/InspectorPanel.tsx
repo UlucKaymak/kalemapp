@@ -1,5 +1,6 @@
 import React from 'react';
 import type { BacklinkEntry, NoteDocument, NoteSummary } from '@shared/types';
+import { AppIcon } from '@/components/common/AppIcon';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -77,7 +78,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   className="w-full text-left p-2 rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/60 hover:border-[var(--accent)] transition cursor-pointer group"
                 >
                   <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)] group-hover:text-[var(--accent)] mb-0.5">
-                    <span>{entry.sourceIcon || '📄'}</span>
+                    <AppIcon
+                      icon={entry.sourceIcon}
+                      fallback="file-text"
+                      size={12}
+                      className="text-[var(--text-muted)]"
+                    />
                     <span className="truncate">{entry.sourceTitle}</span>
                   </div>
                   <p className="text-[11px] text-[var(--text-muted)] line-clamp-2 leading-snug">

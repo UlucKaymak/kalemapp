@@ -17,6 +17,7 @@ import {
 } from './BasePropertyCell';
 import { reorderBaseProperties } from './BasePropertiesMenu';
 import { AddPropertyPopover } from './AddPropertyPopover';
+import { AppIcon } from '@/components/common/AppIcon';
 import {
   BaseCalcPopoverButton,
   BaseColumnHeaderMenu,
@@ -337,9 +338,12 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                 title={rec.title}
               >
                 {showPageIcon && (
-                  <span className="text-[13px] leading-none shrink-0">
-                    {rec.icon || '📄'}
-                  </span>
+                  <AppIcon
+                    icon={rec.icon}
+                    fallback="file-text"
+                    size={13}
+                    className="text-[var(--text-muted)]"
+                  />
                 )}
                 <span
                   className={`font-medium text-[12.5px] text-[var(--text-primary)] ${

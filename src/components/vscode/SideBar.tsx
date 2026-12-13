@@ -14,6 +14,7 @@ import type {
 import type { ActivityPanel } from './ActivityBar';
 import { useDismissable } from '@/hooks/useDismissable';
 import { useI18n } from '@/lib/i18n';
+import { AppIcon } from '@/components/common/AppIcon';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -302,9 +303,12 @@ export const SideBar: React.FC<SideBarProps> = ({
             </button>
 
             {node.isDatabase ? (
-              <span className="text-[13px] leading-none shrink-0 mr-0.5">
-                {node.icon || '🗂️'}
-              </span>
+              <AppIcon
+                icon={node.icon}
+                fallback="database"
+                size={13}
+                className="text-[var(--text-secondary)] mr-0.5"
+              />
             ) : isOpen ? (
               <FolderOpen size={14} className="shrink-0 text-[var(--accent)] mr-0.5" />
             ) : (
@@ -358,7 +362,12 @@ export const SideBar: React.FC<SideBarProps> = ({
           style={{ paddingLeft: `${22 + depth * 12}px` }}
         >
           <span className="shrink-0 w-4 flex items-center justify-center text-[12px] leading-none">
-            {node.icon ? node.icon : <FileText size={13} className="text-[var(--text-muted)]" />}
+            <AppIcon
+            icon={node.icon}
+            fallback="file-text"
+            size={13}
+            className="text-[var(--text-muted)]"
+          />
           </span>
           <input
             autoFocus
@@ -412,7 +421,12 @@ export const SideBar: React.FC<SideBarProps> = ({
         style={{ paddingLeft: `${22 + depth * 12}px` }}
       >
         <span className="shrink-0 w-4 flex items-center justify-center text-[12px] leading-none">
-          {node.icon ? node.icon : <FileText size={13} className="text-[var(--text-muted)]" />}
+          <AppIcon
+            icon={node.icon}
+            fallback="file-text"
+            size={13}
+            className="text-[var(--text-muted)]"
+          />
         </span>
         <span className="truncate flex-1 leading-none">{node.name}</span>
       </button>
@@ -511,11 +525,16 @@ export const SideBar: React.FC<SideBarProps> = ({
                         >
                           <X size={11} />
                         </button>
-                        <span className="text-xs leading-none shrink-0">
+                        <span className="leading-none shrink-0 flex items-center">
                           {tab.kind === 'graph' ? (
                             <Network size={12} className="text-[var(--accent)]" />
                           ) : (
-                            tab.icon || '📄'
+                            <AppIcon
+                              icon={tab.icon}
+                              fallback={tab.kind === 'database' ? 'database' : 'file-text'}
+                              size={12}
+                              className="text-[var(--text-muted)]"
+                            />
                           )}
                         </span>
                         <span className="truncate flex-1">{tab.title}</span>
@@ -689,7 +708,12 @@ export const SideBar: React.FC<SideBarProps> = ({
                 className="w-full text-left p-2 rounded hover:bg-[var(--vsc-hover)] transition cursor-pointer border border-transparent hover:border-[var(--vsc-border)]"
               >
                 <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)]">
-                  <span>{n.icon || '📄'}</span>
+                  <AppIcon
+                    icon={n.icon}
+                    fallback="file-text"
+                    size={13}
+                    className="text-[var(--text-muted)]"
+                  />
                   <span className="truncate">{n.title}</span>
                 </div>
                 <div className="text-[10.5px] font-mono-code text-[var(--text-muted)] truncate mt-0.5">
@@ -722,7 +746,7 @@ export const SideBar: React.FC<SideBarProps> = ({
               {members.length === 0 && <option value="">Üye bulunamadı</option>}
               {members.map((m) => (
                 <option key={m.id} value={m.handle}>
-                  {m.icon || '👤'} {m.name} (@{m.handle})
+                  {m.name} (@{m.handle})
                 </option>
               ))}
             </select>
@@ -774,7 +798,12 @@ export const SideBar: React.FC<SideBarProps> = ({
                           {unread && (
                             <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0" />
                           )}
-                          <span>{m.sourceIcon || '📄'}</span>
+                          <AppIcon
+                            icon={m.sourceIcon}
+                            fallback="file-text"
+                            size={12}
+                            className="text-[var(--text-muted)]"
+                          />
                           <span className="truncate">{m.sourceTitle}</span>
                         </div>
                         <p className="text-[11px] text-[var(--text-secondary)] line-clamp-2 leading-snug">
@@ -810,7 +839,12 @@ export const SideBar: React.FC<SideBarProps> = ({
                       className="w-full text-left px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] transition cursor-pointer"
                     >
                       <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)]">
-                        <span>{t.icon || '📝'}</span>
+                        <AppIcon
+                          icon={t.icon}
+                          fallback="file-text"
+                          size={12}
+                          className="text-[var(--text-muted)]"
+                        />
                         <span className="truncate flex-1">{t.title}</span>
                       </div>
                       <div className="flex items-center gap-2 mt-0.5 pl-5 text-[10.5px] text-[var(--text-muted)]">
@@ -874,7 +908,12 @@ export const SideBar: React.FC<SideBarProps> = ({
                           onClick={() => onSelectNote(n.id)}
                           className="w-full h-[23px] px-2 flex items-center gap-1.5 text-[12.5px] text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] rounded cursor-pointer text-left"
                         >
-                          <span className="text-xs">{n.icon || '📄'}</span>
+                          <AppIcon
+                            icon={n.icon}
+                            fallback="file-text"
+                            size={12}
+                            className="text-[var(--text-muted)]"
+                          />
                           <span className="truncate">{n.title}</span>
                         </button>
                       ))}
@@ -915,7 +954,12 @@ export const SideBar: React.FC<SideBarProps> = ({
                   }`}
                 >
                   <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-                    <span className="text-base">{db.icon}</span>
+                    <AppIcon
+                      icon={db.icon}
+                      fallback="database"
+                      size={14}
+                      className="text-[var(--text-secondary)]"
+                    />
                     <span className="truncate flex-1">{db.name}</span>
                     <TableProperties size={13} className="text-[var(--text-muted)]" />
                   </div>

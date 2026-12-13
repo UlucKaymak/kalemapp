@@ -20,9 +20,11 @@ import { BaseViewsBar } from '@/components/database/BaseViewsBar';
 import { BasePropertiesTrigger } from '@/components/database/BasePropertiesMenu';
 import { BaseTableView } from '@/components/database/BaseTableView';
 import { BaseListView } from '@/components/database/BaseListView';
+import { AppIcon } from '@/components/common/AppIcon';
 import {
   ChevronLeft,
   ChevronRight,
+  Database,
   ExternalLink,
   Plus,
   Search,
@@ -235,7 +237,6 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
   const handleQuickAdd = async (overrides: Partial<NoteFrontmatter> = {}) => {
     if (!base) return;
     await onCreateRecord(base.id, 'Yeni Kayıt', {
-      icon: '📝',
       ...(base.properties[0]?.type === 'status' && base.properties[0].options?.[0]
         ? { [base.properties[0].key]: base.properties[0].options[0].value }
         : {}),
@@ -259,7 +260,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
         <div className="rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)]/80 p-4 space-y-3">
           <div className="flex items-center justify-between">
             <div className="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-2">
-              <span>🗂️</span>
+              <Database size={13} className="text-[var(--accent)]" />
               <span>Sayfa İçi Base (Inline / Linked View) Seç</span>
             </div>
             <button
@@ -309,7 +310,12 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                 }}
                 className="flex items-center gap-2.5 p-2.5 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] text-left transition cursor-pointer"
               >
-                <span className="text-lg">{b.icon}</span>
+                <AppIcon
+                  icon={b.icon}
+                  fallback="database"
+                  size={16}
+                  className="text-[var(--text-secondary)]"
+                />
                 <div className="min-w-0 flex-1">
                   <div className="text-xs font-semibold text-[var(--text-primary)] truncate">
                     {b.name}
@@ -340,7 +346,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                 try {
                   const created = await onCreateBase({
                     name: newBaseName.trim(),
-                    icon: '🗂️',
+                    icon: 'database',
                   });
                   const firstView = created.views[0];
                   const initialViews: BaseViewConfig[] = firstView
@@ -390,7 +396,12 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] transition cursor-pointer shrink-0"
               title="Base'i tam sekmede aç"
             >
-              <span>{base.icon}</span>
+              <AppIcon
+                icon={base.icon}
+                fallback="database"
+                size={13}
+                className="text-[var(--text-secondary)]"
+              />
               <span className="truncate">{base.name}</span>
               <ExternalLink size={11} className="opacity-60" />
             </button>
@@ -537,11 +548,23 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                       rec.cover ? `cover-${rec.cover}` : 'bg-[var(--vsc-sidebar-bg)]'
                     }`}
                   >
-                    {!rec.cover && <span className="text-2xl">{rec.icon || '📄'}</span>}
+                    {!rec.cover && (
+                      <AppIcon
+                        icon={rec.icon}
+                        fallback="file-text"
+                        size={24}
+                        className="text-[var(--text-muted)]"
+                      />
+                    )}
                   </div>
                   <div className="p-2.5">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] mb-1.5 truncate">
-                      <span>{rec.icon || '📄'}</span>
+                      <AppIcon
+                        icon={rec.icon}
+                        fallback="file-text"
+                        size={13}
+                        className="text-[var(--text-muted)]"
+                      />
                       <span className="truncate">{rec.title}</span>
                     </div>
                     <div className="flex flex-wrap gap-1">
@@ -673,8 +696,14 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                             onClick={(e) => openRecord(item.id, e)}
                             className="p-2 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] cursor-pointer text-xs font-medium text-[var(--text-primary)] space-y-1.5"
                           >
-                            <div className="truncate">
-                              {item.icon || '📄'} {item.title}
+                            <div className="flex items-center gap-1.5 truncate">
+                              <AppIcon
+                                icon={item.icon}
+                                fallback="file-text"
+                                size={12}
+                                className="text-[var(--text-muted)]"
+                              />
+                              <span className="truncate">{item.title}</span>
                             </div>
                             <div className="flex flex-wrap gap-1">
                               {visibleProps
@@ -836,9 +865,15 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                               key={item.id}
                               type="button"
                               onClick={(e) => openRecord(item.id, e)}
-                              className="w-full text-left px-1.5 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] text-[10.5px] text-[var(--text-primary)] truncate block cursor-pointer"
+                              className="w-full text-left px-1.5 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] text-[10.5px] text-[var(--text-primary)] flex items-center gap-1 truncate cursor-pointer"
                             >
-                              {item.icon || '📄'} {item.title}
+                              <AppIcon
+                                icon={item.icon}
+                                fallback="file-text"
+                                size={10}
+                                className="text-[var(--text-muted)]"
+                              />
+                              <span className="truncate">{item.title}</span>
                             </button>
                           ))}
                         </div>

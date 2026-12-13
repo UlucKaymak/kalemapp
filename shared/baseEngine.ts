@@ -122,7 +122,7 @@ export function normalizeBaseConfig(
   return {
     id: folderId,
     name: raw.name || fallbackName,
-    icon: raw.icon || '🗂️',
+    icon: raw.icon || 'database',
     description: raw.description,
     titleLabel: raw.titleLabel,
     titleDescription: raw.titleDescription,

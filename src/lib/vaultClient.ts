@@ -509,7 +509,7 @@ function createBrowserFallbackAPI(): TerracotaAPI {
       const cfg = normalizeBaseConfig(
         {
           name: options.name.trim() || safe,
-          icon: options.icon || '🗂️',
+          icon: options.icon || 'database',
           description:
             options.description ||
             'Bu Base klasöründeki her .md notu canlı bir kayıt olarak görünür.',
@@ -527,7 +527,7 @@ function createBrowserFallbackAPI(): TerracotaAPI {
       const firstRaw = serializeFrontmatter(
         {
           title: 'İlk Kayıt',
-          icon: '✨',
+          icon: 'sparkles',
           status: 'Planlandı',
           priority: 'Orta',
           dueDate: new Date().toISOString().slice(0, 10),

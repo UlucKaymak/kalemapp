@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import type { BaseConfig, MemberProfile } from '@shared/types';
-import { Calendar, Database, User } from 'lucide-react';
+import { AppIcon } from '@/components/common/AppIcon';
+import { Calendar } from 'lucide-react';
 
 export interface MentionChoice {
   kind: 'member' | 'date' | 'base';
@@ -148,12 +149,13 @@ export const MentionPopup: React.FC<MentionPopupProps> = ({
               <span className="w-6 h-6 rounded-md bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] flex items-center justify-center text-xs shrink-0">
                 {choice.kind === 'date' ? (
                   <Calendar size={12} className="text-[var(--text-secondary)]" />
-                ) : choice.kind === 'base' ? (
-                  choice.icon || <Database size={12} className="text-[var(--text-secondary)]" />
-                ) : choice.icon ? (
-                  choice.icon
                 ) : (
-                  <User size={12} className="text-[var(--text-secondary)]" />
+                  <AppIcon
+                    icon={choice.icon}
+                    fallback={choice.kind === 'base' ? 'database' : 'user'}
+                    size={12}
+                    className="text-[var(--text-secondary)]"
+                  />
                 )}
               </span>
               <div className="min-w-0 flex-1">

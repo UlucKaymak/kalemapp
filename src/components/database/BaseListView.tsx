@@ -13,6 +13,7 @@ import {
   TagPill,
   getOptionColors,
 } from './BasePropertyCell';
+import { AppIcon } from '@/components/common/AppIcon';
 import { ChevronRight, Plus } from 'lucide-react';
 
 interface BaseListViewProps {
@@ -111,9 +112,12 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
         className="group/row w-full flex items-center justify-between gap-4 px-2.5 py-1.5 rounded-md hover:bg-[var(--notion-hover)] transition cursor-pointer border-b border-[var(--vsc-border)]/35 last:border-b-0"
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <span className="text-[14px] leading-none shrink-0">
-            {rec.icon || '📄'}
-          </span>
+          <AppIcon
+            icon={rec.icon}
+            fallback="file-text"
+            size={14}
+            className="text-[var(--text-muted)]"
+          />
           <span className="text-[13px] font-medium text-[var(--text-primary)] truncate border-b border-transparent group-hover/row:border-[var(--vsc-border-strong)] leading-snug transition-colors">
             {rec.title}
           </span>

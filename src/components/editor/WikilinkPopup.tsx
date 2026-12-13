@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import type { BaseConfig, NoteSummary } from '@shared/types';
-import { Database, FileText, PlusCircle } from 'lucide-react';
+import { AppIcon } from '@/components/common/AppIcon';
+import { PlusCircle } from 'lucide-react';
 
 export interface WikilinkChoice {
   target: string;
@@ -136,12 +137,13 @@ export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
               <span className="w-6 h-6 rounded-md bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] flex items-center justify-center text-xs shrink-0">
                 {choice.isNew ? (
                   <PlusCircle size={14} className="text-[var(--text-secondary)]" />
-                ) : choice.icon ? (
-                  choice.icon
-                ) : choice.isBase ? (
-                  <Database size={13} className="text-[var(--text-secondary)]" />
                 ) : (
-                  <FileText size={13} />
+                  <AppIcon
+                    icon={choice.icon}
+                    fallback={choice.isBase ? 'database' : 'file-text'}
+                    size={13}
+                    className="text-[var(--text-secondary)]"
+                  />
                 )}
               </span>
               <div className="min-w-0 flex-1">

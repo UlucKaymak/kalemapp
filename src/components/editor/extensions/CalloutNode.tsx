@@ -6,6 +6,7 @@ import {
   type NodeViewProps,
 } from '@tiptap/react';
 import React, { useState } from 'react';
+import { AlertTriangle, Info, Leaf, Lightbulb, type LucideIcon } from 'lucide-react';
 
 const TR_SHORT_MONTHS = [
   'Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz',
@@ -38,11 +39,11 @@ declare module '@tiptap/core' {
   }
 }
 
-const CALLOUT_META: Record<string, { emoji: string; label: string }> = {
-  note: { emoji: '💡', label: 'Not' },
-  tip: { emoji: '🌿', label: 'İpucu' },
-  info: { emoji: 'ℹ️', label: 'Bilgi' },
-  warning: { emoji: '⚠️', label: 'Uyarı' },
+const CALLOUT_META: Record<string, { Icon: LucideIcon; label: string }> = {
+  note: { Icon: Lightbulb, label: 'Not' },
+  tip: { Icon: Leaf, label: 'İpucu' },
+  info: { Icon: Info, label: 'Bilgi' },
+  warning: { Icon: AlertTriangle, label: 'Uyarı' },
 };
 
 const CALLOUT_ORDER = ['note', 'tip', 'info', 'warning'];
@@ -74,9 +75,9 @@ const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
           contentEditable={false}
           onClick={cycleType}
           title="Callout stilini değiştir"
-          className="text-lg leading-none w-7 h-7 rounded-md hover:bg-[var(--notion-hover)] flex items-center justify-center shrink-0 cursor-pointer select-none transition outline-none"
+          className="w-7 h-7 rounded-md hover:bg-[var(--notion-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center shrink-0 cursor-pointer select-none transition outline-none"
         >
-          {meta.emoji}
+          <meta.Icon size={16} strokeWidth={1.8} />
         </button>
         <div className="flex-1 min-w-0 pt-0.5">
           {title &&

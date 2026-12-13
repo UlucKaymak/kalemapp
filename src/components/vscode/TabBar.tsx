@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { EditorTab } from './SideBar';
 import { useI18n } from '@/lib/i18n';
+import { AppIcon } from '@/components/common/AppIcon';
 import {
   ChevronRight,
   Code2,
@@ -109,15 +110,25 @@ export const TabBar: React.FC<TabBarProps> = ({
                   <span className="absolute top-0 left-0 right-0 h-[2px] bg-[var(--accent)]" />
                 )}
 
-                <span className="text-xs leading-none shrink-0 flex items-center">
+                <span className="leading-none shrink-0 flex items-center">
                   {tab.kind === 'graph' ? (
                     <Network size={13} className="text-[var(--accent)]" />
                   ) : tab.kind === 'settings' ? (
                     <Settings size={13} className="text-[var(--text-secondary)]" />
                   ) : tab.kind === 'database' ? (
-                    tab.icon || <TableProperties size={13} className="text-[var(--accent)]" />
+                    <AppIcon
+                      icon={tab.icon}
+                      fallback="database"
+                      size={13}
+                      className="text-[var(--accent)]"
+                    />
                   ) : (
-                    tab.icon || '📄'
+                    <AppIcon
+                      icon={tab.icon}
+                      fallback="file-text"
+                      size={13}
+                      className="text-[var(--text-muted)]"
+                    />
                   )}
                 </span>
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { NoteSummary, ThemeMode } from '@shared/types';
+import { AppIcon } from '@/components/common/AppIcon';
 import {
   Crosshair,
   ExternalLink,
@@ -672,8 +673,12 @@ export const GraphView: React.FC<GraphViewProps> = ({
           >
             <div className="flex items-start justify-between gap-2 mb-2">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="text-lg leading-none">
-                  {selectedNode.note?.icon || (selectedNode.kind === 'tag' ? '🏷️' : '📄')}
+                <span className="leading-none flex items-center text-[var(--text-secondary)]">
+                  <AppIcon
+                    icon={selectedNode.note?.icon}
+                    fallback={selectedNode.kind === 'tag' ? 'tag' : 'file-text'}
+                    size={16}
+                  />
                 </span>
                 <div className="min-w-0">
                   <div className="text-sm font-semibold text-[var(--text-primary)] truncate">

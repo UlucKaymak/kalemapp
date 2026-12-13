@@ -42,6 +42,7 @@ import {
   type MentionChoice,
 } from './MentionPopup';
 import { PropertiesBar } from './PropertiesBar';
+import { AppIcon, NOTE_ICON_PRESETS } from '@/components/common/AppIcon';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
@@ -72,6 +73,7 @@ import {
   Trash2,
   Type,
   Unlink,
+  Upload,
   X,
 } from 'lucide-react';
 
@@ -89,33 +91,6 @@ interface NoteEditorProps {
 }
 
 type NotionFont = 'sans' | 'serif' | 'mono';
-
-const EMOJI_PRESETS = [
-  '🏺',
-  '📝',
-  '✨',
-  '🌿',
-  '🔥',
-  '📚',
-  '🧠',
-  '☀️',
-  '🎨',
-  '🗂️',
-  '⚡',
-  '🧭',
-  '🕸️',
-  '🏔️',
-  '☕',
-  '🎯',
-  '📌',
-  '💡',
-  '🚀',
-  '📋',
-  '🌱',
-  '🔖',
-  '🧪',
-  '🌊',
-];
 
 const COVER_PRESETS = [
   { id: 'terracotta', label: 'Kömür' },
@@ -1342,22 +1317,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       setShowEmojiPicker((v) => !v);
                       setShowCoverPicker(false);
                     }}
-                    className="hover:bg-[var(--notion-hover)] p-1 rounded-xl transition cursor-pointer select-none inline-flex items-center justify-center"
+                    className="hover:bg-[var(--notion-hover)] p-2 rounded-xl transition cursor-pointer select-none inline-flex items-center justify-center text-[var(--text-primary)]"
                     title="İkonu değiştir"
                   >
-                    {String(frontmatter.icon).includes('/') ||
-                    String(frontmatter.icon).startsWith('http') ||
-                    String(frontmatter.icon).startsWith('data:') ? (
-                      <img
-                        src={resolveAssetUrl(String(frontmatter.icon))}
-                        alt="Sayfa ikonu"
-                        className="w-16 h-16 rounded-xl object-cover shadow-sm"
-                      />
-                    ) : (
-                      <span className="text-[64px] leading-none">
-                        {frontmatter.icon}
-                      </span>
-                    )}
+                    <AppIcon
+                      icon={String(frontmatter.icon)}
+                      fallback="file-text"
+                      size={44}
+                      strokeWidth={1.5}
+                      className="rounded-xl"
+                    />
                   </button>
                 </div>
               )}
@@ -1430,17 +1399,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     )}
                   </div>
                   <div className="grid grid-cols-8 gap-1">
-                    {EMOJI_PRESETS.map((emoji) => (
+                    {NOTE_ICON_PRESETS.map((iconName) => (
                       <button
-                        key={emoji}
+                        key={iconName}
                         type="button"
                         onClick={() => {
-                          handleFrontmatterChange({ ...frontmatter, icon: emoji });
+                          handleFrontmatterChange({ ...frontmatter, icon: iconName });
                           setShowEmojiPicker(false);
                         }}
-                        className="w-8 h-8 rounded-md hover:bg-[var(--vsc-hover)] flex items-center justify-center text-lg cursor-pointer"
+                        className="w-8 h-8 rounded-md hover:bg-[var(--vsc-hover)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition"
                       >
-                        {emoji}
+                        <AppIcon icon={iconName} size={16} />
                       </button>
                     ))}
                   </div>
@@ -1457,9 +1426,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           setShowEmojiPicker(false);
                         }
                       }}
-                      className="w-full py-1.5 rounded-md bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] border border-[var(--vsc-border)] text-xs text-[var(--text-primary)] cursor-pointer"
+                      className="w-full py-1.5 rounded-md bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] border border-[var(--vsc-border)] text-xs text-[var(--text-primary)] inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      📁 Özel Logo / Görsel İkon Yükle
+                      <Upload size={12} />
+                      <span>Özel Logo / Görsel İkon Yükle</span>
                     </button>
                   </div>
                 </div>
@@ -1505,9 +1475,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           setShowCoverPicker(false);
                         }
                       }}
-                      className="w-full py-1.5 rounded-md bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] text-xs font-medium transition cursor-pointer"
+                      className="w-full py-1.5 rounded-md bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
                     >
-                      🖼️ Diskten Kapak Görseli Seç
+                      <ImageIcon size={12} />
+                      <span>Diskten Kapak Görseli Seç</span>
                     </button>
                   </div>
                 </div>

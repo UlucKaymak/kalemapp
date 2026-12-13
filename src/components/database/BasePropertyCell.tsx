@@ -16,6 +16,7 @@ import {
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useDismissable } from '@/hooks/useDismissable';
 import { DatePickerCalendar } from './DatePickerCalendar';
+import { AppIcon } from '@/components/common/AppIcon';
 import {
   AlignLeft,
   ArrowUpRight,
@@ -1440,7 +1441,16 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                     }}
                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--notion-hover)] hover:bg-[var(--vsc-subtle)] text-[11.5px] text-[var(--text-primary)] transition cursor-pointer max-w-[170px] outline-none"
                   >
-                    <span>{resolved?.icon || '↗'}</span>
+                    {resolved?.icon ? (
+                      <AppIcon
+                        icon={resolved.icon}
+                        fallback="file-text"
+                        size={11}
+                        className="text-[var(--text-muted)]"
+                      />
+                    ) : (
+                      <ArrowUpRight size={11} className="text-[var(--text-muted)] shrink-0" />
+                    )}
                     <span className="truncate">{resolved?.title || item}</span>
                   </button>
                 );
@@ -1492,7 +1502,12 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                     className="w-full text-left px-2 py-1.5 rounded-md text-xs text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] flex items-center justify-between gap-2 cursor-pointer outline-none"
                   >
                     <span className="flex items-center gap-1.5 min-w-0">
-                      <span>{cand.icon || '📄'}</span>
+                      <AppIcon
+                        icon={cand.icon}
+                        fallback="file-text"
+                        size={12}
+                        className="text-[var(--text-muted)]"
+                      />
                       <span className="truncate">{cand.title}</span>
                     </span>
                     {isSelected && <Check size={12} className="text-[var(--accent)] shrink-0" />}

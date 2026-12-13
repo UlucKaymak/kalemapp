@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Sıfır Emoji & Tam Lucide Vektör İkon Sistemi (`AppIcon`)
+- **Merkezi Vektör İkon Motoru (`src/components/common/AppIcon.tsx`):**
+  - Uygulama genelindeki tüm emojiler (`📄`, `🗂️`, `📝`, `💡`, `🌿`, `⚠️`, `👤`, `🏷️`, `📁`, `🖼️`, `▶`, `📎` vb.) tamamen kaldırılarak yerine tek tip Lucide vektör ikon sistemi getirildi.
+  - Eski `.md` dosyalarının frontmatter'ında kalmış emoji ikonları dahi çalışma anında otomatik olarak karşılık gelen Lucide vektör ikonuna dönüştürülür; özel yüklenmiş görsel/logo ikonları desteklenmeye devam eder.
+- **Kapsam:** `NoteEditor`, `CalloutNode`, `ToggleNode`, `InlineBaseNode`, `WikilinkPopup`, `MentionPopup`, `BaseView`, `BaseTableView`, `BaseListView`, `BaseFilterSortBar`, `BasePropertyCell`, `SideBar`, `TabBar`, `CommandPalette`, `GraphView`, `InspectorPanel`, `App.tsx`, `markdown.ts`, `baseEngine.ts`, `vaultService.ts`, `starterVault.ts` — kod tabanı Unicode taramasında **0 emoji** doğrulandı (`npm run typecheck`, 18/18 test ve `npm run build` geçti).
+
 ### 2026-12-14 — Notion Tarzı Sayfa & Tablo "+ Özellik Ekle" Paneli (22 Özellik Tipi)
 - **Birleşik Notion "+ Özellik ekle" Paneli (`AddPropertyPopover.tsx`, `PropertiesBar.tsx`, `BaseTableView.tsx`):**
   - Sayfalardaki (hem Base sayfaları hem bağımsız `.md` notlar) `+ Özellik ekle` ve tablolardaki `+` sütun ekle düğmesi, üstte canlı tip ikon kutusu + odaklanmış `Özellik adı` alanı, altında açılır arama ikonlu `Tür 🔍` satırı ve **22 Notion özellik tipini** içeren klavye destekli (`↑/↓`, `Enter`, `Esc`) panelle yenilendi.

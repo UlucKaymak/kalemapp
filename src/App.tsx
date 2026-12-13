@@ -26,6 +26,7 @@ import {
 import { WorkspaceProvider } from '@/context/WorkspaceContext';
 import { useDismissable } from '@/hooks/useDismissable';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { AppIcon, MODAL_BASE_ICON_PRESETS } from '@/components/common/AppIcon';
 import { ActivityBar, type ActivityPanel } from '@/components/vscode/ActivityBar';
 import { SideBar, type EditorTab } from '@/components/vscode/SideBar';
 import { TitleBar } from '@/components/vscode/TitleBar';
@@ -235,7 +236,7 @@ export const App: React.FC = () => {
   }, []);
   const [modal, setModal] = useState<PromptModalState | null>(null);
   const [modalInput, setModalInput] = useState('');
-  const [modalIcon, setModalIcon] = useState('🗂️');
+  const [modalIcon, setModalIcon] = useState('database');
   const closeModal = useCallback(() => setModal(null), []);
   useDismissable(modal !== null, closeModal);
 
@@ -374,7 +375,7 @@ export const App: React.FC = () => {
             id: tabId,
             kind: 'database',
             title: db?.name || dbId,
-            icon: db?.icon || '🗂️',
+            icon: db?.icon || 'database',
           },
         ];
       });
@@ -1021,7 +1022,7 @@ export const App: React.FC = () => {
         case 'new-base':
           setModal({ type: 'database', parentFolder: '' });
           setModalInput('');
-          setModalIcon('🗂️');
+          setModalIcon('database');
           break;
         case 'new-folder':
           setModal({ type: 'folder', parentFolder: '' });
@@ -1390,7 +1391,7 @@ export const App: React.FC = () => {
             onCreateDatabase={() => {
               setModal({ type: 'database', parentFolder: '' });
               setModalInput('');
-              setModalIcon('🗂️');
+              setModalIcon('database');
             }}
             onRenameNote={handleRenameNote}
             onMoveNote={handleMoveNote}
@@ -1541,7 +1542,7 @@ export const App: React.FC = () => {
                         onClick={() => {
                           setModal({ type: 'database', parentFolder: '' });
                           setModalInput('');
-                          setModalIcon('🗂️');
+                          setModalIcon('database');
                         }}
                         className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[14px] text-[var(--text-primary)] transition cursor-pointer"
                       >
@@ -1810,7 +1811,7 @@ export const App: React.FC = () => {
         onCreateDatabase={() => {
           setModal({ type: 'database', parentFolder: '' });
           setModalInput('');
-          setModalIcon('🗂️');
+          setModalIcon('database');
         }}
         onOpenGraph={() => openGraphTab(false)}
         onOpenSettings={openSettingsTab}
@@ -1855,18 +1856,18 @@ export const App: React.FC = () => {
                   {t('modal.pickIcon')}
                 </label>
                 <div className="flex gap-1.5 flex-wrap">
-                  {['🗂️', '🏺', '🚀', '📚', '✅', '🎯', '💡', '📅'].map((ic) => (
+                  {MODAL_BASE_ICON_PRESETS.map((ic) => (
                     <button
                       key={ic}
                       type="button"
                       onClick={() => setModalIcon(ic)}
-                      className={`w-8 h-8 rounded border text-base flex items-center justify-center cursor-pointer transition ${
+                      className={`w-8 h-8 rounded border flex items-center justify-center cursor-pointer transition ${
                         modalIcon === ic
-                          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                          : 'border-[var(--vsc-border)] hover:bg-[var(--vsc-hover)]'
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                          : 'border-[var(--vsc-border)] text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      {ic}
+                      <AppIcon icon={ic} size={15} />
                     </button>
                   ))}
                 </div>

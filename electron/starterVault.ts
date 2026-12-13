@@ -69,7 +69,7 @@ export const DEFAULT_BASE_PROPERTIES: BasePropertyDef[] = [
 export const DEFAULT_TASKS_BASE: BaseConfig = {
   id: 'Görevler',
   name: 'Görev Takibi',
-  icon: '🧠',
+  icon: 'brain',
   description:
     'Obsidian Bases mantığıyla çalışan canlı görev tabanı. Her satır gerçek bir .md notudur; Relation, Alt Görev, Filtre, Formül ve 5 görünüm destekler.',
   activeViewId: 'view-board',
@@ -131,7 +131,7 @@ export const DEFAULT_TASKS_BASE: BaseConfig = {
 export const DEFAULT_PROJECTS_BASE: BaseConfig = {
   id: 'Projeler',
   name: 'Projeler',
-  icon: '🎮',
+  icon: 'gamepad',
   description: 'Tüm projelerin durumu, bağlantıları ve bütçe hesapları (Multi-select, URL, Formül).',
   activeViewId: 'proj-gallery',
   groupBy: 'stage',
@@ -207,7 +207,7 @@ export const DEFAULT_PROJECTS_BASE: BaseConfig = {
 export const DEFAULT_MEMBERS_BASE: BaseConfig = {
   id: 'Üyeler',
   name: 'Ekip Üyeleri',
-  icon: '👥',
+  icon: 'users',
   description:
     'Yerel Vault ekip dizini. Buradaki her not sayfalarda @mention ve Base Person sütunlarında otomatik görünür.',
   activeViewId: 'members-gallery',
@@ -267,7 +267,7 @@ export function getStarterVaultFiles(): StarterFile[] {
       relativePath: 'Hoş Geldin.md',
       content: `---
 title: Terracota'ya Hoş Geldin
-icon: 🏺
+icon: layers
 cover: terracotta
 tags: [başlangıç, rehber, terracota]
 created: ${offsetDate(0)}
@@ -314,7 +314,7 @@ view: proj-gallery
       relativePath: 'Üyeler/Uluç.md',
       content: `---
 title: Uluç
-icon: ✌🏻
+icon: user
 cover: terracotta
 type: member
 handle: uluc
@@ -331,7 +331,7 @@ Terracota ve oyun sistemleri mimarisi.
       relativePath: 'Üyeler/Sasete.md',
       content: `---
 title: Sasete
-icon: 🎨
+icon: palette
 cover: desert
 type: member
 handle: sasete
@@ -348,7 +348,7 @@ Görsel tasarım, karakter çizimleri ve UI akışları.
       relativePath: 'Üyeler/OgiWan.md',
       content: `---
 title: OgiWan
-icon: 🎮
+icon: gamepad
 cover: sage
 type: member
 handle: ogiwan
@@ -365,7 +365,7 @@ Oyun tasarımı, dengeleme ve playtest süreçleri.
       relativePath: 'Üyeler/Osm.md',
       content: `---
 title: Osm
-icon: 💰
+icon: coins
 cover: mediterranean
 type: member
 handle: osm
@@ -382,7 +382,7 @@ created: ${offsetDate(-12)}
       relativePath: 'Bilgi Ağı Felsefesi.md',
       content: `---
 title: Bilgi Ağı Felsefesi
-icon: 🕸️
+icon: network
 cover: kiln
 tags: [felsefe, zettelkasten, obsidian]
 created: ${offsetDate(-2)}
@@ -402,7 +402,7 @@ Klasik hiyerarşik klasörler notları tek bir kutuya hapseder. Terracota'da hem
       relativePath: 'Tasarım Sistemi.md',
       content: `---
 title: Terracotta Tasarım Sistemi
-icon: 🎨
+icon: palette
 cover: desert
 tags: [tasarım, tema, ui]
 created: ${offsetDate(-1)}
@@ -419,7 +419,7 @@ VS Code'un üretken çoklu sekme + kenar çubuğu kabuğu, Notion'ın sade ve od
       relativePath: 'Günlükler/Günlük Not.md',
       content: `---
 title: Günlük Not
-icon: ☀️
+icon: sun
 cover: sage
 tags: [günlük, odak]
 dueDate: ${offsetDate(0)}
@@ -443,7 +443,7 @@ Bugünün odak noktalarını ve hızlı fikirleri burada topla.
       relativePath: 'Projeler/Terracota Core.md',
       content: `---
 title: Terracota Core
-icon: 🏺
+icon: layers
 cover: terracotta
 stage: [Geliştirmede, Playtest]
 lead: Uluç
@@ -463,7 +463,7 @@ Bağlantılar: [[Hoş Geldin]], [[Tasarım Sistemi]]
       relativePath: 'Projeler/Kardiya Prototip.md',
       content: `---
 title: Kardiya Prototip
-icon: ♥️
+icon: heart
 cover: kiln
 stage: [Geliştirmede, Demo]
 lead: Uluç
@@ -487,7 +487,7 @@ Bağlantılar: [[Bilgi Ağı Felsefesi]]
       relativePath: 'Görevler/Blok Editör Mimari.md',
       content: `---
 title: Blok Editör Mimari
-icon: ✍️
+icon: pen-line
 status: Tamamlandı
 priority: Yüksek
 project: Terracota Core
@@ -508,7 +508,7 @@ Notion tarzı hibrit blok editör, sol kenar \`⋮⋮\` tutamacı ve seçim balo
       relativePath: 'Görevler/Graph View Fizik Motoru.md',
       content: `---
 title: Graph View Fizik Motoru
-icon: ✨
+icon: sparkles
 status: Devam Ediyor
 priority: Yüksek
 project: Terracota Core
@@ -529,7 +529,7 @@ Bağlantılar: [[Bilgi Ağı Felsefesi]], [[Tasarım Sistemi]]
       relativePath: 'Görevler/Obsidian Bases Motoru.md',
       content: `---
 title: Obsidian Bases Motoru
-icon: 🗂️
+icon: database
 status: İncelemede
 priority: Yüksek
 project: Terracota Core
@@ -550,7 +550,7 @@ Bağlantılar: [[Hoş Geldin]], [[Blok Editör Mimari]]
       relativePath: 'Görevler/Alt Görev — Formül Hesaplayıcı.md',
       content: `---
 title: Formül Hesaplayıcı Testi
-icon: 🧮
+icon: calculator
 status: Devam Ediyor
 priority: Orta
 project: Terracota Core
@@ -570,7 +570,7 @@ created: ${offsetDate(-1)}
       relativePath: 'Görevler/Playtest Geri Bildirim Analizi.md',
       content: `---
 title: Playtest Geri Bildirim Analizi
-icon: 🎮
+icon: gamepad
 status: Planlandı
 priority: Orta
 project: Kardiya Prototip

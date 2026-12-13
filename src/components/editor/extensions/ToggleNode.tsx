@@ -6,6 +6,7 @@ import {
   type NodeViewProps,
 } from '@tiptap/react';
 import React, { useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -34,12 +35,11 @@ const ToggleView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
           className="w-6 h-6 rounded hover:bg-[var(--notion-hover)] flex items-center justify-center transition cursor-pointer text-[var(--text-primary)] shrink-0"
           title={open ? 'Daralt' : 'Genişlet'}
         >
-          <span
-            className="text-[10px] transition-transform duration-150 inline-block"
+          <ChevronRight
+            size={14}
+            className="transition-transform duration-150"
             style={{ transform: open ? 'rotate(90deg)' : 'rotate(0deg)' }}
-          >
-            ▶
-          </span>
+          />
         </button>
         <input
           type="text"

@@ -763,7 +763,7 @@ export async function createDatabase(
   const config = normalizeBaseConfig(
     {
       name: options.name.trim() || 'Yeni Base',
-      icon: options.icon || '🗂️',
+      icon: options.icon || 'database',
       description:
         options.description ||
         'Bu Base klasöründeki her .md notu canlı bir kayıt olarak görünür.',
@@ -783,7 +783,7 @@ export async function createDatabase(
     folder: folderRel,
     title: 'İlk Kayıt',
     frontmatter: {
-      icon: '✨',
+      icon: 'sparkles',
       status: 'Planlandı',
       priority: 'Orta',
       dueDate: new Date().toISOString().slice(0, 10),

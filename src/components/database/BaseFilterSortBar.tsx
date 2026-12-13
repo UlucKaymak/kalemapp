@@ -18,6 +18,7 @@ import {
   getOptionColors,
 } from './BasePropertyCell';
 import { DatePickerCalendar } from './DatePickerCalendar';
+import { AppIcon } from '@/components/common/AppIcon';
 import {
   ArrowDown,
   ArrowUp,
@@ -559,7 +560,12 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
                 }`}
               >
                 <span className="flex items-center gap-1.5 min-w-0">
-                  <span>{cand.icon || '📄'}</span>
+                  <AppIcon
+                    icon={cand.icon}
+                    fallback="file-text"
+                    size={12}
+                    className="text-[var(--text-muted)]"
+                  />
                   <span className="text-xs text-[var(--text-primary)] truncate">
                     {cand.title}
                   </span>

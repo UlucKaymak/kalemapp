@@ -9,6 +9,7 @@ import type {
 } from '@shared/types';
 import { THEME_STYLES } from '@/lib/themeEngine';
 import { useI18n } from '@/lib/i18n';
+import { AppIcon } from '@/components/common/AppIcon';
 import {
   Columns2,
   Database,
@@ -118,7 +119,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             kind: 'database',
             title: db.name,
             subtitle: t('palette.baseViews', { count: db.views?.length || 1 }),
-            icon: <span className="text-sm">{db.icon}</span>,
+            icon: <AppIcon icon={db.icon} fallback="database" size={14} />,
             run: () => {
               onSelectDatabase(db.id);
               onClose();
@@ -136,7 +137,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             kind: 'note',
             title: note.title,
             subtitle: `${note.folder || t('palette.rootVault')}${note.tags.length ? ` · #${note.tags.slice(0, 3).join(' #')}` : ''}`,
-            icon: note.icon ? <span className="text-sm">{note.icon}</span> : <FileText size={14} />,
+            icon: <AppIcon icon={note.icon} fallback="file-text" size={14} />,
             run: () => {
               onSelectNote(note.id);
               onClose();
