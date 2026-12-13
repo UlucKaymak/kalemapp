@@ -784,7 +784,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     for (let i = 0; i < proseEl.children.length; i++) {
       const child = proseEl.children[i] as HTMLElement;
       const rect = child.getBoundingClientRect();
-      if (mouseY >= rect.top - 6 && mouseY <= rect.bottom + 6) {
+      const slop = child.tagName === 'HR' ? 12 : 6;
+      if (mouseY >= rect.top - slop && mouseY <= rect.bottom + slop) {
         matchedChild = child;
         matchedIndex = i;
         break;
@@ -815,8 +816,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       const minLeft = scrollerRect
         ? scrollerRect.left - containerRect.left + 6
         : -46;
+      const verticalOffset = inlineBaseCard
+        ? 8
+        : node.type.name === 'horizontalRule'
+          ? -11
+          : matchedChild.tagName === 'H1'
+            ? 8
+            : matchedChild.tagName === 'H2'
+              ? 4
+              : 3;
       setHoveredBlock({
-        top: targetRect.top - containerRect.top + (inlineBaseCard ? 8 : 3),
+        top: targetRect.top - containerRect.top + verticalOffset,
         left: Math.max(minLeft, rawLeft),
         pos: blockPos,
         nodeSize: node.nodeSize,
