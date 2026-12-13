@@ -979,15 +979,27 @@ export const App: React.FC = () => {
   );
 
   const handleUpdateVaultProfile = useCallback(
-    async (payload: { path: string; name?: string; kind?: VaultKind }) => {
+    async (payload: {
+      path: string;
+      newPath?: string;
+      name?: string;
+      kind?: VaultKind;
+    }) => {
       if (!client.updateVaultProfile) return;
       const updated = await client.updateVaultProfile(payload);
       setVaultProfiles(updated);
-      if (vault && payload.path === vault.vaultPath && payload.kind) {
-        setVaultKind(payload.kind);
+      const nextPath = payload.newPath?.trim();
+      if (vault && payload.path === vault.vaultPath) {
+        if (payload.kind) setVaultKind(payload.kind);
+        if (nextPath && nextPath !== payload.path) {
+          const switched = await client.openVaultProfile(nextPath);
+          if (switched) {
+            await applySwitchedVault(switched);
+          }
+        }
       }
     },
-    [client, vault]
+    [client, vault, applySwitchedVault]
   );
 
   const handleRemoveVaultProfile = useCallback(
@@ -1500,6 +1512,9 @@ export const App: React.FC = () => {
                     onOpenVaultProfile={handleOpenVaultProfile}
                     onUpdateVaultProfile={handleUpdateVaultProfile}
                     onRemoveVaultProfile={handleRemoveVaultProfile}
+                    onPickFolderPath={() =>
+                      client.pickFolderPath?.() ?? Promise.resolve(null)
+                    }
                   />
                 )}
 

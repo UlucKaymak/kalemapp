@@ -31,7 +31,6 @@ import {
   Search,
   Sun,
   Trash2,
-  Users,
 } from 'lucide-react';
 
 export type SettingsCategory = 'workbench' | 'vaults' | 'shortcuts';
@@ -63,10 +62,12 @@ interface SettingsViewProps {
   onOpenVaultProfile: (path: string) => void;
   onUpdateVaultProfile?: (payload: {
     path: string;
+    newPath?: string;
     name?: string;
     kind?: VaultKind;
   }) => void;
   onRemoveVaultProfile?: (path: string) => void;
+  onPickFolderPath?: () => Promise<string | null>;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -96,6 +97,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenVaultProfile,
   onUpdateVaultProfile,
   onRemoveVaultProfile,
+  onPickFolderPath,
 }) => {
   const { t, locale, localeSetting, setLocaleSetting } = useI18n();
   const [category, setCategory] = useState<SettingsCategory>(initialCategory);
@@ -103,6 +105,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [editingProfilePath, setEditingProfilePath] = useState<string | null>(null);
   const [editingProfileName, setEditingProfileName] = useState('');
+  const [editingProfileNewPath, setEditingProfileNewPath] = useState('');
   const langMenuRef = useRef<HTMLDivElement | null>(null);
   const closeLangMenu = useCallback(() => setLangMenuOpen(false), []);
   useDismissable(langMenuOpen, closeLangMenu, langMenuRef);
@@ -643,120 +646,129 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
 
           {category === 'vaults' && (
-            <div className="space-y-5">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)] border-b border-[var(--vsc-border)] pb-2">
-                {t('settings.vaults.title')}
-              </h2>
-
-              {/* Active Vault Card */}
-              <div className="p-4 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)]">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      {vaultKind === 'team' ? (
-                        <Users size={15} className="text-[var(--accent)]" />
-                      ) : (
-                        <HardDrive size={15} className="text-[var(--accent)]" />
-                      )}
-                      <span className="text-sm font-semibold text-[var(--text-primary)]">
-                        {vaultName}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full text-[10.5px] bg-[var(--vsc-subtle)] text-[var(--text-secondary)]">
-                        {vaultKind === 'team'
-                          ? t('settings.vaults.teamBadge')
-                          : t('settings.vaults.personalBadge')}
-                      </span>
-                    </div>
-                    <p className="text-xs font-mono-code text-[var(--text-muted)] break-all">
-                      {vaultPath}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onSwitchVault}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium shrink-0 cursor-pointer transition"
-                  >
-                    <FolderOpen size={13} />
-                    <span>{t('settings.vaults.chooseFolder')}</span>
-                  </button>
-                </div>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2">
+                <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                  {t('settings.vaults.title')}
+                </h2>
+                <button
+                  type="button"
+                  onClick={onSwitchVault}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
+                >
+                  <Plus size={12} />
+                  <span>{t('vaultSwitcher.addProfile')}</span>
+                </button>
               </div>
 
-              {/* Vault Profiles Management */}
-              <div>
-                <div className="flex items-center justify-between gap-3 mb-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                    {t('settings.vaults.recentTitle')}
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={onSwitchVault}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer transition"
-                  >
-                    <Plus size={11} />
-                    <span>{t('vaultSwitcher.addProfile')}</span>
-                  </button>
-                </div>
-                {vaultProfiles.length === 0 ? (
-                  <p className="text-xs text-[var(--text-muted)]">
-                    {t('settings.vaults.noRecent')}
-                  </p>
-                ) : (
-                  <div className="space-y-1.5">
-                    {vaultProfiles.map((prof) => {
-                      const isCurrent = prof.path === vaultPath;
-                      const isEditing = editingProfilePath === prof.path;
-                      return (
-                        <div
-                          key={prof.id}
-                          className={`flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg border transition ${
-                            isCurrent
-                              ? 'border-[var(--accent)]/60 bg-[var(--accent-soft)]/50'
-                              : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            {prof.kind === 'team' ? (
-                              <Users size={15} className="text-[var(--accent)] shrink-0" />
-                            ) : (
+              {vaultProfiles.length === 0 ? (
+                <p className="text-xs text-[var(--text-muted)]">
+                  {t('settings.vaults.noRecent')}
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {vaultProfiles.map((prof) => {
+                    const isCurrent = prof.path === vaultPath;
+                    const isEditing = editingProfilePath === prof.path;
+
+                    const commitEdit = () => {
+                      const nextName = editingProfileName.trim() || prof.name;
+                      const nextPath = editingProfileNewPath.trim() || prof.path;
+                      onUpdateVaultProfile?.({
+                        path: prof.path,
+                        name: nextName,
+                        newPath: nextPath,
+                      });
+                      setEditingProfilePath(null);
+                    };
+
+                    return (
+                      <div
+                        key={prof.id}
+                        className={`rounded-lg border px-3.5 py-3 transition ${
+                          isCurrent
+                            ? 'border-[var(--accent)]/60 bg-[var(--accent-soft)]/45'
+                            : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60'
+                        }`}
+                      >
+                        {isEditing ? (
+                          <div className="space-y-2.5">
+                            <div className="space-y-1">
+                              <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                                {t('settings.vaults.nameLabel')}
+                              </label>
+                              <input
+                                autoFocus
+                                type="text"
+                                value={editingProfileName}
+                                placeholder={t('vaultSwitcher.renamePlaceholder')}
+                                onChange={(e) => setEditingProfileName(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') commitEdit();
+                                  if (e.key === 'Escape') setEditingProfilePath(null);
+                                }}
+                                className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none"
+                              />
+                            </div>
+
+                            <div className="space-y-1">
+                              <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                                {t('settings.vaults.pathLabel')}
+                              </label>
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="text"
+                                  value={editingProfileNewPath}
+                                  onChange={(e) => setEditingProfileNewPath(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') commitEdit();
+                                    if (e.key === 'Escape') setEditingProfilePath(null);
+                                  }}
+                                  className="flex-1 min-w-0 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] font-mono-code text-xs text-[var(--text-primary)] outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const picked = await onPickFolderPath?.();
+                                    if (picked) setEditingProfileNewPath(picked);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-primary)] shrink-0 cursor-pointer transition"
+                                >
+                                  <FolderOpen size={12} />
+                                  <span>{t('settings.vaults.chooseFolder')}</span>
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-end gap-1.5 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => setEditingProfilePath(null)}
+                                className="px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-secondary)] cursor-pointer transition"
+                              >
+                                {t('common.cancel')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={commitEdit}
+                                className="px-3 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
+                              >
+                                {t('settings.vaults.save')}
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
                               <HardDrive
                                 size={15}
-                                className="text-[var(--text-secondary)] shrink-0"
+                                className={
+                                  isCurrent
+                                    ? 'text-[var(--accent)] shrink-0'
+                                    : 'text-[var(--text-secondary)] shrink-0'
+                                }
                               />
-                            )}
-                            <div className="min-w-0 flex-1">
-                              {isEditing ? (
-                                <input
-                                  autoFocus
-                                  type="text"
-                                  value={editingProfileName}
-                                  placeholder={t('vaultSwitcher.renamePlaceholder')}
-                                  onChange={(e) => setEditingProfileName(e.target.value)}
-                                  onBlur={() => {
-                                    if (editingProfileName.trim()) {
-                                      onUpdateVaultProfile?.({
-                                        path: prof.path,
-                                        name: editingProfileName.trim(),
-                                      });
-                                    }
-                                    setEditingProfilePath(null);
-                                  }}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                      if (editingProfileName.trim()) {
-                                        onUpdateVaultProfile?.({
-                                          path: prof.path,
-                                          name: editingProfileName.trim(),
-                                        });
-                                      }
-                                      setEditingProfilePath(null);
-                                    } else if (e.key === 'Escape') {
-                                      setEditingProfilePath(null);
-                                    }
-                                  }}
-                                  className="w-full max-w-[220px] px-2 py-0.5 rounded border border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none"
-                                />
-                              ) : (
+                              <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-2">
                                   <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
                                     {prof.name}
@@ -767,45 +779,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                     </span>
                                   )}
                                 </div>
-                              )}
-                              <div className="text-[11px] font-mono-code text-[var(--text-muted)] truncate mt-0.5">
-                                {prof.path}
+                                <div className="text-[11px] font-mono-code text-[var(--text-muted)] truncate mt-0.5">
+                                  {prof.path}
+                                </div>
                               </div>
                             </div>
-                          </div>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {/* Toggle Personal / Team label */}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onUpdateVaultProfile?.({
-                                  path: prof.path,
-                                  kind: prof.kind === 'team' ? 'personal' : 'team',
-                                })
-                              }
-                              className="px-2 py-0.5 rounded-full text-[10.5px] border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] cursor-pointer transition"
-                            >
-                              {prof.kind === 'team'
-                                ? t('common.team')
-                                : t('common.personal')}
-                            </button>
-
-                            {/* Rename profile */}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingProfilePath(prof.path);
-                                setEditingProfileName(prof.name);
-                              }}
-                              title={t('common.rename')}
-                              className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition"
-                            >
-                              <Pencil size={12} />
-                            </button>
-
-                            {!isCurrent && (
-                              <>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {!isCurrent && (
                                 <button
                                   type="button"
                                   onClick={() => onOpenVaultProfile(prof.path)}
@@ -813,39 +794,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 >
                                   {t('common.open')}
                                 </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingProfilePath(prof.path);
+                                  setEditingProfileName(prof.name);
+                                  setEditingProfileNewPath(prof.path);
+                                }}
+                                title={t('vaultSwitcher.edit')}
+                                className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition"
+                              >
+                                <Pencil size={12} />
+                              </button>
+                              {!isCurrent && (
                                 <button
                                   type="button"
                                   onClick={() => onRemoveVaultProfile?.(prof.path)}
-                                  title={t('vaultSwitcher.removeFromList')}
+                                  title={t('common.delete')}
                                   className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer transition"
                                 >
                                   <Trash2 size={12} />
                                 </button>
-                              </>
-                            )}
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Team Vault Architecture Status */}
-              <div className="p-4 rounded-lg border border-dashed border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)]/40">
-                <div className="flex items-center gap-2 mb-1">
-                  <Users size={14} className="text-[var(--text-secondary)]" />
-                  <span className="text-xs font-semibold text-[var(--text-primary)]">
-                    {t('settings.vaults.teamTitle')}
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--vsc-subtle)] text-[var(--text-muted)]">
-                    {t('settings.vaults.teamPlanned')}
-                  </span>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
-                <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                  {t('settings.vaults.teamDesc')}
-                </p>
-              </div>
+              )}
             </div>
           )}
 

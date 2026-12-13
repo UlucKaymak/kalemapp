@@ -283,32 +283,48 @@ function registerIpcHandlers() {
     'vault:update-profile',
     async (
       _event,
-      payload: { path: string; name?: string; kind?: VaultKind }
+      payload: { path: string; newPath?: string; name?: string; kind?: VaultKind }
     ) => {
       const cfg = await loadConfig();
       const list = Array.isArray(cfg.recentVaults) ? cfg.recentVaults : [];
+      const resolvedNewPath = payload.newPath?.trim() || payload.path;
       const next = list.map((p) => {
         if (p.path !== payload.path) return p;
         const nextKind = payload.kind ?? p.kind;
         const nextName = payload.name?.trim() || p.name;
         return {
           ...p,
-          id: `${nextKind}:${p.path}`,
+          id: `${nextKind}:${resolvedNewPath}`,
           name: nextName,
+          path: resolvedNewPath,
           kind: nextKind,
         };
       });
+      // Deduplicate by path if user pointed two profiles to the same folder
+      const deduped = next.filter(
+        (p, idx, arr) => arr.findIndex((x) => x.path === p.path) === idx
+      );
       if (payload.path === activeVaultPath && payload.kind) {
         activeVaultKind = payload.kind;
       }
       await saveConfig({
         ...cfg,
         vaultKind: activeVaultKind,
-        recentVaults: next,
+        recentVaults: deduped,
       });
-      return next;
+      return deduped;
     }
   );
+
+  ipcMain.handle('vault:pick-folder-path', async () => {
+    if (!mainWindow) return null;
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Vault Klasörü Seç',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (result.canceled || result.filePaths.length === 0) return null;
+    return result.filePaths[0];
+  });
 
   ipcMain.handle('vault:remove-profile', async (_event, targetPath: string) => {
     const cfg = await loadConfig();

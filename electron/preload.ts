@@ -8,6 +8,7 @@ const api: TerracotaAPI = {
   openVaultProfile: (vaultPath) => ipcRenderer.invoke('vault:open-profile', vaultPath),
   updateVaultProfile: (payload) => ipcRenderer.invoke('vault:update-profile', payload),
   removeVaultProfile: (vaultPath) => ipcRenderer.invoke('vault:remove-profile', vaultPath),
+  pickFolderPath: () => ipcRenderer.invoke('vault:pick-folder-path'),
   selectVaultFolder: () => ipcRenderer.invoke('vault:select-folder'),
   scanVault: () => ipcRenderer.invoke('vault:scan'),
   readNote: (noteId) => ipcRenderer.invoke('note:read', noteId),

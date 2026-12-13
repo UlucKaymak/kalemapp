@@ -279,10 +279,12 @@ export interface TerracotaAPI {
   openVaultProfile: (vaultPath: string) => Promise<VaultIndex | null>;
   updateVaultProfile?: (payload: {
     path: string;
+    newPath?: string;
     name?: string;
     kind?: VaultKind;
   }) => Promise<VaultProfile[]>;
   removeVaultProfile?: (vaultPath: string) => Promise<VaultProfile[]>;
+  pickFolderPath?: () => Promise<string | null>;
   selectVaultFolder: () => Promise<VaultIndex | null>;
   scanVault: () => Promise<VaultIndex>;
   readNote: (noteId: string) => Promise<NoteDocument | null>;
