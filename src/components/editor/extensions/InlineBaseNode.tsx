@@ -432,7 +432,7 @@ export const InlineBaseNode = Node.create({
   name: 'inlineBase',
   group: 'block',
   atom: true,
-  selectable: true,
+  selectable: false,
 
   addAttributes() {
     return {

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
+import { TextSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import TaskList from '@tiptap/extension-task-list';
@@ -452,13 +453,40 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         return true;
       },
     },
+    onBlur: () => {
+      setBubble(null);
+    },
     onSelectionUpdate: ({ editor: ed }) => {
       const { selection } = ed.state;
-      if (selection.empty || ed.isActive('codeBlock')) {
+      if (
+        !(selection instanceof TextSelection) ||
+        selection.empty ||
+        ed.isActive('codeBlock') ||
+        !ed.view.hasFocus()
+      ) {
+        setBubble(null);
+        return;
+      }
+      const selectedText = ed.state.doc
+        .textBetween(selection.from, selection.to)
+        .trim();
+      if (!selectedText) {
         setBubble(null);
         return;
       }
       try {
+        const domSel = window.getSelection();
+        if (domSel && domSel.rangeCount > 0) {
+          const rect = domSel.getRangeAt(0).getBoundingClientRect();
+          if (rect.width > 0 || rect.height > 0) {
+            const midX = rect.left + rect.width / 2;
+            setBubble({
+              top: Math.max(48, rect.top - 46),
+              left: Math.min(Math.max(180, midX), window.innerWidth - 180),
+            });
+            return;
+          }
+        }
         const fromCoords = ed.view.coordsAtPos(selection.from);
         const toCoords = ed.view.coordsAtPos(selection.to);
         const midX = (fromCoords.left + toCoords.right) / 2;
@@ -720,7 +748,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       className={`flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--vsc-editor-bg)] relative ${fontClass}`}
     >
       {mode === 'rich' ? (
-        <div className="flex-1 overflow-y-auto relative">
+        <div
+          className="flex-1 overflow-y-auto relative"
+          onScroll={() => {
+            if (bubble) setBubble(null);
+          }}
+        >
           {/* Top-right subtle Notion Page Style Menu (···) */}
           <div className="sticky top-2 right-3 z-20 flex justify-end px-4 pointer-events-none h-0">
             <div ref={pageMenuRef} className="relative pointer-events-auto">
