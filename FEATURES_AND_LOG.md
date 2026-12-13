@@ -25,6 +25,14 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Ayarlar: Arayüz Düzenleme (Dropdown Tercihleri & Yeni Sayfa Buton Konumları)
+- **Arayüz Düzenleme Ayarları (`src/lib/interfacePrefs.ts`, `src/components/vscode/SettingsView.tsx`):**
+  - Ayarlara özel **`Arayüz Düzenleme` (`interface`)** kategorisi ve her tercih için portallanmış VS Code açılır menü (`SettingsDropdown` / `SettingsMultiDropdown`) bileşenleri eklendi; tüm tercihler `localStorage` (`kalem_ui_layout_prefs`) üzerinde kalıcı saklanır ve **Varsayılanlara Sıfırla** düğmesiyle tek tıkta sıfırlanabilir.
+- **Yeni Sayfa Buton Konumları & Eylemi (`TitleBar.tsx`, `ActivityBar.tsx`, `SideBar.tsx`, `TabBar.tsx`, `NewPageQuickMenu.tsx`, `App.tsx`):**
+  - **5 Arayüz Konumu:** `Üst Başlık Çubuğu`, `Sol Aktivite Çubuğu`, `Sol Gezgin Üst Çubuğu`, `Sekme Çubuğu` ve `Sağ Alt Yüzer Buton` — çoklu seçim dropdown'u ile istenen kombinasyon açılıp kapatılabilir.
+  - **Varsayılan Eylem:** `Yeni Not (.md)`, `Yeni Canvas (.canvas)` veya tıklanan düğmenin yanında açılan **Tür Seçim Menüsü (`NewPageQuickMenu`: Not / Canvas / Base / Klasör)**.
+  - **Ek Arayüz Dropdown Tercihleri:** Sekme Çubuğu `(+)` konumu (`Sağ Aksiyonlar` / `Sekmelerin Yanında` / `Her İkisi`), Üst Başlık Arama Alanı (`Tam` / `Kompakt` / `Gizli`), Sekme Aksiyonları (`Tümü` / `Temel` / `Minimal`), Breadcrumbs (`Göster`/`Gizle`), Gezgin Açık Sekmeler (`Göster`/`Gizle`), Sol Aktivite Çubuğu (`Görünür`/`Gizli — Odak Modu`) ve Arayüz Yoğunluğu (`Rahat`/`Kompakt`).
+
 ### 2026-12-14 — Açık Kaynak Motor Yükseltmeleri (`perfect-freehand`, `yaml`, `lowlight`, `minisearch`, `d3-force`)
 - **Mürekkep & Kaligrafi Motoru (`perfect-freehand` → `src/lib/inkEngine.ts`, `src/components/common/InkToolbar.tsx`):**
   - El yapımı basınç şeridi yerine endüstri standardı `perfect-freehand` motoruna geçildi; hem Apple Pencil/Wacom donanım basıncında hem fare/trackpad çizimlerinde hız tabanlı doğal incelme ve pürüzsüz kaligrafik uçlar sağlandı.

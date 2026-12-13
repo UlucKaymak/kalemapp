@@ -11,9 +11,14 @@ import {
   LayoutDashboard,
   Network,
   PenTool,
+  Plus,
   Settings,
   X,
 } from 'lucide-react';
+import type {
+  TabBarActionsVisibility,
+  TabBarNewButtonStyle,
+} from '@/lib/interfacePrefs';
 
 export type EditorGroupId = 'primary' | 'split';
 
@@ -50,8 +55,13 @@ interface TabBarProps {
   onToggleDraw?: () => void;
   onToggleSplit?: () => void;
   onCloseGroup?: () => void;
-  onNewNote: () => void;
+  onNewNote: (anchorEl?: HTMLElement) => void;
   onToggleEditorMode?: () => void;
+  showNewPageButton?: boolean;
+  newButtonStyle?: TabBarNewButtonStyle;
+  showBreadcrumbs?: boolean;
+  actionsVisibility?: TabBarActionsVisibility;
+  compactDensity?: boolean;
 }
 
 export function readTabDragPayload(
@@ -95,6 +105,11 @@ export const TabBar: React.FC<TabBarProps> = ({
   onCloseGroup,
   onNewNote,
   onToggleEditorMode,
+  showNewPageButton = true,
+  newButtonStyle = 'rightActions',
+  showBreadcrumbs = true,
+  actionsVisibility = 'all',
+  compactDensity = false,
 }) => {
   const { t } = useI18n();
   const [dropTarget, setDropTarget] = useState<{
@@ -104,11 +119,21 @@ export const TabBar: React.FC<TabBarProps> = ({
   const [stripDropActive, setStripDropActive] = useState(false);
 
   const isDraggingAnyTab = Boolean(draggingTab);
+  const showAfterTabsPlus =
+    showNewPageButton &&
+    (newButtonStyle === 'afterTabs' || newButtonStyle === 'both');
+  const showRightNewButton =
+    showNewPageButton &&
+    (newButtonStyle === 'rightActions' || newButtonStyle === 'both');
 
   return (
     <div className="shrink-0 select-none">
       {/* VS Code Editor Tabs Strip */}
-      <div className="h-[35px] flex items-center justify-between bg-[var(--vsc-tabbar-bg)] border-b border-[var(--vsc-border)] overflow-hidden">
+      <div
+        className={`${
+          compactDensity ? 'h-[31px]' : 'h-[35px]'
+        } flex items-center justify-between bg-[var(--vsc-tabbar-bg)] border-b border-[var(--vsc-border)] overflow-hidden`}
+      >
         <div
           className={`flex items-stretch h-full overflow-x-auto flex-1 transition-colors ${
             stripDropActive ? 'bg-[var(--accent-soft)]/50' : ''
@@ -281,84 +306,100 @@ export const TabBar: React.FC<TabBarProps> = ({
           {stripDropActive && (
             <div className="w-[2.5px] h-full bg-[var(--accent)] shrink-0 pointer-events-none" />
           )}
+
+          {/* Optional Browser/Obsidian-style (+) button right after tabs */}
+          {showAfterTabsPlus && (
+            <button
+              type="button"
+              onClick={(e) => onNewNote(e.currentTarget)}
+              className="px-2.5 h-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer shrink-0 outline-none"
+              title={t('tab.newPage')}
+            >
+              <Plus size={14} />
+            </button>
+          )}
         </div>
 
         {/* Right-side VS Code Editor Group Actions */}
-        <div className="flex items-center gap-1 px-2 shrink-0 border-l border-[var(--vsc-border)] h-full bg-[var(--vsc-tabbar-bg)]">
-          {canDraw && onToggleDraw && (
-            <button
-              type="button"
-              onClick={onToggleDraw}
-              className={`relative p-1.5 rounded transition cursor-pointer ${
-                isDrawActive
-                  ? 'text-[var(--accent)] bg-[var(--accent-soft)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-              }`}
-              title={isDrawActive ? t('tab.penModeExit') : t('tab.penMode')}
-            >
-              <PenTool size={13.5} />
-              {hasInkStrokes && !isDrawActive && (
-                <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
-              )}
-            </button>
-          )}
-          {isNoteActive && onToggleEditorMode && (
-            <button
-              type="button"
-              onClick={onToggleEditorMode}
-              className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
-              title={editorMode === 'rich' ? t('tab.toSource') : t('tab.toRich')}
-            >
-              {editorMode === 'rich' ? (
-                <>
-                  <Code2 size={13} />
-                  <span>{t('tab.markdown')}</span>
-                </>
-              ) : (
-                <>
-                  <Eye size={13} className="text-[var(--accent)]" />
-                  <span>{t('tab.preview')}</span>
-                </>
-              )}
-            </button>
-          )}
-          {onToggleSplit && tabs.length > 0 && (
-            <button
-              type="button"
-              onClick={onToggleSplit}
-              className={`p-1.5 rounded transition cursor-pointer ${
-                isSplitOpen
-                  ? 'text-[var(--text-primary)] bg-[var(--vsc-hover)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-              }`}
-              title={t('tab.splitEditor')}
-            >
-              <Columns2 size={14} />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onNewNote}
-            className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
-            title={t('tab.newPage')}
-          >
-            <FilePlus size={14} />
-          </button>
-          {onCloseGroup && (
-            <button
-              type="button"
-              onClick={onCloseGroup}
-              className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
-              title={t('split.close')}
-            >
-              <X size={14} />
-            </button>
-          )}
-        </div>
+        {(actionsVisibility !== 'minimal' || showRightNewButton || onCloseGroup) && (
+          <div className="flex items-center gap-1 px-2 shrink-0 border-l border-[var(--vsc-border)] h-full bg-[var(--vsc-tabbar-bg)]">
+            {actionsVisibility === 'all' && canDraw && onToggleDraw && (
+              <button
+                type="button"
+                onClick={onToggleDraw}
+                className={`relative p-1.5 rounded transition cursor-pointer ${
+                  isDrawActive
+                    ? 'text-[var(--accent)] bg-[var(--accent-soft)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                }`}
+                title={isDrawActive ? t('tab.penModeExit') : t('tab.penMode')}
+              >
+                <PenTool size={13.5} />
+                {hasInkStrokes && !isDrawActive && (
+                  <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
+                )}
+              </button>
+            )}
+            {actionsVisibility === 'all' && isNoteActive && onToggleEditorMode && (
+              <button
+                type="button"
+                onClick={onToggleEditorMode}
+                className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+                title={editorMode === 'rich' ? t('tab.toSource') : t('tab.toRich')}
+              >
+                {editorMode === 'rich' ? (
+                  <>
+                    <Code2 size={13} />
+                    <span>{t('tab.markdown')}</span>
+                  </>
+                ) : (
+                  <>
+                    <Eye size={13} className="text-[var(--accent)]" />
+                    <span>{t('tab.preview')}</span>
+                  </>
+                )}
+              </button>
+            )}
+            {actionsVisibility !== 'minimal' && onToggleSplit && tabs.length > 0 && (
+              <button
+                type="button"
+                onClick={onToggleSplit}
+                className={`p-1.5 rounded transition cursor-pointer ${
+                  isSplitOpen
+                    ? 'text-[var(--text-primary)] bg-[var(--vsc-hover)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                }`}
+                title={t('tab.splitEditor')}
+              >
+                <Columns2 size={14} />
+              </button>
+            )}
+            {showRightNewButton && (
+              <button
+                type="button"
+                onClick={(e) => onNewNote(e.currentTarget)}
+                className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+                title={t('tab.newPage')}
+              >
+                <FilePlus size={14} />
+              </button>
+            )}
+            {onCloseGroup && (
+              <button
+                type="button"
+                onClick={onCloseGroup}
+                className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+                title={t('split.close')}
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* VS Code Breadcrumbs Bar */}
-      {breadcrumbSegments.length > 0 && (
+      {showBreadcrumbs && breadcrumbSegments.length > 0 && (
         <div className="h-[24px] px-4 flex items-center gap-1 text-[11.5px] text-[var(--text-muted)] bg-[var(--vsc-editor-bg)] border-b border-[var(--vsc-border)]/60 overflow-x-auto">
           {breadcrumbSegments.map((seg, i) => (
             <React.Fragment key={`${seg}-${i}`}>

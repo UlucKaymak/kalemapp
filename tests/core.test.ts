@@ -43,6 +43,10 @@ import {
   TR_STRINGS,
   translate,
 } from '../src/lib/i18n';
+import {
+  DEFAULT_INTERFACE_PREFS,
+  sanitizeInterfacePrefs,
+} from '../src/lib/interfacePrefs';
 import { markdownToHtml } from '../src/lib/markdown';
 import {
   buildNoteSearchIndex,
@@ -586,5 +590,29 @@ describe('Notion Pro Base Column Calculations', () => {
     // Mid-word substring fallback
     const subHits = queryNoteSearchIndex(index, sampleNotes, 'link');
     expect(subHits.some((n) => n.id === 'Bilgi Ağı.md')).toBe(true);
+  });
+
+  it('sanitizes and preserves Interface Customization preferences safely', () => {
+    expect(sanitizeInterfacePrefs(null)).toEqual(DEFAULT_INTERFACE_PREFS);
+    const custom = sanitizeInterfacePrefs({
+      newPageSlots: ['titlebar', 'floating', 'invalid-slot', 'titlebar'],
+      newPageAction: 'picker',
+      tabBarNewStyle: 'afterTabs',
+      titleBarSearch: 'compact',
+      showOpenEditors: 'hide',
+      breadcrumbs: 'hide',
+      tabBarActions: 'essential',
+      activityBar: 'hidden',
+      density: 'compact',
+    });
+    expect(custom.newPageSlots).toEqual(['titlebar', 'floating']);
+    expect(custom.newPageAction).toBe('picker');
+    expect(custom.tabBarNewStyle).toBe('afterTabs');
+    expect(custom.titleBarSearch).toBe('compact');
+    expect(custom.showOpenEditors).toBe('hide');
+    expect(custom.breadcrumbs).toBe('hide');
+    expect(custom.tabBarActions).toBe('essential');
+    expect(custom.activityBar).toBe('hidden');
+    expect(custom.density).toBe('compact');
   });
 });

@@ -6,6 +6,7 @@ import {
   AtSign,
   Command,
   Database,
+  FilePlus,
   Files,
   FolderSync,
   Globe,
@@ -29,11 +30,13 @@ interface ActivityBarProps {
   isSettingsActive?: boolean;
   showStatusBar?: boolean;
   bottomPanelOpen?: boolean;
+  showNewPageButton?: boolean;
   unreadMentionsCount: number;
   theme: ThemeMode;
   onSelectPanel: (panel: ActivityPanel) => void;
   onOpenGraph: () => void;
-  onOpenSettings?: (section?: 'workbench' | 'vaults' | 'shortcuts') => void;
+  onNewPage?: (anchorEl: HTMLElement) => void;
+  onOpenSettings?: (section?: 'workbench' | 'interface' | 'vaults' | 'shortcuts') => void;
   onOpenCommandPalette: () => void;
   onToggleStatusBar?: () => void;
   onToggleBottomPanel?: () => void;
@@ -48,10 +51,12 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
   isSettingsActive = false,
   showStatusBar = false,
   bottomPanelOpen = false,
+  showNewPageButton = false,
   unreadMentionsCount,
   theme,
   onSelectPanel,
   onOpenGraph,
+  onNewPage,
   onOpenSettings,
   onOpenCommandPalette,
   onToggleStatusBar,
@@ -95,6 +100,19 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
     >
       {/* Top Activity Icons */}
       <div className="flex flex-col items-center w-full gap-0.5">
+        {showNewPageButton && onNewPage && (
+          <>
+            <button
+              type="button"
+              onClick={(e) => onNewPage(e.currentTarget)}
+              title={t('tab.newPage')}
+              className="w-8 h-8 mb-1 rounded-lg bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] flex items-center justify-center transition cursor-pointer outline-none"
+            >
+              <FilePlus size={16} strokeWidth={1.9} />
+            </button>
+            <div className="w-6 h-px bg-[var(--vsc-border)] mb-1" />
+          </>
+        )}
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = sidebarOpen && activePanel === item.id;

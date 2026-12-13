@@ -35,6 +35,13 @@ import { useDismissable } from '@/hooks/useDismissable';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { AppIcon, MODAL_BASE_ICON_PRESETS } from '@/components/common/AppIcon';
 import { KalemLogo } from '@/components/common/KalemLogo';
+import {
+  DEFAULT_INTERFACE_PREFS,
+  loadInterfacePrefs,
+  saveInterfacePrefs,
+  type InterfacePrefs,
+} from '@/lib/interfacePrefs';
+import { NewPageQuickMenu } from '@/components/common/NewPageQuickMenu';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { ActivityBar, type ActivityPanel } from '@/components/vscode/ActivityBar';
 import { SideBar, type EditorTab } from '@/components/vscode/SideBar';
@@ -205,10 +212,29 @@ export const App: React.FC = () => {
   const [showStatusBar, setShowStatusBar] = useState<boolean>(() => {
     return localStorage.getItem('terracota_show_status_bar') === 'true';
   });
+  const [interfacePrefs, setInterfacePrefs] = useState<InterfacePrefs>(() =>
+    loadInterfacePrefs()
+  );
+  const [newPageMenu, setNewPageMenu] = useState<{
+    anchorEl: HTMLElement;
+    group: EditorGroupId;
+  } | null>(null);
 
   useEffect(() => {
     localStorage.setItem('terracota_show_status_bar', String(showStatusBar));
   }, [showStatusBar]);
+
+  useEffect(() => {
+    saveInterfacePrefs(interfacePrefs);
+  }, [interfacePrefs]);
+
+  const handleChangeInterfacePrefs = useCallback((patch: Partial<InterfacePrefs>) => {
+    setInterfacePrefs((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleResetInterfacePrefs = useCallback(() => {
+    setInterfacePrefs({ ...DEFAULT_INTERFACE_PREFS });
+  }, []);
 
   // Multi-Tab & Split Editor Workbench State (VS Code style — two independent tab groups)
   const [openTabs, setOpenTabs] = useState<EditorTab[]>([]);
@@ -1746,6 +1772,19 @@ export const App: React.FC = () => {
         sidebarOpen={sidebarOpen}
         bottomPanelOpen={bottomPanelOpen}
         inspectorOpen={inspectorOpen}
+        showNewPageButton={interfacePrefs.newPageSlots.includes('titlebar')}
+        searchStyle={interfacePrefs.titleBarSearch}
+        showSettingsButton={interfacePrefs.activityBar === 'hidden'}
+        onNewPage={(anchorEl) => {
+          if (interfacePrefs.newPageAction === 'picker') {
+            setNewPageMenu({ anchorEl, group: focusedGroup });
+          } else if (interfacePrefs.newPageAction === 'canvas') {
+            void handleCreateCanvas('');
+          } else {
+            void handleCreateNote('', 'Adsız', undefined, focusedGroup);
+          }
+        }}
+        onOpenSettings={() => openSettingsTab('interface')}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
         onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
         onToggleInspector={() => setInspectorOpen((v) => !v)}
@@ -1754,24 +1793,36 @@ export const App: React.FC = () => {
 
       {/* 2. VS Code Workbench Body: ActivityBar | SideBar | Editor Area | Auxiliary Inspector */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        <ActivityBar
-          activePanel={activePanel}
-          sidebarOpen={sidebarOpen}
-          isGraphActive={activeTab?.kind === 'graph'}
-          isSettingsActive={activeTab?.kind === 'settings'}
-          showStatusBar={showStatusBar}
-          bottomPanelOpen={bottomPanelOpen}
-          unreadMentionsCount={unreadMentionsCount}
-          theme={theme}
-          onSelectPanel={handleSelectActivityPanel}
-          onOpenGraph={() => openGraphTab(false)}
-          onOpenSettings={openSettingsTab}
-          onOpenCommandPalette={openCommandPalette}
-          onToggleStatusBar={() => setShowStatusBar((v) => !v)}
-          onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
-          onSwitchVault={handleSwitchVault}
-          onToggleTheme={handleToggleDarkLight}
-        />
+        {interfacePrefs.activityBar !== 'hidden' && (
+          <ActivityBar
+            activePanel={activePanel}
+            sidebarOpen={sidebarOpen}
+            isGraphActive={activeTab?.kind === 'graph'}
+            isSettingsActive={activeTab?.kind === 'settings'}
+            showStatusBar={showStatusBar}
+            bottomPanelOpen={bottomPanelOpen}
+            showNewPageButton={interfacePrefs.newPageSlots.includes('activityBar')}
+            unreadMentionsCount={unreadMentionsCount}
+            theme={theme}
+            onSelectPanel={handleSelectActivityPanel}
+            onOpenGraph={() => openGraphTab(false)}
+            onNewPage={(anchorEl) => {
+              if (interfacePrefs.newPageAction === 'picker') {
+                setNewPageMenu({ anchorEl, group: focusedGroup });
+              } else if (interfacePrefs.newPageAction === 'canvas') {
+                void handleCreateCanvas('');
+              } else {
+                void handleCreateNote('', 'Adsız', undefined, focusedGroup);
+              }
+            }}
+            onOpenSettings={openSettingsTab}
+            onOpenCommandPalette={openCommandPalette}
+            onToggleStatusBar={() => setShowStatusBar((v) => !v)}
+            onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
+            onSwitchVault={handleSwitchVault}
+            onToggleTheme={handleToggleDarkLight}
+          />
+        )}
 
         {sidebarOpen && (
           <SideBar
@@ -1790,6 +1841,18 @@ export const App: React.FC = () => {
             readMentionIds={readMentionIds}
             openTabs={openTabs}
             activeTabId={activeTabId}
+            showNewPageButton={interfacePrefs.newPageSlots.includes('sidebarHeader')}
+            showOpenEditors={interfacePrefs.showOpenEditors === 'show'}
+            compactDensity={interfacePrefs.density === 'compact'}
+            onNewPageAction={(anchorEl) => {
+              if (interfacePrefs.newPageAction === 'picker') {
+                setNewPageMenu({ anchorEl, group: focusedGroup });
+              } else if (interfacePrefs.newPageAction === 'canvas') {
+                void handleCreateCanvas('');
+              } else {
+                void handleCreateNote('', 'Adsız', undefined, focusedGroup);
+              }
+            }}
             onSelectNote={openNote}
             onSelectDatabase={(dbId) => openDatabase(dbId)}
             onSelectCanvas={(canvasId) => openCanvas(canvasId)}
@@ -1826,7 +1889,7 @@ export const App: React.FC = () => {
         )}
 
         {/* Main Editor Group + Optional Split Editor Group + Collapsible Bottom Panel */}
-        <main className="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--vsc-editor-bg)]">
+        <main className="relative flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--vsc-editor-bg)]">
           <div className="flex-1 flex min-h-0 overflow-hidden">
             {/* Primary Editor Group */}
             <div
@@ -1846,6 +1909,11 @@ export const App: React.FC = () => {
                 hasInkStrokes={tabHasInkStrokes(activeTab)}
                 isSplitOpen={isSplitOpen}
                 isGroupFocused={!isSplitOpen || focusedGroup === 'primary'}
+                showNewPageButton={interfacePrefs.newPageSlots.includes('tabBar')}
+                newButtonStyle={interfacePrefs.tabBarNewStyle}
+                showBreadcrumbs={interfacePrefs.breadcrumbs === 'show'}
+                actionsVisibility={interfacePrefs.tabBarActions}
+                compactDensity={interfacePrefs.density === 'compact'}
                 draggingTab={draggingTab}
                 onDragTabStart={setDraggingTab}
                 onDragTabEnd={handleDragTabEnd}
@@ -1857,7 +1925,15 @@ export const App: React.FC = () => {
                 onCloseTab={closeTab}
                 onToggleDraw={() => setPrimaryInkActive((v) => !v)}
                 onToggleSplit={handleToggleSplit}
-                onNewNote={() => handleCreateNote('', 'Adsız', undefined, 'primary')}
+                onNewNote={(anchorEl) => {
+                  if (interfacePrefs.newPageAction === 'picker' && anchorEl) {
+                    setNewPageMenu({ anchorEl, group: 'primary' });
+                  } else if (interfacePrefs.newPageAction === 'canvas') {
+                    void handleCreateCanvas('');
+                  } else {
+                    void handleCreateNote('', 'Adsız', undefined, 'primary');
+                  }
+                }}
                 onToggleEditorMode={() =>
                   setEditorMode((m) => (m === 'rich' ? 'source' : 'rich'))
                 }
@@ -1997,6 +2073,7 @@ export const App: React.FC = () => {
                     showStatusBar={showStatusBar}
                     bottomPanelOpen={bottomPanelOpen}
                     sidebarOpen={sidebarOpen}
+                    interfacePrefs={interfacePrefs}
                     vaultProfiles={vaultProfiles}
                     secretStorageAvailable={secretStorageAvailable}
                     onSelectAppearanceMode={setAppearanceMode}
@@ -2006,6 +2083,8 @@ export const App: React.FC = () => {
                     onToggleStatusBar={() => setShowStatusBar((v) => !v)}
                     onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
                     onToggleSidebar={() => setSidebarOpen((v) => !v)}
+                    onChangeInterfacePrefs={handleChangeInterfacePrefs}
+                    onResetInterfacePrefs={handleResetInterfacePrefs}
                     onSwitchVault={handleSwitchVault}
                     onOpenVaultProfile={handleOpenVaultProfile}
                     onUpdateVaultProfile={handleUpdateVaultProfile}
@@ -2139,6 +2218,11 @@ export const App: React.FC = () => {
                     isDrawActive={splitInkActive && isDrawableTab(splitTab)}
                     hasInkStrokes={tabHasInkStrokes(splitTab)}
                     isGroupFocused={focusedGroup === 'split'}
+                    showNewPageButton={interfacePrefs.newPageSlots.includes('tabBar')}
+                    newButtonStyle={interfacePrefs.tabBarNewStyle}
+                    showBreadcrumbs={interfacePrefs.breadcrumbs === 'show'}
+                    actionsVisibility={interfacePrefs.tabBarActions}
+                    compactDensity={interfacePrefs.density === 'compact'}
                     draggingTab={draggingTab}
                     onDragTabStart={setDraggingTab}
                     onDragTabEnd={handleDragTabEnd}
@@ -2150,7 +2234,15 @@ export const App: React.FC = () => {
                     onCloseTab={closeSplitTab}
                     onToggleDraw={() => setSplitInkActive((v) => !v)}
                     onCloseGroup={closeSplitGroup}
-                    onNewNote={() => handleCreateNote('', 'Adsız', undefined, 'split')}
+                    onNewNote={(anchorEl) => {
+                      if (interfacePrefs.newPageAction === 'picker' && anchorEl) {
+                        setNewPageMenu({ anchorEl, group: 'split' });
+                      } else if (interfacePrefs.newPageAction === 'canvas') {
+                        void handleCreateCanvas('');
+                      } else {
+                        void handleCreateNote('', 'Adsız', undefined, 'split');
+                      }
+                    }}
                     onToggleEditorMode={() =>
                       setSplitEditorMode((m) => (m === 'rich' ? 'source' : 'rich'))
                     }
@@ -2257,6 +2349,7 @@ export const App: React.FC = () => {
                           showStatusBar={showStatusBar}
                           bottomPanelOpen={bottomPanelOpen}
                           sidebarOpen={sidebarOpen}
+                          interfacePrefs={interfacePrefs}
                           vaultProfiles={vaultProfiles}
                           secretStorageAvailable={secretStorageAvailable}
                           onSelectAppearanceMode={setAppearanceMode}
@@ -2266,6 +2359,8 @@ export const App: React.FC = () => {
                           onToggleStatusBar={() => setShowStatusBar((v) => !v)}
                           onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
                           onToggleSidebar={() => setSidebarOpen((v) => !v)}
+                          onChangeInterfacePrefs={handleChangeInterfacePrefs}
+                          onResetInterfacePrefs={handleResetInterfacePrefs}
                           onSwitchVault={handleSwitchVault}
                           onOpenVaultProfile={handleOpenVaultProfile}
                           onUpdateVaultProfile={handleUpdateVaultProfile}
@@ -2290,6 +2385,31 @@ export const App: React.FC = () => {
               </>
             )}
           </div>
+
+          {/* Optional Floating Bottom-Right New Page Button (configured in Settings → Interface) */}
+          {interfacePrefs.newPageSlots.includes('floating') && (
+            <button
+              type="button"
+              onClick={(e) => {
+                if (interfacePrefs.newPageAction === 'picker') {
+                  setNewPageMenu({ anchorEl: e.currentTarget, group: focusedGroup });
+                } else if (interfacePrefs.newPageAction === 'canvas') {
+                  void handleCreateCanvas('');
+                } else {
+                  void handleCreateNote('', 'Adsız', undefined, focusedGroup);
+                }
+              }}
+              style={{
+                bottom: bottomPanelOpen ? bottomPanelHeight + 16 : 20,
+                boxShadow: 'var(--shadow-lg)',
+              }}
+              className="absolute right-5 z-30 inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-[var(--accent)] hover:opacity-95 text-[var(--accent-fg)] text-xs font-medium transition cursor-pointer outline-none"
+              title={t('tab.newPage')}
+            >
+              <FilePlus size={14} />
+              <span>{locale === 'en' ? 'New Page' : 'Yeni Sayfa'}</span>
+            </button>
+          )}
 
           {/* Collapsible VS Code Bottom Panel (Problems & Output — ⌘J) */}
           {bottomPanelOpen && (
@@ -2342,6 +2462,29 @@ export const App: React.FC = () => {
           />
         )}
       </div>
+
+      {/* Quick Type Picker Menu when New Page Button Default Action is 'picker' */}
+      {newPageMenu && (
+        <NewPageQuickMenu
+          anchorEl={newPageMenu.anchorEl}
+          onClose={() => setNewPageMenu(null)}
+          onNewNote={() => {
+            void handleCreateNote('', 'Adsız', undefined, newPageMenu.group);
+          }}
+          onNewCanvas={() => {
+            void handleCreateCanvas('');
+          }}
+          onNewBase={() => {
+            setModal({ type: 'database', parentFolder: '' });
+            setModalInput('');
+            setModalIcon('ms:database');
+          }}
+          onNewFolder={() => {
+            setModal({ type: 'folder', parentFolder: '' });
+            setModalInput('');
+          }}
+        />
+      )}
 
       {/* Optional VS Code Status Bar (⌘⇧B or Command Palette) */}
       {showStatusBar && (

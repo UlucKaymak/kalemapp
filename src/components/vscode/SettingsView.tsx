@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type {
   AccentColorPreset,
   AppearanceMode,
@@ -8,6 +9,12 @@ import type {
   VaultKind,
   VaultProfile,
 } from '@shared/types';
+import {
+  ALL_NEW_PAGE_SLOTS,
+  DEFAULT_INTERFACE_PREFS,
+  type InterfacePrefs,
+  type NewPageButtonSlot,
+} from '@/lib/interfacePrefs';
 import {
   ACCENT_PRESETS,
   getRelativeLuminance,
@@ -28,12 +35,14 @@ import {
   Palette,
   Pencil,
   Plus,
+  RotateCcw,
   Search,
+  SlidersHorizontal,
   Sun,
   Trash2,
 } from 'lucide-react';
 
-export type SettingsCategory = 'workbench' | 'vaults' | 'shortcuts';
+export type SettingsCategory = 'workbench' | 'interface' | 'vaults' | 'shortcuts';
 
 interface SettingsViewProps {
   initialCategory?: SettingsCategory;
@@ -49,6 +58,7 @@ interface SettingsViewProps {
   showStatusBar: boolean;
   bottomPanelOpen: boolean;
   sidebarOpen: boolean;
+  interfacePrefs: InterfacePrefs;
   vaultProfiles: VaultProfile[];
   secretStorageAvailable: boolean;
   onSelectAppearanceMode: (mode: AppearanceMode) => void;
@@ -58,6 +68,8 @@ interface SettingsViewProps {
   onToggleStatusBar: () => void;
   onToggleBottomPanel: () => void;
   onToggleSidebar: () => void;
+  onChangeInterfacePrefs: (patch: Partial<InterfacePrefs>) => void;
+  onResetInterfacePrefs: () => void;
   onSwitchVault: () => void;
   onOpenVaultProfile: (path: string) => void;
   onUpdateVaultProfile?: (payload: {
@@ -84,6 +96,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   showStatusBar,
   bottomPanelOpen,
   sidebarOpen,
+  interfacePrefs,
   vaultProfiles,
   secretStorageAvailable,
   onSelectAppearanceMode,
@@ -93,6 +106,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onToggleStatusBar,
   onToggleBottomPanel,
   onToggleSidebar,
+  onChangeInterfacePrefs,
+  onResetInterfacePrefs,
   onSwitchVault,
   onOpenVaultProfile,
   onUpdateVaultProfile,
@@ -118,6 +133,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   useEffect(() => {
     if (!q) return;
     if (
+      'arayüz interface buton button yeni sayfa new page sekme tab breadcrumb yoğunluk density aktivite activity floating yüzer başlık titlebar'.includes(
+        q
+      )
+    ) {
+      setCategory('interface');
+    } else if (
       'dil language türkçe english status bar tema theme renk color accent vurgu contrast monochrome catppuccin mocha latte koyu açık sistem dark light system ışık appearance panel workbench'.includes(
         q
       )
@@ -184,8 +205,42 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     icon: React.ComponentType<{ size?: number }>;
   }[] = [
     { id: 'workbench', label: t('settings.cat.workbench'), icon: Monitor },
+    {
+      id: 'interface',
+      label: locale === 'en' ? 'Interface Layout' : 'Arayüz Düzenleme',
+      icon: SlidersHorizontal,
+    },
     { id: 'vaults', label: t('settings.cat.vaults'), icon: HardDrive },
     { id: 'shortcuts', label: t('settings.cat.shortcuts'), icon: Keyboard },
+  ];
+
+  const isEn = locale === 'en';
+  const newPageSlotOptions: { value: NewPageButtonSlot; label: string; desc: string }[] = [
+    {
+      value: 'titlebar',
+      label: isEn ? 'Top Title Bar' : 'Üst Başlık Çubuğu',
+      desc: isEn ? 'Quick button in the top window bar' : 'Üst pencere çubuğunda hızlı düğme',
+    },
+    {
+      value: 'activityBar',
+      label: isEn ? 'Left Activity Bar' : 'Sol Aktivite Çubuğu',
+      desc: isEn ? 'Top quick-create icon on the left rail' : 'En soldaki dikey çubuğun üstünde',
+    },
+    {
+      value: 'sidebarHeader',
+      label: isEn ? 'Explorer Header' : 'Sol Gezgin Üst Çubuğu',
+      desc: isEn ? 'Action button next to the file tree title' : 'Dosya gezgini başlığının yanında',
+    },
+    {
+      value: 'tabBar',
+      label: isEn ? 'Editor Tab Bar' : 'Sekme Çubuğu',
+      desc: isEn ? 'Button in each editor tab strip' : 'Her editör sekme çubuğunda',
+    },
+    {
+      value: 'floating',
+      label: isEn ? 'Floating Bottom-Right' : 'Sağ Alt Yüzer Buton',
+      desc: isEn ? 'Floating quick-create button over editor' : 'Editör sağ alt köşesinde yüzer buton',
+    },
   ];
 
   const languageOptions: { value: LocaleSetting; label: string }[] = [
@@ -645,6 +700,271 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           )}
 
+          {category === 'interface' && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2">
+                <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                  <SlidersHorizontal size={14} className="text-[var(--accent)]" />
+                  <span>{isEn ? 'Interface Layout' : 'Arayüz Düzenleme'}</span>
+                </h2>
+                <button
+                  type="button"
+                  onClick={onResetInterfacePrefs}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
+                >
+                  <RotateCcw size={11} />
+                  <span>{isEn ? 'Reset to Defaults' : 'Varsayılanlara Sıfırla'}</span>
+                </button>
+              </div>
+
+              {/* Section 1: New Page Buttons & Actions */}
+              <div className="space-y-1">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] pb-1">
+                  {isEn ? 'New Page Buttons' : 'Yeni Sayfa Butonları'}
+                </div>
+
+                <SettingToggleRow
+                  title={isEn ? 'New Page Button Locations' : 'Yeni Sayfa Butonu Konumları'}
+                  description={
+                    isEn
+                      ? 'Choose which workbench regions display a New Page (+) button.'
+                      : 'Yeni Sayfa (+) butonunun arayüzde hangi alanlarda görüneceğini seç.'
+                  }
+                  control={
+                    <SettingsMultiDropdown
+                      values={interfacePrefs.newPageSlots}
+                      options={newPageSlotOptions}
+                      emptyLabel={isEn ? 'Hidden everywhere' : 'Tümü gizli'}
+                      defaultValues={DEFAULT_INTERFACE_PREFS.newPageSlots}
+                      allValues={ALL_NEW_PAGE_SLOTS}
+                      isEn={isEn}
+                      onChange={(nextSlots) =>
+                        onChangeInterfacePrefs({ newPageSlots: nextSlots })
+                      }
+                    />
+                  }
+                />
+
+                <SettingToggleRow
+                  title={isEn ? 'New Page Default Action' : 'Yeni Sayfa Butonu Varsayılan Eylemi'}
+                  description={
+                    isEn
+                      ? 'Choose what happens when you click any New Page button.'
+                      : 'Herhangi bir Yeni Sayfa butonuna tıklandığında ne oluşturulacağını seç.'
+                  }
+                  control={
+                    <SettingsDropdown
+                      value={interfacePrefs.newPageAction}
+                      options={[
+                        {
+                          value: 'note',
+                          label: isEn ? 'New Note (.md)' : 'Yeni Not (.md)',
+                        },
+                        {
+                          value: 'canvas',
+                          label: isEn ? 'New Canvas (.canvas)' : 'Yeni Canvas (.canvas)',
+                        },
+                        {
+                          value: 'picker',
+                          label: isEn
+                            ? 'Open Type Menu (Note / Canvas / Base)'
+                            : 'Tür Seçim Menüsü Aç (Not / Canvas / Base)',
+                        },
+                      ]}
+                      onChange={(val) =>
+                        onChangeInterfacePrefs({ newPageAction: val })
+                      }
+                    />
+                  }
+                />
+
+                <SettingToggleRow
+                  title={isEn ? 'Tab Bar (+) Button Position' : 'Sekme Çubuğu (+) Buton Konumu'}
+                  description={
+                    isEn
+                      ? 'Place the tab bar New Page button right after tabs, in right actions, or both.'
+                      : 'Sekme çubuğundaki yeni sayfa butonunu sekmelerin hemen yanına veya sağ aksiyonlara yerleştir.'
+                  }
+                  control={
+                    <SettingsDropdown
+                      value={interfacePrefs.tabBarNewStyle}
+                      options={[
+                        {
+                          value: 'rightActions',
+                          label: isEn ? 'Right Actions Bar' : 'Sağ Aksiyon Çubuğunda',
+                        },
+                        {
+                          value: 'afterTabs',
+                          label: isEn ? 'Right After Tabs (+)' : 'Sekmelerin Hemen Yanında (+)',
+                        },
+                        {
+                          value: 'both',
+                          label: isEn ? 'Both Positions' : 'Her İkisinde',
+                        },
+                      ]}
+                      onChange={(val) =>
+                        onChangeInterfacePrefs({ tabBarNewStyle: val })
+                      }
+                    />
+                  }
+                />
+              </div>
+
+              {/* Section 2: Bars, Navigation & Density */}
+              <div className="space-y-1">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] pb-1">
+                  {isEn ? 'Bars, Navigation & Density' : 'Çubuklar, Gezinme ve Yoğunluk'}
+                </div>
+
+                <SettingToggleRow
+                  title={isEn ? 'Title Bar Search' : 'Üst Başlık Çubuğu Arama Alanı'}
+                  description={
+                    isEn
+                      ? 'Control how the top Command Center search pill is shown.'
+                      : 'Üst pencere çubuğundaki arama alanının görünümünü seç.'
+                  }
+                  control={
+                    <SettingsDropdown
+                      value={interfacePrefs.titleBarSearch}
+                      options={[
+                        {
+                          value: 'full',
+                          label: isEn ? 'Full Search Bar' : 'Tam Arama Çubuğu',
+                        },
+                        {
+                          value: 'compact',
+                          label: isEn ? 'Compact (Vault Name)' : 'Kompakt (Sadece Vault Adı)',
+                        },
+                        {
+                          value: 'hidden',
+                          label: isEn ? 'Hidden (Minimal)' : 'Gizli (Sade)',
+                        },
+                      ]}
+                      onChange={(val) =>
+                        onChangeInterfacePrefs({ titleBarSearch: val })
+                      }
+                    />
+                  }
+                />
+
+                <SettingToggleRow
+                  title={isEn ? 'Tab Bar Action Controls' : 'Sekme Çubuğu Aksiyonları'}
+                  description={
+                    isEn
+                      ? 'Choose which action buttons appear on the right side of each tab bar.'
+                      : 'Sekme çubuğunun sağındaki araç düğmelerini (Markdown, Kalem, Split) belirle.'
+                  }
+                  control={
+                    <SettingsDropdown
+                      value={interfacePrefs.tabBarActions}
+                      options={[
+                        {
+                          value: 'all',
+                          label: isEn ? 'All (Pen, Markdown, Split)' : 'Tümü (Kalem, Markdown, Split)',
+                        },
+                        {
+                          value: 'essential',
+                          label: isEn ? 'Essential Only (Split & New)' : 'Sadece Temel (Split & Yeni)',
+                        },
+                        {
+                          value: 'minimal',
+                          label: isEn ? 'Minimal (Hide Extra Actions)' : 'Minimalist (Ekstra Gizle)',
+                        },
+                      ]}
+                      onChange={(val) =>
+                        onChangeInterfacePrefs({ tabBarActions: val })
+                      }
+                    />
+                  }
+                />
+
+                <SettingToggleRow
+                  title={isEn ? 'Breadcrumbs Path Bar' : 'Üst Yol Çubuğu (Breadcrumbs)'}
+                  description={
+                    isEn
+                      ? 'Display folder and file path strip below the editor tabs.'
+                      : 'Sekmelerin altında klasör ve sayfa yolu çubuğunu göster veya gizle.'
+                  }
+                  control={
+                    <SettingsDropdown
+                      value={interfacePrefs.breadcrumbs}
+                      options={[
+                        { value: 'show', label: isEn ? 'Show' : 'Göster' },
+                        { value: 'hide', label: isEn ? 'Hide' : 'Gizle' },
+                      ]}
+                      onChange={(val) =>
+                        onChangeInterfacePrefs({ breadcrumbs: val })
+                      }
+                    />
+                  }
+                />
+
+                <SettingToggleRow
+                  title={isEn ? 'Explorer "Open Editors" List' : 'Gezgin "Açık Sekmeler" Bölümü'}
+                  description={
+                    isEn
+                      ? 'Show or hide the Open Editors accordion above the Vault tree.'
+                      : 'Sol Gezginde Vault ağacının üstündeki Açık Sekmeler listesini yönet.'
+                  }
+                  control={
+                    <SettingsDropdown
+                      value={interfacePrefs.showOpenEditors}
+                      options={[
+                        { value: 'show', label: isEn ? 'Show' : 'Göster' },
+                        { value: 'hide', label: isEn ? 'Hide' : 'Gizle' },
+                      ]}
+                      onChange={(val) =>
+                        onChangeInterfacePrefs({ showOpenEditors: val })
+                      }
+                    />
+                  }
+                />
+
+                <SettingToggleRow
+                  title={isEn ? 'Left Activity Bar' : 'Sol Aktivite Çubuğu'}
+                  description={
+                    isEn
+                      ? 'Keep the far-left icon rail visible or hide it for focus mode.'
+                      : 'En soldaki ikon çubuğunu görünür tut veya odak modu için gizle.'
+                  }
+                  control={
+                    <SettingsDropdown
+                      value={interfacePrefs.activityBar}
+                      options={[
+                        { value: 'left', label: isEn ? 'Visible (Left Edge)' : 'Görünür (Sol Kenar)' },
+                        { value: 'hidden', label: isEn ? 'Hidden (Focus Mode)' : 'Gizli (Odak Modu)' },
+                      ]}
+                      onChange={(val) =>
+                        onChangeInterfacePrefs({ activityBar: val })
+                      }
+                    />
+                  }
+                />
+
+                <SettingToggleRow
+                  title={isEn ? 'Interface Density' : 'Arayüz Yoğunluğu'}
+                  description={
+                    isEn
+                      ? 'Adjust vertical spacing of tabs and file tree rows.'
+                      : 'Sekme çubuğu ve dosya ağacı satırlarının dikey sıkılığını ayarla.'
+                  }
+                  control={
+                    <SettingsDropdown
+                      value={interfacePrefs.density}
+                      options={[
+                        { value: 'comfortable', label: isEn ? 'Comfortable' : 'Rahat (Varsayılan)' },
+                        { value: 'compact', label: isEn ? 'Compact' : 'Kompakt' },
+                      ]}
+                      onChange={(val) =>
+                        onChangeInterfacePrefs({ density: val })
+                      }
+                    />
+                  }
+                />
+              </div>
+            </div>
+          )}
+
           {category === 'vaults' && (
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2">
@@ -899,3 +1219,298 @@ const ToggleSwitch: React.FC<{ checked: boolean; onChange: () => void }> = ({
     />
   </button>
 );
+
+function SettingsDropdown<T extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (next: T) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const [coords, setCoords] = useState<{ top: number; left: number; width: number } | null>(
+    null
+  );
+
+  const close = useCallback(() => setOpen(false), []);
+  useDismissable(open, close, menuRef);
+
+  useEffect(() => {
+    if (!open || !btnRef.current) {
+      setCoords(null);
+      return;
+    }
+    const update = () => {
+      if (!btnRef.current) return;
+      const rect = btnRef.current.getBoundingClientRect();
+      const width = Math.max(210, rect.width);
+      const estHeight = Math.min(260, options.length * 34 + 16);
+      const left = Math.min(
+        Math.max(10, rect.right - width),
+        window.innerWidth - width - 10
+      );
+      const fitsBelow = rect.bottom + 6 + estHeight <= window.innerHeight - 10;
+      const top = fitsBelow
+        ? rect.bottom + 6
+        : Math.max(10, rect.top - estHeight - 6);
+      setCoords({ top, left, width });
+    };
+    update();
+    window.addEventListener('scroll', update, true);
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('resize', update);
+    };
+  }, [open, options.length]);
+
+  const activeLabel = options.find((o) => o.value === value)?.label || value;
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className="inline-flex items-center justify-between gap-2 min-w-[210px] max-w-[250px] px-3 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-[12px] text-[var(--text-primary)] transition cursor-pointer outline-none"
+      >
+        <span className="truncate">{activeLabel}</span>
+        <ChevronDown
+          size={13}
+          className={`text-[var(--text-muted)] shrink-0 transition-transform ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {open &&
+        coords &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="listbox"
+            onMouseDown={(e) => e.stopPropagation()}
+            style={{
+              top: coords.top,
+              left: coords.left,
+              width: coords.width,
+              boxShadow: 'var(--shadow-lg)',
+            }}
+            className="fixed z-[165] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-[12px] select-none notion-font-sans space-y-0.5"
+          >
+            {options.map((opt) => {
+              const active = opt.value === value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  onClick={() => {
+                    onChange(opt.value);
+                    setOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-left transition cursor-pointer outline-none ${
+                    active
+                      ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <span className="truncate">{opt.label}</span>
+                  {active && <Check size={12} className="text-[var(--accent)] shrink-0" />}
+                </button>
+              );
+            })}
+          </div>,
+          document.body
+        )}
+    </>
+  );
+}
+
+function SettingsMultiDropdown<T extends string>({
+  values,
+  options,
+  emptyLabel,
+  defaultValues,
+  allValues,
+  isEn,
+  onChange,
+}: {
+  values: T[];
+  options: { value: T; label: string; desc?: string }[];
+  emptyLabel: string;
+  defaultValues: T[];
+  allValues: T[];
+  isEn: boolean;
+  onChange: (next: T[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const [coords, setCoords] = useState<{ top: number; left: number; width: number } | null>(
+    null
+  );
+
+  const close = useCallback(() => setOpen(false), []);
+  useDismissable(open, close, menuRef);
+
+  useEffect(() => {
+    if (!open || !btnRef.current) {
+      setCoords(null);
+      return;
+    }
+    const update = () => {
+      if (!btnRef.current) return;
+      const rect = btnRef.current.getBoundingClientRect();
+      const width = 276;
+      const estHeight = 290;
+      const left = Math.min(
+        Math.max(10, rect.right - width),
+        window.innerWidth - width - 10
+      );
+      const fitsBelow = rect.bottom + 6 + estHeight <= window.innerHeight - 10;
+      const top = fitsBelow
+        ? rect.bottom + 6
+        : Math.max(10, rect.top - estHeight - 6);
+      setCoords({ top, left, width });
+    };
+    update();
+    window.addEventListener('scroll', update, true);
+    window.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('resize', update);
+    };
+  }, [open]);
+
+  const summary = useMemo(() => {
+    if (values.length === 0) return emptyLabel;
+    if (values.length === options.length) {
+      return isEn ? `All locations (${values.length})` : `Tüm alanlar (${values.length})`;
+    }
+    const labels = options
+      .filter((o) => values.includes(o.value))
+      .map((o) => o.label);
+    if (labels.length <= 2) return labels.join(', ');
+    return `${labels[0]}, ${labels[1]} +${labels.length - 2}`;
+  }, [values, options, emptyLabel, isEn]);
+
+  const toggleVal = (val: T) => {
+    if (values.includes(val)) {
+      onChange(values.filter((v) => v !== val));
+    } else {
+      onChange([...values, val]);
+    }
+  };
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className="inline-flex items-center justify-between gap-2 min-w-[210px] max-w-[260px] px-3 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-[12px] text-[var(--text-primary)] transition cursor-pointer outline-none"
+      >
+        <span className="truncate">{summary}</span>
+        <ChevronDown
+          size={13}
+          className={`text-[var(--text-muted)] shrink-0 transition-transform ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {open &&
+        coords &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="listbox"
+            aria-multiselectable="true"
+            onMouseDown={(e) => e.stopPropagation()}
+            style={{
+              top: coords.top,
+              left: coords.left,
+              width: coords.width,
+              boxShadow: 'var(--shadow-lg)',
+            }}
+            className="fixed z-[165] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1.5 text-[12px] select-none notion-font-sans space-y-1"
+          >
+            <div className="space-y-0.5">
+              {options.map((opt) => {
+                const checked = values.includes(opt.value);
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="option"
+                    aria-selected={checked}
+                    onClick={() => toggleVal(opt.value)}
+                    className={`w-full flex items-start gap-2.5 px-2 py-1.5 rounded-md text-left transition cursor-pointer outline-none ${
+                      checked
+                        ? 'bg-[var(--accent-soft)]/70 text-[var(--text-primary)]'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <span
+                      className={`mt-0.5 w-3.5 h-3.5 rounded-[4px] border flex items-center justify-center shrink-0 transition ${
+                        checked
+                          ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
+                          : 'border-[var(--vsc-border-strong)] bg-transparent'
+                      }`}
+                    >
+                      {checked && <Check size={10} strokeWidth={3} />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium leading-tight">{opt.label}</span>
+                      {opt.desc && (
+                        <span className="block text-[10.5px] text-[var(--text-muted)] leading-snug mt-0.5">
+                          {opt.desc}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pt-1 border-t border-[var(--vsc-border)] flex items-center justify-between gap-1 px-1">
+              <button
+                type="button"
+                onClick={() => onChange(allValues)}
+                className="text-[11px] text-[var(--text-secondary)] hover:text-[var(--accent)] cursor-pointer outline-none"
+              >
+                {isEn ? 'Select all' : 'Tümü'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onChange(defaultValues)}
+                className="text-[11px] text-[var(--text-secondary)] hover:text-[var(--accent)] cursor-pointer outline-none"
+              >
+                {isEn ? 'Default' : 'Varsayılan'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onChange([])}
+                className="text-[11px] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer outline-none"
+              >
+                {isEn ? 'Hide all' : 'Gizle'}
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
+    </>
+  );
+}
