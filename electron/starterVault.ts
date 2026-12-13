@@ -89,13 +89,11 @@ created: ${created}
 
 Lokal öncelikli Markdown editörü. Tüm notlar doğrudan diskte standart \`.md\` dosyaları olarak saklanır.
 
-- **\`/\`** — Blok ekleme: başlık, liste, kod, çağrı kutusu ve gömülü Base.
-- **\`[[Not]]\`** — Çift yönlü bağlantılar ve **Graph View** (\`⌘G\`).
-- **\`#etiket\` · \`@\`** — Etiket, tarih ve kişi referansları.
+- \`/\` — Blok ekleme: başlık, liste, kod, çağrı kutusu ve gömülü Base.
+- \`[[Not]]\` — Çift yönlü bağlantılar ve **Graph View** (\`⌘G\`).
+- \`#etiket\` ve \`@\` — Etiket, tarih ve kişi referansları.
 - **Bases & Canvas** — \`.base\` veritabanı dosyaları (Tablo, Pano, Takvim) ve \`.canvas\` çalışma tahtaları.
-- **Kalem Modu (\`⇧⌘D\`)** — Herhangi bir belge veya görünüm üzerinde serbest çizim.
-
-**Kısayollar:** \`⌘P\` / \`⌘K\` Arama · \`⌘N\` Yeni not · \`⌘\\\` Bölünmüş görünüm · \`⌘,\` Ayarlar
+- **Kalem Modu** (\`CMD + SHIFT + D\`) — Herhangi bir belge veya görünüm üzerinde serbest çizim.
 `,
       },
     ];
@@ -112,13 +110,11 @@ created: ${created}
 
 Local-first Markdown editor. Every note is stored directly on disk as a plain \`.md\` file.
 
-- **\`/\`** — Insert blocks: headings, lists, code, callouts, and embedded bases.
-- **\`[[Note]]\`** — Bidirectional links and **Graph View** (\`⌘G\`).
-- **\`#tag\` · \`@\`** — Tags, dates, and references.
+- \`/\` — Insert blocks: headings, lists, code, callouts, and embedded bases.
+- \`[[Note]]\` — Bidirectional links and **Graph View** (\`⌘G\`).
+- \`#tag\` and \`@\` — Tags, dates, and references.
 - **Bases & Canvas** — \`.base\` database files (Table, Board, Calendar) and \`.canvas\` boards.
-- **Ink Mode (\`⇧⌘D\`)** — Freehand annotation over any document or view.
-
-**Shortcuts:** \`⌘P\` / \`⌘K\` Search · \`⌘N\` New note · \`⌘\\\` Split view · \`⌘,\` Settings
+- **Ink Mode** (\`CMD + SHIFT + D\`) — Freehand annotation over any document or view.
 `,
     },
   ];
