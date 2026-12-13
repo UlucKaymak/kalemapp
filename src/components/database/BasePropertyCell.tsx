@@ -450,14 +450,28 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
 
   // ---------- CHECKBOX ----------
   if (prop.type === 'checkbox') {
+    const checked = Boolean(rawVal);
     return (
-      <input
-        type="checkbox"
-        checked={Boolean(rawVal)}
-        onClick={(e) => e.stopPropagation()}
-        onChange={(e) => onUpdate({ [prop.key]: e.target.checked })}
-        className="accent-[var(--accent)] w-4 h-4 cursor-pointer align-middle"
-      />
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={checked}
+        onClick={(e) => {
+          e.stopPropagation();
+          onUpdate({ [prop.key]: !checked });
+        }}
+        className={`inline-flex items-center justify-center w-4 h-4 rounded-[4.5px] border-[1.5px] transition-all duration-150 cursor-pointer outline-none active:scale-90 align-middle focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vsc-editor-bg)] ${
+          checked
+            ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] hover:border-[var(--accent-hover)]'
+            : 'bg-transparent border-[var(--vsc-border-strong)] text-transparent hover:border-[var(--text-secondary)] hover:bg-[var(--notion-hover)]'
+        }`}
+      >
+        <Check
+          size={11}
+          strokeWidth={3}
+          className={`transition-transform duration-150 ${checked ? 'scale-100 opacity-100' : 'scale-50 opacity-0'}`}
+        />
+      </button>
     );
   }
 

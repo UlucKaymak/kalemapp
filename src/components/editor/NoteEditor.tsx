@@ -1217,24 +1217,54 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   </div>
 
                   <div className="border-t border-[var(--vsc-border)] pt-2.5 space-y-2">
-                    <label className="flex items-center justify-between cursor-pointer">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={smallText}
+                      onClick={() => setSmallText((v) => !v)}
+                      className="w-full flex items-center justify-between cursor-pointer outline-none"
+                    >
                       <span className="text-[var(--text-primary)]">Küçük metin</span>
-                      <input
-                        type="checkbox"
-                        checked={smallText}
-                        onChange={(e) => setSmallText(e.target.checked)}
-                        className="accent-[var(--accent)] cursor-pointer"
-                      />
-                    </label>
-                    <label className="flex items-center justify-between cursor-pointer">
+                      <span
+                        className={`relative w-8 h-[18px] rounded-full transition-colors ${
+                          smallText
+                            ? 'bg-[var(--accent)]'
+                            : 'bg-[var(--vsc-subtle)] border border-[var(--vsc-border-strong)]'
+                        }`}
+                      >
+                        <span
+                          className={`absolute top-[2px] left-[2px] w-3 h-3 rounded-full transition-transform ${
+                            smallText
+                              ? 'translate-x-[14px] bg-[var(--accent-fg)]'
+                              : 'translate-x-0 bg-[var(--text-muted)]'
+                          }`}
+                        />
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={fullWidth}
+                      onClick={() => setFullWidth((v) => !v)}
+                      className="w-full flex items-center justify-between cursor-pointer outline-none"
+                    >
                       <span className="text-[var(--text-primary)]">Tam genişlik</span>
-                      <input
-                        type="checkbox"
-                        checked={fullWidth}
-                        onChange={(e) => setFullWidth(e.target.checked)}
-                        className="accent-[var(--accent)] cursor-pointer"
-                      />
-                    </label>
+                      <span
+                        className={`relative w-8 h-[18px] rounded-full transition-colors ${
+                          fullWidth
+                            ? 'bg-[var(--accent)]'
+                            : 'bg-[var(--vsc-subtle)] border border-[var(--vsc-border-strong)]'
+                        }`}
+                      >
+                        <span
+                          className={`absolute top-[2px] left-[2px] w-3 h-3 rounded-full transition-transform ${
+                            fullWidth
+                              ? 'translate-x-[14px] bg-[var(--accent-fg)]'
+                              : 'translate-x-0 bg-[var(--text-muted)]'
+                          }`}
+                        />
+                      </span>
+                    </button>
                   </div>
 
                   <div className="border-t border-[var(--vsc-border)] pt-2">

@@ -524,26 +524,97 @@ body,
   display: flex;
   align-items: flex-start;
   gap: 0.55rem;
-  margin: 0.22rem 0;
+  margin: 0.24rem 0;
 }
 
 .terracota-editor .ProseMirror ul[data-type="taskList"] li > label {
   flex: 0 0 auto;
-  margin-top: 0.22rem;
+  margin-top: 0.26rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   user-select: none;
 }
 
+/* Unified sleek custom checkbox (strips native browser chrome, adapts to theme & accent) */
+.terracota-checkbox,
 .terracota-editor .ProseMirror ul[data-type="taskList"] li > label input[type="checkbox"] {
-  accent-color: var(--accent);
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 16px;
   height: 16px;
+  margin: 0;
+  border-radius: 4.5px;
+  border: 1.5px solid var(--vsc-border-strong);
+  background: transparent;
   cursor: pointer;
-  border-radius: 3px;
+  flex-shrink: 0;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    box-shadow 0.14s ease,
+    transform 0.1s ease;
+}
+
+.terracota-checkbox:hover,
+.terracota-editor .ProseMirror ul[data-type="taskList"] li > label input[type="checkbox"]:hover {
+  border-color: var(--text-secondary);
+  background: var(--notion-hover);
+}
+
+.terracota-checkbox:active,
+.terracota-editor .ProseMirror ul[data-type="taskList"] li > label input[type="checkbox"]:active {
+  transform: scale(0.92);
+}
+
+.terracota-checkbox:focus-visible,
+.terracota-editor .ProseMirror ul[data-type="taskList"] li > label input[type="checkbox"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--vsc-editor-bg), 0 0 0 3.5px var(--accent);
+}
+
+.terracota-checkbox:checked,
+.terracota-editor .ProseMirror ul[data-type="taskList"] li > label input[type="checkbox"]:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.terracota-checkbox:checked:hover,
+.terracota-editor .ProseMirror ul[data-type="taskList"] li > label input[type="checkbox"]:checked:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.terracota-checkbox::after,
+.terracota-editor .ProseMirror ul[data-type="taskList"] li > label input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  width: 4.5px;
+  height: 8.5px;
+  border-right: 1.9px solid var(--accent-fg);
+  border-bottom: 1.9px solid var(--accent-fg);
+  transform: rotate(42deg) scale(0);
+  transform-origin: center;
+  top: 1.5px;
+  opacity: 0;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.1s ease;
+}
+
+.terracota-checkbox:checked::after,
+.terracota-editor .ProseMirror ul[data-type="taskList"] li > label input[type="checkbox"]:checked::after {
+  transform: rotate(42deg) scale(1);
+  opacity: 1;
 }
 
 .terracota-editor .ProseMirror ul[data-type="taskList"] li[data-checked="true"] > div {
   text-decoration: line-through;
+  text-decoration-color: var(--text-muted);
   color: var(--text-muted);
+  transition: color 0.14s ease;
 }
 
 /* Pure Notion Quote */
