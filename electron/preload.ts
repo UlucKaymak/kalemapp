@@ -4,6 +4,8 @@ import type { TerracotaAPI } from '../shared/types';
 const api: TerracotaAPI = {
   platform: process.platform,
   getVaultInfo: () => ipcRenderer.invoke('vault:get-info'),
+  getVaultProfiles: () => ipcRenderer.invoke('vault:get-profiles'),
+  openVaultProfile: (vaultPath) => ipcRenderer.invoke('vault:open-profile', vaultPath),
   selectVaultFolder: () => ipcRenderer.invoke('vault:select-folder'),
   scanVault: () => ipcRenderer.invoke('vault:scan'),
   readNote: (noteId) => ipcRenderer.invoke('note:read', noteId),
@@ -31,6 +33,10 @@ const api: TerracotaAPI = {
     }
     return `terracota-asset://vault/${encodeURI(relativePath.replace(/^\/+/, ''))}`;
   },
+  isSecretStorageAvailable: () => ipcRenderer.invoke('secrets:available'),
+  setSecret: (key, value) => ipcRenderer.invoke('secrets:set', key, value),
+  getSecret: (key) => ipcRenderer.invoke('secrets:get', key),
+  deleteSecret: (key) => ipcRenderer.invoke('secrets:delete', key),
   onVaultChanged: (callback) => {
     const listener = () => callback();
     ipcRenderer.on('vault:changed', listener);

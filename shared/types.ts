@@ -1,5 +1,16 @@
 export type ThemeMode = 'light' | 'dark';
 
+export type VaultKind = 'personal' | 'team';
+
+export interface VaultProfile {
+  id: string;
+  name: string;
+  kind: VaultKind;
+  path: string;
+  teamId?: string;
+  lastOpenedAt: number;
+}
+
 export type BaseViewType = 'table' | 'board' | 'gallery' | 'list' | 'calendar';
 
 export type BasePropertyType =
@@ -211,7 +222,9 @@ export interface VaultIndex {
 
 export interface TerracotaAPI {
   platform: string;
-  getVaultInfo: () => Promise<{ vaultPath: string; vaultName: string }>;
+  getVaultInfo: () => Promise<{ vaultPath: string; vaultName: string; vaultKind: VaultKind }>;
+  getVaultProfiles: () => Promise<VaultProfile[]>;
+  openVaultProfile: (vaultPath: string) => Promise<VaultIndex | null>;
   selectVaultFolder: () => Promise<VaultIndex | null>;
   scanVault: () => Promise<VaultIndex>;
   readNote: (noteId: string) => Promise<NoteDocument | null>;
@@ -248,5 +261,9 @@ export interface TerracotaAPI {
   }) => Promise<{ relativePath: string; fileName: string; url: string } | null>;
   openAsset: (relativePath: string) => Promise<boolean>;
   resolveAssetUrl: (relativePath: string) => string;
+  isSecretStorageAvailable: () => Promise<boolean>;
+  setSecret: (key: string, value: string) => Promise<boolean>;
+  getSecret: (key: string) => Promise<string | null>;
+  deleteSecret: (key: string) => Promise<boolean>;
   onVaultChanged: (callback: () => void) => () => void;
 }

@@ -7,6 +7,7 @@ import {
   FolderSync,
   Moon,
   Network,
+  PanelBottom,
   Search,
   Sun,
   CornerDownLeft,
@@ -17,6 +18,7 @@ interface CommandPaletteProps {
   notes: NoteSummary[];
   databases: DatabaseConfig[];
   theme: ThemeMode;
+  showStatusBar?: boolean;
   onClose: () => void;
   onSelectNote: (noteId: string) => void;
   onSelectDatabase: (dbId: string) => void;
@@ -24,6 +26,7 @@ interface CommandPaletteProps {
   onCreateDatabase: () => void;
   onOpenGraph: () => void;
   onToggleTheme: () => void;
+  onToggleStatusBar?: () => void;
   onSwitchVault: () => void;
 }
 
@@ -41,6 +44,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   notes,
   databases,
   theme,
+  showStatusBar = false,
   onClose,
   onSelectNote,
   onSelectDatabase,
@@ -48,6 +52,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onCreateDatabase,
   onOpenGraph,
   onToggleTheme,
+  onToggleStatusBar,
   onSwitchVault,
 }) => {
   const [query, setQuery] = useState('');
@@ -160,6 +165,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           onSwitchVault();
         },
       },
+      ...(onToggleStatusBar
+        ? [
+            {
+              id: 'action:status-bar',
+              kind: 'action' as const,
+              title: showStatusBar ? 'Status Bar Gizle' : 'Status Bar Göster',
+              subtitle: 'Opsiyonel VS Code alt durum çubuğunu aç/kapat (⌘⇧B)',
+              icon: <PanelBottom size={14} />,
+              run: () => {
+                onToggleStatusBar();
+                onClose();
+              },
+            },
+          ]
+        : []),
     ];
 
     for (const act of actions) {
@@ -174,6 +194,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     notes,
     databases,
     theme,
+    showStatusBar,
     onClose,
     onSelectNote,
     onSelectDatabase,
@@ -181,6 +202,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     onCreateDatabase,
     onOpenGraph,
     onToggleTheme,
+    onToggleStatusBar,
     onSwitchVault,
   ]);
 

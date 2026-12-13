@@ -1,10 +1,26 @@
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  net,
+  protocol,
+  safeStorage,
+  session,
+  shell,
+} from 'electron';
 import chokidar, { type FSWatcher } from 'chokidar';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { DatabaseConfig, NoteFrontmatter } from '../shared/types';
+import type {
+  DatabaseConfig,
+  NoteFrontmatter,
+  VaultKind,
+  VaultProfile,
+} from '../shared/types';
 import {
+  clearVaultCache,
   createDatabase,
   createFolder,
   createNote,
@@ -36,16 +52,23 @@ protocol.registerSchemesAsPrivileged([
 
 let mainWindow: BrowserWindow | null = null;
 let activeVaultPath = '';
+let activeVaultKind: VaultKind = 'personal';
 let vaultWatcher: FSWatcher | null = null;
 let watchDebounceTimer: NodeJS.Timeout | null = null;
 let suppressWatcherUntil = 0;
 
 interface AppConfig {
   vaultPath?: string;
+  vaultKind?: VaultKind;
+  recentVaults?: VaultProfile[];
 }
 
 function getConfigPath(): string {
   return path.join(app.getPath('userData'), 'terracota-config.json');
+}
+
+function getSecretsPath(): string {
+  return path.join(app.getPath('userData'), 'terracota-secrets.json');
 }
 
 async function loadConfig(): Promise<AppConfig> {
@@ -60,6 +83,47 @@ async function loadConfig(): Promise<AppConfig> {
 async function saveConfig(config: AppConfig): Promise<void> {
   await fs.mkdir(path.dirname(getConfigPath()), { recursive: true });
   await fs.writeFile(getConfigPath(), JSON.stringify(config, null, 2), 'utf8');
+}
+
+async function recordVaultProfile(
+  vaultPath: string,
+  kind: VaultKind = 'personal'
+): Promise<void> {
+  const cfg = await loadConfig();
+  const existing = Array.isArray(cfg.recentVaults) ? cfg.recentVaults : [];
+  const profile: VaultProfile = {
+    id: `${kind}:${vaultPath}`,
+    name: path.basename(vaultPath) || 'Terracota Vault',
+    kind,
+    path: vaultPath,
+    lastOpenedAt: Date.now(),
+  };
+  const nextRecent = [
+    profile,
+    ...existing.filter((p) => p.path !== vaultPath),
+  ].slice(0, 12);
+
+  await saveConfig({
+    ...cfg,
+    vaultPath,
+    vaultKind: kind,
+    recentVaults: nextRecent,
+  });
+}
+
+async function loadSecretsMap(): Promise<Record<string, string>> {
+  try {
+    const raw = await fs.readFile(getSecretsPath(), 'utf8');
+    const parsed = JSON.parse(raw) as Record<string, string>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+async function saveSecretsMap(map: Record<string, string>): Promise<void> {
+  await fs.mkdir(path.dirname(getSecretsPath()), { recursive: true });
+  await fs.writeFile(getSecretsPath(), JSON.stringify(map, null, 2), 'utf8');
 }
 
 function suppressWatchBriefly(ms = 350) {
@@ -99,10 +163,35 @@ async function initVault() {
   const cfg = await loadConfig();
   const defaultVault = path.join(app.getPath('documents'), 'Terracota Vault');
   activeVaultPath = cfg.vaultPath || defaultVault;
+  activeVaultKind = cfg.vaultKind || 'personal';
 
   await ensureStarterVault(activeVaultPath);
-  await saveConfig({ vaultPath: activeVaultPath });
+  await recordVaultProfile(activeVaultPath, activeVaultKind);
   await startWatcher(activeVaultPath);
+}
+
+function installProductionCSP() {
+  if (process.env.VITE_DEV_SERVER_URL) return;
+  const csp = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "img-src 'self' data: blob: terracota-asset: https:",
+    "connect-src 'self' https: wss:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        'Content-Security-Policy': [csp],
+      },
+    });
+  });
 }
 
 function createWindow() {
@@ -119,7 +208,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
     },
   });
 
@@ -131,6 +220,18 @@ function createWindow() {
   });
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
+  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    const isAllowed =
+      (devUrl && targetUrl.startsWith(devUrl)) ||
+      targetUrl.startsWith('file://');
+    if (!isAllowed) {
+      event.preventDefault();
+      if (targetUrl.startsWith('http://') || targetUrl.startsWith('https://')) {
+        shell.openExternal(targetUrl);
+      }
+    }
+  });
+
   if (devUrl) {
     mainWindow.loadURL(devUrl);
   } else {
@@ -146,7 +247,29 @@ function registerIpcHandlers() {
   ipcMain.handle('vault:get-info', async () => ({
     vaultPath: activeVaultPath,
     vaultName: path.basename(activeVaultPath),
+    vaultKind: activeVaultKind,
   }));
+
+  ipcMain.handle('vault:get-profiles', async () => {
+    const cfg = await loadConfig();
+    return Array.isArray(cfg.recentVaults) ? cfg.recentVaults : [];
+  });
+
+  ipcMain.handle('vault:open-profile', async (_event, targetPath: string) => {
+    if (!targetPath) return null;
+    try {
+      await fs.access(targetPath);
+    } catch {
+      return null;
+    }
+    clearVaultCache(activeVaultPath);
+    activeVaultPath = targetPath;
+    activeVaultKind = 'personal';
+    await ensureStarterVault(activeVaultPath);
+    await recordVaultProfile(activeVaultPath, activeVaultKind);
+    await startWatcher(activeVaultPath);
+    return scanVault(activeVaultPath);
+  });
 
   ipcMain.handle('vault:select-folder', async () => {
     if (!mainWindow) return null;
@@ -156,9 +279,11 @@ function registerIpcHandlers() {
     });
     if (result.canceled || result.filePaths.length === 0) return null;
 
+    clearVaultCache(activeVaultPath);
     activeVaultPath = result.filePaths[0];
+    activeVaultKind = 'personal';
     await ensureStarterVault(activeVaultPath);
-    await saveConfig({ vaultPath: activeVaultPath });
+    await recordVaultProfile(activeVaultPath, activeVaultKind);
     await startWatcher(activeVaultPath);
     return scanVault(activeVaultPath);
   });
@@ -338,10 +463,46 @@ function registerIpcHandlers() {
       return false;
     }
   });
+
+  // Encrypted Secret Store (OS Keychain / DPAPI via electron.safeStorage)
+  ipcMain.handle('secrets:available', async () =>
+    safeStorage.isEncryptionAvailable()
+  );
+
+  ipcMain.handle('secrets:set', async (_event, key: string, value: string) => {
+    if (!key || !safeStorage.isEncryptionAvailable()) return false;
+    const encrypted = safeStorage.encryptString(value).toString('base64');
+    const map = await loadSecretsMap();
+    map[key] = encrypted;
+    await saveSecretsMap(map);
+    return true;
+  });
+
+  ipcMain.handle('secrets:get', async (_event, key: string) => {
+    if (!key || !safeStorage.isEncryptionAvailable()) return null;
+    const map = await loadSecretsMap();
+    const encrypted = map[key];
+    if (!encrypted) return null;
+    try {
+      return safeStorage.decryptString(Buffer.from(encrypted, 'base64'));
+    } catch {
+      return null;
+    }
+  });
+
+  ipcMain.handle('secrets:delete', async (_event, key: string) => {
+    if (!key) return false;
+    const map = await loadSecretsMap();
+    if (!(key in map)) return true;
+    delete map[key];
+    await saveSecretsMap(map);
+    return true;
+  });
 }
 
 app.whenReady().then(async () => {
   await initVault();
+  installProductionCSP();
 
   protocol.handle('terracota-asset', (request) => {
     try {

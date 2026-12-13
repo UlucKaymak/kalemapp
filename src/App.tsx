@@ -5,14 +5,17 @@ import type {
   NoteFrontmatter,
   ThemeMode,
   VaultIndex,
+  VaultKind,
 } from '@shared/types';
 import { getVaultClient } from '@/lib/vaultClient';
 import { WorkspaceProvider } from '@/context/WorkspaceContext';
 import { useDismissable } from '@/hooks/useDismissable';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { ActivityBar, type ActivityPanel } from '@/components/vscode/ActivityBar';
 import { SideBar, type EditorTab } from '@/components/vscode/SideBar';
 import { TitleBar } from '@/components/vscode/TitleBar';
 import { TabBar } from '@/components/vscode/TabBar';
+import { StatusBar } from '@/components/vscode/StatusBar';
 import { NoteEditor } from '@/components/editor/NoteEditor';
 import { SidePeekPanel } from '@/components/editor/SidePeekPanel';
 import { InspectorPanel } from '@/components/inspector/InspectorPanel';
@@ -49,6 +52,14 @@ export const App: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(262);
   const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [vaultKind, setVaultKind] = useState<VaultKind>('personal');
+  const [showStatusBar, setShowStatusBar] = useState<boolean>(() => {
+    return localStorage.getItem('terracota_show_status_bar') === 'true';
+  });
+
+  useEffect(() => {
+    localStorage.setItem('terracota_show_status_bar', String(showStatusBar));
+  }, [showStatusBar]);
 
   // Multi-Tab Workspace State (VS Code style)
   const [openTabs, setOpenTabs] = useState<EditorTab[]>([]);
@@ -231,8 +242,12 @@ export const App: React.FC = () => {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const index = await client.scanVault();
+      const [index, info] = await Promise.all([
+        client.scanVault(),
+        client.getVaultInfo().catch(() => null),
+      ]);
       if (!mounted) return;
+      if (info?.vaultKind) setVaultKind(info.vaultKind);
       setVault(index);
       if (index.notes.length > 0) {
         const welcome =
@@ -313,6 +328,12 @@ export const App: React.FC = () => {
       if (key === 'k' || key === 'o' || (key === 'p' && !e.shiftKey)) {
         e.preventDefault();
         setSearchOpen((v) => !v);
+      } else if (key === 'p' && e.shiftKey) {
+        e.preventDefault();
+        setSearchOpen(true);
+      } else if (key === 'b' && e.shiftKey) {
+        e.preventDefault();
+        setShowStatusBar((v) => !v);
       } else if (key === 'b' && !e.shiftKey) {
         // Only toggle sidebar if not focused inside editor text formatting
         const activeEl = document.activeElement;
@@ -654,6 +675,28 @@ export const App: React.FC = () => {
     [myMentions, readMentionIds]
   );
 
+  // Live broken [[Wikilink]] diagnostic count for optional Status Bar / Problems
+  const brokenLinkCount = useMemo(() => {
+    if (!vault) return 0;
+    const validTargets = new Set<string>();
+    for (const n of vault.notes) {
+      validTargets.add(n.name.toLowerCase());
+      validTargets.add(n.title.toLowerCase());
+      validTargets.add(n.id.replace(/\.md$/i, '').toLowerCase());
+    }
+    for (const b of vault.bases) {
+      validTargets.add(b.name.toLowerCase());
+      validTargets.add(b.id.toLowerCase());
+    }
+    let broken = 0;
+    for (const n of vault.notes) {
+      for (const link of n.outgoingLinks) {
+        if (!validTargets.has(link.toLowerCase())) broken += 1;
+      }
+    }
+    return broken;
+  }, [vault]);
+
   const handleCreateBaseInline = useCallback(
     async (options: { name: string; icon?: string }) => {
       const created = await client.createDatabase(options);
@@ -820,6 +863,11 @@ export const App: React.FC = () => {
           />
 
           <div className="flex-1 flex min-h-0 overflow-hidden">
+            <ErrorBoundary
+              compact
+              fallbackTitle="Aktif görünüm yüklenirken hata oluştu"
+              key={activeTabId || 'empty'}
+            >
             {activeTab?.kind === 'note' && activeNote && (
               <NoteEditor
                 note={activeNote}
@@ -926,6 +974,7 @@ export const App: React.FC = () => {
                 </div>
               </div>
             )}
+            </ErrorBoundary>
           </div>
         </main>
 
@@ -964,12 +1013,38 @@ export const App: React.FC = () => {
         )}
       </div>
 
-      {/* VS Code Quick Open / Command Palette (⌘K / ⌘P) */}
+      {/* Optional VS Code Status Bar (⌘⇧B or Command Palette) */}
+      {showStatusBar && (
+        <StatusBar
+          vaultName={vault.vaultName}
+          vaultKind={vaultKind}
+          noteCount={vault.notes.length}
+          baseCount={vault.bases.length}
+          brokenLinkCount={brokenLinkCount}
+          activeWordCount={activeTab?.kind === 'note' ? activeNote?.wordCount : undefined}
+          activeViewLabel={
+            activeTab?.kind === 'note'
+              ? editorMode === 'rich'
+                ? 'Rich Markdown'
+                : 'Raw YAML/MD'
+              : activeTab?.kind === 'database'
+                ? 'Base'
+                : activeTab?.kind === 'graph'
+                  ? 'Graph View'
+                  : undefined
+          }
+          onSwitchVault={handleSwitchVault}
+          onHide={() => setShowStatusBar(false)}
+        />
+      )}
+
+      {/* VS Code Quick Open / Command Palette (⌘K / ⌘P / ⌘⇧P) */}
       <CommandPalette
         open={searchOpen}
         notes={vault.notes}
         databases={vault.databases}
         theme={theme}
+        showStatusBar={showStatusBar}
         onClose={() => setSearchOpen(false)}
         onSelectNote={openNote}
         onSelectDatabase={(dbId) => openDatabase(dbId)}
@@ -981,6 +1056,7 @@ export const App: React.FC = () => {
         }}
         onOpenGraph={() => openGraphTab(false)}
         onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        onToggleStatusBar={() => setShowStatusBar((v) => !v)}
         onSwitchVault={handleSwitchVault}
       />
 

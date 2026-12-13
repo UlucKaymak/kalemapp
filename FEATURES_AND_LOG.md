@@ -25,6 +25,20 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-13 — Faz 1: Prodüksiyon Güvenlik Sertleştirmesi, Artımlı Vault Önbelleği, AST Formül, Opsiyonel Status Bar & Vitest
+- **CSP-Uyumlu AST Formül Motoru (`shared/baseEngine.ts`):** `Function(...)` çağrısı kaldırılarak sıfır bağımlılıklı, `unsafe-eval` gerektirmeyen recursive-descent aritmetik ifade parser'ı yazıldı (`+`, `-`, `*`, `/`, parantez, tekli işaret, sıfıra bölme ve kod enjeksiyon koruması).
+- **Atomik Yazım, Artımlı Vault Önbelleği & Otomatik Link Güncelleme (`electron/vaultService.ts`):**
+  - Tüm not, Base config ve asset yazımları `.tmp` + `fs.rename` ile atomik hale getirildi.
+  - `scanVault()` içinde `mtimeMs + size` tabanlı artımlı not önbelleği eklenerek değişmeyen `.md` dosyalarının yeniden okunması engellendi.
+  - `renameNote()` sırasında Vault genelindeki tüm `[[Eski Not]]` (alias ve `#başlık` korunarak, kod blokları atlanarak) ve Base `relation` frontmatter alanları otomatik güncellenir hale getirildi.
+- **Electron Güvenlik & Multi-Vault Altyapısı (`electron/main.ts`, `electron/preload.ts`, `shared/types.ts`):**
+  - Üretim modunda sıkı **Content-Security-Policy (CSP)**, `sandbox: true`, harici `will-navigate` engeli ve `electron.safeStorage` (OS Keychain / DPAPI) şifreli gizli anahtar IPC servisi (`secrets:*`) eklendi.
+  - Kişisel vs. Ekip Vault ayrımı için `VaultKind` (`personal` | `team`) ve `VaultProfile` (`vault:get-profiles`, `vault:open-profile`) altyapısı kuruldu.
+- **Kararlılık & VS Code Workbench (`ErrorBoundary.tsx`, `StatusBar.tsx`, `CommandPalette.tsx`):**
+  - Veri kaybını önleyen React `ErrorBoundary` (kök + aktif sekme kurtarma) eklendi.
+  - Varsayılan gizli, `⌘⇧B` veya Komut Paleti'nden açılıp kapanabilen opsiyonel VS Code `StatusBar` eklendi (Vault tipi, toplam not/Base, canlı kırık `[[Wikilink]]` sayacı, kelime sayısı ve aktif görünüm).
+- **Otomatik Test Altyapısı (`tests/core.test.ts`):** `vitest` kuruldu; AST formül güvenliği, YAML/Wikilink round-trip, atomik yazım, artımlı önbellek, link refactor ve path traversal koruması için 8 test eklendi (`npm test`, `npm run typecheck`, `npm run build` sıfır hata).
+
 ### 2026-12-13 — Saf Notion Deneyimi (Local-First + Obsidian Wikilink & Bases)
 - **Notion Side Peek (`src/components/editor/SidePeekPanel.tsx`):** Herhangi bir tam Base veya sayfa içi Inline Base kaydına tıklayınca mevcut sayfadan ayrılmadan sağda yeniden boyutlandırılabilir canlı Notion editörü açılır (`Esc` ile kapat, `⤢` ile tam sekmeye genişlet, `⌘+Tık` ile doğrudan tam sekmede aç, `+ Yeni` yeni kaydı anında Side Peek'te açar).
 - **Inline Base Tam Parite (`BaseViewsBar.tsx`, `BasePropertiesMenu.tsx`, `InlineBaseNode.tsx`):** Sayfa içi gömülü Base'lere görünüm ekleme/çıkarma/yeniden adlandırma/çoğaltma/tip değiştirme, 15 tipli **Özellikler** (sütun ekle/sil/gizle), **Pano sürükle-bırak**, `Group By` seçici, **Takvim** görünümü ve tablo altı `+ Yeni` eklendi.

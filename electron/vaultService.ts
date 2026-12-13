@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import type {
   BacklinkEntry,
   BaseConfig,
@@ -29,6 +30,106 @@ import { DEFAULT_BASE_PROPERTIES, getStarterVaultFiles } from './starterVault';
 
 const BASE_CONFIG_FILENAME = '.terracota-base.json';
 const LEGACY_DB_CONFIG_FILENAME = '.terracota-db.json';
+
+interface CachedNoteEntry {
+  mtimeMs: number;
+  size: number;
+  summary: NoteSummary;
+  content: string;
+}
+
+/**
+ * Per-vault incremental cache keyed by resolved vault path -> relative POSIX note path.
+ * Avoids re-reading and re-parsing unchanged Markdown files on every chokidar event.
+ */
+const vaultNoteCache = new Map<string, Map<string, CachedNoteEntry>>();
+
+export function clearVaultCache(vaultPath?: string): void {
+  if (!vaultPath) {
+    vaultNoteCache.clear();
+    return;
+  }
+  vaultNoteCache.delete(path.resolve(vaultPath));
+}
+
+export function invalidateCachedNote(vaultPath: string, relPosixPath: string): void {
+  const cache = vaultNoteCache.get(path.resolve(vaultPath));
+  cache?.delete(relPosixPath);
+}
+
+/**
+ * Atomic file write: writes to a sibling temporary file and atomically renames
+ * over the target path so a crash or power cut can never corrupt a note/config.
+ */
+async function atomicWriteFile(
+  absPath: string,
+  data: string | Buffer
+): Promise<void> {
+  const dir = path.dirname(absPath);
+  await fs.mkdir(dir, { recursive: true });
+  const tmpName = `.${path.basename(absPath)}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  const tmpPath = path.join(dir, tmpName);
+  try {
+    if (typeof data === 'string') {
+      await fs.writeFile(tmpPath, data, 'utf8');
+    } else {
+      await fs.writeFile(tmpPath, data);
+    }
+    await fs.rename(tmpPath, absPath);
+  } catch (err) {
+    try {
+      await fs.unlink(tmpPath);
+    } catch {
+      // ignore cleanup error
+    }
+    throw err;
+  }
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Rewrites wikilinks targeting oldTarget -> newTarget while preserving aliases,
+ * heading anchors, and skipping fenced/inline code blocks.
+ */
+export function rewriteWikilinksInMarkdown(
+  markdown: string,
+  oldTargets: string[],
+  newTarget: string
+): { content: string; changed: boolean } {
+  const normalizedOld = Array.from(
+    new Set(oldTargets.map((t) => t.trim()).filter((t) => t && t.toLowerCase() !== newTarget.toLowerCase()))
+  );
+  if (normalizedOld.length === 0) return { content: markdown, changed: false };
+
+  const targetAlternation = normalizedOld
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRegExp)
+    .join('|');
+  const linkRe = new RegExp(
+    `\\[\\[(${targetAlternation})(#[^\\]|]+)?(\\|[^\\]]+)?\\]\\]`,
+    'gi'
+  );
+
+  // Split by fenced code blocks and inline code so code samples are never modified
+  const segments = markdown.split(/(```[\s\S]*?```|`[^`\n]+`)/g);
+  let changed = false;
+
+  const updated = segments
+    .map((seg, idx) => {
+      // Odd indices are captured code segments
+      if (idx % 2 === 1) return seg;
+      return seg.replace(linkRe, (_match, _old, heading = '', alias = '') => {
+        changed = true;
+        return `[[${newTarget}${heading}${alias}]]`;
+      });
+    })
+    .join('');
+
+  return { content: updated, changed };
+}
 
 function toPosix(relPath: string): string {
   return relPath.split(path.sep).join('/');
@@ -62,8 +163,7 @@ export async function ensureStarterVault(vaultPath: string): Promise<void> {
 
   for (const file of getStarterVaultFiles()) {
     const absPath = ensureInsideVault(vaultPath, file.relativePath);
-    await fs.mkdir(path.dirname(absPath), { recursive: true });
-    await fs.writeFile(absPath, file.content, 'utf8');
+    await atomicWriteFile(absPath, file.content);
   }
 }
 
@@ -133,6 +233,14 @@ async function readBaseConfigInFolder(
 export async function scanVault(vaultPath: string): Promise<VaultIndex> {
   await fs.mkdir(vaultPath, { recursive: true });
 
+  const resolvedVault = path.resolve(vaultPath);
+  let cache = vaultNoteCache.get(resolvedVault);
+  if (!cache) {
+    cache = new Map<string, CachedNoteEntry>();
+    vaultNoteCache.set(resolvedVault, cache);
+  }
+
+  const seenNoteIds = new Set<string>();
   const notes: NoteSummary[] = [];
   const noteContents = new Map<string, string>();
   const bases: BaseConfig[] = [];
@@ -182,16 +290,42 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
         });
       } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
         try {
-          const doc = await parseNoteFile(vaultPath, relPosix);
-          noteContents.set(doc.id, doc.content);
-          const { content: _c, raw: _r, ...summary } = doc;
+          seenNoteIds.add(relPosix);
+          const absPath = ensureInsideVault(vaultPath, relPosix);
+          const stat = await fs.stat(absPath);
+          const cached = cache!.get(relPosix);
+
+          let summary: NoteSummary;
+          let content: string;
+
+          if (
+            cached &&
+            cached.mtimeMs === stat.mtimeMs &&
+            cached.size === stat.size
+          ) {
+            summary = cached.summary;
+            content = cached.content;
+          } else {
+            const doc = await parseNoteFile(vaultPath, relPosix);
+            const { content: parsedContent, raw: _r, ...parsedSummary } = doc;
+            summary = parsedSummary;
+            content = parsedContent;
+            cache!.set(relPosix, {
+              mtimeMs: stat.mtimeMs,
+              size: stat.size,
+              summary,
+              content,
+            });
+          }
+
+          noteContents.set(summary.id, content);
           notes.push(summary);
           nodes.push({
-            id: doc.id,
-            name: doc.title,
-            path: doc.path,
+            id: summary.id,
+            name: summary.title,
+            path: summary.path,
             type: 'note',
-            icon: doc.icon,
+            icon: summary.icon,
           });
         } catch (err) {
           console.error('[terracota] Failed to parse note:', relPosix, err);
@@ -203,6 +337,13 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
   }
 
   const tree = await walk('');
+
+  // Prune deleted or moved files from incremental cache
+  for (const cachedKey of Array.from(cache.keys())) {
+    if (!seenNoteIds.has(cachedKey)) {
+      cache.delete(cachedKey);
+    }
+  }
 
   const targetLookup = new Map<string, NoteSummary>();
   for (const note of notes) {
@@ -335,8 +476,8 @@ export async function writeNote(
 ): Promise<NoteDocument> {
   const absPath = ensureInsideVault(vaultPath, noteId);
   const raw = serializeFrontmatter(payload.frontmatter, payload.content);
-  await fs.mkdir(path.dirname(absPath), { recursive: true });
-  await fs.writeFile(absPath, raw, 'utf8');
+  await atomicWriteFile(absPath, raw);
+  invalidateCachedNote(vaultPath, noteId);
   return parseNoteFile(vaultPath, noteId);
 }
 
@@ -346,8 +487,8 @@ export async function writeNoteRaw(
   raw: string
 ): Promise<NoteDocument> {
   const absPath = ensureInsideVault(vaultPath, noteId);
-  await fs.mkdir(path.dirname(absPath), { recursive: true });
-  await fs.writeFile(absPath, raw, 'utf8');
+  await atomicWriteFile(absPath, raw);
+  invalidateCachedNote(vaultPath, noteId);
   return parseNoteFile(vaultPath, noteId);
 }
 
@@ -380,11 +521,101 @@ export async function createNote(
         ...options.frontmatter,
       };
       const raw = serializeFrontmatter(frontmatter, options.content ?? '');
-      await fs.mkdir(path.dirname(absPath), { recursive: true });
-      await fs.writeFile(absPath, raw, 'utf8');
+      await atomicWriteFile(absPath, raw);
       return parseNoteFile(vaultPath, relPath);
     }
   }
+}
+
+async function listAllMarkdownRelPaths(
+  vaultPath: string,
+  relDir = ''
+): Promise<string[]> {
+  const absDir = relDir ? ensureInsideVault(vaultPath, relDir) : vaultPath;
+  const entries = await fs.readdir(absDir, { withFileTypes: true });
+  const results: string[] = [];
+
+  for (const entry of entries) {
+    if (
+      entry.name.startsWith('.') ||
+      entry.name === '_assets' ||
+      entry.name === 'node_modules'
+    ) {
+      continue;
+    }
+    const relPosix = relDir ? `${relDir}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      results.push(...(await listAllMarkdownRelPaths(vaultPath, relPosix)));
+    } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
+      results.push(relPosix);
+    }
+  }
+  return results;
+}
+
+/**
+ * Propagates a note rename across the entire Vault:
+ * - Updates [[OldName]] / [[OldTitle]] wikilinks (preserving aliases & headings)
+ * - Updates Base relation frontmatter fields referencing the renamed note
+ */
+async function propagateNoteRename(
+  vaultPath: string,
+  excludeNoteId: string,
+  oldTargets: string[],
+  newTarget: string
+): Promise<number> {
+  const oldSet = new Set(
+    oldTargets.map((t) => t.trim().toLowerCase()).filter((t) => t && t !== newTarget.toLowerCase())
+  );
+  if (oldSet.size === 0) return 0;
+
+  const allPaths = await listAllMarkdownRelPaths(vaultPath);
+  let updatedCount = 0;
+
+  for (const relPath of allPaths) {
+    if (relPath === excludeNoteId) continue;
+    try {
+      const doc = await parseNoteFile(vaultPath, relPath);
+      const bodyResult = rewriteWikilinksInMarkdown(doc.content, oldTargets, newTarget);
+
+      let fmChanged = false;
+      const nextFm: NoteFrontmatter = { ...doc.frontmatter };
+      for (const [key, val] of Object.entries(nextFm)) {
+        if (key === 'title' || key === 'icon' || key === 'cover' || key === 'created' || key === 'updated') {
+          continue;
+        }
+        if (typeof val === 'string' && oldSet.has(val.trim().toLowerCase())) {
+          nextFm[key] = newTarget;
+          fmChanged = true;
+        } else if (Array.isArray(val)) {
+          let arrChanged = false;
+          const mapped = val.map((item) => {
+            if (oldSet.has(String(item).trim().toLowerCase())) {
+              arrChanged = true;
+              return newTarget;
+            }
+            return item;
+          });
+          if (arrChanged) {
+            nextFm[key] = mapped;
+            fmChanged = true;
+          }
+        }
+      }
+
+      if (bodyResult.changed || fmChanged) {
+        const nextRaw = serializeFrontmatter(nextFm, bodyResult.content);
+        const absPath = ensureInsideVault(vaultPath, relPath);
+        await atomicWriteFile(absPath, nextRaw);
+        invalidateCachedNote(vaultPath, relPath);
+        updatedCount += 1;
+      }
+    } catch (err) {
+      console.error('[terracota] Failed to propagate rename to:', relPath, err);
+    }
+  }
+
+  return updatedCount;
 }
 
 export async function renameNote(
@@ -395,6 +626,7 @@ export async function renameNote(
   const existing = await readNote(vaultPath, noteId);
   if (!existing) return null;
 
+  const oldTargets = [existing.name, existing.title, existing.id.replace(/\.md$/i, '')];
   const cleanTitle = newTitle.trim() || existing.name;
   const safeBase = sanitizeFileName(cleanTitle);
   const newRelPath = existing.folder ? `${existing.folder}/${safeBase}.md` : `${safeBase}.md`;
@@ -405,10 +637,14 @@ export async function renameNote(
   };
 
   if (newRelPath === noteId) {
-    return writeNote(vaultPath, noteId, {
+    const updated = await writeNote(vaultPath, noteId, {
       content: existing.content,
       frontmatter: updatedFrontmatter,
     });
+    if (existing.title.toLowerCase() !== cleanTitle.toLowerCase()) {
+      await propagateNoteRename(vaultPath, noteId, [existing.title], cleanTitle);
+    }
+    return updated;
   }
 
   const oldAbs = ensureInsideVault(vaultPath, noteId);
@@ -426,8 +662,12 @@ export async function renameNote(
   }
 
   const raw = serializeFrontmatter(updatedFrontmatter, existing.content);
-  await fs.writeFile(targetAbs, raw, 'utf8');
+  await atomicWriteFile(targetAbs, raw);
   await fs.unlink(oldAbs);
+  invalidateCachedNote(vaultPath, noteId);
+  invalidateCachedNote(vaultPath, targetRel);
+
+  await propagateNoteRename(vaultPath, targetRel, oldTargets, cleanTitle);
   return parseNoteFile(vaultPath, targetRel);
 }
 
@@ -460,6 +700,8 @@ export async function moveNote(
 
   await fs.mkdir(path.dirname(targetAbs), { recursive: true });
   await fs.rename(oldAbs, targetAbs);
+  invalidateCachedNote(vaultPath, noteId);
+  invalidateCachedNote(vaultPath, targetRel);
   return parseNoteFile(vaultPath, targetRel);
 }
 
@@ -470,6 +712,7 @@ export async function deleteNote(
   try {
     const absPath = ensureInsideVault(vaultPath, noteId);
     await fs.unlink(absPath);
+    invalidateCachedNote(vaultPath, noteId);
     return true;
   } catch {
     return false;
@@ -534,7 +777,7 @@ export async function createDatabase(
     vaultPath,
     `${folderRel}/${BASE_CONFIG_FILENAME}`
   );
-  await fs.writeFile(configAbs, JSON.stringify(config, null, 2), 'utf8');
+  await atomicWriteFile(configAbs, JSON.stringify(config, null, 2));
 
   await createNote(vaultPath, {
     folder: folderRel,
@@ -561,7 +804,7 @@ export async function updateDatabaseConfig(
     vaultPath,
     `${config.id}/${BASE_CONFIG_FILENAME}`
   );
-  await fs.writeFile(configAbs, JSON.stringify(config, null, 2), 'utf8');
+  await atomicWriteFile(configAbs, JSON.stringify(config, null, 2));
   return config;
 }
 
@@ -575,8 +818,7 @@ export async function saveAssetBuffer(
   const stamped = `${Date.now().toString(36)}-${base}${ext.toLowerCase()}`;
   const relativePath = `_assets/${stamped}`;
   const absPath = ensureInsideVault(vaultPath, relativePath);
-  await fs.mkdir(path.dirname(absPath), { recursive: true });
-  await fs.writeFile(absPath, buffer);
+  await atomicWriteFile(absPath, buffer);
   return { relativePath, fileName: `${base}${ext}` };
 }
 

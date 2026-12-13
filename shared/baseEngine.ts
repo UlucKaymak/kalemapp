@@ -129,9 +129,114 @@ export function normalizeBaseConfig(
 }
 
 /**
+ * Zero-dependency, CSP-safe recursive-descent arithmetic parser.
+ * Grammar:
+ *   expr   := term (('+' | '-') term)*
+ *   term   := unary (('*' | '/') unary)*
+ *   unary  := ('+' | '-') unary | primary
+ *   primary := NUMBER | '(' expr ')'
+ */
+function evaluateArithmetic(input: string): number | null {
+  const tokens: string[] = [];
+  let i = 0;
+
+  while (i < input.length) {
+    const ch = input[i];
+    if (/\s/.test(ch)) {
+      i += 1;
+      continue;
+    }
+    if ('+-*/()'.includes(ch)) {
+      tokens.push(ch);
+      i += 1;
+      continue;
+    }
+    if (/[0-9.]/.test(ch)) {
+      let numStr = '';
+      let dotCount = 0;
+      while (i < input.length && /[0-9.]/.test(input[i])) {
+        if (input[i] === '.') dotCount += 1;
+        if (dotCount > 1) return null;
+        numStr += input[i];
+        i += 1;
+      }
+      if (numStr === '.') return null;
+      tokens.push(numStr);
+      continue;
+    }
+    return null;
+  }
+
+  if (tokens.length === 0) return null;
+  let pos = 0;
+
+  function parseExpr(): number | null {
+    let left = parseTerm();
+    if (left === null) return null;
+    while (pos < tokens.length && (tokens[pos] === '+' || tokens[pos] === '-')) {
+      const op = tokens[pos++];
+      const right = parseTerm();
+      if (right === null) return null;
+      left = op === '+' ? left + right : left - right;
+    }
+    return left;
+  }
+
+  function parseTerm(): number | null {
+    let left = parseUnary();
+    if (left === null) return null;
+    while (pos < tokens.length && (tokens[pos] === '*' || tokens[pos] === '/')) {
+      const op = tokens[pos++];
+      const right = parseUnary();
+      if (right === null) return null;
+      if (op === '/') {
+        if (right === 0) return null;
+        left /= right;
+      } else {
+        left *= right;
+      }
+    }
+    return left;
+  }
+
+  function parseUnary(): number | null {
+    if (pos < tokens.length && (tokens[pos] === '+' || tokens[pos] === '-')) {
+      const op = tokens[pos++];
+      const val = parseUnary();
+      if (val === null) return null;
+      return op === '-' ? -val : val;
+    }
+    return parsePrimary();
+  }
+
+  function parsePrimary(): number | null {
+    if (pos >= tokens.length) return null;
+    const tok = tokens[pos];
+    if (tok === '(') {
+      pos += 1;
+      const inner = parseExpr();
+      if (inner === null || tokens[pos] !== ')') return null;
+      pos += 1;
+      return inner;
+    }
+    const parsed = Number(tok);
+    if (!Number.isFinite(parsed)) return null;
+    pos += 1;
+    return parsed;
+  }
+
+  const result = parseExpr();
+  if (result === null || pos !== tokens.length || !Number.isFinite(result)) {
+    return null;
+  }
+  return result;
+}
+
+/**
  * Safe arithmetic formula evaluator for Base `formula` properties.
  * Supports property names directly (e.g. `adet * fiyat`), `prop("key")`,
- * numbers, parentheses, and +, -, *, /.
+ * numbers, unary operators, parentheses, and +, -, *, /.
+ * Does NOT use eval() or Function() — 100% strict-CSP compatible.
  */
 export function evaluateFormula(
   expr: string | undefined,
@@ -153,13 +258,8 @@ export function evaluateFormula(
       return Number.isFinite(num) ? String(num) : '0';
     });
 
-    // Strict character allowlist — only arithmetic tokens allowed
-    if (!/^[\d\s+\-*/().]+$/.test(replaced)) {
-      return '—';
-    }
-
-    const result = Function(`"use strict"; return (${replaced});`)() as unknown;
-    if (typeof result === 'number' && Number.isFinite(result)) {
+    const result = evaluateArithmetic(replaced);
+    if (result !== null) {
       return Math.round(result * 100) / 100;
     }
     return '—';
