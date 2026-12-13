@@ -26,14 +26,19 @@ import {
   getOptionColors,
 } from './BasePropertyCell';
 import {
-  ArrowUpDown,
+  ActiveFilterSortStrip,
+  FilterSortTriggers,
+  toggleColumnSort,
+} from './BaseFilterSortBar';
+import {
+  ArrowDown,
+  ArrowUp,
   Calendar as CalendarIcon,
   ChevronLeft,
   ChevronRight,
   Columns3,
   Eye,
   EyeOff,
-  Filter,
   LayoutGrid,
   List as ListIcon,
   Plus,
@@ -143,7 +148,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
   );
   const [search, setSearch] = useState('');
   const [openPopover, setOpenPopover] = useState<
-    null | 'filter' | 'sort' | 'properties' | 'add-view' | 'add-prop'
+    null | 'properties' | 'add-view' | 'add-prop'
   >(null);
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const closePopover = useCallback(() => setOpenPopover(null), []);
@@ -726,260 +731,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
           {/* Right Toolbar: Filter | Sort | Group | Properties | Search */}
           <div className="flex items-center gap-1 pb-1.5 relative">
-            {/* Filter Popover Trigger */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() =>
-                  setOpenPopover(openPopover === 'filter' ? null : 'filter')
-                }
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs cursor-pointer transition ${
-                  activeView.filters.length > 0
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)]'
-                }`}
-              >
-                <Filter size={12} />
-                <span>Filtrele</span>
-                {activeView.filters.length > 0 && (
-                  <span className="font-mono-code text-[10px]">
-                    ({activeView.filters.length})
-                  </span>
-                )}
-              </button>
-
-              {openPopover === 'filter' && (
-                <div
-                  className="absolute right-0 top-8 z-50 w-[400px] rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-3 space-y-2 text-xs"
-                  style={{ boxShadow: 'var(--shadow-lg)' }}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-[var(--text-primary)]">
-                      Filtreler
-                    </span>
-                    {activeView.filters.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => patchActiveView({ filters: [] })}
-                        className="text-[11px] text-[var(--crimson)] hover:underline cursor-pointer"
-                      >
-                        Tümünü Temizle
-                      </button>
-                    )}
-                  </div>
-
-                  {activeView.filters.length === 0 ? (
-                    <div className="text-[11px] text-[var(--text-muted)] py-1">
-                      Aktif filtre yok.
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {activeView.filters.map((rule) => (
-                        <div key={rule.id} className="flex items-center gap-1.5">
-                          <select
-                            value={rule.property}
-                            onChange={(e) =>
-                              patchActiveView({
-                                filters: activeView.filters.map((r) =>
-                                  r.id === rule.id
-                                    ? { ...r, property: e.target.value }
-                                    : r
-                                ),
-                              })
-                            }
-                            className="bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] rounded px-1.5 py-1 text-[11px] text-[var(--text-primary)] outline-none"
-                          >
-                            <option value="title">Başlık</option>
-                            {base.properties.map((p) => (
-                              <option key={p.key} value={p.key}>
-                                {p.label}
-                              </option>
-                            ))}
-                          </select>
-                          <select
-                            value={rule.operator}
-                            onChange={(e) =>
-                              patchActiveView({
-                                filters: activeView.filters.map((r) =>
-                                  r.id === rule.id
-                                    ? {
-                                        ...r,
-                                        operator: e.target.value as BaseFilterOperator,
-                                      }
-                                    : r
-                                ),
-                              })
-                            }
-                            className="bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] rounded px-1.5 py-1 text-[11px] text-[var(--text-primary)] outline-none"
-                          >
-                            {FILTER_OPERATORS.map((op) => (
-                              <option key={op.value} value={op.value}>
-                                {op.label}
-                              </option>
-                            ))}
-                          </select>
-                          {rule.operator !== 'is_empty' &&
-                            rule.operator !== 'is_not_empty' && (
-                              <input
-                                type="text"
-                                value={rule.value}
-                                onChange={(e) =>
-                                  patchActiveView({
-                                    filters: activeView.filters.map((r) =>
-                                      r.id === rule.id
-                                        ? { ...r, value: e.target.value }
-                                        : r
-                                    ),
-                                  })
-                                }
-                                placeholder="Değer..."
-                                className="flex-1 min-w-0 bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] rounded px-2 py-1 text-[11px] text-[var(--text-primary)] outline-none"
-                              />
-                            )}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              patchActiveView({
-                                filters: activeView.filters.filter(
-                                  (r) => r.id !== rule.id
-                                ),
-                              })
-                            }
-                            className="p-1 text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer"
-                          >
-                            <X size={12} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const nextRule: BaseFilterRule = {
-                        id: `f-${Date.now()}`,
-                        property: base.properties[0]?.key || 'title',
-                        operator: 'contains',
-                        value: '',
-                      };
-                      patchActiveView({
-                        filters: [...activeView.filters, nextRule],
-                      });
-                    }}
-                    className="inline-flex items-center gap-1 text-[11px] text-[var(--accent)] hover:underline cursor-pointer pt-1"
-                  >
-                    <Plus size={12} /> Filtre kuralı ekle
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Sort Popover Trigger */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() =>
-                  setOpenPopover(openPopover === 'sort' ? null : 'sort')
-                }
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs cursor-pointer transition ${
-                  activeView.sorts.length > 0
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)]'
-                }`}
-              >
-                <ArrowUpDown size={12} />
-                <span>Sırala</span>
-                {activeView.sorts.length > 0 && (
-                  <span className="font-mono-code text-[10px]">
-                    ({activeView.sorts.length})
-                  </span>
-                )}
-              </button>
-
-              {openPopover === 'sort' && (
-                <div
-                  className="absolute right-0 top-8 z-50 w-72 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-3 space-y-2 text-xs"
-                  style={{ boxShadow: 'var(--shadow-lg)' }}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-[var(--text-primary)]">
-                      Sıralama
-                    </span>
-                    {activeView.sorts.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => patchActiveView({ sorts: [] })}
-                        className="text-[11px] text-[var(--crimson)] hover:underline cursor-pointer"
-                      >
-                        Temizle
-                      </button>
-                    )}
-                  </div>
-
-                  {activeView.sorts.map((sort, idx) => (
-                    <div key={`${sort.property}-${idx}`} className="flex items-center gap-1.5">
-                      <select
-                        value={sort.property}
-                        onChange={(e) => {
-                          const next = [...activeView.sorts];
-                          next[idx] = { ...sort, property: e.target.value };
-                          patchActiveView({ sorts: next });
-                        }}
-                        className="flex-1 bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] rounded px-2 py-1 text-[11px] text-[var(--text-primary)] outline-none"
-                      >
-                        <option value="title">Başlık</option>
-                        {base.properties.map((p) => (
-                          <option key={p.key} value={p.key}>
-                            {p.label}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        value={sort.direction}
-                        onChange={(e) => {
-                          const next = [...activeView.sorts];
-                          next[idx] = {
-                            ...sort,
-                            direction: e.target.value as 'asc' | 'desc',
-                          };
-                          patchActiveView({ sorts: next });
-                        }}
-                        className="bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] rounded px-1.5 py-1 text-[11px] text-[var(--text-primary)] outline-none"
-                      >
-                        <option value="asc">Artan ↑</option>
-                        <option value="desc">Azalan ↓</option>
-                      </select>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          patchActiveView({
-                            sorts: activeView.sorts.filter((_, i) => i !== idx),
-                          })
-                        }
-                        className="p-1 text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer"
-                      >
-                        <X size={12} />
-                      </button>
-                    </div>
-                  ))}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const nextSort: BaseSortRule = {
-                        property: base.properties[0]?.key || 'title',
-                        direction: 'asc',
-                      };
-                      patchActiveView({ sorts: [...activeView.sorts, nextSort] });
-                    }}
-                    className="inline-flex items-center gap-1 text-[11px] text-[var(--accent)] hover:underline cursor-pointer pt-1"
-                  >
-                    <Plus size={12} /> Sıralama ekle
-                  </button>
-                </div>
-              )}
-            </div>
+            <FilterSortTriggers
+              base={base}
+              view={activeView}
+              onChangeView={patchActiveView}
+            />
 
             {/* Group By selector for Board view */}
             {activeView.type === 'board' && groupableProps.length > 0 && (
@@ -1218,6 +974,13 @@ export const BaseView: React.FC<BaseViewProps> = ({
         </div>
       </div>
 
+      {/* Active Filter & Sort Pills Strip */}
+      <ActiveFilterSortStrip
+        base={base}
+        view={activeView}
+        onChangeView={patchActiveView}
+      />
+
       {/* ================= ACTIVE BASE VIEW CONTENT ================= */}
       <div className="flex-1 overflow-auto px-8 py-6">
         {/* ---------- 1. TABLE VIEW ---------- */}
@@ -1226,19 +989,52 @@ export const BaseView: React.FC<BaseViewProps> = ({
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-[var(--vsc-border)] text-[var(--text-muted)]">
-                  <th className="py-2 px-3 font-medium min-w-[230px]">Not Adı</th>
-                  {visibleProps.map((prop) => (
-                    <th
-                      key={prop.key}
-                      className={`py-2 px-3 font-medium whitespace-nowrap ${
-                        prop.type === 'multi_select' || prop.type === 'relation'
-                          ? 'min-w-[175px]'
-                          : 'min-w-[125px]'
-                      }`}
+                  <th className="py-2 px-3 font-medium min-w-[230px]">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patchActiveView({
+                          sorts: toggleColumnSort(activeView.sorts, 'title'),
+                        })
+                      }
+                      className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer outline-none"
                     >
-                      {prop.label}
-                    </th>
-                  ))}
+                      <span>Not Adı</span>
+                      {activeView.sorts.find((s) => s.property === 'title')
+                        ?.direction === 'asc' && <ArrowUp size={11} />}
+                      {activeView.sorts.find((s) => s.property === 'title')
+                        ?.direction === 'desc' && <ArrowDown size={11} />}
+                    </button>
+                  </th>
+                  {visibleProps.map((prop) => {
+                    const colSort = activeView.sorts.find(
+                      (s) => s.property === prop.key
+                    );
+                    return (
+                      <th
+                        key={prop.key}
+                        className={`py-2 px-3 font-medium whitespace-nowrap ${
+                          prop.type === 'multi_select' || prop.type === 'relation'
+                            ? 'min-w-[175px]'
+                            : 'min-w-[125px]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            patchActiveView({
+                              sorts: toggleColumnSort(activeView.sorts, prop.key),
+                            })
+                          }
+                          className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                        >
+                          <span>{prop.label}</span>
+                          {colSort?.direction === 'asc' && <ArrowUp size={11} />}
+                          {colSort?.direction === 'desc' && <ArrowDown size={11} />}
+                        </button>
+                      </th>
+                    );
+                  })}
                   <th className="py-2 px-2 w-8">
                     <button
                       type="button"

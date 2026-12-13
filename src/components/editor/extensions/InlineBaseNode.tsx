@@ -10,11 +10,19 @@ import { applyBaseFiltersAndSorts } from '@shared/baseEngine';
 import type { BaseFilterRule, BaseViewType } from '@shared/types';
 import { BasePropertyCell, getOptionColors } from '@/components/database/BasePropertyCell';
 import {
+  ActiveFilterSortStrip,
+  FilterSortTriggers,
+  toggleColumnSort,
+} from '@/components/database/BaseFilterSortBar';
+import {
+  ArrowDown,
+  ArrowUp,
   Columns3,
   ExternalLink,
   LayoutGrid,
   List as ListIcon,
   Plus,
+  Search,
   Table2,
   Trash2,
 } from 'lucide-react';
@@ -60,6 +68,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     onOpenBase,
     onUpdateNoteFrontmatter,
     onCreateRecord,
+    onUpdateBaseConfig,
     onCreateBase,
   } = useWorkspace();
 
@@ -69,6 +78,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
 
   const [newBaseName, setNewBaseName] = useState('');
   const [creating, setCreating] = useState(false);
+  const [search, setSearch] = useState('');
 
   const base = useMemo(
     () => bases.find((b) => b.id === source || b.name === source) || null,
@@ -96,9 +106,17 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
       base.properties,
       mergedFilters,
       activeView.sorts,
-      ''
+      search
     );
-  }, [base, activeView, notes, filterStr]);
+  }, [base, activeView, notes, filterStr, search]);
+
+  const patchActiveView = (patch: Partial<NonNullable<typeof activeView>>) => {
+    if (!base || !activeView) return;
+    const nextViews = base.views.map((v) =>
+      v.id === activeView.id ? { ...v, ...patch } : v
+    );
+    onUpdateBaseConfig({ ...base, views: nextViews });
+  };
 
   const visibleProps = useMemo(() => {
     if (!base || !activeView) return [];
@@ -250,7 +268,29 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 flex-wrap">
+            {activeView && (
+              <FilterSortTriggers
+                base={base}
+                view={activeView}
+                onChangeView={patchActiveView}
+              />
+            )}
+
+            <div className="relative">
+              <Search
+                size={11}
+                className="absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+              />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Ara..."
+                className="pl-6 pr-2 py-0.5 rounded-md bg-transparent hover:bg-[var(--notion-hover)] focus:bg-[var(--vsc-editor-bg)] border border-transparent focus:border-[var(--vsc-border-strong)] text-[11.5px] text-[var(--text-primary)] outline-none w-24 focus:w-36 transition-all"
+              />
+            </div>
+
             <button
               type="button"
               onClick={handleQuickAdd}
@@ -268,6 +308,14 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
             </button>
           </div>
         </div>
+
+        {activeView && (
+          <ActiveFilterSortStrip
+            base={base}
+            view={activeView}
+            onChangeView={patchActiveView}
+          />
+        )}
 
         {/* Inline View Body */}
         <div className="p-3">
@@ -386,20 +434,53 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                 <thead>
                   <tr className="text-[var(--text-muted)]">
                     <th className="py-2 px-3 font-medium min-w-[280px] whitespace-nowrap">
-                      Not
-                    </th>
-                    {visibleProps.map((p) => (
-                      <th
-                        key={p.key}
-                        className={`py-2 px-3 font-medium whitespace-nowrap ${
-                          p.type === 'multi_select' || p.type === 'relation'
-                            ? 'min-w-[180px]'
-                            : 'min-w-[120px]'
-                        }`}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          activeView &&
+                          patchActiveView({
+                            sorts: toggleColumnSort(activeView.sorts, 'title'),
+                          })
+                        }
+                        className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer outline-none"
                       >
-                        {p.label}
-                      </th>
-                    ))}
+                        <span>Not</span>
+                        {activeView?.sorts.find((s) => s.property === 'title')
+                          ?.direction === 'asc' && <ArrowUp size={11} />}
+                        {activeView?.sorts.find((s) => s.property === 'title')
+                          ?.direction === 'desc' && <ArrowDown size={11} />}
+                      </button>
+                    </th>
+                    {visibleProps.map((p) => {
+                      const colSort = activeView?.sorts.find(
+                        (s) => s.property === p.key
+                      );
+                      return (
+                        <th
+                          key={p.key}
+                          className={`py-2 px-3 font-medium whitespace-nowrap ${
+                            p.type === 'multi_select' || p.type === 'relation'
+                              ? 'min-w-[180px]'
+                              : 'min-w-[120px]'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              activeView &&
+                              patchActiveView({
+                                sorts: toggleColumnSort(activeView.sorts, p.key),
+                              })
+                            }
+                            className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                          >
+                            <span>{p.label}</span>
+                            {colSort?.direction === 'asc' && <ArrowUp size={11} />}
+                            {colSort?.direction === 'desc' && <ArrowDown size={11} />}
+                          </button>
+                        </th>
+                      );
+                    })}
                   </tr>
                 </thead>
                 <tbody>
