@@ -23,6 +23,7 @@ import { ImageBlockNode } from './extensions/ImageBlockNode';
 import { FileAttachmentNode } from './extensions/FileAttachmentNode';
 import { ColumnsNode, ColumnNode } from './extensions/ColumnsNode';
 import { CodeBlockNode } from './extensions/CodeBlockNode';
+import { InlineTagExtension } from './extensions/InlineTagExtension';
 import {
   BlockColorExtension,
   NOTION_COLORS,
@@ -41,6 +42,7 @@ import {
   getMentionChoices,
   type MentionChoice,
 } from './MentionPopup';
+import { TagPopup, getTagChoices, type TagChoice } from './TagPopup';
 import { PropertiesBar } from './PropertiesBar';
 import {
   AppIcon,
@@ -105,7 +107,7 @@ const COVER_PRESETS = [
 ];
 
 interface TriggerState {
-  type: 'slash' | 'wikilink' | 'mention';
+  type: 'slash' | 'wikilink' | 'mention' | 'tag';
   query: string;
   rangeFrom: number;
   rangeTo: number;
@@ -391,6 +393,21 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     []
   );
 
+  const applyTagChoice = useCallback(
+    (ed: ReturnType<typeof useEditor>, choice: TagChoice) => {
+      const active = triggerRef.current;
+      if (!ed || !active) return;
+      ed.chain()
+        .focus()
+        .deleteRange({ from: active.rangeFrom, to: active.rangeTo })
+        .insertContent(`#${choice.tag} `)
+        .run();
+      setTrigger(null);
+      setSelectedIndex(0);
+    },
+    []
+  );
+
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -420,6 +437,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       TextColorMark,
       TextBgMark,
       BlockColorExtension,
+      InlineTagExtension,
       WikilinkNode.configure({ onNavigate: onNavigateWikilink }),
       CalloutNode,
       ToggleNode,
@@ -527,7 +545,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             ? filterSlashCommands(active.query).length
             : active.type === 'wikilink'
               ? getWikilinkChoices(allNotesRef.current, basesRef.current, active.query).length
-              : getMentionChoices(membersRef.current, basesRef.current, active.query).length;
+              : active.type === 'tag'
+                ? getTagChoices(allNotesRef.current, active.query).length
+                : getMentionChoices(membersRef.current, basesRef.current, active.query).length;
 
         if (event.key === 'ArrowDown') {
           event.preventDefault();
@@ -559,6 +579,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             );
             const chosen = choices[selectedIndexRef.current] || choices[0];
             if (chosen && editor) applyWikilinkChoice(editor, chosen);
+          } else if (active.type === 'tag') {
+            const choices = getTagChoices(allNotesRef.current, active.query);
+            const chosen = choices[selectedIndexRef.current] || choices[0];
+            if (chosen && editor) applyTagChoice(editor, chosen);
           } else {
             const choices = getMentionChoices(
               membersRef.current,
@@ -598,6 +622,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           } else if (kind === 'base' && id) {
             event.preventDefault();
             onOpenBase(id);
+            return true;
+          }
+        }
+        const tagEl = targetEl?.closest?.('.terracota-inline-tag') as HTMLElement | null;
+        if (tagEl && onSelectTag && (event.metaKey || event.ctrlKey)) {
+          const tag = tagEl.getAttribute('data-tag');
+          if (tag) {
+            event.preventDefault();
+            onSelectTag(tag);
             return true;
           }
         }
@@ -706,12 +739,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       if (suppressEditorChangeRef.current) return;
 
       const { selection } = ed.state;
-      if (selection.empty) {
+      if (selection.empty && !ed.isActive('codeBlock') && !ed.isActive('code')) {
         const $from = selection.$from;
         const textBefore = $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc');
         const wikiMatch = textBefore.match(/\[\[([^\[\]\n]*)$/);
         const mentionMatch = textBefore.match(/(?:^|\s)@([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_-]*)$/);
         const slashMatch = textBefore.match(/(?:^|\s)\/([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_-]*)$/);
+        const tagMatch = textBefore.match(/(?:^|[\s([{"'“‘])#([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_/-]*)$/);
 
         if (wikiMatch) {
           const query = wikiMatch[1];
@@ -743,6 +777,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           const coords = ed.view.coordsAtPos(selection.from);
           setTrigger({
             type: 'slash',
+            query,
+            rangeFrom,
+            rangeTo: selection.from,
+            position: { top: coords.bottom, left: coords.left },
+          });
+          setSelectedIndex(0);
+        } else if (tagMatch) {
+          const query = tagMatch[1];
+          const rangeFrom = selection.from - query.length - 1;
+          const coords = ed.view.coordsAtPos(selection.from);
+          setTrigger({
+            type: 'tag',
             query,
             rangeFrom,
             rangeTo: selection.from,
@@ -2694,6 +2740,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           selectedIndex={selectedIndex}
           onHoverIndex={setSelectedIndex}
           onSelect={(choice) => applyMentionChoice(editor, choice)}
+        />
+      )}
+
+      {/* Floating #Tag Autocomplete Popup */}
+      {trigger?.type === 'tag' && editor && (
+        <TagPopup
+          notes={allNotes}
+          query={trigger.query}
+          position={trigger.position}
+          selectedIndex={selectedIndex}
+          onHoverIndex={setSelectedIndex}
+          onSelect={(choice) => applyTagChoice(editor, choice)}
         />
       )}
     </div>

@@ -16,6 +16,11 @@ import { ImageBlockNode } from '@/components/editor/extensions/ImageBlockNode';
 import { FileAttachmentNode } from '@/components/editor/extensions/FileAttachmentNode';
 import { CodeBlockNode } from '@/components/editor/extensions/CodeBlockNode';
 import {
+  InlineTagExtension,
+  INLINE_TAG_REGEX,
+  isValidInlineTag,
+} from '@/components/editor/extensions/InlineTagExtension';
+import {
   BlockColorExtension,
   NOTION_COLORS,
   TextBgMark,
@@ -37,6 +42,7 @@ import {
   getMentionChoices,
   type MentionChoice,
 } from '@/components/editor/MentionPopup';
+import { TagPopup, getTagChoices } from '@/components/editor/TagPopup';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { markdownToHtml, tiptapDocToMarkdown } from '@/lib/markdown';
 import { useDismissable } from '@/hooks/useDismissable';
@@ -45,7 +51,6 @@ import {
   Check,
   Code,
   FilePlus2,
-  Hash,
   Italic,
   Link2,
   Strikethrough,
@@ -105,38 +110,6 @@ const CanvasActiveRichEditor: React.FC<{
   notesRef.current = notes;
   basesRef.current = bases;
   membersRef.current = members;
-
-  // All existing Vault tags for #tag autocomplete
-  const allVaultTags = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const n of notes) {
-      for (const t of n.tags) {
-        counts.set(t, (counts.get(t) || 0) + 1);
-      }
-    }
-    return Array.from(counts.entries())
-      .map(([tag, count]) => ({ tag, count }))
-      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, 'tr'));
-  }, [notes]);
-
-  const allVaultTagsRef = useRef(allVaultTags);
-  allVaultTagsRef.current = allVaultTags;
-
-  const getTagChoices = useCallback((query: string) => {
-    const q = query.trim().toLowerCase();
-    const matched = allVaultTagsRef.current.filter(
-      (t) => !q || t.tag.toLowerCase().includes(q)
-    );
-    const list = matched.slice(0, 8).map((t) => ({
-      tag: t.tag,
-      count: t.count,
-      isNew: false,
-    }));
-    if (q && !matched.some((t) => t.tag.toLowerCase() === q)) {
-      list.push({ tag: q, count: 0, isNew: true });
-    }
-    return list;
-  }, []);
 
   const closeBubble = useCallback(() => {
     setColorOpen(false);
@@ -281,6 +254,7 @@ const CanvasActiveRichEditor: React.FC<{
       TextColorMark,
       TextBgMark,
       BlockColorExtension,
+      InlineTagExtension,
       WikilinkNode.configure({ onNavigate: navigateTarget }),
       CalloutNode,
       ToggleNode,
@@ -352,7 +326,7 @@ const CanvasActiveRichEditor: React.FC<{
               : active.type === 'mention'
                 ? getMentionChoices(membersRef.current, basesRef.current, active.query).length
                 : active.type === 'tag'
-                  ? getTagChoices(active.query).length
+                  ? getTagChoices(notesRef.current, active.query).length
                   : getWikilinkChoices(notesRef.current, basesRef.current, active.query).length;
 
           if (event.key === 'ArrowDown') {
@@ -382,7 +356,7 @@ const CanvasActiveRichEditor: React.FC<{
                 );
                 if (choices[idx]) applyMentionChoice(editor, choices[idx]);
               } else if (active.type === 'tag') {
-                const tags = getTagChoices(active.query);
+                const tags = getTagChoices(notesRef.current, active.query);
                 if (tags[idx]) applyTagChoice(editor, tags[idx].tag);
               } else {
                 const choices = getWikilinkChoices(
@@ -414,7 +388,7 @@ const CanvasActiveRichEditor: React.FC<{
     },
     onUpdate: ({ editor: ed }) => {
       const { selection } = ed.state;
-      if (selection.empty) {
+      if (selection.empty && !ed.isActive('codeBlock') && !ed.isActive('code')) {
         const $from = selection.$from;
         const textBefore = $from.parent.textBetween(
           0,
@@ -425,8 +399,8 @@ const CanvasActiveRichEditor: React.FC<{
         const wikiMatch = textBefore.match(/\[\[([^\[\]\n]*)$/);
         const mentionMatch = textBefore.match(/(?:^|\s)@([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_-]*)$/);
         const slashMatch = textBefore.match(/(?:^|\s)\/([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_-]*)$/);
-        // #tag trigger: matches `#word` (not `# ` heading shortcut!)
-        const tagMatch = textBefore.match(/(?:^|\s)#([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_-]+)$/);
+        // #tag trigger: matches `#` or `#word` (while `# ` still triggers H1 heading!)
+        const tagMatch = textBefore.match(/(?:^|[\s([{"'“‘])#([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_/-]*)$/);
 
         if (wikiMatch) {
           const query = wikiMatch[1];
@@ -566,11 +540,6 @@ const CanvasActiveRichEditor: React.FC<{
     closeBubble();
   };
 
-  const tagChoices = useMemo(
-    () => (trigger?.type === 'tag' ? getTagChoices(trigger.query) : []),
-    [trigger, getTagChoices]
-  );
-
   return (
     <div
       className="terracota-canvas-richtext terracota-editor w-full h-full overflow-y-auto cursor-text select-text"
@@ -620,41 +589,16 @@ const CanvasActiveRichEditor: React.FC<{
                 onSelect={(choice) => applyMentionChoice(editor, choice)}
               />
             )}
-            {trigger.type === 'tag' && tagChoices.length > 0 && (
-              <div
-                style={{
-                  top: Math.max(12, Math.min(trigger.position.top + 8, window.innerHeight - 240)),
-                  left: Math.max(12, Math.min(trigger.position.left, window.innerWidth - 230)),
-                  boxShadow: 'var(--shadow-lg)',
-                }}
-                onMouseDown={(e) => e.preventDefault()}
-                className="fixed z-[185] w-52 max-h-56 overflow-y-auto rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-xs select-none"
-              >
-                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  Etiket (#tag)
-                </div>
-                {tagChoices.map((item, idx) => (
-                  <button
-                    key={item.tag}
-                    type="button"
-                    onMouseEnter={() => setSelectedIndex(idx)}
-                    onClick={() => applyTagChoice(editor, item.tag)}
-                    className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md text-left cursor-pointer transition outline-none ${
-                      idx === selectedIndex
-                        ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)]'
-                        : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-1.5 truncate">
-                      <Hash size={11} className="text-[var(--accent)] shrink-0" />
-                      <span className="truncate">{item.tag}</span>
-                    </span>
-                    <span className="text-[10px] font-mono-code text-[var(--text-muted)] shrink-0">
-                      {item.isNew ? 'Yeni' : item.count}
-                    </span>
-                  </button>
-                ))}
-              </div>
+            {trigger.type === 'tag' && (
+              <TagPopup
+                notes={notes}
+                query={trigger.query}
+                position={trigger.position}
+                selectedIndex={selectedIndex}
+                onHoverIndex={setSelectedIndex}
+                onSelect={(choice) => applyTagChoice(editor, choice.tag)}
+                zIndexClass="z-[185]"
+              />
             )}
           </div>,
           document.body
@@ -985,13 +929,17 @@ const CanvasActiveRichEditor: React.FC<{
 };
 
 function highlightInlineTagsInHtml(html: string): string {
-  // Style bare #tags in text segments (outside HTML tags) as clean accent pills
-  return html.replace(/(<[^>]+>)|((?:^|[\s(>])#[a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_-]{2,40})/g, (m, tag, hashTag) => {
-    if (tag) return tag;
-    const match = String(hashTag).match(/^([\s(>]*)(#.+)$/);
-    if (!match) return m;
-    return `${match[1]}<span class="terracota-inline-tag">${match[2]}</span>`;
-  });
+  // Style bare #tags in text segments (outside HTML tags and code blocks) as italic tags
+  const parts = html.split(/(<pre[\s\S]*?<\/pre>|<code[\s\S]*?<\/code>|<[^>]+>)/gi);
+  return parts
+    .map((part) => {
+      if (part.startsWith('<')) return part;
+      return part.replace(INLINE_TAG_REGEX, (full, prefix: string, hashTag: string, tagName: string) => {
+        if (!isValidInlineTag(tagName)) return full;
+        return `${prefix}<span class="terracota-inline-tag" data-tag="${tagName.toLowerCase()}">${hashTag}</span>`;
+      });
+    })
+    .join('');
 }
 
 export const CanvasRichText: React.FC<CanvasRichTextProps> = ({

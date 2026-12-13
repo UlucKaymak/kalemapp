@@ -25,6 +25,13 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Blok İçi İtalik `#tag` Yazma & Otomatik Tamamlama
+- **Canlı Blok İçi `#tag` Dekorasyonu (`src/components/editor/extensions/InlineTagExtension.ts`, `src/styles/terracotta.css`):**
+  - Hem normal sayfa bloklarında (`NoteEditor.tsx`) hem de Canvas kartlarında (`CanvasRichTextEditor.tsx`) `#etiket` (Türkçe karakterler ve `#proje/alt-etiket` hiyerarşik etiketler dahil) yazıldığı anda gerçek zamanlı **italik** (`font-style: italic`) ve vurgu renkli olarak görüntülenir.
+  - `# ` başlık kısayolu (`H1/H2/H3`), kod blokları, satır içi kod, URL bağlantıları ve hex renk kodları (`#1f1c14`) yanlışlıkla etiket olarak işaretlenmez; `⌘+Tık` ile etiket paneline geçilebilir.
+- **`#` Etiket Otomatik Tamamlama Paneli (`src/components/editor/TagPopup.tsx`, `NoteEditor.tsx`, `CanvasRichTextEditor.tsx`):**
+  - Blok içinde `#` yazıldığında mevcut Vault etiketleri kullanım sıklığına göre listelenir ve yeni etiket oluşturma seçeneği sunulur (`Enter`/`Tab` ile eklenir, `Space`/`Esc` ile kapatılır); saf Markdown `#tag` olarak kaydedilip `shared/frontmatter.ts` (`extractTags`) ile otomatik indekslenir.
+
 ### 2026-12-14 — Canvas Zengin Metin Editörü (`@`/`#`/`[[`/`/` + Bubble Toolbar), Gerçekçi Sticky Note, `⌘V` Görsel Yapıştırma & Sade Tahta
 - **Tam Sayfa Özellikli Canvas Metin Editörü (`src/components/canvas/CanvasRichTextEditor.tsx`, `src/components/canvas/CanvasView.tsx`, `src/App.tsx`):**
   - Canvas içindeki metin kartları, yapışkan notlar ve şekiller düz `<textarea>` yerine tüm `NoteEditor` eklentilerini taşıyan TipTap zengin editöre yükseltildi (`StarterKit`, `CodeBlock`, `TaskList`, `Callout`, `Toggle`, `ImageBlock`, `FileAttachment`, `TextColor`/`TextBg`, `BlockColor`, `Wikilink`, `Mention`).

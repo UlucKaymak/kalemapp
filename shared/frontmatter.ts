@@ -186,12 +186,20 @@ export function extractTags(markdown: string, frontmatter: NoteFrontmatter): str
     .replace(/`[^`]+`/g, '')
     .replace(/https?:\/\/\S+/g, '');
 
-  const regex = /(?:^|[\s(])#([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_-]{2,40})/g;
+  const regex =
+    /(?:^|[\s([{"'“‘])#([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_][a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_/-]{0,40})(?=$|[\s.,;:!?)}\]'"”’])/g;
   let match: RegExpExecArray | null;
   while ((match = regex.exec(stripped)) !== null) {
     const tag = match[1].toLowerCase();
-    // Skip hex color codes
-    if (!/^[0-9a-f]{3,6}$/i.test(tag)) {
+    if (
+      tag.startsWith('/') ||
+      tag.endsWith('/') ||
+      !/[a-zA-ZğüşöçıİĞÜŞÖÇ]/.test(tag)
+    ) {
+      continue;
+    }
+    // Skip 6/8-digit hex color codes containing digits (e.g. #1f1c14, #fef08a)
+    if (!(/^[0-9a-f]{6}([0-9a-f]{2})?$/i.test(tag) && /\d/.test(tag))) {
       tags.add(tag);
     }
   }

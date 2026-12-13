@@ -464,4 +464,27 @@ describe('Notion Pro Base Column Calculations', () => {
     expect(reparsed.frontmatter.eposta).toBe('ekip@terracota.app');
     expect(reparsed.frontmatter.konum).toBe('İstanbul');
   });
+
+  it('extracts inline #tags inside blocks (including Turkish & nested tags) while skipping hex codes, URLs, and code blocks', () => {
+    const md = [
+      '# Başlık 1',
+      'Bu paragrafta #tasarım, (#proje/v2) ve #dev etiketleri var.',
+      'Renk kodu #1f1c14, sayı #2026 ve https://example.com#anchor yok sayılmalı.',
+      'Kod içi `#kodici` ve',
+      '```ts',
+      '// #fencedkod',
+      '```',
+    ].join('\n');
+
+    const tags = extractTags(md, { tags: ['mimari'] });
+    expect(tags).toContain('mimari');
+    expect(tags).toContain('tasarım');
+    expect(tags).toContain('proje/v2');
+    expect(tags).toContain('dev');
+    expect(tags).not.toContain('1f1c14');
+    expect(tags).not.toContain('2026');
+    expect(tags).not.toContain('anchor');
+    expect(tags).not.toContain('kodici');
+    expect(tags).not.toContain('fencedkod');
+  });
 });

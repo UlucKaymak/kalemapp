@@ -792,6 +792,21 @@ body,
   color: var(--text-primary);
 }
 
+/* Inline #tag inside any editor block or Canvas card (rendered in italic) */
+.terracota-inline-tag {
+  font-style: italic;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 0.02em 0.3em;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.12s ease, opacity 0.12s ease;
+}
+
+.terracota-inline-tag:hover {
+  opacity: 0.88;
+}
+
 /* Pure Notion Callout Block */
 .terracota-callout {
   border-radius: 8px;
@@ -1043,11 +1058,10 @@ body,
   text-decoration: underline;
 }
 .terracota-canvas-richtext .terracota-inline-tag {
-  display: inline-block;
-  padding: 0 0.35em;
+  font-style: italic;
+  font-size: 0.94em;
+  padding: 0 0.3em;
   border-radius: 4px;
-  font-size: 0.9em;
-  font-weight: 500;
   color: var(--accent);
   background: var(--accent-soft);
 }
