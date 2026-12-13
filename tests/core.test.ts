@@ -632,7 +632,7 @@ describe('Notion Pro Base Column Calculations', () => {
     const { frontmatter, content } = parseFrontmatter(starterFiles[0].content);
     expect(frontmatter.title).toBe("Kalem'e Hoş Geldin");
     expect(extractWikilinks(content)).toEqual([]);
-    expect(extractTags(content, frontmatter)).toEqual(['başlangıç']);
+    expect(extractTags(content, frontmatter)).toEqual([]);
 
     const emptyVaultDir = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-starter-'));
     try {

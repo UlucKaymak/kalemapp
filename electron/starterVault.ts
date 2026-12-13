@@ -81,7 +81,6 @@ export function getStarterVaultFiles(): StarterFile[] {
       content: `---
 title: Kalem'e Hoş Geldin
 icon: pen-line
-tags: [başlangıç]
 created: ${todayIsoDate()}
 ---
 
