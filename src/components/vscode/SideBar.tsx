@@ -34,12 +34,10 @@ import {
   FolderPlus,
   HardDrive,
   Hash,
-  HelpCircle,
   Network,
   Pencil,
   Plus,
   Search,
-  Settings,
   TableProperties,
   Trash2,
   Users,
@@ -979,32 +977,13 @@ export const SideBar: React.FC<SideBarProps> = ({
           title={t('vaultSwitcher.switchTooltip')}
           aria-expanded={vaultMenuOpen}
           aria-haspopup="menu"
-          className="flex-1 min-w-0 flex items-center gap-2 px-1.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] transition cursor-pointer text-left"
+          className="w-full min-w-0 flex items-center gap-2 px-1.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] transition cursor-pointer text-left"
         >
           <ChevronsUpDown size={14} className="text-[var(--text-muted)] shrink-0" />
           <span className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
             {displayVaultName}
           </span>
         </button>
-
-        <div className="flex items-center gap-0.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => onOpenSettings?.('shortcuts')}
-            title={t('vaultSwitcher.helpTooltip')}
-            className="w-7 h-7 rounded-md flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
-          >
-            <HelpCircle size={15} strokeWidth={1.7} />
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenSettings?.('workbench')}
-            title={t('vaultSwitcher.settingsTooltip')}
-            className="w-7 h-7 rounded-md flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
-          >
-            <Settings size={15} strokeWidth={1.7} />
-          </button>
-        </div>
 
         {/* Upward Obsidian-style Vault Switcher Popover */}
         {vaultMenuOpen && (
