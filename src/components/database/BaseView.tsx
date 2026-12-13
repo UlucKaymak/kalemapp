@@ -1223,7 +1223,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   {visibleProps.map((prop) => (
                     <th
                       key={prop.key}
-                      className="py-2 px-3 font-medium min-w-[125px] whitespace-nowrap"
+                      className={`py-2 px-3 font-medium whitespace-nowrap ${
+                        prop.type === 'multi_select' || prop.type === 'relation'
+                          ? 'min-w-[175px]'
+                          : 'min-w-[125px]'
+                      }`}
                     >
                       {prop.label}
                     </th>
