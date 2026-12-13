@@ -11,6 +11,11 @@ import type {
   NoteSummary,
 } from '@shared/types';
 import { AppIcon } from '@/components/common/AppIcon';
+import {
+  CroppedImage,
+  ImageCropModal,
+  isCropped,
+} from '@/components/common/ImageCropModal';
 import { InkStrokePath, InkToolbar } from '@/components/common/InkToolbar';
 import {
   HIGHLIGHTER_OPACITY,
@@ -22,6 +27,7 @@ import { useWorkspace } from '@/context/WorkspaceContext';
 import {
   ArrowRight,
   Copy,
+  Crop,
   Diamond,
   ExternalLink,
   FileText,
@@ -265,6 +271,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   } | null>(null);
   const [activeStroke, setActiveStroke] = useState<CanvasStroke | null>(null);
   const [erasingStrokeIds, setErasingStrokeIds] = useState<Set<string>>(() => new Set());
+  const [croppingImageNodeId, setCroppingImageNodeId] = useState<string | null>(null);
   const dataRef = useRef(data);
   dataRef.current = data;
 
@@ -1670,15 +1677,64 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   </div>
                 )}
 
-                {/* PASTED / DROPPED IMAGE CARD */}
+                {/* PASTED / DROPPED IMAGE CARD (with Non-Destructive Crop & Editable Caption) */}
                 {isImage && node.src && (
-                  <div className="w-full h-full rounded-[11px] overflow-hidden bg-[var(--vsc-sidebar-bg)] flex items-center justify-center">
-                    <img
-                      src={resolveAssetUrl(node.src)}
-                      alt={node.label || 'Canvas görseli'}
-                      draggable={false}
-                      className="w-full h-full object-contain pointer-events-none select-none"
-                    />
+                  <div className="w-full h-full flex flex-col rounded-[11px] overflow-hidden bg-[var(--vsc-sidebar-bg)]">
+                    <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
+                      <CroppedImage
+                        src={resolveAssetUrl(node.src)}
+                        alt={node.caption || node.label || 'Canvas görseli'}
+                        crop={node.crop}
+                        fillContainer
+                        className="pointer-events-none"
+                      />
+                    </div>
+                    {(isEditing || node.caption) && (
+                      <div
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => e.stopPropagation()}
+                        onDoubleClick={(e) => e.stopPropagation()}
+                        className="shrink-0 px-2.5 py-1.5 border-t border-[var(--vsc-border)] bg-[var(--vsc-elevated)]/90"
+                      >
+                        {isEditing ? (
+                          <input
+                            autoFocus
+                            type="text"
+                            value={node.caption || ''}
+                            onChange={(e) =>
+                              commitData(
+                                (prev) => ({
+                                  ...prev,
+                                  nodes: prev.nodes.map((n) =>
+                                    n.id === node.id
+                                      ? { ...n, caption: e.target.value }
+                                      : n
+                                  ),
+                                }),
+                                false
+                              )
+                            }
+                            onKeyDown={(e) => {
+                              e.stopPropagation();
+                              if (e.key === 'Enter' || e.key === 'Escape') {
+                                setEditingNodeId(null);
+                              }
+                            }}
+                            onBlur={() => setEditingNodeId(null)}
+                            placeholder="Alt metin yaz..."
+                            className="w-full bg-transparent text-center text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                          />
+                        ) : (
+                          <div
+                            onClick={() => setEditingNodeId(node.id)}
+                            className="text-center text-[11.5px] text-[var(--text-secondary)] truncate cursor-text hover:text-[var(--text-primary)]"
+                            title="Alt metni düzenlemek için tıkla"
+                          >
+                            {node.caption}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -1967,6 +2023,35 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         </button>
                       ))}
                     </div>
+                  </>
+                )}
+
+                {/* Image Controls (Crop & Caption) when an Image Node is Selected */}
+                {selectedNodes.length === 1 && selectedNodes[0].type === 'image' && (
+                  <>
+                    <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
+                    <button
+                      type="button"
+                      onClick={() => setCroppingImageNodeId(selectedNodes[0].id)}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] cursor-pointer transition outline-none ${
+                        isCropped(selectedNodes[0].crop)
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                      }`}
+                      title="Görseli kırp"
+                    >
+                      <Crop size={12} />
+                      <span>Kırp</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingNodeId(selectedNodes[0].id)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition outline-none"
+                      title="Görsel altı metnini düzenle"
+                    >
+                      <Type size={12} />
+                      <span>Alt metin</span>
+                    </button>
                   </>
                 )}
 
@@ -2260,6 +2345,44 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Interactive Crop Modal for Canvas Image Nodes */}
+      {croppingImageNodeId && (() => {
+        const target = data.nodes.find((n) => n.id === croppingImageNodeId);
+        if (!target || target.type !== 'image' || !target.src) return null;
+        return (
+          <ImageCropModal
+            src={resolveAssetUrl(target.src)}
+            initialCrop={target.crop}
+            onApply={(nextCrop, naturalAspect) => {
+              commitData((prev) => ({
+                ...prev,
+                nodes: prev.nodes.map((n) => {
+                  if (n.id !== target.id) return n;
+                  let nextHeight = n.height;
+                  if (naturalAspect && naturalAspect > 0) {
+                    const effectiveRatio = nextCrop
+                      ? (naturalAspect * nextCrop.w) / nextCrop.h
+                      : naturalAspect;
+                    const captionExtra = n.caption ? 30 : 0;
+                    nextHeight = Math.max(
+                      90,
+                      Math.round(n.width / Math.max(0.25, effectiveRatio)) + captionExtra
+                    );
+                  }
+                  return {
+                    ...n,
+                    crop: nextCrop || undefined,
+                    height: nextHeight,
+                  };
+                }),
+              }));
+              setCroppingImageNodeId(null);
+            }}
+            onClose={() => setCroppingImageNodeId(null)}
+          />
+        );
+      })()}
     </div>
   );
 };

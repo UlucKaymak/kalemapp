@@ -351,6 +351,15 @@ describe('Markdown Block & Inline Color Round-Trip', () => {
     );
     expect(calloutHtml).toContain('data-callout-icon="rocket"');
     expect(calloutHtml).toContain('data-callout-icon="\u{1F525}"');
+
+    // Image block with caption and non-destructive crop metadata
+    const imgHtml = markdownToHtml(
+      '![Örnek açıklama](_assets/photo.png "crop=10,15,80,70")'
+    );
+    expect(imgHtml).toContain('data-type="image-block"');
+    expect(imgHtml).toContain('data-alt="Örnek açıklama"');
+    expect(imgHtml).toContain('data-src="_assets/photo.png"');
+    expect(imgHtml).toContain('data-crop="10,15,80,70"');
   });
 });
 

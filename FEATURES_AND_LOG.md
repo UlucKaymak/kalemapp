@@ -25,6 +25,16 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Görsel Kırpma (Crop) ve Alt Metin (Caption) Düzenleme
+- **Etkileşimli Kırpma Modalı & Tahribatsız Görsel Çizici (`src/components/common/ImageCropModal.tsx`):**
+  - 4 köşe + 4 kenar tutamacı, orta sürükleme, üçler kuralı kılavuz çizgisi ve oran önayarları (`Serbest`, `16:9`, `4:3`, `1:1`, `3:4`, `9:16`) ile 60fps etkileşimli görsel kırpma penceresi eklendi.
+  - Kırpma tahribatsız (non-destructive) yüzdelik koordinatlarla saklanır (`Sıfırla` ile istenildiği zaman orijinal görsele dönülebilir; hem yerel `_assets/` hem uzak `https://` görsellerde CORS sorunu olmadan çalışır).
+- **Sayfa Görselleri & Markdown Kalıcılığı (`src/components/editor/extensions/ImageBlockNode.tsx`, `src/lib/markdown.ts`):**
+  - Görsel üzerindeki araç çubuğuna **Kırp** ve **Alt metin** düğmeleri eklendi; alt metin girişi ProseMirror olaylarından yalıtıldı (`Enter` ile kaydeder, `Esc` ile iptal eder, doğrudan tıklayarak düzenlenir).
+  - Kırpma verisi standart Markdown başlık sözdiziminde (`![Alt metin](_assets/ornek.png "crop=10,15,80,70")`) kayıpsız saklanır.
+- **Canvas Görsel Kartları (`shared/types.ts`, `src/components/canvas/CanvasView.tsx`):**
+  - Canvas üzerine yapıştırılan/bırakılan görseller için seçili üst araç çubuğuna **Kırp** ve **Alt metin** eklendi; kırpma uygulandığında kart yüksekliği yeni orana göre otomatik uyarlanır.
+
 ### 2026-12-14 — Paralel Geliştirme Birleştirme & Uyumluluk Düzeltmeleri
 - **Eski `Terracota` `userData` & Varlık Geçişi (`electron/main.ts`, `electron/vaultService.ts`, `src/lib/vaultClient.ts`, `src/lib/inkEngine.ts`, `src/components/editor/PropertiesBar.tsx`):**
   - `app.setName('Kalem')` sonrası eski `~/Library/Application Support/Terracota/terracota-config.json` ve `terracota-secrets.json` dosyalarının otomatik okunması sağlandı.
