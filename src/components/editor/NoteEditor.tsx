@@ -1401,8 +1401,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               />
             </div>
 
-            {/* Borderless Notion Properties Table (hidden on clean pages until added) */}
+            {/* Borderless Properties Table (unified with BasePropertyCell; hidden on clean pages until added) */}
             <PropertiesBar
+              note={note}
               frontmatter={frontmatter}
               forceShowAddMenu={forcePropertyMenu}
               onCloseForceAddMenu={() => setForcePropertyMenu(false)}
