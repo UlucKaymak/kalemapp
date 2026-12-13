@@ -808,7 +808,25 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           ? matchedChild.firstElementChild
           : matchedChild.querySelector('.terracota-inline-base-breakout > div')
       ) as HTMLElement | null;
-      const targetBox = inlineBaseCard || matchedChild;
+      const markdownTable = matchedChild.classList.contains('tableWrapper')
+        ? (matchedChild.querySelector('table') as HTMLElement | null)
+        : null;
+      const calloutBox =
+        node.type.name === 'callout'
+          ? ((matchedChild.querySelector('.terracota-callout') as HTMLElement | null) ||
+              matchedChild)
+          : null;
+      const cardChildBox =
+        !inlineBaseCard &&
+        !markdownTable &&
+        !calloutBox &&
+        (node.type.name === 'codeBlock' ||
+          node.type.name === 'imageBlock' ||
+          node.type.name === 'fileAttachment')
+          ? (matchedChild.querySelector('[data-node-view-wrapper] > div') as HTMLElement | null)
+          : null;
+      const targetBox =
+        inlineBaseCard || markdownTable || calloutBox || cardChildBox || matchedChild;
       const targetRect = targetBox.getBoundingClientRect();
       const handleWidth = 46;
       const rawLeft = targetRect.left - containerRect.left - handleWidth;
@@ -818,13 +836,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         : -46;
       const verticalOffset = inlineBaseCard
         ? 8
-        : node.type.name === 'horizontalRule'
-          ? -11
-          : matchedChild.tagName === 'H1'
-            ? 8
-            : matchedChild.tagName === 'H2'
-              ? 4
-              : 3;
+        : markdownTable
+          ? 7
+          : calloutBox
+            ? 14
+            : cardChildBox
+              ? 6
+              : node.type.name === 'horizontalRule'
+                ? -11
+                : matchedChild.tagName === 'H1'
+                  ? 8
+                  : matchedChild.tagName === 'H2'
+                    ? 4
+                    : 3;
       setHoveredBlock({
         top: targetRect.top - containerRect.top + verticalOffset,
         left: Math.max(minLeft, rawLeft),
