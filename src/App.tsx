@@ -403,6 +403,56 @@ export const App: React.FC = () => {
     [client, activeTabId]
   );
 
+  const handleMoveNote = useCallback(
+    async (noteId: string, targetFolder: string) => {
+      const moved = await client.moveNote(noteId, targetFolder);
+      if (!moved || moved.id === noteId) return;
+      setLoadedNotes((prev) => {
+        const next = { ...prev };
+        delete next[noteId];
+        next[moved.id] = moved;
+        return next;
+      });
+      const oldTabId = `note:${noteId}`;
+      const newTabId = `note:${moved.id}`;
+      setOpenTabs((prev) =>
+        prev.map((t) =>
+          t.id === oldTabId
+            ? { ...t, id: newTabId, title: moved.title, icon: moved.icon }
+            : t
+        )
+      );
+      if (activeTabId === oldTabId) setActiveTabId(newTabId);
+      setPeekNoteId((curr) => (curr === noteId ? moved.id : curr));
+      const index = await client.scanVault();
+      setVault(index);
+    },
+    [client, activeTabId]
+  );
+
+  const handleDuplicateNote = useCallback(
+    async (noteId: string) => {
+      const existing = await client.readNote(noteId);
+      if (!existing) return;
+      const created = await client.createNote({
+        folder: existing.folder,
+        title: `${existing.title} (Kopya)`,
+        frontmatter: { ...existing.frontmatter, title: `${existing.title} (Kopya)` },
+        content: existing.content,
+      });
+      const index = await client.scanVault();
+      setVault(index);
+      setLoadedNotes((prev) => ({ ...prev, [created.id]: created }));
+      const tabId = `note:${created.id}`;
+      setOpenTabs((prev) => [
+        ...prev,
+        { id: tabId, kind: 'note', title: created.title, icon: created.icon },
+      ]);
+      setActiveTabId(tabId);
+    },
+    [client]
+  );
+
   const handleDeleteNote = useCallback(
     async (noteId: string) => {
       await client.deleteNote(noteId);
@@ -731,6 +781,8 @@ export const App: React.FC = () => {
               setModalIcon('🗂️');
             }}
             onRenameNote={handleRenameNote}
+            onMoveNote={handleMoveNote}
+            onDuplicateNote={handleDuplicateNote}
             onDeleteNote={handleDeleteNote}
             onDeleteFolder={handleDeleteFolder}
             onRevealInFileManager={(relPath) => client.revealInFileManager(relPath)}

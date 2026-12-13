@@ -425,6 +425,28 @@ function createBrowserFallbackAPI(): TerracotaAPI {
       notify();
       return parseDoc(newId, store.files[newId]);
     },
+    moveNote: async (noteId, targetFolder) => {
+      const store = loadMemoryStore();
+      const entry = store.files[noteId];
+      if (!entry) return null;
+      const doc = parseDoc(noteId, entry);
+      const cleanFolder = targetFolder.replace(/^\/+|\/+$/g, '');
+      if (cleanFolder === doc.folder) return doc;
+      if (cleanFolder && !store.folders.includes(cleanFolder)) {
+        store.folders.push(cleanFolder);
+      }
+      let newId = cleanFolder ? `${cleanFolder}/${doc.name}.md` : `${doc.name}.md`;
+      if (store.files[newId]) {
+        newId = cleanFolder
+          ? `${cleanFolder}/${doc.name} ${Date.now().toString().slice(-3)}.md`
+          : `${doc.name} ${Date.now().toString().slice(-3)}.md`;
+      }
+      delete store.files[noteId];
+      store.files[newId] = { ...entry, updatedAt: Date.now() };
+      saveMemoryStore(store);
+      notify();
+      return parseDoc(newId, store.files[newId]);
+    },
     deleteNote: async (noteId) => {
       const store = loadMemoryStore();
       if (!store.files[noteId]) return false;

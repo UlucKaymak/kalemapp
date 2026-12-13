@@ -11,6 +11,8 @@ const api: TerracotaAPI = {
   writeNoteRaw: (noteId, raw) => ipcRenderer.invoke('note:write-raw', noteId, raw),
   createNote: (options) => ipcRenderer.invoke('note:create', options),
   renameNote: (noteId, newTitle) => ipcRenderer.invoke('note:rename', noteId, newTitle),
+  moveNote: (noteId, targetFolder) =>
+    ipcRenderer.invoke('note:move', noteId, targetFolder),
   deleteNote: (noteId) => ipcRenderer.invoke('note:delete', noteId),
   createFolder: (parentFolder, name) =>
     ipcRenderer.invoke('folder:create', parentFolder, name),

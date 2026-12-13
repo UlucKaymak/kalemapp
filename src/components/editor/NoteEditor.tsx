@@ -22,6 +22,7 @@ import { InlineBaseNode } from './extensions/InlineBaseNode';
 import { ImageBlockNode } from './extensions/ImageBlockNode';
 import { FileAttachmentNode } from './extensions/FileAttachmentNode';
 import { ColumnsNode, ColumnNode } from './extensions/ColumnsNode';
+import { CodeBlockNode } from './extensions/CodeBlockNode';
 import { SlashMenu, filterSlashCommands, type SlashCommandItem } from './SlashMenu';
 import {
   WikilinkPopup,
@@ -369,7 +370,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
+        codeBlock: false,
       }),
+      CodeBlockNode,
       Placeholder.configure({
         placeholder: ({ node, editor: ed }) => {
           if (node.type.name === 'heading') return 'Başlık';

@@ -431,6 +431,38 @@ export async function renameNote(
   return parseNoteFile(vaultPath, targetRel);
 }
 
+export async function moveNote(
+  vaultPath: string,
+  noteId: string,
+  targetFolder: string
+): Promise<NoteDocument | null> {
+  const existing = await readNote(vaultPath, noteId);
+  if (!existing) return null;
+
+  const cleanFolder = targetFolder.replace(/^\/+|\/+$/g, '');
+  if (cleanFolder === existing.folder) return existing;
+
+  const fileName = `${existing.name}.md`;
+  let targetRel = cleanFolder ? `${cleanFolder}/${fileName}` : fileName;
+  let targetAbs = ensureInsideVault(vaultPath, targetRel);
+  const oldAbs = ensureInsideVault(vaultPath, noteId);
+
+  try {
+    await fs.access(targetAbs);
+    const suffix = Date.now().toString().slice(-4);
+    targetRel = cleanFolder
+      ? `${cleanFolder}/${existing.name} ${suffix}.md`
+      : `${existing.name} ${suffix}.md`;
+    targetAbs = ensureInsideVault(vaultPath, targetRel);
+  } catch {
+    // available
+  }
+
+  await fs.mkdir(path.dirname(targetAbs), { recursive: true });
+  await fs.rename(oldAbs, targetAbs);
+  return parseNoteFile(vaultPath, targetRel);
+}
+
 export async function deleteNote(
   vaultPath: string,
   noteId: string

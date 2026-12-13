@@ -11,6 +11,7 @@ import {
   deleteFolder,
   deleteNote,
   ensureStarterVault,
+  moveNote,
   readNote,
   renameNote,
   resolveSafeAssetAbsPath,
@@ -206,6 +207,14 @@ function registerIpcHandlers() {
     async (_event, noteId: string, newTitle: string) => {
       suppressWatchBriefly();
       return renameNote(activeVaultPath, noteId, newTitle);
+    }
+  );
+
+  ipcMain.handle(
+    'note:move',
+    async (_event, noteId: string, targetFolder: string) => {
+      suppressWatchBriefly();
+      return moveNote(activeVaultPath, noteId, targetFolder);
     }
   );
 

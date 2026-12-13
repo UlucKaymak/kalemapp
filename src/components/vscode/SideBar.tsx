@@ -20,6 +20,7 @@ import {
   CheckCircle2,
   ChevronRight,
   ChevronsDownUp,
+  Copy,
   Database,
   ExternalLink,
   FilePlus,
@@ -68,6 +69,8 @@ interface SideBarProps {
   onCreateFolder: (parentFolder?: string) => void;
   onCreateDatabase: () => void;
   onRenameNote: (noteId: string, newTitle: string) => Promise<void>;
+  onMoveNote: (noteId: string, targetFolder: string) => Promise<void>;
+  onDuplicateNote: (noteId: string) => Promise<void>;
   onDeleteNote: (noteId: string) => Promise<void>;
   onDeleteFolder: (folderPath: string) => Promise<void>;
   onRevealInFileManager: (relativePath: string) => Promise<boolean>;
@@ -104,6 +107,8 @@ export const SideBar: React.FC<SideBarProps> = ({
   onCreateFolder,
   onCreateDatabase,
   onRenameNote,
+  onMoveNote,
+  onDuplicateNote,
   onDeleteNote,
   onDeleteFolder,
   onRevealInFileManager,
@@ -142,6 +147,8 @@ export const SideBar: React.FC<SideBarProps> = ({
   } | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
+  const [dropTargetFolder, setDropTargetFolder] = useState<string | null>(null);
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
 
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
@@ -225,15 +232,35 @@ export const SideBar: React.FC<SideBarProps> = ({
                 toggleFolder(node.id);
               }
             }}
+            onDragOver={(e) => {
+              if (!draggedNoteId) return;
+              e.preventDefault();
+              setDropTargetFolder(node.path);
+            }}
+            onDragLeave={() => {
+              setDropTargetFolder((curr) => (curr === node.path ? null : curr));
+            }}
+            onDrop={async (e) => {
+              e.preventDefault();
+              const noteId = draggedNoteId || e.dataTransfer.getData('text/plain');
+              setDropTargetFolder(null);
+              setDraggedNoteId(null);
+              if (noteId) {
+                setExpandedFolders((prev) => ({ ...prev, [node.id]: true }));
+                await onMoveNote(noteId, node.path);
+              }
+            }}
             onContextMenu={(e) => {
               e.preventDefault();
               e.stopPropagation();
               setContextMenu({ x: e.clientX, y: e.clientY, node });
             }}
             className={`group flex items-center gap-1 h-[24px] pr-2 text-[13px] cursor-pointer select-none transition-colors ${
-              isActiveDb
-                ? 'bg-[var(--vsc-active)] text-[var(--text-primary)]'
-                : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+              dropTargetFolder === node.path
+                ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] ring-1 ring-inset ring-[var(--accent)]'
+                : isActiveDb
+                  ? 'bg-[var(--vsc-active)] text-[var(--text-primary)]'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
             }`}
             style={{ paddingLeft: `${8 + depth * 12}px` }}
           >
@@ -337,6 +364,16 @@ export const SideBar: React.FC<SideBarProps> = ({
       <button
         key={node.id}
         type="button"
+        draggable
+        onDragStart={(e) => {
+          setDraggedNoteId(node.id);
+          e.dataTransfer.setData('text/plain', node.id);
+          e.dataTransfer.effectAllowed = 'move';
+        }}
+        onDragEnd={() => {
+          setDraggedNoteId(null);
+          setDropTargetFolder(null);
+        }}
         onClick={() => onSelectNote(node.id)}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -344,6 +381,8 @@ export const SideBar: React.FC<SideBarProps> = ({
           setContextMenu({ x: e.clientX, y: e.clientY, node });
         }}
         className={`w-full flex items-center gap-1.5 h-[24px] pr-2 text-[13px] text-left cursor-pointer select-none transition-colors outline-none ${
+          draggedNoteId === node.id ? 'opacity-45' : ''
+        } ${
           isActive
             ? 'bg-[var(--vsc-active)] text-[var(--text-primary)] font-medium'
             : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
@@ -471,7 +510,29 @@ export const SideBar: React.FC<SideBarProps> = ({
             <button
               type="button"
               onClick={() => setSecVault((v) => !v)}
-              className="w-full h-[22px] px-1.5 flex items-center gap-1 text-[11px] font-bold tracking-wider uppercase text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] cursor-pointer shrink-0"
+              onDragOver={(e) => {
+                if (!draggedNoteId) return;
+                e.preventDefault();
+                setDropTargetFolder('__ROOT__');
+              }}
+              onDragLeave={() => {
+                setDropTargetFolder((curr) => (curr === '__ROOT__' ? null : curr));
+              }}
+              onDrop={async (e) => {
+                e.preventDefault();
+                const noteId = draggedNoteId || e.dataTransfer.getData('text/plain');
+                setDropTargetFolder(null);
+                setDraggedNoteId(null);
+                if (noteId) {
+                  await onMoveNote(noteId, '');
+                }
+              }}
+              className={`w-full h-[22px] px-1.5 flex items-center gap-1 text-[11px] font-bold tracking-wider uppercase cursor-pointer shrink-0 transition-colors ${
+                dropTargetFolder === '__ROOT__'
+                  ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] ring-1 ring-inset ring-[var(--accent)]'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
+              }`}
+              title="Kök klasöre taşımak için notu buraya sürükle"
             >
               <ChevronRight
                 size={13}
@@ -918,14 +979,28 @@ export const SideBar: React.FC<SideBarProps> = ({
             )}
 
             {contextMenu.node.type === 'note' && (
-              <button
-                type="button"
-                onClick={() => startInlineRename(contextMenu.node)}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
-              >
-                <Pencil size={13} className="text-[var(--text-secondary)]" />
-                <span>Rename</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => startInlineRename(contextMenu.node)}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                >
+                  <Pencil size={13} className="text-[var(--text-secondary)]" />
+                  <span>Rename</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const targetId = contextMenu.node.id;
+                    setContextMenu(null);
+                    await onDuplicateNote(targetId);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                >
+                  <Copy size={13} className="text-[var(--text-secondary)]" />
+                  <span>Çoğalt</span>
+                </button>
+              </>
             )}
 
             <button

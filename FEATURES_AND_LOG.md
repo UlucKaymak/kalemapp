@@ -25,6 +25,13 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-13 — Saf Notion Deneyimi (Local-First + Obsidian Wikilink & Bases)
+- **Notion Side Peek (`src/components/editor/SidePeekPanel.tsx`):** Herhangi bir tam Base veya sayfa içi Inline Base kaydına tıklayınca mevcut sayfadan ayrılmadan sağda yeniden boyutlandırılabilir canlı Notion editörü açılır (`Esc` ile kapat, `⤢` ile tam sekmeye genişlet, `⌘+Tık` ile doğrudan tam sekmede aç, `+ Yeni` yeni kaydı anında Side Peek'te açar).
+- **Inline Base Tam Parite (`BaseViewsBar.tsx`, `BasePropertiesMenu.tsx`, `InlineBaseNode.tsx`):** Sayfa içi gömülü Base'lere görünüm ekleme/çıkarma/yeniden adlandırma/çoğaltma/tip değiştirme, 15 tipli **Özellikler** (sütun ekle/sil/gizle), **Pano sürükle-bırak**, `Group By` seçici, **Takvim** görünümü ve tablo altı `+ Yeni` eklendi.
+- **Klavye Akışı, Flush & Canlı Senkron (`NoteEditor.tsx`, `App.tsx`):** Başlık ↔ gövde arasında `Enter` / `↓` / `↑` / `Backspace` geçişi; sekme veya Side Peek kapanırken bekleyen debounce kaydını kaybetmeden anında diske yazma (`flush`); `chokidar` dış değişiklikleri ve Base ↔ Side Peek özellik düzenlemelerini anlık senkronlama.
+- **Çoklu Sütun Bloğu (`ColumnsNode.ts`, `markdown.ts`):** `/2sutun` ve `/3sutun` komutlarıyla yan yana Notion sütun düzeni (`:::columns` / `:::column` taşınabilir Markdown formatı).
+- **Notion Kod Bloğu & Gezgin Sürükle-Bırak (`CodeBlockNode.tsx`, `SideBar.tsx`, `vaultService.ts`):** Kod bloklarına dil seçici + tek tıkla kopyala başlığı; sol VS Code gezgininde notları klasörler ve Base'ler arasında sürükle-bırak taşıma (`note:move`), sağ tıkla **Çoğalt**, **Rename**, **Finder/Explorer'da Göster** ve **Delete**.
+
 ### 2026-12-13 — Adım 2, 3 ve 4: Yerel `@Mention` + Inbox, Inline Bases (`/base`) ve `_assets/` Dosya Ekleri
 - **Yerel `@Mention` & Ekip Sistemi (Adım 2):**
   - `Üyeler/` (`Members`) Base klasörü otomatik ekip dizini olarak taranır (`MemberProfile`), her üye gerçek bir `.md` dosyasıdır.

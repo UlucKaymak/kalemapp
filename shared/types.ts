@@ -226,6 +226,7 @@ export interface TerracotaAPI {
     frontmatter?: NoteFrontmatter;
   }) => Promise<NoteDocument>;
   renameNote: (noteId: string, newTitle: string) => Promise<NoteDocument | null>;
+  moveNote: (noteId: string, targetFolder: string) => Promise<NoteDocument | null>;
   deleteNote: (noteId: string) => Promise<boolean>;
   createFolder: (parentFolder: string, name: string) => Promise<string>;
   deleteFolder: (folderPath: string) => Promise<boolean>;
