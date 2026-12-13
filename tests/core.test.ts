@@ -237,7 +237,7 @@ describe('Color Themes & Dynamic System Accent Engine', () => {
     expect(THEME_STYLES.map((s) => s.id)).toEqual([
       'monochrome',
       'contrast',
-      'solarized',
+      'catppuccin',
     ]);
     expect(resolveAppearanceMode('dark', false)).toBe('dark');
     expect(resolveAppearanceMode('light', true)).toBe('light');

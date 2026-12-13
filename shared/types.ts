@@ -2,7 +2,7 @@ export type ThemeMode = 'light' | 'dark';
 
 export type AppearanceMode = 'dark' | 'light' | 'system';
 
-export type ThemeStyleId = 'monochrome' | 'contrast' | 'solarized';
+export type ThemeStyleId = 'monochrome' | 'contrast' | 'catppuccin';
 
 export type LocaleSetting = 'auto' | 'tr' | 'en';
 export type ResolvedLocale = 'tr' | 'en';

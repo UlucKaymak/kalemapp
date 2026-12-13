@@ -256,54 +256,54 @@
   --notion-code-bg: #f2f2f2;
 }
 
-/* Solarized — Dark (Classic Base03/Base02/Base1/Base2) */
-[data-theme="dark"][data-theme-style="solarized"] {
-  --vsc-activity-bg: #00212b;
-  --vsc-sidebar-bg: #073642;
-  --vsc-titlebar-bg: #00212b;
-  --vsc-tabbar-bg: #00212b;
-  --vsc-tab-inactive-bg: #00212b;
-  --vsc-tab-active-bg: #002b36;
-  --vsc-editor-bg: #002b36;
-  --vsc-elevated: #093d4a;
-  --vsc-subtle: #0e4a59;
-  --vsc-hover: rgba(147, 161, 161, 0.1);
-  --vsc-active: rgba(147, 161, 161, 0.18);
-  --vsc-border: #114350;
-  --vsc-border-strong: #266070;
-  --vsc-tree-indent: rgba(147, 161, 161, 0.16);
-  --vsc-statusbar-bg: #00212b;
-  --vsc-statusbar-fg: #93a1a1;
-  --text-primary: #eee8d5;
-  --text-secondary: #93a1a1;
-  --text-muted: #657b83;
-  --notion-callout-bg: #073642;
-  --notion-code-bg: #00212b;
+/* Catppuccin — Dark (Mocha) */
+[data-theme="dark"][data-theme-style="catppuccin"] {
+  --vsc-activity-bg: #11111b;
+  --vsc-sidebar-bg: #181825;
+  --vsc-titlebar-bg: #11111b;
+  --vsc-tabbar-bg: #11111b;
+  --vsc-tab-inactive-bg: #11111b;
+  --vsc-tab-active-bg: #1e1e2e;
+  --vsc-editor-bg: #1e1e2e;
+  --vsc-elevated: #262637;
+  --vsc-subtle: #313244;
+  --vsc-hover: rgba(205, 214, 244, 0.07);
+  --vsc-active: rgba(205, 214, 244, 0.13);
+  --vsc-border: #313244;
+  --vsc-border-strong: #45475a;
+  --vsc-tree-indent: rgba(205, 214, 244, 0.12);
+  --vsc-statusbar-bg: #11111b;
+  --vsc-statusbar-fg: #bac2de;
+  --text-primary: #cdd6f4;
+  --text-secondary: #a6adc8;
+  --text-muted: #7f849c;
+  --notion-callout-bg: #262637;
+  --notion-code-bg: #181825;
 }
 
-/* Solarized — Light (Classic Base3/Base2/Base01/Base00) */
-[data-theme="light"][data-theme-style="solarized"] {
-  --vsc-activity-bg: #e6dfc9;
-  --vsc-sidebar-bg: #eee8d5;
-  --vsc-titlebar-bg: #e6dfc9;
-  --vsc-tabbar-bg: #e6dfc9;
-  --vsc-tab-inactive-bg: #e6dfc9;
-  --vsc-tab-active-bg: #fdf6e3;
-  --vsc-editor-bg: #fdf6e3;
-  --vsc-elevated: #fffbf0;
-  --vsc-subtle: #e5dec9;
-  --vsc-hover: rgba(7, 54, 66, 0.06);
-  --vsc-active: rgba(7, 54, 66, 0.11);
-  --vsc-border: #d8cfb6;
-  --vsc-border-strong: #bfb497;
-  --vsc-tree-indent: rgba(7, 54, 66, 0.12);
-  --vsc-statusbar-bg: #e6dfc9;
-  --vsc-statusbar-fg: #586e75;
-  --text-primary: #073642;
-  --text-secondary: #586e75;
-  --text-muted: #839496;
-  --notion-callout-bg: #eee8d5;
-  --notion-code-bg: #f3ecda;
+/* Catppuccin — Light (Latte) */
+[data-theme="light"][data-theme-style="catppuccin"] {
+  --vsc-activity-bg: #dce0e8;
+  --vsc-sidebar-bg: #e6e9ef;
+  --vsc-titlebar-bg: #dce0e8;
+  --vsc-tabbar-bg: #dce0e8;
+  --vsc-tab-inactive-bg: #dce0e8;
+  --vsc-tab-active-bg: #eff1f5;
+  --vsc-editor-bg: #eff1f5;
+  --vsc-elevated: #f5f7fa;
+  --vsc-subtle: #ccd0da;
+  --vsc-hover: rgba(76, 79, 105, 0.06);
+  --vsc-active: rgba(76, 79, 105, 0.11);
+  --vsc-border: #ccd0da;
+  --vsc-border-strong: #bcc0cc;
+  --vsc-tree-indent: rgba(76, 79, 105, 0.12);
+  --vsc-statusbar-bg: #dce0e8;
+  --vsc-statusbar-fg: #5c5f77;
+  --text-primary: #4c4f69;
+  --text-secondary: #6c6f85;
+  --text-muted: #8c8fa1;
+  --notion-callout-bg: #e6e9ef;
+  --notion-code-bg: #e6e9ef;
 }
 
 * {

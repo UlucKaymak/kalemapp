@@ -74,11 +74,11 @@ export const App: React.FC = () => {
 
   const [themeStyle, setThemeStyle] = useState<ThemeStyleId>(() => {
     const saved = localStorage.getItem('terracota_theme_style');
-    if (saved === 'monochrome' || saved === 'contrast' || saved === 'solarized') {
+    if (saved === 'monochrome' || saved === 'contrast' || saved === 'catppuccin') {
       return saved;
     }
     const legacy = localStorage.getItem('terracota_color_theme');
-    if (legacy === 'solarized-light') return 'solarized';
+    if (legacy === 'catppuccin-mocha') return 'catppuccin';
     return 'monochrome';
   });
 
