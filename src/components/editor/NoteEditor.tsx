@@ -758,7 +758,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     >
       {mode === 'rich' ? (
         <div
-          className="flex-1 overflow-y-auto relative"
+          className="notion-page-scroller flex-1 overflow-y-auto overflow-x-hidden relative"
           onScroll={() => {
             if (bubble) setBubble(null);
           }}

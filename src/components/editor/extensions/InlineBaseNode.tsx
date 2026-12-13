@@ -102,9 +102,9 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
 
   const visibleProps = useMemo(() => {
     if (!base || !activeView) return [];
-    return base.properties
-      .filter((p) => !activeView.hiddenProperties.includes(p.key))
-      .slice(0, 5);
+    return base.properties.filter(
+      (p) => !activeView.hiddenProperties.includes(p.key)
+    );
   }, [base, activeView]);
 
   const handleQuickAdd = async () => {
@@ -209,7 +209,10 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
   };
 
   return (
-    <NodeViewWrapper className="my-5 select-none" contentEditable={false}>
+    <NodeViewWrapper
+      className="terracota-inline-base-breakout my-6 select-none"
+      contentEditable={false}
+    >
       <div className="rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] overflow-hidden">
         {/* Compact Notion Inline Base Header */}
         <div className="flex items-center justify-between gap-2 px-3.5 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 flex-wrap">
@@ -377,14 +380,23 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               })()}
             </div>
           ) : (
-            /* Default compact Table */
+            /* Full-width clean Table */
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
+              <table className="terracota-base-table text-left text-xs">
                 <thead>
-                  <tr className="border-b border-[var(--vsc-border)] text-[var(--text-muted)]">
-                    <th className="py-1.5 px-2 font-medium">Not</th>
+                  <tr className="text-[var(--text-muted)]">
+                    <th className="py-2 px-3 font-medium min-w-[280px] whitespace-nowrap">
+                      Not
+                    </th>
                     {visibleProps.map((p) => (
-                      <th key={p.key} className="py-1.5 px-2 font-medium whitespace-nowrap">
+                      <th
+                        key={p.key}
+                        className={`py-2 px-3 font-medium whitespace-nowrap ${
+                          p.type === 'multi_select' || p.type === 'relation'
+                            ? 'min-w-[180px]'
+                            : 'min-w-[120px]'
+                        }`}
+                      >
                         {p.label}
                       </th>
                     ))}
@@ -394,20 +406,20 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                   {records.map((rec) => (
                     <tr
                       key={rec.id}
-                      className="border-b border-[var(--vsc-border)]/60 hover:bg-[var(--notion-hover)]"
+                      className="hover:bg-[var(--notion-hover)] transition"
                     >
-                      <td className="py-1.5 px-2">
+                      <td className="py-2 px-3 min-w-[280px] max-w-[420px]">
                         <button
                           type="button"
                           onClick={() => onOpenNote(rec.id)}
-                          className="flex items-center gap-1.5 font-medium text-[var(--text-primary)] hover:text-[var(--accent)] cursor-pointer"
+                          className="flex items-center gap-2 font-medium text-[var(--text-primary)] hover:opacity-80 cursor-pointer text-left w-full outline-none"
                         >
-                          <span>{rec.icon || '📄'}</span>
-                          <span>{rec.title}</span>
+                          <span className="shrink-0">{rec.icon || '📄'}</span>
+                          <span className="truncate">{rec.title}</span>
                         </button>
                       </td>
                       {visibleProps.map((p) => (
-                        <td key={p.key} className="py-1.5 px-2">
+                        <td key={p.key} className="py-2 px-3 whitespace-nowrap">
                           <BasePropertyCell
                             note={rec}
                             prop={p}

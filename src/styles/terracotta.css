@@ -553,8 +553,8 @@ body,
   background: transparent;
 }
 
-/* Pure Notion Simple Table */
-.terracota-editor .ProseMirror table {
+/* Pure Notion Simple Table (strictly Markdown tables, not Inline Base tables) */
+.terracota-editor .ProseMirror table:not(.terracota-base-table) {
   border-collapse: collapse;
   table-layout: fixed;
   width: 100%;
@@ -563,8 +563,8 @@ body,
   border: 1px solid var(--vsc-border);
 }
 
-.terracota-editor .ProseMirror td,
-.terracota-editor .ProseMirror th {
+.terracota-editor .ProseMirror table:not(.terracota-base-table) td,
+.terracota-editor .ProseMirror table:not(.terracota-base-table) th {
   min-width: 1em;
   border: 1px solid var(--vsc-border);
   padding: 0.45rem 0.65rem;
@@ -573,11 +573,39 @@ body,
   font-size: 0.92rem;
 }
 
-.terracota-editor .ProseMirror th {
+.terracota-editor .ProseMirror table:not(.terracota-base-table) th {
   font-weight: 500;
   text-align: left;
   background-color: var(--notion-callout-bg);
   color: var(--text-primary);
+}
+
+/* Full-width breakout container for Inline Bases inside Notion pages */
+.notion-page-scroller {
+  container-type: inline-size;
+}
+
+.terracota-inline-base-breakout {
+  width: calc(100cqi - 72px);
+  max-width: 1520px;
+  margin-left: 50%;
+  transform: translateX(-50%);
+}
+
+.terracota-base-table {
+  border-collapse: collapse;
+  table-layout: auto;
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+  border: none;
+}
+
+.terracota-base-table th,
+.terracota-base-table td {
+  border: none;
+  border-bottom: 1px solid var(--vsc-border);
+  vertical-align: middle;
 }
 
 /* Monochrome architectural cover gradients */
