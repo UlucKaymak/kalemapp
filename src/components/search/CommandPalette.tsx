@@ -12,6 +12,11 @@ import { THEME_STYLES } from '@/lib/themeEngine';
 import { useI18n } from '@/lib/i18n';
 import { AppIcon } from '@/components/common/AppIcon';
 import {
+  buildNoteSearchIndex,
+  normalizeTurkishSearchText,
+  queryNoteSearchIndex,
+} from '@/lib/searchEngine';
+import {
   Columns2,
   Database,
   FilePlus,
@@ -116,16 +121,23 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     }
   }, [open, initialMode]);
 
+  const noteSearchIndex = useMemo(() => buildNoteSearchIndex(notes), [notes]);
+
   const items = useMemo<PaletteItem[]>(() => {
     const trimmed = query.trim();
     const isCommandMode = trimmed.startsWith('>');
     const q = (isCommandMode ? trimmed.slice(1).trim() : trimmed).toLowerCase();
+    const normQ = normalizeTurkishSearchText(q);
     const list: PaletteItem[] = [];
 
     if (!isCommandMode) {
       // Bases
       for (const db of databases) {
-        if (!q || db.name.toLowerCase().includes(q) || 'base bases veritabanı database kanban tablo table galeri gallery'.includes(q)) {
+        if (
+          !q ||
+          normalizeTurkishSearchText(db.name).includes(normQ) ||
+          'base bases veritabani database kanban tablo table galeri gallery'.includes(normQ)
+        ) {
           list.push({
             id: `db:${db.id}`,
             kind: 'database',
@@ -144,9 +156,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       for (const c of canvases) {
         if (
           !q ||
-          c.name.toLowerCase().includes(q) ||
-          c.folder.toLowerCase().includes(q) ||
-          'canvas pano tahta miro whiteboard diyagram'.includes(q)
+          normalizeTurkishSearchText(c.name).includes(normQ) ||
+          normalizeTurkishSearchText(c.folder).includes(normQ) ||
+          'canvas pano tahta miro whiteboard diyagram'.includes(normQ)
         ) {
           list.push({
             id: `canvas:${c.id}`,
@@ -162,22 +174,22 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         }
       }
 
-      // Notes
-      for (const note of notes) {
-        const hay = `${note.title} ${note.name} ${note.folder} ${note.excerpt} ${note.tags.join(' ')}`.toLowerCase();
-        if (!q || hay.includes(q)) {
-          list.push({
-            id: `note:${note.id}`,
-            kind: 'note',
-            title: note.title,
-            subtitle: `${note.folder || t('palette.rootVault')}${note.tags.length ? ` · #${note.tags.slice(0, 3).join(' #')}` : ''}`,
-            icon: <AppIcon icon={note.icon} fallback="file-text" size={14} />,
-            run: () => {
-              onSelectNote(note.id);
-              onClose();
-            },
-          });
-        }
+      // Notes (MiniSearch fuzzy + relevance-ranked search)
+      const matchedNotes = q
+        ? queryNoteSearchIndex(noteSearchIndex, notes, q)
+        : notes;
+      for (const note of matchedNotes) {
+        list.push({
+          id: `note:${note.id}`,
+          kind: 'note',
+          title: note.title,
+          subtitle: `${note.folder || t('palette.rootVault')}${note.tags.length ? ` · #${note.tags.slice(0, 3).join(' #')}` : ''}`,
+          icon: <AppIcon icon={note.icon} fallback="file-text" size={14} />,
+          run: () => {
+            onSelectNote(note.id);
+            onClose();
+          },
+        });
       }
 
       // Quick Create Note if query is typed
@@ -414,7 +426,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   }, [
     query,
     notes,
+    noteSearchIndex,
+    canvases,
     databases,
+    isDrawActive,
+    onSelectCanvas,
+    onCreateCanvas,
+    onToggleDraw,
     theme,
     appearanceMode,
     themeStyle,

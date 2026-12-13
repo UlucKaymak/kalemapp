@@ -25,6 +25,18 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Açık Kaynak Motor Yükseltmeleri (`perfect-freehand`, `yaml`, `lowlight`, `minisearch`, `d3-force`)
+- **Mürekkep & Kaligrafi Motoru (`perfect-freehand` → `src/lib/inkEngine.ts`, `src/components/common/InkToolbar.tsx`):**
+  - El yapımı basınç şeridi yerine endüstri standardı `perfect-freehand` motoruna geçildi; hem Apple Pencil/Wacom donanım basıncında hem fare/trackpad çizimlerinde hız tabanlı doğal incelme ve pürüzsüz kaligrafik uçlar sağlandı.
+- **Tam YAML 1.2 Frontmatter Ayrıştırıcısı (`yaml` → `shared/frontmatter.ts`):**
+  - Regex tabanlı frontmatter parser yerine gerçek YAML 1.2 (`yaml`) ayrıştırıcısı/serileştiricisine geçildi; çok satırlı metin blokları (`|`/`>`), yorumlar, özel karakterli başlıklar ve Obsidian eklenti metaverileri hatasız okunup yazılır.
+- **Kod Bloğu Sözdizimi Renklendirmesi (`@tiptap/extension-code-block-lowlight` + `lowlight` → `CodeBlockNode.tsx`, `terracotta.css`):**
+  - Hem `NoteEditor` hem `CanvasRichTextEditor` içindeki kod bloklarına 35+ dilde (TypeScript, JS, Python, GDScript, C#, C++, Rust, Go, SQL, YAML, Bash vb.) Açık/Koyu temaya otomatik uyumlu canlı sözdizimi renklendirmesi eklendi.
+- **Bulanık & Ağırlıklı Tam Metin Arama (`minisearch` → `src/lib/searchEngine.ts`, `CommandPalette.tsx`, `SideBar.tsx`):**
+  - Türkçe karakter normalleştirmeli (`gorev` ↔ `Görev`), yazım hatası toleranslı (fuzzy) ve başlık/etiket öncelikli `MiniSearch` indeksine geçildi.
+- **Barnes-Hut $O(N \log N)$ Grafik Fiziği (`d3-force` → `src/components/graph/GraphView.tsx`):**
+  - El yapımı $O(N^2)$ itme döngüsü yerine `d3-force` (quadtree itme, çakışma önleme `forceCollide`, yumuşak durulma/alpha cooling) bağlandı; büyük Vault'larda akıcı 60 FPS ve durulduğunda sıfıra yakın CPU tüketimi sağlandı.
+
 ### 2026-12-14 — Görsel Kırpma (Crop) ve Alt Metin (Caption) Düzenleme
 - **Etkileşimli Kırpma Modalı & Tahribatsız Görsel Çizici (`src/components/common/ImageCropModal.tsx`):**
   - 4 köşe + 4 kenar tutamacı, orta sürükleme, üçler kuralı kılavuz çizgisi ve oran önayarları (`Serbest`, `16:9`, `4:3`, `1:1`, `3:4`, `9:16`) ile 60fps etkileşimli görsel kırpma penceresi eklendi.

@@ -1176,3 +1176,64 @@ body,
   color: #1f1c14;
   background: rgba(31, 28, 20, 0.1);
 }
+
+/* ============================================================================
+ * CodeBlockLowlight (highlight.js / lowlight) Syntax Highlighting
+ * Adapts automatically to Dark & Light themes via existing semantic tokens.
+ * ============================================================================ */
+.ProseMirror pre code.hljs {
+  color: var(--text-primary);
+}
+.ProseMirror pre .hljs-comment,
+.ProseMirror pre .hljs-quote {
+  color: var(--text-muted);
+  font-style: italic;
+}
+.ProseMirror pre .hljs-keyword,
+.ProseMirror pre .hljs-selector-tag,
+.ProseMirror pre .hljs-subst,
+.ProseMirror pre .hljs-meta {
+  color: var(--notion-fg-purple);
+}
+.ProseMirror pre .hljs-string,
+.ProseMirror pre .hljs-doctag,
+.ProseMirror pre .hljs-regexp,
+.ProseMirror pre .hljs-template-variable {
+  color: var(--notion-fg-green);
+}
+.ProseMirror pre .hljs-number,
+.ProseMirror pre .hljs-literal,
+.ProseMirror pre .hljs-symbol,
+.ProseMirror pre .hljs-bullet,
+.ProseMirror pre .hljs-variable {
+  color: var(--notion-fg-orange);
+}
+.ProseMirror pre .hljs-title,
+.ProseMirror pre .hljs-title\.function_,
+.ProseMirror pre .hljs-section,
+.ProseMirror pre .hljs-selector-id {
+  color: var(--notion-fg-blue);
+}
+.ProseMirror pre .hljs-type,
+.ProseMirror pre .hljs-title\.class_,
+.ProseMirror pre .hljs-built_in,
+.ProseMirror pre .hljs-class .hljs-title {
+  color: var(--notion-fg-yellow);
+}
+.ProseMirror pre .hljs-attr,
+.ProseMirror pre .hljs-attribute,
+.ProseMirror pre .hljs-property {
+  color: var(--accent);
+}
+.ProseMirror pre .hljs-deletion {
+  color: var(--notion-fg-red);
+}
+.ProseMirror pre .hljs-addition {
+  color: var(--notion-fg-green);
+}
+.ProseMirror pre .hljs-emphasis {
+  font-style: italic;
+}
+.ProseMirror pre .hljs-strong {
+  font-weight: 600;
+}

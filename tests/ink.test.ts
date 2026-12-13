@@ -6,6 +6,7 @@ import type { CanvasStroke } from '../shared/types';
 import {
   hasPressureVariation,
   hitTestStroke,
+  strokeToFreehandPath,
   strokeToPressureOutlinePath,
   strokeToSvgPath,
 } from '../src/lib/inkEngine';
@@ -51,6 +52,18 @@ describe('Ink Engine (Smoothing, Stylus Pressure & Object Eraser)', () => {
     );
     expect(outline.startsWith('M ')).toBe(true);
     expect(outline.endsWith('Z')).toBe(true);
+
+    // Mouse / trackpad strokes also get smooth velocity-thinned perfect-freehand outlines
+    const mouseOutline = strokeToFreehandPath(
+      [
+        [0, 0],
+        [15, 5],
+        [35, 12],
+      ],
+      3.5
+    );
+    expect(mouseOutline.startsWith('M ')).toBe(true);
+    expect(mouseOutline.endsWith('Z')).toBe(true);
   });
 
   it('hit-tests strokes accurately for the object eraser', () => {

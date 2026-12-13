@@ -13,6 +13,7 @@ import type { ActivityPanel } from './ActivityBar';
 import { useDismissable } from '@/hooks/useDismissable';
 import { useI18n } from '@/lib/i18n';
 import { AppIcon } from '@/components/common/AppIcon';
+import { buildNoteSearchIndex, queryNoteSearchIndex } from '@/lib/searchEngine';
 import {
   AtSign,
   Check,
@@ -88,7 +89,11 @@ interface SideBarProps {
   onMarkAllMentionsRead: () => void;
   onSwitchVault?: () => void;
   onOpenVaultProfile?: (path: string) => void;
-  onOpenSettings?: (section?: 'workbench' | 'vaults' | 'shortcuts') => void;
+  onOpenSettings?: (section?: 'workbench' | 'interface' | 'vaults' | 'shortcuts') => void;
+  showNewPageButton?: boolean;
+  showOpenEditors?: boolean;
+  compactDensity?: boolean;
+  onNewPageAction?: (anchorEl: HTMLElement) => void;
   onStartResize: (e: React.MouseEvent) => void;
 }
 
@@ -132,6 +137,10 @@ export const SideBar: React.FC<SideBarProps> = ({
   onSwitchVault,
   onOpenVaultProfile,
   onOpenSettings,
+  showNewPageButton = true,
+  showOpenEditors = true,
+  compactDensity = false,
+  onNewPageAction,
   onStartResize,
 }) => {
   const [vaultMenuOpen, setVaultMenuOpen] = useState(false);
@@ -198,14 +207,13 @@ export const SideBar: React.FC<SideBarProps> = ({
     setExpandedFolders({});
   };
 
+  const noteSearchIndex = useMemo(() => buildNoteSearchIndex(notes), [notes]);
+
   const searchResults = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = searchQuery.trim();
     if (!q) return [];
-    return notes.filter((n) => {
-      const hay = `${n.title} ${n.name} ${n.folder} ${n.excerpt} ${n.tags.join(' ')}`.toLowerCase();
-      return hay.includes(q);
-    });
-  }, [notes, searchQuery]);
+    return queryNoteSearchIndex(noteSearchIndex, notes, q);
+  }, [noteSearchIndex, notes, searchQuery]);
 
   const activeMember = useMemo(
     () => members.find((m) => m.handle === currentUserHandle) || null,
@@ -276,7 +284,9 @@ export const SideBar: React.FC<SideBarProps> = ({
               e.stopPropagation();
               setContextMenu({ x: e.clientX, y: e.clientY, node });
             }}
-            className={`group flex items-center gap-1 h-[24px] pr-2 text-[13px] cursor-pointer select-none transition-colors ${
+            className={`group flex items-center gap-1 ${
+              compactDensity ? 'h-[21px]' : 'h-[24px]'
+            } pr-2 text-[13px] cursor-pointer select-none transition-colors ${
               dropTargetFolder === node.path
                 ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] ring-1 ring-inset ring-[var(--accent)]'
                 : isActiveDb
@@ -458,14 +468,18 @@ export const SideBar: React.FC<SideBarProps> = ({
         <span>{panelTitle}</span>
         {activePanel === 'explorer' && (
           <div className="flex items-center gap-0.5">
-            <button
-              type="button"
-              onClick={() => onCreateNote('')}
-              className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-              title="Yeni Sayfa (⌘N)"
-            >
-              <FilePlus size={14} />
-            </button>
+            {showNewPageButton && (
+              <button
+                type="button"
+                onClick={(e) =>
+                  onNewPageAction ? onNewPageAction(e.currentTarget) : onCreateNote('')
+                }
+                className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                title="Yeni Sayfa (⌘N)"
+              >
+                <FilePlus size={14} />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onCreateFolder('')}
@@ -508,7 +522,7 @@ export const SideBar: React.FC<SideBarProps> = ({
       {activePanel === 'explorer' && (
         <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
           {/* Section 1: OPEN EDITORS */}
-          {openTabs.length > 0 && (
+          {showOpenEditors && openTabs.length > 0 && (
             <div className="border-t border-[var(--vsc-border)] shrink-0">
               <button
                 type="button"

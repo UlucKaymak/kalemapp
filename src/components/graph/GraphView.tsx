@@ -1,4 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  forceCollide,
+  forceLink,
+  forceManyBody,
+  forceSimulation,
+  forceX,
+  forceY,
+  type Simulation,
+  type SimulationLinkDatum,
+  type SimulationNodeDatum,
+} from 'd3-force';
 import type { NoteSummary, ThemeMode } from '@shared/types';
 import { AppIcon } from '@/components/common/AppIcon';
 import { InkLayer } from '@/components/common/InkLayer';
@@ -28,7 +39,7 @@ interface GraphViewProps {
   onSelectTagFilter: (tag: string) => void;
 }
 
-interface SimNode {
+interface SimNode extends SimulationNodeDatum {
   id: string;
   label: string;
   kind: 'note' | 'tag' | 'unresolved';
@@ -37,12 +48,20 @@ interface SimNode {
   y: number;
   vx: number;
   vy: number;
+  fx?: number | null;
+  fy?: number | null;
   degree: number;
 }
 
 interface SimEdge {
   source: string;
   target: string;
+  kind: 'wikilink' | 'tag';
+}
+
+interface D3SimLink extends SimulationLinkDatum<SimNode> {
+  source: string | SimNode;
+  target: string | SimNode;
   kind: 'wikilink' | 'tag';
 }
 
@@ -120,6 +139,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
   const simNodesRef = useRef<SimNode[]>([]);
   const simEdgesRef = useRef<SimEdge[]>([]);
+  const simulationRef = useRef<Simulation<SimNode, D3SimLink> | null>(null);
   const cameraRef = useRef({ x: 0, y: 0, zoom: 1 });
   const hoveredIdRef = useRef<string | null>(null);
   const draggingNodeRef = useRef<SimNode | null>(null);
@@ -273,12 +293,47 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
   useEffect(() => {
     const prevPos = new Map(simNodesRef.current.map((n) => [n.id, { x: n.x, y: n.y }]));
-    simNodesRef.current = graphNodes.map((n) => {
+    const nextNodes: SimNode[] = graphNodes.map((n) => {
       const prev = prevPos.get(n.id);
       return prev ? { ...n, x: prev.x, y: prev.y } : { ...n };
     });
+    simNodesRef.current = nextNodes;
     simEdgesRef.current = graphEdges;
-  }, [graphNodes, graphEdges]);
+
+    const d3Links: D3SimLink[] = graphEdges.map((e) => ({
+      source: e.source,
+      target: e.target,
+      kind: e.kind,
+    }));
+
+    const sim = forceSimulation<SimNode, D3SimLink>(nextNodes)
+      .stop()
+      .velocityDecay(0.32)
+      .alphaDecay(0.025)
+      .force(
+        'charge',
+        forceManyBody<SimNode>()
+          .strength(-repulsion * 0.085)
+          .theta(0.9)
+          .distanceMax(650)
+      )
+      .force(
+        'link',
+        forceLink<SimNode, D3SimLink>(d3Links)
+          .id((d) => d.id)
+          .distance((l) => (l.kind === 'tag' ? linkDistance * 1.15 : linkDistance))
+          .strength(0.45)
+      )
+      .force('x', forceX<SimNode>(0).strength(Math.min(0.35, centerGravity * 6)))
+      .force('y', forceY<SimNode>(0).strength(Math.min(0.35, centerGravity * 6)))
+      .force(
+        'collide',
+        forceCollide<SimNode>().radius((n) => (10 + Math.min(n.degree, 10) * 1.2) * nodeScale)
+      );
+
+    sim.alpha(0.85);
+    simulationRef.current = sim;
+  }, [graphNodes, graphEdges, repulsion, linkDistance, centerGravity, nodeScale]);
 
   // Fit all nodes cleanly into viewport
   const fitToView = useCallback(() => {
@@ -357,76 +412,17 @@ export const GraphView: React.FC<GraphViewProps> = ({
       const pal = paletteRef.current;
       const simNodes = simNodesRef.current;
       const simEdges = simEdgesRef.current;
+      const sim = simulationRef.current;
+
+      // Advance Barnes-Hut O(N log N) d3-force physics only while active or dragging
+      if (sim && (sim.alpha() > sim.alphaMin() || draggingNodeRef.current)) {
+        if (draggingNodeRef.current && sim.alpha() < 0.25) {
+          sim.alpha(0.25);
+        }
+        sim.tick();
+      }
+
       const nodeById = new Map(simNodes.map((n) => [n.id, n]));
-
-      const springK = 0.016;
-      const damping = 0.83;
-
-      for (let i = 0; i < simNodes.length; i++) {
-        const a = simNodes[i];
-        if (draggingNodeRef.current?.id === a.id) continue;
-
-        a.vx += -a.x * centerGravity;
-        a.vy += -a.y * centerGravity;
-
-        for (let j = i + 1; j < simNodes.length; j++) {
-          const b = simNodes[j];
-          let dx = a.x - b.x;
-          let dy = a.y - b.y;
-          let distSq = dx * dx + dy * dy;
-          if (distSq < 1) {
-            dx = (Math.random() - 0.5) * 2;
-            dy = (Math.random() - 0.5) * 2;
-            distSq = 4;
-          }
-          const dist = Math.sqrt(distSq);
-          const force = Math.min(repulsion / distSq, 14);
-          const fx = (dx / dist) * force;
-          const fy = (dy / dist) * force;
-          if (draggingNodeRef.current?.id !== a.id) {
-            a.vx += fx;
-            a.vy += fy;
-          }
-          if (draggingNodeRef.current?.id !== b.id) {
-            b.vx -= fx;
-            b.vy -= fy;
-          }
-        }
-      }
-
-      for (const edge of simEdges) {
-        const a = nodeById.get(edge.source);
-        const b = nodeById.get(edge.target);
-        if (!a || !b) continue;
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-        const targetLen = edge.kind === 'tag' ? linkDistance * 1.15 : linkDistance;
-        const disp = dist - targetLen;
-        const force = disp * springK;
-        const fx = (dx / dist) * force;
-        const fy = (dy / dist) * force;
-        if (draggingNodeRef.current?.id !== a.id) {
-          a.vx += fx;
-          a.vy += fy;
-        }
-        if (draggingNodeRef.current?.id !== b.id) {
-          b.vx -= fx;
-          b.vy -= fy;
-        }
-      }
-
-      for (const n of simNodes) {
-        if (draggingNodeRef.current?.id === n.id) {
-          n.vx = 0;
-          n.vy = 0;
-          continue;
-        }
-        n.vx *= damping;
-        n.vy *= damping;
-        n.x += n.vx;
-        n.y += n.vy;
-      }
 
       const rect = container.getBoundingClientRect();
       const w = rect.width;
@@ -665,6 +661,11 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
     if (hit) {
       draggingNodeRef.current = hit;
+      hit.fx = hit.x;
+      hit.fy = hit.y;
+      if (simulationRef.current) {
+        simulationRef.current.alpha(Math.max(simulationRef.current.alpha(), 0.35));
+      }
     } else {
       isPanningRef.current = true;
     }
@@ -681,6 +682,8 @@ export const GraphView: React.FC<GraphViewProps> = ({
       const world = screenToWorld(e.clientX, e.clientY);
       draggingNodeRef.current.x = world.x;
       draggingNodeRef.current.y = world.y;
+      draggingNodeRef.current.fx = world.x;
+      draggingNodeRef.current.fy = world.y;
       return;
     }
 
@@ -700,6 +703,10 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const hit = draggingNodeRef.current;
+    if (hit) {
+      hit.fx = null;
+      hit.fy = null;
+    }
     draggingNodeRef.current = null;
     isPanningRef.current = false;
     try {

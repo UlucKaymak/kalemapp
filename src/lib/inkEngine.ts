@@ -1,3 +1,4 @@
+import { getStroke } from 'perfect-freehand';
 import type { CanvasStroke, InkToolKind } from '@shared/types';
 
 export interface InkColorOption {
@@ -196,90 +197,72 @@ export function hasPressureVariation(pressures?: number[]): boolean {
 }
 
 /**
- * Builds a filled variable-width ribbon SVG path from points + per-point stylus pressures.
+ * Converts a perfect-freehand polygon outline into a smooth closed SVG path string.
+ */
+function outlinePointsToSvgPath(outline: number[][]): string {
+  if (outline.length === 0) return '';
+  const fmt = (n: number) => Math.round(n * 10) / 10;
+  const d: string[] = [
+    'M',
+    `${fmt(outline[0][0])}`,
+    `${fmt(outline[0][1])}`,
+    'Q',
+  ];
+  for (let i = 0; i < outline.length; i++) {
+    const [x0, y0] = outline[i];
+    const [x1, y1] = outline[(i + 1) % outline.length];
+    d.push(`${fmt(x0)}`, `${fmt(y0)}`, `${fmt((x0 + x1) / 2)}`, `${fmt((y0 + y1) / 2)}`);
+  }
+  d.push('Z');
+  return d.join(' ');
+}
+
+/**
+ * Builds a filled variable-width calligraphic ink path using perfect-freehand.
+ * Uses real hardware pressure when stylus variation is present, or velocity-based
+ * simulated pressure for mouse/trackpad strokes.
+ */
+export function strokeToFreehandPath(
+  points: [number, number][],
+  baseWidth: number,
+  pressures?: number[]
+): string {
+  if (points.length === 0) return '';
+
+  const useRealPressure = Boolean(
+    pressures &&
+      pressures.length === points.length &&
+      hasPressureVariation(pressures)
+  );
+
+  const inputPoints = useRealPressure
+    ? points.map(([x, y], i) => [x, y, pressures![i] ?? 0.5])
+    : points;
+
+  const outline = getStroke(inputPoints, {
+    size: Math.max(1.5, baseWidth * 1.45),
+    thinning: useRealPressure ? 0.65 : 0.45,
+    smoothing: 0.55,
+    streamline: 0.45,
+    easing: (t) => t,
+    simulatePressure: !useRealPressure,
+    start: { taper: 0, cap: true },
+    end: { taper: 0, cap: true },
+  });
+
+  return outlinePointsToSvgPath(outline);
+}
+
+/**
+ * Backwards-compatible alias for pressure-sensitive outline path generation.
  */
 export function strokeToPressureOutlinePath(
   points: [number, number][],
   baseWidth: number,
   pressures: number[]
 ): string {
-  const n = points.length;
-  if (n < 2) return '';
-
-  // Lightly smooth pressures to avoid jitter
-  const smoothP: number[] = new Array(n);
-  for (let i = 0; i < n; i++) {
-    const prev = pressures[Math.max(0, i - 1)] ?? 0.5;
-    const curr = pressures[i] ?? 0.5;
-    const next = pressures[Math.min(n - 1, i + 1)] ?? 0.5;
-    smoothP[i] = prev * 0.25 + curr * 0.5 + next * 0.25;
-  }
-
-  const left: [number, number][] = [];
-  const right: [number, number][] = [];
-
-  for (let i = 0; i < n; i++) {
-    const prev = points[Math.max(0, i - 1)];
-    const next = points[Math.min(n - 1, i + 1)];
-    let dx = next[0] - prev[0];
-    let dy = next[1] - prev[1];
-    const len = Math.hypot(dx, dy) || 1;
-    dx /= len;
-    dy /= len;
-
-    // Perpendicular unit normal
-    const nx = -dy;
-    const ny = dx;
-
-    // Subtle taper on first & last point + pressure modulation
-    const p = Math.max(0.1, Math.min(1, smoothP[i]));
-    const radius = Math.max(0.6, (baseWidth * (0.35 + 1.15 * p)) / 2);
-
-    left.push([points[i][0] + nx * radius, points[i][1] + ny * radius]);
-    right.push([points[i][0] - nx * radius, points[i][1] - ny * radius]);
-  }
-
-  const fmt = (pt: [number, number]) =>
-    `${Math.round(pt[0] * 10) / 10} ${Math.round(pt[1] * 10) / 10}`;
-
-  let d = `M ${fmt(left[0])}`;
-  for (let i = 1; i < left.length - 1; i++) {
-    const mx = (left[i][0] + left[i + 1][0]) / 2;
-    const my = (left[i][1] + left[i + 1][1]) / 2;
-    d += ` Q ${fmt(left[i])}, ${fmt([mx, my])}`;
-  }
-  d += ` L ${fmt(left[left.length - 1])}`;
-
-  // Round tip at the end
-  const lastPt = points[n - 1];
-  const prevPt = points[n - 2];
-  const endLen = Math.hypot(lastPt[0] - prevPt[0], lastPt[1] - prevPt[1]) || 1;
-  const endR = Math.max(0.6, (baseWidth * (0.35 + 1.15 * smoothP[n - 1])) / 2);
-  const endCap: [number, number] = [
-    lastPt[0] + ((lastPt[0] - prevPt[0]) / endLen) * endR,
-    lastPt[1] + ((lastPt[1] - prevPt[1]) / endLen) * endR,
-  ];
-  d += ` Q ${fmt(endCap)}, ${fmt(right[right.length - 1])}`;
-
-  for (let i = right.length - 2; i > 0; i--) {
-    const mx = (right[i][0] + right[i - 1][0]) / 2;
-    const my = (right[i][1] + right[i - 1][1]) / 2;
-    d += ` Q ${fmt(right[i])}, ${fmt([mx, my])}`;
-  }
-  d += ` L ${fmt(right[0])}`;
-
-  // Round cap at the start
-  const firstPt = points[0];
-  const secondPt = points[1];
-  const startLen = Math.hypot(secondPt[0] - firstPt[0], secondPt[1] - firstPt[1]) || 1;
-  const startR = Math.max(0.6, (baseWidth * (0.35 + 1.15 * smoothP[0])) / 2);
-  const startCap: [number, number] = [
-    firstPt[0] - ((secondPt[0] - firstPt[0]) / startLen) * startR,
-    firstPt[1] - ((secondPt[1] - firstPt[1]) / startLen) * startR,
-  ];
-  d += ` Q ${fmt(startCap)}, ${fmt(left[0])} Z`;
-
-  return d;
+  if (points.length < 2) return '';
+  return strokeToFreehandPath(points, baseWidth, pressures);
 }
 
 /**

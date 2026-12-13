@@ -44,6 +44,10 @@ import {
   translate,
 } from '../src/lib/i18n';
 import { markdownToHtml } from '../src/lib/markdown';
+import {
+  buildNoteSearchIndex,
+  queryNoteSearchIndex,
+} from '../src/lib/searchEngine';
 
 function makeNote(frontmatter: NoteSummary['frontmatter']): NoteSummary {
   return {
@@ -504,5 +508,83 @@ describe('Notion Pro Base Column Calculations', () => {
     expect(htmlKalem).toContain('data-source="Projeler"');
     expect(htmlLegacy).toContain('data-type="inline-base"');
     expect(htmlLegacy).toContain('data-source="Projeler"');
+  });
+
+  it('parses full YAML 1.2 frontmatter (multiline blocks, colons, comments) via yaml library', () => {
+    const raw = [
+      '---',
+      '# Obsidian metadata',
+      'title: "Kalem: Yerel Bilgi Alanı"',
+      'summary: |',
+      '  Birinci satır',
+      '  İkinci satır',
+      'tags:',
+      '  - mimari',
+      '  - tasarım',
+      'dueDate: 2026-12-25',
+      'priority: 3',
+      'done: false',
+      '---',
+      '',
+      'Not gövdesi',
+    ].join('\n');
+
+    const { frontmatter, content } = parseFrontmatter(raw);
+    expect(frontmatter.title).toBe('Kalem: Yerel Bilgi Alanı');
+    expect(frontmatter.summary).toBe('Birinci satır\nİkinci satır\n');
+    expect(frontmatter.tags).toEqual(['mimari', 'tasarım']);
+    expect(frontmatter.dueDate).toBe('2026-12-25');
+    expect(frontmatter.priority).toBe(3);
+    expect(frontmatter.done).toBe(false);
+    expect(content.trim()).toBe('Not gövdesi');
+  });
+
+  it('ranks notes with MiniSearch fuzzy matching and Turkish diacritic folding', () => {
+    const sampleNotes: NoteSummary[] = [
+      {
+        ...makeNote({}),
+        id: 'Görevler/Görev Takibi.md',
+        path: 'Görevler/Görev Takibi.md',
+        title: 'Görev Takibi',
+        name: 'Görev Takibi',
+        folder: 'Görevler',
+        tags: ['planlama', 'öncelik'],
+        excerpt: 'Haftalık sprint ve iş akışı',
+      },
+      {
+        ...makeNote({}),
+        id: 'Tasarım Sistemi.md',
+        path: 'Tasarım Sistemi.md',
+        title: 'Tasarım Sistemi',
+        name: 'Tasarım Sistemi',
+        folder: '',
+        tags: ['ui', 'renk'],
+        excerpt: 'Görev kartları için tipografi rehberi',
+      },
+      {
+        ...makeNote({}),
+        id: 'Bilgi Ağı.md',
+        path: 'Bilgi Ağı.md',
+        title: 'Bilgi Ağı Felsefesi',
+        name: 'Bilgi Ağı',
+        folder: '',
+        tags: ['zettelkasten'],
+        excerpt: 'Çift yönlü Wikilink bağlantıları',
+      },
+    ];
+
+    const index = buildNoteSearchIndex(sampleNotes);
+
+    // ASCII query matches Turkish title and boosts title match above excerpt match
+    const turkishHits = queryNoteSearchIndex(index, sampleNotes, 'gorev');
+    expect(turkishHits[0].id).toBe('Görevler/Görev Takibi.md');
+
+    // Fuzzy typo tolerance
+    const fuzzyHits = queryNoteSearchIndex(index, sampleNotes, 'tasarim sisemi');
+    expect(fuzzyHits.some((n) => n.id === 'Tasarım Sistemi.md')).toBe(true);
+
+    // Mid-word substring fallback
+    const subHits = queryNoteSearchIndex(index, sampleNotes, 'link');
+    expect(subHits.some((n) => n.id === 'Bilgi Ağı.md')).toBe(true);
   });
 });

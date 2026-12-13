@@ -1,12 +1,20 @@
-import { Node, mergeAttributes } from '@tiptap/core';
+import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import {
   NodeViewContent,
   NodeViewWrapper,
   ReactNodeViewRenderer,
   type NodeViewProps,
 } from '@tiptap/react';
+import { common, createLowlight } from 'lowlight';
 import React, { useState } from 'react';
 import { Check, Copy } from 'lucide-react';
+
+const lowlight = createLowlight(common);
+// Alias GDScript & HTML/JSX helpers so common code fences highlight seamlessly
+lowlight.registerAlias('python', ['gdscript', 'gd']);
+lowlight.registerAlias('xml', ['html', 'svg']);
+lowlight.registerAlias('typescript', ['ts', 'tsx']);
+lowlight.registerAlias('javascript', ['js', 'jsx']);
 
 const LANGUAGES = [
   { value: '', label: 'Düz Metin' },
@@ -14,7 +22,11 @@ const LANGUAGES = [
   { value: 'javascript', label: 'JavaScript' },
   { value: 'gdscript', label: 'GDScript' },
   { value: 'csharp', label: 'C#' },
+  { value: 'cpp', label: 'C++' },
   { value: 'python', label: 'Python' },
+  { value: 'rust', label: 'Rust' },
+  { value: 'go', label: 'Go' },
+  { value: 'java', label: 'Java' },
   { value: 'bash', label: 'Bash / Shell' },
   { value: 'json', label: 'JSON' },
   { value: 'css', label: 'CSS' },
@@ -82,62 +94,17 @@ const CodeBlockView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
         </div>
 
         <pre className="!m-0 !border-0 !rounded-none !bg-transparent !px-4 !py-3 overflow-x-auto">
-          <NodeViewContent as="code" className="font-mono-code text-[13px] leading-relaxed" />
+          <NodeViewContent as="code" className="hljs font-mono-code text-[13px] leading-relaxed" />
         </pre>
       </div>
     </NodeViewWrapper>
   );
 };
 
-export const CodeBlockNode = Node.create({
-  name: 'codeBlock',
-  group: 'block',
-  content: 'text*',
-  marks: '',
-  code: true,
-  defining: true,
-
-  addAttributes() {
-    return {
-      language: {
-        default: '',
-        parseHTML: (el) => {
-          const codeEl = el.querySelector('code');
-          const cls = codeEl?.getAttribute('class') || el.getAttribute('class') || '';
-          const match = cls.match(/language-([\w-]+)/i);
-          return match ? match[1] : '';
-        },
-        renderHTML: (attrs) =>
-          attrs.language ? { class: `language-${attrs.language}` } : {},
-      },
-    };
-  },
-
-  parseHTML() {
-    return [{ tag: 'pre', preserveWhitespace: 'full' }];
-  },
-
-  renderHTML({ HTMLAttributes }) {
-    return ['pre', mergeAttributes(HTMLAttributes), ['code', {}, 0]];
-  },
-
-  addCommands() {
-    return {
-      setCodeBlock:
-        (attributes) =>
-        ({ commands }) => {
-          return commands.setNode(this.name, attributes);
-        },
-      toggleCodeBlock:
-        (attributes) =>
-        ({ commands }) => {
-          return commands.toggleNode(this.name, 'paragraph', attributes);
-        },
-    };
-  },
-
+export const CodeBlockNode = CodeBlockLowlight.extend({
   addKeyboardShortcuts() {
     return {
+      ...this.parent?.(),
       Tab: () => {
         if (!this.editor.isActive('codeBlock')) return false;
         return this.editor.commands.insertContent('  ');
@@ -149,4 +116,7 @@ export const CodeBlockNode = Node.create({
   addNodeView() {
     return ReactNodeViewRenderer(CodeBlockView);
   },
+}).configure({
+  lowlight,
+  defaultLanguage: '',
 });

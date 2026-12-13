@@ -1,37 +1,30 @@
+import { Document, isMap, isSeq, parse as parseYaml } from 'yaml';
 import type { BasePropertyDef, FrontmatterValue, NoteFrontmatter, NoteHeading } from './types';
 
 const FRONTMATTER_REGEX = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 
-function parseScalar(raw: string): FrontmatterValue {
-  const trimmed = raw.trim();
-  if (trimmed === '' || trimmed === 'null' || trimmed === '~') return null;
-  if (trimmed === 'true') return true;
-  if (trimmed === 'false') return false;
-
-  // Inline array: [a, b, c]
-  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
-    const inner = trimmed.slice(1, -1).trim();
-    if (!inner) return [];
-    return inner
-      .split(',')
-      .map((item) => item.trim().replace(/^["']|["']$/g, ''))
+function normalizeYamlValue(val: unknown): FrontmatterValue {
+  if (val === null || val === undefined) return null;
+  if (typeof val === 'boolean' || typeof val === 'number' || typeof val === 'string') {
+    return val;
+  }
+  if (val instanceof Date) {
+    return Number.isNaN(val.getTime()) ? null : val.toISOString().slice(0, 10);
+  }
+  if (Array.isArray(val)) {
+    return val
+      .map((item) => {
+        if (item === null || item === undefined) return '';
+        if (item instanceof Date) return item.toISOString().slice(0, 10);
+        if (typeof item === 'object') return JSON.stringify(item);
+        return String(item).trim();
+      })
       .filter(Boolean);
   }
-
-  // Quoted string
-  if (
-    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-    (trimmed.startsWith("'") && trimmed.endsWith("'"))
-  ) {
-    return trimmed.slice(1, -1).replace(/\\(["\\])/g, '$1');
+  if (typeof val === 'object') {
+    return JSON.stringify(val);
   }
-
-  // Number (but preserve ISO dates like 2026-12-13)
-  if (/^-?\d+(\.\d+)?$/.test(trimmed)) {
-    return Number(trimmed);
-  }
-
-  return trimmed;
+  return String(val);
 }
 
 export function parseFrontmatter(raw: string): {
@@ -47,86 +40,60 @@ export function parseFrontmatter(raw: string): {
   const content = raw.slice(match[0].length);
   const frontmatter: NoteFrontmatter = {};
 
-  const lines = yamlBlock.split(/\r?\n/);
-  let currentListKey: string | null = null;
-
-  for (const line of lines) {
-    if (!line.trim() || line.trim().startsWith('#')) continue;
-
-    // Multi-line YAML list item
-    const listMatch = line.match(/^\s+-\s+(.*)$/);
-    if (listMatch && currentListKey) {
-      const existing = frontmatter[currentListKey];
-      const itemVal = String(parseScalar(listMatch[1]) ?? '');
-      if (Array.isArray(existing)) {
-        if (itemVal) existing.push(itemVal);
-      } else {
-        frontmatter[currentListKey] = itemVal ? [itemVal] : [];
+  try {
+    const parsed = parseYaml(yamlBlock, { schema: 'core' });
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
+        frontmatter[key] = normalizeYamlValue(val);
       }
-      continue;
+      return { frontmatter, content };
     }
-
-    const kvMatch = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
-    if (!kvMatch) {
-      currentListKey = null;
-      continue;
-    }
-
-    const [, key, valueStr] = kvMatch;
-    if (valueStr.trim() === '') {
-      frontmatter[key] = [];
-      currentListKey = key;
-    } else {
-      frontmatter[key] = parseScalar(valueStr);
-      currentListKey = null;
+  } catch {
+    // Graceful fallback when a user is mid-editing malformed YAML in Source mode
+    for (const line of yamlBlock.split(/\r?\n/)) {
+      const kv = line.match(/^([A-Za-z0-9_-]+):\s*(.+)$/);
+      if (kv) {
+        frontmatter[kv[1]] = kv[2].trim().replace(/^["']|["']$/g, '');
+      }
     }
   }
 
   return { frontmatter, content };
 }
 
-function serializeScalar(value: FrontmatterValue): string {
-  if (value === null || value === undefined) return '';
-  if (typeof value === 'boolean' || typeof value === 'number') {
-    return String(value);
-  }
-  if (Array.isArray(value)) {
-    const clean = value.map((v) => String(v).trim()).filter(Boolean);
-    return `[${clean.map((v) => (/[,\[\]:#"']/.test(v) ? `"${v.replace(/"/g, '\\"')}"` : v)).join(', ')}]`;
-  }
-  const str = String(value);
-  if (
-    str === '' ||
-    str === 'true' ||
-    str === 'false' ||
-    /^[\d.-]+$/.test(str) ||
-    /[:#\[\]{}&*!|>'"%@`]/.test(str) ||
-    str.startsWith(' ') ||
-    str.endsWith(' ')
-  ) {
-    return `"${str.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
-  }
-  return str;
-}
-
 export function serializeFrontmatter(
   frontmatter: NoteFrontmatter,
   content: string
 ): string {
-  const entries = Object.entries(frontmatter).filter(([, val]) => {
-    if (val === undefined || val === null) return false;
-    if (typeof val === 'string' && val.trim() === '') return false;
-    if (Array.isArray(val) && val.length === 0) return false;
-    return true;
-  });
+  const cleanObj: Record<string, FrontmatterValue> = {};
+  for (const [key, val] of Object.entries(frontmatter)) {
+    if (val === undefined || val === null) continue;
+    if (typeof val === 'string' && val.trim() === '') continue;
+    if (Array.isArray(val)) {
+      const items = val.map((v) => String(v).trim()).filter(Boolean);
+      if (items.length === 0) continue;
+      cleanObj[key] = items;
+      continue;
+    }
+    cleanObj[key] = val;
+  }
 
-  if (entries.length === 0) {
+  if (Object.keys(cleanObj).length === 0) {
     return content;
   }
 
-  const lines = entries.map(([key, val]) => `${key}: ${serializeScalar(val)}`);
+  const doc = new Document(cleanObj);
+  if (isMap(doc.contents)) {
+    for (const pair of doc.contents.items) {
+      if (isSeq(pair.value)) {
+        pair.value.flow = true;
+      }
+    }
+  }
+
+  const yamlText = doc.toString({ lineWidth: 0 }).trimEnd();
   const normalizedBody = content.replace(/^\r?\n/, '');
-  return `---\n${lines.join('\n')}\n---\n\n${normalizedBody}`;
+  return `---\n${yamlText}\n---\n\n${normalizedBody}`;
 }
 
 export function parsePageCustomProps(frontmatter: NoteFrontmatter): BasePropertyDef[] {

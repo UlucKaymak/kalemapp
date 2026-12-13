@@ -5,8 +5,7 @@ import {
   HIGHLIGHTER_WIDTH_PRESETS,
   INK_COLORS,
   PEN_WIDTH_PRESETS,
-  hasPressureVariation,
-  strokeToPressureOutlinePath,
+  strokeToFreehandPath,
   strokeToSvgPath,
   type InkToolSettings,
 } from '@/lib/inkEngine';
@@ -37,18 +36,15 @@ export const InkStrokePath: React.FC<{
     : stroke.opacity ?? 1;
   const finalOpacity = dimmed ? baseOpacity * 0.28 : baseOpacity;
 
-  if (
-    !isHighlighter &&
-    stroke.pressures &&
-    stroke.pressures.length === stroke.points.length &&
-    hasPressureVariation(stroke.pressures)
-  ) {
-    const d = strokeToPressureOutlinePath(
+  if (!isHighlighter) {
+    const d = strokeToFreehandPath(
       stroke.points,
       stroke.width,
       stroke.pressures
     );
-    return <path d={d} fill={stroke.color} fillOpacity={finalOpacity} />;
+    if (d) {
+      return <path d={d} fill={stroke.color} fillOpacity={finalOpacity} />;
+    }
   }
 
   return (
