@@ -777,18 +777,6 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
             >
               <Plus size={11} /> {isEn ? 'New' : 'Yeni'}
             </button>
-            <button
-              type="button"
-              onClick={deleteNode}
-              className="p-1 rounded hover:bg-[var(--crimson-soft)] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer"
-              title={
-                isEn
-                  ? 'Remove embedded view (Base is not deleted)'
-                  : 'Gömülü görünümü kaldır (Base silinmez)'
-              }
-            >
-              <Trash2 size={12} />
-            </button>
           </div>
         </div>
 

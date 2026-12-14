@@ -30,6 +30,7 @@
   - Hem tam sayfa Base'lerde hem de sayfa içi gömülü Inline Base'lerde tüm görünümlere (**Table, List, Board, Gallery, Calendar**) kayıt bazlı sağ tık bağlam menüsü eklendi.
   - Menü aksiyonları: **Yan panelde aç**, **Tam sayfada aç**, **Yeniden adlandır** (satır içi başlık düzenleme), **Alt öğe ekle** (alt öğeler etkinse), **Favorilere ekle / çıkar**, **Bağlantıyı kopyala (`[[...]]`)**, **Çoğalt** (Base'ten ayrılmadan, çift yönlü ilişki senkronizasyonuyla), hücreye sağ tıklandıysa **"Özelliği düzenle"** ve **Sil**.
   - Tablo/Liste satırlarında bir özellik hücresine sağ tıklandığında da satır bağlam menüsü açılır ve ilgili özelliği düzenleme seçeneği menü içinde sunulur.
+  - Gömülü Inline Base başlık çubuğundaki `+ New` düğmesinin yanındaki çöp kutusu (bloğu silme) düğmesi kaldırıldı (`InlineBaseNode.tsx`; blok kaldırma işlemi sol blok tutamacı `⋮⋮` veya seçim üzerinden yapılır).
 
 ### 2026-12-14 — Base'lerde Aktif Filtrelere Göre Yeni Sayfa Oluşturma & Satır İçi Ad Düzenleme
 - **`shared/baseEngine.ts`, `tests/core.test.ts`:**
