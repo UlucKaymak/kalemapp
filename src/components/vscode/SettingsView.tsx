@@ -62,6 +62,12 @@ import {
 import { useI18n } from '@/lib/i18n';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
+  buildSettingsSearchEntries,
+  normalizeSearchText,
+  runSettingsSearch,
+  type SearchableSettingsCategory,
+} from '@/lib/settingsSearch';
+import {
   Check,
   ChevronDown,
   FileCode2,
@@ -349,7 +355,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const langMenuRef = useRef<HTMLDivElement | null>(null);
   const closeLangMenu = useCallback(() => setLangMenuOpen(false), []);
   useDismissable(langMenuOpen, closeLangMenu, langMenuRef);
-  const q = query.trim().toLowerCase();
+  const q = normalizeSearchText(query);
+  const categoryRef = useRef(category);
+  categoryRef.current = category;
 
   useEffect(() => {
     setCategory(initialCategory === 'team' ? 'vaults' : initialCategory);
@@ -366,51 +374,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       onRefreshVaultProfiles?.();
     }
   }, [category, onRefreshVaultProfiles]);
-
-  useEffect(() => {
-    if (!q) return;
-    if (
-      'şablon template toplantı meeting anlık quick reminder hatırlatma günlük daily saatlik hourly haftalık weekly created etiket tag'.includes(
-        q
-      )
-    ) {
-      setCategory('templates');
-    } else if (
-      'arayüz interface buton button yeni sayfa new page sekme tab breadcrumb yoğunluk density aktivite activity floating yüzer başlık titlebar başlangıç start cmd+n ⌘n search command komut arama'.includes(
-        q
-      )
-    ) {
-      setCategory('interface');
-    } else if (
-      'dil language türkçe english status bar tema theme renk color accent vurgu dim loş monochrome catppuccin mocha latte koyu açık sistem dark light system ışık appearance panel workbench'.includes(
-        q
-      )
-    ) {
-      setCategory('workbench');
-    } else if (
-      'profilim profile hesap account userid username kullanıcı adım user settings kullanıcı ayarlar config appdata yapılandırma avatar fotoğraf cursor imleç'.includes(
-        q
-      )
-    ) {
-      setCategory('profile');
-    } else if (
-      (vaultKind === 'team' &&
-        'ekip team üye member kimlik identity handle mention yazarlık author created_by last_edited_by spaceid sync senkron preview rol davet invite'.includes(
-          q
-        )) ||
-      'vault kişisel personal klasör folder teamspace'.includes(q)
-    ) {
-      setCategory('vaults');
-    } else if ('kısayol shortcut klavye keyboard'.includes(q)) {
-      setCategory('shortcuts');
-    } else if (
-      'güncelle update github commit sha sürüm version branch dal release beta stable kanal channel'.includes(
-        q
-      )
-    ) {
-      setCategory('updates');
-    }
-  }, [q]);
 
   const activeAccentHex = resolveAccentHex(
     accentPreset,
@@ -528,10 +491,46 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const filteredShortcuts = useMemo(() => {
     if (!q) return shortcuts;
-    return shortcuts.filter((s) =>
-      `${s.keys} ${s.label} ${s.scope}`.toLowerCase().includes(q)
-    );
+    const tokens = q.split(' ').filter(Boolean);
+    return shortcuts.filter((s) => {
+      const hay = normalizeSearchText(`${s.keys} ${s.label} ${s.scope}`);
+      return tokens.every((tok) => hay.includes(tok));
+    });
   }, [q, shortcuts]);
+
+  const searchEntries = useMemo(
+    () => buildSettingsSearchEntries({ locale, vaultKind }),
+    [locale, vaultKind]
+  );
+
+  const searchResult = useMemo(
+    () => runSettingsSearch(query, searchEntries, filteredShortcuts.length),
+    [query, searchEntries, filteredShortcuts.length]
+  );
+
+  const totalSearchMatches = useMemo(
+    () =>
+      Object.values(searchResult.countsByCategory).reduce(
+        (sum, count) => sum + count,
+        0
+      ),
+    [searchResult.countsByCategory]
+  );
+
+  useEffect(() => {
+    if (!q || !searchResult.topCategory) return;
+    const currentCat = (
+      categoryRef.current === 'team' ? 'vaults' : categoryRef.current
+    ) as SearchableSettingsCategory;
+    if (searchResult.countsByCategory[currentCat] === 0) {
+      setCategory(searchResult.topCategory);
+    }
+  }, [q, searchResult]);
+
+  const isSettingMatch = useCallback(
+    (id: string) => !q || searchResult.matchedIds.has(id),
+    [q, searchResult.matchedIds]
+  );
 
   const categories: {
     id: SettingsCategory;
@@ -617,9 +616,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && query) {
+                  e.stopPropagation();
+                  setQuery('');
+                }
+              }}
               placeholder={t('settings.searchPlaceholder')}
-              className="w-full pl-9 pr-3 py-2 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-[13px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+              className="w-full pl-9 pr-8 py-2 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-[13px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
             />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label={isEn ? 'Clear search' : 'Aramayı temizle'}
+                title={isEn ? 'Clear search' : 'Aramayı temizle'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -631,6 +647,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             const Icon = cat.icon;
             const active = category === cat.id;
             const showUpdateDot = cat.id === 'updates' && hasAvailableUpdate;
+            const matchCount = q
+              ? searchResult.countsByCategory[cat.id as SearchableSettingsCategory] ?? 0
+              : 0;
+            const dimmed = Boolean(q) && matchCount === 0;
             return (
               <button
                 key={cat.id}
@@ -640,10 +660,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   active
                     ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
                     : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]/60 hover:text-[var(--text-primary)]'
-                }`}
+                } ${dimmed ? 'opacity-45' : ''}`}
               >
                 <Icon size={15} />
                 <span className="truncate flex-1">{cat.label}</span>
+                {q && matchCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] text-[10.5px] font-medium leading-none shrink-0">
+                    {matchCount}
+                  </span>
+                )}
                 {showUpdateDot && (
                   <span
                     className="w-2 h-2 rounded-full bg-[var(--accent)] shrink-0"
@@ -656,9 +681,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </nav>
 
         <div className="flex-1 overflow-y-auto pr-2 space-y-6">
+          {q && totalSearchMatches === 0 ? (
+            <div className="flex flex-col items-center justify-center py-14 px-4 text-center rounded-lg border border-dashed border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)]/40">
+              <Search size={24} className="text-[var(--text-muted)] mb-2.5" />
+              <div className="text-[13px] font-medium text-[var(--text-primary)]">
+                {isEn
+                  ? `No settings found matching "${query.trim()}"`
+                  : `"${query.trim()}" ile eşleşen ayar bulunamadı`}
+              </div>
+              <div className="text-[11.5px] text-[var(--text-muted)] mt-1">
+                {isEn
+                  ? 'Try another keyword like theme, status bar, template, shortcut, or update.'
+                  : 'Tema, status bar, şablon, kısayol veya güncelleme gibi başka bir anahtar kelime deneyin.'}
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className="mt-4 px-3 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-[12px] text-[var(--text-primary)] transition cursor-pointer"
+              >
+                {isEn ? 'Clear search' : 'Aramayı temizle'}
+              </button>
+            </div>
+          ) : (
+            <>
           {category === 'workbench' && (
             <div className="space-y-6">
               {/* Language Setting */}
+              {isSettingMatch('wb.language') && (
               <div className="space-y-3">
                 <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2 border-b border-[var(--vsc-border)] pb-2">
                   <Globe size={14} className="text-[var(--accent)]" />
@@ -729,8 +778,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 </div>
               </div>
+              )}
 
               {/* Light Mode (Appearance: Dark / Light / System) */}
+              {isSettingMatch('wb.appearance') && (
               <div className="space-y-3">
                 <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2 border-b border-[var(--vsc-border)] pb-2">
                   <Sun size={14} className="text-[var(--accent)]" />
@@ -773,8 +824,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 </div>
               </div>
+              )}
 
               {/* 3 Theme Styles + Inline Accent Color Circles */}
+              {isSettingMatch('wb.themes') && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-4 border-b border-[var(--vsc-border)] pb-2">
                   <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
@@ -1034,13 +1087,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 )}
               </div>
+              )}
 
               {/* Workbench Panels */}
+              {(isSettingMatch('wb.panel.titleBarSearch') ||
+                isSettingMatch('wb.panel.statusBar') ||
+                isSettingMatch('wb.panel.bottomPanel') ||
+                isSettingMatch('wb.panel.sidebar') ||
+                isSettingMatch('wb.panel.openEditors')) && (
               <div className="space-y-2">
                 <h2 className="text-sm font-semibold text-[var(--text-primary)] border-b border-[var(--vsc-border)] pb-2">
                   {t('settings.panels.title')}
                 </h2>
 
+                {isSettingMatch('wb.panel.titleBarSearch') && (
                 <SettingToggleRow
                   title={t('settings.panels.titleBarSearchTitle')}
                   description={t('settings.panels.titleBarSearchDesc')}
@@ -1056,7 +1116,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     />
                   }
                 />
+                )}
 
+                {isSettingMatch('wb.panel.statusBar') && (
                 <SettingToggleRow
                   title={t('settings.panels.statusBarTitle')}
                   description={t('settings.panels.statusBarDesc')}
@@ -1064,7 +1126,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <ToggleSwitch checked={showStatusBar} onChange={onToggleStatusBar} />
                   }
                 />
+                )}
 
+                {isSettingMatch('wb.panel.bottomPanel') && (
                 <SettingToggleRow
                   title={t('settings.panels.bottomPanelTitle')}
                   description={t('settings.panels.bottomPanelDesc')}
@@ -1075,7 +1139,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     />
                   }
                 />
+                )}
 
+                {isSettingMatch('wb.panel.sidebar') && (
                 <SettingToggleRow
                   title={t('settings.panels.sidebarTitle')}
                   description={t('settings.panels.sidebarDesc')}
@@ -1083,7 +1149,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <ToggleSwitch checked={sidebarOpen} onChange={onToggleSidebar} />
                   }
                 />
+                )}
 
+                {isSettingMatch('wb.panel.openEditors') && (
                 <SettingToggleRow
                   title={isEn ? 'Open Editors Menu' : 'Open Editors (Açık Sekmeler) Menüsü'}
                   description={
@@ -1103,7 +1171,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     />
                   }
                 />
+                )}
               </div>
+              )}
             </div>
           )}
 
@@ -1125,11 +1195,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
 
               {/* Section 1: Quick-Create Buttons (Page, Canvas, Base, Folder) */}
+              {(isSettingMatch('if.newPageSlots') ||
+                isSettingMatch('if.newCanvasSlots') ||
+                isSettingMatch('if.newBaseSlots') ||
+                isSettingMatch('if.newFolderSlots') ||
+                isSettingMatch('if.cmdNAction') ||
+                isSettingMatch('if.newPageDefaultAction') ||
+                isSettingMatch('if.tabNewPosition')) && (
               <div className="space-y-1">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] pb-1">
                   {isEn ? 'Quick-Create Buttons' : 'Hızlı Oluşturma Butonları'}
                 </div>
 
+                {isSettingMatch('if.newPageSlots') && (
                 <SettingToggleRow
                   title={isEn ? 'New Page Button Locations' : 'Yeni Sayfa Butonu Konumları'}
                   description={
@@ -1152,6 +1230,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }
                 />
 
+                )}
+
+                {isSettingMatch('if.newCanvasSlots') && (
                 <SettingToggleRow
                   title={isEn ? 'New Canvas Button Locations' : 'Yeni Canvas Butonu Konumları'}
                   description={
@@ -1174,6 +1255,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }
                 />
 
+                )}
+
+                {isSettingMatch('if.newBaseSlots') && (
                 <SettingToggleRow
                   title={isEn ? 'New Base Button Locations' : 'Yeni Base Butonu Konumları'}
                   description={
@@ -1196,6 +1280,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }
                 />
 
+                )}
+
+                {isSettingMatch('if.newFolderSlots') && (
                 <SettingToggleRow
                   title={isEn ? 'New Folder Button Locations' : 'Yeni Klasör Butonu Konumları'}
                   description={
@@ -1218,6 +1305,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }
                 />
 
+                )}
+
+                {isSettingMatch('if.cmdNAction') && (
                 <SettingToggleRow
                   title={isEn ? '⌘N Shortcut Behavior' : '⌘N Kısayol Davranışı'}
                   description={
@@ -1255,6 +1345,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }
                 />
 
+                )}
+
+                {isSettingMatch('if.newPageDefaultAction') && (
                 <SettingToggleRow
                   title={isEn ? 'New Page Default Action' : 'Yeni Sayfa Butonu Varsayılan Eylemi'}
                   description={
@@ -1294,6 +1387,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }
                 />
 
+                )}
+
+                {isSettingMatch('if.tabNewPosition') && (
                 <SettingToggleRow
                   title={isEn ? 'Tab Bar (+) Button Position' : 'Sekme Çubuğu (+) Buton Konumu'}
                   description={
@@ -1324,14 +1420,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     />
                   }
                 />
+                )}
               </div>
+              )}
 
               {/* Section 2: Bars, Navigation & Density */}
+              {(isSettingMatch('if.titleBarSearch') ||
+                isSettingMatch('if.tabBarActions') ||
+                isSettingMatch('if.breadcrumbs') ||
+                isSettingMatch('if.openEditors') ||
+                isSettingMatch('if.activityBar') ||
+                isSettingMatch('if.density')) && (
               <div className="space-y-1">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] pb-1">
                   {isEn ? 'Bars, Navigation & Density' : 'Çubuklar, Gezinme ve Yoğunluk'}
                 </div>
 
+                {isSettingMatch('if.titleBarSearch') && (
                 <SettingToggleRow
                   title={
                     isEn
@@ -1367,6 +1472,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }
                 />
 
+                )}
+
+                {isSettingMatch('if.tabBarActions') && (
                 <SettingToggleRow
                   title={isEn ? 'Tab Bar Action Controls' : 'Sekme Çubuğu Aksiyonları'}
                   description={
@@ -1398,6 +1506,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }
                 />
 
+                )}
+
+                {isSettingMatch('if.breadcrumbs') && (
                 <SettingToggleRow
                   title={
                     isEn ? 'Footer Breadcrumbs Path' : 'Alt Çubuk Yol Göstergesi (Breadcrumbs)'
@@ -1421,6 +1532,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }
                 />
 
+                )}
+
+                {isSettingMatch('if.openEditors') && (
                 <SettingToggleRow
                   title={isEn ? 'Explorer "Open Editors" Menu' : 'Gezgin "Open Editors" (Açık Sekmeler) Menüsü'}
                   description={
@@ -1441,6 +1555,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }
                 />
 
+                )}
+
+                {isSettingMatch('if.activityBar') && (
                 <SettingToggleRow
                   title={isEn ? 'Left Activity Bar' : 'Sol Aktivite Çubuğu'}
                   description={
@@ -1462,6 +1579,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }
                 />
 
+                )}
+
+                {isSettingMatch('if.density') && (
                 <SettingToggleRow
                   title={isEn ? 'Interface Density' : 'Arayüz Yoğunluğu'}
                   description={
@@ -1482,7 +1602,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     />
                   }
                 />
+                )}
               </div>
+              )}
             </div>
           )}
 
@@ -1964,6 +2086,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <h2 className="text-sm font-semibold text-[var(--text-primary)] border-b border-[var(--vsc-border)] pb-2">
                 {t('settings.shortcuts.title')}
               </h2>
+              {filteredShortcuts.length === 0 ? (
+                <div className="p-4 rounded-lg border border-dashed border-[var(--vsc-border)] text-xs text-[var(--text-muted)] text-center">
+                  {isEn
+                    ? 'No shortcuts match your search.'
+                    : 'Aramanızla eşleşen kısayol bulunamadı.'}
+                </div>
+              ) : (
               <div className="rounded-lg border border-[var(--vsc-border)] overflow-hidden">
                 {filteredShortcuts.map((s) => (
                   <div
@@ -2010,6 +2139,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 ))}
               </div>
+              )}
             </div>
           )}
 
@@ -2032,6 +2162,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onRelaunchApp={() => onRelaunchApp?.()}
               onOpenExternalUrl={(url) => onOpenExternalUrl?.(url)}
             />
+          )}
+            </>
           )}
         </div>
       </div>

@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Settings Arama Çubuğu (Search Bar) Düzeltmesi ve Gerçek Filtreleme
+- **`src/lib/settingsSearch.ts`, `src/components/vscode/SettingsView.tsx`, `tests/settingsSearch.test.ts`:**
+  - Sabit metin `includes(q)` kontrolüyle yalnızca sekme değiştiren hatalı arama mantığı kaldırıldı; tüm kategorileri (`workbench`, `interface`, `profile`, `vaults`, `templates`, `shortcuts`, `updates`) kapsayan token tabanlı, Türkçe karakter duyarsız (`ç/ğ/ı/ö/ş/ü` normalizasyonlu) ve iki dilli (TR/EN) arama indeksi eklendi.
+  - Sol kategori menüsüne eşleşme sayısı rozetleri (badge), eşleşmeyen kategorilere soluklaştırma, sağ panele gerçek satır/bölüm filtreleme, boş sonuç ekranı ve arama çubuğuna temizle (`X`) butonu + `Esc` ile temizleme desteği eklendi.
+
 ### 2026-12-15 — Etiketlerde (Tags) Büyük/Küçük Harf (PascalCase) Desteği
 - **`shared/frontmatter.ts`, `src/lib/vaultClient.ts`, `electron/vaultService.ts`, `src/components/vscode/SideBar.tsx`, `src/components/editor/TagPopup.tsx`, `src/components/editor/PropertiesBar.tsx`, `tests/core.test.ts`:**
   - `normalizeTagToken` ve `extractTags` içindeki zorunlu `.toLowerCase()` dönüşümü kaldırıldı; etiketlerin orijinal yazımı (PascalCase/camelCase vb.) korunurken not içi ve Vault genelindeki tekilleştirme ve filtreleme büyük/küçük harf duyarsız (case-insensitive) hale getirildi.
