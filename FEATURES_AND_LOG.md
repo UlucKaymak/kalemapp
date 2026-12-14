@@ -25,6 +25,10 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — LLM Öncelikli Canvas Şema ve Prototip Üretim Rehberi (`CANVAS_AI_GUIDE.md`)
+- **`CANVAS_AI_GUIDE.md`:**
+  - Yapay zeka ajanlarının Kalemlique `.canvas` dosyalarında çakışmasız diyagramlar, sistem mimarileri, Figma tarzı ekran prototipleri, zihin haritaları ve beyin fırtınası panoları üretebilmesi için LLM okumasına optimize edilmiş tam şema, koordinat/yerleşim matematiği, renk semantiği, kopyalanabilir şablonlar ve çıktı öncesi doğrulama kontrol listesi eklendi.
+
 ### 2026-12-15 — Canvas Figma-Tarzı Prototipleme & UX İyileştirmeleri
 - **`src/lib/canvasLayout.ts`, `src/components/canvas/CanvasContextMenu.tsx`, `src/components/canvas/CanvasView.tsx`, `src/components/canvas/CanvasRichTextEditor.tsx`, `tests/canvasLayout.test.ts`:**
   - **Trackpad & Zoom Düzeltmesi:** İki parmakla kaydırma artık akıcı 2B pan yapar; pinch (`ctrlKey`) / `⌘+Tekerlek` imlece doğru yakınlaştırır. `+` / `-` zoom butonları ve `⌘+` / `⌘-` / `⌘0` (%100 sıfırlama) / `Shift+1` (tümü) / `Shift+2` (seçime odaklan) artık ekranın tam merkezine göre yakınlaştırır.
