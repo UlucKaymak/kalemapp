@@ -2,7 +2,10 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type {
   ExternalOpenTarget,
   KalemAPI,
+  TeamspaceSyncStatus,
+  TeamspaceYjsIncomingEvent,
   UpdateProgressEvent,
+  VaultProfile,
 } from '../shared/types';
 
 const api: KalemAPI = {
@@ -45,6 +48,79 @@ const api: KalemAPI = {
   deleteCanvas: (canvasId) => ipcRenderer.invoke('canvas:delete', canvasId),
   readInk: (docKey) => ipcRenderer.invoke('ink:read', docKey),
   writeInk: (docKey, strokes) => ipcRenderer.invoke('ink:write', docKey, strokes),
+  getUserProfile: () => ipcRenderer.invoke('user:get-profile'),
+  saveUserProfile: (payload) => ipcRenderer.invoke('user:save-profile', payload),
+  pickUserAvatar: () => ipcRenderer.invoke('user:pick-avatar'),
+  getDeviceIdentity: () => ipcRenderer.invoke('identity:get-info'),
+  exportRecoveryKey: () => ipcRenderer.invoke('identity:export-recovery-key'),
+  importRecoveryKey: (recoveryKey) =>
+    ipcRenderer.invoke('identity:import-recovery-key', recoveryKey),
+  setDefaultHomeserver: (url) =>
+    ipcRenderer.invoke('identity:set-default-homeserver', url),
+  publishTeamspace: (options) =>
+    ipcRenderer.invoke('teamspace:publish', options),
+  joinTeamspaceById: (input, inviteCode) =>
+    ipcRenderer.invoke('teamspace:join-by-id', input, inviteCode),
+  createTeamspaceInvite: (options) =>
+    ipcRenderer.invoke('teamspace:create-invite', options),
+  listTeamspaceInvites: () => ipcRenderer.invoke('teamspace:list-invites'),
+  revokeTeamspaceInvite: (code) =>
+    ipcRenderer.invoke('teamspace:revoke-invite', code),
+  updateTeamspaceSettings: (patch) =>
+    ipcRenderer.invoke('teamspace:update-settings', patch),
+  leaveTeamspace: () => ipcRenderer.invoke('teamspace:leave'),
+  addTeamspaceMemberById: (userId, permission) =>
+    ipcRenderer.invoke('teamspace:add-member-by-id', userId, permission),
+  syncTeamspaceNow: () => ipcRenderer.invoke('teamspace:sync-now'),
+  getTeamspaceSyncStatus: () => ipcRenderer.invoke('teamspace:sync-status'),
+  setTeamspacePresence: (activeNoteId) =>
+    ipcRenderer.invoke('teamspace:set-presence', activeNoteId),
+  sendTeamspaceYjs: (message) =>
+    ipcRenderer.invoke('teamspace:yjs-send', message),
+  onTeamspaceYjsEvent: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: TeamspaceYjsIncomingEvent
+    ) => callback(payload);
+    ipcRenderer.on('teamspace:yjs-event', listener);
+    return () => {
+      ipcRenderer.removeListener('teamspace:yjs-event', listener);
+    };
+  },
+  onTeamspaceStatusChanged: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      status: TeamspaceSyncStatus
+    ) => callback(status);
+    ipcRenderer.on('teamspace:status-changed', listener);
+    return () => {
+      ipcRenderer.removeListener('teamspace:status-changed', listener);
+    };
+  },
+  getAuthState: () => ipcRenderer.invoke('auth:get-state'),
+  setAuthApiUrl: (url) => ipcRenderer.invoke('auth:set-api-url', url),
+  requestAuthOtp: (email, locale) =>
+    ipcRenderer.invoke('auth:request-otp', email, locale),
+  verifyAuthOtp: (email, code) =>
+    ipcRenderer.invoke('auth:verify-otp', email, code),
+  updateAuthProfile: (payload) =>
+    ipcRenderer.invoke('auth:update-profile', payload),
+  checkAuthUsername: (username) =>
+    ipcRenderer.invoke('auth:check-username', username),
+  logoutAuth: () => ipcRenderer.invoke('auth:logout'),
+  acceptCloudInvite: (token) =>
+    ipcRenderer.invoke('auth:accept-cloud-invite', token),
+  getTeamConfig: () => ipcRenderer.invoke('team:get-config'),
+  saveTeamConfig: (patch) => ipcRenderer.invoke('team:save-config', patch),
+  listMembers: (vaultPath) => ipcRenderer.invoke('team:list-members', vaultPath),
+  createMember: (payload) => ipcRenderer.invoke('team:create-member', payload),
+  inviteMember: (payload) => ipcRenderer.invoke('team:invite-member', payload),
+  acceptInvite: (inviteToken) => ipcRenderer.invoke('team:accept-invite', inviteToken),
+  updateMember: (payload) => ipcRenderer.invoke('team:update-member', payload),
+  deleteMember: (memberId, vaultPath) =>
+    ipcRenderer.invoke('team:delete-member', memberId, vaultPath),
+  requestJoinTeam: () => ipcRenderer.invoke('team:request-join'),
+  saveMembersBase: (config) => ipcRenderer.invoke('team:save-members-base', config),
   saveAsset: (payload) => ipcRenderer.invoke('asset:save', payload),
   pickAssetFile: (options) => ipcRenderer.invoke('asset:pick', options),
   openAsset: (relativePath) => ipcRenderer.invoke('asset:open', relativePath),
@@ -108,8 +184,21 @@ const api: KalemAPI = {
       ipcRenderer.removeListener('menu:action', listener);
     };
   },
+  onVaultProfilesChanged: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      profiles: VaultProfile[]
+    ) => callback(profiles);
+    ipcRenderer.on('vault:profiles-changed', listener);
+    return () => {
+      ipcRenderer.removeListener('vault:profiles-changed', listener);
+    };
+  },
   onVaultChanged: (callback) => {
-    const listener = () => callback();
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      changedPaths?: string[]
+    ) => callback(changedPaths);
     ipcRenderer.on('vault:changed', listener);
     return () => {
       ipcRenderer.removeListener('vault:changed', listener);

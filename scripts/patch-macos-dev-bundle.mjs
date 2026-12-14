@@ -174,6 +174,40 @@ export async function patchMacOsDevBundle() {
       changed = true;
     }
 
+    // 3c. Register CFBundleURLTypes so `kalemlique://` deep links launch/focus Kalemlique
+    const urlTypes = [
+      {
+        CFBundleURLName: `${BUNDLE_ID}.url`,
+        CFBundleTypeRole: 'Editor',
+        CFBundleURLSchemes: ['kalemlique'],
+      },
+    ];
+    const desiredUrlTypesJson = JSON.stringify(urlTypes);
+    let currentUrlTypesJson = '';
+    try {
+      const { stdout } = await execFileAsync('plutil', [
+        '-extract',
+        'CFBundleURLTypes',
+        'json',
+        '-o',
+        '-',
+        plistPath,
+      ]);
+      currentUrlTypesJson = JSON.stringify(JSON.parse(stdout));
+    } catch {
+      // missing or non-matching
+    }
+    if (currentUrlTypesJson !== desiredUrlTypesJson) {
+      await execFileAsync('plutil', [
+        '-replace',
+        'CFBundleURLTypes',
+        '-json',
+        desiredUrlTypesJson,
+        plistPath,
+      ]);
+      changed = true;
+    }
+
     // 4. Write localized InfoPlist.strings (for Finder/Dock/Cmd+Tab consistency)
     const stringsContent = `"CFBundleDisplayName" = "${APP_NAME}";\n"CFBundleName" = "${APP_NAME}";\n`;
     for (const lproj of ['Base.lproj', 'en.lproj', 'tr.lproj']) {

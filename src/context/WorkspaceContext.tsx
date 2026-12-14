@@ -5,16 +5,28 @@ import type {
   NoteFrontmatter,
   NoteSummary,
 } from '@shared/types';
+import type { EffectiveVaultIdentity } from '@shared/permissions';
 import type { InkToolSettings } from '@/lib/inkEngine';
+
+export interface TeamspaceCollabContext {
+  spaceId: string;
+  userId: string;
+  displayName: string;
+  color: string;
+}
 
 export interface WorkspaceContextValue {
   bases: BaseConfig[];
   notes: NoteSummary[];
   members: MemberProfile[];
   currentUserHandle: string;
+  readOnly?: boolean;
+  vaultIdentity?: EffectiveVaultIdentity;
+  teamspaceCollab?: TeamspaceCollabContext | null;
   onOpenNote: (noteId: string) => void;
   onPeekNote: (noteId: string) => void;
   onOpenBase: (baseId: string) => void;
+  onOpenMembers?: (highlightMemberId?: string) => void;
   onUpdateNoteFrontmatter: (
     noteId: string,
     patch: Partial<NoteFrontmatter>

@@ -1,11 +1,14 @@
 import { Document, isMap, isSeq, parse as parseYaml } from 'yaml';
 import type {
+  BacklinkEntry,
   BaseConfig,
   BasePropertyDef,
   FrontmatterValue,
+  NoteAssetRef,
   NoteFrontmatter,
   NoteHeading,
   NoteSummary,
+  UnlinkedMentionEntry,
 } from './types';
 
 export function decodeHtmlEntities(str: string): string {
@@ -390,18 +393,37 @@ export function findBacklinkContext(markdown: string, targetName: string): strin
   return extractExcerpt(markdown, 120);
 }
 
-export function slugifyHandle(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/ğ/g, 'g')
-    .replace(/ü/g, 'u')
-    .replace(/ş/g, 's')
+/**
+ * Sanitizes a username / @handle into space-free lowercase English ASCII (`a-z`, `0-9`, `_`, `-`).
+ * Returns empty string while the input is empty so form fields can be cleared cleanly.
+ */
+export function sanitizeUsernameInput(raw: string): string {
+  return raw
+    .replace(/İ/g, 'i')
+    .replace(/I/g, 'i')
     .replace(/ı/g, 'i')
+    .replace(/Ğ/g, 'g')
+    .replace(/ğ/g, 'g')
+    .replace(/Ü/g, 'u')
+    .replace(/ü/g, 'u')
+    .replace(/Ş/g, 's')
+    .replace(/ş/g, 's')
+    .replace(/Ö/g, 'o')
     .replace(/ö/g, 'o')
+    .replace(/Ç/g, 'c')
     .replace(/ç/g, 'c')
-    .replace(/[^a-z0-9_-]+/g, '')
-    || 'uye';
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '');
+}
+
+export function isValidUsername(raw: string): boolean {
+  return /^[a-z0-9_-]+$/.test(raw);
+}
+
+export function slugifyHandle(name: string): string {
+  return sanitizeUsernameInput(name) || 'uye';
 }
 
 export interface ExtractedMention {
@@ -466,4 +488,247 @@ export function extractUserMentions(
   }
 
   return results;
+}
+
+export interface ExtractedTask {
+  lineIndex: number;
+  text: string;
+  checked: boolean;
+}
+
+const IMAGE_ASSET_EXT_RE = /\.(?:png|jpe?g|gif|webp|svg|avif|bmp|ico)$/i;
+
+/**
+ * Extracts Markdown task checklist items (`- [ ] ...` / `- [x] ...`) outside fenced code blocks.
+ */
+export function extractTasks(markdown: string): ExtractedTask[] {
+  const tasks: ExtractedTask[] = [];
+  const lines = markdown.split(/\r?\n/);
+  let inCodeFence = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trim().startsWith('```')) {
+      inCodeFence = !inCodeFence;
+      continue;
+    }
+    if (inCodeFence) continue;
+    const match = line.match(/^\s*[-*+]\s+\[([ xX])\]\s+(.+?)\s*$/);
+    if (!match) continue;
+    const text = match[2]
+      .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, target, alias) => alias || target)
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/[*_~`]/g, '')
+      .trim();
+    if (!text) continue;
+    tasks.push({
+      lineIndex: i,
+      text,
+      checked: match[1].toLowerCase() === 'x',
+    });
+  }
+
+  return tasks;
+}
+
+/**
+ * Toggles a Markdown checklist item at the given 0-based line index (`[ ]` <-> `[x]`).
+ */
+export function toggleMarkdownTaskAtLine(markdown: string, lineIndex: number): string {
+  const eol = markdown.includes('\r\n') ? '\r\n' : '\n';
+  const lines = markdown.split(/\r?\n/);
+  if (lineIndex < 0 || lineIndex >= lines.length) return markdown;
+  const line = lines[lineIndex];
+  const updated = line.replace(
+    /^(\s*[-*+]\s+\[)([ xX])(\]\s+)/,
+    (_m, pre: string, state: string, post: string) =>
+      `${pre}${state.toLowerCase() === 'x' ? ' ' : 'x'}${post}`
+  );
+  if (updated === line) return markdown;
+  lines[lineIndex] = updated;
+  return lines.join(eol);
+}
+
+/**
+ * Extracts local vault `_assets/...` image & file references from a note's Markdown and frontmatter.
+ */
+export function extractLocalAssets(
+  markdown: string,
+  frontmatter: NoteFrontmatter
+): NoteAssetRef[] {
+  const seen = new Map<string, NoteAssetRef>();
+  const addAsset = (rawPath: string, label?: string, forceImage = false) => {
+    if (!rawPath) return;
+    const cleaned = decodeHtmlEntities(rawPath)
+      .trim()
+      .replace(/^<|>$/g, '')
+      .replace(/^terracota-asset:\/\/vault\//i, '')
+      .replace(/^\.?\//, '');
+    if (!cleaned.startsWith('_assets/')) return;
+    if (seen.has(cleaned)) return;
+    const fileName = cleaned.split('/').pop() || cleaned;
+    const isImage = forceImage || IMAGE_ASSET_EXT_RE.test(cleaned);
+    seen.set(cleaned, {
+      path: cleaned,
+      label: (label && label.trim()) || fileName,
+      kind: isImage ? 'image' : 'file',
+    });
+  };
+
+  if (typeof frontmatter.cover === 'string') {
+    addAsset(frontmatter.cover, undefined, true);
+  }
+  if (typeof frontmatter.icon === 'string' && frontmatter.icon.startsWith('_assets/')) {
+    addAsset(frontmatter.icon, undefined, true);
+  }
+
+  const stripped = markdown.replace(/```[\s\S]*?```/g, '');
+  const mdLinkRe = /(!)?\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+  let m: RegExpExecArray | null;
+  while ((m = mdLinkRe.exec(stripped)) !== null) {
+    addAsset(m[3], m[2], Boolean(m[1]));
+  }
+
+  const htmlSrcRe = /(?:src|href)=["']([^"']*?_assets\/[^"']+)["']/gi;
+  while ((m = htmlSrcRe.exec(stripped)) !== null) {
+    addAsset(m[1]);
+  }
+
+  return Array.from(seen.values());
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Finds notes that mention another note's title in plain text without linking it via `[[...]]`.
+ */
+export function findUnlinkedMentions(
+  notes: NoteSummary[],
+  bodies: Map<string, string>,
+  backlinks: Record<string, BacklinkEntry[]>,
+  maxPerTarget = 12
+): Record<string, UnlinkedMentionEntry[]> {
+  const result: Record<string, UnlinkedMentionEntry[]> = {};
+  if (notes.length < 2) return result;
+
+  // Pre-strip code blocks & wikilinks once per source note for fast scanning
+  const cleanBodies = new Map<string, { lower: string; lines: string[]; lowerLines: string[] }>();
+  for (const n of notes) {
+    const raw = bodies.get(n.id) || '';
+    const stripped = raw
+      .replace(/```[\s\S]*?```/g, '')
+      .replace(/`[^`]+`/g, '')
+      .replace(/\[\[[^\]]+\]\]/g, '')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+    const lines = stripped.split(/\r?\n/);
+    cleanBodies.set(n.id, {
+      lower: stripped.toLowerCase(),
+      lines,
+      lowerLines: lines.map((l) => l.toLowerCase()),
+    });
+  }
+
+  const boundaryChars = /[\s.,;:!?()[\]{}"'“”‘’/\\-]/;
+
+  for (const target of notes) {
+    const title = target.title.trim();
+    if (title.length < 3) continue;
+    const titleLower = title.toLowerCase();
+    const linkedSourceIds = new Set(
+      (backlinks[target.id] || []).map((b) => b.sourceId)
+    );
+    const hits: UnlinkedMentionEntry[] = [];
+
+    for (const source of notes) {
+      if (source.id === target.id || linkedSourceIds.has(source.id)) continue;
+      const prepared = cleanBodies.get(source.id);
+      if (!prepared || !prepared.lower.includes(titleLower)) continue;
+
+      let matchedContext: string | null = null;
+      for (let i = 0; i < prepared.lowerLines.length; i++) {
+        const lLower = prepared.lowerLines[i];
+        const idx = lLower.indexOf(titleLower);
+        if (idx === -1) continue;
+        const before = idx > 0 ? lLower[idx - 1] : ' ';
+        const after =
+          idx + titleLower.length < lLower.length
+            ? lLower[idx + titleLower.length]
+            : ' ';
+        if (boundaryChars.test(before) && boundaryChars.test(after)) {
+          matchedContext = prepared.lines[i]
+            .replace(/^[-*>\s#]+/, '')
+            .trim()
+            .slice(0, 140);
+          break;
+        }
+      }
+
+      if (matchedContext) {
+        hits.push({
+          sourceId: source.id,
+          sourceTitle: source.title,
+          sourceIcon: source.icon,
+          context: matchedContext,
+        });
+        if (hits.length >= maxPerTarget) break;
+      }
+    }
+
+    if (hits.length > 0) {
+      result[target.id] = hits;
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Wraps the first unlinked plain-text mention of `targetTitle` in `[[targetTitle]]`.
+ * Leaves code fences, inline code, existing wikilinks, and markdown URLs untouched.
+ */
+export function linkFirstUnlinkedMention(
+  markdown: string,
+  targetTitle: string
+): string {
+  const title = targetTitle.trim();
+  if (title.length < 2) return markdown;
+  const eol = markdown.includes('\r\n') ? '\r\n' : '\n';
+  const lines = markdown.split(/\r?\n/);
+  const re = new RegExp(
+    `(^|[\\s.,;:!?()\\[\\]{}"'“”‘’/\\\\-])(${escapeRegExp(title)})(?=$|[\\s.,;:!?()\\[\\]{}"'“”‘’/\\\\-])`,
+    'i'
+  );
+  let inCodeFence = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trim().startsWith('```')) {
+      inCodeFence = !inCodeFence;
+      continue;
+    }
+    if (inCodeFence) continue;
+    // Skip lines that are pure headings or already contain this wikilink
+    if (line.toLowerCase().includes(`[[${title.toLowerCase()}`)) continue;
+
+    // Split by protected spans (inline code, wikilinks, markdown links)
+    const parts = line.split(/(`[^`]+`|\[\[[^\]]+\]\]|!?\[[^\]]*\]\([^)]*\))/g);
+    let replaced = false;
+    for (let p = 0; p < parts.length; p++) {
+      if (p % 2 === 1) continue; // protected token
+      if (re.test(parts[p])) {
+        parts[p] = parts[p].replace(re, `$1[[${title}]]`);
+        replaced = true;
+        break;
+      }
+    }
+    if (replaced) {
+      lines[i] = parts.join('');
+      return lines.join(eol);
+    }
+  }
+
+  return markdown;
 }

@@ -1,167 +1,1585 @@
-import React from 'react';
-import type { BacklinkEntry, NoteDocument, NoteSummary } from '@shared/types';
-import { resolveNoteByTarget } from '@shared/frontmatter';
+import React, { useMemo, useRef, useState } from 'react';
+import type {
+  BacklinkEntry,
+  BaseConfig,
+  CanvasColorCode,
+  CanvasDocument,
+  CanvasNode,
+  NoteDocument,
+  NoteSummary,
+  TagCount,
+  UnlinkedMentionEntry,
+  VaultTaskEntry,
+} from '@shared/types';
+import {
+  extractLocalAssets,
+  extractTasks,
+  resolveNoteByTarget,
+} from '@shared/frontmatter';
+import { getBaseSourceFolder, noteMatchesBase } from '@shared/baseEngine';
+import { useI18n } from '@/lib/i18n';
+import { formatEditedAgo } from '@/lib/timeFormat';
 import { AppIcon } from '@/components/common/AppIcon';
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  Check,
+  CheckSquare,
+  Database,
+  ExternalLink,
+  Eye,
+  EyeOff,
   FileText,
+  Frame,
+  Hash,
+  Image as ImageIcon,
+  Info,
+  Layers,
+  Link2,
   ListTree,
   Network,
+  Paperclip,
+  Search,
+  Sparkles,
+  Square,
+  StickyNote,
+  Type,
+  X,
 } from 'lucide-react';
 
+export type InspectorContext =
+  | { kind: 'note'; note: NoteDocument }
+  | { kind: 'canvas'; canvas: CanvasDocument }
+  | { kind: 'database'; base: BaseConfig }
+  | { kind: 'graph' }
+  | { kind: 'overview' };
+
 interface InspectorPanelProps {
-  note: NoteDocument;
+  width: number;
+  context: InspectorContext;
   allNotes: NoteSummary[];
-  backlinks: BacklinkEntry[];
+  allBases: BaseConfig[];
+  allTags: TagCount[];
+  allBacklinks: Record<string, BacklinkEntry[]>;
+  allTasks: VaultTaskEntry[];
+  unlinkedMentions: UnlinkedMentionEntry[];
+  canvasCount: number;
+  canEdit?: boolean;
+  resolveAssetUrl?: (rel: string) => string;
+  onResize: (nextWidth: number) => void;
+  onClose: () => void;
   onOpenNote: (noteId: string) => void;
   onNavigateWikilink: (target: string) => void;
   onOpenLocalGraph: () => void;
+  onScrollToHeading: (noteId: string, headingIndex: number, headingText: string) => void;
+  onLinkUnlinkedMention: (sourceNoteId: string, targetTitle: string) => void;
+  onToggleTask: (task: VaultTaskEntry) => void;
+  onSelectTag?: (tag: string) => void;
+  onOpenAsset?: (relPath: string) => void;
+  onFocusCanvasNode?: (canvasId: string, nodeId: string) => void;
+  onUpdateCanvasNodeColor?: (
+    canvasId: string,
+    nodeId: string,
+    color: CanvasColorCode
+  ) => void;
+  onUpdateBaseConfig?: (config: BaseConfig) => void;
+  onOpenBottomTab?: (tab: 'tasks' | 'scratchpad' | 'health' | 'activity') => void;
 }
 
+const CANVAS_SWATCHES: { code: CanvasColorCode; hex: string }[] = [
+  { code: 'default', hex: 'var(--vsc-border-strong)' },
+  { code: '1', hex: '#d96b43' },
+  { code: '2', hex: '#d99a3a' },
+  { code: '3', hex: '#5f9e75' },
+  { code: '4', hex: '#4f86c6' },
+  { code: '5', hex: '#946bc9' },
+  { code: '6', hex: '#d45d79' },
+];
+
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
-  note,
+  width,
+  context,
   allNotes,
-  backlinks,
+  allBases,
+  allTags,
+  allBacklinks,
+  allTasks,
+  unlinkedMentions,
+  canvasCount,
+  canEdit = true,
+  resolveAssetUrl,
+  onResize,
+  onClose,
   onOpenNote,
   onNavigateWikilink,
   onOpenLocalGraph,
+  onScrollToHeading,
+  onLinkUnlinkedMention,
+  onToggleTask,
+  onSelectTag,
+  onOpenAsset,
+  onFocusCanvasNode,
+  onUpdateCanvasNodeColor,
+  onUpdateBaseConfig,
+  onOpenBottomTab,
 }) => {
-  const resolveTarget = (target: string) => resolveNoteByTarget(allNotes, target);
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  const resizingRef = useRef(false);
+
+  const [noteSubTab, setNoteSubTab] = useState<'links' | 'outline' | 'info'>('links');
+  const [canvasFilter, setCanvasFilter] = useState('');
+
+  const handleStartResize = (e: React.MouseEvent) => {
+    e.preventDefault();
+    resizingRef.current = true;
+    const startX = e.clientX;
+    const startW = width;
+
+    const onMove = (ev: MouseEvent) => {
+      if (!resizingRef.current) return;
+      const next = Math.min(Math.max(startW - (ev.clientX - startX), 230), 420);
+      onResize(next);
+    };
+    const onUp = () => {
+      resizingRef.current = false;
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  const headerTitle = useMemo(() => {
+    switch (context.kind) {
+      case 'note':
+        return isEn ? 'NOTE INSPECTOR' : 'NOT DENETÇİSİ';
+      case 'canvas':
+        return isEn ? 'CANVAS LAYERS' : 'CANVAS DENETÇİSİ';
+      case 'database':
+        return isEn ? 'BASE SCHEMA' : 'BASE DENETÇİSİ';
+      case 'graph':
+        return isEn ? 'GRAPH ANALYTICS' : 'GRAPH ANALİZİ';
+      case 'overview':
+        return isEn ? 'WORKSPACE' : 'ÇALIŞMA ALANI';
+    }
+  }, [context.kind, isEn]);
 
   return (
-    <aside className="w-[260px] shrink-0 h-full border-l border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] overflow-y-auto select-none hidden xl:flex flex-col">
-      {/* VS Code Auxiliary Bar Header */}
-      <div className="h-9 px-4 flex items-center justify-between border-b border-[var(--vsc-border)] text-[11px] font-semibold tracking-[0.06em] text-[var(--text-secondary)] shrink-0">
-        <span>BAĞLANTI DENETÇİSİ</span>
-        <button
-          type="button"
-          onClick={onOpenLocalGraph}
-          className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--accent)] cursor-pointer"
-          title="Yerel Graph Görünümünü Aç"
-        >
-          <Network size={13} />
-        </button>
-      </div>
+    <aside
+      aria-label="Right Inspector Panel"
+      style={{ width }}
+      className="relative shrink-0 h-full border-l border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] select-none flex flex-col"
+    >
+      {/* Left Resize Sash */}
+      <div
+        onMouseDown={handleStartResize}
+        className="absolute top-0 bottom-0 left-0 w-[4px] -translate-x-[2px] cursor-ew-resize hover:bg-[var(--accent)]/40 transition-colors z-20"
+        title={isEn ? 'Resize Inspector Panel' : 'Sağ Paneli Yeniden Boyutlandır'}
+      />
 
-      <div className="flex-1 overflow-y-auto divide-y divide-[var(--vsc-border)]">
-        {/* Backlinks Section */}
-        <div className="p-3">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
-              <ArrowDownLeft size={12} className="text-[var(--accent)]" />
-              Geri Bağlantılar
-            </h3>
-            <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)]">
-              {backlinks.length}
-            </span>
-          </div>
-
-          {backlinks.length === 0 ? (
-            <div className="text-[11.5px] text-[var(--text-muted)] italic">
-              Bu sayfaya henüz geri bağlantı yok.
-            </div>
-          ) : (
-            <div className="space-y-1.5">
-              {backlinks.map((entry) => (
-                <button
-                  key={entry.sourceId}
-                  type="button"
-                  onClick={() => onOpenNote(entry.sourceId)}
-                  className="w-full text-left p-2 rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/60 hover:border-[var(--accent)] transition cursor-pointer group"
-                >
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)] group-hover:text-[var(--accent)] mb-0.5">
-                    <AppIcon
-                      icon={entry.sourceIcon}
-                      fallback="file-text"
-                      size={12}
-                      className="text-[var(--text-muted)]"
-                    />
-                    <span className="truncate">{entry.sourceTitle}</span>
-                  </div>
-                  <p className="text-[11px] text-[var(--text-muted)] line-clamp-2 leading-snug">
-                    {entry.context}
-                  </p>
-                </button>
-              ))}
-            </div>
+      {/* Header */}
+      <div className="h-9 px-3.5 flex items-center justify-between gap-2 border-b border-[var(--vsc-border)] text-[11px] font-semibold tracking-[0.06em] text-[var(--text-secondary)] shrink-0">
+        <span className="truncate">{headerTitle}</span>
+        <div className="flex items-center gap-0.5 shrink-0">
+          {context.kind === 'note' && (
+            <button
+              type="button"
+              onClick={onOpenLocalGraph}
+              className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--accent)] cursor-pointer transition"
+              title={isEn ? 'Open Full Local Graph' : 'Tam Yerel Graph Görünümünü Aç'}
+            >
+              <Network size={13} />
+            </button>
           )}
-        </div>
-
-        {/* Outgoing Links */}
-        <div className="p-3">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
-              <ArrowUpRight size={12} className="text-[var(--sage)]" />
-              Giden Bağlantılar
-            </h3>
-            <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)]">
-              {note.outgoingLinks.length}
-            </span>
-          </div>
-
-          {note.outgoingLinks.length === 0 ? (
-            <div className="text-[11.5px] text-[var(--text-muted)] italic">
-              <code className="font-mono-code">[[Sayfa]]</code> yazarak bağlantı ekle.
-            </div>
-          ) : (
-            <div className="space-y-0.5">
-              {note.outgoingLinks.map((target) => {
-                const resolved = resolveTarget(target);
-                return (
-                  <button
-                    key={target}
-                    type="button"
-                    onClick={() => onNavigateWikilink(target)}
-                    className="w-full flex items-center justify-between gap-2 px-2 py-1 rounded hover:bg-[var(--vsc-hover)] text-xs text-left transition cursor-pointer"
-                  >
-                    <span className="flex items-center gap-1.5 truncate text-[var(--text-primary)]">
-                      {resolved?.icon ? (
-                        <span>{resolved.icon}</span>
-                      ) : (
-                        <FileText size={12} className="text-[var(--text-muted)]" />
-                      )}
-                      <span className="truncate">{resolved ? resolved.title : target}</span>
-                    </span>
-                    {!resolved && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--ochre-soft)] text-[var(--ochre)] shrink-0">
-                        Oluştur
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Outline / Headings */}
-        <div className="p-3">
-          <h3 className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5 mb-2">
-            <ListTree size={12} />
-            İçindekiler
-          </h3>
-
-          {note.headings.length === 0 ? (
-            <div className="text-[11.5px] text-[var(--text-muted)] italic">
-              Başlık eklendikçe burada görünür.
-            </div>
-          ) : (
-            <ul className="space-y-1">
-              {note.headings.map((h, idx) => (
-                <li
-                  key={`${h.text}-${idx}`}
-                  className="text-xs text-[var(--text-secondary)] truncate py-0.5"
-                  style={{ paddingLeft: `${(h.level - 1) * 10}px` }}
-                >
-                  <span className="text-[var(--accent)] opacity-70 mr-1.5">#</span>
-                  {h.text}
-                </li>
-              ))}
-            </ul>
-          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition"
+            title={isEn ? 'Close Right Panel' : 'Sağ Paneli Kapat'}
+          >
+            <X size={13} />
+          </button>
         </div>
       </div>
+
+      {/* Mode-Specific Body */}
+      {context.kind === 'note' && (
+        <NoteInspectorBody
+          note={context.note}
+          activeSubTab={noteSubTab}
+          onChangeSubTab={setNoteSubTab}
+          allNotes={allNotes}
+          backlinks={allBacklinks[context.note.id] || []}
+          unlinkedMentions={unlinkedMentions}
+          canEdit={canEdit}
+          isEn={isEn}
+          locale={locale}
+          resolveAssetUrl={resolveAssetUrl}
+          onOpenNote={onOpenNote}
+          onNavigateWikilink={onNavigateWikilink}
+          onOpenLocalGraph={onOpenLocalGraph}
+          onScrollToHeading={onScrollToHeading}
+          onLinkUnlinkedMention={onLinkUnlinkedMention}
+          onToggleTask={onToggleTask}
+          onSelectTag={onSelectTag}
+          onOpenAsset={onOpenAsset}
+        />
+      )}
+
+      {context.kind === 'canvas' && (
+        <CanvasInspectorBody
+          canvas={context.canvas}
+          allNotes={allNotes}
+          filter={canvasFilter}
+          onChangeFilter={setCanvasFilter}
+          canEdit={canEdit}
+          isEn={isEn}
+          onFocusNode={(nodeId) => onFocusCanvasNode?.(context.canvas.id, nodeId)}
+          onChangeNodeColor={(nodeId, color) =>
+            onUpdateCanvasNodeColor?.(context.canvas.id, nodeId, color)
+          }
+          onOpenNote={onOpenNote}
+        />
+      )}
+
+      {context.kind === 'database' && (
+        <BaseInspectorBody
+          base={context.base}
+          allNotes={allNotes}
+          canEdit={canEdit}
+          isEn={isEn}
+          onUpdateBaseConfig={onUpdateBaseConfig}
+        />
+      )}
+
+      {context.kind === 'graph' && (
+        <GraphInspectorBody
+          allNotes={allNotes}
+          allBacklinks={allBacklinks}
+          allTags={allTags}
+          isEn={isEn}
+          onOpenNote={onOpenNote}
+          onSelectTag={onSelectTag}
+        />
+      )}
+
+      {context.kind === 'overview' && (
+        <OverviewInspectorBody
+          allNotes={allNotes}
+          baseCount={allBases.length}
+          canvasCount={canvasCount}
+          allTasks={allTasks}
+          isEn={isEn}
+          locale={locale}
+          onOpenNote={onOpenNote}
+          onOpenBottomTab={onOpenBottomTab}
+        />
+      )}
     </aside>
   );
 };
+
+/* ============================================================================
+ * 1. NOTE INSPECTOR (Links + Mini Local Graph | Clickable Outline | Info & Assets)
+ * ========================================================================== */
+
+interface NoteInspectorBodyProps {
+  note: NoteDocument;
+  activeSubTab: 'links' | 'outline' | 'info';
+  onChangeSubTab: (tab: 'links' | 'outline' | 'info') => void;
+  allNotes: NoteSummary[];
+  backlinks: BacklinkEntry[];
+  unlinkedMentions: UnlinkedMentionEntry[];
+  canEdit: boolean;
+  isEn: boolean;
+  locale: 'tr' | 'en';
+  resolveAssetUrl?: (rel: string) => string;
+  onOpenNote: (noteId: string) => void;
+  onNavigateWikilink: (target: string) => void;
+  onOpenLocalGraph: () => void;
+  onScrollToHeading: (noteId: string, headingIndex: number, headingText: string) => void;
+  onLinkUnlinkedMention: (sourceNoteId: string, targetTitle: string) => void;
+  onToggleTask: (task: VaultTaskEntry) => void;
+  onSelectTag?: (tag: string) => void;
+  onOpenAsset?: (relPath: string) => void;
+}
+
+const NoteInspectorBody: React.FC<NoteInspectorBodyProps> = ({
+  note,
+  activeSubTab,
+  onChangeSubTab,
+  allNotes,
+  backlinks,
+  unlinkedMentions,
+  canEdit,
+  isEn,
+  locale,
+  resolveAssetUrl,
+  onOpenNote,
+  onNavigateWikilink,
+  onOpenLocalGraph,
+  onScrollToHeading,
+  onLinkUnlinkedMention,
+  onToggleTask,
+  onSelectTag,
+  onOpenAsset,
+}) => {
+  const resolveTarget = (target: string) => resolveNoteByTarget(allNotes, target);
+
+  const noteTasks = useMemo<VaultTaskEntry[]>(() => {
+    return extractTasks(note.content).map((item) => ({
+      id: `${note.id}:${item.lineIndex}`,
+      sourceId: note.id,
+      sourceTitle: note.title,
+      sourceIcon: note.icon,
+      lineIndex: item.lineIndex,
+      text: item.text,
+      checked: item.checked,
+      updatedAt: note.updatedAt,
+    }));
+  }, [note.content, note.id, note.title, note.icon, note.updatedAt]);
+
+  const noteAssets = useMemo(
+    () => extractLocalAssets(note.content, note.frontmatter),
+    [note.content, note.frontmatter]
+  );
+
+  const readingMinutes = Math.max(1, Math.ceil((note.wordCount || 0) / 200));
+  const doneTasks = noteTasks.filter((t) => t.checked).length;
+
+  return (
+    <div className="flex-1 flex flex-col min-h-0">
+      {/* Sub-tabs */}
+      <div className="shrink-0 grid grid-cols-3 border-b border-[var(--vsc-border)] bg-[var(--vsc-activity-bg)]/50 text-[11px]">
+        {(
+          [
+            {
+              id: 'links' as const,
+              label: isEn ? 'Links' : 'Bağlantılar',
+              icon: Link2,
+              badge: backlinks.length + note.outgoingLinks.length,
+            },
+            {
+              id: 'outline' as const,
+              label: isEn ? 'Outline' : 'İçindekiler',
+              icon: ListTree,
+              badge: note.headings.length,
+            },
+            {
+              id: 'info' as const,
+              label: isEn ? 'Info' : 'Bilgi',
+              icon: Info,
+              badge: noteAssets.length > 0 ? noteAssets.length : undefined,
+            },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = activeSubTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => onChangeSubTab(tab.id)}
+              className={`relative py-2 px-1.5 flex items-center justify-center gap-1 transition cursor-pointer ${
+                active
+                  ? 'text-[var(--text-primary)] font-medium bg-[var(--vsc-sidebar-bg)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+              }`}
+            >
+              <Icon size={11.5} className={active ? 'text-[var(--accent)]' : ''} />
+              <span className="truncate">{tab.label}</span>
+              {tab.badge !== undefined && tab.badge > 0 && (
+                <span className="text-[9.5px] font-mono-code opacity-65">
+                  {tab.badge}
+                </span>
+              )}
+              {active && (
+                <span className="absolute bottom-0 left-0 right-0 h-[1.5px] bg-[var(--accent)]" />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Sub-tab Content */}
+      <div className="flex-1 overflow-y-auto divide-y divide-[var(--vsc-border)]">
+        {activeSubTab === 'links' && (
+          <>
+            {/* Interactive Mini Local Graph */}
+            <div className="p-3">
+              <div className="flex items-center justify-between mb-1.5">
+                <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
+                  <Network size={11.5} className="text-[var(--accent)]" />
+                  <span>{isEn ? 'Mini Local Graph' : 'Mini Yerel Graph'}</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={onOpenLocalGraph}
+                  className="text-[10.5px] text-[var(--accent)] hover:underline cursor-pointer"
+                >
+                  {isEn ? 'Expand' : 'Büyüt'}
+                </button>
+              </div>
+              <MiniLocalGraph
+                note={note}
+                backlinks={backlinks}
+                allNotes={allNotes}
+                isEn={isEn}
+                onOpenNote={onOpenNote}
+                onNavigateWikilink={onNavigateWikilink}
+              />
+            </div>
+
+            {/* Backlinks */}
+            <div className="p-3">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
+                  <ArrowDownLeft size={12} className="text-[var(--accent)]" />
+                  <span>{isEn ? 'Backlinks' : 'Geri Bağlantılar'}</span>
+                </h3>
+                <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)]">
+                  {backlinks.length}
+                </span>
+              </div>
+
+              {backlinks.length === 0 ? (
+                <div className="text-[11.5px] text-[var(--text-muted)] italic">
+                  {isEn
+                    ? 'No backlinks to this page yet.'
+                    : 'Bu sayfaya henüz geri bağlantı yok.'}
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {backlinks.map((entry) => (
+                    <button
+                      key={entry.sourceId}
+                      type="button"
+                      onClick={() => onOpenNote(entry.sourceId)}
+                      className="w-full text-left p-2 rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/60 hover:border-[var(--accent)] transition cursor-pointer group"
+                    >
+                      <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)] group-hover:text-[var(--accent)] mb-0.5">
+                        <AppIcon
+                          icon={entry.sourceIcon}
+                          fallback="file-text"
+                          size={12}
+                          className="text-[var(--text-muted)]"
+                        />
+                        <span className="truncate">{entry.sourceTitle}</span>
+                      </div>
+                      <p className="text-[11px] text-[var(--text-muted)] line-clamp-2 leading-snug">
+                        {entry.context}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Outgoing Links */}
+            <div className="p-3">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
+                  <ArrowUpRight size={12} className="text-[var(--sage)]" />
+                  <span>{isEn ? 'Outgoing Links' : 'Giden Bağlantılar'}</span>
+                </h3>
+                <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)]">
+                  {note.outgoingLinks.length}
+                </span>
+              </div>
+
+              {note.outgoingLinks.length === 0 ? (
+                <div className="text-[11.5px] text-[var(--text-muted)] italic">
+                  {isEn ? (
+                    <>
+                      Type <code className="font-mono-code">[[Page]]</code> to link notes.
+                    </>
+                  ) : (
+                    <>
+                      <code className="font-mono-code">[[Sayfa]]</code> yazarak bağlantı ekle.
+                    </>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-0.5">
+                  {note.outgoingLinks.map((target) => {
+                    const resolved = resolveTarget(target);
+                    return (
+                      <button
+                        key={target}
+                        type="button"
+                        onClick={() => onNavigateWikilink(target)}
+                        className="w-full flex items-center justify-between gap-2 px-2 py-1 rounded hover:bg-[var(--vsc-hover)] text-xs text-left transition cursor-pointer"
+                      >
+                        <span className="flex items-center gap-1.5 truncate text-[var(--text-primary)]">
+                          <AppIcon
+                            icon={resolved?.icon}
+                            fallback="file-text"
+                            size={12}
+                            className="text-[var(--text-muted)] shrink-0"
+                          />
+                          <span className="truncate">
+                            {resolved ? resolved.title : target}
+                          </span>
+                        </span>
+                        {!resolved && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--ochre-soft)] text-[var(--ochre)] shrink-0">
+                            {isEn ? 'Create' : 'Oluştur'}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Unlinked Mentions */}
+            <div className="p-3">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
+                  <Sparkles size={11.5} className="text-[var(--ochre)]" />
+                  <span>
+                    {isEn ? 'Unlinked Mentions' : 'Bağlanmamış Bahsetmeler'}
+                  </span>
+                </h3>
+                <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)]">
+                  {unlinkedMentions.length}
+                </span>
+              </div>
+
+              {unlinkedMentions.length === 0 ? (
+                <div className="text-[11.5px] text-[var(--text-muted)] italic">
+                  {isEn
+                    ? 'No unlinked mentions found across your vault.'
+                    : 'Diğer notlarda bağlanmamış bahsetme bulunmadı.'}
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {unlinkedMentions.map((entry) => (
+                    <div
+                      key={entry.sourceId}
+                      className="p-2 rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/50 space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onOpenNote(entry.sourceId)}
+                          className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)] hover:text-[var(--accent)] truncate cursor-pointer"
+                        >
+                          <AppIcon
+                            icon={entry.sourceIcon}
+                            fallback="file-text"
+                            size={11.5}
+                            className="text-[var(--text-muted)] shrink-0"
+                          />
+                          <span className="truncate">{entry.sourceTitle}</span>
+                        </button>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onLinkUnlinkedMention(entry.sourceId, note.title)
+                            }
+                            className="px-1.5 py-0.5 rounded bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] text-[10px] font-medium transition shrink-0 cursor-pointer"
+                            title={
+                              isEn
+                                ? `Convert mention to [[${note.title}]]`
+                                : `Bahsetmeyi [[${note.title}]] bağlantısına çevir`
+                            }
+                          >
+                            {isEn ? 'Link' : 'Bağla'}
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-[var(--text-muted)] line-clamp-2 leading-snug">
+                        {entry.context}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
+        {activeSubTab === 'outline' && (
+          <>
+            {/* Clickable Table of Contents */}
+            <div className="p-3">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
+                  <ListTree size={12} />
+                  <span>{isEn ? 'Table of Contents' : 'İçindekiler'}</span>
+                </h3>
+                <span className="text-[10px] font-mono-code text-[var(--text-muted)]">
+                  {note.headings.length}
+                </span>
+              </div>
+
+              {note.headings.length === 0 ? (
+                <div className="text-[11.5px] text-[var(--text-muted)] italic">
+                  {isEn
+                    ? 'Add headings (#, ##) to navigate sections here.'
+                    : 'Başlık (#, ##) eklendikçe tıklanabilir içindekiler burada görünür.'}
+                </div>
+              ) : (
+                <ul className="space-y-0.5">
+                  {note.headings.map((h, idx) => (
+                    <li key={`${h.text}-${idx}`}>
+                      <button
+                        type="button"
+                        onClick={() => onScrollToHeading(note.id, idx, h.text)}
+                        className="w-full text-left text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] rounded px-1.5 py-1 truncate transition cursor-pointer flex items-center gap-1.5"
+                        style={{ paddingLeft: `${6 + (h.level - 1) * 10}px` }}
+                        title={h.text}
+                      >
+                        <span className="text-[10px] font-mono-code text-[var(--accent)] opacity-75 shrink-0">
+                          H{h.level}
+                        </span>
+                        <span className="truncate">{h.text}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            {/* Page Tasks Checklist */}
+            <div className="p-3">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
+                  <CheckSquare size={11.5} className="text-[var(--accent)]" />
+                  <span>{isEn ? 'Page Tasks' : 'Sayfa Görevleri'}</span>
+                </h3>
+                {noteTasks.length > 0 && (
+                  <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)]">
+                    {doneTasks}/{noteTasks.length}
+                  </span>
+                )}
+              </div>
+
+              {noteTasks.length === 0 ? (
+                <div className="text-[11.5px] text-[var(--text-muted)] italic">
+                  {isEn
+                    ? 'No checklist items in this page.'
+                    : 'Bu sayfada görev maddesi yok.'}
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  {noteTasks.map((task) => (
+                    <button
+                      key={task.id}
+                      type="button"
+                      disabled={!canEdit}
+                      onClick={() => onToggleTask(task)}
+                      className="w-full flex items-start gap-2 px-1.5 py-1 rounded hover:bg-[var(--vsc-hover)] text-left text-xs transition cursor-pointer"
+                    >
+                      <span
+                        className={`mt-0.5 w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 ${
+                          task.checked
+                            ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
+                            : 'border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]'
+                        }`}
+                      >
+                        {task.checked && <Check size={9} strokeWidth={3} />}
+                      </span>
+                      <span
+                        className={`leading-snug ${
+                          task.checked
+                            ? 'line-through text-[var(--text-muted)]'
+                            : 'text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {task.text}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
+        {activeSubTab === 'info' && (
+          <>
+            {/* Metrics Grid */}
+            <div className="p-3 space-y-2.5">
+              <div className="grid grid-cols-2 gap-1.5">
+                <StatCard
+                  label={isEn ? 'Words' : 'Kelime'}
+                  value={String(note.wordCount || 0)}
+                />
+                <StatCard
+                  label={isEn ? 'Read Time' : 'Okuma'}
+                  value={`${readingMinutes} ${isEn ? 'min' : 'dk'}`}
+                />
+                <StatCard
+                  label={isEn ? 'Connections' : 'Bağlantı'}
+                  value={String(backlinks.length + note.outgoingLinks.length)}
+                />
+                <StatCard
+                  label={isEn ? 'Tasks' : 'Görev'}
+                  value={
+                    noteTasks.length > 0 ? `${doneTasks}/${noteTasks.length}` : '0'
+                  }
+                />
+              </div>
+
+              <div className="space-y-1 pt-1 text-[11px] text-[var(--text-muted)]">
+                <div className="flex items-center justify-between gap-2">
+                  <span>{isEn ? 'Updated' : 'Güncellendi'}</span>
+                  <span className="text-[var(--text-secondary)]">
+                    {formatEditedAgo(note.updatedAt, Date.now(), locale)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span>{isEn ? 'Created' : 'Oluşturuldu'}</span>
+                  <span className="text-[var(--text-secondary)] font-mono-code text-[10.5px]">
+                    {new Date(note.createdAt).toLocaleDateString(
+                      locale === 'en' ? 'en-US' : 'tr-TR'
+                    )}
+                  </span>
+                </div>
+                {typeof note.frontmatter.last_edited_by === 'string' &&
+                  note.frontmatter.last_edited_by && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span>{isEn ? 'Last Editor' : 'Son Düzenleyen'}</span>
+                      <span className="text-[var(--text-secondary)]">
+                        @{note.frontmatter.last_edited_by}
+                      </span>
+                    </div>
+                  )}
+              </div>
+            </div>
+
+            {/* Tags */}
+            <div className="p-3">
+              <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5 mb-2">
+                <Hash size={11.5} />
+                <span>{isEn ? 'Tags' : 'Etiketler'}</span>
+              </h3>
+              {note.tags.length === 0 ? (
+                <div className="text-[11.5px] text-[var(--text-muted)] italic">
+                  {isEn ? 'No tags on this note.' : 'Bu notta etiket yok.'}
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-1">
+                  {note.tags.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => onSelectTag?.(tag)}
+                      className="px-2 py-0.5 rounded-full bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] hover:border-[var(--accent)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--accent)] transition cursor-pointer"
+                    >
+                      #{tag}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Media & Attachments */}
+            <div className="p-3">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
+                  <Paperclip size={11.5} />
+                  <span>{isEn ? 'Media & Files' : 'Medya ve Ekler'}</span>
+                </h3>
+                <span className="text-[10px] font-mono-code text-[var(--text-muted)]">
+                  {noteAssets.length}
+                </span>
+              </div>
+              {noteAssets.length === 0 ? (
+                <div className="text-[11.5px] text-[var(--text-muted)] italic">
+                  {isEn
+                    ? 'No local images or attachments in this note.'
+                    : 'Bu notta yerel görsel veya dosya eki yok.'}
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {noteAssets.map((asset) => {
+                    const imgUrl =
+                      asset.kind === 'image' && resolveAssetUrl
+                        ? resolveAssetUrl(asset.path)
+                        : null;
+                    return (
+                      <button
+                        key={asset.path}
+                        type="button"
+                        onClick={() => onOpenAsset?.(asset.path)}
+                        className="w-full flex items-center gap-2 p-1.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/60 hover:border-[var(--accent)] text-left transition cursor-pointer group"
+                        title={asset.path}
+                      >
+                        {imgUrl ? (
+                          <img
+                            src={imgUrl}
+                            alt={asset.label}
+                            className="w-8 h-8 rounded object-cover shrink-0 border border-[var(--vsc-border)]"
+                          />
+                        ) : (
+                          <div className="w-8 h-8 rounded bg-[var(--vsc-subtle)] flex items-center justify-center shrink-0 text-[var(--text-muted)]">
+                            {asset.kind === 'image' ? (
+                              <ImageIcon size={13} />
+                            ) : (
+                              <Paperclip size={13} />
+                            )}
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[11.5px] text-[var(--text-primary)] group-hover:text-[var(--accent)] truncate">
+                            {asset.label}
+                          </div>
+                          <div className="text-[10px] font-mono-code text-[var(--text-muted)] truncate">
+                            {asset.path}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+ * MINI INTERACTIVE LOCAL GRAPH (SVG 1-hop)
+ * ========================================================================== */
+
+const MiniLocalGraph: React.FC<{
+  note: NoteDocument;
+  backlinks: BacklinkEntry[];
+  allNotes: NoteSummary[];
+  isEn: boolean;
+  onOpenNote: (noteId: string) => void;
+  onNavigateWikilink: (target: string) => void;
+}> = ({ note, backlinks, allNotes, isEn, onOpenNote, onNavigateWikilink }) => {
+  const [hoveredLabel, setHoveredLabel] = useState<string | null>(null);
+
+  const neighbors = useMemo(() => {
+    const items: {
+      key: string;
+      label: string;
+      kind: 'backlink' | 'outgoing' | 'missing';
+      noteId?: string;
+      target?: string;
+    }[] = [];
+    const seenIds = new Set<string>([note.id]);
+
+    for (const b of backlinks.slice(0, 6)) {
+      if (seenIds.has(b.sourceId)) continue;
+      seenIds.add(b.sourceId);
+      items.push({
+        key: `in:${b.sourceId}`,
+        label: b.sourceTitle,
+        kind: 'backlink',
+        noteId: b.sourceId,
+      });
+    }
+
+    for (const target of note.outgoingLinks.slice(0, 6)) {
+      const resolved = resolveNoteByTarget(allNotes, target);
+      if (resolved) {
+        if (seenIds.has(resolved.id)) continue;
+        seenIds.add(resolved.id);
+        items.push({
+          key: `out:${resolved.id}`,
+          label: resolved.title,
+          kind: 'outgoing',
+          noteId: resolved.id,
+        });
+      } else {
+        items.push({
+          key: `miss:${target}`,
+          label: target,
+          kind: 'missing',
+          target,
+        });
+      }
+    }
+
+    return items.slice(0, 10);
+  }, [note.id, note.outgoingLinks, backlinks, allNotes]);
+
+  const cx = 116;
+  const cy = 62;
+  const rx = 80;
+  const ry = 42;
+
+  if (neighbors.length === 0) {
+    return (
+      <div className="h-[84px] rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/60 flex flex-col items-center justify-center gap-1 text-[11px] text-[var(--text-muted)] px-3 text-center">
+        <span className="w-2.5 h-2.5 rounded-full bg-[var(--accent)]" />
+        <span>
+          {isEn ? 'Isolated note — add [[links]]' : 'Henüz bağlantı yok — [[link]] ekle'}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/70 overflow-hidden">
+      <svg
+        viewBox="0 0 232 124"
+        className="w-full h-[124px] block"
+        role="img"
+        aria-label={isEn ? 'Mini Local Graph' : 'Mini Yerel Graph'}
+      >
+        {neighbors.map((n, idx) => {
+          const angle = (idx / neighbors.length) * Math.PI * 2 - Math.PI / 2;
+          const x = cx + Math.cos(angle) * rx;
+          const y = cy + Math.sin(angle) * ry;
+          return (
+            <line
+              key={`edge:${n.key}`}
+              x1={cx}
+              y1={cy}
+              x2={x}
+              y2={y}
+              stroke={
+                n.kind === 'missing'
+                  ? 'var(--ochre)'
+                  : n.kind === 'backlink'
+                    ? 'var(--accent)'
+                    : 'var(--vsc-border-strong)'
+              }
+              strokeOpacity={n.kind === 'missing' ? 0.65 : 0.7}
+              strokeWidth={1.2}
+              strokeDasharray={n.kind === 'missing' ? '3 2' : undefined}
+            />
+          );
+        })}
+
+        {/* Neighbor Nodes */}
+        {neighbors.map((n, idx) => {
+          const angle = (idx / neighbors.length) * Math.PI * 2 - Math.PI / 2;
+          const x = cx + Math.cos(angle) * rx;
+          const y = cy + Math.sin(angle) * ry;
+          const fill =
+            n.kind === 'missing'
+              ? 'var(--ochre)'
+              : n.kind === 'backlink'
+                ? 'var(--sage)'
+                : 'var(--text-secondary)';
+          return (
+            <g
+              key={n.key}
+              className="cursor-pointer"
+              onMouseEnter={() => setHoveredLabel(n.label)}
+              onMouseLeave={() => setHoveredLabel(null)}
+              onClick={() => {
+                if (n.noteId) onOpenNote(n.noteId);
+                else if (n.target) onNavigateWikilink(n.target);
+              }}
+            >
+              <circle cx={x} cy={y} r={9} fill="transparent" />
+              <circle
+                cx={x}
+                cy={y}
+                r={4.5}
+                fill={fill}
+                stroke="var(--vsc-editor-bg)"
+                strokeWidth={1.5}
+              />
+            </g>
+          );
+        })}
+
+        {/* Center Active Note */}
+        <g
+          onMouseEnter={() => setHoveredLabel(note.title)}
+          onMouseLeave={() => setHoveredLabel(null)}
+        >
+          <circle
+            cx={cx}
+            cy={cy}
+            r={7}
+            fill="var(--accent)"
+            stroke="var(--vsc-editor-bg)"
+            strokeWidth={2}
+          />
+        </g>
+      </svg>
+
+      <div className="px-2 py-1 border-t border-[var(--vsc-border)]/70 text-[10.5px] text-[var(--text-muted)] truncate flex items-center justify-between gap-2">
+        <span className="truncate text-[var(--text-secondary)]">
+          {hoveredLabel || note.title}
+        </span>
+        <span className="font-mono-code text-[9.5px] shrink-0">
+          {neighbors.length} {isEn ? 'links' : 'bağ'}
+        </span>
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+ * 2. CANVAS INSPECTOR (Stats + Searchable Layers + Quick Color + Focus)
+ * ========================================================================== */
+
+const CanvasInspectorBody: React.FC<{
+  canvas: CanvasDocument;
+  allNotes: NoteSummary[];
+  filter: string;
+  onChangeFilter: (val: string) => void;
+  canEdit: boolean;
+  isEn: boolean;
+  onFocusNode: (nodeId: string) => void;
+  onChangeNodeColor: (nodeId: string, color: CanvasColorCode) => void;
+  onOpenNote: (noteId: string) => void;
+}> = ({
+  canvas,
+  allNotes,
+  filter,
+  onChangeFilter,
+  canEdit,
+  isEn,
+  onFocusNode,
+  onChangeNodeColor,
+  onOpenNote,
+}) => {
+  const nodes = canvas.data.nodes || [];
+  const edges = canvas.data.edges || [];
+  const strokes = canvas.data.strokes || [];
+
+  const getNodeLabel = (node: CanvasNode): string => {
+    if (node.type === 'group') return node.label || (isEn ? 'Group' : 'Grup');
+    if (node.type === 'file') {
+      const resolved = node.file ? resolveNoteByTarget(allNotes, node.file) : null;
+      return resolved?.title || node.file || (isEn ? 'Note Card' : 'Not Kartı');
+    }
+    if (node.type === 'image') return node.caption || (isEn ? 'Image' : 'Görsel');
+    if (node.type === 'link') return node.url || (isEn ? 'Link' : 'Bağlantı');
+    const plain = (node.text || '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (plain) return plain.slice(0, 60);
+    return node.sticky
+      ? isEn
+        ? 'Sticky Note'
+        : 'Yapışkan Not'
+      : node.type === 'shape'
+        ? isEn
+          ? 'Shape'
+          : 'Şekil'
+        : isEn
+          ? 'Text Card'
+          : 'Metin Kartı';
+  };
+
+  const renderNodeIcon = (node: CanvasNode) => {
+    switch (node.type) {
+      case 'group':
+        return <Frame size={12} className="text-[var(--accent)] shrink-0" />;
+      case 'file':
+        return <FileText size={12} className="text-[var(--sage)] shrink-0" />;
+      case 'image':
+        return <ImageIcon size={12} className="text-[var(--ochre)] shrink-0" />;
+      case 'link':
+        return <Link2 size={12} className="text-[var(--text-secondary)] shrink-0" />;
+      case 'shape':
+        return <Square size={12} className="text-[var(--text-secondary)] shrink-0" />;
+      default:
+        return node.sticky ? (
+          <StickyNote size={12} className="text-[var(--ochre)] shrink-0" />
+        ) : (
+          <Type size={12} className="text-[var(--text-muted)] shrink-0" />
+        );
+    }
+  };
+
+  const filteredNodes = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    if (!q) return nodes;
+    return nodes.filter((n) => getNodeLabel(n).toLowerCase().includes(q));
+  }, [nodes, filter, allNotes]);
+
+  return (
+    <div className="flex-1 flex flex-col min-h-0">
+      <div className="p-3 border-b border-[var(--vsc-border)] space-y-2.5 shrink-0">
+        <div className="grid grid-cols-3 gap-1.5">
+          <StatCard label={isEn ? 'Nodes' : 'Öğe'} value={String(nodes.length)} />
+          <StatCard label={isEn ? 'Edges' : 'Ok'} value={String(edges.length)} />
+          <StatCard label={isEn ? 'Ink' : 'Çizim'} value={String(strokes.length)} />
+        </div>
+
+        <div className="relative">
+          <Search
+            size={11.5}
+            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+          />
+          <input
+            type="text"
+            value={filter}
+            onChange={(e) => onChangeFilter(e.target.value)}
+            placeholder={isEn ? 'Find canvas item…' : 'Canvas öğesi ara…'}
+            className="w-full pl-7 pr-2.5 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+          />
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-2 space-y-1">
+        {filteredNodes.length === 0 ? (
+          <div className="py-8 text-center text-[11.5px] text-[var(--text-muted)] italic">
+            {nodes.length === 0
+              ? isEn
+                ? 'Canvas is empty.'
+                : 'Canvas henüz boş.'
+              : isEn
+                ? 'No items match your search.'
+                : 'Aramanıza uyan öğe yok.'}
+          </div>
+        ) : (
+          filteredNodes.map((node) => {
+            const label = getNodeLabel(node);
+            const linkedNote =
+              node.type === 'file' && node.file
+                ? resolveNoteByTarget(allNotes, node.file)
+                : null;
+            return (
+              <div
+                key={node.id}
+                onClick={() => onFocusNode(node.id)}
+                className="group p-2 rounded border border-[var(--vsc-border)]/70 hover:border-[var(--accent)] bg-[var(--vsc-editor-bg)]/50 hover:bg-[var(--vsc-hover)]/60 transition cursor-pointer space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {renderNodeIcon(node)}
+                    <span className="text-[11.5px] text-[var(--text-primary)] truncate">
+                      {label}
+                    </span>
+                  </div>
+                  {linkedNote && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenNote(linkedNote.id);
+                      }}
+                      className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer shrink-0"
+                      title={isEn ? 'Open linked note' : 'Bağlı notu aç'}
+                    >
+                      <ExternalLink size={11} />
+                    </button>
+                  )}
+                </div>
+
+                {canEdit && (
+                  <div className="flex items-center gap-1 opacity-70 group-hover:opacity-100 transition">
+                    {CANVAS_SWATCHES.map((sw) => {
+                      const active = (node.color || 'default') === sw.code;
+                      return (
+                        <button
+                          key={sw.code}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onChangeNodeColor(node.id, sw.code);
+                          }}
+                          className={`w-3 h-3 rounded-full cursor-pointer transition ${
+                            active
+                              ? 'ring-1 ring-offset-1 ring-offset-[var(--vsc-editor-bg)] ring-[var(--accent)] scale-110'
+                              : 'hover:scale-110'
+                          }`}
+                          style={{ backgroundColor: sw.hex }}
+                          title={sw.code}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+ * 3. BASE (DATABASE) INSPECTOR (Stats + Saved Views + Property Visibility)
+ * ========================================================================== */
+
+const BaseInspectorBody: React.FC<{
+  base: BaseConfig;
+  allNotes: NoteSummary[];
+  canEdit: boolean;
+  isEn: boolean;
+  onUpdateBaseConfig?: (config: BaseConfig) => void;
+}> = ({ base, allNotes, canEdit, isEn, onUpdateBaseConfig }) => {
+  const matchingNotes = useMemo(
+    () => allNotes.filter((n) => noteMatchesBase(n, base)),
+    [allNotes, base]
+  );
+
+  const activeView = useMemo(
+    () =>
+      base.views.find((v) => v.id === base.activeViewId) || base.views[0] || null,
+    [base.views, base.activeViewId]
+  );
+
+  const sourceFolder = getBaseSourceFolder(base);
+
+  const togglePropertyHidden = (propKey: string) => {
+    if (!canEdit || !activeView || !onUpdateBaseConfig) return;
+    const isHidden = activeView.hiddenProperties.includes(propKey);
+    const nextHidden = isHidden
+      ? activeView.hiddenProperties.filter((k) => k !== propKey)
+      : [...activeView.hiddenProperties, propKey];
+    const nextViews = base.views.map((v) =>
+      v.id === activeView.id ? { ...v, hiddenProperties: nextHidden } : v
+    );
+    onUpdateBaseConfig({ ...base, views: nextViews });
+  };
+
+  return (
+    <div className="flex-1 overflow-y-auto divide-y divide-[var(--vsc-border)]">
+      <div className="p-3 space-y-2">
+        <div className="grid grid-cols-3 gap-1.5">
+          <StatCard label={isEn ? 'Records' : 'Kayıt'} value={String(matchingNotes.length)} />
+          <StatCard label={isEn ? 'Views' : 'Görünüm'} value={String(base.views.length)} />
+          <StatCard label={isEn ? 'Fields' : 'Alan'} value={String(base.properties.length)} />
+        </div>
+        <div className="text-[11px] text-[var(--text-muted)] flex items-center justify-between gap-2 pt-0.5">
+          <span>{isEn ? 'Source' : 'Kaynak'}</span>
+          <span className="font-mono-code text-[10.5px] text-[var(--text-secondary)] truncate">
+            {sourceFolder || (isEn ? 'Entire Vault' : 'Tüm Vault')}
+          </span>
+        </div>
+      </div>
+
+      {/* Saved Views Switcher */}
+      <div className="p-3">
+        <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5 mb-2">
+          <Layers size={11.5} className="text-[var(--accent)]" />
+          <span>{isEn ? 'Saved Views' : 'Kayıtlı Görünümler'}</span>
+        </h3>
+        <div className="space-y-1">
+          {base.views.map((v) => {
+            const active = activeView?.id === v.id;
+            return (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => {
+                  if (!onUpdateBaseConfig || active) return;
+                  onUpdateBaseConfig({ ...base, activeViewId: v.id });
+                }}
+                className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded text-xs transition cursor-pointer ${
+                  active
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <span className="truncate">{v.name}</span>
+                <span className="text-[10px] font-mono-code uppercase opacity-75 shrink-0">
+                  {v.type}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Properties Schema */}
+      <div className="p-3">
+        <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5 mb-2">
+          <Database size={11.5} />
+          <span>{isEn ? 'Properties' : 'Özellik Şeması'}</span>
+        </h3>
+        <div className="space-y-1">
+          {base.properties.map((prop) => {
+            const hidden = activeView?.hiddenProperties.includes(prop.key) ?? false;
+            return (
+              <div
+                key={prop.key}
+                className="flex items-center justify-between gap-2 px-2 py-1 rounded hover:bg-[var(--vsc-hover)]/60 text-xs"
+              >
+                <div className="min-w-0 flex-1">
+                  <div
+                    className={`truncate ${
+                      hidden ? 'text-[var(--text-muted)] line-through' : 'text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {prop.label}
+                  </div>
+                  <div className="text-[10px] font-mono-code text-[var(--text-muted)] truncate">
+                    {prop.type}
+                    {prop.type === 'formula' && prop.formulaExpr
+                      ? ` · ${prop.formulaExpr}`
+                      : ''}
+                  </div>
+                </div>
+                {canEdit && activeView && (
+                  <button
+                    type="button"
+                    onClick={() => togglePropertyHidden(prop.key)}
+                    className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer shrink-0"
+                    title={
+                      hidden
+                        ? isEn
+                          ? 'Show in active view'
+                          : 'Aktif görünümde göster'
+                        : isEn
+                          ? 'Hide in active view'
+                          : 'Aktif görünümde gizle'
+                    }
+                  >
+                    {hidden ? <EyeOff size={12} /> : <Eye size={12} />}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+ * 4. GRAPH ANALYTICS INSPECTOR (Hubs, Orphans, Tags)
+ * ========================================================================== */
+
+const GraphInspectorBody: React.FC<{
+  allNotes: NoteSummary[];
+  allBacklinks: Record<string, BacklinkEntry[]>;
+  allTags: TagCount[];
+  isEn: boolean;
+  onOpenNote: (noteId: string) => void;
+  onSelectTag?: (tag: string) => void;
+}> = ({ allNotes, allBacklinks, allTags, isEn, onOpenNote, onSelectTag }) => {
+  const analytics = useMemo(() => {
+    let totalEdges = 0;
+    const scored = allNotes.map((n) => {
+      const inCount = (allBacklinks[n.id] || []).length;
+      const outCount = n.outgoingLinks.length;
+      totalEdges += outCount;
+      return { note: n, degree: inCount + outCount, inCount, outCount };
+    });
+    const hubs = [...scored]
+      .filter((s) => s.degree > 0)
+      .sort((a, b) => b.degree - a.degree)
+      .slice(0, 8);
+    const orphans = scored.filter((s) => s.degree === 0).map((s) => s.note);
+    return { totalEdges, hubs, orphans };
+  }, [allNotes, allBacklinks]);
+
+  return (
+    <div className="flex-1 overflow-y-auto divide-y divide-[var(--vsc-border)]">
+      <div className="p-3 grid grid-cols-3 gap-1.5">
+        <StatCard label={isEn ? 'Notes' : 'Not'} value={String(allNotes.length)} />
+        <StatCard label={isEn ? 'Links' : 'Bağ'} value={String(analytics.totalEdges)} />
+        <StatCard label={isEn ? 'Orphans' : 'Yetim'} value={String(analytics.orphans.length)} />
+      </div>
+
+      {/* Top Hubs */}
+      <div className="p-3">
+        <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5 mb-2">
+          <Network size={11.5} className="text-[var(--accent)]" />
+          <span>{isEn ? 'Top Hubs' : 'Merkez Notlar'}</span>
+        </h3>
+        {analytics.hubs.length === 0 ? (
+          <div className="text-[11.5px] text-[var(--text-muted)] italic">
+            {isEn ? 'No connected notes yet.' : 'Henüz bağlantılı not yok.'}
+          </div>
+        ) : (
+          <div className="space-y-0.5">
+            {analytics.hubs.map(({ note, degree }) => (
+              <button
+                key={note.id}
+                type="button"
+                onClick={() => onOpenNote(note.id)}
+                className="w-full flex items-center justify-between gap-2 px-2 py-1 rounded hover:bg-[var(--vsc-hover)] text-xs text-left transition cursor-pointer"
+              >
+                <span className="flex items-center gap-1.5 truncate text-[var(--text-primary)]">
+                  <AppIcon
+                    icon={note.icon}
+                    fallback="file-text"
+                    size={12}
+                    className="text-[var(--text-muted)] shrink-0"
+                  />
+                  <span className="truncate">{note.title}</span>
+                </span>
+                <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)] shrink-0">
+                  {degree}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Orphan Notes */}
+      <div className="p-3">
+        <div className="flex items-center justify-between mb-2">
+          <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+            {isEn ? 'Orphan Notes' : 'Yetim Notlar'}
+          </h3>
+          <span className="text-[10px] font-mono-code text-[var(--text-muted)]">
+            {analytics.orphans.length}
+          </span>
+        </div>
+        {analytics.orphans.length === 0 ? (
+          <div className="text-[11.5px] text-[var(--text-muted)] italic">
+            {isEn ? 'Every note is connected!' : 'Tüm notlar birbirine bağlı!'}
+          </div>
+        ) : (
+          <div className="space-y-0.5">
+            {analytics.orphans.slice(0, 12).map((note) => (
+              <button
+                key={note.id}
+                type="button"
+                onClick={() => onOpenNote(note.id)}
+                className="w-full flex items-center gap-1.5 px-2 py-1 rounded hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-left transition cursor-pointer"
+              >
+                <AppIcon
+                  icon={note.icon}
+                  fallback="file-text"
+                  size={12}
+                  className="text-[var(--text-muted)] shrink-0"
+                />
+                <span className="truncate">{note.title}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Top Tags */}
+      {allTags.length > 0 && (
+        <div className="p-3">
+          <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5 mb-2">
+            <Hash size={11.5} />
+            <span>{isEn ? 'Top Tags' : 'Popüler Etiketler'}</span>
+          </h3>
+          <div className="flex flex-wrap gap-1">
+            {allTags.slice(0, 14).map((t) => (
+              <button
+                key={t.tag}
+                type="button"
+                onClick={() => onSelectTag?.(t.tag)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] hover:border-[var(--accent)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--accent)] transition cursor-pointer"
+              >
+                <span>#{t.tag}</span>
+                <span className="text-[9.5px] font-mono-code opacity-65">{t.count}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/* ============================================================================
+ * 5. WORKSPACE OVERVIEW INSPECTOR (Home / Settings / Empty)
+ * ========================================================================== */
+
+const OverviewInspectorBody: React.FC<{
+  allNotes: NoteSummary[];
+  baseCount: number;
+  canvasCount: number;
+  allTasks: VaultTaskEntry[];
+  isEn: boolean;
+  locale: 'tr' | 'en';
+  onOpenNote: (noteId: string) => void;
+  onOpenBottomTab?: (tab: 'tasks' | 'scratchpad' | 'health' | 'activity') => void;
+}> = ({
+  allNotes,
+  baseCount,
+  canvasCount,
+  allTasks,
+  isEn,
+  locale,
+  onOpenNote,
+  onOpenBottomTab,
+}) => {
+  const openTasksCount = useMemo(
+    () => allTasks.filter((t) => !t.checked).length,
+    [allTasks]
+  );
+
+  const recentNotes = useMemo(
+    () => [...allNotes].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8),
+    [allNotes]
+  );
+
+  return (
+    <div className="flex-1 overflow-y-auto divide-y divide-[var(--vsc-border)]">
+      <div className="p-3 grid grid-cols-2 gap-1.5">
+        <StatCard label={isEn ? 'Notes' : 'Not'} value={String(allNotes.length)} />
+        <StatCard label="Bases" value={String(baseCount)} />
+        <StatCard label="Canvas" value={String(canvasCount)} />
+        <StatCard label={isEn ? 'Open Tasks' : 'Açık Görev'} value={String(openTasksCount)} />
+      </div>
+
+      {onOpenBottomTab && (
+        <div className="p-3 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onOpenBottomTab('tasks')}
+            className="flex-1 inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/70 hover:border-[var(--accent)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
+          >
+            <CheckSquare size={11.5} className="text-[var(--accent)]" />
+            <span>{isEn ? 'Tasks' : 'Görevler'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenBottomTab('scratchpad')}
+            className="flex-1 inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/70 hover:border-[var(--accent)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
+          >
+            <StickyNote size={11.5} className="text-[var(--ochre)]" />
+            <span>{isEn ? 'Scratchpad' : 'Karalama'}</span>
+          </button>
+        </div>
+      )}
+
+      <div className="p-3">
+        <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2">
+          {isEn ? 'Recently Edited' : 'Son Düzenlenenler'}
+        </h3>
+        <div className="space-y-1">
+          {recentNotes.map((n) => (
+            <button
+              key={n.id}
+              type="button"
+              onClick={() => onOpenNote(n.id)}
+              className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-left transition cursor-pointer"
+            >
+              <span className="flex items-center gap-1.5 min-w-0 text-xs text-[var(--text-primary)]">
+                <AppIcon
+                  icon={n.icon}
+                  fallback="file-text"
+                  size={12}
+                  className="text-[var(--text-muted)] shrink-0"
+                />
+                <span className="truncate">{n.title}</span>
+              </span>
+              <span className="text-[10px] text-[var(--text-muted)] shrink-0">
+                {formatEditedAgo(n.updatedAt, Date.now(), locale)}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const StatCard: React.FC<{ label: string; value: string }> = ({ label, value }) => (
+  <div className="px-2.5 py-1.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/60">
+    <div className="text-[10px] text-[var(--text-muted)] truncate">{label}</div>
+    <div className="text-[13px] font-semibold font-mono-code text-[var(--text-primary)] mt-0.5">
+      {value}
+    </div>
+  </div>
+);

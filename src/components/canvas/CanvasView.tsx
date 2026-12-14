@@ -236,6 +236,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     inkSettings,
     updateInkSettings,
     reportInkStrokeCount,
+    readOnly = false,
   } = useWorkspace();
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const lastCursorWorldRef = useRef<{ x: number; y: number } | null>(null);
@@ -305,9 +306,10 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   });
   const [historyVersion, setHistoryVersion] = useState(0);
 
-  // Sync when switching to another .canvas document
+  // Sync when switching to another .canvas document OR receiving live remote updates
   const canvasIdRef = useRef(canvas.id);
   const saveTimerRef = useRef<number | null>(null);
+  const lastLocalSaveAtRef = useRef<number>(0);
 
   useEffect(() => {
     if (canvasIdRef.current !== canvas.id) {
@@ -318,8 +320,20 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       setEditingNodeId(null);
       historyRef.current = { past: [], future: [] };
       setHistoryVersion((v) => v + 1);
+      return;
     }
-  }, [canvas.id, canvas.data]);
+    // Live realtime sync from remote Teamspace peers (skip while local save/edit is active)
+    if (saveTimerRef.current) return;
+    if (Date.now() - lastLocalSaveAtRef.current < 650) return;
+    setData((prev) => {
+      try {
+        if (JSON.stringify(prev) === JSON.stringify(canvas.data)) return prev;
+      } catch {
+        // fall through
+      }
+      return canvas.data;
+    });
+  }, [canvas.id, canvas.updatedAt, canvas.data]);
 
   // Debounced auto-save to disk (.canvas)
   const scheduleSave = useCallback(
@@ -327,8 +341,10 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
       const targetId = canvasIdRef.current;
       saveTimerRef.current = window.setTimeout(() => {
+        saveTimerRef.current = null;
+        lastLocalSaveAtRef.current = Date.now();
         void onSave(targetId, nextData);
-      }, 400);
+      }, 260);
     },
     [onSave]
   );
@@ -341,6 +357,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
   const commitData = useCallback(
     (updater: (prev: CanvasData) => CanvasData, recordHistory = true) => {
+      if (readOnly) return;
       setData((prev) => {
         const next = updater(prev);
         if (recordHistory) {
@@ -352,8 +369,15 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         return next;
       });
     },
-    [scheduleSave]
+    [scheduleSave, readOnly]
   );
+
+  useEffect(() => {
+    if (readOnly) {
+      setEditingNodeId(null);
+      setTool('pan');
+    }
+  }, [readOnly]);
 
   const handleUndo = useCallback(() => {
     const past = historyRef.current.past;
@@ -429,6 +453,30 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canvas.id]);
+
+  // Focus & select a specific node when triggered from Right Inspector Canvas Layers
+  useEffect(() => {
+    const onFocusNode = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ canvasId: string; nodeId: string }>).detail;
+      if (!detail || detail.canvasId !== canvas.id) return;
+      const target = data.nodes.find((n) => n.id === detail.nodeId);
+      if (!target) return;
+      setSelectedNodeIds([target.id]);
+      setSelectedEdgeId(null);
+      const rect = viewportRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const zoom = Math.max(0.65, Math.min(1.2, cameraRef.current.zoom));
+      const cx = target.x + target.width / 2;
+      const cy = target.y + target.height / 2;
+      setCamera({
+        x: rect.width / 2 - cx * zoom,
+        y: rect.height / 2 - cy * zoom,
+        zoom,
+      });
+    };
+    window.addEventListener('kalem:canvas-focus-node', onFocusNode);
+    return () => window.removeEventListener('kalem:canvas-focus-node', onFocusNode);
+  }, [canvas.id, data.nodes]);
 
   // Delete & Duplicate selected items
   const deleteSelection = useCallback(() => {

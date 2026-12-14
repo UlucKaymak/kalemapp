@@ -144,6 +144,27 @@ export const InkLayer: React.FC<InkLayerProps> = ({
     });
   }, [docKey, instanceId, onStrokeCountChange]);
 
+  // Live reload when a remote Teamspace peer updates `.kalem/ink/*.json`
+  useEffect(() => {
+    let cancelled = false;
+    return client.onVaultChanged((changedPaths) => {
+      if (cancelled || pendingSaveRef.current) return;
+      if (
+        changedPaths &&
+        changedPaths.length > 0 &&
+        !changedPaths.some((p) => p.startsWith('.kalem/ink/'))
+      ) {
+        return;
+      }
+      void client.readInk(docKey).then((doc) => {
+        if (cancelled || pendingSaveRef.current) return;
+        const loaded = doc?.strokes || [];
+        setStrokes(loaded);
+        onStrokeCountChange?.(docKey, loaded.length);
+      });
+    });
+  }, [client, docKey, onStrokeCountChange]);
+
   // Track host container's full scrollable dimensions (adapts as note grows/resizes)
   useEffect(() => {
     const host = hostRef.current;
