@@ -629,7 +629,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                   className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] overflow-hidden hover:border-[var(--accent)] transition cursor-pointer group"
                 >
                   <div
-                    className={`h-24 w-full relative overflow-hidden flex items-center justify-center ${
+                    className={`aspect-video w-full relative overflow-hidden flex items-center justify-center ${
                       coverVal && !isImgCover
                         ? `cover-${coverVal}`
                         : 'bg-[var(--vsc-sidebar-bg)]'

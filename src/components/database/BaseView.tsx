@@ -1385,9 +1385,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 className="rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] overflow-hidden hover:border-[var(--accent)] transition cursor-pointer group flex flex-col"
                 style={{ boxShadow: 'var(--shadow-sm)' }}
               >
-                {/* Cover Preview Strip */}
+                {/* Cover Preview Strip (16:9) */}
                 <div
-                  className={`h-32 w-full relative overflow-hidden flex items-center justify-center ${
+                  className={`aspect-video w-full relative overflow-hidden flex items-center justify-center ${
                     coverVal && !isImgCover
                       ? `cover-${coverVal}`
                       : 'bg-[var(--vsc-sidebar-bg)]'
