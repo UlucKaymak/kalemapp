@@ -46,6 +46,7 @@ import {
 import {
   WikilinkPopup,
   getWikilinkChoices,
+  resolveWikilinkInsertAttrs,
   type WikilinkChoice,
 } from '@/components/editor/WikilinkPopup';
 import {
@@ -232,7 +233,7 @@ const CanvasActiveRichEditor: React.FC<{
       ed.chain()
         .focus()
         .deleteRange({ from: active.rangeFrom, to: active.rangeTo })
-        .insertWikilink({ target: choice.target, label: choice.target })
+        .insertWikilink(resolveWikilinkInsertAttrs(choice))
         .run();
       setTrigger(null);
       setSelectedIndex(0);

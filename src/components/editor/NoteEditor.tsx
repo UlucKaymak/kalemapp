@@ -86,6 +86,7 @@ import { SlashMenu, filterSlashCommands, type SlashCommandItem } from './SlashMe
 import {
   WikilinkPopup,
   getWikilinkChoices,
+  resolveWikilinkInsertAttrs,
   type WikilinkChoice,
 } from './WikilinkPopup';
 import {
@@ -854,11 +855,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         ed.chain()
           .focus()
           .deleteRange({ from: active.rangeFrom, to: deleteTo })
-          .insertWikilink({
-            target: choice.target,
-            heading: choice.heading,
-            label: choice.heading ? choice.heading : choice.label || choice.target,
-          })
+          .insertWikilink(resolveWikilinkInsertAttrs(choice))
           .run();
       }
       setTrigger(null);

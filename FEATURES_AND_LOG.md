@@ -25,6 +25,10 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — `[[]]` ile Yeni Sayfa Bağlantısı Oluştururken Etiket Sızıntısı Düzeltildi
+- **`WikilinkPopup.tsx`, `NoteEditor.tsx`, `CanvasRichTextEditor.tsx`, `tests/notionEditor.test.ts`:**
+  - `resolveWikilinkInsertAttrs` yardımcısı eklendi: `[[]]` açılır menüsünden yeni sayfa bağlantısı (`isNew: true`) seçildiğinde açılır listedeki yönlendirme metni (`Create link "..."` / `"..." bağlantısı oluştur`) artık eklenen wikilink etiketine sızmıyor; doğrudan temiz hedef sayfa adı (`target`) kullanılıyor (`161/161` test geçti).
+
 ### 2026-12-14 — Dışarıdan Sürükle-Bırak ile Klasör ve Dosya İçe Aktarma (Drag & Drop Import)
 - **`electron/vaultService.ts`, `electron/preload.ts`, `electron/main.ts`, `shared/types.ts`, `src/lib/vaultClient.ts`:**
   - `importExternalPaths` motoru, Electron 34 uyumlu `webUtils.getPathForFile` köprüsü, `vault:import-external` IPC kanalı ve tarayıcı önizleme yedeği (`importExternalFiles`) eklendi.

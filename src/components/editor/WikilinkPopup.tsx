@@ -27,6 +27,35 @@ export interface WikilinkChoice {
   isNew?: boolean;
 }
 
+/**
+ * Resolves the TipTap WikilinkNode attributes to insert when a popup choice is picked.
+ * Ensures "Create link ..." UI prompt text on `isNew` items never leaks into the inserted link label.
+ */
+export function resolveWikilinkInsertAttrs(choice: WikilinkChoice): {
+  target: string;
+  heading?: string;
+  label: string;
+} {
+  if (choice.isHeading) {
+    return {
+      target: choice.target,
+      heading: choice.heading,
+      label: choice.heading || choice.label || choice.target,
+    };
+  }
+  if (choice.isNew) {
+    return {
+      target: choice.target,
+      label: choice.target,
+    };
+  }
+  return {
+    target: choice.target,
+    heading: choice.heading,
+    label: choice.label || choice.target,
+  };
+}
+
 export function getWikilinkChoices(
   notes: NoteSummary[],
   bases: BaseConfig[],

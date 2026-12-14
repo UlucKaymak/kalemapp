@@ -23,6 +23,10 @@ import {
   markdownToNotionHtml,
   tiptapDocToMarkdown,
 } from '../src/lib/markdown';
+import {
+  getWikilinkChoices,
+  resolveWikilinkInsertAttrs,
+} from '../src/components/editor/WikilinkPopup';
 
 const flatBlockSchema = new Schema({
   nodes: {
@@ -446,5 +450,24 @@ describe('Pasted wikilinks & mentions conversion', () => {
     expect(html).toContain('data-mention-kind="member"');
     expect(html).toContain('data-mention-id="uluckaymak10"');
     expect(convertPastedKalemMarkdownToHtml('Just regular plain text')).toBeNull();
+  });
+
+  it('uses clean target name as wikilink label when creating a new page link via [[]]', () => {
+    const enChoices = getWikilinkChoices([], [], 'Oğuzhandan Gelen', 'en');
+    const enNew = enChoices.find((c) => c.isNew);
+    expect(enNew).toBeDefined();
+    expect(enNew!.label).toBe('Create link "Oğuzhandan Gelen"');
+    expect(resolveWikilinkInsertAttrs(enNew!)).toEqual({
+      target: 'Oğuzhandan Gelen',
+      label: 'Oğuzhandan Gelen',
+    });
+
+    const trChoices = getWikilinkChoices([], [], 'Oğuzhandan Gelen', 'tr');
+    const trNew = trChoices.find((c) => c.isNew);
+    expect(trNew).toBeDefined();
+    expect(resolveWikilinkInsertAttrs(trNew!)).toEqual({
+      target: 'Oğuzhandan Gelen',
+      label: 'Oğuzhandan Gelen',
+    });
   });
 });
