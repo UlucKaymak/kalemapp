@@ -2628,7 +2628,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 {/* Repositioning guidance pill */}
                 {repositioningCover && (
                   <div className="absolute inset-0 bg-black/20 flex items-center justify-center pointer-events-none">
-                    <span className="px-3 py-1 rounded-full bg-black/65 text-white text-xs backdrop-blur-sm">
+                    <span
+                      style={{ boxShadow: 'var(--shadow-md)' }}
+                      className="px-3 py-1 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/92 text-[var(--text-primary)] text-xs backdrop-blur-md"
+                    >
                       {isEn
                         ? 'Drag up or down to reposition cover'
                         : 'Kapağı konumlandırmak için yukarı / aşağı sürükle'}
@@ -2647,22 +2650,28 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   }`}
                 >
                   {metArtwork && !repositioningCover && (
-                    <div className="max-w-full px-2.5 py-1 rounded-md bg-black/55 border border-white/10 text-white/95 text-[11px] backdrop-blur-md truncate pointer-events-none">
+                    <div
+                      style={{ boxShadow: 'var(--shadow-sm)' }}
+                      className="max-w-full px-2.5 py-1 rounded-lg border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)]/88 text-[var(--text-primary)] text-[11px] backdrop-blur-md truncate pointer-events-none"
+                    >
                       <span className="font-medium">{metArtwork.title}</span>
                       {metArtwork.artist && (
-                        <span className="text-white/75">
+                        <span className="text-[var(--text-secondary)]">
                           {' '}· {metArtwork.artist}
                           {(isEn ? metArtwork.dateEn || metArtwork.date : metArtwork.date)
                             ? ` (${isEn ? metArtwork.dateEn || metArtwork.date : metArtwork.date})`
                             : ''}
                         </span>
                       )}
-                      <span className="text-white/55"> · The Met</span>
+                      <span className="text-[var(--text-muted)]"> · The Met</span>
                     </div>
                   )}
 
-                  {/* Cover Action Controls (Unified Frosted Glass Pill) */}
-                  <div className="inline-flex items-center gap-0.5 p-1 rounded-lg bg-black/60 border border-white/15 backdrop-blur-md">
+                  {/* Cover Action Controls (App-Unified Elevated Surface Pill, Resize Grip on Far Left) */}
+                  <div
+                    style={{ boxShadow: 'var(--shadow-md)' }}
+                    className="inline-flex items-center gap-0.5 p-1 rounded-lg border border-[var(--vsc-border-strong)]/85 bg-[var(--vsc-elevated)]/90 backdrop-blur-md text-[var(--text-secondary)]"
+                  >
                   {repositioningCover ? (
                     <>
                       <button
@@ -2674,7 +2683,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           });
                           setRepositioningCover(false);
                         }}
-                        className="px-2.5 py-1 rounded-md bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
+                        className="px-2.5 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
                       >
                         {isEn ? 'Save position' : 'Konumu kaydet'}
                       </button>
@@ -2684,60 +2693,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           setCoverPosDraft(savedPos);
                           setRepositioningCover(false);
                         }}
-                        className="px-2.5 py-1 rounded-md hover:bg-white/15 text-white text-xs cursor-pointer transition"
+                        className="px-2.5 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs cursor-pointer transition"
                       >
                         {isEn ? 'Cancel' : 'İptal'}
                       </button>
                     </>
                   ) : (
                     <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const pool = MET_MUSEUM_TOP_100.filter((a) => a.imageUrl !== coverVal);
-                          const nextArt = pool[Math.floor(Math.random() * pool.length)];
-                          if (nextArt) {
-                            handleFrontmatterChange({
-                              ...frontmatter,
-                              cover: nextArt.imageUrl,
-                              coverPosition: 50,
-                            });
-                          }
-                        }}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-white/15 text-white/95 text-xs cursor-pointer transition"
-                        title={
-                          isEn
-                            ? 'Random cover from The Met Top 100'
-                            : 'The Met Top 100 koleksiyonundan rastgele kapak'
-                        }
-                      >
-                        <Shuffle size={11} />
-                        <span>{isEn ? 'Random' : 'Rastgele'}</span>
-                      </button>
-                      {isImgCover && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCoverPosDraft(savedPos);
-                            setRepositioningCover(true);
-                            setShowCoverPicker(false);
-                          }}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-white/15 text-white/95 text-xs cursor-pointer transition"
-                        >
-                          <MoveVertical size={11} />
-                          <span>{isEn ? 'Reposition' : 'Konumlandır'}</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowCoverPicker((v) => !v);
-                          setShowEmojiPicker(false);
-                        }}
-                        className="px-2 py-1 rounded-md hover:bg-white/15 text-white/95 text-xs cursor-pointer transition"
-                      >
-                        {isEn ? 'Change cover' : 'Değiştir'}
-                      </button>
                       <button
                         type="button"
                         role="separator"
@@ -2787,8 +2749,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         }}
                         className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-xs cursor-ns-resize transition select-none ${
                           coverHeightDraft !== null
-                            ? 'bg-white/25 text-white'
-                            : 'text-white/85 hover:bg-white/15 hover:text-white'
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
                         }`}
                       >
                         <GripVertical size={13} />
@@ -2797,6 +2759,54 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                             {coverHeightDraft}px
                           </span>
                         )}
+                      </button>
+                      <span className="w-px h-3.5 bg-[var(--vsc-border)] mx-0.5 shrink-0" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const pool = MET_MUSEUM_TOP_100.filter((a) => a.imageUrl !== coverVal);
+                          const nextArt = pool[Math.floor(Math.random() * pool.length)];
+                          if (nextArt) {
+                            handleFrontmatterChange({
+                              ...frontmatter,
+                              cover: nextArt.imageUrl,
+                              coverPosition: 50,
+                            });
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] text-xs cursor-pointer transition"
+                        title={
+                          isEn
+                            ? 'Random cover from The Met Top 100'
+                            : 'The Met Top 100 koleksiyonundan rastgele kapak'
+                        }
+                      >
+                        <Shuffle size={11} />
+                        <span>{isEn ? 'Random' : 'Rastgele'}</span>
+                      </button>
+                      {isImgCover && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCoverPosDraft(savedPos);
+                            setRepositioningCover(true);
+                            setShowCoverPicker(false);
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] text-xs cursor-pointer transition"
+                        >
+                          <MoveVertical size={11} />
+                          <span>{isEn ? 'Reposition' : 'Konumlandır'}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowCoverPicker((v) => !v);
+                          setShowEmojiPicker(false);
+                        }}
+                        className="px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] text-xs cursor-pointer transition"
+                      >
+                        {isEn ? 'Change cover' : 'Değiştir'}
                       </button>
                       <button
                         type="button"
@@ -2809,7 +2819,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           setRepositioningCover(false);
                           setCoverHeightDraft(null);
                         }}
-                        className="px-2 py-1 rounded-md hover:bg-white/15 text-white/80 hover:text-white text-xs cursor-pointer transition"
+                        className="px-2 py-1 rounded-md text-[var(--text-muted)] hover:bg-[var(--crimson-soft)] hover:text-[var(--crimson)] text-xs cursor-pointer transition"
                       >
                         {isEn ? 'Remove' : 'Kaldır'}
                       </button>
@@ -2907,8 +2917,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           setShowEmojiPicker((v) => !v);
                           setShowCoverPicker(false);
                         }}
-                        style={{ boxShadow: 'var(--shadow-md)' }}
-                        className={`w-[52px] h-[52px] rounded-2xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)]/60 hover:scale-[1.03] transition-all cursor-pointer select-none inline-flex items-center justify-center text-[var(--text-primary)] overflow-hidden shrink-0 ${
+                        style={{ boxShadow: 'var(--shadow-sm)' }}
+                        className={`w-[50px] h-[50px] rounded-xl border border-[var(--vsc-border-strong)]/85 bg-[var(--vsc-elevated)]/92 backdrop-blur-md hover:border-[var(--accent)]/60 hover:bg-[var(--vsc-elevated)] transition-all cursor-pointer select-none inline-flex items-center justify-center text-[var(--text-primary)] overflow-hidden shrink-0 ${
                           isImageIcon ? 'p-0' : 'p-2'
                         }`}
                         title={isEn ? 'Change icon' : 'İkonu değiştir'}
@@ -2916,9 +2926,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         <AppIcon
                           icon={iconStr}
                           fallback="file-text"
-                          size={isImageIcon ? 52 : 28}
+                          size={isImageIcon ? 50 : 26}
                           strokeWidth={1.6}
-                          className={isImageIcon ? 'rounded-2xl' : 'rounded-xl'}
+                          className={isImageIcon ? 'rounded-xl' : 'rounded-lg'}
                         />
                       </button>
                       <div>{headerControls}</div>
