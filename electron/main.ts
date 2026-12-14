@@ -446,6 +446,8 @@ async function recordVaultProfile(
       'Kalemlique Vault',
     kind: resolvedKind,
     path: vaultPath,
+    ...(prev?.teamId ? { teamId: prev.teamId } : {}),
+    ...(prev?.homeNoteId ? { homeNoteId: prev.homeNoteId } : {}),
     lastOpenedAt: setAsActive ? Date.now() : prev?.lastOpenedAt || Date.now(),
   };
   const nextRecent = setAsActive
@@ -2215,7 +2217,13 @@ function resetTeamspaceSessionForVaultSwitch(): void {
     'vault:update-profile',
     async (
       _event,
-      payload: { path: string; newPath?: string; name?: string; kind?: VaultKind }
+      payload: {
+        path: string;
+        newPath?: string;
+        name?: string;
+        kind?: VaultKind;
+        homeNoteId?: string | null;
+      }
     ) => {
       const cfg = await loadConfig();
       const list = Array.isArray(cfg.recentVaults) ? cfg.recentVaults : [];
@@ -2224,13 +2232,22 @@ function resetTeamspaceSessionForVaultSwitch(): void {
         if (p.path !== payload.path) return p;
         const nextKind = payload.kind ?? p.kind;
         const nextName = payload.name?.trim() || p.name;
-        return {
+        const nextHomeNoteId =
+          payload.homeNoteId === null
+            ? undefined
+            : typeof payload.homeNoteId === 'string' && payload.homeNoteId.trim()
+              ? payload.homeNoteId.trim()
+              : p.homeNoteId;
+        const updated: VaultProfile = {
           ...p,
           id: `${nextKind}:${resolvedNewPath}`,
           name: nextName,
           path: resolvedNewPath,
           kind: nextKind,
         };
+        if (nextHomeNoteId) updated.homeNoteId = nextHomeNoteId;
+        else delete updated.homeNoteId;
+        return updated;
       });
       // Deduplicate by path if user pointed two profiles to the same folder
       const deduped = next.filter(

@@ -408,6 +408,26 @@ export const App: React.FC = () => {
   const [highlightedMemberId, setHighlightedMemberId] = useState<string | null>(null);
   const [outputLogs, setOutputLogs] = useState<OutputLogEntry[]>([]);
   const [vaultProfiles, setVaultProfiles] = useState<VaultProfile[]>([]);
+  const homeNoteId = useMemo(() => {
+    if (!vault) return null;
+    const raw = vaultProfiles.find((p) => p.path === vault.vaultPath)?.homeNoteId;
+    if (!raw) return null;
+    return vault.notes.some((n) => n.id === raw) ? raw : null;
+  }, [vault, vaultProfiles]);
+  const homeNoteIdRef = useRef<string | null>(null);
+  homeNoteIdRef.current = homeNoteId;
+  const handleSetHomeNote = useCallback(
+    async (nextNoteId: string | null) => {
+      const currentVault = vaultRef.current;
+      if (!currentVault || !client.updateVaultProfile) return;
+      const updated = await client.updateVaultProfile({
+        path: currentVault.vaultPath,
+        homeNoteId: nextNoteId,
+      });
+      setVaultProfiles(updated);
+    },
+    [client]
+  );
   const [secretStorageAvailable, setSecretStorageAvailable] = useState<boolean>(false);
   const [userDataPath, setUserDataPath] = useState<string | null>(null);
   const [buildInfo, setBuildInfo] = useState<AppBuildInfo | null>(null);
@@ -1453,7 +1473,11 @@ export const App: React.FC = () => {
       }
 
       if (!restored && index.notes.length > 0) {
-        const welcome = pickDefaultWelcomeNote(index.notes);
+        const activeProfile = profiles.find((p) => p.path === index.vaultPath);
+        const preferredHome = activeProfile?.homeNoteId
+          ? index.notes.find((n) => n.id === activeProfile.homeNoteId)
+          : undefined;
+        const welcome = preferredHome || pickDefaultWelcomeNote(index.notes);
         const doc = welcome ? await client.readNote(welcome.id) : null;
         if (mounted && doc) {
           setLoadedNotes({ [doc.id]: doc });
@@ -2033,10 +2057,13 @@ export const App: React.FC = () => {
       if (activeTabId === oldTabId) setActiveTabId(newTabId);
       if (splitActiveTabId === oldTabId) setSplitActiveTabId(newTabId);
       setPeekNoteId((curr) => (curr === noteId ? renamed.id : curr));
+      if (renamed.id !== noteId && homeNoteIdRef.current === noteId) {
+        void handleSetHomeNote(renamed.id);
+      }
       const index = await client.scanVault();
       setVault(index);
     },
-    [client, activeTabId, splitActiveTabId]
+    [client, activeTabId, splitActiveTabId, handleSetHomeNote]
   );
 
   const handleMoveNote = useCallback(
@@ -2064,10 +2091,13 @@ export const App: React.FC = () => {
       if (activeTabId === oldTabId) setActiveTabId(newTabId);
       if (splitActiveTabId === oldTabId) setSplitActiveTabId(newTabId);
       setPeekNoteId((curr) => (curr === noteId ? moved.id : curr));
+      if (homeNoteIdRef.current === noteId) {
+        void handleSetHomeNote(moved.id);
+      }
       const index = await client.scanVault();
       setVault(index);
     },
-    [client, activeTabId, splitActiveTabId]
+    [client, activeTabId, splitActiveTabId, handleSetHomeNote]
   );
 
   const handleDuplicateNote = useCallback(
@@ -2108,6 +2138,9 @@ export const App: React.FC = () => {
       closeTab(`note:${noteId}`);
       closeSplitTab(`note:${noteId}`);
       setPeekNoteId((curr) => (curr === noteId ? null : curr));
+      if (homeNoteIdRef.current === noteId) {
+        void handleSetHomeNote(null);
+      }
       setLoadedNotes((prev) => {
         const next = { ...prev };
         delete next[noteId];
@@ -2116,7 +2149,7 @@ export const App: React.FC = () => {
       const index = await client.scanVault();
       setVault(index);
     },
-    [client, closeTab, closeSplitTab, syncTwoWayRelations]
+    [client, closeTab, closeSplitTab, syncTwoWayRelations, handleSetHomeNote]
   );
 
   const handleRenameFolder = useCallback(
@@ -2147,6 +2180,12 @@ export const App: React.FC = () => {
       setActiveTabId((curr) => (curr ? remapTabId(curr) : curr));
       setSplitActiveTabId((curr) => (curr ? remapTabId(curr) : curr));
       setPeekNoteId((curr) => (curr ? remapRel(curr) : curr));
+      if (homeNoteIdRef.current) {
+        const nextHome = remapRel(homeNoteIdRef.current);
+        if (nextHome !== homeNoteIdRef.current) {
+          void handleSetHomeNote(nextHome);
+        }
+      }
 
       setLoadedNotes((prev) => {
         const next: Record<string, NoteDocument> = {};
@@ -2185,7 +2224,7 @@ export const App: React.FC = () => {
       const index = await client.scanVault();
       setVault(index);
     },
-    [client]
+    [client, handleSetHomeNote]
   );
 
   const handleDeleteFolder = useCallback(
@@ -2219,10 +2258,13 @@ export const App: React.FC = () => {
         setSplitActiveTabId(null);
       }
       setPeekNoteId((curr) => (curr?.startsWith(`${folderPath}/`) ? null : curr));
+      if (homeNoteIdRef.current?.startsWith(`${folderPath}/`)) {
+        void handleSetHomeNote(null);
+      }
       const index = await client.scanVault();
       setVault(index);
     },
-    [client, activeTabId, splitActiveTabId]
+    [client, activeTabId, splitActiveTabId, handleSetHomeNote]
   );
 
   const handleOpenMemberPage = useCallback(
@@ -2577,7 +2619,11 @@ export const App: React.FC = () => {
           : `Vault değiştirildi: ${newIndex.vaultName}`
       );
       if (!options?.skipDefaultNote && newIndex.notes.length > 0) {
-        const welcome = pickDefaultWelcomeNote(newIndex.notes);
+        const activeProfile = profiles.find((p) => p.path === newIndex.vaultPath);
+        const preferredHome = activeProfile?.homeNoteId
+          ? newIndex.notes.find((n) => n.id === activeProfile.homeNoteId)
+          : undefined;
+        const welcome = preferredHome || pickDefaultWelcomeNote(newIndex.notes);
         const first = welcome ? await client.readNote(welcome.id) : null;
         if (first) {
           setLoadedNotes({ [first.id]: first });
@@ -2710,6 +2756,7 @@ export const App: React.FC = () => {
       newPath?: string;
       name?: string;
       kind?: VaultKind;
+      homeNoteId?: string | null;
     }) => {
       if (!client.updateVaultProfile) return;
       const updated = await client.updateVaultProfile(payload);
@@ -3764,6 +3811,8 @@ export const App: React.FC = () => {
       readOnly: vaultIdentity.isReadOnly,
       vaultIdentity,
       teamspaceCollab,
+      homeNoteId,
+      onSetHomeNote: handleSetHomeNote,
       onOpenNote: openNote,
       onPeekNote: openPeekNote,
       onOpenBase: (baseId: string) => openDatabase(baseId),
@@ -3794,6 +3843,8 @@ export const App: React.FC = () => {
       effectiveAuthorHandle,
       vaultIdentity,
       teamspaceCollab,
+      homeNoteId,
+      handleSetHomeNote,
       openNote,
       openPeekNote,
       openDatabase,
@@ -4049,6 +4100,8 @@ export const App: React.FC = () => {
             readMentionIds={readMentionIds}
             openTabs={openTabs}
             activeTabId={activeTabId}
+            homeNoteId={homeNoteId}
+            onSetHomeNote={handleSetHomeNote}
             showNewPageButton={interfacePrefs.newPageSlots.includes('sidebarHeader')}
             showNewCanvasButton={interfacePrefs.newCanvasSlots.includes('sidebarHeader')}
             showNewBaseButton={interfacePrefs.newBaseSlots.includes('sidebarHeader')}
@@ -4435,6 +4488,9 @@ export const App: React.FC = () => {
                     vaultName={vault.vaultName}
                     vaultPath={vault.vaultPath}
                     vaultKind={vaultKind}
+                    notes={vault.notes}
+                    homeNoteId={homeNoteId}
+                    onSetHomeNote={handleSetHomeNote}
                     showStatusBar={showStatusBar}
                     bottomPanelOpen={bottomPanelOpen}
                     sidebarOpen={sidebarOpen}
@@ -4753,6 +4809,9 @@ export const App: React.FC = () => {
                           vaultName={vault.vaultName}
                           vaultPath={vault.vaultPath}
                           vaultKind={vaultKind}
+                          notes={vault.notes}
+                          homeNoteId={homeNoteId}
+                          onSetHomeNote={handleSetHomeNote}
                           showStatusBar={showStatusBar}
                           bottomPanelOpen={bottomPanelOpen}
                           sidebarOpen={sidebarOpen}
@@ -5177,6 +5236,7 @@ export const App: React.FC = () => {
         open={searchOpen}
         initialMode={paletteMode}
         notes={vault.notes}
+        homeNoteId={homeNoteId}
         canvases={vault.canvases}
         databases={vault.databases}
         templates={templateSettings.templates}

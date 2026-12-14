@@ -16,6 +16,7 @@ import type {
   LocaleSetting,
   LocalUserProfile,
   MemberProfile,
+  NoteSummary,
   ResolvedLocale,
   SaveUserProfilePayload,
   TeamConfig,
@@ -59,6 +60,7 @@ import {
   FolderOpen,
   Globe,
   HardDrive,
+  Home,
   Keyboard,
   Link2,
   Monitor,
@@ -103,6 +105,9 @@ interface SettingsViewProps {
   interfacePrefs: InterfacePrefs;
   templateSettings: NoteTemplateSettings;
   vaultProfiles: VaultProfile[];
+  notes?: NoteSummary[];
+  homeNoteId?: string | null;
+  onSetHomeNote?: (noteId: string | null) => void;
   secretStorageAvailable: boolean;
   userDataPath?: string | null;
   onOpenUserDataFolder?: () => void | Promise<boolean | undefined>;
@@ -126,6 +131,7 @@ interface SettingsViewProps {
     newPath?: string;
     name?: string;
     kind?: VaultKind;
+    homeNoteId?: string | null;
   }) => void;
   onRemoveVaultProfile?: (
     path: string,
@@ -221,6 +227,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   interfacePrefs,
   templateSettings,
   vaultProfiles,
+  notes = [],
+  homeNoteId,
+  onSetHomeNote,
   secretStorageAvailable,
   userDataPath,
   onOpenUserDataFolder,
@@ -1639,6 +1648,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               </div>
                             </div>
 
+                            {isCurrent && onSetHomeNote && (
+                              <div className="space-y-1">
+                                <label className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-muted)]">
+                                  <Home size={11} className="text-[var(--accent)]" />
+                                  <span>{isEn ? 'Homepage' : 'Ana Sayfa (Homepage)'}</span>
+                                </label>
+                                <select
+                                  value={homeNoteId || ''}
+                                  onChange={(e) =>
+                                    onSetHomeNote(e.target.value || null)
+                                  }
+                                  className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)] cursor-pointer"
+                                >
+                                  <option value="">
+                                    {isEn
+                                      ? 'Default (Automatic)'
+                                      : 'Varsayılan (Otomatik)'}
+                                  </option>
+                                  {notes.map((n) => (
+                                    <option key={n.id} value={n.id}>
+                                      {n.folder ? `${n.folder} / ${n.name}` : n.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            )}
+
                             <div className="flex items-center justify-end gap-1.5 pt-1">
                               <button
                                 type="button"
@@ -1695,6 +1731,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   {isCurrent && (
                                     <span className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--accent)] text-[var(--accent-fg)] font-medium shrink-0">
                                       {t('common.active')}
+                                    </span>
+                                  )}
+                                  {prof.homeNoteId && (
+                                    <span
+                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-[var(--vsc-subtle)] text-[var(--text-secondary)] shrink-0 max-w-[140px] truncate"
+                                      title={
+                                        isEn
+                                          ? `Homepage: ${prof.homeNoteId}`
+                                          : `Ana Sayfa: ${prof.homeNoteId}`
+                                      }
+                                    >
+                                      <Home size={9.5} className="text-[var(--accent)] shrink-0" />
+                                      <span className="truncate">
+                                        {prof.homeNoteId.split('/').pop()?.replace(/\.md$/i, '')}
+                                      </span>
                                     </span>
                                   )}
                                 </div>

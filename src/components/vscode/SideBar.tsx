@@ -36,6 +36,7 @@ import {
   FolderPlus,
   HardDrive,
   Hash,
+  Home,
   LayoutDashboard,
   Network,
   Pencil,
@@ -76,6 +77,8 @@ interface SideBarProps {
   readMentionIds: Set<string>;
   openTabs: EditorTab[];
   activeTabId: string | null;
+  homeNoteId?: string | null;
+  onSetHomeNote?: (noteId: string | null) => void;
   onSelectNote: (noteId: string) => void;
   onSelectDatabase: (dbId: string) => void;
   onSelectCanvas?: (canvasId: string) => void;
@@ -137,6 +140,8 @@ export const SideBar: React.FC<SideBarProps> = ({
   readMentionIds,
   openTabs,
   activeTabId,
+  homeNoteId,
+  onSetHomeNote,
   onSelectNote,
   onSelectDatabase,
   onSelectCanvas,
@@ -577,6 +582,14 @@ export const SideBar: React.FC<SideBarProps> = ({
           )}
         </span>
         <span className="truncate flex-1 leading-none">{node.name}</span>
+        {!isBaseFile && !isCanvas && homeNoteId === node.id && (
+          <span
+            className="shrink-0 text-[var(--accent)]"
+            title={isEn ? 'Vault Homepage' : 'Vault Ana Sayfası'}
+          >
+            <Home size={11} />
+          </span>
+        )}
         {isBaseFile && (
           <span className="text-[9px] font-mono-code px-1 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold">
             BASE
@@ -658,6 +671,41 @@ export const SideBar: React.FC<SideBarProps> = ({
       {/* ================= EXPLORER PANEL ================= */}
       {activePanel === 'explorer' && (
         <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+          {/* Pinned Vault Homepage Shortcut */}
+          {(() => {
+            const homeNote = homeNoteId
+              ? notes.find((n) => n.id === homeNoteId)
+              : undefined;
+            if (!homeNote) return null;
+            const isHomeActive = activeTabId === `note:${homeNote.id}`;
+            return (
+              <div className="border-t border-[var(--vsc-border)] px-1.5 py-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onSelectNote(homeNote.id)}
+                  className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[12.5px] transition cursor-pointer outline-none ${
+                    isHomeActive
+                      ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+                  }`}
+                  title={
+                    isEn
+                      ? `Homepage: ${stripInlineLinksToPlainText(homeNote.title)}`
+                      : `Ana Sayfa: ${stripInlineLinksToPlainText(homeNote.title)}`
+                  }
+                >
+                  <Home size={13} className="text-[var(--accent)] shrink-0" />
+                  <span className="truncate flex-1 text-left">
+                    {stripInlineLinksToPlainText(homeNote.title)}
+                  </span>
+                  <span className="text-[9.5px] uppercase tracking-wider font-semibold text-[var(--text-muted)] shrink-0">
+                    {isEn ? 'Home' : 'Ana'}
+                  </span>
+                </button>
+              </div>
+            );
+          })()}
+
           {/* Section 1: OPEN EDITORS */}
           {showOpenEditors && openTabs.length > 0 && (
             <div className="border-t border-[var(--vsc-border)] shrink-0">
@@ -1643,18 +1691,49 @@ export const SideBar: React.FC<SideBarProps> = ({
                   <span>{t('common.rename')}</span>
                 </button>
                 {contextMenu.node.type === 'note' && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const targetId = contextMenu.node.id;
-                      setContextMenu(null);
-                      await onDuplicateNote(targetId);
-                    }}
-                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
-                  >
-                    <Copy size={13} className="text-[var(--text-secondary)]" />
-                    <span>{t('common.duplicate')}</span>
-                  </button>
+                  <>
+                    {onSetHomeNote && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const targetId = contextMenu.node.id;
+                          setContextMenu(null);
+                          onSetHomeNote(homeNoteId === targetId ? null : targetId);
+                        }}
+                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                      >
+                        <Home
+                          size={13}
+                          className={
+                            homeNoteId === contextMenu.node.id
+                              ? 'text-[var(--accent)]'
+                              : 'text-[var(--text-secondary)]'
+                          }
+                        />
+                        <span>
+                          {homeNoteId === contextMenu.node.id
+                            ? isEn
+                              ? 'Remove Homepage'
+                              : 'Ana Sayfayı Kaldır'
+                            : isEn
+                              ? 'Set as Homepage'
+                              : 'Ana Sayfa Yap'}
+                        </span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const targetId = contextMenu.node.id;
+                        setContextMenu(null);
+                        await onDuplicateNote(targetId);
+                      }}
+                      className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                    >
+                      <Copy size={13} className="text-[var(--text-secondary)]" />
+                      <span>{t('common.duplicate')}</span>
+                    </button>
+                  </>
                 )}
               </>
             )}

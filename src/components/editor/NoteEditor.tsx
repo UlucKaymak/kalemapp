@@ -132,6 +132,7 @@ import {
   Heading2,
   Heading3,
   Highlighter,
+  Home,
   Image as ImageIcon,
   Italic,
   Link2,
@@ -247,6 +248,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     reportInkStrokeCount,
     onOpenMembers,
     onOpenMemberPage,
+    homeNoteId,
+    onSetHomeNote,
     readOnly = false,
     teamspaceCollab = null,
   } = useWorkspace();
@@ -3089,6 +3092,39 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         className="w-3.5 h-3.5 rounded border-[var(--vsc-border-strong)] accent-[var(--accent)] cursor-pointer"
                       />
                     </label>
+                    {onSetHomeNote && !note.id.startsWith('ext::') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSetHomeNote(homeNoteId === note.id ? null : note.id);
+                          setShowPageMenu(false);
+                        }}
+                        className="w-full flex items-center justify-between cursor-pointer pt-0.5"
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-[var(--text-primary)]">
+                          <Home
+                            size={12.5}
+                            className={
+                              homeNoteId === note.id
+                                ? 'text-[var(--accent)]'
+                                : 'text-[var(--text-muted)]'
+                            }
+                          />
+                          <span>
+                            {homeNoteId === note.id
+                              ? isEn
+                                ? 'Remove Homepage'
+                                : 'Ana Sayfayı Kaldır'
+                              : isEn
+                                ? 'Set as Homepage'
+                                : 'Ana Sayfa Yap'}
+                          </span>
+                        </span>
+                        {homeNoteId === note.id && (
+                          <Check size={12.5} className="text-[var(--accent)]" />
+                        )}
+                      </button>
+                    )}
                   </div>
 
                   <div className="border-t border-[var(--vsc-border)] pt-2">

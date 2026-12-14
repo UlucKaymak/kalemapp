@@ -24,6 +24,7 @@ import {
   FilePlus,
   FolderSync,
   Globe,
+  Home,
   LayoutDashboard,
   Monitor,
   Moon,
@@ -42,6 +43,7 @@ interface CommandPaletteProps {
   open: boolean;
   initialMode?: 'files' | 'commands';
   notes: NoteSummary[];
+  homeNoteId?: string | null;
   canvases?: CanvasSummary[];
   databases: DatabaseConfig[];
   templates?: NoteTemplate[];
@@ -87,6 +89,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   open,
   initialMode = 'files',
   notes,
+  homeNoteId,
   canvases = [],
   databases,
   templates = [],
@@ -299,6 +302,27 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               },
             },
           ]
+        : []),
+      ...(homeNoteId && notes.some((n) => n.id === homeNoteId)
+        ? (() => {
+            const hn = notes.find((n) => n.id === homeNoteId)!;
+            return [
+              {
+                id: 'action:open-homepage',
+                kind: 'action' as const,
+                title:
+                  locale === 'en'
+                    ? `Open Homepage: ${stripInlineLinksToPlainText(hn.title)}`
+                    : `Ana Sayfayı Aç: ${stripInlineLinksToPlainText(hn.title)}`,
+                subtitle: hn.path,
+                icon: <Home size={14} className="text-[var(--accent)]" />,
+                run: () => {
+                  onSelectNote(hn.id);
+                  onClose();
+                },
+              },
+            ];
+          })()
         : []),
       {
         id: 'action:graph',

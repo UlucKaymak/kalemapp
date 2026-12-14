@@ -25,6 +25,16 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Vault Bazlı Ana Sayfa (Homepage) Belirleme
+- **Kalıcı Vault Profili Desteği (`shared/types.ts`, `electron/main.ts`, `src/lib/vaultClient.ts`):**
+  - `VaultProfile` modeline `homeNoteId?: string` alanı ve `vault:update-profile` IPC kanalına `homeNoteId?: string | null` güncelleme/sıfırlama desteği eklendi (tarayıcı önizleme modunda `localStorage` üzerinden de kalıcı).
+- **Her Yerden Ana Sayfa Seçimi & Hızlı Erişim (`NoteEditor.tsx`, `SideBar.tsx`, `SettingsView.tsx`, `CommandPalette.tsx`, `WorkspaceContext.tsx`, `App.tsx`):**
+  - **Sayfa `...` menüsü:** "Ana Sayfa Yap / Ana Sayfayı Kaldır" (`Set as Homepage` / `Remove Homepage`) seçeneği eklendi.
+  - **Sol kenar çubuğu (Explorer):** Not sağ tık menüsüne "Ana Sayfa Yap / Kaldır" eklendi; belirlenen ana sayfa Explorer'ın en üstünde sabit **Home / Ana** kısayol satırı olarak görünür ve dosya ağacında küçük bir `Home` rozetiyle işaretlenir.
+  - **Ayarlar → Kayıtlı Vault'lar → Düzenle:** Aktif Vault için **Ana Sayfa (Homepage)** açılır listesi (`Otomatik` veya herhangi bir sayfa) ve Vault kartında aktif Homepage rozeti eklendi.
+  - **Komut Paleti (`Cmd+K`):** Ana sayfa tanımlıysa `Ana Sayfayı Aç: <Başlık>` (`Open Homepage`) komutu doğrudan listelenir.
+  - **Otomatik Açılış & Yaşam Döngüsü Senkronizasyonu:** Vault ilk açıldığında veya Vault değiştirildiğinde seçilen Ana Sayfa otomatik olarak açılır. Ana sayfa yeniden adlandırıldığında, taşındığında veya klasörü yeniden adlandırıldığında `homeNoteId` otomatik güncellenir; silindiğinde otomatik temizlenir.
+
 ### 2026-12-14 — Üye Sayfası ve `@Üye` Mention Tek Sayfada Birleştirildi (`@Ad` Görünümü)
 - **Çift Yönlü Üye–Sayfa Eşleştirme (`shared/frontmatter.ts`, `electron/vaultService.ts`, `src/App.tsx`, `WorkspaceContext.tsx`):**
   - `resolveMemberNote` ve `findMemberForNote` eklendi; `onOpenMemberPage` çalışma alanı genelinde tek merkezden çalışıyor.

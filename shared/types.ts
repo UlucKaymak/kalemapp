@@ -26,6 +26,7 @@ export interface VaultProfile {
   kind: VaultKind;
   path: string;
   teamId?: string;
+  homeNoteId?: string;
   lastOpenedAt: number;
 }
 
@@ -867,6 +868,7 @@ export interface KalemAPI {
     newPath?: string;
     name?: string;
     kind?: VaultKind;
+    homeNoteId?: string | null;
   }) => Promise<VaultProfile[]>;
   removeVaultProfile?: (
     vaultPath: string,

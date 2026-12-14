@@ -676,12 +676,17 @@ function createBrowserFallbackAPI(): KalemAPI {
     getVaultProfiles: async () => {
       const tc = getBrowserTeamConfig();
       const kind: VaultKind = tc.enabled ? 'team' : 'personal';
+      const savedHome =
+        typeof localStorage !== 'undefined'
+          ? localStorage.getItem('kalemlique_browser_home_note') || undefined
+          : undefined;
       return [
         {
           id: `${kind}:browser`,
           name: 'Kalemlique Vault',
           kind,
           path: getBrowserVaultPath(getBrowserLocale()),
+          ...(savedHome ? { homeNoteId: savedHome } : {}),
           lastOpenedAt: Date.now(),
         },
       ];
@@ -691,14 +696,26 @@ function createBrowserFallbackAPI(): KalemAPI {
       if (payload.kind) {
         saveBrowserTeamConfig({ enabled: payload.kind === 'team' });
       }
+      if (typeof localStorage !== 'undefined' && payload.homeNoteId !== undefined) {
+        if (payload.homeNoteId) {
+          localStorage.setItem('kalemlique_browser_home_note', payload.homeNoteId);
+        } else {
+          localStorage.removeItem('kalemlique_browser_home_note');
+        }
+      }
       const tc = getBrowserTeamConfig();
       const kind: VaultKind = payload.kind ?? (tc.enabled ? 'team' : 'personal');
+      const savedHome =
+        typeof localStorage !== 'undefined'
+          ? localStorage.getItem('kalemlique_browser_home_note') || undefined
+          : undefined;
       return [
         {
           id: `${kind}:${payload.newPath || payload.path}`,
           name: payload.name || 'Kalemlique Vault',
           kind,
           path: payload.newPath || payload.path,
+          ...(savedHome ? { homeNoteId: savedHome } : {}),
           lastOpenedAt: Date.now(),
         },
       ];
