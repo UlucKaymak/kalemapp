@@ -2651,23 +2651,31 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       : 'opacity-0 group-hover/cover:opacity-100'
                   }`}
                 >
-                  {metArtwork && !repositioningCover && (
-                    <div
-                      style={{ boxShadow: 'var(--shadow-sm)' }}
-                      className="max-w-full px-2 py-1 rounded-[4px] border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 text-[var(--text-primary)] text-[11px] truncate pointer-events-none"
-                    >
-                      <span className="font-medium">{metArtwork.title}</span>
-                      {metArtwork.artist && (
-                        <span className="text-[var(--text-secondary)]">
-                          {' '}· {metArtwork.artist}
-                          {(isEn ? metArtwork.dateEn || metArtwork.date : metArtwork.date)
-                            ? ` (${isEn ? metArtwork.dateEn || metArtwork.date : metArtwork.date})`
-                            : ''}
-                        </span>
-                      )}
-                      <span className="text-[var(--text-muted)]"> · The Met</span>
-                    </div>
-                  )}
+                  {metArtwork && !repositioningCover && (() => {
+                    const artworkDate = isEn
+                      ? metArtwork.dateEn || metArtwork.date
+                      : metArtwork.date;
+                    return (
+                      <div
+                        style={{ boxShadow: 'var(--shadow-sm)' }}
+                        className="max-w-full px-2.5 py-1.5 rounded-[4px] border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 text-[11px] leading-snug text-right pointer-events-none space-y-0.5"
+                      >
+                        <div className="font-medium text-[var(--text-primary)] truncate">
+                          {metArtwork.title}
+                        </div>
+                        {metArtwork.artist && (
+                          <div className="text-[var(--text-secondary)] truncate">
+                            {metArtwork.artist}
+                          </div>
+                        )}
+                        {artworkDate && (
+                          <div className="text-[10.5px] font-mono-code text-[var(--text-muted)] truncate">
+                            {artworkDate}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* Cover Action Controls (VS Code Toolbar, Resize Grip on Far Left) */}
                   <div
