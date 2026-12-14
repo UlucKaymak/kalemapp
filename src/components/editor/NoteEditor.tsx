@@ -821,7 +821,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 prevNode.textContent,
                 $from.parent.textContent
               );
-              if (parsedTable && editor) {
+              const currentEditor = editorRef.current;
+              if (parsedTable && currentEditor && !currentEditor.isDestroyed) {
                 event.preventDefault();
                 const fromPos = $from.before(1) - prevNode.nodeSize;
                 const toPos = $from.after(1);
@@ -845,24 +846,24 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   })
                   .join('');
                 const tableHtml = `<table><tbody><tr>${headerRowHtml}</tr><tr>${bodyRowHtml}</tr></tbody></table>`;
-                editor
+                currentEditor
                   .chain()
                   .focus()
                   .deleteRange({ from: fromPos, to: toPos })
                   .insertContentAt(fromPos, tableHtml)
                   .run();
                 try {
-                  const inserted = editor.state.doc.nodeAt(fromPos);
+                  const inserted = currentEditor.state.doc.nodeAt(fromPos);
                   if (inserted && inserted.type.name === 'table' && inserted.childCount >= 2) {
                     const row0Size = inserted.child(0).nodeSize;
                     const targetPos = Math.min(
                       fromPos + 1 + row0Size + 2,
-                      editor.state.doc.content.size
+                      currentEditor.state.doc.content.size
                     );
-                    const tr = editor.state.tr.setSelection(
-                      TextSelection.near(editor.state.doc.resolve(targetPos), 1)
+                    const tr = currentEditor.state.tr.setSelection(
+                      TextSelection.near(currentEditor.state.doc.resolve(targetPos), 1)
                     );
-                    editor.view.dispatch(tr.scrollIntoView());
+                    currentEditor.view.dispatch(tr.scrollIntoView());
                   }
                 } catch {
                   // ignore selection placement edge cases
@@ -914,12 +915,20 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
         if (event.key === 'ArrowDown') {
           event.preventDefault();
-          if (listLength > 0) setSelectedIndex((prev) => (prev + 1) % listLength);
+          if (listLength > 0) {
+            const next = (selectedIndexRef.current + 1) % listLength;
+            selectedIndexRef.current = next;
+            setSelectedIndex(next);
+          }
           return true;
         }
         if (event.key === 'ArrowUp') {
           event.preventDefault();
-          if (listLength > 0) setSelectedIndex((prev) => (prev - 1 + listLength) % listLength);
+          if (listLength > 0) {
+            const next = (selectedIndexRef.current - 1 + listLength) % listLength;
+            selectedIndexRef.current = next;
+            setSelectedIndex(next);
+          }
           return true;
         }
         if (event.key === 'Escape') {
@@ -929,11 +938,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         }
         if (event.key === 'Enter' || event.key === 'Tab') {
           if (listLength === 0) return false;
+          const currentEditor = editorRef.current;
+          if (!currentEditor || currentEditor.isDestroyed) return false;
           event.preventDefault();
           if (active.type === 'slash') {
             const cmds = filterSlashCommands(active.query);
             const chosen = cmds[selectedIndexRef.current] || cmds[0];
-            if (chosen && editor) applySlashCommand(editor, chosen);
+            if (chosen) void applySlashCommand(currentEditor, chosen);
           } else if (active.type === 'wikilink') {
             const choices = getWikilinkChoices(
               allNotesRef.current,
@@ -942,11 +953,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               localeRef.current
             );
             const chosen = choices[selectedIndexRef.current] || choices[0];
-            if (chosen && editor) applyWikilinkChoice(editor, chosen);
+            if (chosen) applyWikilinkChoice(currentEditor, chosen);
           } else if (active.type === 'tag') {
             const choices = getTagChoices(allNotesRef.current, active.query);
             const chosen = choices[selectedIndexRef.current] || choices[0];
-            if (chosen && editor) applyTagChoice(editor, chosen);
+            if (chosen) applyTagChoice(currentEditor, chosen);
           } else {
             const choices = getMentionChoices(
               membersRef.current,
@@ -955,7 +966,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               localeRef.current
             );
             const chosen = choices[selectedIndexRef.current] || choices[0];
-            if (chosen && editor) applyMentionChoice(editor, chosen);
+            if (chosen) applyMentionChoice(currentEditor, chosen);
           }
           return true;
         }
@@ -1014,15 +1025,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           Array.from(files).forEach((file) => {
             const reader = new FileReader();
             reader.onload = async () => {
-              if (typeof reader.result !== 'string' || !editor) return;
+              const currentEditor = editorRef.current;
+              if (typeof reader.result !== 'string' || !currentEditor || currentEditor.isDestroyed) return;
               const saved = await saveAsset({
                 fileName: file.name || `pasted-${Date.now()}.png`,
                 base64Data: reader.result,
               });
               if (file.type.startsWith('image/')) {
-                editor.chain().focus().insertImageBlock({ src: saved.relativePath, alt: saved.fileName }).run();
+                currentEditor.chain().focus().insertImageBlock({ src: saved.relativePath, alt: saved.fileName }).run();
               } else {
-                editor.chain().focus().insertFileAttachment({ src: saved.relativePath, name: saved.fileName }).run();
+                currentEditor.chain().focus().insertFileAttachment({ src: saved.relativePath, name: saved.fileName }).run();
               }
             };
             reader.readAsDataURL(file);
@@ -1031,19 +1043,21 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         }
 
         // Convert pasted GFM Markdown tables (e.g. from ChatGPT, GitHub, Obsidian, .md files) into live TipTap tables
+        const currentEditor = editorRef.current;
         const plainText = event.clipboardData?.getData('text/plain') || '';
         const htmlText = event.clipboardData?.getData('text/html') || '';
         if (
-          editor &&
+          currentEditor &&
+          !currentEditor.isDestroyed &&
           plainText &&
           !htmlText.includes('<table') &&
-          !editor.isActive('codeBlock') &&
-          !editor.isActive('table') &&
+          !currentEditor.isActive('codeBlock') &&
+          !currentEditor.isActive('table') &&
           containsMarkdownTable(plainText)
         ) {
           event.preventDefault();
           const html = markdownToHtml(plainText);
-          editor.chain().focus().insertContent(html).run();
+          currentEditor.chain().focus().insertContent(html).run();
           return true;
         }
 
@@ -1056,15 +1070,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         Array.from(files).forEach((file) => {
           const reader = new FileReader();
           reader.onload = async () => {
-            if (typeof reader.result !== 'string' || !editor) return;
+            const currentEditor = editorRef.current;
+            if (typeof reader.result !== 'string' || !currentEditor || currentEditor.isDestroyed) return;
             const saved = await saveAsset({
               fileName: file.name,
               base64Data: reader.result,
             });
             if (file.type.startsWith('image/')) {
-              editor.chain().focus().insertImageBlock({ src: saved.relativePath, alt: saved.fileName }).run();
+              currentEditor.chain().focus().insertImageBlock({ src: saved.relativePath, alt: saved.fileName }).run();
             } else {
-              editor.chain().focus().insertFileAttachment({ src: saved.relativePath, name: saved.fileName }).run();
+              currentEditor.chain().focus().insertFileAttachment({ src: saved.relativePath, name: saved.fileName }).run();
             }
           };
           reader.readAsDataURL(file);
