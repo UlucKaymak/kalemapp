@@ -28,8 +28,11 @@ import {
 } from '@shared/canvasSource';
 import {
   HIGHLIGHTER_OPACITY,
+  buildStraightLinePoints,
+  getActiveInkColorCode,
   hitTestStroke,
   resolveStrokeColor,
+  snapStraightLineEndpoint,
 } from '@/lib/inkEngine';
 import { CanvasRichText } from './CanvasRichTextEditor';
 import {
@@ -422,6 +425,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   } | null>(null);
   const [activeStroke, setActiveStroke] = useState<CanvasStroke | null>(null);
   const [erasingStrokeIds, setErasingStrokeIds] = useState<Set<string>>(() => new Set());
+  const [drawCursorWorld, setDrawCursorWorld] = useState<{ x: number; y: number } | null>(null);
+  const seenStylusRef = useRef(false);
   const [croppingImageNodeId, setCroppingImageNodeId] = useState<string | null>(null);
   const [smartGuides, setSmartGuides] = useState<SmartGuide[]>([]);
   const [toolbarPopover, setToolbarPopover] = useState<'align' | 'autolayout' | null>(null);
@@ -1303,12 +1308,22 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         if (tool === 'draw' && !readOnly) {
           if (k === 'p' || k === '1') {
             e.preventDefault();
-            updateInkSettings({ tool: 'pen', lastDrawTool: 'pen', visible: true });
+            updateInkSettings({
+              tool: 'pen',
+              lastDrawTool: 'pen',
+              colorCode: inkSettings.penColorCode || 'default',
+              visible: true,
+            });
             return;
           }
           if (k === 'h' || k === '2') {
             e.preventDefault();
-            updateInkSettings({ tool: 'highlighter', lastDrawTool: 'highlighter', visible: true });
+            updateInkSettings({
+              tool: 'highlighter',
+              lastDrawTool: 'highlighter',
+              colorCode: inkSettings.highlighterColorCode || '3',
+              visible: true,
+            });
             return;
           }
           if (k === 'e' || k === '3') {
@@ -1812,16 +1827,24 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     }
 
     if (!readOnly && tool === 'draw') {
+      // Palm rejection: ignore finger/palm touch draws once a stylus is detected
+      if (e.pointerType === 'pen') {
+        seenStylusRef.current = true;
+      } else if (e.pointerType === 'touch' && seenStylusRef.current) {
+        return;
+      }
+
       e.preventDefault();
       if (!inkSettings.visible) {
         updateInkSettings({ visible: true });
       }
 
-      // Object Eraser in world space
+      // Object Eraser in world space (uses configurable eraserRadius)
       if (inkSettings.tool === 'eraser') {
         const hitSet = new Set<string>();
         const checkErase = (wx: number, wy: number) => {
-          const radiusWorld = 14 / Math.max(0.25, cameraRef.current.zoom);
+          const radiusWorld =
+            (inkSettings.eraserRadius || 16) / Math.max(0.25, cameraRef.current.zoom);
           let changed = false;
           for (const st of dataRef.current.strokes || []) {
             if (!hitSet.has(st.id) && hitTestStroke(st, wx, wy, radiusWorld)) {
@@ -1838,6 +1861,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
         const onMove = (ev: PointerEvent) => {
           const pt = screenToWorld(ev.clientX, ev.clientY);
+          setDrawCursorWorld(pt);
           checkErase(pt.x, pt.y);
         };
         const onUp = () => {
@@ -1856,21 +1880,24 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         return;
       }
 
-      // Pen or Highlighter with Stylus Pressure Support
+      // Pen or Highlighter with Stylus Pressure & Shift Straight Line Support
       const drawTool: 'pen' | 'highlighter' =
         inkSettings.tool === 'highlighter' ? 'highlighter' : 'pen';
+      const activeColorCode = getActiveInkColorCode(inkSettings, drawTool);
       const strokeId = genId('stroke');
       const isStylus = e.pointerType === 'pen';
-      let points: [number, number][] = [
-        [Math.round(world.x * 10) / 10, Math.round(world.y * 10) / 10],
+      const startPt: [number, number] = [
+        Math.round(world.x * 10) / 10,
+        Math.round(world.y * 10) / 10,
       ];
+      let points: [number, number][] = [startPt];
       let pressures: number[] | undefined = isStylus
         ? [e.pressure > 0 ? Math.round(e.pressure * 100) / 100 : 0.5]
         : undefined;
 
       const strokeObj: CanvasStroke = {
         id: strokeId,
-        color: resolveStrokeColor(inkSettings.colorCode, drawTool),
+        color: resolveStrokeColor(activeColorCode, drawTool),
         width:
           drawTool === 'highlighter'
             ? inkSettings.highlighterWidth
@@ -1884,6 +1911,20 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
       const onMove = (ev: PointerEvent) => {
         const pt = screenToWorld(ev.clientX, ev.clientY);
+        setDrawCursorWorld(pt);
+
+        if (ev.shiftKey) {
+          const snappedEnd = snapStraightLineEndpoint(startPt, [pt.x, pt.y]);
+          points = buildStraightLinePoints(startPt, snappedEnd);
+          pressures = undefined;
+          setActiveStroke({
+            ...strokeObj,
+            points,
+            pressures: undefined,
+          });
+          return;
+        }
+
         const last = points[points.length - 1];
         if (Math.hypot(pt.x - last[0], pt.y - last[1]) < 2.5) return;
         points = [
@@ -2540,9 +2581,11 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const cursorClass =
     spacePressed || tool === 'pan'
       ? 'cursor-grab active:cursor-grabbing'
-      : tool !== 'select'
-        ? 'cursor-crosshair'
-        : 'cursor-default';
+      : tool === 'draw' && !readOnly
+        ? 'cursor-none'
+        : tool !== 'select'
+          ? 'cursor-crosshair'
+          : 'cursor-default';
 
   const toolGroups: {
     id: string;
@@ -3114,9 +3157,15 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         onPointerMove={(e) => {
           const pt = screenToWorld(e.clientX, e.clientY);
           lastCursorWorldRef.current = pt;
+          if (tool === 'draw' && !readOnly && !spacePressed) {
+            setDrawCursorWorld(pt);
+          } else if (drawCursorWorld) {
+            setDrawCursorWorld(null);
+          }
           presenceRef.current?.setCursor(pt);
         }}
         onPointerLeave={() => {
+          setDrawCursorWorld(null);
           presenceRef.current?.setCursor(null);
         }}
         onWheel={handleWheel}
@@ -3875,9 +3924,52 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 />
               );
             })()}
+            {/* Live Brush / Highlighter / Eraser Cursor Footprint in Canvas Draw Mode */}
+            {tool === 'draw' && !readOnly && !spacePressed && drawCursorWorld && (() => {
+              const isEraser = inkSettings.tool === 'eraser';
+              const drawTool: 'pen' | 'highlighter' =
+                inkSettings.tool === 'highlighter' ? 'highlighter' : 'pen';
+              const activeColor = resolveStrokeColor(
+                getActiveInkColorCode(inkSettings, drawTool),
+                drawTool
+              );
+              const rWorld = isEraser
+                ? (inkSettings.eraserRadius || 16) / Math.max(0.25, camera.zoom)
+                : Math.max(
+                    2.5 / Math.max(0.25, camera.zoom),
+                    (drawTool === 'highlighter'
+                      ? inkSettings.highlighterWidth
+                      : inkSettings.penWidth) / 2
+                  );
+              const sw = 1.25 / Math.max(0.25, camera.zoom);
+              return (
+                <g pointerEvents="none">
+                  <circle
+                    cx={drawCursorWorld.x}
+                    cy={drawCursorWorld.y}
+                    r={rWorld}
+                    fill={isEraser ? 'rgba(239, 68, 68, 0.12)' : activeColor}
+                    fillOpacity={isEraser ? 1 : 0.25}
+                    stroke={isEraser ? 'var(--crimson)' : activeColor}
+                    strokeWidth={sw}
+                    strokeDasharray={
+                      isEraser
+                        ? `${3 / Math.max(0.25, camera.zoom)} ${2 / Math.max(0.25, camera.zoom)}`
+                        : undefined
+                    }
+                  />
+                  {!isEraser && (
+                    <circle
+                      cx={drawCursorWorld.x}
+                      cy={drawCursorWorld.y}
+                      r={1.4 / Math.max(0.25, camera.zoom)}
+                      fill="var(--text-primary)"
+                    />
+                  )}
+                </g>
+              );
+            })()}
           </svg>
-
-          {/* Auto-sized HTML Edge Labels & Inline Edge Label Editors (above connectors) */}
           {edgeGeometries.map(({ edge, midX, midY }) => {
             const isEditingThisEdge = editingEdgeId === edge.id;
             if (!edge.label && !isEditingThisEdge) return null;
@@ -4271,8 +4363,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         </div>
 
         {/* Unified Floating Ink Toolbar when Draw Tool is Active */}
-        {tool === 'draw' && (
-          <div className="absolute top-3.5 left-1/2 -translate-x-1/2 z-30">
+        {tool === 'draw' && !readOnly && (
+          <div className="absolute top-3.5 left-1/2 -translate-x-1/2 z-30 max-w-[calc(100%-24px)]">
             <InkToolbar
               settings={inkSettings}
               onUpdateSettings={updateInkSettings}

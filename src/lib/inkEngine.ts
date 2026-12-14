@@ -81,14 +81,24 @@ export const HIGHLIGHTER_WIDTH_PRESETS = [
   { id: 'l', labelTr: 'Kalın', labelEn: 'Thick', width: 32 },
 ] as const;
 
+export const ERASER_RADIUS_PRESETS = [
+  { id: 's', labelTr: 'İnce Silgi', labelEn: 'Fine Eraser', width: 8 },
+  { id: 'm', labelTr: 'Orta Silgi', labelEn: 'Medium Eraser', width: 16 },
+  { id: 'l', labelTr: 'Geniş Silgi', labelEn: 'Wide Eraser', width: 28 },
+] as const;
+
 export const HIGHLIGHTER_OPACITY = 0.34;
 
 export interface InkToolSettings {
   tool: InkToolKind;
   lastDrawTool: 'pen' | 'highlighter';
+  /** Legacy / active color mirror kept synced with active draw tool */
   colorCode: string;
+  penColorCode: string;
+  highlighterColorCode: string;
   penWidth: number;
   highlighterWidth: number;
+  eraserRadius: number;
   visible: boolean;
 }
 
@@ -99,10 +109,26 @@ export const DEFAULT_INK_SETTINGS: InkToolSettings = {
   tool: 'pen',
   lastDrawTool: 'pen',
   colorCode: 'default',
+  penColorCode: 'default',
+  highlighterColorCode: '3',
   penWidth: 3.5,
   highlighterWidth: 22,
+  eraserRadius: 16,
   visible: true,
 };
+
+export function getActiveInkColorCode(
+  settings: InkToolSettings,
+  forTool?: 'pen' | 'highlighter'
+): string {
+  const effectiveTool =
+    forTool ??
+    (settings.tool === 'eraser' ? settings.lastDrawTool : settings.tool);
+  if (effectiveTool === 'highlighter') {
+    return settings.highlighterColorCode || settings.colorCode || '3';
+  }
+  return settings.penColorCode || settings.colorCode || 'default';
+}
 
 export function loadInkSettings(): InkToolSettings {
   try {
@@ -117,9 +143,21 @@ export function loadInkSettings(): InkToolSettings {
         : 'pen';
     const lastDrawTool: 'pen' | 'highlighter' =
       parsed.lastDrawTool === 'highlighter' ? 'highlighter' : 'pen';
-    const colorCode = INK_COLORS.some((c) => c.code === parsed.colorCode)
+    const legacyColorCode = INK_COLORS.some((c) => c.code === parsed.colorCode)
       ? (parsed.colorCode as string)
       : 'default';
+    const penColorCode = INK_COLORS.some((c) => c.code === parsed.penColorCode)
+      ? (parsed.penColorCode as string)
+      : legacyColorCode;
+    const highlighterColorCode = INK_COLORS.some(
+      (c) => c.code === parsed.highlighterColorCode
+    )
+      ? (parsed.highlighterColorCode as string)
+      : '3';
+    const colorCode =
+      (tool === 'eraser' ? lastDrawTool : tool) === 'highlighter'
+        ? highlighterColorCode
+        : penColorCode;
     const penWidth =
       typeof parsed.penWidth === 'number' && parsed.penWidth >= 1 && parsed.penWidth <= 20
         ? parsed.penWidth
@@ -130,8 +168,24 @@ export function loadInkSettings(): InkToolSettings {
       parsed.highlighterWidth <= 48
         ? parsed.highlighterWidth
         : DEFAULT_INK_SETTINGS.highlighterWidth;
+    const eraserRadius =
+      typeof parsed.eraserRadius === 'number' &&
+      parsed.eraserRadius >= 6 &&
+      parsed.eraserRadius <= 48
+        ? parsed.eraserRadius
+        : DEFAULT_INK_SETTINGS.eraserRadius;
     const visible = typeof parsed.visible === 'boolean' ? parsed.visible : true;
-    return { tool, lastDrawTool, colorCode, penWidth, highlighterWidth, visible };
+    return {
+      tool,
+      lastDrawTool,
+      colorCode,
+      penColorCode,
+      highlighterColorCode,
+      penWidth,
+      highlighterWidth,
+      eraserRadius,
+      visible,
+    };
   } catch {
     return DEFAULT_INK_SETTINGS;
   }
@@ -159,6 +213,48 @@ export function resolveStrokeColor(
 
 export function genStrokeId(): string {
   return `stroke-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/**
+ * Snaps a straight line endpoint to the nearest 45° angle increment (0°, 45°, 90°, ...)
+ * when Shift is held during Pen or Highlighter drawing.
+ */
+export function snapStraightLineEndpoint(
+  start: [number, number],
+  current: [number, number]
+): [number, number] {
+  const dx = current[0] - start[0];
+  const dy = current[1] - start[1];
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1) return [start[0], start[1]];
+  const angle = Math.atan2(dy, dx);
+  const snappedAngle = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+  return [
+    Math.round((start[0] + Math.cos(snappedAngle) * dist) * 10) / 10,
+    Math.round((start[1] + Math.sin(snappedAngle) * dist) * 10) / 10,
+  ];
+}
+
+/**
+ * Builds evenly spaced straight-line stroke points so both perfect-freehand and
+ * SVG center-line renderers produce crisp, even-width underlines and highlights.
+ */
+export function buildStraightLinePoints(
+  start: [number, number],
+  end: [number, number]
+): [number, number][] {
+  const dist = Math.hypot(end[0] - start[0], end[1] - start[1]);
+  if (dist < 1) return [[start[0], start[1]]];
+  const steps = Math.max(2, Math.min(40, Math.ceil(dist / 16)));
+  const pts: [number, number][] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    pts.push([
+      Math.round((start[0] + (end[0] - start[0]) * t) * 10) / 10,
+      Math.round((start[1] + (end[1] - start[1]) * t) * 10) / 10,
+    ]);
+  }
+  return pts;
 }
 
 /**

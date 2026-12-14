@@ -1,16 +1,19 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import type { CanvasStroke, InkToolKind } from '@shared/types';
 import {
+  ERASER_RADIUS_PRESETS,
   HIGHLIGHTER_OPACITY,
   HIGHLIGHTER_WIDTH_PRESETS,
   INK_COLORS,
   PEN_WIDTH_PRESETS,
+  getActiveInkColorCode,
   strokeToFreehandPath,
   strokeToSvgPath,
   type InkToolSettings,
 } from '@/lib/inkEngine';
 import { useI18n } from '@/lib/i18n';
 import {
+  Check,
   Eraser,
   Eye,
   EyeOff,
@@ -24,7 +27,7 @@ import {
 
 /**
  * Shared SVG renderer for a single ink stroke (supports uniform pen,
- * pressure-sensitive calligraphic pen ribbon, and translucent highlighter).
+ * pressure-sensitive calligraphic pen ribbon, and theme-blended highlighter).
  */
 export const InkStrokePath: React.FC<{
   stroke: CanvasStroke;
@@ -34,7 +37,7 @@ export const InkStrokePath: React.FC<{
   const baseOpacity = isHighlighter
     ? stroke.opacity ?? HIGHLIGHTER_OPACITY
     : stroke.opacity ?? 1;
-  const finalOpacity = dimmed ? baseOpacity * 0.28 : baseOpacity;
+  const finalOpacity = dimmed ? baseOpacity * 0.24 : baseOpacity;
 
   if (!isHighlighter) {
     const d = strokeToFreehandPath(
@@ -43,7 +46,13 @@ export const InkStrokePath: React.FC<{
       stroke.pressures
     );
     if (d) {
-      return <path d={d} fill={stroke.color} fillOpacity={finalOpacity} />;
+      return (
+        <path
+          d={d}
+          fill={dimmed ? 'var(--crimson)' : stroke.color}
+          fillOpacity={finalOpacity}
+        />
+      );
     }
   }
 
@@ -51,11 +60,12 @@ export const InkStrokePath: React.FC<{
     <path
       d={strokeToSvgPath(stroke.points)}
       fill="none"
-      stroke={stroke.color}
+      stroke={dimmed ? 'var(--crimson)' : stroke.color}
       strokeWidth={stroke.width}
       strokeOpacity={finalOpacity}
       strokeLinecap="round"
       strokeLinejoin="round"
+      className={isHighlighter && !dimmed ? 'terracota-ink-highlighter' : undefined}
     />
   );
 });
@@ -91,34 +101,77 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
 }) => {
   const { locale } = useI18n();
   const isEn = locale === 'en';
+  const [confirmingClear, setConfirmingClear] = useState(false);
 
-  const widthPresets =
-    settings.tool === 'highlighter' ? HIGHLIGHTER_WIDTH_PRESETS : PEN_WIDTH_PRESETS;
-  const activeWidth =
-    settings.tool === 'highlighter' ? settings.highlighterWidth : settings.penWidth;
+  // Auto-cancel 2-step clear confirmation when stroke count changes or after 3.5s
+  useEffect(() => {
+    setConfirmingClear(false);
+  }, [strokeCount]);
+
+  useEffect(() => {
+    if (!confirmingClear) return;
+    const timer = window.setTimeout(() => setConfirmingClear(false), 3500);
+    return () => window.clearTimeout(timer);
+  }, [confirmingClear]);
+
+  const activeColorCode = getActiveInkColorCode(settings);
+
+  const sizePresets =
+    settings.tool === 'eraser'
+      ? ERASER_RADIUS_PRESETS
+      : settings.tool === 'highlighter'
+        ? HIGHLIGHTER_WIDTH_PRESETS
+        : PEN_WIDTH_PRESETS;
+  const activeSize =
+    settings.tool === 'eraser'
+      ? settings.eraserRadius
+      : settings.tool === 'highlighter'
+        ? settings.highlighterWidth
+        : settings.penWidth;
 
   const selectTool = (tool: InkToolKind) => {
-    if (tool === 'pen' || tool === 'highlighter') {
-      onUpdateSettings({ tool, lastDrawTool: tool, visible: true });
+    setConfirmingClear(false);
+    if (tool === 'pen') {
+      onUpdateSettings({
+        tool: 'pen',
+        lastDrawTool: 'pen',
+        colorCode: settings.penColorCode || 'default',
+        visible: true,
+      });
+    } else if (tool === 'highlighter') {
+      onUpdateSettings({
+        tool: 'highlighter',
+        lastDrawTool: 'highlighter',
+        colorCode: settings.highlighterColorCode || '3',
+        visible: true,
+      });
     } else {
-      onUpdateSettings({ tool, visible: true });
+      onUpdateSettings({ tool: 'eraser', visible: true });
     }
   };
 
   const selectColor = (colorCode: string) => {
-    if (settings.tool === 'eraser') {
-      onUpdateSettings({
-        colorCode,
-        tool: settings.lastDrawTool,
-        visible: true,
-      });
-    } else {
-      onUpdateSettings({ colorCode, visible: true });
-    }
+    const targetTool: 'pen' | 'highlighter' =
+      settings.tool === 'eraser'
+        ? settings.lastDrawTool
+        : settings.tool === 'highlighter'
+          ? 'highlighter'
+          : 'pen';
+    onUpdateSettings({
+      tool: targetTool,
+      lastDrawTool: targetTool,
+      colorCode,
+      ...(targetTool === 'highlighter'
+        ? { highlighterColorCode: colorCode }
+        : { penColorCode: colorCode }),
+      visible: true,
+    });
   };
 
-  const selectWidth = (width: number) => {
-    if (settings.tool === 'highlighter') {
+  const selectSize = (width: number) => {
+    if (settings.tool === 'eraser') {
+      onUpdateSettings({ eraserRadius: width });
+    } else if (settings.tool === 'highlighter') {
       onUpdateSettings({ highlighterWidth: width });
     } else {
       onUpdateSettings({ penWidth: width });
@@ -130,14 +183,18 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       style={{ boxShadow: 'var(--shadow-lg)' }}
-      className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none ${className}`}
+      className={`inline-flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 max-w-full px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none ${className}`}
     >
       {/* Tool Switcher: Pen / Highlighter / Eraser */}
       <div className="flex items-center gap-0.5 rounded-[4px] bg-[var(--vsc-sidebar-bg)] p-0.5 border border-[var(--vsc-border)]">
         <button
           type="button"
           onClick={() => selectTool('pen')}
-          title={isEn ? 'Pen (P)' : 'Kalem (P)'}
+          title={
+            isEn
+              ? 'Pen (P) — Hold Shift for straight line'
+              : 'Kalem (P) — Düz çizgi için Shift basılı tut'
+          }
           className={`flex items-center gap-1 px-2 py-1 rounded-[3px] transition cursor-pointer outline-none ${
             settings.tool === 'pen'
               ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium shadow-xs'
@@ -145,12 +202,16 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
           }`}
         >
           <PenTool size={12} />
-          <span className="text-[11px]">{isEn ? 'Pen' : 'Kalem'}</span>
+          <span className="text-[11px] hidden md:inline">{isEn ? 'Pen' : 'Kalem'}</span>
         </button>
         <button
           type="button"
           onClick={() => selectTool('highlighter')}
-          title={isEn ? 'Highlighter (H)' : 'Fosforlu Kalem (H)'}
+          title={
+            isEn
+              ? 'Highlighter (H) — Hold Shift for straight highlight'
+              : 'Fosforlu Kalem (H) — Düz vurgu için Shift basılı tut'
+          }
           className={`flex items-center gap-1 px-2 py-1 rounded-[3px] transition cursor-pointer outline-none ${
             settings.tool === 'highlighter'
               ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium shadow-xs'
@@ -158,7 +219,9 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
           }`}
         >
           <Highlighter size={12} />
-          <span className="text-[11px]">{isEn ? 'Highlight' : 'Fosforlu'}</span>
+          <span className="text-[11px] hidden md:inline">
+            {isEn ? 'Highlight' : 'Fosforlu'}
+          </span>
         </button>
         <button
           type="button"
@@ -171,13 +234,13 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
           }`}
         >
           <Eraser size={12} />
-          <span className="text-[11px]">{isEn ? 'Eraser' : 'Silgi'}</span>
+          <span className="text-[11px] hidden md:inline">{isEn ? 'Eraser' : 'Silgi'}</span>
         </button>
       </div>
 
-      <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
+      <span className="w-px h-4 bg-[var(--vsc-border)]" />
 
-      {/* Color Swatches */}
+      {/* Color Swatches (per-tool color memory: Pen & Highlighter keep separate colors) */}
       <div
         className={`flex items-center gap-1.5 px-0.5 transition-opacity ${
           settings.tool === 'eraser' ? 'opacity-45 hover:opacity-100' : ''
@@ -185,7 +248,7 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
       >
         {INK_COLORS.map((c) => {
           const isSelected =
-            settings.colorCode === c.code && settings.tool !== 'eraser';
+            activeColorCode === c.code && settings.tool !== 'eraser';
           return (
             <button
               key={c.code}
@@ -206,44 +269,46 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
         })}
       </div>
 
-      {/* Thickness Presets (when Pen or Highlighter active) */}
-      {settings.tool !== 'eraser' && (
-        <>
-          <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
-          <div className="flex items-center gap-1">
-            {widthPresets.map((preset, idx) => {
-              const isSelected = Math.abs(activeWidth - preset.width) < 0.5;
-              const dotSize = idx === 0 ? 5 : idx === 1 ? 8 : 11;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => selectWidth(preset.width)}
-                  title={isEn ? preset.labelEn : preset.labelTr}
-                  className={`w-6 h-6 rounded-[4px] flex items-center justify-center transition cursor-pointer outline-none ${
-                    isSelected
-                      ? 'bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]/60'
-                      : 'hover:bg-[var(--vsc-hover)]'
-                  }`}
-                >
-                  <span
-                    className="rounded-full block"
-                    style={{
-                      width: dotSize,
-                      height: dotSize,
-                      backgroundColor: isSelected
-                        ? 'var(--accent)'
-                        : 'var(--text-secondary)',
-                    }}
-                  />
-                </button>
-              );
-            })}
-          </div>
-        </>
-      )}
+      {/* Size Presets (Pen thickness / Highlighter thickness / Eraser radius) */}
+      <span className="w-px h-4 bg-[var(--vsc-border)]" />
+      <div className="flex items-center gap-0.5">
+        {sizePresets.map((preset, idx) => {
+          const isSelected = Math.abs(activeSize - preset.width) < 1;
+          const dotSize = idx === 0 ? 5 : idx === 1 ? 8 : 11;
+          const isEraser = settings.tool === 'eraser';
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => selectSize(preset.width)}
+              title={isEn ? preset.labelEn : preset.labelTr}
+              className={`w-6 h-6 rounded-[4px] flex items-center justify-center transition cursor-pointer outline-none ${
+                isSelected
+                  ? 'bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]/60'
+                  : 'hover:bg-[var(--vsc-hover)]'
+              }`}
+            >
+              <span
+                className="rounded-full block"
+                style={{
+                  width: dotSize,
+                  height: dotSize,
+                  backgroundColor: isEraser
+                    ? 'transparent'
+                    : isSelected
+                      ? 'var(--accent)'
+                      : 'var(--text-secondary)',
+                  border: isEraser
+                    ? `1.5px dashed ${isSelected ? 'var(--crimson)' : 'var(--text-secondary)'}`
+                    : undefined,
+                }}
+              />
+            </button>
+          );
+        })}
+      </div>
 
-      <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
+      <span className="w-px h-4 bg-[var(--vsc-border)]" />
 
       {/* Undo / Redo */}
       <div className="flex items-center gap-0.5">
@@ -299,27 +364,54 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
         </button>
       )}
 
-      {/* Clear All Strokes */}
+      {/* 2-Step Safe Clear All Strokes */}
       {strokeCount > 0 && (
-        <button
-          type="button"
-          onClick={onClearAll}
-          title={
-            isEn
-              ? `Clear all ${strokeCount} drawings`
-              : `Tüm çizimleri temizle (${strokeCount})`
-          }
-          className="inline-flex items-center gap-1 px-1.5 py-1 rounded-[4px] text-[11px] text-[var(--crimson)] hover:bg-[var(--crimson)]/10 transition cursor-pointer outline-none"
-        >
-          <Trash2 size={12} />
-          <span className="tabular-nums">{strokeCount}</span>
-        </button>
+        confirmingClear ? (
+          <div className="inline-flex items-center gap-0.5 pl-1.5 pr-0.5 py-0.5 rounded-[4px] border border-[var(--crimson)]/50 bg-[var(--crimson-soft)]/50 text-[11px]">
+            <span className="text-[var(--crimson)] font-medium whitespace-nowrap">
+              {isEn ? `Clear ${strokeCount}?` : `${strokeCount} sil?`}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmingClear(false);
+                onClearAll();
+              }}
+              title={isEn ? 'Confirm clear all' : 'Tümünü silmeyi onayla'}
+              className="p-0.5 rounded bg-[var(--crimson)] text-white hover:opacity-90 cursor-pointer outline-none"
+            >
+              <Check size={11} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmingClear(false)}
+              title={isEn ? 'Cancel' : 'İptal'}
+              className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+            >
+              <X size={11} />
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmingClear(true)}
+            title={
+              isEn
+                ? `Clear all ${strokeCount} drawings`
+                : `Tüm çizimleri temizle (${strokeCount})`
+            }
+            className="inline-flex items-center gap-1 px-1.5 py-1 rounded-[4px] text-[11px] text-[var(--crimson)] hover:bg-[var(--crimson)]/10 transition cursor-pointer outline-none"
+          >
+            <Trash2 size={12} />
+            <span className="tabular-nums">{strokeCount}</span>
+          </button>
+        )
       )}
 
       {/* Close Draw Mode */}
       {onClose && (
         <>
-          <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
+          <span className="w-px h-4 bg-[var(--vsc-border)]" />
           <button
             type="button"
             onClick={onClose}

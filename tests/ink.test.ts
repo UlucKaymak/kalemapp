@@ -4,8 +4,12 @@ import os from 'node:os';
 import path from 'node:path';
 import type { CanvasStroke } from '../shared/types';
 import {
+  DEFAULT_INK_SETTINGS,
+  buildStraightLinePoints,
+  getActiveInkColorCode,
   hasPressureVariation,
   hitTestStroke,
+  snapStraightLineEndpoint,
   strokeToFreehandPath,
   strokeToPressureOutlinePath,
   strokeToSvgPath,
@@ -82,6 +86,44 @@ describe('Ink Engine (Smoothing, Stylus Pressure & Object Eraser)', () => {
     expect(hitTestStroke(stroke, 104, 60, 12)).toBe(true);
     expect(hitTestStroke(stroke, 50, 60, 12)).toBe(false);
     expect(hitTestStroke(stroke, -50, -50, 12)).toBe(false);
+  });
+
+  it('snaps Shift straight-line endpoints to 45° increments and generates evenly spaced points', () => {
+    // Almost horizontal -> snaps strictly to horizontal (dy = 0)
+    const horiz = snapStraightLineEndpoint([10, 50], [110, 58]);
+    expect(horiz[1]).toBe(50);
+    expect(horiz[0]).toBeGreaterThan(100);
+
+    // Almost vertical -> snaps strictly to vertical (dx = 0)
+    const vert = snapStraightLineEndpoint([20, 20], [26, 120]);
+    expect(vert[0]).toBe(20);
+    expect(vert[1]).toBeGreaterThan(110);
+
+    // Near 45° diagonal -> |dx| == |dy|
+    const diag = snapStraightLineEndpoint([0, 0], [100, 92]);
+    expect(Math.abs(diag[0] - diag[1])).toBeLessThan(0.5);
+
+    const pts = buildStraightLinePoints([0, 0], [100, 0]);
+    expect(pts.length).toBeGreaterThanOrEqual(4);
+    expect(pts[0]).toEqual([0, 0]);
+    expect(pts[pts.length - 1]).toEqual([100, 0]);
+    expect(pts.every((p) => p[1] === 0)).toBe(true);
+  });
+
+  it('maintains independent remembered colors for Pen and Highlighter tools', () => {
+    const settings = {
+      ...DEFAULT_INK_SETTINGS,
+      penColorCode: 'default',
+      highlighterColorCode: '3',
+    };
+    expect(getActiveInkColorCode({ ...settings, tool: 'pen' })).toBe('default');
+    expect(getActiveInkColorCode({ ...settings, tool: 'highlighter' })).toBe('3');
+    expect(
+      getActiveInkColorCode({ ...settings, tool: 'eraser', lastDrawTool: 'highlighter' })
+    ).toBe('3');
+    expect(
+      getActiveInkColorCode({ ...settings, tool: 'eraser', lastDrawTool: 'pen' })
+    ).toBe('default');
   });
 });
 

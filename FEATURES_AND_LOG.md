@@ -25,6 +25,14 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Ink Overlay & Canvas Çizim Modu UX İyileştirmeleri
+- **`src/lib/inkEngine.ts`, `src/components/common/InkToolbar.tsx`, `src/components/common/InkLayer.tsx`, `src/components/canvas/CanvasView.tsx`, `src/styles/terracotta.css`, `tests/ink.test.ts`:**
+  - **Dar Panel Uyumlu InkToolbar:** `flex-wrap` ve responsive kompakt buton etiketleriyle Side Peek ve Split View gibi dar panellerde taşma tamamen giderildi.
+  - **2 Adımlı "Tümünü Temizle" Onayı:** Kazara tek tıkla tüm çizimleri silmeyi önlemek için `Sil?` onay adımı (3.5 sn sonra otomatik iptal) eklendi.
+  - **`Shift` ile Düz Çizgi / Düz Vurgu:** Hem `InkLayer` hem `CanvasView` çizim modunda `Shift` basılı tutarken 0°/45°/90° açılara kilitlenen jilet gibi düz alt çizgi ve metin vurgusu çizilebilir.
+  - **Kalem & Fosforlu Kalem Ayrı Renk Hafızası + Karışım Modu:** Kalem (`penColorCode`) ve Fosforlu Kalem (`highlighterColorCode`, varsayılan Sarı) kendi renklerini bağımsız hatırlar; fosforlu çizimler açık temada `mix-blend-mode: multiply`, koyu temada `screen` ile alttaki metnin kontrastını korur.
+  - **Silgi Boyutu (İnce / Orta / Geniş), `Space` ile Geçici Kaydırma, Palm Rejection & `readOnly`:** Silgi yarıçapı (`8 / 16 / 28px`) ayarlanabilir ve silinecek çizgi kırmızıyla belirginleşir; `Space` basılı tutarken alttaki sayfada kaydırma/etkileşim yapılabilir; stylus kullanıldığında parmak/avuç içi dokunuşları çizimden ayrıştırılır (palm rejection); aktif Kalem Modu ince iç çerçeve ile görünür kılındı; `MutationObserver` `requestAnimationFrame` ile throttle edilerek yazarken reflow engellendi ve `readOnly` modda çizim tamamen kilitlendi; Canvas Draw modu canlı fırça/silgi imleciyle `InkLayer` ile birebir eşitlendi.
+
 ### 2026-12-15 — Canvas Bağlantı Okları ve Etiketleri Daima En Üst Katmana Alındı
 - **`src/components/canvas/CanvasView.tsx`:**
   - Bağlantı okları (`edges`), canlı çekilen ok, akıllı hizalama kılavuzları ve ok etiketleri tüm düğümlerin (Çerçeve, Şekil, Post-it, Kart) üzerine (`z-20` / `z-30`) taşındı; böylece oklar hiçbir zaman kartların arkasında kaybolmaz.

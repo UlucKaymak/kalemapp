@@ -1564,6 +1564,14 @@ body,
   opacity: 0.55;
 }
 
+/* Ink Overlay Highlighter Blend Modes (keeps underlying text crisp in Light & Dark) */
+[data-theme="light"] .terracota-ink-highlighter {
+  mix-blend-mode: multiply;
+}
+[data-theme="dark"] .terracota-ink-highlighter {
+  mix-blend-mode: screen;
+}
+
 /* ============================================================================
  * CodeBlockLowlight (highlight.js / lowlight) Syntax Highlighting
  * Adapts automatically to Dark & Light themes via existing semantic tokens.

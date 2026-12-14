@@ -1,14 +1,19 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { CanvasStroke } from '@shared/types';
 import { getVaultClient } from '@/lib/vaultClient';
+import { useWorkspace } from '@/context/WorkspaceContext';
+import { useI18n } from '@/lib/i18n';
 import {
   HIGHLIGHTER_OPACITY,
   broadcastInkSync,
+  buildStraightLinePoints,
   genStrokeId,
+  getActiveInkColorCode,
   hitTestStroke,
   isTopActiveInkLayer,
   registerActiveInkLayer,
   resolveStrokeColor,
+  snapStraightLineEndpoint,
   subscribeInkSync,
   unregisterActiveInkLayer,
   type InkToolSettings,
@@ -51,19 +56,35 @@ export const InkLayer: React.FC<InkLayerProps> = ({
   onStrokeCountChange,
   toolbarTopClass = 'top-3',
 }) => {
+  const { readOnly = false } = useWorkspace();
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
   const client = useMemo(() => getVaultClient(), []);
   const instanceId = useId();
+
+  // Strictly enforce read-only vaults: show existing drawings, never allow editing
+  const effectiveActive = active && !readOnly;
+
+  useEffect(() => {
+    if (readOnly && active) {
+      onDeactivate();
+    }
+  }, [readOnly, active, onDeactivate]);
 
   const [strokes, setStrokes] = useState<CanvasStroke[]>([]);
   const [activeStroke, setActiveStroke] = useState<CanvasStroke | null>(null);
   const [erasingIds, setErasingIds] = useState<Set<string>>(() => new Set());
   const [cursorPos, setCursorPos] = useState<{ x: number; y: number } | null>(null);
+  const [spacePassthrough, setSpacePassthrough] = useState(false);
   const [surfaceSize, setSurfaceSize] = useState<{
     width: number;
     height: number;
     clientWidth: number;
     clientHeight: number;
   }>({ width: 800, height: 600, clientWidth: 800, clientHeight: 600 });
+
+  // Palm rejection: once a real stylus touches the layer, ignore accidental touch draws
+  const seenStylusRef = useRef(false);
 
   // Undo/Redo stacks per document
   const historyRef = useRef<{ past: CanvasStroke[][]; future: CanvasStroke[][] }>({
@@ -165,12 +186,15 @@ export const InkLayer: React.FC<InkLayerProps> = ({
     });
   }, [client, docKey, onStrokeCountChange]);
 
-  // Track host container's full scrollable dimensions (adapts as note grows/resizes)
+  // Track host container's full scrollable dimensions (rAF-throttled to prevent reflow lag while typing)
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
 
-    const measure = () => {
+    let rafId: number | null = null;
+
+    const measureNow = () => {
+      rafId = null;
       const nextW = Math.max(host.scrollWidth, host.clientWidth, 1);
       const nextH = Math.max(host.scrollHeight, host.clientHeight, 1);
       const cw = Math.max(host.clientWidth, 1);
@@ -185,22 +209,25 @@ export const InkLayer: React.FC<InkLayerProps> = ({
       );
     };
 
-    measure();
-    const ro = new ResizeObserver(measure);
+    const scheduleMeasure = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(measureNow);
+    };
+
+    measureNow();
+    const ro = new ResizeObserver(scheduleMeasure);
     ro.observe(host);
-    // Also observe direct children so typing new lines expands scrollHeight immediately
     Array.from(host.children).forEach((child) => {
       if (child instanceof HTMLElement && !child.dataset.inkOverlay) {
         ro.observe(child);
       }
     });
 
-    const mo = new MutationObserver(() => {
-      measure();
-    });
+    const mo = new MutationObserver(scheduleMeasure);
     mo.observe(host, { childList: true, subtree: true });
 
     return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
       ro.disconnect();
       mo.disconnect();
     };
@@ -210,9 +237,10 @@ export const InkLayer: React.FC<InkLayerProps> = ({
   // automatically enters Pen Mode without interfering with mouse/trackpad clicks.
   useEffect(() => {
     const host = hostRef.current;
-    if (!host || active || !onAutoActivate) return;
+    if (!host || effectiveActive || readOnly || !onAutoActivate) return;
     const onPointerDownCapture = (e: PointerEvent) => {
       if (e.pointerType === 'pen') {
+        seenStylusRef.current = true;
         onAutoActivate();
       }
     };
@@ -220,10 +248,11 @@ export const InkLayer: React.FC<InkLayerProps> = ({
     return () => {
       host.removeEventListener('pointerdown', onPointerDownCapture, { capture: true });
     };
-  }, [hostRef, active, onAutoActivate]);
+  }, [hostRef, effectiveActive, readOnly, onAutoActivate]);
 
   const commitStrokes = useCallback(
     (updater: (prev: CanvasStroke[]) => CanvasStroke[]) => {
+      if (readOnly) return;
       const prev = strokesRef.current;
       const next = updater(prev);
       if (next === prev) return;
@@ -235,10 +264,11 @@ export const InkLayer: React.FC<InkLayerProps> = ({
       broadcastInkSync(docKey, next, instanceId);
       scheduleSave(docKey, next);
     },
-    [docKey, instanceId, onStrokeCountChange, scheduleSave]
+    [readOnly, docKey, instanceId, onStrokeCountChange, scheduleSave]
   );
 
   const handleUndo = useCallback(() => {
+    if (readOnly) return;
     const { past, future } = historyRef.current;
     if (past.length === 0) return;
     const prev = past[past.length - 1];
@@ -251,9 +281,10 @@ export const InkLayer: React.FC<InkLayerProps> = ({
     onStrokeCountChange?.(docKey, prev.length);
     broadcastInkSync(docKey, prev, instanceId);
     scheduleSave(docKey, prev);
-  }, [docKey, instanceId, onStrokeCountChange, scheduleSave]);
+  }, [readOnly, docKey, instanceId, onStrokeCountChange, scheduleSave]);
 
   const handleRedo = useCallback(() => {
+    if (readOnly) return;
     const { past, future } = historyRef.current;
     if (future.length === 0) return;
     const next = future[0];
@@ -266,25 +297,28 @@ export const InkLayer: React.FC<InkLayerProps> = ({
     onStrokeCountChange?.(docKey, next.length);
     broadcastInkSync(docKey, next, instanceId);
     scheduleSave(docKey, next);
-  }, [docKey, instanceId, onStrokeCountChange, scheduleSave]);
+  }, [readOnly, docKey, instanceId, onStrokeCountChange, scheduleSave]);
 
   const handleClearAll = useCallback(() => {
-    if (strokesRef.current.length === 0) return;
+    if (readOnly || strokesRef.current.length === 0) return;
     commitStrokes(() => []);
-  }, [commitStrokes]);
+  }, [readOnly, commitStrokes]);
 
   // Track focus order across Split View / Side Peek so shortcuts only target the top active layer
   useEffect(() => {
-    if (!active) return;
+    if (!effectiveActive) {
+      setSpacePassthrough(false);
+      return;
+    }
     registerActiveInkLayer(instanceId);
     return () => {
       unregisterActiveInkLayer(instanceId);
     };
-  }, [active, instanceId]);
+  }, [effectiveActive, instanceId]);
 
-  // Keyboard shortcuts while Pen Mode is active
+  // Keyboard shortcuts while Pen Mode is active (Esc, Cmd+Z/Y, P/H/E, Space pass-through)
   useEffect(() => {
-    if (!active) return;
+    if (!effectiveActive) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (!isTopActiveInkLayer(instanceId)) return;
       const target = e.target as HTMLElement | null;
@@ -294,6 +328,12 @@ export const InkLayer: React.FC<InkLayerProps> = ({
           target.tagName === 'TEXTAREA' ||
           target.isContentEditable)
       ) {
+        return;
+      }
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setSpacePassthrough(true);
         return;
       }
 
@@ -322,12 +362,18 @@ export const InkLayer: React.FC<InkLayerProps> = ({
       if (!meta && !e.altKey) {
         if (k === 'p' || k === '1') {
           e.preventDefault();
-          onUpdateSettings({ tool: 'pen', lastDrawTool: 'pen', visible: true });
+          onUpdateSettings({
+            tool: 'pen',
+            lastDrawTool: 'pen',
+            colorCode: settings.penColorCode || 'default',
+            visible: true,
+          });
         } else if (k === 'h' || k === '2') {
           e.preventDefault();
           onUpdateSettings({
             tool: 'highlighter',
             lastDrawTool: 'highlighter',
+            colorCode: settings.highlighterColorCode || '3',
             visible: true,
           });
         } else if (k === 'e' || k === '3') {
@@ -337,9 +383,34 @@ export const InkLayer: React.FC<InkLayerProps> = ({
       }
     };
 
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        setSpacePassthrough(false);
+      }
+    };
+
+    const onWindowBlur = () => {
+      setSpacePassthrough(false);
+    };
+
     window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [active, instanceId, onDeactivate, handleUndo, handleRedo, onUpdateSettings]);
+    window.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('blur', onWindowBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('blur', onWindowBlur);
+    };
+  }, [
+    effectiveActive,
+    instanceId,
+    onDeactivate,
+    handleUndo,
+    handleRedo,
+    onUpdateSettings,
+    settings.penColorCode,
+    settings.highlighterColorCode,
+  ]);
 
   // Coordinate origin transform (anchor to content center-x, top-left, or viewport center)
   const originOffset = useMemo(() => {
@@ -371,7 +442,15 @@ export const InkLayer: React.FC<InkLayerProps> = ({
 
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
-      if (!active || e.button !== 0) return;
+      if (!effectiveActive || spacePassthrough || e.button !== 0) return;
+
+      // Palm rejection: ignore finger/palm touches once a stylus has been used
+      if (e.pointerType === 'pen') {
+        seenStylusRef.current = true;
+      } else if (e.pointerType === 'touch' && seenStylusRef.current) {
+        return;
+      }
+
       registerActiveInkLayer(instanceId);
       e.preventDefault();
       e.stopPropagation();
@@ -391,13 +470,14 @@ export const InkLayer: React.FC<InkLayerProps> = ({
         onUpdateSettings({ visible: true });
       }
 
-      // ---- OBJECT ERASER ----
+      // ---- OBJECT ERASER (configurable radius) ----
       if (settings.tool === 'eraser') {
+        const eraserR = settings.eraserRadius || 16;
         const hitSet = new Set<string>();
         const checkErase = (sx: number, sy: number) => {
           let changed = false;
           for (const st of strokesRef.current) {
-            if (!hitSet.has(st.id) && hitTestStroke(st, sx, sy, 14)) {
+            if (!hitSet.has(st.id) && hitTestStroke(st, sx, sy, eraserR)) {
               hitSet.add(st.id);
               changed = true;
             }
@@ -431,16 +511,18 @@ export const InkLayer: React.FC<InkLayerProps> = ({
         return;
       }
 
-      // ---- PEN OR HIGHLIGHTER ----
+      // ---- PEN OR HIGHLIGHTER (Stylus Pressure + Shift Straight Line) ----
       const drawTool: 'pen' | 'highlighter' =
         settings.tool === 'highlighter' ? 'highlighter' : 'pen';
-      const strokeColor = resolveStrokeColor(settings.colorCode, drawTool);
+      const activeColorCode = getActiveInkColorCode(settings, drawTool);
+      const strokeColor = resolveStrokeColor(activeColorCode, drawTool);
       const strokeWidth =
         drawTool === 'highlighter' ? settings.highlighterWidth : settings.penWidth;
       const isStylus = e.pointerType === 'pen';
       const initialPressure = isStylus && e.pressure > 0 ? e.pressure : 0.5;
+      const startPt: [number, number] = [start.sx, start.sy];
 
-      let points: [number, number][] = [[start.sx, start.sy]];
+      let points: [number, number][] = [startPt];
       let pressures: number[] | undefined = isStylus ? [initialPressure] : undefined;
 
       const strokeBase: CanvasStroke = {
@@ -457,6 +539,20 @@ export const InkLayer: React.FC<InkLayerProps> = ({
       const onMove = (ev: PointerEvent) => {
         const pt = clientToStoredPoint(ev.clientX, ev.clientY);
         setCursorPos({ x: pt.lx, y: pt.ly });
+
+        // Hold Shift for razor-sharp 0°/45°/90° straight underlines & highlights
+        if (ev.shiftKey) {
+          const snappedEnd = snapStraightLineEndpoint(startPt, [pt.sx, pt.sy]);
+          points = buildStraightLinePoints(startPt, snappedEnd);
+          pressures = undefined;
+          setActiveStroke({
+            ...strokeBase,
+            points,
+            pressures: undefined,
+          });
+          return;
+        }
+
         const last = points[points.length - 1];
         if (Math.hypot(pt.sx - last[0], pt.sy - last[1]) < 2.2) return;
         points = [...points, [pt.sx, pt.sy]];
@@ -491,7 +587,8 @@ export const InkLayer: React.FC<InkLayerProps> = ({
       window.addEventListener('pointercancel', onUp);
     },
     [
-      active,
+      effectiveActive,
+      spacePassthrough,
       instanceId,
       clientToStoredPoint,
       settings,
@@ -502,20 +599,21 @@ export const InkLayer: React.FC<InkLayerProps> = ({
 
   const handlePointerMoveHover = useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
-      if (!active) return;
+      if (!effectiveActive || spacePassthrough) return;
       const pt = clientToStoredPoint(e.clientX, e.clientY);
       setCursorPos({ x: pt.lx, y: pt.ly });
     },
-    [active, clientToStoredPoint]
+    [effectiveActive, spacePassthrough, clientToStoredPoint]
   );
 
   const canUndo = historyVersion >= 0 && historyRef.current.past.length > 0;
   const canRedo = historyVersion >= 0 && historyRef.current.future.length > 0;
 
   const shouldRenderStrokes = settings.visible && (strokes.length > 0 || activeStroke !== null);
+  const activeColorCode = getActiveInkColorCode(settings);
   const cursorRadius =
     settings.tool === 'eraser'
-      ? 14
+      ? settings.eraserRadius || 16
       : Math.max(
           3,
           (settings.tool === 'highlighter'
@@ -523,16 +621,37 @@ export const InkLayer: React.FC<InkLayerProps> = ({
             : settings.penWidth) / 2
         );
 
+  const isCapturingInput = effectiveActive && !spacePassthrough;
+
   return (
     <>
-      {/* Sticky Floating Ink Toolbar (stays visible while scrolling long notes/bases) */}
-      {active && (
+      {/* Subtle Active Pen Mode Viewport Border Indicator (prevents accidental clicks when pen mode is on) */}
+      {effectiveActive && (
         <div
           data-ink-overlay="true"
-          className={`sticky ${toolbarTopClass} left-0 right-0 z-40 h-0 flex justify-center pointer-events-none px-4`}
+          className="sticky top-0 left-0 right-0 z-30 h-0 pointer-events-none"
         >
           <div
-            className="pointer-events-auto"
+            style={{
+              height: surfaceSize.clientHeight,
+            }}
+            className={`w-full pointer-events-none transition-colors ${
+              spacePassthrough
+                ? 'ring-2 ring-inset ring-amber-400/50'
+                : 'ring-2 ring-inset ring-[var(--accent)]/40'
+            }`}
+          />
+        </div>
+      )}
+
+      {/* Sticky Floating Ink Toolbar (responsive & stays visible while scrolling long notes/bases) */}
+      {effectiveActive && (
+        <div
+          data-ink-overlay="true"
+          className={`sticky ${toolbarTopClass} left-0 right-0 z-40 h-0 flex flex-col items-center pointer-events-none px-3`}
+        >
+          <div
+            className="pointer-events-auto max-w-full"
             onPointerDownCapture={() => registerActiveInkLayer(instanceId)}
           >
             <InkToolbar
@@ -547,11 +666,18 @@ export const InkLayer: React.FC<InkLayerProps> = ({
               onClose={onDeactivate}
             />
           </div>
+          {spacePassthrough && (
+            <div className="mt-1.5 px-2 py-0.5 rounded bg-[var(--vsc-elevated)] border border-amber-400/60 text-[10.5px] font-medium text-[var(--text-primary)] shadow-sm">
+              {isEn
+                ? 'Space held — scroll / interact underneath'
+                : 'Space basılı — altta kaydır / seç'}
+            </div>
+          )}
         </div>
       )}
 
       {/* Full-Document SVG Ink Overlay */}
-      {(active || shouldRenderStrokes) && (
+      {(effectiveActive || shouldRenderStrokes) && (
         <svg
           data-ink-overlay="true"
           width={surfaceSize.width}
@@ -565,10 +691,10 @@ export const InkLayer: React.FC<InkLayerProps> = ({
             left: 0,
             width: surfaceSize.width,
             height: surfaceSize.height,
-            pointerEvents: active ? 'auto' : 'none',
-            touchAction: active ? 'none' : 'auto',
-            cursor: active ? 'none' : 'default',
-            zIndex: active ? 30 : 15,
+            pointerEvents: isCapturingInput ? 'auto' : 'none',
+            touchAction: isCapturingInput ? 'none' : 'auto',
+            cursor: isCapturingInput ? 'none' : 'default',
+            zIndex: isCapturingInput ? 30 : 15,
             overflow: 'visible',
           }}
         >
@@ -597,8 +723,8 @@ export const InkLayer: React.FC<InkLayerProps> = ({
             </g>
           )}
 
-          {/* Crisp Live Brush / Eraser Cursor Footprint */}
-          {active && cursorPos && (
+          {/* Crisp Live Brush / Highlighter / Eraser Cursor Footprint */}
+          {isCapturingInput && cursorPos && (
             <g pointerEvents="none">
               <circle
                 cx={cursorPos.x}
@@ -608,7 +734,7 @@ export const InkLayer: React.FC<InkLayerProps> = ({
                   settings.tool === 'eraser'
                     ? 'rgba(239, 68, 68, 0.12)'
                     : resolveStrokeColor(
-                        settings.colorCode,
+                        activeColorCode,
                         settings.tool === 'highlighter' ? 'highlighter' : 'pen'
                       )
                 }
@@ -617,7 +743,7 @@ export const InkLayer: React.FC<InkLayerProps> = ({
                   settings.tool === 'eraser'
                     ? 'var(--crimson)'
                     : resolveStrokeColor(
-                        settings.colorCode,
+                        activeColorCode,
                         settings.tool === 'highlighter' ? 'highlighter' : 'pen'
                       )
                 }
