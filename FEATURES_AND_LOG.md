@@ -25,6 +25,9 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Başlık Çubuğu Sadeleştirme (Explorer Üstü Marka Yazısı Kaldırıldı)
+- **Üst Başlık Çubuğu (`src/components/vscode/TitleBar.tsx`):** Explorer üzerindeki `[ikon] Kalemlique` marka metni kaldırıldı (Windows satır içi menü çubuğu açıkken menü ikonu korunur).
+
 ### 2026-12-14 — Belirgin Tipografi ve Başlık Hiyerarşisi (Title → H1 → H2 → H3 → Body)
 - **Editör & Canvas Tipografi Ölçeği (`src/styles/terracotta.css`, `src/components/editor/NoteEditor.tsx`, `src/components/editor/SlashMenu.tsx`):**
   - Göreli `em` ölçeğine geçilerek **Sayfa Başlığı (`40px`) → H1 (`2em` / ~31px, 700 bold + ince alt ayırıcı çizgi) → H2 (`1.48em` / ~23px, 650 semibold) → H3 (`1.14em` / ~18px, 600, daha sakin alt başlık tonu) → Gövde (`15.5px`, 400)** arasında tek bakışta ayrılan net bir hiyerarşi kuruldu.

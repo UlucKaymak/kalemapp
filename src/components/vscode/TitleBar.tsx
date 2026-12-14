@@ -107,20 +107,18 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       {/* Left: macOS traffic-light clearance OR Windows VS Code icon + inline Menu Bar + optional Quick-Create */}
       <div
         className={`flex items-center shrink-0 ${
-          isMac ? 'gap-1.5 pl-[68px] min-w-[140px]' : 'gap-1.5'
+          isMac ? 'gap-1.5 pl-[68px] min-w-[76px]' : 'gap-1.5'
         }`}
       >
-        <KalemLogo size={16} />
-        {showInlineMenuBar && onMenuAction && onWindowCommand ? (
-          <WindowMenuBar
-            locale={locale}
-            onMenuAction={onMenuAction}
-            onWindowCommand={onWindowCommand}
-          />
-        ) : (
-          <span className="text-[12px] font-semibold tracking-tight text-[var(--text-secondary)] truncate">
-            Kalemlique
-          </span>
+        {showInlineMenuBar && onMenuAction && onWindowCommand && (
+          <>
+            <KalemLogo size={16} />
+            <WindowMenuBar
+              locale={locale}
+              onMenuAction={onMenuAction}
+              onWindowCommand={onWindowCommand}
+            />
+          </>
         )}
         {hasQuickButtons && (
           <div className="titlebar-no-drag ml-1.5 flex items-center gap-0.5 px-1 py-0.5 rounded-md bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border-strong)]/70">
