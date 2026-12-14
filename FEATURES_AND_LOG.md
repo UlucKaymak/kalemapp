@@ -25,6 +25,10 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Canvas Sol Araç Çubuğundan Gereksiz Connector Arrow Aracı Kaldırıldı
+- **`src/components/canvas/CanvasView.tsx`:**
+  - Her kartta doğrudan 4 port üzerinden bağlantı çekilebildiği için sol araç çubuğundaki ayrı `Connector Arrow (C)` modu kaldırıldı; sol araç çubuğu sadeleştirildi.
+
 ### 2026-12-15 — Post-it Köşe Kıvrımı Gerçek Kesik Köşe (Clip-Path) ile Düzeltildi
 - **`src/styles/terracotta.css`, `src/components/canvas/CanvasView.tsx`:**
   - Post-it notunun sağ alt kıvrımının arkasında ikinci bir yapışkan not köşesi gibi görünen sahte `::after` gölgesi kaldırıldı; yapışkan kağıt gövdesi gerçek kesik köşe (`clip-path`) + kıvrılmış üçgen kulakçık ve kesik kenarı takip eden `drop-shadow` ile yeniden çizildi.

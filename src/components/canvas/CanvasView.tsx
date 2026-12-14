@@ -131,7 +131,6 @@ type CanvasTool =
   | 'group'
   | 'note'
   | 'link'
-  | 'connect'
   | 'draw';
 
 type ResizeCorner = 'nw' | 'ne' | 'sw' | 'se';
@@ -1311,7 +1310,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           else if (k === 'g') setTool('group');
           else if (k === 'n') setTool('note');
           else if (k === 'l') setTool('link');
-          else if (k === 'c') setTool('connect');
           else if (k === 'p') setTool('draw');
           else if (k === 'i') void handlePickImageForCanvas(lastCursorWorldRef.current || undefined);
         }
@@ -1959,15 +1957,10 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     node: CanvasNode
   ) => {
     // Let pan, draw, and creation tools (shape/frame/text/sticky/note/link) pass through to canvas so you can draw inside Frames!
-    if (spacePressed || (tool !== 'select' && tool !== 'connect')) return;
+    if (spacePressed || tool !== 'select') return;
     if (e.button !== 0) return;
     e.stopPropagation();
     setContextMenu(null);
-
-    if (tool === 'connect') {
-      if (!readOnly) startEdgeDrag(e, node, 'right');
-      return;
-    }
 
     if (editingNodeId === node.id) return;
     exitInlineEdit();
@@ -2275,7 +2268,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         }));
         setSelectedEdgeId(newEdge.id);
         setSelectedNodeIds([]);
-        if (tool === 'connect') setTool('select');
         return;
       }
 
@@ -2339,7 +2331,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       setSelectedNodeIds([spawnedNode.id]);
       setSelectedEdgeId(null);
       beginInlineEdit('node', spawnedNode.id);
-      if (tool === 'connect') setTool('select');
     };
 
     window.addEventListener('pointermove', onMove);
@@ -2533,7 +2524,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const cursorClass =
     spacePressed || tool === 'pan'
       ? 'cursor-grab active:cursor-grabbing'
-      : tool === 'draw' || tool === 'connect' || tool !== 'select'
+      : tool !== 'select'
         ? 'cursor-crosshair'
         : 'cursor-default';
 
@@ -2574,7 +2565,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     {
       id: 'flow',
       items: [
-        { id: 'connect', label: isEn ? 'Connector Arrow' : 'Bağlantı Oku', shortcut: 'C', Icon: Spline },
         { id: 'draw', label: isEn ? 'Freehand Draw' : 'Serbest Çizim', shortcut: 'P', Icon: PenTool },
       ],
     },
