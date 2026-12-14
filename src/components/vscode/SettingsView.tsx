@@ -48,6 +48,11 @@ import { UpdateSettingsSection } from './UpdateSettingsSection';
 import { JoinTeamspaceModal } from '@/components/common/JoinTeamspaceModal';
 import { VaultKindConfirmModal } from '@/components/common/VaultKindConfirmModal';
 import {
+  AppCheckbox,
+  AppColorPicker,
+  AppSelect,
+} from '@/components/common/AppFormControls';
+import {
   ACCENT_PRESETS,
   getRelativeLuminance,
   getThemeStylePreview,
@@ -864,44 +869,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     })}
 
                     {/* 4. Custom Color Picker Circle */}
-                    <label
+                    <AppColorPicker
+                      value={customAccentHex}
+                      active={accentPreset === 'custom'}
+                      size="md"
+                      align="right"
+                      showPlusWhenInactive
                       title={t('settings.accent.customTooltip')}
-                      className={`relative w-5 h-5 rounded-full overflow-hidden flex items-center justify-center transition cursor-pointer ${
-                        accentPreset === 'custom'
-                          ? 'ring-2 ring-offset-2 ring-offset-[var(--vsc-editor-bg)] ring-[var(--accent)] scale-105'
-                          : 'hover:scale-110 opacity-90 hover:opacity-100'
-                      }`}
-                      style={{
-                        background:
-                          accentPreset === 'custom'
-                            ? customAccentHex
-                            : 'conic-gradient(#f43f5e, #f59e0b, #10b981, #3b82f6, #8b5cf6, #f43f5e)',
-                        border: '1px solid rgba(128,128,128,0.35)',
+                      onChange={(hex) => {
+                        onChangeCustomAccent(hex);
+                        onSelectAccentPreset('custom');
                       }}
-                    >
-                      {accentPreset === 'custom' ? (
-                        <Check
-                          size={10}
-                          strokeWidth={3}
-                          color={
-                            getRelativeLuminance(customAccentHex) > 0.42
-                              ? '#111111'
-                              : '#ffffff'
-                          }
-                        />
-                      ) : (
-                        <Plus size={10} strokeWidth={3} color="#ffffff" />
-                      )}
-                      <input
-                        type="color"
-                        value={customAccentHex}
-                        onChange={(e) => {
-                          onChangeCustomAccent(e.target.value);
-                          onSelectAccentPreset('custom');
-                        }}
-                        className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
-                      />
-                    </label>
+                    />
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1749,22 +1728,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                       ))}
                                     </div>
                                   )}
-                                  <select
+                                  <AppSelect
                                     value=""
-                                    onChange={(e) => {
-                                      if (e.target.value) onToggleFavoriteNote(e.target.value);
+                                    onChange={(val) => {
+                                      if (val) onToggleFavoriteNote(val);
                                     }}
-                                    className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)] cursor-pointer"
-                                  >
-                                    <option value="">
-                                      {isEn ? '+ Add page to favorites...' : '+ Favorilere sayfa ekle...'}
-                                    </option>
-                                    {otherNotes.map((n) => (
-                                      <option key={n.id} value={n.id}>
-                                        {n.folder ? `${n.folder} / ${n.name}` : n.name}
-                                      </option>
-                                    ))}
-                                  </select>
+                                    searchable
+                                    placeholder={
+                                      isEn
+                                        ? '+ Add page to favorites...'
+                                        : '+ Favorilere sayfa ekle...'
+                                    }
+                                    searchPlaceholder={
+                                      isEn ? 'Search pages...' : 'Sayfa ara...'
+                                    }
+                                    emptyText={
+                                      isEn ? 'No matching pages' : 'Eşleşen sayfa yok'
+                                    }
+                                    className="w-full"
+                                    options={otherNotes.map((n) => ({
+                                      value: n.id,
+                                      label: n.name,
+                                      description: n.folder || undefined,
+                                    }))}
+                                  />
                                 </div>
                               );
                             })()}
@@ -2092,14 +2079,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     : 'Varsayılan olarak kasa yalnızca Kalemlique’deki Kayıtlı Vault listesinden kaldırılır — klasörünüz ve Markdown dosyalarınız diskte güvende kalır.'}
               </p>
 
-              <label className="flex items-start gap-2.5 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)]/60 p-3 text-xs text-[var(--text-primary)] cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={removeDeleteFromDisk}
-                  onChange={(e) => setRemoveDeleteFromDisk(e.target.checked)}
-                  className="mt-0.5 accent-[var(--crimson)] cursor-pointer"
-                />
-                <span className="space-y-0.5">
+              <AppCheckbox
+                checked={removeDeleteFromDisk}
+                onChange={setRemoveDeleteFromDisk}
+                tone="danger"
+                boxClassName="mt-0.5"
+                className="rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)]/60 p-3 text-xs text-[var(--text-primary)] hover:border-[var(--crimson)]/50 transition"
+              >
+                <span className="space-y-0.5 block">
                   <span className="block font-medium text-[var(--crimson)]">
                     {isEn
                       ? 'Also move local folder to OS Trash'
@@ -2111,7 +2098,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       : 'Klasör kalıcı yok edilmez, sistem Çöp Kutusuna taşınır.'}
                   </span>
                 </span>
-              </label>
+              </AppCheckbox>
 
               <div className="flex items-center justify-end gap-2 pt-1">
                 <button

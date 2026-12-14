@@ -17,6 +17,7 @@ import type { ActivityPanel } from './ActivityBar';
 import { useDismissable } from '@/hooks/useDismissable';
 import { useI18n } from '@/lib/i18n';
 import { AppIcon } from '@/components/common/AppIcon';
+import { AppSelect } from '@/components/common/AppFormControls';
 import { KalemLogo } from '@/components/common/KalemLogo';
 import { MemberAvatar } from '@/components/common/MemberAvatar';
 import { noteMatchesBase } from '@shared/baseEngine';
@@ -1556,22 +1557,27 @@ export const SideBar: React.FC<SideBarProps> = ({
             </div>
 
             {members.length > 0 ? (
-              <select
+              <AppSelect
                 value={currentUserHandle}
-                onChange={(e) => onSelectCurrentUser(e.target.value)}
-                className="w-full px-2 py-1.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)] cursor-pointer"
-              >
-                <option value="">
-                  {isEn ? '— Select profile —' : '— Profil seç —'}
-                </option>
-                {members
-                  .filter((m) => m.status !== 'archived')
-                  .map((m) => (
-                    <option key={m.id} value={m.handle}>
-                      {m.name} (@{m.handle})
-                    </option>
-                  ))}
-              </select>
+                onChange={onSelectCurrentUser}
+                placeholder={isEn ? 'Select profile…' : 'Profil seç…'}
+                searchPlaceholder={isEn ? 'Search member...' : 'Üye ara...'}
+                emptyText={isEn ? 'No members found' : 'Üye bulunamadı'}
+                className="w-full"
+                options={[
+                  {
+                    value: '',
+                    label: isEn ? 'Not selected' : 'Seçilmedi',
+                  },
+                  ...members
+                    .filter((m) => m.status !== 'archived')
+                    .map((m) => ({
+                      value: m.handle,
+                      label: m.name,
+                      description: `@${m.handle}`,
+                    })),
+                ]}
+              />
             ) : (
               <div className="rounded-md border border-dashed border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]/50 p-2.5 space-y-2">
                 <p className="text-[11px] text-[var(--text-muted)] leading-snug">

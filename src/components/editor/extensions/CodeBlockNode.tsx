@@ -8,6 +8,7 @@ import {
 import { common, createLowlight } from 'lowlight';
 import React, { useState } from 'react';
 import { useI18n } from '@/lib/i18n';
+import { AppSelect } from '@/components/common/AppFormControls';
 import { Check, Copy } from 'lucide-react';
 
 const lowlight = createLowlight(common);
@@ -61,20 +62,27 @@ const CodeBlockView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
           contentEditable={false}
           className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--vsc-border)]/70 select-none"
         >
-          <select
+          <AppSelect
             value={language}
-            onChange={(e) => updateAttributes({ language: e.target.value })}
-            className="bg-transparent text-[11px] font-mono-code text-[var(--text-muted)] hover:text-[var(--text-primary)] outline-none cursor-pointer"
-          >
-            {LANGUAGES.map((l) => (
-              <option key={l.value || 'plain'} value={l.value}>
-                {l.value === '' ? (isEn ? 'Plain Text' : 'Düz Metin') : l.label}
-              </option>
-            ))}
-            {language && !LANGUAGES.some((l) => l.value === language) && (
-              <option value={language}>{language}</option>
-            )}
-          </select>
+            options={[
+              ...LANGUAGES.map((l) => ({
+                value: l.value,
+                label: l.value === '' ? (isEn ? 'Plain Text' : 'Düz Metin') : l.label,
+              })),
+              ...(language && !LANGUAGES.some((l) => l.value === language)
+                ? [{ value: language, label: language }]
+                : []),
+            ]}
+            onChange={(val) => updateAttributes({ language: val })}
+            variant="subtle"
+            size="xs"
+            searchable
+            searchPlaceholder={isEn ? 'Search language...' : 'Dil ara...'}
+            emptyText={isEn ? 'No matching language' : 'Eşleşen dil yok'}
+            matchTriggerWidth={false}
+            menuWidth={180}
+            className="font-mono-code"
+          />
 
           <button
             type="button"

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { getVaultClient } from '@/lib/vaultClient';
+import { AppCheckbox } from '@/components/common/AppFormControls';
 import type {
   AppBuildInfo,
   ResolvedLocale,
@@ -628,19 +629,18 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
                     : 'Bu çalışma alanında commit edilmemiş yerel değişiklikler bulunuyor. origin/main çekmeden önce commit edebilir veya otomatik saklama (git stash) seçeneğini açabilirsiniz.'}
                 </span>
               </div>
-              <label className="inline-flex items-center gap-2 text-[11.5px] text-[var(--text-secondary)] cursor-pointer select-none pl-5">
-                <input
-                  type="checkbox"
-                  checked={stashLocalChanges}
-                  onChange={(e) => setStashLocalChanges(e.target.checked)}
-                  className="accent-[var(--accent)] rounded cursor-pointer"
-                />
+              <AppCheckbox
+                checked={stashLocalChanges}
+                onChange={setStashLocalChanges}
+                boxClassName="mt-0.5"
+                className="text-[11.5px] text-[var(--text-secondary)] pl-5"
+              >
                 <span>
                   {isEn
                     ? 'Automatically stash local changes before updating (git stash)'
                     : 'Güncellemeden önce yerel değişiklikleri otomatik sakla (git stash)'}
                 </span>
-              </label>
+              </AppCheckbox>
             </div>
           )}
 

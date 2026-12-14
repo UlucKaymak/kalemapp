@@ -10,6 +10,7 @@ import type {
 } from '@shared/types';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { MemberAvatar } from '@/components/common/MemberAvatar';
+import { AppCheckbox, AppSelect } from '@/components/common/AppFormControls';
 import { getPermissionMeta, MEMBER_PERMISSION_ROLES } from '@/lib/memberUtils';
 import {
   AlertTriangle,
@@ -312,26 +313,28 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
                       : 'Yetki sınırlarını test etmek için bu Teamspace’i geçici olarak başka bir rolle önizle.'}
                   </div>
                 </div>
-                <select
+                <AppSelect
                   value={rolePreview || ''}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     onChangeRolePreview(
-                      e.target.value
-                        ? (e.target.value as MemberPermissionRole)
-                        : null
+                      val ? (val as MemberPermissionRole) : null
                     )
                   }
-                  className="px-2.5 py-1.5 rounded-md bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)] cursor-pointer"
-                >
-                  <option value="">
-                    {isEn ? 'My Role (Actual)' : 'Gerçek Rolüm'}
-                  </option>
-                  {MEMBER_PERMISSION_ROLES.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {isEn ? r.labelEn : r.labelTr}
-                    </option>
-                  ))}
-                </select>
+                  align="right"
+                  menuWidth={224}
+                  className="min-w-[164px]"
+                  options={[
+                    {
+                      value: '',
+                      label: isEn ? 'My Role (Actual)' : 'Gerçek Rolüm',
+                    },
+                    ...MEMBER_PERMISSION_ROLES.map((r) => ({
+                      value: r.id,
+                      label: isEn ? r.labelEn : r.labelTr,
+                      description: isEn ? r.descEn : r.descTr,
+                    })),
+                  ]}
+                />
               </div>
             )}
 
@@ -383,28 +386,34 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
                       : 'Teamspace ID ile kimlerin katılabileceğini belirler.'}
                   </div>
                 </div>
-                <select
+                <AppSelect
                   value={teamConfig.joinPolicy || 'request_approval'}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     void onSaveTeamConfig({
-                      joinPolicy: e.target.value as
+                      joinPolicy: val as
                         | 'invite_only'
                         | 'request_approval'
                         | 'open',
                     })
                   }
-                  className="px-2.5 py-1.5 rounded-md bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)] cursor-pointer"
-                >
-                  <option value="invite_only">
-                    {isEn ? 'Invite Code Only' : 'Yalnızca Davet Kodu'}
-                  </option>
-                  <option value="request_approval">
-                    {isEn ? 'Request Approval' : 'Yönetici Onaylı Katılım'}
-                  </option>
-                  <option value="open">
-                    {isEn ? 'Open (Anyone with ID)' : 'Açık (ID bilen katılır)'}
-                  </option>
-                </select>
+                  align="right"
+                  menuWidth={224}
+                  className="min-w-[186px]"
+                  options={[
+                    {
+                      value: 'invite_only',
+                      label: isEn ? 'Invite Code Only' : 'Yalnızca Davet Kodu',
+                    },
+                    {
+                      value: 'request_approval',
+                      label: isEn ? 'Request Approval' : 'Yönetici Onaylı Katılım',
+                    },
+                    {
+                      value: 'open',
+                      label: isEn ? 'Open (Anyone with ID)' : 'Açık (ID bilen katılır)',
+                    },
+                  ]}
+                />
               </div>
             )}
 
@@ -519,19 +528,19 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
 
                 {confirmDelete && (
                   <div className="rounded-lg border border-[var(--crimson)]/50 bg-[var(--crimson-soft)]/30 p-3 space-y-2.5">
-                    <label className="flex items-start gap-2 text-[11.5px] text-[var(--text-primary)] cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={deleteLocalToo}
-                        onChange={(e) => setDeleteLocalToo(e.target.checked)}
-                        className="mt-0.5 accent-[var(--crimson)] cursor-pointer"
-                      />
+                    <AppCheckbox
+                      checked={deleteLocalToo}
+                      onChange={setDeleteLocalToo}
+                      tone="danger"
+                      boxClassName="mt-0.5"
+                      className="text-[11.5px] text-[var(--text-primary)]"
+                    >
                       <span>
                         {isEn
                           ? 'Also move this device’s local vault folder to Trash (recoverable from OS Trash)'
                           : 'Bu cihazdaki yerel Vault klasörünü de Çöp Kutusuna taşı (sistem Çöp Kutusundan geri alınabilir)'}
                       </span>
-                    </label>
+                    </AppCheckbox>
                     <div className="flex items-center justify-end gap-2">
                       <button
                         type="button"
@@ -648,20 +657,25 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
               </div>
 
               {activeMembers.length > 0 && (
-                <select
+                <AppSelect
                   value={currentUserHandle}
-                  onChange={(e) => onSelectCurrentUser(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-md bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)] cursor-pointer min-w-[200px]"
-                >
-                  <option value="">
-                    {isEn ? '— Not selected (Anonymous) —' : '— Seçilmedi (Anonim) —'}
-                  </option>
-                  {activeMembers.map((m) => (
-                    <option key={m.id} value={m.handle}>
-                      {m.name} (@{m.handle})
-                    </option>
-                  ))}
-                </select>
+                  onChange={onSelectCurrentUser}
+                  align="right"
+                  searchPlaceholder={isEn ? 'Search member...' : 'Üye ara...'}
+                  emptyText={isEn ? 'No members found' : 'Üye bulunamadı'}
+                  className="min-w-[210px]"
+                  options={[
+                    {
+                      value: '',
+                      label: isEn ? 'Not selected (Anonymous)' : 'Seçilmedi (Anonim)',
+                    },
+                    ...activeMembers.map((m) => ({
+                      value: m.handle,
+                      label: m.name,
+                      description: `@${m.handle}`,
+                    })),
+                  ]}
+                />
               )}
             </div>
           </div>

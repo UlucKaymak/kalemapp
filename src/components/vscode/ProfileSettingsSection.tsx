@@ -17,6 +17,7 @@ import {
   formatDiscordUserTag,
 } from '@shared/teamspace';
 import { MemberAvatar } from '@/components/common/MemberAvatar';
+import { AppColorPicker } from '@/components/common/AppFormControls';
 import {
   getMemberColorStyle,
   MEMBER_COLOR_OPTIONS,
@@ -526,32 +527,19 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
                     </button>
                   );
                 })}
-                <label
-                  title={isEn ? 'Custom cursor color' : 'Özel imleç rengi seç'}
-                  className={`relative w-4 h-4 rounded-full overflow-hidden border border-[var(--vsc-border-strong)] cursor-pointer flex items-center justify-center ${
+                <AppColorPicker
+                  value={
                     isCustomHex
-                      ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-[var(--vsc-editor-bg)]'
-                      : 'opacity-85 hover:opacity-100'
-                  }`}
-                  style={{
-                    background: isCustomHex
                       ? color
-                      : 'conic-gradient(#ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ec4899, #ef4444)',
-                  }}
-                >
-                  <input
-                    type="color"
-                    value={
-                      isCustomHex
-                        ? color
-                        : /^#[0-9a-f]{6}$/i.test(activeColorStyle.dot)
-                          ? activeColorStyle.dot
-                          : '#c4623f'
-                    }
-                    onChange={(e) => setColor(e.target.value.toLowerCase())}
-                    className="sr-only"
-                  />
-                </label>
+                      : /^#[0-9a-f]{6}$/i.test(activeColorStyle.dot)
+                        ? activeColorStyle.dot
+                        : '#c4623f'
+                  }
+                  active={isCustomHex}
+                  align="right"
+                  title={isEn ? 'Custom cursor color' : 'Özel imleç rengi seç'}
+                  onChange={(hex) => setColor(hex.toLowerCase())}
+                />
               </div>
 
               {/* Live Multiplayer Cursor Preview (Display Name) */}

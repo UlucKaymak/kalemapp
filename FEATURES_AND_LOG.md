@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Uygulama Genelinde Tüm Native Form Kontrolleri Özel Tasarım Bileşenlerine Taşındı
+- **`src/components/common/AppFormControls.tsx`:**
+  - Kalemlique tasarım diline uyumlu, klavye navigasyonlu ve ekran kenarından taşmayan ortak form kontrolleri oluşturuldu: **`AppSelect`** (arama destekli, ikon/renk noktası/alt açıklama destekli açılır menü), **`AppCheckbox`** (`accent` ve `danger` tonlu özel onay kutusu) ve **`AppColorPicker`** (2B doygunluk/parlaklık alanı, renk tonu çubuğu, hazır renk paleti, hex girişi ve destekleyen sistemlerde ekran damlalığı sunan özel renk seçici).
+- **`CodeBlockNode.tsx`, `SideBar.tsx`, `SettingsView.tsx`, `TeamSettingsSection.tsx`, `MembersView.tsx`, `ProfileSettingsSection.tsx`, `UpdateSettingsSection.tsx`:**
+  - Kalan tüm 11 native `<select>` (kod bloğu dil seçici, yan panel profil seçici, favori sayfa ekleme, rol önizleme, katılım politikası, aktif üye, davet/yetki/durum seçicileri), 3 ham `<input type="checkbox">` ve 3 native `<input type="color">` kaldırılıp yeni ortak bileşenlere geçirildi.
+
 ### 2026-12-15 — Graph Settings Bölümleri ve Base Kartları Kapanıp Açılabilir (Accordion) Yapıldı
 - **`src/components/graph/GraphView.tsx`:**
   - Sağdaki Grafik Ayarları panelindeki **Filtreler**, **Base Bağlantı & Renk** ve **Fizik Kuvvetleri** bölümleri varsayılan olarak kapalı açılan, tek tıkla açılıp kapanabilen akordeon gruplarına dönüştürüldü; her Base kartı da kendi başlığına tıklanarak açılıp kapanabilir hale getirildi.

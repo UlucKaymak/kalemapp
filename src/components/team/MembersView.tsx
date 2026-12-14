@@ -39,6 +39,7 @@ import { formatDiscordUserTag } from '@shared/teamspace';
 import { getVaultClient } from '@/lib/vaultClient';
 import { useI18n } from '@/lib/i18n';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { AppColorPicker, AppSelect } from '@/components/common/AppFormControls';
 import {
   extractClipboardFiles,
   readImageFromClipboard,
@@ -1015,42 +1016,48 @@ export const MembersView: React.FC<MembersViewProps> = ({
                           <label className="block text-[11px] font-medium text-[var(--text-muted)]">
                             {isEn ? 'Permission Role' : 'Yetki Rolü'}
                           </label>
-                          <select
+                          <AppSelect
                             value={invitePermission}
-                            onChange={(e) =>
-                              setInvitePermission(e.target.value as MemberPermissionRole)
+                            onChange={(val) =>
+                              setInvitePermission(val as MemberPermissionRole)
                             }
-                            className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none cursor-pointer"
-                          >
-                            {MEMBER_PERMISSION_ROLES.filter(
+                            className="w-full"
+                            options={MEMBER_PERMISSION_ROLES.filter(
                               (r) => r.id !== 'owner' || canManageOwners
-                            ).map((r) => (
-                              <option key={r.id} value={r.id}>
-                                {isEn ? r.labelEn : r.labelTr}
-                              </option>
-                            ))}
-                          </select>
+                            ).map((r) => ({
+                              value: r.id,
+                              label: isEn ? r.labelEn : r.labelTr,
+                              description: isEn ? r.descEn : r.descTr,
+                            }))}
+                          />
                         </div>
 
                         <div className="space-y-1">
                           <label className="block text-[11px] font-medium text-[var(--text-muted)]">
                             {isEn ? 'Usage Limit' : 'Kullanım Limiti'}
                           </label>
-                          <select
-                            value={inviteMaxUses}
-                            onChange={(e) => setInviteMaxUses(Number(e.target.value))}
-                            className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none cursor-pointer"
-                          >
-                            <option value={1}>
-                              {isEn ? 'Single use (1 person)' : 'Tek kullanımlık (1 kişi)'}
-                            </option>
-                            <option value={5}>
-                              {isEn ? 'Up to 5 people' : 'En fazla 5 kişi'}
-                            </option>
-                            <option value={0}>
-                              {isEn ? 'Unlimited' : 'Sınırsız'}
-                            </option>
-                          </select>
+                          <AppSelect
+                            value={String(inviteMaxUses)}
+                            onChange={(val) => setInviteMaxUses(Number(val))}
+                            align="right"
+                            className="w-full"
+                            options={[
+                              {
+                                value: '1',
+                                label: isEn
+                                  ? 'Single use (1 person)'
+                                  : 'Tek kullanımlık (1 kişi)',
+                              },
+                              {
+                                value: '5',
+                                label: isEn ? 'Up to 5 people' : 'En fazla 5 kişi',
+                              },
+                              {
+                                value: '0',
+                                label: isEn ? 'Unlimited' : 'Sınırsız',
+                              },
+                            ]}
+                          />
                         </div>
                       </div>
 
@@ -1200,21 +1207,20 @@ export const MembersView: React.FC<MembersViewProps> = ({
                       <label className="block text-[11px] font-medium text-[var(--text-muted)]">
                         {isEn ? 'Permission Role' : 'Yetki Rolü'}
                       </label>
-                      <select
+                      <AppSelect
                         value={invitePermission}
-                        onChange={(e) =>
-                          setInvitePermission(e.target.value as MemberPermissionRole)
+                        onChange={(val) =>
+                          setInvitePermission(val as MemberPermissionRole)
                         }
-                        className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none cursor-pointer"
-                      >
-                        {MEMBER_PERMISSION_ROLES.filter(
+                        className="w-full"
+                        options={MEMBER_PERMISSION_ROLES.filter(
                           (r) => r.id !== 'owner' || canManageOwners
-                        ).map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {isEn ? r.labelEn : r.labelTr}
-                          </option>
-                        ))}
-                      </select>
+                        ).map((r) => ({
+                          value: r.id,
+                          label: isEn ? r.labelEn : r.labelTr,
+                          description: isEn ? r.descEn : r.descTr,
+                        }))}
+                      />
                     </div>
 
                     {actionError && (
@@ -1643,58 +1649,71 @@ export const MembersView: React.FC<MembersViewProps> = ({
                     <label className="block text-[11px] font-medium text-[var(--text-muted)]">
                       {isEn ? 'Permission' : 'Yetki'}
                     </label>
-                    <select
+                    <AppSelect
                       disabled={!canEditModalTarget}
                       value={form.permission}
-                      onChange={(e) =>
+                      onChange={(val) =>
                         setForm((prev) => ({
                           ...prev,
-                          permission: e.target.value as MemberPermissionRole,
+                          permission: val as MemberPermissionRole,
                         }))
                       }
-                      className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none cursor-pointer disabled:opacity-65"
-                    >
-                      {MEMBER_PERMISSION_ROLES.filter(
+                      className="w-full"
+                      options={MEMBER_PERMISSION_ROLES.filter(
                         (r) =>
                           r.id !== 'owner' ||
                           canManageOwners ||
                           form.permission === 'owner'
-                      ).map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {isEn ? r.labelEn : r.labelTr}
-                        </option>
-                      ))}
-                    </select>
+                      ).map((r) => ({
+                        value: r.id,
+                        label: isEn ? r.labelEn : r.labelTr,
+                        description: isEn ? r.descEn : r.descTr,
+                      }))}
+                    />
                   </div>
 
                   <div className="space-y-1">
                     <label className="block text-[11px] font-medium text-[var(--text-muted)]">
                       {isEn ? 'Status' : 'Durum'}
                     </label>
-                    <select
+                    <AppSelect
                       disabled={!canEditModalTarget}
                       value={form.status}
-                      onChange={(e) =>
+                      onChange={(val) =>
                         setForm((prev) => ({
                           ...prev,
-                          status: e.target.value as MemberStatus,
+                          status: val as MemberStatus,
                         }))
                       }
-                      className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none cursor-pointer disabled:opacity-65"
-                    >
-                      <option value="active">{isEn ? 'Active' : 'Aktif'}</option>
-                      <option value="invited">{isEn ? 'Invited' : 'Davetli'}</option>
-                      {modalMode === 'edit' && (
-                        <>
-                          <option value="pending">
-                            {isEn ? 'Pending' : 'Onay Bekliyor'}
-                          </option>
-                          <option value="archived">
-                            {isEn ? 'Archived' : 'Arşivli'}
-                          </option>
-                        </>
-                      )}
-                    </select>
+                      align="right"
+                      className="w-full"
+                      options={[
+                        {
+                          value: 'active',
+                          label: isEn ? 'Active' : 'Aktif',
+                          dotColor: 'var(--sage)',
+                        },
+                        {
+                          value: 'invited',
+                          label: isEn ? 'Invited' : 'Davetli',
+                          dotColor: 'var(--pill-blue-dot)',
+                        },
+                        ...(modalMode === 'edit'
+                          ? [
+                              {
+                                value: 'pending',
+                                label: isEn ? 'Pending' : 'Onay Bekliyor',
+                                dotColor: 'var(--pill-yellow-dot)',
+                              },
+                              {
+                                value: 'archived',
+                                label: isEn ? 'Archived' : 'Arşivli',
+                                dotColor: 'var(--text-muted)',
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
                   </div>
 
                   <div className="space-y-1 sm:col-span-2">
@@ -1748,36 +1767,24 @@ export const MembersView: React.FC<MembersViewProps> = ({
                         );
                       })}
                       {canEditModalTarget && (
-                        <label
-                          className={`relative w-4 h-4 rounded-full overflow-hidden border border-[var(--vsc-border-strong)] cursor-pointer ${
+                        <AppColorPicker
+                          value={
                             isCustomHex
-                              ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-[var(--vsc-editor-bg)]'
-                              : ''
-                          }`}
-                          style={{
-                            background: isCustomHex
                               ? form.color
-                              : 'conic-gradient(#ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ec4899, #ef4444)',
-                          }}
-                        >
-                          <input
-                            type="color"
-                            value={
-                              isCustomHex
-                                ? form.color
-                                : /^#[0-9a-f]{6}$/i.test(activeColorStyle.dot)
-                                  ? activeColorStyle.dot
-                                  : '#c4623f'
-                            }
-                            onChange={(e) =>
-                              setForm((prev) => ({
-                                ...prev,
-                                color: e.target.value.toLowerCase(),
-                              }))
-                            }
-                            className="sr-only"
-                          />
-                        </label>
+                              : /^#[0-9a-f]{6}$/i.test(activeColorStyle.dot)
+                                ? activeColorStyle.dot
+                                : '#c4623f'
+                          }
+                          active={isCustomHex}
+                          align="right"
+                          title={isEn ? 'Custom cursor color' : 'Özel imleç rengi seç'}
+                          onChange={(hex) =>
+                            setForm((prev) => ({
+                              ...prev,
+                              color: hex.toLowerCase(),
+                            }))
+                          }
+                        />
                       )}
                     </div>
                   </div>
