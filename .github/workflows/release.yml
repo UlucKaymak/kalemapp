@@ -120,24 +120,87 @@ jobs:
             ---
           files: artifacts/*
 
-  # Stage 2 (starts in parallel with fast-release at t=0): Build fresh-install macOS & Windows installers
-  build-installers:
+  # Stage 2a (starts at t=0 in parallel): Build Windows installer and attach as soon as both fast-release & win finish
+  build-win:
+    needs: prepare
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Cache Electron & electron-builder binaries
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: electron-Windows-win-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            electron-Windows-win-
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync package version with tag
+        shell: bash
+        run: npm version "${{ needs.prepare.outputs.version }}" --no-git-tag-version --allow-same-version
+
+      - name: Build Windows installer
+        shell: bash
+        run: |
+          npm run build
+          npx electron-builder --win nsis --x64 --publish never
+          mkdir -p artifacts
+          find release -maxdepth 1 -type f \( -name '*.exe' -o -name '*.msi' \) ! -name '*.blockmap' -exec cp {} artifacts/ \;
+          ls -lh artifacts
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kalemlique-win-${{ needs.prepare.outputs.tag }}
+          path: artifacts/*
+          if-no-files-found: error
+
+  attach-win:
+    needs: [prepare, fast-release, build-win]
+    if: ${{ needs.prepare.outputs.should_publish == 'true' && needs.fast-release.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Windows installer
+        uses: actions/download-artifact@v4
+        with:
+          name: kalemlique-win-${{ needs.prepare.outputs.tag }}
+          path: dist-artifacts
+
+      - name: Attach Windows installer to live Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: Kalemlique ${{ needs.prepare.outputs.tag }}
+          prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
+          files: dist-artifacts/*
+
+  # Stage 2b (starts at t=0 in parallel): Build macOS arm64 & x64 DMGs independently (never blocks app.asar.gz or Windows!)
+  build-mac:
     needs: prepare
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
-            platform: mac-arm64
+          - platform: mac-arm64
             builder_args: --mac dmg --arm64
-          - os: macos-latest
-            platform: mac-x64
+          - platform: mac-x64
             builder_args: --mac dmg --x64
-          - os: windows-latest
-            platform: win
-            builder_args: --win nsis --x64
 
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -156,13 +219,9 @@ jobs:
           path: |
             ~/Library/Caches/electron
             ~/Library/Caches/electron-builder
-            ~/.cache/electron
-            ~/.cache/electron-builder
-            ~/AppData/Local/electron/Cache
-            ~/AppData/Local/electron-builder/Cache
-          key: electron-${{ runner.os }}-${{ matrix.platform }}-${{ hashFiles('package-lock.json') }}
+          key: electron-macOS-${{ matrix.platform }}-${{ hashFiles('package-lock.json') }}
           restore-keys: |
-            electron-${{ runner.os }}-${{ matrix.platform }}-
+            electron-macOS-${{ matrix.platform }}-
 
       - name: Install dependencies
         run: npm ci
@@ -171,7 +230,7 @@ jobs:
         shell: bash
         run: npm version "${{ needs.prepare.outputs.version }}" --no-git-tag-version --allow-same-version
 
-      - name: Build application & platform installer
+      - name: Build macOS DMG
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
@@ -193,42 +252,30 @@ jobs:
           fi
           npm run build
           npx electron-builder ${{ matrix.builder_args }} --publish never
-
-      - name: Collect platform installer
-        shell: bash
-        run: |
           mkdir -p artifacts
-          find release -maxdepth 1 -type f \( \
-            -name '*.dmg' -o \
-            -name '*.exe' -o \
-            -name '*.msi' \
-          \) ! -name '*.blockmap' -exec cp {} artifacts/ \;
+          find release -maxdepth 1 -type f -name '*.dmg' ! -name '*.blockmap' -exec cp {} artifacts/ \;
           ls -lh artifacts
 
-      - name: Upload platform installer artifact
+      - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
         with:
           name: kalemlique-${{ matrix.platform }}-${{ needs.prepare.outputs.tag }}
           path: artifacts/*
           if-no-files-found: error
 
-  # Stage 3: Append macOS (.dmg) & Windows (.exe) installers onto the already-live GitHub Release
-  attach-installers:
-    needs: [prepare, fast-release, build-installers]
+  attach-mac:
+    needs: [prepare, fast-release, build-mac]
     if: ${{ always() && needs.prepare.outputs.should_publish == 'true' && needs.fast-release.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Download macOS & Windows installer artifacts
+      - name: Download macOS DMG artifacts
         uses: actions/download-artifact@v4
         with:
+          pattern: kalemlique-mac-*-${{ needs.prepare.outputs.tag }}
           path: dist-artifacts
           merge-multiple: true
 
-      - name: Verify downloaded installers
-        shell: bash
-        run: ls -lh dist-artifacts
-
-      - name: Attach installers to existing GitHub Release
+      - name: Attach macOS DMGs to live Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare.outputs.tag }}
