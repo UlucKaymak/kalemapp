@@ -108,6 +108,33 @@ function canEditPermission(permission?: string): boolean {
   return permission === 'owner' || permission === 'admin' || permission === 'editor';
 }
 
+function stripMarkdownFrontmatter(raw: string): string {
+  const m = raw.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/);
+  return (m ? raw.slice(m[0].length) : raw).trim();
+}
+
+function isYjsStateEffectivelyEmpty(stateB64: string): boolean {
+  try {
+    const bytes = base64ToUint8Array(stateB64);
+    if (bytes.length <= 2) return true;
+    const temp = new Y.Doc();
+    try {
+      Y.applyUpdate(temp, bytes);
+      const frag = temp.getXmlFragment('default');
+      if (frag.length === 0) return true;
+      const serialized = frag
+        .toString()
+        .replace(/<paragraph><\/paragraph>/g, '')
+        .trim();
+      return serialized.length === 0;
+    } finally {
+      temp.destroy();
+    }
+  } catch {
+    return true;
+  }
+}
+
 function normalizeSyncPath(p: unknown): string {
   return String(p || '')
     .replace(/\\/g, '/')
@@ -204,6 +231,17 @@ export class TeamspaceRoom extends DurableObject {
           updated_at INTEGER NOT NULL
         );
       `);
+      // One-time cleanup of poisoned/wiped yjs_docs cache rows left over from pre-v0.6.4 clients
+      // (canonical Markdown files in `files` table are untouched and re-seed cleanly on next open).
+      const resetDone = this.ctx.storage.sql
+        .exec<{ value: string }>("SELECT value FROM meta WHERE key = 'yjs_docs_reset_v2'")
+        .toArray()[0];
+      if (!resetDone) {
+        this.ctx.storage.sql.exec('DELETE FROM yjs_docs');
+        this.ctx.storage.sql.exec(
+          "INSERT OR REPLACE INTO meta (key, value) VALUES ('yjs_docs_reset_v2', '1')"
+        );
+      }
     });
   }
 
@@ -764,16 +802,28 @@ export class TeamspaceRoom extends DurableObject {
         )
         .toArray()[0];
       const fileRow = this.ctx.storage.sql
-        .exec<{ hash: string; deleted: number }>(
-          'SELECT hash, deleted FROM files WHERE path = ? LIMIT 1',
+        .exec<{ hash: string; deleted: number; content: string }>(
+          'SELECT hash, deleted, content FROM files WHERE path = ? LIMIT 1',
           cleanPath
         )
         .toArray()[0];
       const activeFileHash = fileRow && !fileRow.deleted ? fileRow.hash : '';
+      const activeFileHasBody = Boolean(
+        fileRow && !fileRow.deleted && stripMarkdownFrontmatter(fileRow.content).length > 0
+      );
       const otherPeersInDoc = this.hasActiveYjsPeers(cleanPath, ws);
+
+      // Never serve an empty/corrupted yjs_docs cache when the canonical Markdown file has real body text!
+      const yjsEmptyAgainstNonEmptyFile = Boolean(
+        yjsRow &&
+          !otherPeersInDoc &&
+          activeFileHasBody &&
+          isYjsStateEffectivelyEmpty(yjsRow.state_b64)
+      );
 
       if (
         yjsRow &&
+        !yjsEmptyAgainstNonEmptyFile &&
         (otherPeersInDoc || !activeFileHash || yjsRow.base_hash === activeFileHash)
       ) {
         ws.send(
@@ -785,7 +835,7 @@ export class TeamspaceRoom extends DurableObject {
           })
         );
       } else {
-        // Delete stale yjs_docs row before requesting a fresh seed so INSERT OR IGNORE succeeds!
+        // Delete stale or empty yjs_docs row before requesting a fresh seed so INSERT OR IGNORE succeeds!
         if (yjsRow) {
           this.ctx.storage.sql.exec('DELETE FROM yjs_docs WHERE path = ?', cleanPath);
         }
