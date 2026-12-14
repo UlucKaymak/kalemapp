@@ -25,6 +25,10 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Graph View Görünüm Ayarları Sabit Varsayılanlara Alındı
+- **`src/components/graph/GraphView.tsx`:**
+  - Sağdaki Grafik Ayarları panelindeki **Görünüm (Display)** bölümü kaldırıldı; yön okları kapalı (`false`), düğüm boyutu `120%` (`1.2`) ve etiket görünürlük eşiği `100%` (`1.0`) sabit varsayılan değerler olarak ayarlandı.
+
 ### 2026-12-15 — Graph View'da Sayfa Düğümüne Tıklayınca Doğrudan Side Peek (Yan Panel) Açılması
 - **`src/components/graph/GraphView.tsx`:**
   - Bir sayfa (`note`) düğümüne tek tıklandığında artık alttaki küçük önizleme kartı yerine doğrudan **Side Peek** yan paneli açılır (`⌘/Ctrl+Tık` veya çift tık ile tam sayfa açılır); bağlı düğüm komşuluğu grafik üzerinde vurgulu kalır.

@@ -141,6 +141,8 @@ function readGraphPalette(fallbackTheme: ThemeMode): GraphPalette {
 }
 
 const GRAPH_BASE_RULES_STORAGE_KEY = 'kalem_graph_base_rules_v1';
+const GRAPH_NODE_SCALE = 1.2;
+const GRAPH_LABEL_FADE_ZOOM = 1.0;
 
 function loadStoredGraphBaseRules(): GraphBaseRulesMap {
   try {
@@ -179,14 +181,11 @@ export const GraphView: React.FC<GraphViewProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  // Filters & Display controls (Obsidian-style)
+  // Filters (Obsidian-style)
   const [localOnly, setLocalOnly] = useState(initialLocalMode);
   const [showTags, setShowTags] = useState(false);
   const [showUnresolved, setShowUnresolved] = useState(true);
   const [showOrphans, setShowOrphans] = useState(true);
-  const [showArrows, setShowArrows] = useState(false);
-  const [nodeScale, setNodeScale] = useState(1);
-  const [labelFadeZoom, setLabelFadeZoom] = useState(0.65);
 
   // Per-Base graph connection & coloring rules
   const [baseRules, setBaseRules] = useState<GraphBaseRulesMap>(() =>
@@ -470,12 +469,12 @@ export const GraphView: React.FC<GraphViewProps> = ({
       .force('y', forceY<SimNode>(0).strength(Math.min(0.35, centerGravity * 6)))
       .force(
         'collide',
-        forceCollide<SimNode>().radius((n) => (10 + Math.min(n.degree, 10) * 1.2) * nodeScale)
+        forceCollide<SimNode>().radius((n) => (10 + Math.min(n.degree, 10) * 1.2) * GRAPH_NODE_SCALE)
       );
 
     sim.alpha(0.85);
     simulationRef.current = sim;
-  }, [graphNodes, graphEdges, repulsion, linkDistance, centerGravity, nodeScale]);
+  }, [graphNodes, graphEdges, repulsion, linkDistance, centerGravity]);
 
   // Fit all nodes cleanly into viewport
   const fitToView = useCallback(() => {
@@ -515,9 +514,6 @@ export const GraphView: React.FC<GraphViewProps> = ({
     setShowTags(false);
     setShowUnresolved(true);
     setShowOrphans(true);
-    setShowArrows(false);
-    setNodeScale(1);
-    setLabelFadeZoom(0.65);
     setRepulsion(3200);
     setLinkDistance(110);
     setCenterGravity(0.01);
@@ -617,7 +613,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
                 : n.kind === 'unresolved'
                   ? 4.2
                   : 5.2 + Math.min(n.degree, 12) * 0.95;
-        return base * nodeScale;
+        return base * GRAPH_NODE_SCALE;
       };
 
       ctx.save();
@@ -667,37 +663,6 @@ export const GraphView: React.FC<GraphViewProps> = ({
           ctx.globalAlpha = pal.isDark ? 0.28 : 0.24;
         }
         ctx.stroke();
-
-        // Optional Obsidian-style directional arrowheads
-        if (
-          showArrows &&
-          (e.kind === 'wikilink' || e.kind === 'relation') &&
-          (!focusId || isHighlighted)
-        ) {
-          const dx = b.x - a.x;
-          const dy = b.y - a.y;
-          const dist = Math.hypot(dx, dy);
-          const targetR = getNodeRadius(b) + 3;
-          if (dist > targetR + 8) {
-            const angle = Math.atan2(dy, dx);
-            const tipX = b.x - Math.cos(angle) * targetR;
-            const tipY = b.y - Math.sin(angle) * targetR;
-            const headLen = 5.5 / Math.max(cam.zoom, 0.75);
-            ctx.beginPath();
-            ctx.moveTo(tipX, tipY);
-            ctx.lineTo(
-              tipX - headLen * Math.cos(angle - Math.PI / 6),
-              tipY - headLen * Math.sin(angle - Math.PI / 6)
-            );
-            ctx.lineTo(
-              tipX - headLen * Math.cos(angle + Math.PI / 6),
-              tipY - headLen * Math.sin(angle + Math.PI / 6)
-            );
-            ctx.closePath();
-            ctx.fillStyle = isHighlighted ? pal.accent : pal.textMuted;
-            ctx.fill();
-          }
-        }
         ctx.restore();
       }
 
@@ -807,13 +772,13 @@ export const GraphView: React.FC<GraphViewProps> = ({
           isSearchHit ||
           n.kind === 'base_hub' ||
           n.kind === 'prop_hub' ||
-          cam.zoom >= labelFadeZoom;
+          cam.zoom >= GRAPH_LABEL_FADE_ZOOM;
 
         if (showLabel) {
           const labelAlpha =
             isFocused || isActive || isSearchHit
               ? 1
-              : Math.min(1, (cam.zoom - labelFadeZoom + 0.25) / 0.35);
+              : Math.min(1, (cam.zoom - GRAPH_LABEL_FADE_ZOOM + 0.25) / 0.35);
           const fontSize = 11.5 / Math.max(cam.zoom, 0.72);
           ctx.font = `${isFocused || isActive ? 600 : 400} ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
           ctx.textAlign = 'center';
@@ -843,9 +808,6 @@ export const GraphView: React.FC<GraphViewProps> = ({
     repulsion,
     linkDistance,
     centerGravity,
-    nodeScale,
-    labelFadeZoom,
-    showArrows,
   ]);
 
   // Coordinate helpers
@@ -866,7 +828,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
     const nodesList = simNodesRef.current;
     for (let i = nodesList.length - 1; i >= 0; i--) {
       const n = nodesList[i];
-      const hitRadius = (13 / cameraRef.current.zoom + Math.min(n.degree, 8)) * nodeScale;
+      const hitRadius = (13 / cameraRef.current.zoom + Math.min(n.degree, 8)) * GRAPH_NODE_SCALE;
       const dx = n.x - wx;
       const dy = n.y - wy;
       if (dx * dx + dy * dy <= hitRadius * hitRadius) {
@@ -1299,37 +1261,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
                 </div>
               )}
 
-              {/* Section 2: Display */}
-              <div className="space-y-2.5 pt-2 border-t border-[var(--vsc-border)]">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  {isEn ? 'Display' : 'Görünüm'}
-                </div>
-                <GraphToggleRow
-                  label={isEn ? 'Arrows' : 'Yön okları'}
-                  checked={showArrows}
-                  onChange={() => setShowArrows((v) => !v)}
-                />
-                <GraphSliderRow
-                  label={isEn ? 'Node size' : 'Düğüm boyutu'}
-                  value={nodeScale}
-                  min={0.6}
-                  max={1.8}
-                  step={0.1}
-                  display={`${Math.round(nodeScale * 100)}%`}
-                  onChange={setNodeScale}
-                />
-                <GraphSliderRow
-                  label={isEn ? 'Label fade threshold' : 'Etiket eşiği'}
-                  value={labelFadeZoom}
-                  min={0.3}
-                  max={1.4}
-                  step={0.05}
-                  display={`${Math.round(labelFadeZoom * 100)}%`}
-                  onChange={setLabelFadeZoom}
-                />
-              </div>
-
-              {/* Section 3: Forces */}
+              {/* Section 2: Forces */}
               <div className="space-y-2.5 pt-2 border-t border-[var(--vsc-border)]">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                   {isEn ? 'Forces' : 'Fizik Kuvvetleri'}
