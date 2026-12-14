@@ -10,7 +10,6 @@ import { slugifyHandle } from '@shared/frontmatter';
 import { MemberAvatar } from '@/components/common/MemberAvatar';
 import {
   getMemberColorStyle,
-  getPermissionMeta,
   MEMBER_COLOR_OPTIONS,
 } from '@/lib/memberUtils';
 import {
@@ -18,7 +17,6 @@ import {
   Copy,
   Fingerprint,
   MousePointer2,
-  Shield,
   UserCircle2,
 } from 'lucide-react';
 
@@ -35,9 +33,6 @@ interface ProfileSettingsSectionProps {
 export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
   locale,
   userProfile,
-  vaultName,
-  vaultKind,
-  vaultIdentity,
   resolveAssetUrl,
   onSaveUserProfile,
 }) => {
@@ -87,7 +82,6 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
     }
   };
 
-  const permMeta = getPermissionMeta(vaultIdentity.effectivePermission);
   const activeColorStyle = getMemberColorStyle(color);
   const isCustomHex = /^#[0-9a-f]{6}$/i.test(color);
 
@@ -116,71 +110,33 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
         )}
       </div>
 
-      {/* Live Vault Identity Card */}
-      <div className="rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <MemberAvatar
-            member={{
-              name: displayName || userProfile?.displayName || '?',
-              color,
-              avatar: userProfile?.avatar,
-              status: 'active',
-            }}
-            resolveAssetUrl={resolveAssetUrl}
-            size="lg"
-            ring
-          />
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
-                {displayName || userProfile?.displayName || 'Kalemlique User'}
-              </span>
-              <span className="text-xs font-mono-code text-[var(--accent)]">
-                @{username || userProfile?.username || 'user'}
-              </span>
-            </div>
-            <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
-              {isEn
-                ? 'This identity is shared across all your Vaults and stays permanently bound to your immutable User ID.'
-                : 'Bu kimlik tüm Vault\'larında geçerlidir ve sabit User ID\'ne bağlı kalır; kullanıcı adını değiştirsen bile geçmiş yazarlık izlerin kopmaz.'}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="text-[11px] text-[var(--text-muted)]">
-            {vaultName}:
-          </span>
-          <span
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold"
-            style={
-              vaultKind === 'team'
-                ? { backgroundColor: permMeta.badgeBg, color: permMeta.badgeFg }
-                : {
-                    backgroundColor: 'var(--vsc-subtle)',
-                    color: 'var(--text-secondary)',
-                  }
-            }
-          >
-            <Shield size={11} />
-            <span>
-              {vaultKind !== 'team'
-                ? isEn
-                  ? 'Personal (Full)'
-                  : 'Kişisel (Tam Yetki)'
-                : vaultIdentity.mode === 'guest'
-                  ? isEn
-                    ? 'Guest (Read-Only)'
-                    : 'Misafir (Salt Okunur)'
-                  : vaultIdentity.mode === 'pending'
-                    ? isEn
-                      ? 'Pending Approval'
-                      : 'Onay Bekliyor'
-                    : isEn
-                      ? permMeta.labelEn
-                      : permMeta.labelTr}
+      {/* Clean Profile Preview Card */}
+      <div className="rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-4 flex items-center gap-3">
+        <MemberAvatar
+          member={{
+            name: displayName || userProfile?.displayName || '?',
+            color,
+            avatar: userProfile?.avatar,
+            status: 'active',
+          }}
+          resolveAssetUrl={resolveAssetUrl}
+          size="lg"
+          ring
+        />
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
+              {displayName || userProfile?.displayName || 'Kalemlique User'}
             </span>
-          </span>
+            <span className="text-xs font-mono-code text-[var(--accent)]">
+              @{username || userProfile?.username || 'user'}
+            </span>
+          </div>
+          {email.trim() && (
+            <div className="text-[11px] text-[var(--text-muted)] mt-0.5 truncate">
+              {email.trim()}
+            </div>
+          )}
         </div>
       </div>
 
