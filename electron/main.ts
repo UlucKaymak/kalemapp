@@ -152,6 +152,9 @@ import {
   getInkSidecarRelPath,
   inviteMemberByEmail,
   listMembers,
+  moveCanvas,
+  moveDatabase,
+  moveFolder,
   moveNote,
   readCanvas,
   readInk,
@@ -2587,6 +2590,14 @@ function resetTeamspaceSessionForVaultSwitch(): void {
     }
   );
 
+  ipcMain.handle(
+    'folder:move',
+    async (_event, folderPath: string, targetFolder: string) => {
+      suppressWatchBriefly();
+      return moveFolder(activeVaultPath, folderPath, targetFolder);
+    }
+  );
+
   ipcMain.handle('folder:delete', async (_event, folderPath: string) => {
     suppressWatchBriefly();
     try {
@@ -2662,6 +2673,29 @@ function resetTeamspaceSessionForVaultSwitch(): void {
     return renamed;
   });
 
+  ipcMain.handle(
+    'db:move',
+    async (_event, baseId: string, targetFolder: string) => {
+      suppressWatchBriefly();
+      const moved = await moveDatabase(
+        activeVaultPath,
+        baseId,
+        targetFolder,
+        activeLocale
+      );
+      if (moved) {
+        const nextPath = moved.filePath || moved.id;
+        if (baseId.endsWith('.base') && nextPath !== baseId) {
+          scheduleTeamspaceFilePush(baseId, true);
+        }
+        if (nextPath.endsWith('.base')) {
+          scheduleTeamspaceFilePush(nextPath, false);
+        }
+      }
+      return moved;
+    }
+  );
+
   ipcMain.handle('db:delete', async (_event, baseId: string) => {
     suppressWatchBriefly();
     const ok = await deleteDatabase(activeVaultPath, baseId);
@@ -2724,6 +2758,19 @@ function resetTeamspaceSessionForVaultSwitch(): void {
         scheduleTeamspaceFilePush(renamed.id, false);
       }
       return renamed;
+    }
+  );
+
+  ipcMain.handle(
+    'canvas:move',
+    async (_event, canvasId: string, targetFolder: string) => {
+      suppressWatchBriefly();
+      const moved = await moveCanvas(activeVaultPath, canvasId, targetFolder);
+      if (moved) {
+        if (moved.id !== canvasId) scheduleTeamspaceFilePush(canvasId, true);
+        scheduleTeamspaceFilePush(moved.id, false);
+      }
+      return moved;
     }
   );
 

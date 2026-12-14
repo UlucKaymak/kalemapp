@@ -1024,7 +1024,16 @@ export async function renameFolder(
 
   clearVaultCache(vaultPath);
 
-  // Update .base files whose sourceFolder or relationTarget pointed at the renamed folder
+  await rewriteBaseReferencesForPathMove(vaultPath, oldRel, targetRel);
+
+  return { oldPath: oldRel, newPath: targetRel };
+}
+
+async function rewriteBaseReferencesForPathMove(
+  vaultPath: string,
+  oldRel: string,
+  targetRel: string
+): Promise<void> {
   const rewritePrefix = (value: string): string => {
     const norm = toPosix(value).replace(/^\/+|\/+$/g, '');
     if (norm === oldRel) return targetRel;
@@ -1043,10 +1052,16 @@ export async function renameFolder(
       return;
     }
     for (const entry of entries) {
-      if (entry.name.startsWith('.') || entry.name === '_assets' || entry.name === 'node_modules') {
+      if (
+        entry.name.startsWith('.') ||
+        entry.name === '_assets' ||
+        entry.name === 'node_modules'
+      ) {
         continue;
       }
-      const relPosix = relDir ? `${relDir}/${entry.name.normalize('NFC')}` : entry.name.normalize('NFC');
+      const relPosix = relDir
+        ? `${relDir}/${entry.name.normalize('NFC')}`
+        : entry.name.normalize('NFC');
       if (entry.isDirectory()) {
         await updateBaseFilesRecursive(relPosix);
       } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.base')) {
@@ -1095,6 +1110,56 @@ export async function renameFolder(
   }
 
   await updateBaseFilesRecursive('');
+}
+
+export async function moveFolder(
+  vaultPath: string,
+  folderPath: string,
+  targetFolder: string
+): Promise<{ oldPath: string; newPath: string } | null> {
+  const oldRel = toPosix(folderPath).replace(/^\/+|\/+$/g, '');
+  if (!oldRel) return null;
+
+  const cleanTarget = toPosix(targetFolder).replace(/^\/+|\/+$/g, '');
+  // Guard against moving a folder into itself or one of its own descendants
+  if (cleanTarget === oldRel || cleanTarget.startsWith(`${oldRel}/`)) {
+    return null;
+  }
+
+  const parentDir = path.posix.dirname(oldRel);
+  const currentParent = parentDir === '.' ? '' : parentDir;
+  if (cleanTarget === currentParent) {
+    return { oldPath: oldRel, newPath: oldRel };
+  }
+
+  const oldAbs = ensureInsideVault(vaultPath, oldRel);
+  try {
+    const stat = await fs.stat(oldAbs);
+    if (!stat.isDirectory()) return null;
+  } catch {
+    return null;
+  }
+
+  const folderName = path.posix.basename(oldRel);
+  let targetRel = cleanTarget ? `${cleanTarget}/${folderName}` : folderName;
+  let counter = 2;
+  while (true) {
+    try {
+      await fs.access(ensureInsideVault(vaultPath, targetRel));
+      targetRel = cleanTarget
+        ? `${cleanTarget}/${folderName} ${counter}`
+        : `${folderName} ${counter}`;
+      counter += 1;
+    } catch {
+      break;
+    }
+  }
+
+  const newAbs = ensureInsideVault(vaultPath, targetRel);
+  await fs.mkdir(path.dirname(newAbs), { recursive: true });
+  await fs.rename(oldAbs, newAbs);
+  clearVaultCache(vaultPath);
+  await rewriteBaseReferencesForPathMove(vaultPath, oldRel, targetRel);
 
   return { oldPath: oldRel, newPath: targetRel };
 }
@@ -1249,6 +1314,84 @@ export async function renameDatabase(
   return updateDatabaseConfig(vaultPath, updated);
 }
 
+export async function moveDatabase(
+  vaultPath: string,
+  baseId: string,
+  targetFolder: string,
+  locale: ResolvedLocale = detectSystemLocale()
+): Promise<BaseConfig | null> {
+  if (!isBaseFilePath(baseId)) return null;
+
+  const oldRel = toPosix(baseId).replace(/^\/+|\/+$/g, '');
+  const oldAbs = ensureInsideVault(vaultPath, oldRel);
+  let raw = '';
+  try {
+    raw = await fs.readFile(oldAbs, 'utf8');
+  } catch {
+    return null;
+  }
+
+  const dir = path.posix.dirname(oldRel);
+  const currentParent = dir === '.' ? '' : dir;
+  const cleanTarget = toPosix(targetFolder).replace(/^\/+|\/+$/g, '');
+
+  const parsed = parseBaseFileContent(raw);
+  const fileName = path.posix.basename(oldRel);
+  const stem = fileName.replace(/\.base$/i, '');
+
+  if (cleanTarget === currentParent) {
+    return normalizeBaseConfig(
+      parsed,
+      oldRel,
+      parsed.name || stem,
+      getDefaultBaseProperties(locale),
+      { filePath: oldRel, defaultSourceFolder: currentParent, locale }
+    );
+  }
+
+  let targetRel = cleanTarget ? `${cleanTarget}/${stem}.base` : `${stem}.base`;
+  let counter = 2;
+  while (true) {
+    try {
+      await fs.access(ensureInsideVault(vaultPath, targetRel));
+      targetRel = cleanTarget
+        ? `${cleanTarget}/${stem} ${counter}.base`
+        : `${stem} ${counter}.base`;
+      counter += 1;
+    } catch {
+      break;
+    }
+  }
+
+  // Preserve original sourceFolder explicitly so moving the .base file never orphans its records
+  const preservedSourceFolder =
+    typeof parsed.sourceFolder === 'string' ? parsed.sourceFolder : currentParent;
+
+  const moved = normalizeBaseConfig(
+    { ...parsed, sourceFolder: preservedSourceFolder },
+    targetRel,
+    parsed.name || stem,
+    getDefaultBaseProperties(locale),
+    { filePath: targetRel, defaultSourceFolder: preservedSourceFolder, locale }
+  );
+
+  const newAbs = ensureInsideVault(vaultPath, targetRel);
+  await fs.mkdir(path.dirname(newAbs), { recursive: true });
+  await atomicWriteFile(newAbs, serializeBaseFileContent(moved));
+  if (path.resolve(oldAbs) !== path.resolve(newAbs)) {
+    await fs.unlink(oldAbs).catch(() => {});
+  }
+
+  for (const v of moved.views) {
+    await moveInkSidecar(vaultPath, `base:${oldRel}:${v.id}`, `base:${targetRel}:${v.id}`);
+  }
+
+  clearVaultCache(vaultPath);
+  await rewriteBaseReferencesForPathMove(vaultPath, oldRel, targetRel);
+
+  return moved;
+}
+
 export async function deleteDatabase(
   vaultPath: string,
   baseId: string
@@ -1395,6 +1538,41 @@ export async function renameCanvas(
   const newAbs = ensureInsideVault(vaultPath, newId);
   await fs.rename(oldAbs, newAbs);
   return readCanvas(vaultPath, newId);
+}
+
+export async function moveCanvas(
+  vaultPath: string,
+  canvasId: string,
+  targetFolder: string
+): Promise<CanvasDocument | null> {
+  const existing = await readCanvas(vaultPath, canvasId);
+  if (!existing) return null;
+
+  const cleanTarget = toPosix(targetFolder).replace(/^\/+|\/+$/g, '');
+  if (cleanTarget === existing.folder) return existing;
+
+  const oldAbs = ensureInsideVault(vaultPath, canvasId);
+  let targetRel = cleanTarget
+    ? `${cleanTarget}/${existing.name}.canvas`
+    : `${existing.name}.canvas`;
+  let counter = 2;
+  while (true) {
+    try {
+      await fs.access(ensureInsideVault(vaultPath, targetRel));
+      targetRel = cleanTarget
+        ? `${cleanTarget}/${existing.name} ${counter}.canvas`
+        : `${existing.name} ${counter}.canvas`;
+      counter += 1;
+    } catch {
+      break;
+    }
+  }
+
+  const newAbs = ensureInsideVault(vaultPath, targetRel);
+  await fs.mkdir(path.dirname(newAbs), { recursive: true });
+  await fs.rename(oldAbs, newAbs);
+  await moveInkSidecar(vaultPath, `canvas:${canvasId}`, `canvas:${targetRel}`);
+  return readCanvas(vaultPath, targetRel);
 }
 
 export async function deleteCanvas(

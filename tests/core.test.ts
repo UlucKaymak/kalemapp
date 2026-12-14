@@ -86,6 +86,9 @@ import {
   deleteCanvas,
   deleteDatabase,
   ensureStarterVault,
+  moveCanvas,
+  moveDatabase,
+  moveFolder,
   readCanvas,
   readNote,
   renameCanvas,
@@ -2620,5 +2623,67 @@ describe('Base & Property Option Rename Propagation', () => {
     );
     expect(res3.frontmatter.labels).toEqual(['Urgent', 'Frontend']);
     expect(res3.frontmatter.status).toBe('Finished');
+  });
+
+  it('moves .base files, .canvas files, and folders across directories while preserving sourceFolder and relation targets', async () => {
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-move-test-'));
+    try {
+      const tasksBase = await createDatabase(
+        tmp,
+        {
+          name: 'Tasks',
+          properties: [
+            {
+              key: 'project',
+              label: 'Project',
+              type: 'relation',
+              relationTarget: 'Projects.base',
+            },
+          ],
+        },
+        'en'
+      );
+      const projectsBase = await createDatabase(tmp, { name: 'Projects' }, 'en');
+      await createNote(tmp, { folder: 'Projects', title: 'Alpha' }, 'en');
+      const boardCanvas = await createCanvas(tmp, { name: 'Architecture' }, 'en');
+
+      // 1. Move Projects.base into a new folder "Work/Databases"
+      const movedProjects = await moveDatabase(tmp, projectsBase.id, 'Work/Databases', 'en');
+      expect(movedProjects).not.toBeNull();
+      expect(movedProjects!.id).toBe('Work/Databases/Projects.base');
+      // Companion sourceFolder stays intact so existing records in Projects/ stay linked
+      expect(movedProjects!.sourceFolder).toBe('Projects');
+
+      // Tasks.base relationTarget updated to follow moved Projects.base
+      const scanned1 = await scanVault(tmp, 'en');
+      const reloadedTasks = scanned1.bases.find((b) => b.id === tasksBase.id);
+      expect(reloadedTasks?.properties.find((p) => p.key === 'project')?.relationTarget).toBe(
+        'Work/Databases/Projects.base'
+      );
+
+      // 2. Move Architecture.canvas into "Work"
+      const movedCanvas = await moveCanvas(tmp, boardCanvas.id, 'Work');
+      expect(movedCanvas).not.toBeNull();
+      expect(movedCanvas!.id).toBe('Work/Architecture.canvas');
+      expect(movedCanvas!.folder).toBe('Work');
+
+      // 3. Move companion folder "Projects" into "Work" -> updates Projects.base sourceFolder automatically
+      expect(await moveFolder(tmp, 'Work', 'Work/Databases')).toBeNull(); // self/descendant guard
+      const movedFolderRes = await moveFolder(tmp, 'Projects', 'Work');
+      expect(movedFolderRes).toEqual({ oldPath: 'Projects', newPath: 'Work/Projects' });
+
+      const scanned2 = await scanVault(tmp, 'en');
+      const reloadedProjects = scanned2.bases.find((b) => b.id === 'Work/Databases/Projects.base');
+      expect(reloadedProjects?.sourceFolder).toBe('Work/Projects');
+      expect(scanned2.notes.some((n) => n.id === 'Work/Projects/Alpha.md')).toBe(true);
+
+      // 4. Move Projects.base back to root ""
+      const movedBack = await moveDatabase(tmp, 'Work/Databases/Projects.base', '', 'en');
+      expect(movedBack?.id).toBe('Projects.base');
+      expect(movedBack?.sourceFolder).toBe('Work/Projects');
+    } finally {
+      clearVaultCache(tmp);
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
   });
 });

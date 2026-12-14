@@ -908,6 +908,10 @@ export interface KalemAPI {
     folderPath: string,
     newName: string
   ) => Promise<{ oldPath: string; newPath: string } | null>;
+  moveFolder?: (
+    folderPath: string,
+    targetFolder: string
+  ) => Promise<{ oldPath: string; newPath: string } | null>;
   deleteFolder: (folderPath: string) => Promise<boolean>;
   revealInFileManager: (relativePath: string) => Promise<boolean>;
   createDatabase: (options: {
@@ -920,6 +924,7 @@ export interface KalemAPI {
   }) => Promise<BaseConfig>;
   updateDatabaseConfig: (config: BaseConfig) => Promise<BaseConfig>;
   renameDatabase?: (baseId: string, newName: string) => Promise<BaseConfig | null>;
+  moveDatabase?: (baseId: string, targetFolder: string) => Promise<BaseConfig | null>;
   deleteDatabase?: (baseId: string) => Promise<boolean>;
   readCanvas: (canvasId: string) => Promise<CanvasDocument | null>;
   writeCanvas: (canvasId: string, data: CanvasData) => Promise<CanvasDocument>;
@@ -929,6 +934,7 @@ export interface KalemAPI {
     initialData?: CanvasData;
   }) => Promise<CanvasDocument>;
   renameCanvas: (canvasId: string, newName: string) => Promise<CanvasDocument | null>;
+  moveCanvas?: (canvasId: string, targetFolder: string) => Promise<CanvasDocument | null>;
   deleteCanvas: (canvasId: string) => Promise<boolean>;
   readInk: (docKey: string) => Promise<InkDocument | null>;
   writeInk: (docKey: string, strokes: CanvasStroke[]) => Promise<InkDocument>;

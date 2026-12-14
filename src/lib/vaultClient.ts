@@ -928,6 +928,64 @@ function createBrowserFallbackAPI(): KalemAPI {
       notify();
       return { oldPath: oldRel, newPath: newRel };
     },
+    moveFolder: async (folderPath, targetFolder) => {
+      const store = loadMemoryStore();
+      const oldRel = folderPath.replace(/^\/+|\/+$/g, '');
+      const cleanTarget = targetFolder.replace(/^\/+|\/+$/g, '');
+      if (!oldRel || cleanTarget === oldRel || cleanTarget.startsWith(`${oldRel}/`)) {
+        return null;
+      }
+      const parts = oldRel.split('/');
+      const currentParent = parts.length > 1 ? parts.slice(0, -1).join('/') : '';
+      if (cleanTarget === currentParent) return { oldPath: oldRel, newPath: oldRel };
+      const folderName = parts[parts.length - 1];
+      let newRel = cleanTarget ? `${cleanTarget}/${folderName}` : folderName;
+      let counter = 2;
+      while (store.folders.includes(newRel)) {
+        newRel = cleanTarget
+          ? `${cleanTarget}/${folderName} ${counter}`
+          : `${folderName} ${counter}`;
+        counter += 1;
+      }
+      const rewrite = (p: string): string =>
+        p === oldRel
+          ? newRel
+          : p.startsWith(`${oldRel}/`)
+            ? `${newRel}${p.slice(oldRel.length)}`
+            : p;
+      store.folders = store.folders.map(rewrite);
+      const nextFiles: typeof store.files = {};
+      for (const [k, entry] of Object.entries(store.files)) {
+        const nextKey = rewrite(k);
+        if (nextKey.toLowerCase().endsWith('.base')) {
+          const parsed = parseBaseFileContent(entry.raw);
+          if (typeof parsed.sourceFolder === 'string') {
+            const nf = rewrite(parsed.sourceFolder);
+            if (nf !== parsed.sourceFolder) {
+              parsed.sourceFolder = nf;
+              const normalized = normalizeBaseConfig(
+                parsed,
+                nextKey,
+                parsed.name || nextKey.split('/').pop()?.replace(/\.base$/i, '') || 'Base',
+                [],
+                { filePath: nextKey }
+              );
+              nextFiles[nextKey] = {
+                ...entry,
+                raw: serializeBaseFileContent(normalized),
+                updatedAt: Date.now(),
+              };
+              continue;
+            }
+          }
+        }
+        nextFiles[nextKey] = entry;
+      }
+      store.files = nextFiles;
+      saveMemoryStore(store);
+      notify();
+      return { oldPath: oldRel, newPath: newRel };
+    },
     deleteFolder: async (folderPath) => {
       const store = loadMemoryStore();
       store.folders = store.folders.filter(
@@ -1049,6 +1107,56 @@ function createBrowserFallbackAPI(): KalemAPI {
         return updated;
       }
       return null;
+    },
+    moveDatabase: async (baseId, targetFolder) => {
+      if (!isBaseFilePath(baseId)) return null;
+      const store = loadMemoryStore();
+      const entry = store.files[baseId];
+      if (!entry) return null;
+      const parts = baseId.split('/');
+      const currentParent = parts.length > 1 ? parts.slice(0, -1).join('/') : '';
+      const cleanTarget = targetFolder.replace(/^\/+|\/+$/g, '');
+      const stem = (parts[parts.length - 1] || 'Base').replace(/\.base$/i, '');
+      const loc = getBrowserLocale();
+      const parsed = parseBaseFileContent(entry.raw);
+      if (cleanTarget === currentParent) {
+        return normalizeBaseConfig(
+          parsed,
+          baseId,
+          parsed.name || stem,
+          getDefaultBaseProperties(loc),
+          { filePath: baseId, defaultSourceFolder: currentParent, locale: loc }
+        );
+      }
+      if (cleanTarget && !store.folders.includes(cleanTarget)) {
+        store.folders.push(cleanTarget);
+      }
+      let nextRel = cleanTarget ? `${cleanTarget}/${stem}.base` : `${stem}.base`;
+      let counter = 2;
+      while (store.files[nextRel]) {
+        nextRel = cleanTarget
+          ? `${cleanTarget}/${stem} ${counter}.base`
+          : `${stem} ${counter}.base`;
+        counter += 1;
+      }
+      const preservedSourceFolder =
+        typeof parsed.sourceFolder === 'string' ? parsed.sourceFolder : currentParent;
+      const moved = normalizeBaseConfig(
+        { ...parsed, sourceFolder: preservedSourceFolder },
+        nextRel,
+        parsed.name || stem,
+        getDefaultBaseProperties(loc),
+        { filePath: nextRel, defaultSourceFolder: preservedSourceFolder, locale: loc }
+      );
+      delete store.files[baseId];
+      store.files[nextRel] = {
+        raw: serializeBaseFileContent(moved),
+        updatedAt: Date.now(),
+        createdAt: entry.createdAt,
+      };
+      saveMemoryStore(store);
+      notify();
+      return moved;
     },
     deleteDatabase: async (baseId) => {
       const store = loadMemoryStore();
@@ -1173,6 +1281,49 @@ function createBrowserFallbackAPI(): KalemAPI {
         nodeCount: data.nodes.length,
         edgeCount: data.edges.length,
         updatedAt: store.files[newId].updatedAt,
+        data,
+      };
+    },
+    moveCanvas: async (canvasId, targetFolder) => {
+      const store = loadMemoryStore();
+      const entry = store.files[canvasId];
+      if (!entry) return null;
+      const parts = canvasId.split('/');
+      const currentFolder = parts.length > 1 ? parts.slice(0, -1).join('/') : '';
+      const cleanTarget = targetFolder.replace(/^\/+|\/+$/g, '');
+      const name = (parts[parts.length - 1] || 'Canvas').replace(/\.canvas$/i, '');
+      let nextId = canvasId;
+      if (cleanTarget !== currentFolder) {
+        if (cleanTarget && !store.folders.includes(cleanTarget)) {
+          store.folders.push(cleanTarget);
+        }
+        nextId = cleanTarget ? `${cleanTarget}/${name}.canvas` : `${name}.canvas`;
+        let counter = 2;
+        while (store.files[nextId]) {
+          nextId = cleanTarget
+            ? `${cleanTarget}/${name} ${counter}.canvas`
+            : `${name} ${counter}.canvas`;
+          counter += 1;
+        }
+        store.files[nextId] = { ...entry, updatedAt: Date.now() };
+        delete store.files[canvasId];
+        saveMemoryStore(store);
+        notify();
+      }
+      const parsed = JSON.parse(store.files[nextId].raw || '{}') as Partial<CanvasData>;
+      const data: CanvasData = {
+        nodes: Array.isArray(parsed.nodes) ? parsed.nodes : [],
+        edges: Array.isArray(parsed.edges) ? parsed.edges : [],
+        strokes: Array.isArray(parsed.strokes) ? parsed.strokes : [],
+      };
+      return {
+        id: nextId,
+        path: nextId,
+        folder: cleanTarget,
+        name: nextId.split('/').pop()?.replace(/\.canvas$/i, '') || name,
+        nodeCount: data.nodes.length,
+        edgeCount: data.edges.length,
+        updatedAt: store.files[nextId].updatedAt,
         data,
       };
     },

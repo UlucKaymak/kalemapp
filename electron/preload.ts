@@ -39,17 +39,23 @@ const api: KalemAPI = {
     ipcRenderer.invoke('folder:create', parentFolder, name),
   renameFolder: (folderPath, newName) =>
     ipcRenderer.invoke('folder:rename', folderPath, newName),
+  moveFolder: (folderPath, targetFolder) =>
+    ipcRenderer.invoke('folder:move', folderPath, targetFolder),
   deleteFolder: (folderPath) => ipcRenderer.invoke('folder:delete', folderPath),
   revealInFileManager: (relativePath) =>
     ipcRenderer.invoke('fs:reveal', relativePath),
   createDatabase: (options) => ipcRenderer.invoke('db:create', options),
   updateDatabaseConfig: (config) => ipcRenderer.invoke('db:update-config', config),
   renameDatabase: (baseId, newName) => ipcRenderer.invoke('db:rename', baseId, newName),
+  moveDatabase: (baseId, targetFolder) =>
+    ipcRenderer.invoke('db:move', baseId, targetFolder),
   deleteDatabase: (baseId) => ipcRenderer.invoke('db:delete', baseId),
   readCanvas: (canvasId) => ipcRenderer.invoke('canvas:read', canvasId),
   writeCanvas: (canvasId, data) => ipcRenderer.invoke('canvas:write', canvasId, data),
   createCanvas: (options) => ipcRenderer.invoke('canvas:create', options),
   renameCanvas: (canvasId, newName) => ipcRenderer.invoke('canvas:rename', canvasId, newName),
+  moveCanvas: (canvasId, targetFolder) =>
+    ipcRenderer.invoke('canvas:move', canvasId, targetFolder),
   deleteCanvas: (canvasId) => ipcRenderer.invoke('canvas:delete', canvasId),
   readInk: (docKey) => ipcRenderer.invoke('ink:read', docKey),
   writeInk: (docKey, strokes) => ipcRenderer.invoke('ink:write', docKey, strokes),

@@ -25,6 +25,15 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Explorer'da Base, Canvas ve Klasörleri Sürükle-Bırak ile Taşıma
+- **`electron/vaultService.ts`, `electron/main.ts`, `electron/preload.ts`, `shared/types.ts`, `src/lib/vaultClient.ts`:**
+  - `moveDatabase`, `moveCanvas` ve `moveFolder` motorları, IPC kanalları (`db:move`, `canvas:move`, `folder:move`) ve Teamspace senkronizasyon desteği eklendi.
+  - Bir `.base` dosyası klasör içine veya köke taşındığında bağlı `sourceFolder` korunur (mevcut `.md` kayıtları kopmaz), serbest çizim (ink) sidecar dosyaları taşınır ve diğer Base'lerdeki `relationTarget` referansları otomatik güncellenir.
+  - Bir klasör başka bir klasöre taşındığında kendi içine/alt klasörüne taşınma koruması uygulanır ve içindeki `.base` dosyalarının `sourceFolder` / `relationTarget` yolları otomatik yeniden yazılır.
+- **`src/App.tsx`, `SideBar.tsx`, `tests/core.test.ts`:**
+  - Sol Explorer ağacında artık yalnızca notlar değil, **Base (`.base`), Canvas (`.canvas`) ve Klasörler** de sürükle-bırak ile herhangi bir klasöre, Teamspace `Private/` bölümüne veya ağacın boş alanına/kök başlığına bırakılarak köke taşınabilir; açık sekmeler, split sekmeler ve favoriler yeni yollara otomatik eşlenir.
+  - `moveDatabase`, `moveCanvas` ve `moveFolder` için uçtan uca birim testi eklendi (156/156 test geçti).
+
 ### 2026-12-14 — "Hide properties" Seçeneğinin Toggle Switch'e Dönüştürülmesi
 - `src/components/editor/NoteEditor.tsx` güncellendi:
   - Sayfa sağ üstündeki `···` menüsündeki `Hide properties` / `Özellikleri gizle` kontrolü onay kutusundan (`checkbox`) `Small text` ve `Full width` ile tutarlı olacak şekilde `role="switch"` toggle anahtarına dönüştürüldü.

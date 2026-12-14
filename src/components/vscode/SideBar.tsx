@@ -101,6 +101,9 @@ interface SideBarProps {
   onRenameDatabase?: (baseId: string, newName: string) => Promise<void>;
   onRenameFolder?: (folderPath: string, newName: string) => Promise<void>;
   onMoveNote: (noteId: string, targetFolder: string) => Promise<void>;
+  onMoveDatabase?: (baseId: string, targetFolder: string) => Promise<void>;
+  onMoveCanvas?: (canvasId: string, targetFolder: string) => Promise<void>;
+  onMoveFolder?: (folderPath: string, targetFolder: string) => Promise<void>;
   onDuplicateNote: (noteId: string) => Promise<void>;
   onDeleteNote: (noteId: string) => Promise<void>;
   onDeleteCanvas?: (canvasId: string) => Promise<void>;
@@ -167,6 +170,9 @@ export const SideBar: React.FC<SideBarProps> = ({
   onRenameDatabase,
   onRenameFolder,
   onMoveNote,
+  onMoveDatabase,
+  onMoveCanvas,
+  onMoveFolder,
   onDuplicateNote,
   onDeleteNote,
   onDeleteCanvas,
@@ -226,9 +232,79 @@ export const SideBar: React.FC<SideBarProps> = ({
   } | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
-  const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
+  const [draggedItem, setDraggedItem] = useState<{
+    type: 'note' | 'base' | 'canvas' | 'folder';
+    id: string;
+    path: string;
+  } | null>(null);
   const [dropTargetFolder, setDropTargetFolder] = useState<string | null>(null);
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const TREE_DRAG_MIME = 'application/x-kalem-tree-item';
+
+  const canDropDraggedItemInto = (targetFolder: string): boolean => {
+    if (!draggedItem) return false;
+    if (draggedItem.type === 'folder') {
+      if (targetFolder === draggedItem.path) return false;
+      if (targetFolder.startsWith(`${draggedItem.path}/`)) return false;
+    }
+    return true;
+  };
+
+  const resolveDroppedItem = (
+    e: React.DragEvent
+  ): { type: 'note' | 'base' | 'canvas' | 'folder'; id: string; path: string } | null => {
+    if (draggedItem) return draggedItem;
+    const raw = e.dataTransfer.getData(TREE_DRAG_MIME);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.id === 'string' && typeof parsed.type === 'string') {
+          return parsed;
+        }
+      } catch {
+        // ignore malformed drag payload
+      }
+    }
+    const plain = e.dataTransfer.getData('text/plain');
+    if (plain) {
+      return { type: 'note', id: plain, path: plain };
+    }
+    return null;
+  };
+
+  const handleDropIntoFolder = async (
+    e: React.DragEvent,
+    targetFolder: string,
+    onDropped?: () => void
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const item = resolveDroppedItem(e);
+    setDropTargetFolder(null);
+    setDraggedItem(null);
+    if (!item) return;
+
+    if (item.type === 'folder') {
+      if (
+        targetFolder === item.path ||
+        targetFolder.startsWith(`${item.path}/`)
+      ) {
+        return;
+      }
+      onDropped?.();
+      await onMoveFolder?.(item.path, targetFolder);
+    } else if (item.type === 'base') {
+      onDropped?.();
+      await onMoveDatabase?.(item.id, targetFolder);
+    } else if (item.type === 'canvas') {
+      onDropped?.();
+      await onMoveCanvas?.(item.id, targetFolder);
+    } else {
+      onDropped?.();
+      await onMoveNote(item.id, targetFolder);
+    }
+  };
 
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
   useDismissable(Boolean(contextMenu), closeContextMenu, contextMenuRef);
@@ -326,10 +402,29 @@ export const SideBar: React.FC<SideBarProps> = ({
     if (node.type === 'folder') {
       const isOpen = expandedFolders[node.id] ?? false;
       const isActiveDb = activeTabId === `db:${node.id}`;
+      const isPrivateRoot =
+        vaultKind === 'team' &&
+        node.path.toLowerCase() === PRIVATE_FOLDER_NAME.toLowerCase();
 
       return (
         <div key={node.id}>
           <div
+            draggable={!isPrivateRoot && renamingId !== node.id}
+            onDragStart={(e) => {
+              if (isPrivateRoot || renamingId === node.id) return;
+              const payload = {
+                type: 'folder' as const,
+                id: node.id,
+                path: node.path,
+              };
+              setDraggedItem(payload);
+              e.dataTransfer.setData(TREE_DRAG_MIME, JSON.stringify(payload));
+              e.dataTransfer.effectAllowed = 'move';
+            }}
+            onDragEnd={() => {
+              setDraggedItem(null);
+              setDropTargetFolder(null);
+            }}
             onClick={() => {
               if (node.isDatabase) {
                 onSelectDatabase(node.id);
@@ -338,22 +433,18 @@ export const SideBar: React.FC<SideBarProps> = ({
               }
             }}
             onDragOver={(e) => {
-              if (!draggedNoteId) return;
+              if (!canDropDraggedItemInto(node.path)) return;
               e.preventDefault();
+              e.stopPropagation();
               setDropTargetFolder(node.path);
             }}
             onDragLeave={() => {
               setDropTargetFolder((curr) => (curr === node.path ? null : curr));
             }}
             onDrop={async (e) => {
-              e.preventDefault();
-              const noteId = draggedNoteId || e.dataTransfer.getData('text/plain');
-              setDropTargetFolder(null);
-              setDraggedNoteId(null);
-              if (noteId) {
+              await handleDropIntoFolder(e, node.path, () => {
                 setExpandedFolders((prev) => ({ ...prev, [node.id]: true }));
-                await onMoveNote(noteId, node.path);
-              }
+              });
             }}
             onContextMenu={(e) => {
               e.preventDefault();
@@ -363,6 +454,10 @@ export const SideBar: React.FC<SideBarProps> = ({
             className={`group flex items-center gap-1 ${
               compactDensity ? 'h-[21px]' : 'h-[24px]'
             } pr-2 text-[13px] cursor-pointer select-none transition-colors ${
+              draggedItem?.type === 'folder' && draggedItem.id === node.id
+                ? 'opacity-45'
+                : ''
+            } ${
               dropTargetFolder === node.path
                 ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] ring-1 ring-inset ring-[var(--accent)]'
                 : isActiveDb
@@ -546,15 +641,27 @@ export const SideBar: React.FC<SideBarProps> = ({
       <button
         key={node.id}
         type="button"
-        draggable={!isCanvas && !isBaseFile}
+        draggable
         onDragStart={(e) => {
-          if (isCanvas || isBaseFile) return;
-          setDraggedNoteId(node.id);
-          e.dataTransfer.setData('text/plain', node.id);
+          const itemType: 'note' | 'base' | 'canvas' = isBaseFile
+            ? 'base'
+            : isCanvas
+              ? 'canvas'
+              : 'note';
+          const payload = {
+            type: itemType,
+            id: node.id,
+            path: node.path,
+          };
+          setDraggedItem(payload);
+          e.dataTransfer.setData(TREE_DRAG_MIME, JSON.stringify(payload));
+          if (itemType === 'note') {
+            e.dataTransfer.setData('text/plain', node.id);
+          }
           e.dataTransfer.effectAllowed = 'copyMove';
         }}
         onDragEnd={() => {
-          setDraggedNoteId(null);
+          setDraggedItem(null);
           setDropTargetFolder(null);
         }}
         onClick={() =>
@@ -572,7 +679,7 @@ export const SideBar: React.FC<SideBarProps> = ({
         className={`w-full flex items-center gap-1.5 ${
           compactDensity ? 'h-[21px]' : 'h-[24px]'
         } pr-2 text-[13px] text-left cursor-pointer select-none transition-colors outline-none ${
-          draggedNoteId === node.id ? 'opacity-45' : ''
+          draggedItem?.id === node.id ? 'opacity-45' : ''
         } ${
           isActive
             ? 'bg-[var(--vsc-active)] text-[var(--text-primary)] font-medium'
@@ -902,7 +1009,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                 setContextMenu({ x: e.clientX, y: e.clientY, node: null });
               }}
               onDragOver={(e) => {
-                if (!draggedNoteId) return;
+                if (!canDropDraggedItemInto('')) return;
                 e.preventDefault();
                 setDropTargetFolder('__ROOT__');
               }}
@@ -910,13 +1017,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                 setDropTargetFolder((curr) => (curr === '__ROOT__' ? null : curr));
               }}
               onDrop={async (e) => {
-                e.preventDefault();
-                const noteId = draggedNoteId || e.dataTransfer.getData('text/plain');
-                setDropTargetFolder(null);
-                setDraggedNoteId(null);
-                if (noteId) {
-                  await onMoveNote(noteId, '');
-                }
+                await handleDropIntoFolder(e, '');
               }}
               className={`w-full h-[22px] px-1.5 flex items-center gap-1 text-[11px] font-bold tracking-wider uppercase cursor-pointer shrink-0 transition-colors ${
                 dropTargetFolder === '__ROOT__'
@@ -925,8 +1026,8 @@ export const SideBar: React.FC<SideBarProps> = ({
               }`}
               title={
                 isEn
-                  ? 'Drag a note here to move to root folder'
-                  : 'Kök klasöre taşımak için notu buraya sürükle'
+                  ? 'Drag an item here to move to root folder'
+                  : 'Kök klasöre taşımak için öğeyi buraya sürükle'
               }
             >
               <ChevronRight
@@ -941,6 +1042,19 @@ export const SideBar: React.FC<SideBarProps> = ({
                 onContextMenu={(e) => {
                   e.preventDefault();
                   setContextMenu({ x: e.clientX, y: e.clientY, node: null });
+                }}
+                onDragOver={(e) => {
+                  if (!canDropDraggedItemInto('')) return;
+                  e.preventDefault();
+                  setDropTargetFolder('__ROOT__');
+                }}
+                onDragLeave={(e) => {
+                  if (e.currentTarget === e.target) {
+                    setDropTargetFolder((curr) => (curr === '__ROOT__' ? null : curr));
+                  }
+                }}
+                onDrop={async (e) => {
+                  await handleDropIntoFolder(e, '');
                 }}
                 className="flex-1 overflow-y-auto py-1"
               >
@@ -971,7 +1085,7 @@ export const SideBar: React.FC<SideBarProps> = ({
               <div className="border-t border-[var(--vsc-border)] shrink-0">
                 <div
                   onDragOver={(e) => {
-                    if (!draggedNoteId) return;
+                    if (!canDropDraggedItemInto(PRIVATE_FOLDER_NAME)) return;
                     e.preventDefault();
                     setDropTargetFolder(PRIVATE_FOLDER_NAME);
                   }}
@@ -981,14 +1095,9 @@ export const SideBar: React.FC<SideBarProps> = ({
                     );
                   }}
                   onDrop={async (e) => {
-                    e.preventDefault();
-                    const noteId = draggedNoteId || e.dataTransfer.getData('text/plain');
-                    setDropTargetFolder(null);
-                    setDraggedNoteId(null);
-                    if (noteId) {
+                    await handleDropIntoFolder(e, PRIVATE_FOLDER_NAME, () => {
                       setSecPrivate(true);
-                      await onMoveNote(noteId, PRIVATE_FOLDER_NAME);
-                    }
+                    });
                   }}
                   className={`w-full h-[24px] px-1.5 flex items-center gap-1 text-[11px] font-bold tracking-wider uppercase transition-colors ${
                     dropTargetFolder === PRIVATE_FOLDER_NAME

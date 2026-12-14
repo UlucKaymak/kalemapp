@@ -2297,11 +2297,8 @@ export const App: React.FC = () => {
     [client, closeTab, closeSplitTab, syncTwoWayRelations, handleSetFavoriteNoteIds]
   );
 
-  const handleRenameFolder = useCallback(
-    async (folderPath: string, newName: string) => {
-      const res = await client.renameFolder(folderPath, newName);
-      if (!res || res.oldPath === res.newPath) return;
-      const { oldPath, newPath } = res;
+  const applyFolderPathRemap = useCallback(
+    (oldPath: string, newPath: string) => {
       const remapRel = (p: string): string =>
         p === oldPath
           ? newPath
@@ -2365,11 +2362,31 @@ export const App: React.FC = () => {
         }
         return next;
       });
+    },
+    [handleSetFavoriteNoteIds]
+  );
 
+  const handleRenameFolder = useCallback(
+    async (folderPath: string, newName: string) => {
+      const res = await client.renameFolder(folderPath, newName);
+      if (!res || res.oldPath === res.newPath) return;
+      applyFolderPathRemap(res.oldPath, res.newPath);
       const index = await client.scanVault();
       setVault(index);
     },
-    [client, handleSetFavoriteNoteIds]
+    [client, applyFolderPathRemap]
+  );
+
+  const handleMoveFolder = useCallback(
+    async (folderPath: string, targetFolder: string) => {
+      if (!client.moveFolder) return;
+      const res = await client.moveFolder(folderPath, targetFolder);
+      if (!res || res.oldPath === res.newPath) return;
+      applyFolderPathRemap(res.oldPath, res.newPath);
+      const index = await client.scanVault();
+      setVault(index);
+    },
+    [client, applyFolderPathRemap]
   );
 
   const handleDeleteFolder = useCallback(
@@ -2724,6 +2741,33 @@ export const App: React.FC = () => {
     [client, activeTabId, splitActiveTabId]
   );
 
+  const handleMoveCanvas = useCallback(
+    async (canvasId: string, targetFolder: string) => {
+      if (!client.moveCanvas) return;
+      const moved = await client.moveCanvas(canvasId, targetFolder);
+      if (!moved || moved.id === canvasId) return;
+      setLoadedCanvases((prev) => {
+        const next = { ...prev };
+        delete next[canvasId];
+        next[moved.id] = moved;
+        return next;
+      });
+      const oldTabId = `canvas:${canvasId}`;
+      const newTabId = `canvas:${moved.id}`;
+      const moveInList = (list: EditorTab[]) =>
+        list.map((t) =>
+          t.id === oldTabId ? { ...t, id: newTabId, title: moved.name } : t
+        );
+      setOpenTabs(moveInList);
+      setSplitTabs(moveInList);
+      if (activeTabId === oldTabId) setActiveTabId(newTabId);
+      if (splitActiveTabId === oldTabId) setSplitActiveTabId(newTabId);
+      const index = await client.scanVault();
+      setVault(index);
+    },
+    [client, activeTabId, splitActiveTabId]
+  );
+
   const handleDeleteCanvas = useCallback(
     async (canvasId: string) => {
       await client.deleteCanvas(canvasId);
@@ -2772,6 +2816,29 @@ export const App: React.FC = () => {
         );
       setOpenTabs(renameInList);
       setSplitTabs(renameInList);
+      if (activeTabId === oldTabId) setActiveTabId(newTabId);
+      if (splitActiveTabId === oldTabId) setSplitActiveTabId(newTabId);
+      const index = await client.scanVault();
+      setVault(index);
+    },
+    [client, activeTabId, splitActiveTabId]
+  );
+
+  const handleMoveDatabase = useCallback(
+    async (baseId: string, targetFolder: string) => {
+      if (!client.moveDatabase) return;
+      const moved = await client.moveDatabase(baseId, targetFolder);
+      if (!moved || moved.id === baseId) return;
+      const oldTabId = `db:${baseId}`;
+      const newTabId = `db:${moved.id}`;
+      const moveInList = (list: EditorTab[]) =>
+        list.map((t) =>
+          t.id === oldTabId
+            ? { ...t, id: newTabId, title: moved.name, icon: moved.icon }
+            : t
+        );
+      setOpenTabs(moveInList);
+      setSplitTabs(moveInList);
       if (activeTabId === oldTabId) setActiveTabId(newTabId);
       if (splitActiveTabId === oldTabId) setSplitActiveTabId(newTabId);
       const index = await client.scanVault();
@@ -4368,6 +4435,9 @@ export const App: React.FC = () => {
             onRenameDatabase={handleRenameDatabase}
             onRenameFolder={handleRenameFolder}
             onMoveNote={handleMoveNote}
+            onMoveDatabase={handleMoveDatabase}
+            onMoveCanvas={handleMoveCanvas}
+            onMoveFolder={handleMoveFolder}
             onDuplicateNote={handleDuplicateNote}
             onDeleteNote={handleDeleteNote}
             onDeleteCanvas={handleDeleteCanvas}
