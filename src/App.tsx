@@ -137,6 +137,7 @@ import { GraphView } from '@/components/graph/GraphView';
 import { MembersView } from '@/components/team/MembersView';
 import { BaseView } from '@/components/database/BaseView';
 import { CanvasView } from '@/components/canvas/CanvasView';
+import { FileViewer } from '@/components/vscode/FileViewer';
 import { CommandPalette } from '@/components/search/CommandPalette';
 import {
   extractFallbackEntriesFromDrop,
@@ -957,6 +958,20 @@ export const App: React.FC = () => {
       );
     },
     [client, openTabInGroup]
+  );
+
+  const openFile = useCallback(
+    (node: { path: string; name: string }, group?: 'primary' | 'split') => {
+      openTabInGroup(
+        {
+          id: `file:${node.path}`,
+          kind: 'file',
+          title: node.name,
+        },
+        group
+      );
+    },
+    [openTabInGroup]
   );
 
   // Open a Database in a VS Code Tab
@@ -3228,6 +3243,81 @@ export const App: React.FC = () => {
     [client, closeTab, closeSplitTab, handleSetFavoriteNoteIds]
   );
 
+  const handleRenameFile = useCallback(
+    async (filePath: string, newName: string) => {
+      if (!client.renameVaultFile) return;
+      const res = await client.renameVaultFile(filePath, newName);
+      if (!res || res.newPath === res.oldPath) return;
+      const oldTabId = `file:${res.oldPath}`;
+      const newTabId = `file:${res.newPath}`;
+      const nextName = res.newPath.split('/').pop() || newName;
+      const renameInList = (list: EditorTab[]) =>
+        list.map((t) =>
+          t.id === oldTabId ? { ...t, id: newTabId, title: nextName } : t
+        );
+      setOpenTabs(renameInList);
+      setSplitTabs(renameInList);
+      if (activeTabId === oldTabId) setActiveTabId(newTabId);
+      if (splitActiveTabId === oldTabId) setSplitActiveTabId(newTabId);
+      if (favoriteNoteIdsRef.current.includes(res.oldPath)) {
+        void handleSetFavoriteNoteIds(
+          favoriteNoteIdsRef.current.map((id) =>
+            id === res.oldPath ? res.newPath : id
+          )
+        );
+      }
+      const index = await client.scanVault();
+      setVault(index);
+    },
+    [client, activeTabId, splitActiveTabId, handleSetFavoriteNoteIds]
+  );
+
+  const handleMoveFile = useCallback(
+    async (filePath: string, targetFolder: string) => {
+      if (!client.moveVaultFile) return;
+      const res = await client.moveVaultFile(filePath, targetFolder);
+      if (!res || res.newPath === res.oldPath) return;
+      const oldTabId = `file:${res.oldPath}`;
+      const newTabId = `file:${res.newPath}`;
+      const nextName = res.newPath.split('/').pop() || res.newPath;
+      const moveInList = (list: EditorTab[]) =>
+        list.map((t) =>
+          t.id === oldTabId ? { ...t, id: newTabId, title: nextName } : t
+        );
+      setOpenTabs(moveInList);
+      setSplitTabs(moveInList);
+      if (activeTabId === oldTabId) setActiveTabId(newTabId);
+      if (splitActiveTabId === oldTabId) setSplitActiveTabId(newTabId);
+      if (favoriteNoteIdsRef.current.includes(res.oldPath)) {
+        void handleSetFavoriteNoteIds(
+          favoriteNoteIdsRef.current.map((id) =>
+            id === res.oldPath ? res.newPath : id
+          )
+        );
+      }
+      const index = await client.scanVault();
+      setVault(index);
+    },
+    [client, activeTabId, splitActiveTabId, handleSetFavoriteNoteIds]
+  );
+
+  const handleDeleteFile = useCallback(
+    async (filePath: string) => {
+      if (!client.deleteVaultFile) return;
+      await client.deleteVaultFile(filePath);
+      closeTab(`file:${filePath}`);
+      closeSplitTab(`file:${filePath}`);
+      if (favoriteNoteIdsRef.current.includes(filePath)) {
+        void handleSetFavoriteNoteIds(
+          favoriteNoteIdsRef.current.filter((id) => id !== filePath)
+        );
+      }
+      const index = await client.scanVault();
+      setVault(index);
+    },
+    [client, closeTab, closeSplitTab, handleSetFavoriteNoteIds]
+  );
+
   const applySwitchedVault = useCallback(
     async (newIndex: VaultIndex, options?: { skipDefaultNote?: boolean }) => {
       setRolePreview(null);
@@ -4833,6 +4923,7 @@ export const App: React.FC = () => {
             onSelectNote={openNote}
             onSelectDatabase={(dbId) => openDatabase(dbId)}
             onSelectCanvas={(canvasId) => openCanvas(canvasId)}
+            onSelectFile={(node) => openFile(node)}
             onSelectTab={setActiveTabId}
             onCloseTab={closeTab}
             onCreateNote={(folder) => handleCreateNote(folder || '')}
@@ -4849,16 +4940,19 @@ export const App: React.FC = () => {
             onRenameNote={handleRenameNote}
             onRenameCanvas={handleRenameCanvas}
             onRenameDatabase={handleRenameDatabase}
+            onRenameFile={handleRenameFile}
             onRenameFolder={handleRenameFolder}
             onMoveNote={handleMoveNote}
             onMoveDatabase={handleMoveDatabase}
             onMoveCanvas={handleMoveCanvas}
+            onMoveFile={handleMoveFile}
             onMoveFolder={handleMoveFolder}
             onImportExternalDrop={handleImportExternalDrop}
             onDuplicateNote={handleDuplicateNote}
             onDeleteNote={handleDeleteNote}
             onDeleteCanvas={handleDeleteCanvas}
             onDeleteDatabase={handleDeleteDatabase}
+            onDeleteFile={handleDeleteFile}
             onDeleteFolder={handleDeleteFolder}
             onRevealInFileManager={(relPath) => client.revealInFileManager(relPath)}
             platform={client.platform}
@@ -5156,6 +5250,36 @@ export const App: React.FC = () => {
                     onTurnIntoPage={handleNavigateWikilink}
                   />
                 )}
+
+                {activeTab?.kind === 'file' && (() => {
+                  const filePath = activeTab.id.replace(/^file:/, '');
+                  const findFileNode = (nodes: typeof vault.tree): (typeof vault.tree)[number] | undefined => {
+                    for (const n of nodes) {
+                      if (n.type === 'file' && n.path === filePath) return n;
+                      if (n.children) {
+                        const found = findFileNode(n.children);
+                        if (found) return found;
+                      }
+                    }
+                    return undefined;
+                  };
+                  const fileNode = findFileNode(vault.tree);
+                  return (
+                    <FileViewer
+                      filePath={filePath}
+                      fileName={fileNode?.name || activeTab.title}
+                      fileKind={fileNode?.fileKind}
+                      fileSize={fileNode?.fileSize}
+                      platform={client.platform}
+                      readOnly={!vaultIdentity.canEditContent}
+                      resolveAssetUrl={(rel) => client.resolveAssetUrl(rel)}
+                      readTextFile={client.readTextFile}
+                      writeTextFile={client.writeTextFile}
+                      onRevealInFileManager={(rel) => client.revealInFileManager(rel)}
+                      onOpenExternal={client.openAsset}
+                    />
+                  );
+                })()}
 
                 {activeTab?.kind === 'graph' && (
                   <GraphView
@@ -5494,6 +5618,35 @@ export const App: React.FC = () => {
                           onTurnIntoPage={handleNavigateWikilink}
                         />
                       )}
+                      {splitTab.kind === 'file' && (() => {
+                        const filePath = splitTab.id.replace(/^file:/, '');
+                        const findFileNode = (nodes: typeof vault.tree): (typeof vault.tree)[number] | undefined => {
+                          for (const n of nodes) {
+                            if (n.type === 'file' && n.path === filePath) return n;
+                            if (n.children) {
+                              const found = findFileNode(n.children);
+                              if (found) return found;
+                            }
+                          }
+                          return undefined;
+                        };
+                        const fileNode = findFileNode(vault.tree);
+                        return (
+                          <FileViewer
+                            filePath={filePath}
+                            fileName={fileNode?.name || splitTab.title}
+                            fileKind={fileNode?.fileKind}
+                            fileSize={fileNode?.fileSize}
+                            platform={client.platform}
+                            readOnly={!vaultIdentity.canEditContent}
+                            resolveAssetUrl={(rel) => client.resolveAssetUrl(rel)}
+                            readTextFile={client.readTextFile}
+                            writeTextFile={client.writeTextFile}
+                            onRevealInFileManager={(rel) => client.revealInFileManager(rel)}
+                            onOpenExternal={client.openAsset}
+                          />
+                        );
+                      })()}
                       {splitTab.kind === 'graph' && (
                         <GraphView
                           notes={vault.notes}
@@ -5970,6 +6123,8 @@ export const App: React.FC = () => {
                   ? editorMode === 'source'
                     ? 'Canvas YAML/JSON'
                     : 'Canvas'
+                  : activeTab?.kind === 'file'
+                    ? 'File'
                   : activeTab?.kind === 'graph'
                   ? 'Graph View'
                   : activeTab?.kind === 'settings'

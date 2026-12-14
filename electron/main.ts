@@ -173,6 +173,11 @@ import {
   updateDatabaseConfig,
   updateMember,
   writeCanvas,
+  deleteVaultFile,
+  moveVaultFile,
+  readVaultTextFile,
+  renameVaultFile,
+  writeVaultTextFile,
   writeInk,
   writeMembersBase,
   writeNote,
@@ -2689,6 +2694,35 @@ function resetTeamspaceSessionForVaultSwitch(): void {
     } catch {
       return false;
     }
+  });
+
+  ipcMain.handle('file:read-text', async (_event, relativePath: string) => {
+    return readVaultTextFile(activeVaultPath, relativePath);
+  });
+
+  ipcMain.handle(
+    'file:write-text',
+    async (_event, relativePath: string, content: string) => {
+      return writeVaultTextFile(activeVaultPath, relativePath, content);
+    }
+  );
+
+  ipcMain.handle(
+    'file:rename',
+    async (_event, relativePath: string, newName: string) => {
+      return renameVaultFile(activeVaultPath, relativePath, newName);
+    }
+  );
+
+  ipcMain.handle(
+    'file:move',
+    async (_event, relativePath: string, targetFolder: string) => {
+      return moveVaultFile(activeVaultPath, relativePath, targetFolder);
+    }
+  );
+
+  ipcMain.handle('file:delete', async (_event, relativePath: string) => {
+    return deleteVaultFile(activeVaultPath, relativePath);
   });
 
   ipcMain.handle(

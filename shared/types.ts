@@ -18,6 +18,9 @@ export type AccentColorPreset =
   | 'rose'
   | 'custom';
 
+import type { VaultFileKind } from './fileKinds';
+export type { VaultFileKind } from './fileKinds';
+
 export type VaultKind = 'personal' | 'team';
 
 export interface VaultProfile {
@@ -401,8 +404,11 @@ export interface VaultTreeNode {
   id: string;
   name: string;
   path: string;
-  type: 'folder' | 'note' | 'canvas' | 'base';
+  type: 'folder' | 'note' | 'canvas' | 'base' | 'file';
   icon?: string;
+  fileExt?: string;
+  fileKind?: VaultFileKind;
+  fileSize?: number;
   isBase?: boolean;
   /** @deprecated use isBase */
   isDatabase?: boolean;
@@ -959,6 +965,19 @@ export interface KalemAPI {
     targetFolder?: string
   ) => Promise<ExternalImportResult>;
   revealInFileManager: (relativePath: string) => Promise<boolean>;
+  readTextFile?: (
+    relativePath: string
+  ) => Promise<{ content: string; size: number; updatedAt: number } | null>;
+  writeTextFile?: (relativePath: string, content: string) => Promise<boolean>;
+  renameVaultFile?: (
+    relativePath: string,
+    newName: string
+  ) => Promise<{ oldPath: string; newPath: string } | null>;
+  moveVaultFile?: (
+    relativePath: string,
+    targetFolder: string
+  ) => Promise<{ oldPath: string; newPath: string } | null>;
+  deleteVaultFile?: (relativePath: string) => Promise<boolean>;
   createDatabase: (options: {
     parentFolder?: string;
     name: string;

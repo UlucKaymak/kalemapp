@@ -53,6 +53,16 @@ const api: KalemAPI = {
     ipcRenderer.invoke('vault:import-external', sourcePaths, targetFolder),
   revealInFileManager: (relativePath) =>
     ipcRenderer.invoke('fs:reveal', relativePath),
+  readTextFile: (relativePath) =>
+    ipcRenderer.invoke('file:read-text', relativePath),
+  writeTextFile: (relativePath, content) =>
+    ipcRenderer.invoke('file:write-text', relativePath, content),
+  renameVaultFile: (relativePath, newName) =>
+    ipcRenderer.invoke('file:rename', relativePath, newName),
+  moveVaultFile: (relativePath, targetFolder) =>
+    ipcRenderer.invoke('file:move', relativePath, targetFolder),
+  deleteVaultFile: (relativePath) =>
+    ipcRenderer.invoke('file:delete', relativePath),
   createDatabase: (options) => ipcRenderer.invoke('db:create', options),
   updateDatabaseConfig: (config) => ipcRenderer.invoke('db:update-config', config),
   renameDatabase: (baseId, newName) => ipcRenderer.invoke('db:rename', baseId, newName),

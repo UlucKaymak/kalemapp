@@ -1130,6 +1130,11 @@ function createBrowserFallbackAPI(): KalemAPI {
       return result;
     },
     revealInFileManager: async () => false,
+    readTextFile: async () => null,
+    writeTextFile: async () => false,
+    renameVaultFile: async () => null,
+    moveVaultFile: async () => null,
+    deleteVaultFile: async () => false,
     createDatabase: async (options) => {
       const store = loadMemoryStore();
       const loc = getBrowserLocale();

@@ -35,14 +35,19 @@ import {
   Copy,
   Database,
   ExternalLink,
+  File as FileIcon,
+  FileCode,
   FilePlus,
   FileText,
+  Film,
   Folder,
   FolderPlus,
   HardDrive,
   Hash,
+  Image as ImageIcon,
   LayoutDashboard,
   Lock,
+  Music,
   Network,
   Pencil,
   Pin,
@@ -59,7 +64,7 @@ import {
 
 export interface EditorTab {
   id: string;
-  kind: 'note' | 'database' | 'canvas' | 'graph' | 'members' | 'settings' | 'home';
+  kind: 'note' | 'database' | 'canvas' | 'file' | 'graph' | 'members' | 'settings' | 'home';
   title: string;
   icon?: string;
   pinned?: boolean;
@@ -93,6 +98,7 @@ interface SideBarProps {
   onSelectNote: (noteId: string) => void;
   onSelectDatabase: (dbId: string) => void;
   onSelectCanvas?: (canvasId: string) => void;
+  onSelectFile?: (node: VaultTreeNode) => void;
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
   onCreateNote: (folder?: string) => void;
@@ -102,10 +108,12 @@ interface SideBarProps {
   onRenameNote: (noteId: string, newTitle: string) => Promise<void>;
   onRenameCanvas?: (canvasId: string, newName: string) => Promise<void>;
   onRenameDatabase?: (baseId: string, newName: string) => Promise<void>;
+  onRenameFile?: (filePath: string, newName: string) => Promise<void>;
   onRenameFolder?: (folderPath: string, newName: string) => Promise<void>;
   onMoveNote: (noteId: string, targetFolder: string) => Promise<void>;
   onMoveDatabase?: (baseId: string, targetFolder: string) => Promise<void>;
   onMoveCanvas?: (canvasId: string, targetFolder: string) => Promise<void>;
+  onMoveFile?: (filePath: string, targetFolder: string) => Promise<void>;
   onMoveFolder?: (folderPath: string, targetFolder: string) => Promise<void>;
   onImportExternalDrop?: (
     dataTransfer: DataTransfer,
@@ -115,6 +123,7 @@ interface SideBarProps {
   onDeleteNote: (noteId: string) => Promise<void>;
   onDeleteCanvas?: (canvasId: string) => Promise<void>;
   onDeleteDatabase?: (baseId: string) => Promise<void>;
+  onDeleteFile?: (filePath: string) => Promise<void>;
   onDeleteFolder: (folderPath: string) => Promise<void>;
   onRevealInFileManager: (relativePath: string) => Promise<boolean>;
   platform: string;
@@ -166,6 +175,7 @@ export const SideBar: React.FC<SideBarProps> = ({
   onSelectNote,
   onSelectDatabase,
   onSelectCanvas,
+  onSelectFile,
   onSelectTab,
   onCloseTab,
   onCreateNote,
@@ -175,16 +185,19 @@ export const SideBar: React.FC<SideBarProps> = ({
   onRenameNote,
   onRenameCanvas,
   onRenameDatabase,
+  onRenameFile,
   onRenameFolder,
   onMoveNote,
   onMoveDatabase,
   onMoveCanvas,
+  onMoveFile,
   onMoveFolder,
   onImportExternalDrop,
   onDuplicateNote,
   onDeleteNote,
   onDeleteCanvas,
   onDeleteDatabase,
+  onDeleteFile,
   onDeleteFolder,
   onRevealInFileManager,
   platform,
@@ -266,7 +279,7 @@ export const SideBar: React.FC<SideBarProps> = ({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [draggedItem, setDraggedItem] = useState<{
-    type: 'note' | 'base' | 'canvas' | 'folder';
+    type: 'note' | 'base' | 'canvas' | 'file' | 'folder';
     id: string;
     path: string;
   } | null>(null);
@@ -303,7 +316,7 @@ export const SideBar: React.FC<SideBarProps> = ({
 
   const resolveDroppedItem = (
     e: React.DragEvent
-  ): { type: 'note' | 'base' | 'canvas' | 'folder'; id: string; path: string } | null => {
+  ): { type: 'note' | 'base' | 'canvas' | 'file' | 'folder'; id: string; path: string } | null => {
     if (draggedItem) return draggedItem;
     const raw = e.dataTransfer.getData(TREE_DRAG_MIME);
     if (raw) {
@@ -360,6 +373,9 @@ export const SideBar: React.FC<SideBarProps> = ({
     } else if (item.type === 'canvas') {
       onDropped?.();
       await onMoveCanvas?.(item.id, targetFolder);
+    } else if (item.type === 'file') {
+      onDropped?.();
+      await onMoveFile?.(item.path, targetFolder);
     } else {
       onDropped?.();
       await onMoveNote(item.id, targetFolder);
@@ -385,6 +401,8 @@ export const SideBar: React.FC<SideBarProps> = ({
       await onRenameCanvas?.(node.id, trimmed);
     } else if (node.type === 'base') {
       await onRenameDatabase?.(node.id, trimmed);
+    } else if (node.type === 'file') {
+      await onRenameFile?.(node.path, trimmed);
     } else if (node.type === 'folder') {
       const wasOpen = Boolean(expandedFolders[node.id]);
       const lastSlash = node.path.lastIndexOf('/');
@@ -664,12 +682,48 @@ export const SideBar: React.FC<SideBarProps> = ({
 
     const isCanvas = node.type === 'canvas';
     const isBaseFile = node.type === 'base';
+    const isGenericFile = node.type === 'file';
+    const isExternalFile = isGenericFile && node.fileKind === 'external';
     const isActive = isBaseFile
       ? activeTabId === `db:${node.id}`
       : isCanvas
         ? activeTabId === `canvas:${node.id}`
-        : activeTabId === `note:${node.id}`;
+        : isGenericFile
+          ? activeTabId === `file:${node.id}`
+          : activeTabId === `note:${node.id}`;
     const isRenaming = renamingId === node.id;
+
+    const openInFmText =
+      platform === 'darwin'
+        ? isEn
+          ? 'Open in Finder'
+          : "Finder'da Aç"
+        : platform === 'win32'
+          ? isEn
+            ? 'Open in Explorer'
+            : "Explorer'da Aç"
+          : isEn
+            ? 'Open in File Manager'
+            : 'Dosya Yöneticisinde Aç';
+
+    const renderFileTypeIcon = () => {
+      if (node.fileKind === 'pdf') {
+        return <FileText size={13} className="text-[var(--accent)]" />;
+      }
+      if (node.fileKind === 'text') {
+        return <FileCode size={13} className="text-[var(--text-secondary)]" />;
+      }
+      if (node.fileKind === 'image') {
+        return <ImageIcon size={13} className="text-[var(--accent)]" />;
+      }
+      if (node.fileKind === 'video') {
+        return <Film size={13} className="text-[var(--accent)]" />;
+      }
+      if (node.fileKind === 'audio') {
+        return <Music size={13} className="text-[var(--accent)]" />;
+      }
+      return <FileIcon size={13} className="text-[var(--text-muted)]" />;
+    };
 
     if (isRenaming) {
       return (
@@ -693,6 +747,8 @@ export const SideBar: React.FC<SideBarProps> = ({
                 size={13}
                 className="text-[var(--accent)]"
               />
+            ) : isGenericFile ? (
+              renderFileTypeIcon()
             ) : (
               <AppIcon
                 icon={node.icon}
@@ -731,11 +787,13 @@ export const SideBar: React.FC<SideBarProps> = ({
         draggable
         onDragStart={(e) => {
           e.stopPropagation();
-          const itemType: 'note' | 'base' | 'canvas' = isBaseFile
+          const itemType: 'note' | 'base' | 'canvas' | 'file' = isBaseFile
             ? 'base'
             : isCanvas
               ? 'canvas'
-              : 'note';
+              : isGenericFile
+                ? 'file'
+                : 'note';
           const payload = {
             type: itemType,
             id: node.id,
@@ -757,14 +815,16 @@ export const SideBar: React.FC<SideBarProps> = ({
             ? onSelectDatabase(node.id)
             : isCanvas
               ? onSelectCanvas?.(node.id)
-              : onSelectNote(node.id)
+              : isGenericFile
+                ? onSelectFile?.(node)
+                : onSelectNote(node.id)
         }
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
           setContextMenu({ x: e.clientX, y: e.clientY, node });
         }}
-        className={`w-full flex items-center gap-1.5 ${
+        className={`group w-full flex items-center gap-1.5 ${
           compactDensity ? 'h-[21px]' : 'h-[24px]'
         } pr-2 text-[13px] text-left cursor-pointer select-none transition-colors outline-none ${
           draggedItem?.id === node.id ? 'opacity-45' : ''
@@ -790,6 +850,8 @@ export const SideBar: React.FC<SideBarProps> = ({
               size={13}
               className="text-[var(--accent)]"
             />
+          ) : isGenericFile ? (
+            renderFileTypeIcon()
           ) : (
             <AppIcon
               icon={node.icon}
@@ -816,6 +878,25 @@ export const SideBar: React.FC<SideBarProps> = ({
         {isCanvas && (
           <span className="text-[9px] font-mono-code px-1 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)]">
             CANVAS
+          </span>
+        )}
+        {isGenericFile && isExternalFile && (
+          <span
+            role="button"
+            tabIndex={-1}
+            onClick={(e) => {
+              e.stopPropagation();
+              void onRevealInFileManager(node.path);
+            }}
+            title={openInFmText}
+            className="text-[9px] font-mono-code px-1 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] shrink-0"
+          >
+            {openInFmText}
+          </span>
+        )}
+        {isGenericFile && !isExternalFile && node.fileExt && (
+          <span className="text-[9px] font-mono-code px-1 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)] uppercase shrink-0">
+            {node.fileExt}
           </span>
         )}
       </button>
@@ -897,7 +978,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                 const note = notes.find((n) => n.id === id);
                 const db = databases.find((d) => d.id === id);
                 if (!treeNode && !note && !db) return null;
-                const kind: 'note' | 'base' | 'canvas' | 'folder' = treeNode
+                const kind: 'note' | 'base' | 'canvas' | 'file' | 'folder' = treeNode
                   ? treeNode.type
                   : db
                     ? 'base'
@@ -920,7 +1001,9 @@ export const SideBar: React.FC<SideBarProps> = ({
                       ? activeTabId === `db:${id}`
                       : kind === 'canvas'
                         ? activeTabId === `canvas:${id}`
-                        : Boolean(treeNode?.isDatabase) && activeTabId === `db:${id}`;
+                        : kind === 'file'
+                          ? activeTabId === `file:${id}`
+                          : Boolean(treeNode?.isDatabase) && activeTabId === `db:${id}`;
                 return {
                   id,
                   kind,
@@ -929,6 +1012,8 @@ export const SideBar: React.FC<SideBarProps> = ({
                   icon,
                   isFavActive,
                   isDatabaseFolder: Boolean(treeNode?.isDatabase),
+                  fileExt: treeNode?.fileExt,
+                  treeNode,
                 };
               })
               .filter((item): item is NonNullable<typeof item> => Boolean(item));
@@ -1013,6 +1098,8 @@ export const SideBar: React.FC<SideBarProps> = ({
                               onSelectDatabase(fav.id);
                             } else if (fav.kind === 'canvas') {
                               onSelectCanvas?.(fav.id);
+                            } else if (fav.kind === 'file') {
+                              if (fav.treeNode) onSelectFile?.(fav.treeNode);
                             } else if (fav.kind === 'folder') {
                               if (fav.isDatabaseFolder) {
                                 onSelectDatabase(fav.id);
@@ -1077,6 +1164,11 @@ export const SideBar: React.FC<SideBarProps> = ({
                           {fav.kind === 'canvas' && (
                             <span className="text-[8.5px] font-mono-code px-1 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)] shrink-0">
                               CANVAS
+                            </span>
+                          )}
+                          {fav.kind === 'file' && fav.fileExt && (
+                            <span className="text-[8.5px] font-mono-code px-1 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)] uppercase shrink-0">
+                              {fav.fileExt}
                             </span>
                           )}
                         </div>
@@ -2238,7 +2330,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                     className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
                   >
                     <LayoutDashboard size={13} className="text-[var(--text-secondary)]" />
-                    <span>{isEn ? 'New Canvas' : 'Yeni Canvas'}</span>
+                    <span>{isEn ? 'New Canvas (.canvas)' : 'Yeni Canvas (.canvas)'}</span>
                   </button>
                 )}
                 <div className="my-1 border-t border-[var(--vsc-border)]" />
@@ -2347,7 +2439,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                               size={13}
                               className="text-[var(--text-secondary)]"
                             />
-                            <span>{isEn ? 'New Canvas' : 'Yeni Canvas'}</span>
+                            <span>{isEn ? 'New Canvas (.canvas)' : 'Yeni Canvas (.canvas)'}</span>
                           </button>
                         )}
                         <div className="my-1 border-t border-[var(--vsc-border)]" />
@@ -2471,11 +2563,23 @@ export const SideBar: React.FC<SideBarProps> = ({
                     >
                       <ExternalLink size={13} className="text-[var(--text-secondary)]" />
                       <span>
-                        {platform === 'darwin'
-                          ? t('sidebar.revealMac')
-                          : platform === 'win32'
-                            ? t('sidebar.revealWin')
-                            : t('sidebar.revealLinux')}
+                        {ctxNode.type === 'file' && ctxNode.fileKind === 'external'
+                          ? platform === 'darwin'
+                            ? isEn
+                              ? 'Open in Finder'
+                              : "Finder'da Aç"
+                            : platform === 'win32'
+                              ? isEn
+                                ? 'Open in Explorer'
+                                : "Explorer'da Aç"
+                              : isEn
+                                ? 'Open in File Manager'
+                                : 'Dosya Yöneticisinde Aç'
+                          : platform === 'darwin'
+                            ? t('sidebar.revealMac')
+                            : platform === 'win32'
+                              ? t('sidebar.revealWin')
+                              : t('sidebar.revealLinux')}
                       </span>
                     </button>
 
@@ -2491,6 +2595,8 @@ export const SideBar: React.FC<SideBarProps> = ({
                           await onDeleteCanvas?.(ctxNode.id);
                         } else if (ctxNode.type === 'base') {
                           await onDeleteDatabase?.(ctxNode.id);
+                        } else if (ctxNode.type === 'file') {
+                          await onDeleteFile?.(ctxNode.path);
                         } else {
                           await onDeleteFolder(ctxNode.path);
                         }

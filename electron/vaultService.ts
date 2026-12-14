@@ -52,6 +52,10 @@ import {
   slugifyHandle,
 } from '../shared/frontmatter';
 import {
+  classifyVaultFile,
+  getFileExtension,
+} from '../shared/fileKinds';
+import {
   isBaseFilePath,
   normalizeBaseConfig,
   parseBaseFileContent,
@@ -456,6 +460,24 @@ export async function scanVault(
           });
         } catch (err) {
           console.error('[kalem] Failed to parse note:', relPosix, err);
+        }
+      } else if (entry.isFile()) {
+        try {
+          const absPath = ensureInsideVault(vaultPath, relPosix);
+          const stat = await fs.stat(absPath);
+          const fileExt = getFileExtension(entryName);
+          const fileKind = classifyVaultFile(entryName);
+          nodes.push({
+            id: relPosix,
+            name: entryName,
+            path: relPosix,
+            type: 'file',
+            fileExt,
+            fileKind,
+            fileSize: stat.size,
+          });
+        } catch (err) {
+          console.error('[kalem] Failed to stat file:', relPosix, err);
         }
       }
     }
@@ -3297,4 +3319,87 @@ export async function syncUserProfileToVaultMembers(
   };
   await writeMembersFile(vaultPath, members);
   return true;
+}
+
+export async function readVaultTextFile(
+  vaultPath: string,
+  relativePath: string
+): Promise<{ content: string; size: number; updatedAt: number } | null> {
+  try {
+    const absPath = ensureInsideVault(vaultPath, relativePath);
+    const [stat, content] = await Promise.all([
+      fs.stat(absPath),
+      fs.readFile(absPath, 'utf8'),
+    ]);
+    if (!stat.isFile()) return null;
+    return {
+      content,
+      size: stat.size,
+      updatedAt: stat.mtimeMs,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function writeVaultTextFile(
+  vaultPath: string,
+  relativePath: string,
+  content: string
+): Promise<boolean> {
+  try {
+    const absPath = ensureInsideVault(vaultPath, relativePath);
+    await atomicWriteFile(absPath, content);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function renameVaultFile(
+  vaultPath: string,
+  relativePath: string,
+  newName: string
+): Promise<{ oldPath: string; newPath: string } | null> {
+  const clean = newName.trim().replace(/[/\\:*?"<>|]/g, '');
+  if (!clean) return null;
+  const oldAbs = ensureInsideVault(vaultPath, relativePath);
+  const parts = relativePath.split('/');
+  const folder = parts.length > 1 ? parts.slice(0, -1).join('/') : '';
+  const newPath = folder ? `${folder}/${clean}` : clean;
+  if (newPath === relativePath) return { oldPath: relativePath, newPath };
+  const newAbs = ensureInsideVault(vaultPath, newPath);
+  await fs.rename(oldAbs, newAbs);
+  return { oldPath: relativePath, newPath };
+}
+
+export async function moveVaultFile(
+  vaultPath: string,
+  relativePath: string,
+  targetFolder: string
+): Promise<{ oldPath: string; newPath: string } | null> {
+  const cleanTarget = toPosix(targetFolder).replace(/^\/+|\/+$/g, '');
+  const parts = relativePath.split('/');
+  const fileName = parts[parts.length - 1];
+  const currentFolder = parts.length > 1 ? parts.slice(0, -1).join('/') : '';
+  if (cleanTarget === currentFolder) return { oldPath: relativePath, newPath: relativePath };
+  const newPath = cleanTarget ? `${cleanTarget}/${fileName}` : fileName;
+  const oldAbs = ensureInsideVault(vaultPath, relativePath);
+  const newAbs = ensureInsideVault(vaultPath, newPath);
+  await fs.mkdir(path.dirname(newAbs), { recursive: true });
+  await fs.rename(oldAbs, newAbs);
+  return { oldPath: relativePath, newPath };
+}
+
+export async function deleteVaultFile(
+  vaultPath: string,
+  relativePath: string
+): Promise<boolean> {
+  try {
+    const absPath = ensureInsideVault(vaultPath, relativePath);
+    await fs.rm(absPath, { force: true });
+    return true;
+  } catch {
+    return false;
+  }
 }
