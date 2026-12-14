@@ -216,7 +216,7 @@ export function genStrokeId(): string {
 }
 
 /**
- * Snaps a straight line endpoint to the nearest 45° angle increment (0°, 45°, 90°, ...)
+ * Snaps a straight line endpoint to the nearest 15° angle increment (0°, 15°, 30°, 45°, ...)
  * when Shift is held during Pen or Highlighter drawing.
  */
 export function snapStraightLineEndpoint(
@@ -228,7 +228,8 @@ export function snapStraightLineEndpoint(
   const dist = Math.hypot(dx, dy);
   if (dist < 1) return [start[0], start[1]];
   const angle = Math.atan2(dy, dx);
-  const snappedAngle = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+  const step = Math.PI / 12; // 15°
+  const snappedAngle = Math.round(angle / step) * step;
   return [
     Math.round((start[0] + Math.cos(snappedAngle) * dist) * 10) / 10,
     Math.round((start[1] + Math.sin(snappedAngle) * dist) * 10) / 10,

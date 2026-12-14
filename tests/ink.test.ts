@@ -88,18 +88,28 @@ describe('Ink Engine (Smoothing, Stylus Pressure & Object Eraser)', () => {
     expect(hitTestStroke(stroke, -50, -50, 12)).toBe(false);
   });
 
-  it('snaps Shift straight-line endpoints to 45° increments and generates evenly spaced points', () => {
-    // Almost horizontal -> snaps strictly to horizontal (dy = 0)
-    const horiz = snapStraightLineEndpoint([10, 50], [110, 58]);
+  it('snaps Shift straight-line endpoints to 15° increments and generates evenly spaced points', () => {
+    // Almost horizontal (within 7.5°) -> snaps strictly to 0° (dy = 0)
+    const horiz = snapStraightLineEndpoint([10, 50], [110, 56]);
     expect(horiz[1]).toBe(50);
     expect(horiz[0]).toBeGreaterThan(100);
 
-    // Almost vertical -> snaps strictly to vertical (dx = 0)
+    // Near 15° (~17°) -> snaps to exact 15°
+    const deg15 = snapStraightLineEndpoint([0, 0], [100, 30]);
+    const angle15 = (Math.atan2(deg15[1], deg15[0]) * 180) / Math.PI;
+    expect(Math.abs(angle15 - 15)).toBeLessThan(0.2);
+
+    // Near 30° (~28°) -> snaps to exact 30°
+    const deg30 = snapStraightLineEndpoint([0, 0], [100, 53]);
+    const angle30 = (Math.atan2(deg30[1], deg30[0]) * 180) / Math.PI;
+    expect(Math.abs(angle30 - 30)).toBeLessThan(0.2);
+
+    // Almost vertical (within 7.5°) -> snaps strictly to 90° (dx = 0)
     const vert = snapStraightLineEndpoint([20, 20], [26, 120]);
     expect(vert[0]).toBe(20);
     expect(vert[1]).toBeGreaterThan(110);
 
-    // Near 45° diagonal -> |dx| == |dy|
+    // Near 45° diagonal (~42.6°) -> |dx| == |dy|
     const diag = snapStraightLineEndpoint([0, 0], [100, 92]);
     expect(Math.abs(diag[0] - diag[1])).toBeLessThan(0.5);
 

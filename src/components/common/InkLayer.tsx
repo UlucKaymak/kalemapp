@@ -540,7 +540,7 @@ export const InkLayer: React.FC<InkLayerProps> = ({
         const pt = clientToStoredPoint(ev.clientX, ev.clientY);
         setCursorPos({ x: pt.lx, y: pt.ly });
 
-        // Hold Shift for razor-sharp 0°/45°/90° straight underlines & highlights
+        // Hold Shift for razor-sharp 15°-snapped straight underlines & highlights
         if (ev.shiftKey) {
           const snappedEnd = snapStraightLineEndpoint(startPt, [pt.sx, pt.sy]);
           points = buildStraightLinePoints(startPt, snappedEnd);
