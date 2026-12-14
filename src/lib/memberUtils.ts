@@ -13,7 +13,18 @@ export interface MemberColorOption {
   bg: string;
   fg: string;
   dot: string;
+  textOnDot?: string;
 }
+
+export const ACCENT_MEMBER_COLOR: MemberColorOption = {
+  id: 'accent',
+  labelTr: 'Vurgu Rengi (Accent)',
+  labelEn: 'Accent Color',
+  bg: 'var(--accent-soft)',
+  fg: 'var(--accent)',
+  dot: 'var(--accent)',
+  textOnDot: 'var(--accent-fg)',
+};
 
 export const MEMBER_COLOR_OPTIONS: MemberColorOption[] = [
   {
@@ -145,6 +156,7 @@ export function getMemberStatusLabel(
 
 export function getMemberColorStyle(colorId?: string): MemberColorOption {
   const key = (colorId || '').trim().toLowerCase();
+  if (key === 'accent') return ACCENT_MEMBER_COLOR;
   const preset = MEMBER_COLOR_OPTIONS.find((c) => c.id === key);
   if (preset) return preset;
   if (/^#[0-9a-f]{6}$/i.test(key)) {

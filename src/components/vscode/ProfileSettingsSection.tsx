@@ -414,6 +414,26 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
             </label>
             <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] min-h-[32px]">
               <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  title={
+                    isEn
+                      ? 'Follow app Accent Color'
+                      : 'Uygulama Vurgu Rengini (Accent) kullan'
+                  }
+                  onClick={() => setColor('accent')}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10.5px] font-medium transition cursor-pointer ${
+                    color === 'accent'
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'border-[var(--vsc-border-strong)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                  }`}
+                >
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  />
+                  <span>{isEn ? 'Accent' : 'Accent'}</span>
+                </button>
                 {MEMBER_COLOR_OPTIONS.map((c) => {
                   const active = color === c.id;
                   return (
@@ -448,7 +468,13 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
                 >
                   <input
                     type="color"
-                    value={isCustomHex ? color : activeColorStyle.dot}
+                    value={
+                      isCustomHex
+                        ? color
+                        : /^#[0-9a-f]{6}$/i.test(activeColorStyle.dot)
+                          ? activeColorStyle.dot
+                          : '#c4623f'
+                    }
                     onChange={(e) => setColor(e.target.value.toLowerCase())}
                     className="sr-only"
                   />
@@ -463,8 +489,11 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
                   className="-rotate-12"
                 />
                 <span
-                  className="px-1.5 py-0.5 rounded-full text-[10px] font-medium text-white leading-none max-w-[140px] truncate"
-                  style={{ backgroundColor: activeColorStyle.dot }}
+                  className="px-1.5 py-0.5 rounded-full text-[10px] font-medium leading-none max-w-[140px] truncate"
+                  style={{
+                    backgroundColor: activeColorStyle.dot,
+                    color: activeColorStyle.textOnDot || '#ffffff',
+                  }}
                 >
                   {displayName.trim() || userProfile?.displayName || 'User'}
                 </span>

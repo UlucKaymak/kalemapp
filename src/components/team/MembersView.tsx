@@ -1505,8 +1505,11 @@ export const MembersView: React.FC<MembersViewProps> = ({
                       className="-rotate-12"
                     />
                     <span
-                      className="px-2 py-0.5 rounded-full text-[10.5px] font-medium text-white leading-none max-w-[140px] truncate"
-                      style={{ backgroundColor: activeColorStyle.dot }}
+                      className="px-2 py-0.5 rounded-full text-[10.5px] font-medium leading-none max-w-[140px] truncate"
+                      style={{
+                        backgroundColor: activeColorStyle.dot,
+                        color: activeColorStyle.textOnDot || '#ffffff',
+                      }}
                     >
                       {form.name.trim() || 'User'}
                     </span>
@@ -1646,7 +1649,30 @@ export const MembersView: React.FC<MembersViewProps> = ({
                     <label className="block text-[11px] font-medium text-[var(--text-muted)]">
                       {isEn ? 'Cursor Color' : 'İmleç Rengi'}
                     </label>
-                    <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] min-h-[30px]">
+                    <div className="flex items-center gap-1.5 flex-wrap px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] min-h-[30px]">
+                      <button
+                        type="button"
+                        disabled={!canEditModalTarget}
+                        title={
+                          isEn
+                            ? 'Follow app Accent Color'
+                            : 'Uygulama Vurgu Rengini (Accent) kullan'
+                        }
+                        onClick={() =>
+                          setForm((prev) => ({ ...prev, color: 'accent' }))
+                        }
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[10px] font-medium transition cursor-pointer disabled:cursor-default ${
+                          form.color === 'accent'
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'border-[var(--vsc-border-strong)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: 'var(--accent)' }}
+                        />
+                        <span>Accent</span>
+                      </button>
                       {MEMBER_COLOR_OPTIONS.map((c) => {
                         const active = form.color === c.id;
                         return (
@@ -1684,7 +1710,13 @@ export const MembersView: React.FC<MembersViewProps> = ({
                         >
                           <input
                             type="color"
-                            value={isCustomHex ? form.color : activeColorStyle.dot}
+                            value={
+                              isCustomHex
+                                ? form.color
+                                : /^#[0-9a-f]{6}$/i.test(activeColorStyle.dot)
+                                  ? activeColorStyle.dot
+                                  : '#c4623f'
+                            }
                             onChange={(e) =>
                               setForm((prev) => ({
                                 ...prev,
