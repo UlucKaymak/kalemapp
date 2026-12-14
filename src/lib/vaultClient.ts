@@ -479,6 +479,9 @@ function createBrowserFallbackAPI(): KalemAPI {
       typeof navigator !== 'undefined' && /win/i.test(navigator.platform)
         ? 'win32'
         : 'darwin',
+    hasTitleBarOverlay: false,
+    setTitleBarOverlay: async () => {},
+    runWindowMenuCommand: async () => false,
     getVaultInfo: async () => ({
       vaultPath: 'Tarayıcı Önizleme Vault',
       vaultName: 'Kalemlique Vault',

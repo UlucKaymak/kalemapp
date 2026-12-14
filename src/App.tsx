@@ -20,6 +20,7 @@ import type {
   VaultIndex,
   VaultKind,
   VaultProfile,
+  WindowMenuCommand,
 } from '@shared/types';
 import {
   decodeHtmlEntities,
@@ -32,6 +33,7 @@ import {
 import { getVaultClient } from '@/lib/vaultClient';
 import {
   applyThemeAndAccentToDom,
+  getTitleBarOverlayColors,
   resolveAppearanceMode,
 } from '@/lib/themeEngine';
 import {
@@ -583,12 +585,16 @@ export const App: React.FC = () => {
       systemAccentHex,
       customAccentHex
     );
+    if (client.hasTitleBarOverlay && client.setTitleBarOverlay) {
+      const overlayColors = getTitleBarOverlayColors(themeStyle, theme);
+      void client.setTitleBarOverlay({ ...overlayColors, height: 35 });
+    }
     localStorage.setItem('terracota_appearance_mode', appearanceMode);
     localStorage.setItem('terracota_theme_style', themeStyle);
     localStorage.setItem('terracota_theme', theme);
     localStorage.setItem('terracota_accent_preset', accentPreset);
     localStorage.setItem('terracota_custom_accent', customAccentHex);
-  }, [appearanceMode, themeStyle, theme, accentPreset, systemAccentHex, customAccentHex]);
+  }, [client, appearanceMode, themeStyle, theme, accentPreset, systemAccentHex, customAccentHex]);
 
   // Resizable VS Code Sidebar Sash handlers
   const handleStartResize = useCallback((e: React.MouseEvent) => {
@@ -1877,9 +1883,9 @@ export const App: React.FC = () => {
     [client]
   );
 
-  // Native Electron Application Menu IPC Actions
-  useEffect(() => {
-    const unsubscribe = client.onMenuAction?.((action) => {
+  // Shared Menu Action Dispatcher (Native macOS Menu + Windows VS Code Inline MenuBar)
+  const handleMenuAction = useCallback(
+    (action: string) => {
       switch (action) {
         case 'new-note':
           handleCmdNAction();
@@ -1966,27 +1972,39 @@ export const App: React.FC = () => {
         default:
           break;
       }
-    });
+    },
+    [
+      activeTabId,
+      splitActiveTabId,
+      focusedGroup,
+      closeTab,
+      closeSplitTab,
+      handleCmdNAction,
+      handleOpenFileDialog,
+      handleSwitchVault,
+      handleToggleSplit,
+      handleToggleDarkLight,
+      openGraphTab,
+      openSettingsTab,
+      openQuickOpen,
+      openCommandPalette,
+    ]
+  );
+
+  const handleWindowMenuCommand = useCallback(
+    (command: WindowMenuCommand) => {
+      void client.runWindowMenuCommand?.(command);
+    },
+    [client]
+  );
+
+  // Native Electron Application Menu IPC Actions
+  useEffect(() => {
+    const unsubscribe = client.onMenuAction?.(handleMenuAction);
     return () => {
       unsubscribe?.();
     };
-  }, [
-    client,
-    activeTabId,
-    splitActiveTabId,
-    focusedGroup,
-    closeTab,
-    closeSplitTab,
-    handleCmdNAction,
-    handleOpenFileDialog,
-    handleSwitchVault,
-    handleToggleSplit,
-    handleToggleDarkLight,
-    openGraphTab,
-    openSettingsTab,
-    openQuickOpen,
-    openCommandPalette,
-  ]);
+  }, [client, handleMenuAction]);
 
   const handleSelectActivityPanel = (panel: ActivityPanel) => {
     if (sidebarOpen && activePanel === panel) {
@@ -2256,12 +2274,15 @@ export const App: React.FC = () => {
 
   if (!vault) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[var(--vsc-editor-bg)] text-[var(--text-secondary)]">
-        <div className="flex flex-col items-center gap-3">
-          <KalemLogo size={44} />
-          <span className="text-xs text-[var(--text-muted)]">
-            {t('app.loading')}
-          </span>
+      <div className="h-screen w-screen flex flex-col bg-[var(--vsc-editor-bg)] text-[var(--text-secondary)]">
+        <div className="titlebar-drag h-[36px] shrink-0 bg-[var(--vsc-titlebar-bg)]" />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="flex flex-col items-center gap-3">
+            <KalemLogo size={44} />
+            <span className="text-xs text-[var(--text-muted)]">
+              {t('app.loading')}
+            </span>
+          </div>
         </div>
       </div>
     );
@@ -2274,6 +2295,8 @@ export const App: React.FC = () => {
       {/* 1. VS Code Top Title Bar with Command Center */}
       <TitleBar
         vaultName={vault.vaultName}
+        platform={client.platform}
+        hasTitleBarOverlay={Boolean(client.hasTitleBarOverlay)}
         sidebarOpen={sidebarOpen}
         bottomPanelOpen={bottomPanelOpen}
         inspectorOpen={inspectorOpen}
@@ -2283,6 +2306,8 @@ export const App: React.FC = () => {
         showNewFolderButton={interfacePrefs.newFolderSlots.includes('titlebar')}
         searchStyle={interfacePrefs.titleBarSearch}
         showSettingsButton={interfacePrefs.activityBar === 'hidden'}
+        onMenuAction={handleMenuAction}
+        onWindowCommand={handleWindowMenuCommand}
         onNewPage={(anchorEl) => handleNewPageButtonAction(anchorEl, focusedGroup)}
         onNewCanvas={() => void handleCreateCanvas('')}
         onNewBase={() => {

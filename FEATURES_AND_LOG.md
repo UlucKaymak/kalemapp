@@ -25,6 +25,15 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Windows İçin VS Code Tarzı Tek Satırlı Pencere Başlık Çubuğu (TitleBarOverlay & Inline MenuBar)
+- **Electron Windows Frameless + WCO (`electron/main.ts`, `electron/preload.ts`, `shared/types.ts`):**
+  - Windows (`win32`) üzerinde üst üste binen yerel OS başlık çubuğu ve yerel menü şeridi kaldırılarak `titleBarStyle: 'hidden'`, `autoHideMenuBar: true`, `setMenuBarVisibility(false)` ve yerel Windows 10/11 pencere kontrolleri + Snap Layouts destekli `titleBarOverlay` (`height: 35`) etkinleştirildi (macOS `hiddenInset` trafik ışıkları korundu).
+  - Tema değişikliklerini yerel pencere kontrollerine anlık yansıtan `window:set-titlebar-overlay` IPC kanalı ve özel menü çubuğunun yerel komutlarını (`undo`/`redo`/`cut`/`copy`/`paste`, yakınlaştırma, tam ekran, pencere küçült/büyüt/kapat, Vault klasörünü göster) çalıştıran `window:menu-command` IPC kanalı eklendi.
+- **VS Code Tarzı Satır İçi Menü Çubuğu & Tema Senkronu (`src/components/vscode/WindowMenuBar.tsx`, `src/components/vscode/TitleBar.tsx`, `src/lib/themeEngine.ts`, `src/styles/terracotta.css`, `src/App.tsx`):**
+  - Windows'ta sol üstte `KalemLogo` yanında doğrudan satır içi **Dosya / Düzenle / Görünüm / Git / Pencere / Yardım** (`File / Edit / View / Go / Window / Help`) açılır menü çubuğu eklendi; açıkken menüler arası fareyle gezinme, klavye ok tuşları (`ArrowLeft/Right/Up/Down`, `Enter`, `Escape`) ve editör odağını bozmama (`onMouseDown` koruması) sağlandı.
+  - macOS'a özel `pl-[68px]` boşluğu Windows/Linux'ta kaldırıldı, sağ tarafta yerel Windows pencere butonları için dinamik `env(titlebar-area-width)` tabanlı `.titlebar-win-overlay-inset` boşluğu eklendi ve tüm 6 tema × mod kombinasyonu için `getTitleBarOverlayColors` ile renk uyumu sağlandı; Windows/Linux kısayol ipuçları `Ctrl+` biçimine uyarlandı.
+- **Doğrulama (`tests/core.test.ts`):** Tüm tema/mod kombinasyonları için `getTitleBarOverlayColors` ve TR/EN + dev/paketli mod için `buildWindowMenus` birim testleri eklendi.
+
 ### 2026-12-14 — Kalemlique v0.5.0 Kararlı (`main`) & Beta (`beta`) Kanal Ayrımı
 - **Kanal Ayrımı (`main` vs `beta`):**
   - **Team Vault Collaboration** (Teamspace canlı WebSocket/Durable Objects senkronizasyonu, Ed25519 kimlik/kurtarma anahtarı, Cloudflare Workers auth/sync API, `.kalem/members.json`, `.kalem/members.base`, RBAC izin kilitleri, `MembersView`, `ProfileSettingsSection`, `TeamSettingsSection` ve `kalemlique://` davet akışı) **`beta`** dalına (`v0.5.1-beta`) ayrıldı.

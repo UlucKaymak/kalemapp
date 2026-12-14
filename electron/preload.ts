@@ -7,6 +7,11 @@ import type {
 
 const api: KalemAPI = {
   platform: process.platform,
+  hasTitleBarOverlay: process.platform === 'win32',
+  setTitleBarOverlay: (options) =>
+    ipcRenderer.invoke('window:set-titlebar-overlay', options),
+  runWindowMenuCommand: (command) =>
+    ipcRenderer.invoke('window:menu-command', command),
   getVaultInfo: () => ipcRenderer.invoke('vault:get-info'),
   getVaultProfiles: () => ipcRenderer.invoke('vault:get-profiles'),
   openVaultProfile: (vaultPath) => ipcRenderer.invoke('vault:open-profile', vaultPath),

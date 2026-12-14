@@ -2,6 +2,8 @@ import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import { Schema } from '@tiptap/pm/model';
 import { EditorState } from '@tiptap/pm/state';
 import { deleteTopLevelBlocks } from '../src/components/editor/blockOps';
+import { getTitleBarOverlayColors } from '../src/lib/themeEngine';
+import { buildWindowMenus } from '../src/components/vscode/WindowMenuBar';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -1254,5 +1256,68 @@ describe('Block Handle Deletion (deleteTopLevelBlocks)', () => {
     expect(next.doc.child(0).textContent).toBe('B');
     expect(next.doc.child(1).textContent).toBe('D');
     expect(deleteTopLevelBlocks(state, [99])).toBeNull();
+  });
+});
+
+describe('Windows VS Code-style TitleBar Overlay & MenuBar', () => {
+  it('resolves exact titleBarOverlay colors for every theme style and mode', () => {
+    expect(getTitleBarOverlayColors('monochrome', 'dark')).toEqual({
+      color: '#111111',
+      symbolColor: '#cccccc',
+    });
+    expect(getTitleBarOverlayColors('monochrome', 'light')).toEqual({
+      color: '#f3f3f3',
+      symbolColor: '#333333',
+    });
+    expect(getTitleBarOverlayColors('contrast', 'dark')).toEqual({
+      color: '#000000',
+      symbolColor: '#ffffff',
+    });
+    expect(getTitleBarOverlayColors('contrast', 'light')).toEqual({
+      color: '#ffffff',
+      symbolColor: '#000000',
+    });
+    expect(getTitleBarOverlayColors('catppuccin', 'dark')).toEqual({
+      color: '#11111b',
+      symbolColor: '#cdd6f4',
+    });
+    expect(getTitleBarOverlayColors('catppuccin', 'light')).toEqual({
+      color: '#dce0e8',
+      symbolColor: '#4c4f69',
+    });
+  });
+
+  it('builds localized Windows menu groups with all actions and dev-only entries', () => {
+    const enMenus = buildWindowMenus('en', false);
+    expect(enMenus.map((m) => m.label)).toEqual([
+      'File',
+      'Edit',
+      'View',
+      'Go',
+      'Window',
+      'Help',
+    ]);
+    const trMenus = buildWindowMenus('tr', true);
+    expect(trMenus.map((m) => m.label)).toEqual([
+      'Dosya',
+      'Düzenle',
+      'Görünüm',
+      'Git',
+      'Pencere',
+      'Yardım',
+    ]);
+
+    const enViewItems = enMenus.find((m) => m.id === 'view')!.items;
+    const trDevViewItems = trMenus.find((m) => m.id === 'view')!.items;
+    expect(enViewItems.some((i) => i.type === 'item' && i.id === 'toggle-devtools')).toBe(false);
+    expect(trDevViewItems.some((i) => i.type === 'item' && i.id === 'toggle-devtools')).toBe(true);
+
+    for (const group of trMenus) {
+      for (const entry of group.items) {
+        if (entry.type === 'item') {
+          expect(Boolean(entry.action) || Boolean(entry.command)).toBe(true);
+        }
+      }
+    }
   });
 });
