@@ -12,6 +12,10 @@ import {
   sanitizeUsernameInput,
   slugifyHandle,
 } from '@shared/frontmatter';
+import {
+  deriveUserDiscriminator,
+  formatDiscordUserTag,
+} from '@shared/teamspace';
 import { MemberAvatar } from '@/components/common/MemberAvatar';
 import {
   getMemberColorStyle,
@@ -28,7 +32,8 @@ import {
   Check,
   ClipboardPaste,
   Copy,
-  Fingerprint,
+  Eye,
+  EyeOff,
   FolderOpen,
   KeyRound,
   Loader2,
@@ -119,7 +124,9 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
   const [savedNotice, setSavedNotice] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
 
-  // Ed25519 Recovery Key state
+  // BIP-39 Seed Phrase state
+  const [revealedPhrase, setRevealedPhrase] = useState<string | null>(null);
+  const [loadingPhrase, setLoadingPhrase] = useState(false);
   const [copiedRecoveryKey, setCopiedRecoveryKey] = useState(false);
   const [showImportKey, setShowImportKey] = useState(false);
   const [importKeyDraft, setImportKeyDraft] = useState('');
@@ -152,11 +159,17 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
   }, [deviceIdentity?.defaultHomeserver]);
 
   const effectiveUserId = deviceIdentity?.userId || userProfile?.userId;
+  const discriminator =
+    deviceIdentity?.discriminator ||
+    (effectiveUserId ? deriveUserDiscriminator(effectiveUserId) : '0000');
+  const activeUsername = username || userProfile?.username || 'user';
+  const discordTag = formatDiscordUserTag(activeUsername, effectiveUserId);
+  const recoveryWordCount = deviceIdentity?.recoveryWordCount || 12;
 
-  const handleCopyUserId = async () => {
-    if (!effectiveUserId) return;
+  const handleCopyUserTag = async () => {
+    if (!discordTag) return;
     try {
-      await navigator.clipboard.writeText(effectiveUserId);
+      await navigator.clipboard.writeText(discordTag);
       setCopiedId(true);
       window.setTimeout(() => setCopiedId(false), 1600);
     } catch {
@@ -244,9 +257,27 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
     }
   };
 
+  const handleToggleRevealPhrase = async () => {
+    if (revealedPhrase) {
+      setRevealedPhrase(null);
+      return;
+    }
+    if (!onExportRecoveryKey) return;
+    setLoadingPhrase(true);
+    setKeyMessage(null);
+    try {
+      const phrase = await onExportRecoveryKey();
+      if (phrase) {
+        setRevealedPhrase(phrase);
+      }
+    } finally {
+      setLoadingPhrase(false);
+    }
+  };
+
   const handleCopyRecoveryKey = async () => {
     if (!onExportRecoveryKey) return;
-    const key = await onExportRecoveryKey();
+    const key = revealedPhrase || (await onExportRecoveryKey());
     if (!key) return;
     try {
       await navigator.clipboard.writeText(key);
@@ -254,8 +285,8 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
       setKeyMessage({
         type: 'ok',
         text: isEn
-          ? 'Recovery key copied. Keep it private — use it to restore this ID on another device.'
-          : 'Kurtarma anahtarı kopyalandı. Güvenli bir yerde saklayın — bu kimliği başka bir cihazda geri yüklemek için kullanabilirsiniz.',
+          ? 'Seed phrase copied. Keep it private — enter these words on another device to restore your identity.'
+          : 'Kurtarma kelimeleri kopyalandı. Gizli tutun — başka bir cihazda kimliğinizi geri yüklemek için bu kelimeleri girin.',
       });
       window.setTimeout(() => setCopiedRecoveryKey(false), 2000);
     } catch {
@@ -275,11 +306,12 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
           type: 'error',
           text:
             res.error ||
-            (isEn ? 'Could not import recovery key.' : 'Kurtarma anahtarı yüklenemedi.'),
+            (isEn ? 'Could not import seed phrase.' : 'Kurtarma kelimeleri yüklenemedi.'),
         });
         return;
       }
       setImportKeyDraft('');
+      setRevealedPhrase(null);
       setShowImportKey(false);
       setKeyMessage({
         type: 'ok',
@@ -363,9 +395,20 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
               <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
                 {displayName || userProfile?.displayName || 'Kalemlique User'}
               </span>
-              <span className="text-xs font-mono-code text-[var(--accent)]">
-                @{username || userProfile?.username || 'user'}
-              </span>
+              <button
+                type="button"
+                onClick={() => void handleCopyUserTag()}
+                title={isEn ? 'Copy user tag' : 'Kullanıcı etiketini kopyala'}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] font-mono-code text-xs text-[var(--text-primary)] cursor-pointer transition"
+              >
+                <span>{activeUsername}</span>
+                <span className="text-[var(--text-muted)]">#{discriminator}</span>
+                {copiedId ? (
+                  <Check size={11} className="text-[var(--sage)] ml-0.5" />
+                ) : (
+                  <Copy size={10.5} className="text-[var(--text-muted)] ml-0.5" />
+                )}
+              </button>
             </div>
             <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
               <button
@@ -416,9 +459,6 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
               {isEn ? 'Username' : 'Kullanıcı Adı'}
             </label>
             <div className="relative">
-              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--text-muted)] select-none">
-                @
-              </span>
               <input
                 type="text"
                 value={username}
@@ -426,8 +466,11 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
                 placeholder="uluckaymak"
                 autoComplete="off"
                 spellCheck={false}
-                className="w-full pl-6 pr-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] font-mono-code text-xs text-[var(--text-primary)] outline-none"
+                className="w-full pl-2.5 pr-14 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] font-mono-code text-xs text-[var(--text-primary)] outline-none"
               />
+              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 font-mono-code text-xs text-[var(--text-muted)] select-none">
+                #{discriminator}
+              </span>
             </div>
           </div>
 
@@ -545,13 +588,15 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
         </div>
       </form>
 
-      {/* Unified Identity & Recovery Card */}
+      {/* Seed Phrase & Identity Recovery Card */}
       <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-4 space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
             <ShieldCheck size={14} className="text-[var(--sage)]" />
             <span>
-              {isEn ? 'Cryptographic Identity & Self-Hosted Homeserver' : 'Kriptografik Kimlik & Homeserver'}
+              {isEn
+                ? `Recovery Seed Phrase (${recoveryWordCount} Words)`
+                : `Kurtarma Kelimeleri (${recoveryWordCount} Kelime)`}
             </span>
           </div>
           {onSetDefaultHomeserver && (
@@ -568,50 +613,41 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
 
         <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
           {isEn
-            ? 'Passwordless Ed25519 device identity stored in your OS keychain. Export your Recovery Key to restore access on another workstation, or point Kalemlique to a self-hosted homeserver.'
-            : 'Parolasız Ed25519 cihaz kimliğiniz işletim sistemi anahtar deposunda şifrelenir. Başka bir bilgisayarda erişimi geri yüklemek için Kurtarma Anahtarınızı yedekleyebilir veya kurum içi (self-hosted) Homeserver adresinizi tanımlayabilirsiniz.'}
+            ? 'No email or password needed. Your identity is derived from a private seed phrase stored in your OS keychain — use it to restore this account on another device.'
+            : 'E-posta veya parola gerekmez. Kimliğiniz işletim sistemi anahtar deposundaki gizli kurtarma kelimelerinden türetilir — başka bir cihazda hesabınızı geri yüklemek için bu kelimeleri kullanın.'}
         </p>
-
-        {effectiveUserId && (
-          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]">
-            <div className="flex items-center gap-2 min-w-0">
-              <Fingerprint size={13} className="text-[var(--accent)] shrink-0" />
-              <span className="text-[11px] text-[var(--text-muted)] shrink-0">
-                User ID
-              </span>
-              <span className="font-mono-code text-xs text-[var(--text-primary)] truncate">
-                {effectiveUserId}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleCopyUserId()}
-              title={isEn ? 'Copy User ID' : 'User ID kopyala'}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition shrink-0"
-            >
-              {copiedId ? (
-                <>
-                  <Check size={11} className="text-[var(--sage)]" />
-                  <span className="text-[var(--sage)]">
-                    {isEn ? 'Copied' : 'Kopyalandı'}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <Copy size={11} className="opacity-70" />
-                  <span>{isEn ? 'Copy' : 'Kopyala'}</span>
-                </>
-              )}
-            </button>
-          </div>
-        )}
 
         <div className="flex items-center gap-2 flex-wrap">
           {onExportRecoveryKey && (
             <button
               type="button"
-              onClick={() => void handleCopyRecoveryKey()}
+              disabled={loadingPhrase}
+              onClick={() => void handleToggleRevealPhrase()}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-primary)] cursor-pointer transition"
+            >
+              {loadingPhrase ? (
+                <Loader2 size={12} className="animate-spin" />
+              ) : revealedPhrase ? (
+                <EyeOff size={12} />
+              ) : (
+                <Eye size={12} />
+              )}
+              <span>
+                {revealedPhrase
+                  ? isEn
+                    ? 'Hide Words'
+                    : 'Kelimeleri Gizle'
+                  : isEn
+                    ? 'Show Seed Phrase'
+                    : 'Kelimeleri Göster'}
+              </span>
+            </button>
+          )}
+          {onExportRecoveryKey && (
+            <button
+              type="button"
+              onClick={() => void handleCopyRecoveryKey()}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition"
             >
               {copiedRecoveryKey ? (
                 <Check size={12} className="text-[var(--sage)]" />
@@ -621,11 +657,11 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
               <span>
                 {copiedRecoveryKey
                   ? isEn
-                    ? 'Recovery Key Copied'
-                    : 'Kurtarma Anahtarı Kopyalandı'
+                    ? 'Copied'
+                    : 'Kopyalandı'
                   : isEn
-                    ? 'Copy Recovery Key'
-                    : 'Kurtarma Anahtarını Kopyala'}
+                    ? 'Copy Phrase'
+                    : 'Kopyala'}
               </span>
             </button>
           )}
@@ -646,28 +682,50 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
           )}
         </div>
 
+        {revealedPhrase && (
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 p-2.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]">
+            {revealedPhrase.split(/\s+/).map((word, idx) => (
+              <div
+                key={`${idx}-${word}`}
+                className="flex items-center gap-1.5 px-2 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] font-mono-code text-[11.5px]"
+              >
+                <span className="text-[10px] text-[var(--text-muted)] w-4 text-right select-none">
+                  {idx + 1}.
+                </span>
+                <span className="text-[var(--text-primary)] select-all">{word}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
         {showImportKey && onImportRecoveryKey && (
-          <form onSubmit={handleImportRecoveryKey} className="flex flex-col sm:flex-row gap-2 pt-1">
-            <input
-              type="password"
+          <form onSubmit={handleImportRecoveryKey} className="space-y-2 pt-1">
+            <textarea
+              rows={2}
               value={importKeyDraft}
               onChange={(e) => setImportKeyDraft(e.target.value)}
-              placeholder="klm_key_..."
+              placeholder={
+                isEn
+                  ? 'Enter your 12-word recovery phrase separated by spaces...'
+                  : '12 kelimelik kurtarma ifadenizi boşlukla ayırarak girin...'
+              }
               spellCheck={false}
-              className="flex-1 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] font-mono-code text-xs text-[var(--text-primary)] outline-none"
+              className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] font-mono-code text-xs text-[var(--text-primary)] outline-none resize-none"
             />
-            <button
-              type="submit"
-              disabled={importingKey || !importKeyDraft.trim()}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-55 text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition shrink-0"
-            >
-              {importingKey ? (
-                <Loader2 size={12} className="animate-spin" />
-              ) : (
-                <Check size={12} />
-              )}
-              <span>{isEn ? 'Restore ID' : 'Kimliği Yükle'}</span>
-            </button>
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={importingKey || !importKeyDraft.trim()}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-55 text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition shrink-0"
+              >
+                {importingKey ? (
+                  <Loader2 size={12} className="animate-spin" />
+                ) : (
+                  <Check size={12} />
+                )}
+                <span>{isEn ? 'Restore Identity' : 'Kimliği Yükle'}</span>
+              </button>
+            </div>
           </form>
         )}
 

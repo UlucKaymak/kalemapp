@@ -8,22 +8,32 @@ import {
 } from '../electron/authService';
 import {
   applyRemoteSyncFiles,
+  collectVaultSyncFiles,
+  decodeRecoveryInput,
   decodeRecoveryKey,
   deriveEd25519FromSeed,
+  deriveEd25519SeedFromPhrase,
   encodeRecoveryKey,
+  encodeSeedAsPhrase24,
   generateEd25519Seed,
+  generateSeedPhrase12,
+  isValidSeedPhrase,
   mergeRemoteMembersIntoLocalVault,
   sha256Utf8,
   signEd25519Message,
 } from '../electron/teamspaceService';
 import {
   buildEd25519AuthMessage,
+  deriveUserDiscriminator,
+  formatDiscordUserTag,
   formatShortTeamspaceId,
   formatTeamspaceJoinLink,
   formatTeamspaceWebJoinLink,
   generateHumanReadableId,
+  isPrivateVaultPath,
   isSyncableAssetPath,
   isSyncableVaultPath,
+  parseDiscordUserTag,
   parseTeamspaceAddress,
 } from '../shared/teamspace';
 import { extractDeepLinksFromArgv } from '../electron/openWith';
@@ -331,6 +341,13 @@ function createMockTeamspaceEnv(): {
                   avatar_url: id.avatar_url,
                 };
               });
+            return { results: rows as T[] };
+          }
+          if (s === 'SELECT * FROM identities WHERE LOWER(username) = ?') {
+            const handle = String(p[0]).toLowerCase();
+            const rows = identities.filter(
+              (i) => i.username.toLowerCase() === handle
+            );
             return { results: rows as T[] };
           }
           if (s.startsWith('SELECT * FROM teamspace_invites WHERE space_id = ?')) {
@@ -1066,6 +1083,170 @@ describe('Serverless Ed25519 + Matrix-Style Teamspace Sync API', () => {
         await fs.readFile(path.join(tmpVault, '.kalem', 'members.json'), 'utf8')
       ) as { members: Array<{ userId?: string }> };
       expect(merged.members.map((m) => m.userId)).toEqual(['usr_owner']);
+    } finally {
+      await fs.rm(tmpVault, { recursive: true, force: true });
+    }
+  });
+
+  it('generates 12-word BIP-39 seed phrases, validates checksums, derives deterministic Discord tags, and supports 24-word/legacy restore', () => {
+    const gen = generateSeedPhrase12();
+    const words = gen.phrase.split(' ');
+    expect(words).toHaveLength(12);
+    expect(isValidSeedPhrase(gen.phrase)).toBe(true);
+    expect(gen.seed.length).toBe(32);
+
+    // Deterministic re-derivation from same 12 words (case/whitespace insensitive)
+    const derived1 = deriveEd25519FromSeed(gen.seed);
+    const redecoded = decodeRecoveryInput(`  ${gen.phrase.toUpperCase().replace(/ /g, '   ')}  `);
+    expect(redecoded).not.toBeNull();
+    expect(redecoded?.wordCount).toBe(12);
+    const derived2 = deriveEd25519FromSeed(redecoded!.seed);
+    expect(derived2.userId).toBe(derived1.userId);
+    expect(derived2.publicKey).toBe(derived1.publicKey);
+
+    // Deterministic Discord discriminator & tag formatting/parsing
+    const disc = deriveUserDiscriminator(derived1.userId);
+    expect(disc).toMatch(/^\d{4}$/);
+    const tag = formatDiscordUserTag('Uluc', derived1.userId);
+    expect(tag).toBe(`uluc#${disc}`);
+    expect(parseDiscordUserTag(tag)).toEqual({ username: 'uluc', discriminator: disc });
+    expect(parseDiscordUserTag(`@${tag}`)).toEqual({ username: 'uluc', discriminator: disc });
+
+    // Invalid checksum / wrong word count must be rejected
+    expect(isValidSeedPhrase('abandon abandon abandon abandon')).toBe(false);
+    expect(
+      decodeRecoveryInput(
+        'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon'
+      )
+    ).toBeNull();
+    expect(deriveEd25519SeedFromPhrase('not a valid bip39 phrase at all')).toBeNull();
+
+    // Lossless 24-word BIP-39 & legacy klm_key_... round-trip
+    const legacySeed = generateEd25519Seed();
+    const phrase24 = encodeSeedAsPhrase24(legacySeed);
+    expect(phrase24.split(' ')).toHaveLength(24);
+    expect(isValidSeedPhrase(phrase24)).toBe(true);
+    const restored24 = decodeRecoveryInput(phrase24);
+    expect(restored24?.wordCount).toBe(24);
+    expect(restored24?.seed.equals(legacySeed)).toBe(true);
+
+    const legacyKey = encodeRecoveryKey(legacySeed);
+    const restoredLegacy = decodeRecoveryInput(legacyKey);
+    expect(restoredLegacy?.seed.equals(legacySeed)).toBe(true);
+  });
+
+  it('adds teammates by Discord tag (username#4829) and rejects mismatched discriminator on homeserver', async () => {
+    const { env } = createMockTeamspaceEnv();
+
+    const ownerGen = generateSeedPhrase12();
+    const ownerAuth = await signInWithSeed(env, ownerGen.seed, {
+      displayName: 'Owner',
+      username: 'owner',
+    });
+    const mateGen = generateSeedPhrase12();
+    const mateAuth = await signInWithSeed(env, mateGen.seed, {
+      displayName: 'Deniz',
+      username: 'deniz',
+    });
+    const mateTag = formatDiscordUserTag('deniz', mateAuth.identity.userId);
+    const wrongDisc =
+      deriveUserDiscriminator(mateAuth.identity.userId) === '0001' ? '0002' : '0001';
+
+    const createRes = await handleServerlessRequest(
+      new Request('https://team.kalemlique.test/v1/spaces', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${ownerAuth.token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ name: 'Tag Test Space' }),
+      }),
+      env
+    );
+    const created = (await createRes.json()) as { space: { spaceId: string } };
+
+    // Wrong discriminator -> 404
+    const wrongRes = await handleServerlessRequest(
+      new Request(
+        `https://team.kalemlique.test/v1/spaces/${encodeURIComponent(created.space.spaceId)}/members`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${ownerAuth.token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ userId: `deniz#${wrongDisc}`, permission: 'editor' }),
+        }
+      ),
+      env
+    );
+    expect(wrongRes.status).toBe(404);
+
+    // Exact Discord tag -> 200
+    const okRes = await handleServerlessRequest(
+      new Request(
+        `https://team.kalemlique.test/v1/spaces/${encodeURIComponent(created.space.spaceId)}/members`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${ownerAuth.token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ userId: mateTag, permission: 'editor' }),
+        }
+      ),
+      env
+    );
+    expect(okRes.status).toBe(200);
+    const okJson = (await okRes.json()) as { ok: boolean; member: { userId: string } };
+    expect(okJson.ok).toBe(true);
+    expect(okJson.member.userId).toBe(mateAuth.identity.userId);
+  });
+
+  it('strictly excludes Private/ folder from Teamspace sync collection and remote apply', async () => {
+    expect(isPrivateVaultPath('Private')).toBe(true);
+    expect(isPrivateVaultPath('Private/Secret.md')).toBe(true);
+    expect(isPrivateVaultPath('private/nested/Draft.md')).toBe(true);
+    expect(isPrivateVaultPath('Shared/PrivateNote.md')).toBe(false);
+
+    expect(isSyncableVaultPath('Private/Secret.md')).toBe(false);
+    expect(isSyncableVaultPath('private/Board.canvas')).toBe(false);
+    expect(isSyncableVaultPath('Shared/Public.md')).toBe(true);
+
+    const tmpVault = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-private-sync-'));
+    try {
+      await fs.mkdir(path.join(tmpVault, 'Private'), { recursive: true });
+      await fs.writeFile(path.join(tmpVault, 'Private', 'Diary.md'), '# Only Mine', 'utf8');
+      await fs.writeFile(path.join(tmpVault, 'Shared.md'), '# Team Note', 'utf8');
+
+      const collected = await collectVaultSyncFiles(tmpVault);
+      expect(collected.map((f) => f.path)).toEqual(['Shared.md']);
+
+      // Remote sync attempting to overwrite or delete Private/Diary.md must be ignored
+      const applied = await applyRemoteSyncFiles(tmpVault, [
+        {
+          path: 'Private/Diary.md',
+          content: '# Hacked',
+          hash: sha256Utf8('# Hacked'),
+          rev: 5,
+          updatedBy: 'usr_other',
+          updatedAt: Date.now(),
+          deleted: false,
+        },
+        {
+          path: 'Private/Diary.md',
+          content: '',
+          hash: '',
+          rev: 6,
+          updatedBy: 'usr_other',
+          updatedAt: Date.now(),
+          deleted: true,
+        },
+      ]);
+      expect(applied.changed).toBe(0);
+      expect(await fs.readFile(path.join(tmpVault, 'Private', 'Diary.md'), 'utf8')).toBe(
+        '# Only Mine'
+      );
     } finally {
       await fs.rm(tmpVault, { recursive: true, force: true });
     }

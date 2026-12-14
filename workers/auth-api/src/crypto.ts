@@ -118,6 +118,20 @@ export async function deriveUserIdFromPublicKey(
 }
 
 /**
+ * Deterministic 4-digit Discord-style discriminator (`0001`–`9999`) derived from userId.
+ */
+export function deriveUserDiscriminator(userId: string): string {
+  const clean = (userId || '').trim();
+  if (!clean) return '0000';
+  let hash = 2166136261;
+  for (let i = 0; i < clean.length; i += 1) {
+    hash ^= clean.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  return String((hash % 9999) + 1).padStart(4, '0');
+}
+
+/**
  * Verifies an Ed25519 signature over a UTF-8 message using Web Crypto.
  * Expects raw 32-byte public key (base64url) and 64-byte signature (base64url).
  */

@@ -543,10 +543,12 @@ export interface TeamConfig {
 
 export interface DeviceIdentityInfo {
   userId: string;
+  discriminator: string;
   publicKey: string;
   defaultHomeserver: string;
   keychainProtected: boolean;
   connectedHosts: string[];
+  recoveryWordCount?: 12 | 24;
 }
 
 export interface ServerlessTeamspaceSummary {

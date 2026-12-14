@@ -35,6 +35,7 @@ import {
   sanitizeUsernameInput,
   slugifyHandle,
 } from '@shared/frontmatter';
+import { formatDiscordUserTag } from '@shared/teamspace';
 import { getVaultClient } from '@/lib/vaultClient';
 import { useI18n } from '@/lib/i18n';
 import { useWorkspace } from '@/context/WorkspaceContext';
@@ -907,7 +908,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
                       : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  {isEn ? 'Add by User ID' : 'User ID ile Ekle'}
+                  {isEn ? 'Add by User Tag' : 'Kullanıcı Etiketiyle Ekle'}
                 </button>
               </div>
 
@@ -1175,7 +1176,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
                   <div className="p-5 space-y-3.5">
                     <div className="space-y-1">
                       <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-                        {isEn ? 'Teammate User ID *' : 'Ekip Arkadaşı User ID *'}
+                        {isEn ? 'Teammate Tag *' : 'Kullanıcı Etiketi *'}
                       </label>
                       <input
                         autoFocus
@@ -1183,7 +1184,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
                         required
                         value={inviteTargetUserId}
                         onChange={(e) => setInviteTargetUserId(e.target.value)}
-                        placeholder="usr_..."
+                        placeholder="uluc#4829"
                         spellCheck={false}
                         className="w-full px-3 py-2 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] font-mono-code text-xs text-[var(--text-primary)] outline-none"
                       />
@@ -1414,12 +1415,17 @@ export const MembersView: React.FC<MembersViewProps> = ({
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  {editingMember?.userId && (
+                  {editingMember && (
                     <button
                       type="button"
                       onClick={async () => {
                         try {
-                          await navigator.clipboard.writeText(editingMember.userId!);
+                          await navigator.clipboard.writeText(
+                            formatDiscordUserTag(
+                              editingMember.handle,
+                              editingMember.userId
+                            )
+                          );
                           setCopiedUserId(true);
                           window.setTimeout(() => setCopiedUserId(false), 1500);
                         } catch {
@@ -1428,8 +1434,12 @@ export const MembersView: React.FC<MembersViewProps> = ({
                       }}
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] font-mono-code text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                     >
-                      <Fingerprint size={10.5} />
-                      <span>{editingMember.userId}</span>
+                      <span>
+                        {formatDiscordUserTag(
+                          editingMember.handle,
+                          editingMember.userId
+                        )}
+                      </span>
                       {copiedUserId ? (
                         <Check size={10} className="text-[var(--sage)]" />
                       ) : (
@@ -1681,23 +1691,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
                     </select>
                   </div>
 
-                  <div className="space-y-1">
-                    <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-                      {isEn ? 'Email' : 'E-posta'}
-                    </label>
-                    <input
-                      type="email"
-                      disabled={!canEditModalTarget}
-                      value={form.email}
-                      placeholder="name@team.com"
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, email: e.target.value }))
-                      }
-                      className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none disabled:opacity-65"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
+                  <div className="space-y-1 sm:col-span-2">
                     <label className="block text-[11px] font-medium text-[var(--text-muted)]">
                       {isEn ? 'Cursor Color' : 'İmleç Rengi'}
                     </label>

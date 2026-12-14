@@ -13,6 +13,7 @@ import Placeholder from '@tiptap/extension-placeholder';
 import Highlight from '@tiptap/extension-highlight';
 import type { NoteDocument, NoteFrontmatter, NoteSummary } from '@shared/types';
 import { parseFrontmatter, serializeFrontmatter } from '@shared/frontmatter';
+import { isPrivateVaultPath } from '@shared/teamspace';
 import {
   classifyHrefKind,
   findMatchingHeadingElement,
@@ -268,9 +269,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     members: workspaceMembers = [],
     favoriteNoteIds = [],
     onToggleFavoriteNote,
-    readOnly = false,
+    readOnly: workspaceReadOnly = false,
     teamspaceCollab = null,
   } = useWorkspace();
+  const readOnly =
+    workspaceReadOnly &&
+    !isPrivateVaultPath(note.id) &&
+    !note.id.startsWith('ext::');
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const localeRef = useRef(locale);
@@ -552,9 +557,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   membersRef.current = members;
   onOpenMemberPageRef.current = onOpenMemberPage;
 
-  // Live Yjs CRDT collaboration session for Teamspace notes (Personal vaults stay 100% local)
+  // Live Yjs CRDT collaboration session for Teamspace notes (Personal vaults and local Private/ notes stay 100% local)
   const collabKey =
-    teamspaceCollab && !note.id.startsWith('ext:')
+    teamspaceCollab && !note.id.startsWith('ext:') && !isPrivateVaultPath(note.id)
       ? `${teamspaceCollab.spaceId}:${note.id}`
       : null;
   const [collabBundle, setCollabBundle] = useState<{

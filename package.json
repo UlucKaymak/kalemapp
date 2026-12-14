@@ -154,6 +154,7 @@
     }
   },
   "dependencies": {
+    "@scure/bip39": "^2.5.0",
     "@tiptap/extension-code-block-lowlight": "^2.27.3",
     "@tiptap/extension-collaboration": "^2.11.5",
     "@tiptap/extension-collaboration-cursor": "^2.11.5",

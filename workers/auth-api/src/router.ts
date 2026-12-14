@@ -1,4 +1,5 @@
 import {
+  deriveUserDiscriminator,
   deriveUserIdFromPublicKey,
   generateNonce,
   generateReadableId,
@@ -174,8 +175,11 @@ function sanitizeAvatarValue(raw: unknown): string | null {
 }
 
 function mapIdentity(row: IdentityRow, host: string) {
+  const discriminator = deriveUserDiscriminator(row.user_id);
   return {
     userId: row.user_id,
+    discriminator,
+    tag: `${row.username}#${discriminator}`,
     qualifiedId: `@${row.username}:${host}`,
     publicKey: row.public_key,
     username: row.username,
@@ -188,8 +192,11 @@ function mapIdentity(row: IdentityRow, host: string) {
 }
 
 function mapMember(row: TeamspaceMemberJoinRow, host: string) {
+  const discriminator = deriveUserDiscriminator(row.user_id);
   return {
     userId: row.user_id,
+    discriminator,
+    tag: `${row.username}#${discriminator}`,
     qualifiedId: `@${row.username}:${host}`,
     handle: row.username,
     name: row.display_name,
@@ -1412,21 +1419,37 @@ export async function handleServerlessRequest(
           permission?: string;
         }>(request);
         const rawLookup = String(body.userId || '').trim();
-        const normalizedHandle = rawLookup.replace(/^@/, '').toLowerCase();
+        const cleanedLookup = rawLookup.replace(/^@/, '');
+        const tagMatch = /^([a-z0-9_-]{2,48})#(\d{4})$/i.exec(cleanedLookup);
+        const normalizedHandle = (tagMatch ? tagMatch[1] : cleanedLookup).toLowerCase();
+        const requestedTag = tagMatch ? tagMatch[2] : null;
         const permission = VALID_PERMISSIONS.has(String(body.permission || ''))
           ? String(body.permission)
           : 'editor';
         if (!rawLookup) {
-          return errorJson('User ID or @username is required.', 400, 'MISSING_USER_ID');
+          return errorJson('User tag (username#1234) is required.', 400, 'MISSING_USER_ID');
         }
         if (permission === 'owner' && myMembership.permission !== 'owner') {
           return errorJson('Only an Owner can assign Owner role.', 403, 'FORBIDDEN');
         }
-        const targetIdentity = await env.DB.prepare(
-          'SELECT * FROM identities WHERE user_id = ? OR LOWER(username) = ? LIMIT 1'
-        )
-          .bind(rawLookup, normalizedHandle)
-          .first<IdentityRow>();
+        let targetIdentity: IdentityRow | null = null;
+        if (requestedTag) {
+          const candidates = await env.DB.prepare(
+            'SELECT * FROM identities WHERE LOWER(username) = ?'
+          )
+            .bind(normalizedHandle)
+            .all<IdentityRow>();
+          targetIdentity =
+            (candidates.results || []).find(
+              (row) => deriveUserDiscriminator(row.user_id) === requestedTag
+            ) || null;
+        } else {
+          targetIdentity = await env.DB.prepare(
+            'SELECT * FROM identities WHERE user_id = ? OR LOWER(username) = ? LIMIT 1'
+          )
+            .bind(rawLookup, normalizedHandle)
+            .first<IdentityRow>();
+        }
         if (!targetIdentity) {
           return errorJson(
             'User ID or @username not found on this server yet. Share an invite code instead.',

@@ -12,6 +12,7 @@ import type {
   UpdateMemberPayload,
 } from './types';
 import { sanitizeUsernameInput } from './frontmatter';
+import { formatDiscordUserTag } from './teamspace';
 
 export const MEMBERS_BASE_ID = '.kalem/members.base';
 export const MEMBERS_BASE_SOURCE_FOLDER = '__kalem_members__';
@@ -88,12 +89,6 @@ export function createDefaultMembersBaseConfig(
         { value: 'pending', color: 'blue', group: 'not_started' },
         { value: 'archived', color: 'slate', group: 'finished' },
       ],
-    },
-    {
-      key: 'email',
-      label: isEn ? 'Email' : 'E-posta',
-      type: 'email',
-      width: 210,
     },
     {
       key: 'color',
@@ -245,7 +240,7 @@ export function memberToVirtualNote(
     tags: [member.permission, member.status],
     outgoingLinks: linkedNote?.outgoingLinks || [],
     headings: linkedNote?.headings || [],
-    excerpt: `@${member.handle}${member.email ? ` · ${member.email}` : ''}`,
+    excerpt: formatDiscordUserTag(member.handle, member.userId),
     wordCount: linkedNote?.wordCount || 0,
     updatedAt: linkedNote?.updatedAt || member.joinedAt || Date.now(),
     createdAt: linkedNote?.createdAt || member.joinedAt || Date.now(),

@@ -1,3 +1,4 @@
+import { deriveUserDiscriminator } from '@shared/teamspace';
 import type {
   AppBuildInfo,
   AuthProfileUpdatePayload,
@@ -1482,12 +1483,14 @@ function createBrowserFallbackAPI(): KalemAPI {
       }
       return {
         userId,
+        discriminator: deriveUserDiscriminator(userId),
         publicKey: 'browser_preview_key',
         defaultHomeserver:
           localStorage.getItem('kalem_auth_api_url') ||
           'https://kalemlique-auth-api.uluckaymak.workers.dev',
         keychainProtected: false,
         connectedHosts: [],
+        recoveryWordCount: 12 as const,
       };
     },
     exportRecoveryKey: async () => null,

@@ -142,9 +142,15 @@ function normalizeSyncPath(p: unknown): string {
     .normalize('NFC');
 }
 
+function isPrivatePath(p: string): boolean {
+  const lower = normalizeSyncPath(p).toLowerCase();
+  return lower === 'private' || lower.startsWith('private/');
+}
+
 function isSafeSyncPath(p: string): boolean {
   const clean = normalizeSyncPath(p);
   if (!clean || clean.length > 260 || clean.includes('..')) return false;
+  if (isPrivatePath(clean)) return false;
   if (clean === '.kalem/members.json' || clean === '.kalem/members.base') {
     return true;
   }
@@ -724,7 +730,9 @@ export class TeamspaceRoom extends DurableObject {
             ? parsed.color.trim().slice(0, 24)
             : att.color,
         activeNoteId:
-          typeof parsed.activeNoteId === 'string'
+          typeof parsed.activeNoteId === 'string' &&
+          parsed.activeNoteId.trim() &&
+          !isPrivatePath(parsed.activeNoteId)
             ? parsed.activeNoteId.slice(0, 260)
             : undefined,
       };

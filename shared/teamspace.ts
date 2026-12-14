@@ -222,6 +222,68 @@ export function formatTeamspaceWebJoinLink(
     : base;
 }
 
+export const PRIVATE_FOLDER_NAME = 'Private';
+
+/**
+ * Returns true if a vault-relative path belongs to the strictly local-only `Private/` folder.
+ * Private files are never synced to Teamspaces and never overwritten/deleted by remote sync.
+ */
+export function isPrivateVaultPath(relativePath: string): boolean {
+  const norm = relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!norm) return false;
+  const lower = norm.toLowerCase();
+  return lower === 'private' || lower.startsWith('private/');
+}
+
+/**
+ * Deterministic 4-digit Discord-style discriminator (`0001`–`9999`) derived from an immutable userId.
+ * Works identically offline, in the desktop client, and on the homeserver without needing publicKey everywhere.
+ */
+export function deriveUserDiscriminator(userId: string): string {
+  const clean = (userId || '').trim();
+  if (!clean) return '0000';
+  let hash = 2166136261; // FNV-1a 32-bit offset basis
+  for (let i = 0; i < clean.length; i += 1) {
+    hash ^= clean.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  return String((hash % 9999) + 1).padStart(4, '0');
+}
+
+/**
+ * Formats a Discord-style user tag such as `uluc#4829`.
+ */
+export function formatDiscordUserTag(
+  username: string,
+  userId?: string | null
+): string {
+  const handle = (username || '').trim().replace(/^@/, '').toLowerCase() || 'user';
+  if (!userId?.trim()) return handle;
+  return `${handle}#${deriveUserDiscriminator(userId)}`;
+}
+
+/**
+ * Parses a Discord-style user tag (`uluc#4829`, `@uluc#4829`) or plain handle (`@uluc`).
+ */
+export function parseDiscordUserTag(
+  raw: string
+): { username: string; discriminator?: string } | null {
+  const trimmed = raw.trim().replace(/^@/, '');
+  if (!trimmed) return null;
+  const tagMatch = /^([a-z0-9_-]{2,48})#(\d{4})$/i.exec(trimmed);
+  if (tagMatch) {
+    return {
+      username: tagMatch[1].toLowerCase(),
+      discriminator: tagMatch[2],
+    };
+  }
+  const plainMatch = /^([a-z0-9_-]{2,48})$/i.exec(trimmed);
+  if (plainMatch) {
+    return { username: plainMatch[1].toLowerCase() };
+  }
+  return null;
+}
+
 export function buildEd25519AuthMessage(
   challengeId: string,
   nonce: string
@@ -232,6 +294,7 @@ export function buildEd25519AuthMessage(
 export function isSyncableVaultPath(relativePath: string): boolean {
   const norm = relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
   if (!norm || norm.includes('..')) return false;
+  if (isPrivateVaultPath(norm)) return false;
   if (norm === '.kalem/members.json' || norm === '.kalem/members.base') {
     return true;
   }

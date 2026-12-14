@@ -25,6 +25,21 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Sıfır E-posta Discord Tarzı Kimlik (`username#4829`), 12 Kelimelik BIP-39 Seed Phrase, Sol Panel Presence ve Lokal `Private/` Klasörü
+- **12 Kelimelik BIP-39 Seed Phrase & Deterministik Discord Etiketi (`shared/teamspace.ts`, `electron/teamspaceService.ts`, `electron/main.ts`, `shared/types.ts`, `src/lib/vaultClient.ts`):**
+  - `@scure/bip39` ile tüm yeni kimlikler otomatik olarak **12 kelimelik BIP-39 Seed Phrase** üzerinden deterministik Ed25519 anahtarı üretiyor (OS Keychain / `safeStorage` korumalı; geri yükleme ekranı 12 kelime, 24 kelime ve eski `klm_key_...` anahtarlarını geriye dönük uyumlu kabul ediyor).
+  - Teknik `usr_...` kimliği arayüzden gizlendi; yerine public key tabanlı `userId`’den deterministik 4 haneli Discord etiketi (`username#4829`) üretildi (`deriveUserDiscriminator`, `formatDiscordUserTag`, `parseDiscordUserTag`).
+- **Cloudflare Worker Homeserver & Sıfır E-posta Temizliği (`workers/auth-api/src/crypto.ts`, `router.ts`, `teamspaceRoom.ts`, `shared/membersBase.ts`, `ProfileSettingsSection.tsx`, `MembersView.tsx`):**
+  - Homeserver üye ekleme (`POST /v1/spaces/:spaceId/members`) doğrudan `username#4829` etiketini doğruluyor; `ProfileSettingsSection` sadeleştirilip **Kelimeleri Göster (12 Kelime)** + kopyala/geri yükle ve tek tıkla kopyalanabilir `username#4829` rozetine geçirildi.
+  - Members Base varsayılan sütunları, üye düzenleme modalı ve sol panel hızlı davet akışı tamamen e-postasız hale getirildi.
+- **Sade Presence & Sağ Üst Bar’ın Kaldırılması (`TitleBar.tsx`, `SideBar.tsx`, `App.tsx`):**
+  - Sağ üst `TitleBar`’daki aktif kullanıcı avatar çubuğu kaldırıldı.
+  - Sol panel `MEMBERS` (sadece Teamspace’lerde) çevrimiçi/çevrimdışı ayrımı eklendi: çevrimiçi üyeler üstte ve yeşil noktalı, çevrimdışı üyeler gri/soluk görünür. Çevrimiçi üyeye tıklayınca doğrudan o an aktif olduğu sayfaya/Canvas’a gider; çevrimdışı üyeye tıklayınca hiçbir işlem yapılmaz (üye sayfaları `Members/` altında korunmaya devam eder).
+- **Lokal `Private/` Klasörü (`shared/teamspace.ts`, `electron/teamspaceService.ts`, `electron/main.ts`, `workers/auth-api/src/teamspaceRoom.ts`, `SideBar.tsx`, `NoteEditor.tsx`, `CanvasView.tsx`, `App.tsx`):**
+  - Teamspace sol panelinde ayrı, kilit ikonlu **PRIVATE (Yerel)** bölümü eklendi (sürükle-bırak ve `+` ile yeni özel sayfa oluşturma destekli).
+  - `Private/` altındaki dosyalar istemci, Yjs, Canvas presence ve sunucu tarafında (`isPrivateVaultPath` / `isSyncableVaultPath` / `isSafeSyncPath`) senkronizasyondan ve presence yayınından kesin olarak hariç tutuldu; Teamspace Viewer rolündeki kullanıcılar dahi kendi lokal `Private/` sayfalarını düzenleyebilir.
+  - `tests/auth.test.ts` içine 3 yeni uçtan uca test eklendi (154/154 test geçti).
+
 ### 2026-12-14 — Yapıştırılan `[[Sayfa]]`, `![[Base]]` ve `@[Üye]` Bağlantılarının Canlı Node Olarak Dönüştürülmesi
 - **`src/lib/markdown.ts`, `NoteEditor.tsx`, `CanvasRichTextEditor.tsx`, `tests/notionEditor.test.ts`:**
   - `convertPastedKalemMarkdownToHtml` eklendi ve editör `handlePaste` akışına bağlandı: kopyalanan `[[Kardiya: Chapter 1]]` gibi sayfa bağlantıları, `![[Base]]` gömmeleri ve `@[Üye](member:handle)` mention’ları yapıştırıldığında artık düz yazı yerine doğrudan tıklanabilir canlı **Wikilink / Mention / Inline Base** düğümlerine dönüştürülüyor (çok satırlı bağlantılar ayrı paragraflar halinde, tek satırlılar ise satır içi korunuyor).

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isPrivateVaultPath } from '@shared/teamspace';
 import type {
   AccentColorPreset,
   AppBuildInfo,
@@ -1706,7 +1707,11 @@ export const App: React.FC = () => {
         group?: 'primary' | 'split';
       }
     ) => {
-      if (!canEditContentRef.current) return;
+      if (
+        !canEditContentRef.current &&
+        !isPrivateVaultPath(options?.folderOverride || '')
+      )
+        return;
       const tpl =
         templateSettings.templates.find((item) => item.id === templateId) ||
         templateSettings.templates[0];
@@ -1751,7 +1756,11 @@ export const App: React.FC = () => {
       frontmatter?: NoteFrontmatter,
       group?: 'primary' | 'split'
     ) => {
-      if (!canEditContentRef.current) return;
+      if (
+        !canEditContentRef.current &&
+        !isPrivateVaultPath(folder || '')
+      )
+        return;
       const effectiveTitle = title ?? 'New Page';
       const isGenericBlankRequest =
         !frontmatter &&
@@ -2084,7 +2093,12 @@ export const App: React.FC = () => {
       source?: 'yjs'
     ) => {
       if (suppressedNoteSaveIdsRef.current.has(noteId)) return;
-      if (!noteId.startsWith('ext::') && !canEditContentRef.current) return;
+      if (
+        !noteId.startsWith('ext::') &&
+        !isPrivateVaultPath(noteId) &&
+        !canEditContentRef.current
+      )
+        return;
       const prevSummary = !noteId.startsWith('ext::')
         ? vaultRef.current?.notes.find((n) => n.id === noteId)
         : undefined;
@@ -2127,7 +2141,12 @@ export const App: React.FC = () => {
   const handleSaveNoteRaw = useCallback(
     async (noteId: string, raw: string) => {
       if (suppressedNoteSaveIdsRef.current.has(noteId)) return;
-      if (!noteId.startsWith('ext::') && !canEditContentRef.current) return;
+      if (
+        !noteId.startsWith('ext::') &&
+        !isPrivateVaultPath(noteId) &&
+        !canEditContentRef.current
+      )
+        return;
       const updated = await client.writeNoteRaw(noteId, raw);
       setLoadedNotes((prev) => ({ ...prev, [noteId]: updated }));
       const syncTab = (list: EditorTab[]) =>
@@ -3176,10 +3195,14 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (vaultKind !== 'team' || !vault?.teamConfig?.spaceId) return;
-    const activeDocId = activeTabId?.startsWith('note:')
+    const rawActiveDocId = activeTabId?.startsWith('note:')
       ? activeTabId.slice('note:'.length)
       : activeTabId?.startsWith('canvas:')
         ? activeTabId.slice('canvas:'.length)
+        : undefined;
+    const activeDocId =
+      rawActiveDocId && !isPrivateVaultPath(rawActiveDocId)
+        ? rawActiveDocId
         : undefined;
     void client.setTeamspacePresence?.(activeDocId);
   }, [client, vaultKind, vault?.teamConfig?.spaceId, activeTabId]);
@@ -4202,11 +4225,6 @@ export const App: React.FC = () => {
       {/* 1. VS Code Top Title Bar with Command Center */}
       <TitleBar
         vaultName={vault.vaultName}
-        vaultKind={vaultKind}
-        members={vault.members}
-        onlinePeers={teamspaceStatus?.peers}
-        currentUserHandle={currentUserHandle}
-        resolveAssetUrl={(rel) => client.resolveAssetUrl(rel)}
         platform={client.platform}
         hasTitleBarOverlay={Boolean(client.hasTitleBarOverlay)}
         sidebarOpen={sidebarOpen}
@@ -4231,7 +4249,6 @@ export const App: React.FC = () => {
           setModal({ type: 'folder', parentFolder: '' });
           setModalInput('');
         }}
-        onOpenMembers={() => openMembersTab()}
         onOpenSettings={() => openSettingsTab('interface')}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
         onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
@@ -4297,6 +4314,8 @@ export const App: React.FC = () => {
             databases={vault.databases}
             allTags={vault.allTags}
             members={vault.members}
+            onlinePeers={teamspaceStatus?.peers}
+            currentUserId={deviceIdentity?.userId || userProfile?.userId || ''}
             currentUserHandle={effectiveAuthorHandle}
             myMentions={myMentions}
             readMentionIds={readMentionIds}

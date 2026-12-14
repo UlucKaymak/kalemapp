@@ -1,6 +1,13 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {
+  entropyToMnemonic,
+  generateMnemonic,
+  mnemonicToEntropy,
+  validateMnemonic,
+} from '@scure/bip39';
+import { wordlist as BIP39_ENGLISH_WORDLIST } from '@scure/bip39/wordlists/english.js';
 import type {
   LocalUserProfile,
   MemberPermissionRole,
@@ -12,11 +19,13 @@ import type {
 } from '../shared/types';
 import {
   buildEd25519AuthMessage,
+  isPrivateVaultPath,
   isSyncableAssetPath,
   isSyncableVaultPath,
 } from '../shared/teamspace';
 
 export const ED25519_SEED_SECRET_KEY = 'kalemlique_ed25519_seed_v1';
+export const ED25519_MNEMONIC_SECRET_KEY = 'kalemlique_ed25519_mnemonic_v1';
 export const HOMESERVER_TOKENS_SECRET_KEY = 'kalemlique_hs_tokens_v1';
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -80,6 +89,96 @@ export function decodeRecoveryKey(raw: string): Buffer | null {
   } catch {
     return null;
   }
+}
+
+export function normalizeSeedPhrase(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[,;\n\r\t]+/g, ' ')
+    .replace(/\s+/g, ' ');
+}
+
+export function isValidSeedPhrase(raw: string): boolean {
+  const norm = normalizeSeedPhrase(raw);
+  if (!norm) return false;
+  const words = norm.split(' ');
+  if (words.length !== 12 && words.length !== 24) return false;
+  return validateMnemonic(norm, BIP39_ENGLISH_WORDLIST);
+}
+
+/**
+ * Deterministically derives a 32-byte Ed25519 private seed from a validated 12-word
+ * (domain-separated SHA-256) or 24-word (exact 256-bit entropy) BIP-39 mnemonic.
+ */
+export function deriveEd25519SeedFromPhrase(phrase: string): Buffer | null {
+  const norm = normalizeSeedPhrase(phrase);
+  if (!isValidSeedPhrase(norm)) return null;
+  const words = norm.split(' ');
+  if (words.length === 12) {
+    return crypto
+      .createHash('sha256')
+      .update(`kalemlique:bip39:ed25519:v1:${norm}`, 'utf8')
+      .digest();
+  }
+  if (words.length === 24) {
+    const entropy = mnemonicToEntropy(norm, BIP39_ENGLISH_WORDLIST);
+    return Buffer.from(entropy);
+  }
+  return null;
+}
+
+/**
+ * Generates a fresh 12-word BIP-39 English seed phrase and its derived 32-byte Ed25519 seed.
+ */
+export function generateSeedPhrase12(): { phrase: string; seed: Buffer } {
+  const phrase = generateMnemonic(BIP39_ENGLISH_WORDLIST, 128);
+  const seed = deriveEd25519SeedFromPhrase(phrase);
+  if (!seed) {
+    throw new Error('Failed to derive Ed25519 seed from generated BIP-39 phrase.');
+  }
+  return { phrase, seed };
+}
+
+/**
+ * Losslessly encodes an existing legacy 32-byte Ed25519 seed as a 24-word BIP-39 phrase.
+ */
+export function encodeSeedAsPhrase24(seed: Buffer): string {
+  if (seed.length !== 32) throw new Error('Invalid seed length.');
+  return entropyToMnemonic(new Uint8Array(seed), BIP39_ENGLISH_WORDLIST);
+}
+
+/**
+ * Accepts a 12-word BIP-39 phrase, a 24-word BIP-39 phrase, or a legacy `klm_key_...` recovery key.
+ */
+export function decodeRecoveryInput(
+  raw: string
+): { seed: Buffer; mnemonic: string; wordCount: 12 | 24 } | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  const legacySeed = decodeRecoveryKey(trimmed);
+  if (legacySeed) {
+    return {
+      seed: legacySeed,
+      mnemonic: encodeSeedAsPhrase24(legacySeed),
+      wordCount: 24,
+    };
+  }
+
+  const norm = normalizeSeedPhrase(trimmed);
+  const words = norm.split(' ');
+  if ((words.length === 12 || words.length === 24) && validateMnemonic(norm, BIP39_ENGLISH_WORDLIST)) {
+    const seed = deriveEd25519SeedFromPhrase(norm);
+    if (!seed) return null;
+    return {
+      seed,
+      mnemonic: norm,
+      wordCount: words.length as 12 | 24,
+    };
+  }
+
+  return null;
 }
 
 interface JsonResponse<T> {
@@ -681,7 +780,12 @@ export async function collectVaultSyncFiles(
       const rel = relPrefix ? `${relPrefix}/${entryNameNfc}` : entryNameNfc;
       const abs = path.join(absDir, entry.name);
       if (entry.isDirectory()) {
-        if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === '_assets') {
+        if (
+          entry.name === 'node_modules' ||
+          entry.name === '.git' ||
+          entry.name === '_assets' ||
+          isPrivateVaultPath(rel)
+        ) {
           continue;
         }
         if (entry.name.startsWith('.') && entry.name !== '.kalem') {

@@ -10,6 +10,7 @@ import type {
   CanvasStroke,
   NoteSummary,
 } from '@shared/types';
+import { isPrivateVaultPath } from '@shared/teamspace';
 import { AppIcon } from '@/components/common/AppIcon';
 import {
   CroppedImage,
@@ -326,9 +327,9 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const dataRef = useRef(data);
   dataRef.current = data;
 
-  // Live multiuser cursors & card selection presence for Teamspace canvases
+  // Live multiuser cursors & card selection presence for Teamspace canvases (local Private/ canvases stay 100% local)
   const canvasCollabKey =
-    teamspaceCollab && !canvas.id.startsWith('ext:')
+    teamspaceCollab && !canvas.id.startsWith('ext:') && !isPrivateVaultPath(canvas.id)
       ? `${teamspaceCollab.spaceId}:${canvas.id}`
       : null;
 

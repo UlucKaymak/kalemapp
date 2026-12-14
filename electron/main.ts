@@ -46,16 +46,17 @@ import {
   collectVaultSyncFiles,
   createRemoteTeamspace,
   createRemoteTeamspaceInvite,
-  decodeRecoveryKey,
+  decodeRecoveryInput,
   deleteRemoteSpaceMember,
   deleteRemoteTeamspace,
   deriveEd25519FromSeed,
+  ED25519_MNEMONIC_SECRET_KEY,
   ED25519_SEED_SECRET_KEY,
-  encodeRecoveryKey,
+  encodeSeedAsPhrase24,
   fetchRemoteChanges,
   fetchRemoteSnapshot,
   fetchRemoteSpaceDetails,
-  generateEd25519Seed,
+  generateSeedPhrase12,
   HOMESERVER_TOKENS_SECRET_KEY,
   isConflictCopyPath,
   isSafeTrashableVaultPath,
@@ -76,7 +77,9 @@ import {
 } from './teamspaceService';
 import {
   DEFAULT_HOMESERVER_URL,
+  deriveUserDiscriminator,
   hostToWsUrl,
+  isPrivateVaultPath,
   parseTeamspaceAddress,
 } from '../shared/teamspace';
 import {
@@ -545,47 +548,19 @@ function getFallbackSeedFilePath(): string {
   return path.join(app.getPath('userData'), 'device-ed25519.key');
 }
 
-async function getOrCreateEd25519Seed(): Promise<{
-  seed: Buffer;
-  keychainProtected: boolean;
-}> {
-  // 1. Prefer OS Keychain via electron.safeStorage
-  if (safeStorage.isEncryptionAvailable()) {
-    const existing = await readSecretValue(ED25519_SEED_SECRET_KEY);
-    if (existing) {
-      const buf = Buffer.from(existing, 'base64url');
-      if (buf.length === 32) {
-        return { seed: buf, keychainProtected: true };
-      }
-    }
-    const fresh = generateEd25519Seed();
-    await writeSecretValue(ED25519_SEED_SECRET_KEY, fresh.toString('base64url'));
-    return { seed: fresh, keychainProtected: true };
-  }
-
-  // 2. Fallback file with owner-only permissions when OS Keychain is unavailable
-  const fallbackPath = getFallbackSeedFilePath();
-  try {
-    const raw = (await fs.readFile(fallbackPath, 'utf8')).trim();
-    const buf = Buffer.from(raw, 'base64url');
-    if (buf.length === 32) {
-      return { seed: buf, keychainProtected: false };
-    }
-  } catch {
-    // create fresh
-  }
-  const fresh = generateEd25519Seed();
-  await fs.mkdir(path.dirname(fallbackPath), { recursive: true });
-  await fs.writeFile(fallbackPath, fresh.toString('base64url'), {
-    encoding: 'utf8',
-    mode: 0o600,
-  });
-  return { seed: fresh, keychainProtected: false };
+function getFallbackMnemonicFilePath(): string {
+  return path.join(app.getPath('userData'), 'device-ed25519.mnemonic');
 }
 
-async function saveEd25519Seed(seed: Buffer): Promise<boolean> {
+async function saveEd25519Seed(seed: Buffer, mnemonic?: string): Promise<boolean> {
   if (safeStorage.isEncryptionAvailable()) {
-    return writeSecretValue(ED25519_SEED_SECRET_KEY, seed.toString('base64url'));
+    await writeSecretValue(ED25519_SEED_SECRET_KEY, seed.toString('base64url'));
+    if (mnemonic) {
+      await writeSecretValue(ED25519_MNEMONIC_SECRET_KEY, mnemonic);
+    } else {
+      await deleteSecretValue(ED25519_MNEMONIC_SECRET_KEY);
+    }
+    return true;
   }
   const fallbackPath = getFallbackSeedFilePath();
   await fs.mkdir(path.dirname(fallbackPath), { recursive: true });
@@ -593,7 +568,85 @@ async function saveEd25519Seed(seed: Buffer): Promise<boolean> {
     encoding: 'utf8',
     mode: 0o600,
   });
+  const mnemonicPath = getFallbackMnemonicFilePath();
+  if (mnemonic) {
+    await fs.writeFile(mnemonicPath, mnemonic, {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
+  } else {
+    await fs.unlink(mnemonicPath).catch(() => {});
+  }
   return true;
+}
+
+async function getOrCreateEd25519Seed(): Promise<{
+  seed: Buffer;
+  mnemonic: string;
+  wordCount: 12 | 24;
+  keychainProtected: boolean;
+}> {
+  const keychainProtected = safeStorage.isEncryptionAvailable();
+
+  // 1. Prefer stored BIP-39 Seed Phrase (12 words for all new/restored identities)
+  const storedMnemonic = keychainProtected
+    ? await readSecretValue(ED25519_MNEMONIC_SECRET_KEY)
+    : await fs.readFile(getFallbackMnemonicFilePath(), 'utf8').catch(() => null);
+  if (storedMnemonic) {
+    const decoded = decodeRecoveryInput(storedMnemonic);
+    if (decoded) {
+      return {
+        seed: decoded.seed,
+        mnemonic: decoded.mnemonic,
+        wordCount: decoded.wordCount,
+        keychainProtected,
+      };
+    }
+  }
+
+  // 2. Check for legacy raw 32-byte seed without a stored mnemonic
+  const storedRawSeed = keychainProtected
+    ? await readSecretValue(ED25519_SEED_SECRET_KEY)
+    : await fs.readFile(getFallbackSeedFilePath(), 'utf8').catch(() => null);
+  if (storedRawSeed) {
+    const buf = Buffer.from(storedRawSeed.trim(), 'base64url');
+    if (buf.length === 32) {
+      // If completely unconnected to any homeserver or Teamspace, upgrade seamlessly to a 12-word phrase
+      const tokens = await loadHomeserverTokens();
+      const cfg = await loadConfig();
+      const hasTeamVault = Array.isArray(cfg.recentVaults)
+        ? cfg.recentVaults.some((v) => v.kind === 'team')
+        : false;
+      if (Object.keys(tokens).length === 0 && !hasTeamVault) {
+        const fresh = generateSeedPhrase12();
+        await saveEd25519Seed(fresh.seed, fresh.phrase);
+        return {
+          seed: fresh.seed,
+          mnemonic: fresh.phrase,
+          wordCount: 12,
+          keychainProtected,
+        };
+      }
+      // Existing connected Teamspace identity -> preserve seed losslessly as 24-word BIP-39
+      const phrase24 = encodeSeedAsPhrase24(buf);
+      return {
+        seed: buf,
+        mnemonic: phrase24,
+        wordCount: 24,
+        keychainProtected,
+      };
+    }
+  }
+
+  // 3. Brand new device -> generate fresh 12-word BIP-39 Seed Phrase
+  const fresh = generateSeedPhrase12();
+  await saveEd25519Seed(fresh.seed, fresh.phrase);
+  return {
+    seed: fresh.seed,
+    mnemonic: fresh.phrase,
+    wordCount: 12,
+    keychainProtected,
+  };
 }
 
 async function loadHomeserverTokens(): Promise<Record<string, string>> {
@@ -614,10 +667,12 @@ async function saveHomeserverTokens(map: Record<string, string>): Promise<void> 
 async function ensureEd25519Profile(): Promise<{
   profile: LocalUserProfile;
   seed: Buffer;
+  mnemonic: string;
+  wordCount: 12 | 24;
   publicKey: string;
   keychainProtected: boolean;
 }> {
-  const { seed, keychainProtected } = await getOrCreateEd25519Seed();
+  const { seed, mnemonic, wordCount, keychainProtected } = await getOrCreateEd25519Seed();
   const derived = deriveEd25519FromSeed(seed);
   const current = await getOrCreateLocalUserProfile();
   if (current.userId !== derived.userId) {
@@ -638,9 +693,23 @@ async function ensureEd25519Profile(): Promise<{
         // non-fatal
       }
     }
-    return { profile: updated, seed, publicKey: derived.publicKey, keychainProtected };
+    return {
+      profile: updated,
+      seed,
+      mnemonic,
+      wordCount,
+      publicKey: derived.publicKey,
+      keychainProtected,
+    };
   }
-  return { profile: current, seed, publicKey: derived.publicKey, keychainProtected };
+  return {
+    profile: current,
+    seed,
+    mnemonic,
+    wordCount,
+    publicKey: derived.publicKey,
+    keychainProtected,
+  };
 }
 
 async function ensureHomeserverToken(
@@ -1583,6 +1652,7 @@ function scheduleTeamspaceFilePush(
 ): void {
   if (!relPath || activeVaultKind !== 'team') return;
   const cleanRel = normalizeTeamspacePath(relPath);
+  if (isPrivateVaultPath(cleanRel)) return;
   pendingSyncPushes.set(cleanRel, { deleted, source });
   // Persist queued path immediately under mutex so offline edits survive restarts without clobbering lastSyncedHashes
   const targetVault = activeVaultPath;
@@ -2781,38 +2851,42 @@ function resetTeamspaceSessionForVaultSwitch(): void {
   );
 
   ipcMain.handle('identity:get-info', async (): Promise<DeviceIdentityInfo> => {
-    const { profile, publicKey, keychainProtected } = await ensureEd25519Profile();
+    const { profile, publicKey, keychainProtected, wordCount } =
+      await ensureEd25519Profile();
     const defaultHomeserver = await getResolvedAuthApiUrl();
     const tokens = await loadHomeserverTokens();
     return {
       userId: profile.userId,
+      discriminator: deriveUserDiscriminator(profile.userId),
       publicKey,
       defaultHomeserver,
       keychainProtected,
       connectedHosts: Object.keys(tokens),
+      recoveryWordCount: wordCount,
     };
   });
 
   ipcMain.handle('identity:export-recovery-key', async () => {
-    const { seed } = await getOrCreateEd25519Seed();
-    return encodeRecoveryKey(seed);
+    const { mnemonic } = await getOrCreateEd25519Seed();
+    return mnemonic;
   });
 
   ipcMain.handle(
     'identity:import-recovery-key',
     async (_event, recoveryKey: string) => {
-      const seed = decodeRecoveryKey(recoveryKey || '');
-      if (!seed) {
+      const decoded = decodeRecoveryInput(recoveryKey || '');
+      if (!decoded) {
         return {
           ok: false,
           error:
             activeLocale === 'en'
-              ? 'Invalid recovery key format (expected klm_key_...).'
-              : 'Geçersiz kurtarma anahtarı (klm_key_... biçiminde olmalı).',
+              ? 'Invalid recovery phrase. Enter a valid 12-word (or 24-word) BIP-39 seed phrase.'
+              : 'Geçersiz kurtarma kelimeleri. Geçerli bir 12 (veya 24) kelimelik BIP-39 seed phrase girin.',
         };
       }
+      const { seed, mnemonic, wordCount } = decoded;
       const prev = await getOrCreateLocalUserProfile();
-      await saveEd25519Seed(seed);
+      await saveEd25519Seed(seed, mnemonic);
       // Clear cached tokens from old keypair
       await saveHomeserverTokens({});
 
@@ -2860,10 +2934,12 @@ function resetTeamspaceSessionForVaultSwitch(): void {
         profile: nextProfile,
         identity: {
           userId: derived.userId,
+          discriminator: deriveUserDiscriminator(derived.userId),
           publicKey: derived.publicKey,
           defaultHomeserver: defaultHs,
           keychainProtected: safeStorage.isEncryptionAvailable(),
           connectedHosts: authRes.ok ? [defaultHs] : [],
+          recoveryWordCount: wordCount,
         },
       };
     }
@@ -3274,13 +3350,15 @@ function resetTeamspaceSessionForVaultSwitch(): void {
   );
 
   ipcMain.handle('teamspace:set-presence', async (_event, activeNoteId?: string) => {
-    teamspaceActiveNoteId = activeNoteId;
+    const safeNoteId =
+      activeNoteId && !isPrivateVaultPath(activeNoteId) ? activeNoteId : undefined;
+    teamspaceActiveNoteId = safeNoteId;
     if (teamspaceWs && teamspaceWsConnected) {
       try {
         teamspaceWs.send(
           JSON.stringify({
             type: 'presence:update',
-            activeNoteId: activeNoteId || '',
+            activeNoteId: safeNoteId || '',
           })
         );
       } catch {
@@ -3296,6 +3374,9 @@ function resetTeamspaceSessionForVaultSwitch(): void {
         'path' in message && typeof message.path === 'string'
           ? normalizeTeamspacePath(message.path)
           : '';
+      if (cleanPath && isPrivateVaultPath(cleanPath)) {
+        return false;
+      }
       if (message.type === 'yjs:join' && cleanPath) {
         activeYjsPaths.add(cleanPath);
         recentlyLeftYjsPaths.delete(cleanPath);
