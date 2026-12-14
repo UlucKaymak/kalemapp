@@ -61,6 +61,7 @@ import {
   writeNote,
 } from '../electron/vaultService';
 import {
+  getDefaultBaseProperties,
   getStarterVaultFiles,
   pickDefaultWelcomeNote,
 } from '../electron/starterVault';
@@ -332,15 +333,43 @@ describe('Vault Service (Atomic Writes, Incremental Cache & Link Refactoring)', 
     expect(await readCanvas(tmpVault, 'Ürün Haritası.canvas')).toBeNull();
   });
 
-  it('stores databases as first-class .base YAML files with full CRUD and legacy folder-base compatibility', async () => {
-    const created = await createDatabase(tmpVault, {
-      name: 'Projeler',
-      icon: 'rocket',
-      description: 'Aktif proje takip tablosu',
-    });
+  it('stores databases as first-class .base YAML files with full CRUD, locale-aware defaults, zero mockup records, and legacy folder-base compatibility', async () => {
+    const created = await createDatabase(
+      tmpVault,
+      {
+        name: 'Projeler',
+        icon: 'rocket',
+        description: 'Aktif proje takip tablosu',
+      },
+      'en'
+    );
     expect(created.id).toBe('Projeler.base');
     expect(created.filePath).toBe('Projeler.base');
     expect(created.sourceFolder).toBe('Projeler');
+    expect(created.views.map((v) => v.name)).toEqual([
+      'Table',
+      'Board',
+      'Gallery',
+      'List',
+      'Calendar',
+    ]);
+    expect(created.properties.some((p) => p.type === 'relation')).toBe(false);
+    expect(getDefaultBaseProperties('en').map((p) => p.label)).toEqual([
+      'Status',
+      'Priority',
+      'Assignee',
+      'Due Date',
+      'Done',
+      'Tags',
+    ]);
+    expect(getDefaultBaseProperties('tr').map((p) => p.label)).toEqual([
+      'Durum',
+      'Öncelik',
+      'Sorumlu',
+      'Son Tarih',
+      'Tamamlandı',
+      'Etiketler',
+    ]);
 
     // Verify human-readable YAML on disk
     const rawBaseYaml = await fs.readFile(path.join(tmpVault, 'Projeler.base'), 'utf-8');
@@ -352,12 +381,21 @@ describe('Vault Service (Atomic Writes, Incremental Cache & Link Refactoring)', 
     expect(parsedRoundTrip.sourceFolder).toBe('Projeler');
     expect(serializeBaseFileContent(created)).toContain('sourceFolder: Projeler');
 
-    // Verify scanVault discovers .base file in bases[] and VaultTreeNode type='base'
-    const index1 = await scanVault(tmpVault);
-    expect(index1.bases.some((b) => b.id === 'Projeler.base')).toBe(true);
+    // Verify scanVault discovers .base file with zero auto-created mockup records
+    const indexEmpty = await scanVault(tmpVault, 'en');
+    expect(indexEmpty.bases.some((b) => b.id === 'Projeler.base')).toBe(true);
     expect(
-      index1.tree.some((node) => node.type === 'base' && node.id === 'Projeler.base')
+      indexEmpty.tree.some((node) => node.type === 'base' && node.id === 'Projeler.base')
     ).toBe(true);
+    expect(indexEmpty.notes.filter((n) => noteMatchesBase(n, created))).toHaveLength(0);
+
+    // Add a real note inside the Base source folder and verify matching + relation resolution
+    await createNote(tmpVault, {
+      folder: 'Projeler',
+      title: 'Alpha',
+      content: 'Real project record.',
+    });
+    const index1 = await scanVault(tmpVault, 'en');
     const matchingNotes = index1.notes.filter((n) => noteMatchesBase(n, created));
     expect(matchingNotes).toHaveLength(1);
     expect(matchingNotes[0].folder).toBe('Projeler');
@@ -382,24 +420,24 @@ describe('Vault Service (Atomic Writes, Incremental Cache & Link Refactoring)', 
       JSON.stringify({ name: 'EskiTablo', icon: 'database', properties: [], views: [] }),
       'utf-8'
     );
-    const indexWithLegacy = await scanVault(tmpVault);
+    const indexWithLegacy = await scanVault(tmpVault, 'en');
     expect(indexWithLegacy.bases.some((b) => b.id === 'Projeler.base')).toBe(true);
     expect(indexWithLegacy.bases.some((b) => b.id === 'EskiTablo')).toBe(true);
 
     // Rename .base file and verify sourceFolder still points to its notes
-    const renamed = await renameDatabase(tmpVault, 'Projeler.base', 'Yol Haritası');
+    const renamed = await renameDatabase(tmpVault, 'Projeler.base', 'Yol Haritası', 'en');
     expect(renamed?.id).toBe('Yol Haritası.base');
     expect(renamed?.name).toBe('Yol Haritası');
     expect(renamed?.sourceFolder).toBe('Projeler');
 
-    const indexRenamed = await scanVault(tmpVault);
+    const indexRenamed = await scanVault(tmpVault, 'en');
     expect(indexRenamed.bases.some((b) => b.id === 'Yol Haritası.base')).toBe(true);
     expect(indexRenamed.bases.some((b) => b.id === 'Projeler.base')).toBe(false);
 
     // Delete .base file leaves its markdown records folder intact
     const deleted = await deleteDatabase(tmpVault, 'Yol Haritası.base');
     expect(deleted).toBe(true);
-    const indexAfterDelete = await scanVault(tmpVault);
+    const indexAfterDelete = await scanVault(tmpVault, 'en');
     expect(indexAfterDelete.bases.some((b) => b.id === 'Yol Haritası.base')).toBe(false);
     expect(indexAfterDelete.notes.some((n) => n.folder === 'Projeler')).toBe(true);
   });

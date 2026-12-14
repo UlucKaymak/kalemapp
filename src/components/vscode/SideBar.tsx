@@ -184,10 +184,6 @@ export const SideBar: React.FC<SideBarProps> = ({
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({
     Rehber: true,
     Guide: true,
-    Görevler: true,
-    Projeler: true,
-    Üyeler: true,
-    Günlükler: true,
   });
 
   // VS Code Explorer collapsible accordion sections

@@ -2193,7 +2193,7 @@ function resetTeamspaceSessionForVaultSwitch(): void {
     } else {
       emitTeamspaceStatus({ connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] });
     }
-    return scanVault(activeVaultPath);
+    return scanVault(activeVaultPath, activeLocale);
   });
 
   ipcMain.handle(
@@ -2251,7 +2251,7 @@ function resetTeamspaceSessionForVaultSwitch(): void {
   ipcMain.handle('vault:pick-folder-path', async () => {
     if (!mainWindow) return null;
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: 'Vault Klasörü Seç',
+      title: activeLocale === 'en' ? 'Choose Vault Folder' : 'Vault Klasörü Seç',
       properties: ['openDirectory', 'createDirectory'],
     });
     if (result.canceled || result.filePaths.length === 0) return null;
@@ -2307,7 +2307,10 @@ function resetTeamspaceSessionForVaultSwitch(): void {
   ipcMain.handle('vault:select-folder', async () => {
     if (!mainWindow) return null;
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: 'Kalemlique Vault Klasörü Seç',
+      title:
+        activeLocale === 'en'
+          ? 'Choose Kalemlique Vault Folder'
+          : 'Kalemlique Vault Klasörü Seç',
       properties: ['openDirectory', 'createDirectory'],
     });
     if (result.canceled || result.filePaths.length === 0) return null;
@@ -2325,10 +2328,10 @@ function resetTeamspaceSessionForVaultSwitch(): void {
     } else {
       emitTeamspaceStatus({ connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] });
     }
-    return scanVault(activeVaultPath);
+    return scanVault(activeVaultPath, activeLocale);
   });
 
-  ipcMain.handle('vault:scan', async () => scanVault(activeVaultPath));
+  ipcMain.handle('vault:scan', async () => scanVault(activeVaultPath, activeLocale));
 
   ipcMain.handle('note:read', async (_event, noteId: string) => {
     if (isExternalId(noteId)) {
@@ -2386,7 +2389,7 @@ function resetTeamspaceSessionForVaultSwitch(): void {
       }
     ) => {
       suppressWatchBriefly();
-      const created = await createNote(activeVaultPath, options);
+      const created = await createNote(activeVaultPath, options, activeLocale);
       scheduleTeamspaceFilePush(created.id, false);
       return created;
     }
@@ -2480,7 +2483,7 @@ function resetTeamspaceSessionForVaultSwitch(): void {
       }
     ) => {
       suppressWatchBriefly();
-      const created = await createDatabase(activeVaultPath, options);
+      const created = await createDatabase(activeVaultPath, options, activeLocale);
       const syncPath = created.filePath || created.id;
       if (syncPath.endsWith('.base')) {
         scheduleTeamspaceFilePush(syncPath, false);
@@ -2501,7 +2504,7 @@ function resetTeamspaceSessionForVaultSwitch(): void {
 
   ipcMain.handle('db:rename', async (_event, baseId: string, newName: string) => {
     suppressWatchBriefly();
-    const renamed = await renameDatabase(activeVaultPath, baseId, newName);
+    const renamed = await renameDatabase(activeVaultPath, baseId, newName, activeLocale);
     if (renamed) {
       const nextPath = renamed.filePath || renamed.id;
       if (baseId.endsWith('.base') && nextPath !== baseId) {
@@ -2560,7 +2563,7 @@ function resetTeamspaceSessionForVaultSwitch(): void {
       }
     ) => {
       suppressWatchBriefly();
-      const created = await createCanvas(activeVaultPath, options);
+      const created = await createCanvas(activeVaultPath, options, activeLocale);
       scheduleTeamspaceFilePush(created.id, false);
       return created;
     }
@@ -3652,13 +3655,20 @@ function resetTeamspaceSessionForVaultSwitch(): void {
         options?.kind === 'image'
           ? [
               {
-                name: 'Görseller',
+                name: activeLocale === 'en' ? 'Images' : 'Görseller',
                 extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'],
               },
             ]
           : undefined;
       const res = await dialog.showOpenDialog(mainWindow, {
-        title: options?.kind === 'image' ? 'Görsel Seç' : 'Dosya Ekle',
+        title:
+          activeLocale === 'en'
+            ? options?.kind === 'image'
+              ? 'Choose Image'
+              : 'Attach File'
+            : options?.kind === 'image'
+              ? 'Görsel Seç'
+              : 'Dosya Ekle',
         properties: ['openFile'],
         filters,
       });
@@ -3740,7 +3750,7 @@ function resetTeamspaceSessionForVaultSwitch(): void {
 
   // Sync Native Application Menu Language (TR / EN)
   ipcMain.handle('app:set-locale', async (_event, locale: ResolvedLocale) => {
-    const resolved: ResolvedLocale = locale === 'en' ? 'en' : 'tr';
+    const resolved: ResolvedLocale = locale === 'tr' ? 'tr' : 'en';
     activeLocale = resolved;
     Menu.setApplicationMenu(
       buildApplicationMenu({

@@ -105,7 +105,7 @@ async function fetchJson<T>(
 export async function requestAuthOtpRemote(
   apiUrl: string,
   email: string,
-  locale: ResolvedLocale = 'tr'
+  locale: ResolvedLocale = 'en'
 ): Promise<AuthOtpRequestResult> {
   const res = await fetchJson<{
     ok?: boolean;

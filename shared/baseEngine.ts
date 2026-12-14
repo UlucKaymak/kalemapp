@@ -9,6 +9,7 @@ import type {
   BaseViewConfig,
   BaseViewType,
   NoteSummary,
+  ResolvedLocale,
 } from './types';
 
 export function isBaseFilePath(idOrPath?: string | null): boolean {
@@ -90,8 +91,13 @@ export function normalizeBaseConfig(
   baseId: string,
   fallbackName: string,
   defaultProperties: BasePropertyDef[],
-  opts?: { filePath?: string; defaultSourceFolder?: string }
+  opts?: {
+    filePath?: string;
+    defaultSourceFolder?: string;
+    locale?: ResolvedLocale;
+  }
 ): BaseConfig {
+  const isTr = opts?.locale === 'tr';
   const properties =
     Array.isArray(raw.properties) && raw.properties.length > 0
       ? raw.properties
@@ -111,7 +117,7 @@ export function normalizeBaseConfig(
   if (Array.isArray(raw.views) && raw.views.length > 0) {
     views = raw.views.map((v, idx) => ({
       id: v.id || `view-${idx + 1}`,
-      name: v.name || 'Görünüm',
+      name: v.name || (isTr ? 'Görünüm' : 'View'),
       type: ((v.type as string) === 'kanban' ? 'board' : v.type) || 'table',
       groupBy: v.groupBy || groupBy,
       dateProperty: v.dateProperty || dateProperty,
@@ -134,7 +140,7 @@ export function normalizeBaseConfig(
     views = [
       {
         id: 'view-table',
-        name: 'Tablo',
+        name: isTr ? 'Tablo' : 'Table',
         type: 'table',
         groupBy,
         dateProperty,
@@ -145,7 +151,7 @@ export function normalizeBaseConfig(
       },
       {
         id: 'view-board',
-        name: 'Pano',
+        name: isTr ? 'Pano' : 'Board',
         type: 'board',
         groupBy,
         dateProperty,
@@ -156,7 +162,7 @@ export function normalizeBaseConfig(
       },
       {
         id: 'view-gallery',
-        name: 'Galeri',
+        name: isTr ? 'Galeri' : 'Gallery',
         type: 'gallery',
         groupBy,
         dateProperty,
@@ -167,7 +173,7 @@ export function normalizeBaseConfig(
       },
       {
         id: 'view-list',
-        name: 'Liste',
+        name: isTr ? 'Liste' : 'List',
         type: 'list',
         groupBy,
         dateProperty,
@@ -178,7 +184,7 @@ export function normalizeBaseConfig(
       },
       {
         id: 'view-calendar',
-        name: 'Takvim',
+        name: isTr ? 'Takvim' : 'Calendar',
         type: 'calendar',
         groupBy,
         dateProperty,

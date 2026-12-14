@@ -62,7 +62,7 @@ import {
   MEMBERS_BASE_SOURCE_FOLDER,
 } from '@shared/membersBase';
 import {
-  DEFAULT_BASE_PROPERTIES,
+  getDefaultBaseProperties,
   getStarterVaultFiles,
 } from '../../electron/starterVault';
 import { resolveLocale } from './i18n';
@@ -118,6 +118,23 @@ interface MemoryStore {
   folders: string[];
 }
 
+function getBrowserLocale(): ResolvedLocale {
+  let localeSetting: LocaleSetting = 'auto';
+  try {
+    const savedLocale = localStorage.getItem('terracota_locale');
+    if (savedLocale === 'tr' || savedLocale === 'en' || savedLocale === 'auto') {
+      localeSetting = savedLocale;
+    }
+  } catch {
+    // ignore
+  }
+  return resolveLocale(localeSetting);
+}
+
+function getBrowserVaultPath(locale: ResolvedLocale): string {
+  return locale === 'tr' ? 'Tarayıcı Önizleme Vault' : 'Browser Preview Vault';
+}
+
 function loadMemoryStore(): MemoryStore {
   try {
     const saved =
@@ -132,16 +149,7 @@ function loadMemoryStore(): MemoryStore {
   const now = Date.now();
   const files: MemoryStore['files'] = {};
   const folderSet = new Set<string>();
-  let localeSetting: LocaleSetting = 'auto';
-  try {
-    const savedLocale = localStorage.getItem('terracota_locale');
-    if (savedLocale === 'tr' || savedLocale === 'en' || savedLocale === 'auto') {
-      localeSetting = savedLocale;
-    }
-  } catch {
-    // ignore
-  }
-  const resolvedLocale = resolveLocale(localeSetting);
+  const resolvedLocale = getBrowserLocale();
   for (const file of getStarterVaultFiles(resolvedLocale)) {
     files[file.relativePath] = { raw: file.content, updatedAt: now, createdAt: now };
     const parts = file.relativePath.split('/');
@@ -162,12 +170,15 @@ function saveMemoryStore(store: MemoryStore) {
   }
 }
 
-function sanitizeName(title: string): string {
+function sanitizeName(
+  title: string,
+  locale: ResolvedLocale = getBrowserLocale()
+): string {
   return (
     title
       .trim()
       .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
-      .replace(/\s+/g, ' ') || 'Adsız Not'
+      .replace(/\s+/g, ' ') || (locale === 'tr' ? 'Adsız Not' : 'Untitled')
   );
 }
 
@@ -212,6 +223,8 @@ function createBrowserFallbackAPI(): KalemAPI {
 
   const scan = (): VaultIndex => {
     const store = loadMemoryStore();
+    const browserLocale = getBrowserLocale();
+    const defaultBaseProps = getDefaultBaseProperties(browserLocale);
     const notes: NoteSummary[] = [];
     const bodies = new Map<string, string>();
     const canvases: CanvasSummary[] = [];
@@ -230,8 +243,8 @@ function createBrowserFallbackAPI(): KalemAPI {
             parsed,
             filePath,
             fallbackName,
-            DEFAULT_BASE_PROPERTIES,
-            { filePath, defaultSourceFolder: parentDir }
+            defaultBaseProps,
+            { filePath, defaultSourceFolder: parentDir, locale: browserLocale }
           );
           standaloneBaseFiles.push(cfg);
         } catch {
@@ -252,8 +265,8 @@ function createBrowserFallbackAPI(): KalemAPI {
             parsed,
             folder,
             folder.split('/').pop() || folder,
-            DEFAULT_BASE_PROPERTIES,
-            { defaultSourceFolder: folder }
+            defaultBaseProps,
+            { defaultSourceFolder: folder, locale: browserLocale }
           );
           baseByFolder.set(folder, cfg);
         } catch {
@@ -379,7 +392,7 @@ function createBrowserFallbackAPI(): KalemAPI {
       list.sort((a, b) => {
         if (a.type === 'folder' && b.type !== 'folder') return -1;
         if (a.type !== 'folder' && b.type === 'folder') return 1;
-        return a.name.localeCompare(b.name, 'tr');
+        return a.name.localeCompare(b.name, browserLocale);
       });
       for (const n of list) {
         if (n.children) sortNodes(n.children);
@@ -412,6 +425,7 @@ function createBrowserFallbackAPI(): KalemAPI {
       }
     }
 
+    const defaultMembersFolder = browserLocale === 'tr' ? 'Üyeler' : 'Members';
     const loadBrowserTeamConfig = (): TeamConfig => {
       try {
         const raw = localStorage.getItem('kalem_browser_team_config');
@@ -424,7 +438,7 @@ function createBrowserFallbackAPI(): KalemAPI {
             membersFolder:
               typeof parsed.membersFolder === 'string' && parsed.membersFolder.trim()
                 ? parsed.membersFolder.trim()
-                : 'Üyeler',
+                : defaultMembersFolder,
             autoAuthorMetadata:
               typeof parsed.autoAuthorMetadata === 'boolean'
                 ? parsed.autoAuthorMetadata
@@ -439,7 +453,7 @@ function createBrowserFallbackAPI(): KalemAPI {
         version: 1,
         enabled: false,
         teamName: '',
-        membersFolder: 'Üyeler',
+        membersFolder: defaultMembersFolder,
         autoAuthorMetadata: true,
         updatedAt: 0,
       };
@@ -504,7 +518,7 @@ function createBrowserFallbackAPI(): KalemAPI {
     }
     const allTags: TagCount[] = Array.from(tagMap.entries())
       .map(([tag, count]) => ({ tag, count }))
-      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, 'tr'));
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, browserLocale));
 
     const loadBrowserMembersBase = (): BaseConfig | undefined => {
       if (!teamConfig.enabled) return undefined;
@@ -525,7 +539,7 @@ function createBrowserFallbackAPI(): KalemAPI {
       } catch {
         // ignore
       }
-      return createDefaultMembersBaseConfig('tr', teamConfig.teamName);
+      return createDefaultMembersBaseConfig(browserLocale, teamConfig.teamName);
     };
 
     const membersBase = loadBrowserMembersBase();
@@ -562,7 +576,7 @@ function createBrowserFallbackAPI(): KalemAPI {
     const unlinkedMentions = findUnlinkedMentions(notes, bodies, backlinks);
 
     return {
-      vaultPath: 'Tarayıcı Önizleme Vault',
+      vaultPath: getBrowserVaultPath(browserLocale),
       vaultName: 'Kalemlique Vault',
       tree: roots,
       notes,
@@ -582,6 +596,7 @@ function createBrowserFallbackAPI(): KalemAPI {
   };
 
   const getBrowserTeamConfig = (): TeamConfig => {
+    const defaultFolder = getBrowserLocale() === 'tr' ? 'Üyeler' : 'Members';
     try {
       const raw = localStorage.getItem('kalem_browser_team_config');
       if (raw) {
@@ -593,7 +608,7 @@ function createBrowserFallbackAPI(): KalemAPI {
           membersFolder:
             typeof parsed.membersFolder === 'string' && parsed.membersFolder.trim()
               ? parsed.membersFolder.trim()
-              : 'Üyeler',
+              : defaultFolder,
           autoAuthorMetadata:
             typeof parsed.autoAuthorMetadata === 'boolean'
               ? parsed.autoAuthorMetadata
@@ -608,7 +623,7 @@ function createBrowserFallbackAPI(): KalemAPI {
       version: 1,
       enabled: false,
       teamName: '',
-      membersFolder: 'Üyeler',
+      membersFolder: defaultFolder,
       autoAuthorMetadata: true,
       updatedAt: 0,
     };
@@ -651,7 +666,7 @@ function createBrowserFallbackAPI(): KalemAPI {
       const tc = getBrowserTeamConfig();
       const kind: VaultKind = tc.enabled ? 'team' : 'personal';
       return {
-        vaultPath: 'Tarayıcı Önizleme Vault',
+        vaultPath: getBrowserVaultPath(getBrowserLocale()),
         vaultName: 'Kalemlique Vault',
         vaultKind: kind,
       };
@@ -664,7 +679,7 @@ function createBrowserFallbackAPI(): KalemAPI {
           id: `${kind}:browser`,
           name: 'Kalemlique Vault',
           kind,
-          path: 'Tarayıcı Önizleme Vault',
+          path: getBrowserVaultPath(getBrowserLocale()),
           lastOpenedAt: Date.now(),
         },
       ];
@@ -814,8 +829,10 @@ function createBrowserFallbackAPI(): KalemAPI {
     revealInFileManager: async () => false,
     createDatabase: async (options) => {
       const store = loadMemoryStore();
-      const displayName = options.name.trim() || 'Yeni Base';
-      const safe = sanitizeName(displayName);
+      const loc = getBrowserLocale();
+      const displayName =
+        options.name.trim() || (loc === 'tr' ? 'Yeni Base' : 'New Base');
+      const safe = sanitizeName(displayName, loc);
       const parent = (options.parentFolder || '').replace(/^\/+|\/+$/g, '');
       let candidate = safe;
       let fileRel = parent ? `${parent}/${candidate}.base` : `${candidate}.base`;
@@ -838,15 +855,13 @@ function createBrowserFallbackAPI(): KalemAPI {
         {
           name: displayName,
           icon: options.icon || 'ms:database',
-          description:
-            options.description ||
-            'Bu Base dosyasındaki her .md notu canlı bir kayıt olarak görünür.',
+          description: options.description || '',
           sourceFolder,
         },
         fileRel,
         displayName,
-        DEFAULT_BASE_PROPERTIES,
-        { filePath: fileRel, defaultSourceFolder: sourceFolder }
+        getDefaultBaseProperties(loc),
+        { filePath: fileRel, defaultSourceFolder: sourceFolder, locale: loc }
       );
       const now = Date.now();
       store.files[fileRel] = {
@@ -854,25 +869,6 @@ function createBrowserFallbackAPI(): KalemAPI {
         updatedAt: now,
         createdAt: now,
       };
-      if (sourceFolder && options.sourceFolder === undefined) {
-        const firstRaw = serializeFrontmatter(
-          {
-            title: 'İlk Kayıt',
-            icon: 'ms:stars',
-            status: 'Not started',
-            priority: 'Orta',
-            dueDate: new Date().toISOString().slice(0, 10),
-            done: false,
-            tags: ['yeni'],
-          },
-          'Bu kayıt yeni oluşturulan Base veritabanının ilk notudur.'
-        );
-        store.files[`${sourceFolder}/İlk Kayıt.md`] = {
-          raw: firstRaw,
-          updatedAt: now,
-          createdAt: now,
-        };
-      }
       saveMemoryStore(store);
       notify();
       return cfg;
@@ -916,13 +912,14 @@ function createBrowserFallbackAPI(): KalemAPI {
             counter += 1;
           }
         }
+        const loc = getBrowserLocale();
         const parsed = parseBaseFileContent(entry.raw);
         const updated = normalizeBaseConfig(
           { ...parsed, name: cleanName },
           nextRel,
           cleanName,
-          DEFAULT_BASE_PROPERTIES,
-          { filePath: nextRel, defaultSourceFolder: parent }
+          getDefaultBaseProperties(loc),
+          { filePath: nextRel, defaultSourceFolder: parent, locale: loc }
         );
         delete store.files[baseId];
         store.files[nextRel] = {
@@ -1000,7 +997,11 @@ function createBrowserFallbackAPI(): KalemAPI {
     },
     createCanvas: async (options) => {
       const store = loadMemoryStore();
-      const base = sanitizeName(options.name || 'Yeni Canvas');
+      const loc = getBrowserLocale();
+      const base = sanitizeName(
+        options.name || (loc === 'tr' ? 'Yeni Canvas' : 'New Canvas'),
+        loc
+      );
       const folder = options.folder?.replace(/^\/+|\/+$/g, '') || '';
       if (folder && !store.folders.includes(folder)) store.folders.push(folder);
       let name = base;
@@ -1479,7 +1480,7 @@ function createBrowserFallbackAPI(): KalemAPI {
         const res = await fetch(`${apiUrl}/auth/request-otp`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, locale: locale || 'tr' }),
+          body: JSON.stringify({ email, locale: locale || getBrowserLocale() }),
         });
         const data = (await res.json()) as {
           ok?: boolean;

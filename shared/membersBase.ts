@@ -31,7 +31,7 @@ const CORE_MEMBER_FRONTMATTER_KEYS = new Set([
 ]);
 
 export function createDefaultMembersBaseConfig(
-  locale: ResolvedLocale = 'tr',
+  locale: ResolvedLocale = 'en',
   teamName?: string
 ): BaseConfig {
   const isEn = locale === 'en';

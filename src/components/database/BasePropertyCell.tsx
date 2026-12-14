@@ -1764,14 +1764,12 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   if (prop.type === 'date') {
     const val = String(rawVal || '');
     const formatted = val ? formatHumanDate(val, isEn) : null;
+    const statusLower = String(note.frontmatter.status || '').toLowerCase();
     const isFinished =
       Boolean(note.frontmatter.done) ||
-      String(note.frontmatter.status || '')
-        .toLowerCase()
-        .includes('finish') ||
-      String(note.frontmatter.status || '')
-        .toLowerCase()
-        .includes('done');
+      statusLower.includes('finish') ||
+      statusLower.includes('done') ||
+      statusLower.includes('tamamland');
     const overdue = Boolean(formatted?.isOverdue && !isFinished);
 
     if (compact) {

@@ -231,7 +231,7 @@ export function getIsoWeekParts(date: Date): { year: number; week: number; label
 export function formatCreatedTime(
   granularity: CreatedTimeGranularity,
   now: Date = new Date(),
-  locale: ResolvedLocale = 'tr'
+  locale: ResolvedLocale = 'en'
 ): string | null {
   switch (granularity) {
     case 'none':
@@ -259,7 +259,7 @@ export function formatCreatedTime(
 
 export function buildTemplateTokenMap(
   now: Date = new Date(),
-  locale: ResolvedLocale = 'tr',
+  locale: ResolvedLocale = 'en',
   createdFormat: CreatedTimeGranularity = 'daily'
 ): Record<string, string> {
   const isoWeek = getIsoWeekParts(now);
@@ -307,7 +307,7 @@ export function interpolateTemplateText(
   });
 }
 
-export function createBuiltInNoteTemplates(locale: ResolvedLocale = 'tr'): NoteTemplate[] {
+export function createBuiltInNoteTemplates(locale: ResolvedLocale = 'en'): NoteTemplate[] {
   const isEn = locale === 'en';
 
   return [
@@ -683,7 +683,7 @@ export function createBuiltInNoteTemplates(locale: ResolvedLocale = 'tr'): NoteT
 }
 
 export function getDefaultTemplateSettings(
-  locale: ResolvedLocale = 'tr'
+  locale: ResolvedLocale = 'en'
 ): NoteTemplateSettings {
   return {
     defaultTemplateId: 'blank',
@@ -772,7 +772,7 @@ function sanitizeTemplate(raw: unknown): NoteTemplate | null {
 
 export function sanitizeNoteTemplateSettings(
   raw: unknown,
-  locale: ResolvedLocale = 'tr'
+  locale: ResolvedLocale = 'en'
 ): NoteTemplateSettings {
   const defaults = getDefaultTemplateSettings(locale);
   if (!raw || typeof raw !== 'object') return defaults;
@@ -803,7 +803,7 @@ export function sanitizeNoteTemplateSettings(
 }
 
 export function loadNoteTemplateSettings(
-  locale: ResolvedLocale = 'tr'
+  locale: ResolvedLocale = 'en'
 ): NoteTemplateSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -833,7 +833,7 @@ export function renderNoteTemplate(
   }
 ): RenderedTemplateNote {
   const now = options?.now ?? new Date();
-  const locale = options?.locale ?? 'tr';
+  const locale = options?.locale ?? 'en';
   const tokens = buildTemplateTokenMap(now, locale, template.createdFormat);
 
   const interpolatedTitle = interpolateTemplateText(

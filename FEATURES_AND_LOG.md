@@ -32,6 +32,14 @@
   - Hover aksiyonları (`İkon / Kapak / Özellik`) ikon satırının sağına hizalanarak ikon ile sayfa başlığı arasındaki ölü dikey boşluk tamamen kaldırıldı.
   - Sağ üst `Edited just now` ve `···` kontrolleri eş yükseklikte (`h-7`) buzlu cam haplara hizalandı.
 
+### 2026-12-14 — Sistem Diline Tam Uyumlu Varsayılanlar & Mockup/Placeholder Temizliği
+- **Mockup & Sahte Referans Temizliği (`electron/vaultService.ts`, `src/lib/vaultClient.ts`, `electron/starterVault.ts`, `src/components/vscode/SideBar.tsx`):**
+  - Yeni `.base` oluşturulduğunda otomatik eklenen `İlk Kayıt.md` mockup notu ve sahte Türkçe açıklama metni kaldırıldı; yeni Base'ler temiz/boş başlar.
+  - `getDefaultBaseProperties(locale)` ile var olmayan `Projeler` / `Görevler` ilişki sütunları ve sabit Türkçe özellik etiketleri kaldırıldı; sistem/aktif dile göre temiz özellikler (`Status`/`Durum`, `Priority`/`Öncelik`, `Assignee`/`Sorumlu`, `Due Date`/`Son Tarih`, `Done`/`Tamamlandı`, `Tags`/`Etiketler`) üretilir.
+  - Sol gezgindeki eski demo klasör varsayılanları (`Görevler`, `Projeler`, `Üyeler`, `Günlükler`) temizlendi; yalnızca `Rehber` / `Guide` klasörü açık başlar.
+- **İngilizce Sistemlerde Sıfır Sabit Türkçe Varsayılan (`shared/baseEngine.ts`, `shared/membersBase.ts`, `electron/main.ts`, `electron/vaultService.ts`, `electron/appMenu.ts`, `electron/authService.ts`, `src/lib/i18n.tsx`, `src/lib/noteTemplates.ts`, `src/lib/vaultClient.ts`):**
+  - Varsayılan Base görünüm adları (`Table`/`Tablo`, `Board`/`Pano`, `Gallery`/`Galeri`, `List`/`Liste`, `Calendar`/`Takvim`), yerel dosya iletişim kutuları, ekip üye klasörü (`Members`/`Üyeler`), `scanVault` ve tüm dil geri dönüşleri sistem dilini (`auto`) takip edecek ve İngilizce sistemlerde hiçbir sabit Türkçe metin bırakmayacak şekilde düzenlendi.
+
 ### 2026-12-14 — Yeni Vault Açılış Sayfası ve Kullanım Wiki'si
 - **Başlangıç Vault Yapısı (`electron/starterVault.ts`):**
   - Yeni bir Vault oluşturulduğunda kökte çok kısa ve sade bir açılış sayfası (`Hoş Geldiniz.md` / `Welcome.md`) ile birlikte `Rehber/` (`Guide/`) klasörü altında 3 sayfalık bağlı kullanım wiki'si oluşturulur:

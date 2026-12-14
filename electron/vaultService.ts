@@ -60,7 +60,10 @@ import {
   MEMBERS_BASE_ID,
   MEMBERS_BASE_SOURCE_FOLDER,
 } from '../shared/membersBase';
-import { DEFAULT_BASE_PROPERTIES, getStarterVaultFiles } from './starterVault';
+import {
+  getDefaultBaseProperties,
+  getStarterVaultFiles,
+} from './starterVault';
 
 const BASE_CONFIG_FILENAME = '.kalem-base.json';
 const LEGACY_BASE_CONFIG_FILENAMES = ['.terracota-base.json', '.terracota-db.json'];
@@ -169,13 +172,16 @@ function toPosix(relPath: string): string {
   return relPath.split(path.sep).join('/');
 }
 
-function sanitizeFileName(title: string): string {
+function sanitizeFileName(
+  title: string,
+  locale: ResolvedLocale = detectSystemLocale()
+): string {
   const cleaned = title
     .normalize('NFC')
     .trim()
     .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
     .replace(/\s+/g, ' ');
-  return cleaned || 'Adsız Not';
+  return cleaned || (locale === 'tr' ? 'Adsız Not' : 'Untitled');
 }
 
 function ensureInsideVault(vaultPath: string, relativePath: string): string {
@@ -257,7 +263,8 @@ async function parseNoteFile(
 async function readBaseFile(
   vaultPath: string,
   relPosix: string,
-  parentRelDir: string
+  parentRelDir: string,
+  locale: ResolvedLocale = detectSystemLocale()
 ): Promise<BaseConfig | null> {
   try {
     const absPath = ensureInsideVault(vaultPath, relPosix);
@@ -268,10 +275,11 @@ async function readBaseFile(
       parsed,
       relPosix,
       baseName,
-      DEFAULT_BASE_PROPERTIES,
+      getDefaultBaseProperties(locale),
       {
         filePath: relPosix,
         defaultSourceFolder: parentRelDir,
+        locale,
       }
     );
   } catch {
@@ -282,7 +290,8 @@ async function readBaseFile(
 async function readBaseConfigInFolder(
   vaultPath: string,
   relPosix: string,
-  folderName: string
+  folderName: string,
+  locale: ResolvedLocale = detectSystemLocale()
 ): Promise<BaseConfig | null> {
   for (const candidate of [BASE_CONFIG_FILENAME, ...LEGACY_BASE_CONFIG_FILENAMES]) {
     const cfgPath = ensureInsideVault(vaultPath, `${relPosix}/${candidate}`);
@@ -293,8 +302,8 @@ async function readBaseConfigInFolder(
         parsed,
         relPosix,
         folderName,
-        DEFAULT_BASE_PROPERTIES,
-        { defaultSourceFolder: relPosix }
+        getDefaultBaseProperties(locale),
+        { defaultSourceFolder: relPosix, locale }
       );
     } catch {
       // try next
@@ -303,7 +312,10 @@ async function readBaseConfigInFolder(
   return null;
 }
 
-export async function scanVault(vaultPath: string): Promise<VaultIndex> {
+export async function scanVault(
+  vaultPath: string,
+  locale: ResolvedLocale = detectSystemLocale()
+): Promise<VaultIndex> {
   await fs.mkdir(vaultPath, { recursive: true });
 
   const resolvedVault = path.resolve(vaultPath);
@@ -327,7 +339,7 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
     dirEntries.sort((a, b) => {
       if (a.isDirectory() && !b.isDirectory()) return -1;
       if (!a.isDirectory() && b.isDirectory()) return 1;
-      return a.name.localeCompare(b.name, 'tr');
+      return a.name.localeCompare(b.name, locale);
     });
 
     for (const entry of dirEntries) {
@@ -346,7 +358,8 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
         const baseConfig = await readBaseConfigInFolder(
           vaultPath,
           relPosix,
-          entry.name
+          entry.name,
+          locale
         );
         if (baseConfig) {
           bases.push(baseConfig);
@@ -365,7 +378,7 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
         });
       } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.base')) {
         try {
-          const baseCfg = await readBaseFile(vaultPath, relPosix, relDir);
+          const baseCfg = await readBaseFile(vaultPath, relPosix, relDir, locale);
           if (baseCfg) {
             bases.push(baseCfg);
             nodes.push({
@@ -479,7 +492,7 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
     }
   }
 
-  const teamConfig = await readTeamConfig(vaultPath);
+  const teamConfig = await readTeamConfig(vaultPath, locale);
   const membersStore = await readMembersFile(vaultPath);
 
   // Authoritative per-vault .kalem/members.json; fall back to legacy member notes only if members.json does not exist yet
@@ -537,10 +550,10 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
   }
   const allTags: TagCount[] = Array.from(tagMap.entries())
     .map(([tag, count]) => ({ tag, count }))
-    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, 'tr'));
+    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, locale));
 
   const membersBase = teamConfig.enabled
-    ? await readMembersBase(vaultPath, 'tr', teamConfig.teamName)
+    ? await readMembersBase(vaultPath, locale, teamConfig.teamName)
     : undefined;
 
   // Aggregate vault-wide checklist tasks
@@ -662,9 +675,10 @@ export async function createNote(
     title: string;
     content?: string;
     frontmatter?: NoteFrontmatter;
-  }
+  },
+  locale: ResolvedLocale = detectSystemLocale()
 ): Promise<NoteDocument> {
-  const baseName = sanitizeFileName(options.title);
+  const baseName = sanitizeFileName(options.title, locale);
   const folder = options.folder ? toPosix(options.folder).replace(/^\/+|\/+$/g, '') : '';
 
   let candidateName = baseName;
@@ -920,10 +934,12 @@ export async function createDatabase(
     icon?: string;
     description?: string;
     sourceFolder?: string;
-  }
+  },
+  locale: ResolvedLocale = detectSystemLocale()
 ): Promise<BaseConfig> {
-  const displayName = options.name.trim() || 'Yeni Base';
-  const safeBase = sanitizeFileName(displayName);
+  const displayName =
+    options.name.trim() || (locale === 'tr' ? 'Yeni Base' : 'New Base');
+  const safeBase = sanitizeFileName(displayName, locale);
   const parent = (options.parentFolder || '').replace(/^\/+|\/+$/g, '');
 
   // Pick unique .base filename in parentFolder
@@ -951,35 +967,17 @@ export async function createDatabase(
     {
       name: displayName,
       icon: options.icon || 'ms:database',
-      description:
-        options.description ||
-        'Bu Base dosyasındaki her .md notu canlı bir kayıt olarak görünür.',
+      description: options.description || '',
       sourceFolder,
     },
     fileRel,
     displayName,
-    DEFAULT_BASE_PROPERTIES,
-    { filePath: fileRel, defaultSourceFolder: sourceFolder }
+    getDefaultBaseProperties(locale),
+    { filePath: fileRel, defaultSourceFolder: sourceFolder, locale }
   );
 
   const fileAbs = ensureInsideVault(vaultPath, fileRel);
   await atomicWriteFile(fileAbs, serializeBaseFileContent(config));
-
-  if (sourceFolder && options.sourceFolder === undefined) {
-    await createNote(vaultPath, {
-      folder: sourceFolder,
-      title: 'İlk Kayıt',
-      frontmatter: {
-        icon: 'ms:stars',
-        status: 'Not started',
-        priority: 'Orta',
-        dueDate: new Date().toISOString().slice(0, 10),
-        done: false,
-        tags: ['yeni'],
-      },
-      content: 'Bu kayıt yeni oluşturulan Base veritabanının ilk notudur.',
-    });
-  }
 
   return config;
 }
@@ -1005,7 +1003,8 @@ export async function updateDatabaseConfig(
 export async function renameDatabase(
   vaultPath: string,
   baseId: string,
-  newName: string
+  newName: string,
+  locale: ResolvedLocale = detectSystemLocale()
 ): Promise<BaseConfig | null> {
   const cleanName = newName.trim();
   if (!cleanName) return null;
@@ -1043,8 +1042,8 @@ export async function renameDatabase(
       { ...parsed, name: cleanName },
       targetRel,
       cleanName,
-      DEFAULT_BASE_PROPERTIES,
-      { filePath: targetRel, defaultSourceFolder: parent }
+      getDefaultBaseProperties(locale),
+      { filePath: targetRel, defaultSourceFolder: parent, locale }
     );
 
     const newAbs = ensureInsideVault(vaultPath, targetRel);
@@ -1165,10 +1164,14 @@ export async function writeCanvas(
 
 export async function createCanvas(
   vaultPath: string,
-  options: { folder?: string; name: string; initialData?: CanvasData }
+  options: { folder?: string; name: string; initialData?: CanvasData },
+  locale: ResolvedLocale = detectSystemLocale()
 ): Promise<CanvasDocument> {
   const cleanFolder = (options.folder || '').replace(/^\/+|\/+$/g, '');
-  const safeBase = sanitizeFileName(options.name || 'Yeni Canvas');
+  const safeBase = sanitizeFileName(
+    options.name || (locale === 'tr' ? 'Yeni Canvas' : 'New Canvas'),
+    locale
+  );
   let candidateName = safeBase;
   let counter = 1;
 
@@ -1591,7 +1594,9 @@ function assertNotRemovingLastActiveOwner(
   }
 }
 
-export function getDefaultTeamConfig(locale: ResolvedLocale = 'tr'): TeamConfig {
+export function getDefaultTeamConfig(
+  locale: ResolvedLocale = detectSystemLocale()
+): TeamConfig {
   return {
     version: 1,
     enabled: false,
@@ -1604,7 +1609,7 @@ export function getDefaultTeamConfig(locale: ResolvedLocale = 'tr'): TeamConfig 
 
 export async function readTeamConfig(
   vaultPath: string,
-  locale: ResolvedLocale = 'tr'
+  locale: ResolvedLocale = detectSystemLocale()
 ): Promise<TeamConfig> {
   const defaults = getDefaultTeamConfig(locale);
   try {
@@ -1649,7 +1654,7 @@ export async function readTeamConfig(
 export async function writeTeamConfig(
   vaultPath: string,
   patch: Partial<TeamConfig>,
-  locale: ResolvedLocale = 'tr'
+  locale: ResolvedLocale = detectSystemLocale()
 ): Promise<TeamConfig> {
   const current = await readTeamConfig(vaultPath, locale);
   const nextMembersFolder =
@@ -1710,7 +1715,7 @@ export async function writeTeamConfig(
 
 export async function readMembersBase(
   vaultPath: string,
-  locale: ResolvedLocale = 'tr',
+  locale: ResolvedLocale = detectSystemLocale(),
   teamName?: string
 ): Promise<BaseConfig> {
   const defaults = createDefaultMembersBaseConfig(locale, teamName);
@@ -1726,6 +1731,7 @@ export async function readMembersBase(
       {
         filePath: MEMBERS_BASE_ID,
         defaultSourceFolder: MEMBERS_BASE_SOURCE_FOLDER,
+        locale,
       }
     );
     return {
@@ -1743,7 +1749,7 @@ export async function readMembersBase(
 export async function writeMembersBase(
   vaultPath: string,
   config: BaseConfig,
-  locale: ResolvedLocale = 'tr'
+  locale: ResolvedLocale = detectSystemLocale()
 ): Promise<BaseConfig> {
   const defaults = createDefaultMembersBaseConfig(locale);
   const normalized = normalizeBaseConfig(
@@ -1760,6 +1766,7 @@ export async function writeMembersBase(
     {
       filePath: MEMBERS_BASE_ID,
       defaultSourceFolder: MEMBERS_BASE_SOURCE_FOLDER,
+      locale,
     }
   );
   const persisted: BaseConfig = {
@@ -1785,7 +1792,7 @@ export async function listMembers(vaultPath: string): Promise<MemberProfile[]> {
 export async function createMember(
   vaultPath: string,
   payload: CreateMemberPayload,
-  _locale: ResolvedLocale = 'tr'
+  _locale: ResolvedLocale = detectSystemLocale()
 ): Promise<MemberProfile> {
   const cleanName = payload.name.trim();
   if (!cleanName) {

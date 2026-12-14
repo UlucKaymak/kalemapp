@@ -418,7 +418,7 @@ export function resolveLocale(
   if (setting === 'tr' || setting === 'en') return setting;
   const lang = (
     navigatorLang ??
-    (typeof navigator !== 'undefined' ? navigator.language : 'tr')
+    (typeof navigator !== 'undefined' ? navigator.language : 'en')
   ).toLowerCase();
   return lang.startsWith('tr') ? 'tr' : 'en';
 }
@@ -447,9 +447,9 @@ export interface I18nContextValue {
 
 const I18nContext = createContext<I18nContextValue>({
   localeSetting: 'auto',
-  locale: 'tr',
+  locale: 'en',
   setLocaleSetting: () => {},
-  t: (key, params) => translate('tr', key, params),
+  t: (key, params) => translate('en', key, params),
 });
 
 export const I18nProvider: React.FC<{

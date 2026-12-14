@@ -40,66 +40,68 @@ export function pickDefaultWelcomeNote<
   );
 }
 
-export const DEFAULT_BASE_PROPERTIES: BasePropertyDef[] = [
-  {
-    key: 'status',
-    label: 'Status',
-    type: 'status',
-    options: [
-      { value: 'Not started', color: 'slate', group: 'not_started' },
-      { value: 'In progress', color: 'blue', group: 'in_progress' },
-      { value: 'Finished', color: 'sage', group: 'finished' },
-    ],
-  },
-  {
-    key: 'priority',
-    label: 'Öncelik',
-    type: 'priority',
-    options: [
-      { value: 'Yüksek', color: 'crimson' },
-      { value: 'Orta', color: 'ochre' },
-      { value: 'Düşük', color: 'sage' },
-    ],
-  },
-  {
-    key: 'project',
-    label: 'Proje',
-    type: 'relation',
-    relationTarget: 'Projeler',
-  },
-  {
-    key: 'parentTask',
-    label: 'Üst Görev',
-    type: 'relation',
-    relationTarget: 'Görevler',
-  },
-  {
-    key: 'assignee',
-    label: 'Sorumlu',
-    type: 'person',
-  },
-  {
-    key: 'dueDate',
-    label: 'Deadline',
-    type: 'date',
-  },
-  {
-    key: 'hours',
-    label: 'Efor (Saat)',
-    type: 'number',
-    numberFormat: 'plain',
-  },
-  {
-    key: 'done',
-    label: 'Bitti',
-    type: 'checkbox',
-  },
-  {
-    key: 'tags',
-    label: 'Etiketler',
-    type: 'tags',
-  },
-];
+export function getDefaultBaseProperties(
+  locale: ResolvedLocale = 'en'
+): BasePropertyDef[] {
+  const isTr = locale === 'tr';
+  return [
+    {
+      key: 'status',
+      label: isTr ? 'Durum' : 'Status',
+      type: 'status',
+      options: isTr
+        ? [
+            { value: 'Başlamadı', color: 'slate', group: 'not_started' },
+            { value: 'Devam Ediyor', color: 'blue', group: 'in_progress' },
+            { value: 'Tamamlandı', color: 'sage', group: 'finished' },
+          ]
+        : [
+            { value: 'Not started', color: 'slate', group: 'not_started' },
+            { value: 'In progress', color: 'blue', group: 'in_progress' },
+            { value: 'Finished', color: 'sage', group: 'finished' },
+          ],
+    },
+    {
+      key: 'priority',
+      label: isTr ? 'Öncelik' : 'Priority',
+      type: 'priority',
+      options: isTr
+        ? [
+            { value: 'Yüksek', color: 'crimson' },
+            { value: 'Orta', color: 'ochre' },
+            { value: 'Düşük', color: 'sage' },
+          ]
+        : [
+            { value: 'High', color: 'crimson' },
+            { value: 'Medium', color: 'ochre' },
+            { value: 'Low', color: 'sage' },
+          ],
+    },
+    {
+      key: 'assignee',
+      label: isTr ? 'Sorumlu' : 'Assignee',
+      type: 'person',
+    },
+    {
+      key: 'dueDate',
+      label: isTr ? 'Son Tarih' : 'Due Date',
+      type: 'date',
+    },
+    {
+      key: 'done',
+      label: isTr ? 'Tamamlandı' : 'Done',
+      type: 'checkbox',
+    },
+    {
+      key: 'tags',
+      label: isTr ? 'Etiketler' : 'Tags',
+      type: 'tags',
+    },
+  ];
+}
+
+export const DEFAULT_BASE_PROPERTIES: BasePropertyDef[] =
+  getDefaultBaseProperties('en');
 
 function todayIsoDate(): string {
   const d = new Date();

@@ -217,7 +217,7 @@ export function buildApplicationMenu(options: {
   locale?: ResolvedLocale;
 }): Menu {
   const isMac = process.platform === 'darwin';
-  const m = MENU_TEXT[options.locale === 'en' ? 'en' : 'tr'];
+  const m = MENU_TEXT[options.locale === 'tr' ? 'tr' : 'en'];
 
   const sendAction = (action: NativeMenuAction) => {
     const win = options.getMainWindow();
