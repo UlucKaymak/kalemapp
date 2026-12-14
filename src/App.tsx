@@ -4970,6 +4970,7 @@ export const App: React.FC = () => {
                 activeTabId={activeTabId}
                 editorMode={editorMode}
                 isNoteActive={activeTab?.kind === 'note'}
+                activeTabKind={activeTab?.kind}
                 canDraw={vaultIdentity.canDrawInk && isDrawableTab(activeTab)}
                 isDrawActive={
                   vaultIdentity.canDrawInk && primaryInkActive && isDrawableTab(activeTab)
@@ -5095,6 +5096,7 @@ export const App: React.FC = () => {
                     base={activeDatabase}
                     allBases={vault.bases}
                     allNotes={vault.notes}
+                    mode={editorMode}
                     inkActive={primaryInkActive}
                     onSetInkActive={setPrimaryInkActive}
                     onOpenNote={openPeekNote}
@@ -5109,6 +5111,7 @@ export const App: React.FC = () => {
                   <CanvasView
                     canvas={activeCanvas}
                     allNotes={vault.notes}
+                    mode={editorMode}
                     inkActive={primaryInkActive}
                     onSetInkActive={setPrimaryInkActive}
                     onSave={handleSaveCanvas}
@@ -5339,6 +5342,7 @@ export const App: React.FC = () => {
                     activeTabId={splitTab.id}
                     editorMode={splitEditorMode}
                     isNoteActive={splitTab.kind === 'note'}
+                    activeTabKind={splitTab.kind}
                     canDraw={isDrawableTab(splitTab)}
                     isDrawActive={splitInkActive && isDrawableTab(splitTab)}
                     hasInkStrokes={tabHasInkStrokes(splitTab)}
@@ -5431,6 +5435,7 @@ export const App: React.FC = () => {
                           base={splitDatabase}
                           allBases={vault.bases}
                           allNotes={vault.notes}
+                          mode={splitEditorMode}
                           inkActive={splitInkActive}
                           onSetInkActive={setSplitInkActive}
                           onOpenNote={openPeekNote}
@@ -5444,6 +5449,7 @@ export const App: React.FC = () => {
                         <CanvasView
                           canvas={splitCanvas}
                           allNotes={vault.notes}
+                          mode={splitEditorMode}
                           inkActive={splitInkActive}
                           onSetInkActive={setSplitInkActive}
                           onSave={handleSaveCanvas}
@@ -5921,9 +5927,13 @@ export const App: React.FC = () => {
                 ? 'Rich Markdown'
                 : 'Raw YAML/MD'
               : activeTab?.kind === 'database'
-                ? 'Base'
+                ? editorMode === 'source'
+                  ? 'Base YAML'
+                  : 'Base'
                 : activeTab?.kind === 'canvas'
-                  ? 'Canvas'
+                  ? editorMode === 'source'
+                    ? 'Canvas YAML/JSON'
+                    : 'Canvas'
                   : activeTab?.kind === 'graph'
                   ? 'Graph View'
                   : activeTab?.kind === 'settings'

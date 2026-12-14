@@ -224,6 +224,27 @@ export function parseBaseFileContent(raw: string): Partial<BaseConfig> {
   }
 }
 
+export function parseBaseYamlStrict(
+  raw: string
+): { ok: true; value: Partial<BaseConfig> } | { ok: false; error: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: false, error: 'YAML cannot be empty' };
+  }
+  try {
+    const parsed = YAML.parse(trimmed);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, error: 'Root value must be a YAML mapping/object' };
+    }
+    return { ok: true, value: parsed as Partial<BaseConfig> };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Invalid YAML syntax',
+    };
+  }
+}
+
 export function serializeBaseFileContent(config: BaseConfig): string {
   const payload: Record<string, unknown> = {
     name: config.name,

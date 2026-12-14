@@ -40,6 +40,7 @@ interface TabBarProps {
   activeTabId: string | null;
   editorMode?: 'rich' | 'source';
   isNoteActive: boolean;
+  activeTabKind?: EditorTab['kind'];
   canDraw?: boolean;
   isDrawActive?: boolean;
   hasInkStrokes?: boolean;
@@ -100,6 +101,7 @@ export const TabBar: React.FC<TabBarProps> = ({
   activeTabId,
   editorMode = 'rich',
   isNoteActive,
+  activeTabKind,
   canDraw = false,
   isDrawActive = false,
   hasInkStrokes = false,
@@ -431,21 +433,39 @@ export const TabBar: React.FC<TabBarProps> = ({
                 )}
               </button>
             )}
-            {actionsVisibility === 'all' && isNoteActive && onToggleEditorMode && (
-              <button
-                type="button"
-                onClick={onToggleEditorMode}
-                className={`p-1.5 rounded transition cursor-pointer ${
-                  editorMode === 'source'
-                    ? 'text-[var(--accent)] bg-[var(--accent-soft)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-                }`}
-                title={editorMode === 'rich' ? t('tab.toSource') : t('tab.toRich')}
-                aria-label={editorMode === 'rich' ? t('tab.toSource') : t('tab.toRich')}
-              >
-                {editorMode === 'rich' ? <Code2 size={14} /> : <Eye size={14} />}
-              </button>
-            )}
+            {actionsVisibility === 'all' &&
+              (isNoteActive ||
+                activeTabKind === 'database' ||
+                activeTabKind === 'canvas') &&
+              onToggleEditorMode && (() => {
+                const sourceToggleTitle =
+                  activeTabKind === 'database'
+                    ? editorMode === 'rich'
+                      ? t('tab.toSourceYaml')
+                      : t('tab.toBaseView')
+                    : activeTabKind === 'canvas'
+                      ? editorMode === 'rich'
+                        ? t('tab.toSourceCanvas')
+                        : t('tab.toCanvasView')
+                      : editorMode === 'rich'
+                        ? t('tab.toSource')
+                        : t('tab.toRich');
+                return (
+                  <button
+                    type="button"
+                    onClick={onToggleEditorMode}
+                    className={`p-1.5 rounded transition cursor-pointer ${
+                      editorMode === 'source'
+                        ? 'text-[var(--accent)] bg-[var(--accent-soft)]'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                    }`}
+                    title={sourceToggleTitle}
+                    aria-label={sourceToggleTitle}
+                  >
+                    {editorMode === 'rich' ? <Code2 size={14} /> : <Eye size={14} />}
+                  </button>
+                );
+              })()}
             {actionsVisibility !== 'minimal' && onToggleSplit && tabs.length > 0 && (
               <button
                 type="button"

@@ -19,6 +19,14 @@ import {
 } from '@/components/common/ImageCropModal';
 import { InkStrokePath, InkToolbar } from '@/components/common/InkToolbar';
 import {
+  RawSourceEditor,
+  type SourceFormatOption,
+} from '@/components/common/RawSourceEditor';
+import {
+  parseCanvasSource,
+  serializeCanvasSource,
+} from '@shared/canvasSource';
+import {
   HIGHLIGHTER_OPACITY,
   hitTestStroke,
   resolveStrokeColor,
@@ -31,17 +39,29 @@ import {
 import { getVaultClient } from '@/lib/vaultClient';
 import {
   alignNodes,
+  cloneSelectionWithOffset,
+  computeArrayPreviewBoxes,
   computeSmartGuides,
   createArrayDuplicates,
   distributeNodes,
+  findNearestAnchorSide,
+  getNodesBoundingBox,
   matchNodeSizes,
+  nudgeNodes,
+  reorderNodesZOrder,
   tidyUpNodes,
   wrapSelectionInGroup,
   type CanvasAlignment,
   type CanvasDistributeAxis,
   type CanvasSizeMatchDimension,
+  type CanvasZOrderAction,
   type SmartGuide,
 } from '@/lib/canvasLayout';
+import { ViewportPopover } from '@/components/database/BaseDropdownSelect';
+import {
+  CanvasContextMenu,
+  type CanvasContextMenuItem,
+} from './CanvasContextMenu';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { extractClipboardFiles } from '@/lib/clipboardImage';
 import { useI18n } from '@/lib/i18n';
@@ -54,32 +74,46 @@ import {
   AlignStartHorizontal,
   AlignStartVertical,
   AlignVerticalSpaceAround,
+  ArrowDown,
+  ArrowDownToLine,
+  ArrowLeftRight,
   ArrowRight,
+  ArrowUp,
+  ArrowUpToLine,
   ChevronDown,
+  ChevronUp,
+  ClipboardPaste,
   Copy,
   Crop,
   Diamond,
   ExternalLink,
+  Eye,
   FileText,
   Frame,
   Grid2x2Plus,
   Group,
   Hand,
+  ImagePlus,
   LayoutGrid,
   Link2,
+  Map as MapIcon,
   Maximize2,
   Minus,
   MousePointer2,
   MoveHorizontal,
   MoveVertical,
+  Pencil,
   PenTool,
   Plus,
+  Redo2,
+  Scissors,
   Search,
   Spline,
   Square,
   StickyNote,
   Trash2,
   Type,
+  Undo2,
   X,
 } from 'lucide-react';
 
@@ -95,9 +129,18 @@ type CanvasTool =
   | 'connect'
   | 'draw';
 
+type ResizeCorner = 'nw' | 'ne' | 'sw' | 'se';
+
+// Shared cross-tab in-app Canvas clipboard (nodes + internal edges)
+let sharedCanvasClipboard: {
+  nodes: CanvasNode[];
+  edges: CanvasEdge[];
+} | null = null;
+
 interface CanvasViewProps {
   canvas: CanvasDocument;
   allNotes: NoteSummary[];
+  mode?: 'rich' | 'source';
   inkActive?: boolean;
   onSetInkActive?: (active: boolean) => void;
   onSave: (canvasId: string, data: CanvasData) => Promise<void>;
@@ -267,6 +310,7 @@ const SHAPE_OPTIONS: { id: CanvasShapeKind; label: string; labelEn: string }[] =
 export const CanvasView: React.FC<CanvasViewProps> = ({
   canvas,
   allNotes,
+  mode = 'rich',
   inkActive,
   onSetInkActive,
   onSave,
@@ -275,7 +319,9 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 }) => {
   const {
     saveAsset,
+    pickAssetFile,
     resolveAssetUrl,
+    onPeekNote,
     inkSettings,
     updateInkSettings,
     reportInkStrokeCount,
@@ -288,6 +334,14 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const lastCursorWorldRef = useRef<{ x: number; y: number } | null>(null);
 
   const [data, setData] = useState<CanvasData>(canvas.data);
+  const [sourceFormat, setSourceFormat] = useState<SourceFormatOption>('yaml');
+  const [rawSource, setRawSource] = useState<string>(() =>
+    serializeCanvasSource(canvas.data, 'yaml')
+  );
+  const [sourceError, setSourceError] = useState<string | null>(null);
+  const sourceSaveTimerRef = useRef<number | null>(null);
+  const pendingSourceSaveRef = useRef<(() => void) | null>(null);
+  const lastLocalSourceEditRef = useRef<number>(0);
   const [tool, setTool] = useState<CanvasTool>(() => (inkActive ? 'draw' : 'select'));
   const [spacePressed, setSpacePressed] = useState(false);
 
@@ -300,8 +354,24 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
+  const [editingEdgeId, setEditingEdgeId] = useState<string | null>(null);
   const [notePickerPos, setNotePickerPos] = useState<{ x: number; y: number } | null>(null);
   const [notePickerQuery, setNotePickerQuery] = useState('');
+
+  // Canvas search (Cmd+F) & mini-map visibility
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchMatchIdx, setSearchMatchIdx] = useState(0);
+  const [miniMapOpen, setMiniMapOpen] = useState(true);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Context menu state
+  const [contextMenu, setContextMenu] = useState<{
+    screen: { x: number; y: number };
+    world: { x: number; y: number };
+    kind: 'canvas' | 'node' | 'edge';
+    targetId?: string;
+  } | null>(null);
 
   // Transient interactive visuals
   const [marquee, setMarquee] = useState<{
@@ -315,17 +385,44 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     fromSide: CanvasEdgeSide;
     cursorX: number;
     cursorY: number;
+    hoveredTargetId?: string;
+    hoveredTargetSide?: CanvasEdgeSide;
+  } | null>(null);
+  const [resizingDim, setResizingDim] = useState<{
+    nodeId: string;
+    width: number;
+    height: number;
   } | null>(null);
   const [activeStroke, setActiveStroke] = useState<CanvasStroke | null>(null);
   const [erasingStrokeIds, setErasingStrokeIds] = useState<Set<string>>(() => new Set());
   const [croppingImageNodeId, setCroppingImageNodeId] = useState<string | null>(null);
   const [smartGuides, setSmartGuides] = useState<SmartGuide[]>([]);
   const [toolbarPopover, setToolbarPopover] = useState<'align' | 'array' | null>(null);
-  const [arrayConfig, setArrayConfig] = useState({ rows: 2, cols: 3, gap: 24 });
+  const [arrayConfig, setArrayConfig] = useState({
+    rows: 2,
+    cols: 3,
+    gapX: 24,
+    gapY: 24,
+    linkedGap: true,
+  });
+  const alignBtnRef = useRef<HTMLButtonElement | null>(null);
+  const arrayBtnRef = useRef<HTMLButtonElement | null>(null);
   const [remotePeers, setRemotePeers] = useState<CanvasRemotePeer[]>([]);
   const presenceRef = useRef<CanvasPresenceProvider | null>(null);
   const dataRef = useRef(data);
   dataRef.current = data;
+
+  // Figma Smart Duplicate (Cmd+D repeat transform delta memory)
+  const smartDupRef = useRef<{
+    lastClonedIds: string[];
+    originX: number;
+    originY: number;
+    deltaX: number;
+    deltaY: number;
+  } | null>(null);
+
+  // Inline edit Undo history snapshot (captures state before editing a card or edge label)
+  const editSnapshotRef = useRef<CanvasData | null>(null);
 
   // Live multiuser cursors & card selection presence for Teamspace canvases (local Private/ canvases stay 100% local)
   const canvasCollabKey =
@@ -492,6 +589,44 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     }
   }, [readOnly]);
 
+  // Capture a snapshot before inline text/label/URL/edge-label editing so Cmd+Z undoes edits cleanly
+  const beginInlineEdit = useCallback(
+    (kind: 'node' | 'edge', id: string) => {
+      if (readOnly) return;
+      if (!editSnapshotRef.current) {
+        editSnapshotRef.current = dataRef.current;
+      }
+      if (kind === 'node') {
+        setEditingNodeId(id);
+        setEditingEdgeId(null);
+      } else {
+        setEditingEdgeId(id);
+        setEditingNodeId(null);
+      }
+    },
+    [readOnly]
+  );
+
+  const commitInlineEditHistory = useCallback(() => {
+    const snap = editSnapshotRef.current;
+    editSnapshotRef.current = null;
+    if (!snap) return;
+    try {
+      if (JSON.stringify(snap) === JSON.stringify(dataRef.current)) return;
+    } catch {
+      // fall through and record
+    }
+    historyRef.current.past = [...historyRef.current.past.slice(-49), snap];
+    historyRef.current.future = [];
+    setHistoryVersion((v) => v + 1);
+  }, []);
+
+  const exitInlineEdit = useCallback(() => {
+    commitInlineEditHistory();
+    setEditingNodeId(null);
+    setEditingEdgeId(null);
+  }, [commitInlineEditHistory]);
+
   const handleUndo = useCallback(() => {
     const past = historyRef.current.past;
     if (past.length === 0) return;
@@ -525,35 +660,89 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     };
   }, []);
 
-  const fitAllToView = useCallback(() => {
+  // Zoom anchored cleanly at the center of the viewport (for +/- buttons, Cmd+/-, Cmd+0)
+  const zoomAroundViewportCenter = useCallback(
+    (value: number, mode: 'multiply' | 'exact' = 'multiply') => {
+      const rect = viewportRef.current?.getBoundingClientRect();
+      const cx = rect ? rect.width / 2 : 400;
+      const cy = rect ? rect.height / 2 : 300;
+      setCamera((prev) => {
+        const raw = mode === 'exact' ? value : prev.zoom * value;
+        const nextZoom = Math.min(Math.max(raw, 0.2), 3);
+        const wx = (cx - prev.x) / prev.zoom;
+        const wy = (cy - prev.y) / prev.zoom;
+        return {
+          x: cx - wx * nextZoom,
+          y: cy - wy * nextZoom,
+          zoom: nextZoom,
+        };
+      });
+    },
+    []
+  );
+
+  const fitNodesToView = useCallback((targetNodes: CanvasNode[]) => {
     const rect = viewportRef.current?.getBoundingClientRect();
     if (!rect) return;
-    if (data.nodes.length === 0) {
+    if (targetNodes.length === 0) {
       setCamera({ x: rect.width / 2, y: rect.height / 2, zoom: 1 });
       return;
     }
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const n of data.nodes) {
-      minX = Math.min(minX, n.x);
-      minY = Math.min(minY, n.y);
-      maxX = Math.max(maxX, n.x + n.width);
-      maxY = Math.max(maxY, n.y + n.height);
-    }
+    const box = getNodesBoundingBox(targetNodes);
+    if (!box) return;
     const pad = 80;
-    const spanW = Math.max(200, maxX - minX + pad * 2);
-    const spanH = Math.max(200, maxY - minY + pad * 2);
-    const zoom = Math.min(1.4, Math.max(0.25, Math.min(rect.width / spanW, rect.height / spanH)));
-    const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2;
+    const spanW = Math.max(200, box.width + pad * 2);
+    const spanH = Math.max(200, box.height + pad * 2);
+    const zoom = Math.min(
+      1.4,
+      Math.max(0.25, Math.min(rect.width / spanW, rect.height / spanH))
+    );
     setCamera({
-      x: rect.width / 2 - cx * zoom,
-      y: rect.height / 2 - cy * zoom,
+      x: rect.width / 2 - box.centerX * zoom,
+      y: rect.height / 2 - box.centerY * zoom,
       zoom,
     });
-  }, [data.nodes]);
+  }, []);
+
+  const fitAllToView = useCallback(() => {
+    fitNodesToView(data.nodes);
+  }, [data.nodes, fitNodesToView]);
+
+  const fitSelectionToView = useCallback(() => {
+    if (selectedNodeIds.length === 0) {
+      fitAllToView();
+      return;
+    }
+    const selSet = new Set(selectedNodeIds);
+    const picked = data.nodes.filter((n) => selSet.has(n.id));
+    fitNodesToView(picked.length > 0 ? picked : data.nodes);
+  }, [selectedNodeIds, data.nodes, fitNodesToView, fitAllToView]);
+
+  // Expand selection to include any nodes visually contained inside selected Group/Frames
+  const expandIdsWithGroupChildren = useCallback(
+    (nodes: CanvasNode[], ids: string[]): string[] => {
+      const carry = new Set(ids);
+      for (const id of ids) {
+        const grp = nodes.find((n) => n.id === id && n.type === 'group');
+        if (!grp) continue;
+        for (const candidate of nodes) {
+          if (candidate.id === grp.id) continue;
+          const cx = candidate.x + candidate.width / 2;
+          const cy = candidate.y + candidate.height / 2;
+          if (
+            cx >= grp.x &&
+            cx <= grp.x + grp.width &&
+            cy >= grp.y &&
+            cy <= grp.y + grp.height
+          ) {
+            carry.add(candidate.id);
+          }
+        }
+      }
+      return Array.from(carry);
+    },
+    []
+  );
 
   // Center on initial mount
   useEffect(() => {
@@ -566,6 +755,18 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canvas.id]);
+
+  // Clear Smart Duplicate memory whenever user switches selection away from last clones
+  useEffect(() => {
+    const mem = smartDupRef.current;
+    if (!mem) return;
+    if (
+      selectedNodeIds.length !== mem.lastClonedIds.length ||
+      !mem.lastClonedIds.every((id) => selectedNodeIds.includes(id))
+    ) {
+      smartDupRef.current = null;
+    }
+  }, [selectedNodeIds]);
 
   // Focus & select a specific node when triggered from Right Inspector Canvas Layers
   useEffect(() => {
@@ -591,8 +792,9 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     return () => window.removeEventListener('kalem:canvas-focus-node', onFocusNode);
   }, [canvas.id, data.nodes]);
 
-  // Delete & Duplicate selected items
+  // Delete, Smart Duplicate (Figma Cmd+D repeat delta), Copy/Cut/Paste, Z-Order, Nudge
   const deleteSelection = useCallback(() => {
+    if (readOnly) return;
     if (selectedNodeIds.length > 0) {
       const dropSet = new Set(selectedNodeIds);
       commitData((prev) => ({
@@ -604,77 +806,186 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       }));
       setSelectedNodeIds([]);
       setEditingNodeId(null);
+      smartDupRef.current = null;
     } else if (selectedEdgeId) {
       commitData((prev) => ({
         ...prev,
         edges: prev.edges.filter((e) => e.id !== selectedEdgeId),
       }));
       setSelectedEdgeId(null);
+      setEditingEdgeId(null);
     }
-  }, [selectedNodeIds, selectedEdgeId, commitData]);
+  }, [readOnly, selectedNodeIds, selectedEdgeId, commitData]);
 
   const duplicateSelection = useCallback(() => {
-    if (selectedNodeIds.length === 0) return;
-    const selSet = new Set(selectedNodeIds);
-    const clones: CanvasNode[] = [];
-    for (const n of data.nodes) {
-      if (!selSet.has(n.id)) continue;
-      clones.push({
-        ...n,
-        id: genId(n.type),
-        x: n.x + 28,
-        y: n.y + 28,
-      });
-    }
-    if (clones.length === 0) return;
+    if (readOnly || selectedNodeIds.length === 0) return;
+    const current = dataRef.current;
+    const expandedIds = expandIdsWithGroupChildren(current.nodes, selectedNodeIds);
+    const expandedNodes = current.nodes.filter((n) => expandedIds.includes(n.id));
+    const box = getNodesBoundingBox(expandedNodes);
+    if (!box) return;
+
+    // Figma-style Smart Duplicate: reuse exact repeat delta if user duplicated & moved
+    const mem = smartDupRef.current;
+    const matchesMem =
+      mem &&
+      mem.lastClonedIds.length === selectedNodeIds.length &&
+      mem.lastClonedIds.every((id) => selectedNodeIds.includes(id));
+
+    const offsetX = matchesMem ? mem.deltaX : Math.round(box.width + 24);
+    const offsetY = matchesMem ? mem.deltaY : 0;
+
+    const { clonedNodes, clonedEdges, idMap } = cloneSelectionWithOffset(
+      current.nodes,
+      current.edges,
+      expandedIds,
+      offsetX,
+      offsetY,
+      genId
+    );
+    if (clonedNodes.length === 0) return;
+
     commitData((prev) => ({
       ...prev,
-      nodes: [...prev.nodes, ...clones],
+      nodes: [...prev.nodes, ...clonedNodes],
+      edges: [...prev.edges, ...clonedEdges],
     }));
-    setSelectedNodeIds(clones.map((c) => c.id));
-  }, [selectedNodeIds, data.nodes, commitData]);
+
+    const nextSelectedIds = selectedNodeIds
+      .map((id) => idMap.get(id))
+      .filter((id): id is string => Boolean(id));
+    const nextBox = getNodesBoundingBox(clonedNodes);
+    smartDupRef.current = {
+      lastClonedIds: nextSelectedIds,
+      originX: nextBox ? nextBox.minX : box.minX + offsetX,
+      originY: nextBox ? nextBox.minY : box.minY + offsetY,
+      deltaX: offsetX,
+      deltaY: offsetY,
+    };
+    setSelectedNodeIds(nextSelectedIds);
+    setSelectedEdgeId(null);
+  }, [readOnly, selectedNodeIds, expandIdsWithGroupChildren, commitData]);
+
+  const copySelectionToClipboard = useCallback(() => {
+    if (selectedNodeIds.length === 0) return false;
+    const current = dataRef.current;
+    const expandedIds = expandIdsWithGroupChildren(current.nodes, selectedNodeIds);
+    const idSet = new Set(expandedIds);
+    const pickedNodes = current.nodes
+      .filter((n) => idSet.has(n.id))
+      .map((n) => ({ ...n, crop: n.crop ? { ...n.crop } : undefined }));
+    if (pickedNodes.length === 0) return false;
+    const pickedEdges = current.edges
+      .filter((e) => idSet.has(e.fromNode) && idSet.has(e.toNode))
+      .map((e) => ({ ...e }));
+    sharedCanvasClipboard = { nodes: pickedNodes, edges: pickedEdges };
+    return true;
+  }, [selectedNodeIds, expandIdsWithGroupChildren]);
+
+  const pasteFromCanvasClipboard = useCallback(
+    (targetWorld?: { x: number; y: number }) => {
+      if (readOnly || !sharedCanvasClipboard || sharedCanvasClipboard.nodes.length === 0) {
+        return false;
+      }
+      const clip = sharedCanvasClipboard;
+      const box = getNodesBoundingBox(clip.nodes);
+      if (!box) return false;
+
+      let offsetX = 28;
+      let offsetY = 28;
+      if (targetWorld) {
+        offsetX = Math.round(targetWorld.x - box.centerX);
+        offsetY = Math.round(targetWorld.y - box.centerY);
+      } else if (lastCursorWorldRef.current) {
+        offsetX = Math.round(lastCursorWorldRef.current.x - box.centerX);
+        offsetY = Math.round(lastCursorWorldRef.current.y - box.centerY);
+      }
+
+      const { clonedNodes, clonedEdges } = cloneSelectionWithOffset(
+        clip.nodes,
+        clip.edges,
+        clip.nodes.map((n) => n.id),
+        offsetX,
+        offsetY,
+        genId
+      );
+      if (clonedNodes.length === 0) return false;
+
+      commitData((prev) => ({
+        ...prev,
+        nodes: [...prev.nodes, ...clonedNodes],
+        edges: [...prev.edges, ...clonedEdges],
+      }));
+      setSelectedNodeIds(clonedNodes.map((n) => n.id));
+      setSelectedEdgeId(null);
+      return true;
+    },
+    [readOnly, commitData]
+  );
+
+  const handleReorderZOrder = useCallback(
+    (action: CanvasZOrderAction) => {
+      if (readOnly || selectedNodeIds.length === 0) return;
+      commitData((prev) => ({
+        ...prev,
+        nodes: reorderNodesZOrder(prev.nodes, selectedNodeIds, action),
+      }));
+    },
+    [readOnly, selectedNodeIds, commitData]
+  );
+
+  const handleNudgeSelection = useCallback(
+    (dx: number, dy: number) => {
+      if (readOnly || selectedNodeIds.length === 0) return;
+      commitData((prev) => ({
+        ...prev,
+        nodes: nudgeNodes(prev.nodes, selectedNodeIds, dx, dy),
+      }));
+    },
+    [readOnly, selectedNodeIds, commitData]
+  );
 
   // Figma / Miro-style layout actions (Align, Distribute, Tidy Up, Match Size, Wrap in Group, Array Duplicate)
   const handleAlignSelection = useCallback(
     (alignment: CanvasAlignment) => {
-      if (selectedNodeIds.length < 2) return;
+      if (readOnly || selectedNodeIds.length < 2) return;
       commitData((prev) => ({
         ...prev,
         nodes: alignNodes(prev.nodes, selectedNodeIds, alignment),
       }));
     },
-    [selectedNodeIds, commitData]
+    [readOnly, selectedNodeIds, commitData]
   );
 
   const handleDistributeSelection = useCallback(
     (axis: CanvasDistributeAxis) => {
-      if (selectedNodeIds.length < 3) return;
+      if (readOnly || selectedNodeIds.length < 3) return;
       commitData((prev) => ({
         ...prev,
         nodes: distributeNodes(prev.nodes, selectedNodeIds, axis),
       }));
     },
-    [selectedNodeIds, commitData]
+    [readOnly, selectedNodeIds, commitData]
   );
 
   const handleTidyUpSelection = useCallback(() => {
-    if (selectedNodeIds.length < 2) return;
+    if (readOnly || selectedNodeIds.length < 2) return;
     commitData((prev) => ({
       ...prev,
       nodes: tidyUpNodes(prev.nodes, selectedNodeIds, 24),
     }));
     setToolbarPopover(null);
-  }, [selectedNodeIds, commitData]);
+  }, [readOnly, selectedNodeIds, commitData]);
 
   const handleMatchSizeSelection = useCallback(
     (dimension: CanvasSizeMatchDimension) => {
-      if (selectedNodeIds.length < 2) return;
+      if (readOnly || selectedNodeIds.length < 2) return;
       commitData((prev) => ({
         ...prev,
         nodes: matchNodeSizes(prev.nodes, selectedNodeIds, dimension),
       }));
     },
-    [selectedNodeIds, commitData]
+    [readOnly, selectedNodeIds, commitData]
   );
 
   const handleWrapSelectionInGroup = useCallback(() => {
@@ -691,28 +1002,30 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       nodes: [wrapped.groupNode, ...prev.nodes],
     }));
     setSelectedNodeIds([wrapped.groupNode.id]);
-    setEditingNodeId(wrapped.groupNode.id);
+    beginInlineEdit('node', wrapped.groupNode.id);
     setToolbarPopover(null);
-  }, [readOnly, selectedNodeIds, commitData, isEn]);
+  }, [readOnly, selectedNodeIds, commitData, isEn, beginInlineEdit]);
 
   const handleApplyArrayDuplicate = useCallback(
-    (override?: { rows: number; cols: number; gap: number }) => {
+    (override?: { rows: number; cols: number; gapX: number; gapY: number }) => {
       if (readOnly || selectedNodeIds.length === 0) return;
       const cfg = override || arrayConfig;
       const rows = Math.max(1, Math.min(12, Math.floor(cfg.rows || 1)));
       const cols = Math.max(1, Math.min(12, Math.floor(cfg.cols || 1)));
-      const gap = Math.max(0, Math.min(400, Math.round(cfg.gap || 0)));
+      const gapX = Math.max(0, Math.min(400, Math.round(cfg.gapX || 0)));
+      const gapY = Math.max(0, Math.min(400, Math.round(cfg.gapY || 0)));
       if (rows === 1 && cols === 1) {
         setToolbarPopover(null);
         return;
       }
 
       const current = dataRef.current;
+      const expandedIds = expandIdsWithGroupChildren(current.nodes, selectedNodeIds);
       const res = createArrayDuplicates(
         current.nodes,
         current.edges,
-        selectedNodeIds,
-        { rows, cols, gapX: gap, gapY: gap },
+        expandedIds,
+        { rows, cols, gapX, gapY },
         genId
       );
       if (res.createdNodeIds.length === 0) {
@@ -730,12 +1043,62 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       setSelectedNodeIds([...selectedNodeIds, ...res.createdNodeIds]);
       setToolbarPopover(null);
     },
-    [readOnly, selectedNodeIds, arrayConfig, commitData]
+    [readOnly, selectedNodeIds, arrayConfig, expandIdsWithGroupChildren, commitData]
   );
 
-  // Global keyboard shortcuts inside Canvas (Tools V/H/T/S/R/G/N/C/P, Undo/Redo, Delete, Duplicate, Space pan)
+  // Pick image file from Finder via toolbar or context menu
+  const handlePickImageForCanvas = useCallback(
+    async (targetWorld?: { x: number; y: number }) => {
+      if (readOnly) return;
+      const picked = await pickAssetFile({ kind: 'image' });
+      if (!picked) return;
+      const imgUrl = resolveAssetUrl(picked.relativePath);
+      const placeWithDims = (natW: number, natH: number) => {
+        const maxW = 380;
+        const maxH = 340;
+        const scale = Math.min(1, maxW / Math.max(1, natW), maxH / Math.max(1, natH));
+        const w = Math.max(140, Math.round(natW * scale));
+        const h = Math.max(100, Math.round(natH * scale));
+        let cx = targetWorld?.x;
+        let cy = targetWorld?.y;
+        if (cx === undefined || cy === undefined) {
+          const rect = viewportRef.current?.getBoundingClientRect();
+          const cam = cameraRef.current;
+          cx = rect ? (rect.width / 2 - cam.x) / cam.zoom : 0;
+          cy = rect ? (rect.height / 2 - cam.y) / cam.zoom : 0;
+        }
+        const node: CanvasNode = {
+          id: genId('image'),
+          type: 'image',
+          src: picked.relativePath,
+          label: picked.fileName,
+          x: Math.round(cx - w / 2),
+          y: Math.round(cy - h / 2),
+          width: w,
+          height: h,
+          color: 'default',
+        };
+        commitData((prev) => ({
+          ...prev,
+          nodes: [...prev.nodes, node],
+        }));
+        setSelectedNodeIds([node.id]);
+        setSelectedEdgeId(null);
+        setTool('select');
+      };
+      const probe = new Image();
+      probe.onload = () =>
+        placeWithDims(probe.naturalWidth || 320, probe.naturalHeight || 220);
+      probe.onerror = () => placeWithDims(320, 220);
+      probe.src = imgUrl;
+    },
+    [readOnly, pickAssetFile, resolveAssetUrl, commitData]
+  );
+
+  // Global keyboard shortcuts inside Canvas
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (mode === 'source') return;
       const target = e.target as HTMLElement | null;
       const inInput =
         target &&
@@ -749,43 +1112,160 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         return;
       }
 
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !inInput) {
+      const mod = e.metaKey || e.ctrlKey;
+      const keyLow = e.key.toLowerCase();
+
+      // Canvas Search (Cmd/Ctrl+F)
+      if (mod && !e.shiftKey && keyLow === 'f') {
+        e.preventDefault();
+        setSearchOpen(true);
+        window.setTimeout(() => searchInputRef.current?.focus(), 20);
+        return;
+      }
+
+      if (mod && keyLow === 'z' && !inInput) {
         e.preventDefault();
         if (e.shiftKey) handleRedo();
         else handleUndo();
         return;
       }
 
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'd' && !inInput) {
-        if (selectedNodeIds.length > 0) {
+      if (mod && !e.shiftKey && keyLow === 'd' && !inInput) {
+        if (selectedNodeIds.length > 0 && !readOnly) {
           e.preventDefault();
           duplicateSelection();
         }
         return;
       }
 
+      if (mod && !e.shiftKey && keyLow === 'a' && !inInput) {
+        e.preventDefault();
+        setSelectedNodeIds(dataRef.current.nodes.map((n) => n.id));
+        setSelectedEdgeId(null);
+        return;
+      }
+
+      if (mod && !e.shiftKey && keyLow === 'c' && !inInput) {
+        if (selectedNodeIds.length > 0) {
+          e.preventDefault();
+          copySelectionToClipboard();
+        }
+        return;
+      }
+
+      if (mod && !e.shiftKey && keyLow === 'x' && !inInput) {
+        if (selectedNodeIds.length > 0 && !readOnly) {
+          e.preventDefault();
+          if (copySelectionToClipboard()) {
+            deleteSelection();
+          }
+        }
+        return;
+      }
+
+      if (mod && !e.shiftKey && keyLow === 'g' && !inInput) {
+        if (selectedNodeIds.length > 0 && !readOnly) {
+          e.preventDefault();
+          handleWrapSelectionInGroup();
+        }
+        return;
+      }
+
+      // Zoom shortcuts: Cmd+0 (100%), Cmd+= / Cmd++ (Zoom in), Cmd+- (Zoom out)
+      if (mod && !inInput) {
+        if (e.key === '0') {
+          e.preventDefault();
+          zoomAroundViewportCenter(1, 'exact');
+          return;
+        }
+        if (e.key === '=' || e.key === '+') {
+          e.preventDefault();
+          zoomAroundViewportCenter(1.18, 'multiply');
+          return;
+        }
+        if (e.key === '-') {
+          e.preventDefault();
+          zoomAroundViewportCenter(0.85, 'multiply');
+          return;
+        }
+      }
+
       if (inInput) return;
 
+      // Arrow keys nudge (1px, or 10px with Shift)
+      if (
+        selectedNodeIds.length > 0 &&
+        !readOnly &&
+        (e.key === 'ArrowUp' ||
+          e.key === 'ArrowDown' ||
+          e.key === 'ArrowLeft' ||
+          e.key === 'ArrowRight')
+      ) {
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+        const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+        handleNudgeSelection(dx, dy);
+        return;
+      }
+
+      // Z-order shortcuts: ] (forward), [ (backward), Shift+] (front), Shift+[ (back)
+      if (selectedNodeIds.length > 0 && !readOnly && (e.key === ']' || e.key === '}' || e.key === '[' || e.key === '{')) {
+        e.preventDefault();
+        if (e.key === '}') handleReorderZOrder('front');
+        else if (e.key === ']') handleReorderZOrder('forward');
+        else if (e.key === '{') handleReorderZOrder('back');
+        else handleReorderZOrder('backward');
+        return;
+      }
+
+      // Enter on single selected node -> edit (or Side Peek for file node)
+      if (e.key === 'Enter' && selectedNodeIds.length === 1) {
+        const node = dataRef.current.nodes.find((n) => n.id === selectedNodeIds[0]);
+        if (node) {
+          e.preventDefault();
+          if (node.type === 'file' && node.file) {
+            onPeekNote(node.file);
+          } else if (!readOnly) {
+            beginInlineEdit('node', node.id);
+          }
+        }
+        return;
+      }
+
       if (e.key === 'Backspace' || e.key === 'Delete') {
-        if (selectedNodeIds.length > 0 || selectedEdgeId) {
+        if ((selectedNodeIds.length > 0 || selectedEdgeId) && !readOnly) {
           e.preventDefault();
           deleteSelection();
         }
       } else if (e.key === 'Escape') {
+        if (contextMenu) {
+          setContextMenu(null);
+          return;
+        }
         if (toolbarPopover) {
           setToolbarPopover(null);
           return;
         }
+        if (searchOpen) {
+          setSearchOpen(false);
+          setSearchQuery('');
+          return;
+        }
+        exitInlineEdit();
         setSelectedNodeIds([]);
         setSelectedEdgeId(null);
-        setEditingNodeId(null);
         setNotePickerPos(null);
-        setTool('select');
-      } else if (e.shiftKey && e.key === '!') {
+        setTool(readOnly ? 'pan' : 'select');
+      } else if (e.shiftKey && (e.key === '!' || e.code === 'Digit1')) {
+        e.preventDefault();
         fitAllToView();
+      } else if (e.shiftKey && (e.key === '@' || e.code === 'Digit2')) {
+        e.preventDefault();
+        fitSelectionToView();
       } else if (!e.metaKey && !e.ctrlKey && !e.altKey) {
         const k = e.key.toLowerCase();
-        if (tool === 'draw') {
+        if (tool === 'draw' && !readOnly) {
           if (k === 'p' || k === '1') {
             e.preventDefault();
             updateInkSettings({ tool: 'pen', lastDrawTool: 'pen', visible: true });
@@ -804,14 +1284,17 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         }
         if (k === 'v') setTool('select');
         else if (k === 'h') setTool('pan');
-        else if (k === 't') setTool('text');
-        else if (k === 's') setTool('sticky');
-        else if (k === 'r') setTool('shape');
-        else if (k === 'g') setTool('group');
-        else if (k === 'n') setTool('note');
-        else if (k === 'l') setTool('link');
-        else if (k === 'c') setTool('connect');
-        else if (k === 'p') setTool('draw');
+        else if (!readOnly) {
+          if (k === 't') setTool('text');
+          else if (k === 's') setTool('sticky');
+          else if (k === 'r') setTool('shape');
+          else if (k === 'g') setTool('group');
+          else if (k === 'n') setTool('note');
+          else if (k === 'l') setTool('link');
+          else if (k === 'c') setTool('connect');
+          else if (k === 'p') setTool('draw');
+          else if (k === 'i') void handlePickImageForCanvas(lastCursorWorldRef.current || undefined);
+        }
       }
     };
 
@@ -855,16 +1338,30 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       window.removeEventListener('kalemlique:edit-history', onEditHistory);
     };
   }, [
+    mode,
     tool,
+    readOnly,
     updateInkSettings,
     handleUndo,
     handleRedo,
     deleteSelection,
     duplicateSelection,
+    copySelectionToClipboard,
+    handleWrapSelectionInGroup,
+    handleNudgeSelection,
+    handleReorderZOrder,
+    handlePickImageForCanvas,
+    zoomAroundViewportCenter,
+    beginInlineEdit,
+    exitInlineEdit,
+    onPeekNote,
     selectedNodeIds,
     selectedEdgeId,
     toolbarPopover,
+    contextMenu,
+    searchOpen,
     fitAllToView,
+    fitSelectionToView,
   ]);
 
   // Create node at world coordinates
@@ -874,6 +1371,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       wx: number,
       wy: number
     ) => {
+      if (readOnly) return;
       let node: CanvasNode;
       if (kind === 'sticky') {
         node = {
@@ -941,14 +1439,15 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       }));
       setSelectedNodeIds([node.id]);
       setSelectedEdgeId(null);
-      setEditingNodeId(node.id);
+      beginInlineEdit('node', node.id);
       setTool('select');
     },
-    [commitData, isEn]
+    [readOnly, commitData, isEn, beginInlineEdit]
   );
 
   const addVaultNoteCard = useCallback(
     (note: NoteSummary, wx: number, wy: number) => {
+      if (readOnly) return;
       const node: CanvasNode = {
         id: genId('file'),
         type: 'file',
@@ -969,18 +1468,19 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       setNotePickerQuery('');
       setTool('select');
     },
-    [commitData]
+    [readOnly, commitData]
   );
 
-  // Smooth zoom-to-cursor & trackpad pan
+  // Figma/Miro-standard Trackpad Pan + Pinch / Cmd+Wheel Zoom to Cursor
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     e.preventDefault();
     const rect = viewportRef.current?.getBoundingClientRect();
     if (!rect) return;
 
-    // Pinch or Cmd/Ctrl + Wheel -> Zoom to cursor; plain wheel -> zoom too if mouse wheel, or pan with Shift
-    if (e.ctrlKey || e.metaKey || (!e.shiftKey && Math.abs(e.deltaX) < 2)) {
-      const factor = e.deltaY < 0 ? 1.09 : 0.92;
+    if (e.ctrlKey || e.metaKey) {
+      // Smooth continuous pinch zoom (macOS trackpad sends small deltaY with ctrlKey)
+      const clampedDelta = Math.max(-80, Math.min(80, e.deltaY));
+      const factor = Math.exp(-clampedDelta * 0.0085);
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
       setCamera((prev) => {
@@ -994,6 +1494,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         };
       });
     } else {
+      // Two-finger trackpad swipe or plain mouse wheel -> smooth 2D pan
       setCamera((prev) => ({
         ...prev,
         x: prev.x - e.deltaX,
@@ -1728,8 +2229,112 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     { id: 'draw', label: isEn ? 'Freehand Draw' : 'Serbest Çizim', shortcut: 'P', Icon: PenTool },
   ];
 
+  const flushPendingSourceSave = useCallback(() => {
+    if (sourceSaveTimerRef.current) {
+      window.clearTimeout(sourceSaveTimerRef.current);
+      sourceSaveTimerRef.current = null;
+    }
+    const pending = pendingSourceSaveRef.current;
+    pendingSourceSaveRef.current = null;
+    if (pending) {
+      pending();
+    }
+  }, []);
+
+  useEffect(() => {
+    if (Date.now() - lastLocalSourceEditRef.current < 650 && pendingSourceSaveRef.current) {
+      return;
+    }
+    const serialized = serializeCanvasSource(data, sourceFormat);
+    setRawSource((prev) => (prev === serialized ? prev : serialized));
+    setSourceError(null);
+  }, [data, sourceFormat]);
+
+  useEffect(() => {
+    if (mode !== 'source') {
+      flushPendingSourceSave();
+    }
+  }, [mode, flushPendingSourceSave]);
+
+  useEffect(() => {
+    return () => {
+      flushPendingSourceSave();
+    };
+  }, [flushPendingSourceSave]);
+
+  const handleSourceChange = useCallback(
+    (nextRaw: string) => {
+      if (readOnly) return;
+      setRawSource(nextRaw);
+      lastLocalSourceEditRef.current = Date.now();
+      const parsed = parseCanvasSource(nextRaw, sourceFormat);
+      if (!parsed.ok) {
+        setSourceError(parsed.error);
+        if (sourceSaveTimerRef.current) {
+          window.clearTimeout(sourceSaveTimerRef.current);
+          sourceSaveTimerRef.current = null;
+        }
+        pendingSourceSaveRef.current = null;
+        return;
+      }
+      setSourceError(null);
+      if (sourceSaveTimerRef.current) {
+        window.clearTimeout(sourceSaveTimerRef.current);
+      }
+      const nextData = parsed.data;
+      const run = () => {
+        pendingSourceSaveRef.current = null;
+        commitData(() => nextData);
+      };
+      pendingSourceSaveRef.current = run;
+      sourceSaveTimerRef.current = window.setTimeout(() => {
+        sourceSaveTimerRef.current = null;
+        run();
+      }, 400);
+    },
+    [readOnly, sourceFormat, commitData]
+  );
+
+  const handleSourceFormatChange = useCallback(
+    (nextFormat: SourceFormatOption) => {
+      if (nextFormat === sourceFormat) return;
+      flushPendingSourceSave();
+      const parsed = parseCanvasSource(rawSource, sourceFormat);
+      const sourceData = parsed.ok ? parsed.data : data;
+      setSourceFormat(nextFormat);
+      setRawSource(serializeCanvasSource(sourceData, nextFormat));
+      setSourceError(null);
+    },
+    [sourceFormat, rawSource, data, flushPendingSourceSave]
+  );
+
   // Keep lint happy on historyVersion used to track Undo/Redo stack updates
   void historyVersion;
+
+  if (mode === 'source') {
+    return (
+      <RawSourceEditor
+        label={
+          sourceFormat === 'yaml'
+            ? isEn
+              ? 'Canvas YAML Source'
+              : 'Canvas YAML Kaynağı'
+            : isEn
+              ? 'Canvas JSON Source'
+              : 'Canvas JSON Kaynağı'
+        }
+        pathLabel={canvas.path}
+        value={rawSource}
+        readOnly={readOnly}
+        error={sourceError}
+        formatToggle={{
+          format: sourceFormat,
+          onChangeFormat: handleSourceFormatChange,
+        }}
+        onChange={handleSourceChange}
+      />
+    );
+  }
 
   return (
     <div className="flex-1 flex flex-col h-full w-full overflow-hidden bg-[var(--vsc-editor-bg)] relative select-none notion-font-sans">

@@ -11,7 +11,10 @@ import {
   applyBaseFiltersAndSorts,
   buildNewRecordFromFilters,
   getBaseSourceFolder,
+  normalizeBaseConfig,
   noteMatchesBase,
+  parseBaseYamlStrict,
+  serializeBaseFileContent,
 } from '@shared/baseEngine';
 import {
   FilterSortPillBar,
@@ -31,6 +34,7 @@ import { PropertyTypeIcon } from './BasePropertyCell';
 import { AppIcon } from '@/components/common/AppIcon';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { InkLayer } from '@/components/common/InkLayer';
+import { RawSourceEditor } from '@/components/common/RawSourceEditor';
 import { CoverPickerPopover } from '@/components/editor/CoverPickerPopover';
 import {
   findMetCoverByUrl,
@@ -57,6 +61,7 @@ interface BaseViewProps {
   base: BaseConfig;
   allBases: BaseConfig[];
   allNotes: NoteSummary[];
+  mode?: 'rich' | 'source';
   inkActive?: boolean;
   readOnlyOverride?: boolean;
   onQuickAddOverride?: () => void;
@@ -80,6 +85,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
   base,
   allBases,
   allNotes,
+  mode = 'rich',
   inkActive = false,
   readOnlyOverride,
   onQuickAddOverride,
@@ -106,6 +112,98 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const canRenameRecord =
     !readOnly && base.systemKind !== 'members' && Boolean(effectiveRenameNote);
   const contentScrollerRef = useRef<HTMLDivElement | null>(null);
+  const sourceContainerRef = useRef<HTMLDivElement | null>(null);
+  const [rawYaml, setRawYaml] = useState<string>(() => serializeBaseFileContent(base));
+  const [sourceError, setSourceError] = useState<string | null>(null);
+  const sourceSaveTimerRef = useRef<number | null>(null);
+  const pendingSourceSaveRef = useRef<(() => Promise<void>) | null>(null);
+  const lastLocalSourceEditRef = useRef<number>(0);
+  const baseRef = useRef(base);
+  baseRef.current = base;
+
+  const flushPendingSourceSave = useCallback(async () => {
+    if (sourceSaveTimerRef.current) {
+      window.clearTimeout(sourceSaveTimerRef.current);
+      sourceSaveTimerRef.current = null;
+    }
+    const pending = pendingSourceSaveRef.current;
+    pendingSourceSaveRef.current = null;
+    if (pending) {
+      await pending();
+    }
+  }, []);
+
+  useEffect(() => {
+    if (Date.now() - lastLocalSourceEditRef.current < 650 && pendingSourceSaveRef.current) {
+      return;
+    }
+    const serialized = serializeBaseFileContent(base);
+    setRawYaml((prev) => (prev === serialized ? prev : serialized));
+    setSourceError(null);
+  }, [base]);
+
+  useEffect(() => {
+    if (mode !== 'source') {
+      void flushPendingSourceSave();
+    }
+  }, [mode, flushPendingSourceSave]);
+
+  useEffect(() => {
+    return () => {
+      void flushPendingSourceSave();
+    };
+  }, [flushPendingSourceSave]);
+
+  const handleSourceChange = useCallback(
+    (nextRaw: string) => {
+      if (readOnly) return;
+      setRawYaml(nextRaw);
+      lastLocalSourceEditRef.current = Date.now();
+      const parsed = parseBaseYamlStrict(nextRaw);
+      if (!parsed.ok) {
+        setSourceError(parsed.error);
+        if (sourceSaveTimerRef.current) {
+          window.clearTimeout(sourceSaveTimerRef.current);
+          sourceSaveTimerRef.current = null;
+        }
+        pendingSourceSaveRef.current = null;
+        return;
+      }
+      setSourceError(null);
+      if (sourceSaveTimerRef.current) {
+        window.clearTimeout(sourceSaveTimerRef.current);
+      }
+      const run = async () => {
+        pendingSourceSaveRef.current = null;
+        const current = baseRef.current;
+        const normalized = normalizeBaseConfig(
+          parsed.value,
+          current.id,
+          current.name,
+          current.properties,
+          {
+            filePath: current.filePath,
+            defaultSourceFolder: current.sourceFolder,
+            locale,
+          }
+        );
+        const finalConfig: BaseConfig = {
+          ...normalized,
+          id: current.id,
+          filePath: current.filePath,
+          ...(current.systemKind ? { systemKind: current.systemKind } : {}),
+        };
+        await onUpdateBaseConfig(finalConfig);
+      };
+      pendingSourceSaveRef.current = run;
+      sourceSaveTimerRef.current = window.setTimeout(() => {
+        sourceSaveTimerRef.current = null;
+        void run();
+      }, 400);
+    },
+    [readOnly, locale, onUpdateBaseConfig]
+  );
+
   const [activeViewId, setActiveViewId] = useState<string>(
     base.activeViewId || base.views[0]?.id || 'view-table'
   );
@@ -343,6 +441,32 @@ export const BaseView: React.FC<BaseViewProps> = ({
     activeView.dateProperty || dateProps[0]?.key || 'dueDate';
 
   const todayStr = new Date().toISOString().slice(0, 10);
+
+  if (mode === 'source') {
+    return (
+      <RawSourceEditor
+        containerRef={sourceContainerRef}
+        label={isEn ? 'Base YAML Source' : 'Base YAML Kaynağı'}
+        pathLabel={base.filePath || base.id}
+        value={rawYaml}
+        readOnly={readOnly}
+        error={sourceError}
+        onChange={handleSourceChange}
+      >
+        <InkLayer
+          docKey={`base:${base.id}`}
+          active={inkActive}
+          settings={inkSettings}
+          onUpdateSettings={updateInkSettings}
+          onDeactivate={() => onSetInkActive?.(false)}
+          onAutoActivate={() => onSetInkActive?.(true)}
+          coordOrigin="center-x"
+          hostRef={sourceContainerRef}
+          onStrokeCountChange={reportInkStrokeCount}
+        />
+      </RawSourceEditor>
+    );
+  }
 
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-[var(--vsc-editor-bg)] notion-font-sans">
