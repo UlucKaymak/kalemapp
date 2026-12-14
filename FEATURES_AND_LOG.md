@@ -25,6 +25,19 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Vault Bazlı `.kalem/members.json` Member Sistemi, Yetki Rolleri & Tam Sayfa Üyeler Sekmesi (`feat/team-collaboration`)
+- **Vault Başına `.kalem/members.json` Depolama Motoru (`shared/types.ts`, `electron/vaultService.ts`, `electron/main.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
+  - Her Ekip Vault'unun kendi üye dizinini Markdown dosya ağacını, Graph View'ı ve aramayı kirletmeden `.kalem/members.json` dosyasında sakladığı yapısal mimariye geçildi (eski `Üyeler/*.md` notları olan Vault'lar için kesintisiz geriye uyumluluk korundu).
+  - Tam üye şeması: sabit `mem_*` UUID kimliği, benzersiz `@handle`, yetki rolü (`owner` / `admin` / `editor` / `viewer`), ünvan (`role`), e-posta, avatar görseli (`_assets/`), vurgu rengi, yaşam döngüsü durumu (`active` / `invited` / `archived`) ve katılım zamanı (`joinedAt`).
+  - İlk üye otomatik **Sahip (`owner`)** olur; son aktif Sahip'i düşürmeye, arşivlemeye veya silmeye karşı güvenlik kilidi ve çakışan `@handle` koruması eklendi.
+  - Yetkilendirilmiş çoklu Vault IPC (`team:list-members`, `team:create-member`, `team:update-member`, `team:delete-member`) eklendi.
+- **Sadece Team Vault'larda Görünen Üye Arayüzü (`MembersView.tsx`, `MemberAvatar.tsx`, `TitleBar.tsx`, `ActivityBar.tsx`, `SideBar.tsx`, `TabBar.tsx`, `SettingsView.tsx`, `TeamSettingsSection.tsx`, `App.tsx`):**
+  - **Tam Sayfa `Üyeler` Sekmesi (`MembersView`):** Arama, yetki rolü & durum (`Aktif / Tümü / Arşiv`) filtreleri, yerel *"Bu Cihazda Aktif"* kimlik şeridi, özel avatar görseli yükleme + 7 renk paleti, satır içi yetki değiştirme, arşivle/geri yükle (geçmiş yazarlık izini koruyarak) ve yetki rolleri referansı.
+  - **Üst Başlık Çubuğu (`TitleBar`):** Team Vault'larda sağ üstte aktif üyelerin üst üste binen avatar yığını (`+N` taşma göstergesiyle); tıklayınca doğrudan `Üyeler` sekmesini açar.
+  - **Sol Gezgin & Aktivite Çubuğu (`SideBar`, `ActivityBar`):** Yalnızca Team Vault'larda Explorer altında açılır-kapanır **`ÜYELER`** bölümü (hızlı `+` ekleme + yetki rozetleri) ve ActivityBar'da `Üyeler` sekme kısayolu; Kişisel Vault'larda tamamen gizlenir.
+  - **`@Mention` & Yazarlık Entegrasyonu (`NoteEditor.tsx`, `CanvasRichTextEditor.tsx`, `MentionPopup.tsx`, `BasePropertyCell.tsx`):** Arşivlenmiş üyeler yeni `@mention`/`person` seçim listelerinden gizlenirken geçmiş `created_by`/`last_edited_by` kayıtlarında çözümlenmeye devam eder; üye çiplerine tıklamak ilgili üyeyi `Üyeler` sekmesinde vurgulayarak açar.
+- **Testler (`tests/team.test.ts`):** Vault başına `.kalem/members.json` izolasyonu, `.md` ağacının temiz kalması, otomatik ilk Sahip, son Sahip kilidi, arşivleme, `@handle` çakışma kontrolü ve eski üye notu uyumluluğu doğrulandı (52/52 test geçti).
+
 ### 2026-12-14 — Ekip & Kimlik Yönetimi (Faz 1: Team Vault, Üye Dizini & Otomatik Yazarlık — `feat/team-collaboration`)
 - **Vault İçi Ekip Yapılandırması & Üye CRUD Motoru (`shared/types.ts`, `electron/vaultService.ts`, `electron/main.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
   - `.kalem/team.json` sidecar yapılandırması (`enabled`, `teamName`, `membersFolder`, `autoAuthorMetadata`) eklendi; Git/Syncthing/iCloud üzerinden paylaşılan bir Vault klasörü açıldığında Ekip Vault modu otomatik algılanır.

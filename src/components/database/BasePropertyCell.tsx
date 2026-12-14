@@ -23,6 +23,7 @@ import {
 } from '@/lib/memberUtils';
 import { DatePickerCalendar } from './DatePickerCalendar';
 import { AppIcon } from '@/components/common/AppIcon';
+import { MemberAvatar } from '@/components/common/MemberAvatar';
 import {
   AlignLeft,
   ArrowUpRight,
@@ -368,7 +369,8 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   onUpdateOptions,
   onOpenNote,
 }) => {
-  const { bases, members, pickAssetFile, openAsset } = useWorkspace();
+  const { bases, members, pickAssetFile, openAsset, resolveAssetUrl, onOpenMembers } =
+    useWorkspace();
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [draftInput, setDraftInput] = useState('');
   const [newStatusGroup, setNewStatusGroup] = useState<BaseStatusGroup>('in_progress');
@@ -1568,6 +1570,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     const initials = display ? getMemberInitials(display) : '';
     const colorStyle = matchedMember ? getMemberColorStyle(matchedMember.color) : null;
     const filteredMembers = members.filter((m) => {
+      if (m.status === 'archived') return false;
       const q = draftInput.trim().toLowerCase();
       if (!q) return true;
       return (
@@ -1994,23 +1997,25 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     const colorStyle = matchedMember ? getMemberColorStyle(matchedMember.color) : null;
     const initials = getMemberInitials(display);
 
-    if (matchedMember && onOpenNote) {
+    if (matchedMember && (matchedMember.noteId || onOpenMembers)) {
       return (
         <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            onOpenNote(matchedMember.id);
+            if (matchedMember.noteId && onOpenNote) onOpenNote(matchedMember.noteId);
+            else onOpenMembers?.(matchedMember.id);
           }}
-          title={`@${matchedMember.handle}${matchedMember.role ? ` · ${matchedMember.role}` : ''}`}
+          title={`@${matchedMember.handle}${matchedMember.role ? ` · ${matchedMember.role}` : ''}${
+            matchedMember.status === 'archived' ? ' (Arşiv)' : ''
+          }`}
           className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-1 py-0.5 rounded hover:bg-[var(--notion-hover)] transition cursor-pointer max-w-full"
         >
-          <span
-            className="w-4 h-4 rounded-full text-[8.5px] font-bold flex items-center justify-center shrink-0"
-            style={{ backgroundColor: colorStyle!.bg, color: colorStyle!.fg }}
-          >
-            {initials}
-          </span>
+          <MemberAvatar
+            member={matchedMember}
+            resolveAssetUrl={resolveAssetUrl}
+            size="xs"
+          />
           <span className="truncate">{display}</span>
         </button>
       );

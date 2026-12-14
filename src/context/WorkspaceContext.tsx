@@ -15,6 +15,7 @@ export interface WorkspaceContextValue {
   onOpenNote: (noteId: string) => void;
   onPeekNote: (noteId: string) => void;
   onOpenBase: (baseId: string) => void;
+  onOpenMembers?: (highlightMemberId?: string) => void;
   onUpdateNoteFrontmatter: (
     noteId: string,
     patch: Partial<NoteFrontmatter>

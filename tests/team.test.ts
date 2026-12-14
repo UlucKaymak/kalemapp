@@ -7,18 +7,19 @@ import {
   createMember,
   createNote,
   deleteMember,
-  readNote,
+  listMembers,
+  readMembersFile,
   readTeamConfig,
   scanVault,
   updateMember,
-  writeNote,
   writeTeamConfig,
 } from '../electron/vaultService';
 import { getRawPropertyValue } from '../shared/baseEngine';
-import type { BasePropertyDef, NoteSummary } from '../shared/types';
+import type { BasePropertyDef, MemberProfile, NoteSummary } from '../shared/types';
 import {
   applyAutoAuthorOnCreate,
   applyAutoAuthorOnSave,
+  getActiveMembers,
   getMemberInitials,
   resolveMemberByRef,
 } from '../src/lib/memberUtils';
@@ -39,110 +40,141 @@ afterEach(async () => {
   }
 });
 
-describe('Team Config (.kalem/team.json) & Member Directory CRUD', () => {
-  it('returns sensible defaults when .kalem/team.json does not exist and persists updates atomically', async () => {
+describe('Per-Vault .kalem/members.json & Team Config', () => {
+  it('initializes .kalem/team.json and .kalem/members.json when a Vault becomes a Team Vault', async () => {
     const vault = await makeTempVault();
-    const defaultsTr = await readTeamConfig(vault, 'tr');
-    expect(defaultsTr.enabled).toBe(false);
-    expect(defaultsTr.membersFolder).toBe('Üyeler');
-    expect(defaultsTr.autoAuthorMetadata).toBe(true);
+    const defaults = await readTeamConfig(vault, 'tr');
+    expect(defaults.enabled).toBe(false);
+    expect(defaults.autoAuthorMetadata).toBe(true);
 
-    const defaultsEn = await readTeamConfig(vault, 'en');
-    expect(defaultsEn.membersFolder).toBe('Members');
+    const beforeMembers = await readMembersFile(vault);
+    expect(beforeMembers.exists).toBe(false);
 
     const saved = await writeTeamConfig(vault, {
       enabled: true,
       teamName: 'Ürün Ekibi',
-      membersFolder: 'Ekibimiz',
-      autoAuthorMetadata: false,
+      autoAuthorMetadata: true,
     });
     expect(saved.enabled).toBe(true);
     expect(saved.teamName).toBe('Ürün Ekibi');
-    expect(saved.membersFolder).toBe('Ekibimiz');
-    expect(saved.autoAuthorMetadata).toBe(false);
 
-    const reloaded = await readTeamConfig(vault);
-    expect(reloaded.enabled).toBe(true);
-    expect(reloaded.teamName).toBe('Ürün Ekibi');
-    expect(reloaded.membersFolder).toBe('Ekibimiz');
-    expect(reloaded.autoAuthorMetadata).toBe(false);
+    const afterMembers = await readMembersFile(vault);
+    expect(afterMembers.exists).toBe(true);
+    expect(afterMembers.file.members).toEqual([]);
   });
 
-  it('creates members as Markdown notes, disambiguates duplicate handles, updates while preserving body, and deletes cleanly', async () => {
-    const vault = await makeTempVault();
-    await writeTeamConfig(vault, {
-      enabled: true,
-      teamName: 'Kalem Core',
-      membersFolder: 'Ekibimiz',
+  it('stores members cleanly in .kalem/members.json per vault without polluting markdown notes', async () => {
+    const vaultA = await makeTempVault();
+    const vaultB = await makeTempVault();
+
+    await writeTeamConfig(vaultA, { enabled: true, teamName: 'Alpha' });
+    await writeTeamConfig(vaultB, { enabled: true, teamName: 'Beta' });
+
+    // First member in Vault A automatically becomes Owner
+    const owner = await createMember(vaultA, {
+      name: 'Uluç Kaymak',
+      role: 'Kurucu',
+      email: 'uluc@kalem.app',
+      color: 'terracotta',
     });
+    expect(owner.id.startsWith('mem_')).toBe(true);
+    expect(owner.handle).toBe('uluckaymak');
+    expect(owner.permission).toBe('owner');
+    expect(owner.status).toBe('active');
 
-    const first = await createMember(
-      vault,
-      {
-        name: 'Uluç Kaymak',
-        role: 'Kurucu',
-        email: 'uluc@kalem.app',
-        color: 'terracotta',
-      },
-      'tr'
-    );
-    expect(first.id).toBe('Ekibimiz/Uluç Kaymak.md');
-    expect(first.handle).toBe('uluckaymak');
-    expect(first.role).toBe('Kurucu');
-    expect(first.email).toBe('uluc@kalem.app');
-
-    // Duplicate handle should automatically disambiguate
-    const second = await createMember(
-      vault,
-      {
-        name: 'Uluç Kaymak',
-        handle: 'uluckaymak',
-        role: 'Tasarımcı',
-      },
-      'tr'
-    );
-    expect(second.handle).toBe('uluckaymak2');
-
-    // Add custom notes into first member's profile markdown body
-    const doc = await readNote(vault, first.id);
-    expect(doc).not.toBeNull();
-    await writeNote(vault, first.id, {
-      content: '## Sorumluluklar\n- Mimari kararlar',
-      frontmatter: doc!.frontmatter,
+    // Second member defaults to Editor and disambiguates duplicate handle
+    const editor = await createMember(vaultA, {
+      name: 'Uluç Kaymak',
+      handle: 'uluckaymak',
+      role: 'Tasarımcı',
     });
+    expect(editor.handle).toBe('uluckaymak2');
+    expect(editor.permission).toBe('editor');
 
-    // Update member metadata and name — body must be preserved!
-    const updated = await updateMember(vault, {
-      id: first.id,
+    // Zero markdown files created in the Vault tree!
+    const indexA = await scanVault(vaultA);
+    expect(indexA.notes).toHaveLength(0);
+    expect(indexA.members).toHaveLength(2);
+
+    // Vault B remains completely isolated with its own members.json
+    const membersB = await listMembers(vaultB);
+    expect(membersB).toHaveLength(0);
+
+    // Update member preserves stable UUID even when name & handle change
+    const updatedOwner = await updateMember(vaultA, {
+      id: owner.id,
       name: 'Uluç K.',
       handle: 'uluc',
       role: 'Lead Engineer',
-      email: 'lead@kalem.app',
-      color: 'sage',
+      avatar: '_assets/uluc.png',
     });
-    expect(updated).not.toBeNull();
-    expect(updated!.id).toBe('Ekibimiz/Uluç K..md');
-    expect(updated!.handle).toBe('uluc');
-    expect(updated!.role).toBe('Lead Engineer');
-    expect(updated!.email).toBe('lead@kalem.app');
-    expect(updated!.color).toBe('sage');
+    expect(updatedOwner?.id).toBe(owner.id);
+    expect(updatedOwner?.handle).toBe('uluc');
+    expect(updatedOwner?.avatar).toBe('_assets/uluc.png');
+  });
 
-    const updatedDoc = await readNote(vault, updated!.id);
-    expect(updatedDoc?.content).toContain('## Sorumluluklar');
+  it('enforces last-owner protection, handle uniqueness, archive lifecycle, and clean deletion', async () => {
+    const vault = await makeTempVault();
+    const owner = await createMember(vault, {
+      name: 'Alice',
+      handle: 'alice',
+      permission: 'owner',
+    });
+    const bob = await createMember(vault, {
+      name: 'Bob',
+      handle: 'bob',
+      permission: 'editor',
+    });
 
-    // scanVault detects custom configured membersFolder + teamConfig
-    const index = await scanVault(vault);
-    expect(index.teamConfig?.enabled).toBe(true);
-    expect(index.members).toHaveLength(2);
-    const scannedUluc = index.members.find((m) => m.handle === 'uluc');
-    expect(scannedUluc?.email).toBe('lead@kalem.app');
-    expect(scannedUluc?.role).toBe('Lead Engineer');
+    // Cannot demote, archive, or delete the last active owner while another active member exists
+    await expect(
+      updateMember(vault, { id: owner.id, permission: 'admin' })
+    ).rejects.toThrow(/owner/i);
+    await expect(
+      updateMember(vault, { id: owner.id, status: 'archived' })
+    ).rejects.toThrow(/owner/i);
+    await expect(deleteMember(vault, owner.id)).rejects.toThrow(/owner/i);
 
-    // Delete second member
-    const deleted = await deleteMember(vault, second.id);
-    expect(deleted).toBe(true);
-    const afterDelete = await scanVault(vault);
-    expect(afterDelete.members).toHaveLength(1);
+    // Cannot rename Bob's handle to Alice's handle
+    await expect(
+      updateMember(vault, { id: bob.id, handle: 'alice' })
+    ).rejects.toThrow(/already in use/i);
+
+    // Archiving Bob keeps him in members.json for historical author lookup, excluded from active list
+    const archivedBob = await updateMember(vault, { id: bob.id, status: 'archived' });
+    expect(archivedBob?.status).toBe('archived');
+    const allMembers = await listMembers(vault);
+    expect(allMembers).toHaveLength(2);
+    expect(getActiveMembers(allMembers)).toHaveLength(1);
+
+    // Promoting Bob (after restore) allows demoting Alice safely
+    await updateMember(vault, { id: bob.id, status: 'active', permission: 'owner' });
+    const demotedAlice = await updateMember(vault, { id: owner.id, permission: 'admin' });
+    expect(demotedAlice?.permission).toBe('admin');
+
+    // Deleting Alice now succeeds
+    expect(await deleteMember(vault, owner.id)).toBe(true);
+    expect(await listMembers(vault)).toHaveLength(1);
+  });
+
+  it('smoothly reads legacy markdown member notes if .kalem/members.json does not exist yet', async () => {
+    const vault = await makeTempVault();
+    await createNote(vault, {
+      folder: 'Üyeler',
+      title: 'Deniz',
+      frontmatter: {
+        type: 'member',
+        handle: 'deniz',
+        role: 'Backend',
+        color: 'sage',
+      },
+    });
+
+    const scanned = await scanVault(vault);
+    expect(scanned.members).toHaveLength(1);
+    expect(scanned.members[0].handle).toBe('deniz');
+    expect(scanned.members[0].noteId).toBe('Üyeler/Deniz.md');
+    expect(scanned.members[0].permission).toBe('owner');
   });
 });
 
@@ -158,35 +190,39 @@ describe('Automatic Author Metadata & Member Resolution', () => {
     expect(created.created_by).toBe('uluc');
     expect(created.last_edited_by).toBe('uluc');
 
-    // Saving as another teammate updates last_edited_by while preserving created_by
     const edited = applyAutoAuthorOnSave(created, 'deniz', true);
     expect(edited.created_by).toBe('uluc');
     expect(edited.last_edited_by).toBe('deniz');
 
-    // Re-saving with same handle returns exact reference (no redundant churn)
     const unchanged = applyAutoAuthorOnSave(edited, 'deniz', true);
     expect(unchanged).toBe(edited);
   });
 
-  it('resolves members by handle, @handle, name, or note id and computes initials', () => {
-    const members = [
+  it('resolves members by id, handle, @handle, or name (including archived) and computes initials', () => {
+    const members: MemberProfile[] = [
       {
-        id: 'Üyeler/Uluç Kaymak.md',
+        id: 'mem_111111',
         handle: 'uluc',
         name: 'Uluç Kaymak',
+        permission: 'owner',
         color: 'terracotta',
+        status: 'active',
+        joinedAt: 1,
       },
       {
-        id: 'Üyeler/Deniz.md',
+        id: 'mem_222222',
         handle: 'deniz',
         name: 'Deniz',
+        permission: 'editor',
         color: 'sage',
+        status: 'archived',
+        joinedAt: 2,
       },
     ];
+    expect(resolveMemberByRef(members, 'mem_111111')?.handle).toBe('uluc');
     expect(resolveMemberByRef(members, 'uluc')?.name).toBe('Uluç Kaymak');
     expect(resolveMemberByRef(members, '@ULUC')?.name).toBe('Uluç Kaymak');
-    expect(resolveMemberByRef(members, 'Deniz')?.handle).toBe('deniz');
-    expect(resolveMemberByRef(members, 'Üyeler/Deniz.md')?.handle).toBe('deniz');
+    expect(resolveMemberByRef(members, 'Deniz')?.status).toBe('archived');
     expect(resolveMemberByRef(members, 'unknown')).toBeNull();
 
     expect(getMemberInitials('Uluç Kaymak')).toBe('UK');

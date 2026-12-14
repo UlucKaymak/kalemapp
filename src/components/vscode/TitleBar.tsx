@@ -9,13 +9,20 @@ import {
   PanelRight,
   Search,
   Settings,
+  Users,
 } from 'lucide-react';
+import type { MemberProfile, VaultKind } from '@shared/types';
 import { KalemLogo } from '@/components/common/KalemLogo';
+import { MemberAvatar } from '@/components/common/MemberAvatar';
 import { useI18n } from '@/lib/i18n';
 import type { TitleBarSearchStyle } from '@/lib/interfacePrefs';
 
 interface TitleBarProps {
   vaultName: string;
+  vaultKind?: VaultKind;
+  members?: MemberProfile[];
+  currentUserHandle?: string;
+  resolveAssetUrl?: (rel: string) => string;
   sidebarOpen: boolean;
   bottomPanelOpen: boolean;
   inspectorOpen: boolean;
@@ -29,6 +36,7 @@ interface TitleBarProps {
   onNewCanvas?: () => void;
   onNewBase?: () => void;
   onNewFolder?: () => void;
+  onOpenMembers?: () => void;
   onOpenSettings?: () => void;
   onToggleSidebar: () => void;
   onToggleBottomPanel: () => void;
@@ -38,6 +46,10 @@ interface TitleBarProps {
 
 export const TitleBar: React.FC<TitleBarProps> = ({
   vaultName,
+  vaultKind = 'personal',
+  members = [],
+  currentUserHandle = '',
+  resolveAssetUrl,
   sidebarOpen,
   bottomPanelOpen,
   inspectorOpen,
@@ -51,6 +63,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   onNewCanvas,
   onNewBase,
   onNewFolder,
+  onOpenMembers,
   onOpenSettings,
   onToggleSidebar,
   onToggleBottomPanel,
@@ -142,8 +155,57 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         <div />
       )}
 
-      {/* Right: VS Code Layout Toggles (Left / Bottom / Right + Settings if ActivityBar hidden) */}
+      {/* Right: Team Members Avatar Stack (Team Vaults) + VS Code Layout Toggles */}
       <div className="titlebar-no-drag flex items-center justify-end gap-1 min-w-[140px]">
+        {vaultKind === 'team' && onOpenMembers && (() => {
+          const activeMembers = members.filter((m) => m.status !== 'archived');
+          const visible = activeMembers.slice(0, 4);
+          const overflow = activeMembers.length - visible.length;
+          return (
+            <button
+              type="button"
+              onClick={onOpenMembers}
+              title={
+                locale === 'en'
+                  ? `Team Members (${activeMembers.length}) — Click to manage`
+                  : `Ekip Üyeleri (${activeMembers.length}) — Yönetmek için tıkla`
+              }
+              className="mr-1.5 inline-flex items-center gap-1.5 h-[24px] px-2 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+            >
+              {visible.length > 0 ? (
+                <>
+                  <span className="flex items-center -space-x-1.5">
+                    {visible.map((m) => (
+                      <MemberAvatar
+                        key={m.id}
+                        member={m}
+                        resolveAssetUrl={resolveAssetUrl}
+                        size="xs"
+                        className={
+                          currentUserHandle.toLowerCase() === m.handle.toLowerCase()
+                            ? 'ring-[1.5px] ring-[var(--accent)]'
+                            : 'ring-[1.5px] ring-[var(--vsc-sidebar-bg)]'
+                        }
+                      />
+                    ))}
+                  </span>
+                  {overflow > 0 && (
+                    <span className="text-[10px] font-mono-code text-[var(--text-muted)]">
+                      +{overflow}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <>
+                  <Users size={11.5} className="text-[var(--accent)]" />
+                  <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+                    {locale === 'en' ? 'Members' : 'Üyeler'}
+                  </span>
+                </>
+              )}
+            </button>
+          );
+        })()}
         {showSettingsButton && onOpenSettings && (
           <button
             type="button"

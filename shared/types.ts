@@ -330,21 +330,36 @@ export interface TagCount {
   count: number;
 }
 
+export type MemberPermissionRole = 'owner' | 'admin' | 'editor' | 'viewer';
+export type MemberStatus = 'active' | 'invited' | 'archived';
+
 export interface MemberProfile {
-  id: string; // note id, e.g. "Üyeler/Uluç.md"
+  id: string; // stable immutable id, e.g. "mem_..."
   handle: string; // lowercase handle without @, e.g. "uluc"
   name: string;
-  role?: string;
+  permission: MemberPermissionRole;
+  role?: string; // job title / department
   email?: string;
-  icon?: string;
   color: string;
+  avatar?: string; // relative asset path or URL
+  icon?: string;
+  status: MemberStatus;
+  joinedAt: number;
+  noteId?: string; // optional linked markdown profile note
+}
+
+export interface MembersFile {
+  version: 1;
+  members: MemberProfile[];
+  updatedAt: number;
 }
 
 export interface TeamConfig {
   version: 1;
   enabled: boolean;
   teamName?: string;
-  membersFolder: string;
+  /** @deprecated Legacy folder for markdown member notes; members now live in .kalem/members.json */
+  membersFolder?: string;
   autoAuthorMetadata: boolean;
   updatedAt: number;
 }
@@ -352,21 +367,28 @@ export interface TeamConfig {
 export interface CreateMemberPayload {
   name: string;
   handle?: string;
+  permission?: MemberPermissionRole;
   role?: string;
   email?: string;
   color?: string;
-  icon?: string;
-  folder?: string;
+  avatar?: string;
+  status?: MemberStatus;
+  noteId?: string;
+  vaultPath?: string;
 }
 
 export interface UpdateMemberPayload {
   id: string;
   name?: string;
   handle?: string;
+  permission?: MemberPermissionRole;
   role?: string;
   email?: string;
   color?: string;
-  icon?: string;
+  avatar?: string;
+  status?: MemberStatus;
+  noteId?: string;
+  vaultPath?: string;
 }
 
 export interface MentionEntry {
@@ -574,9 +596,10 @@ export interface KalemAPI {
   writeInk: (docKey: string, strokes: CanvasStroke[]) => Promise<InkDocument>;
   getTeamConfig?: () => Promise<TeamConfig>;
   saveTeamConfig?: (patch: Partial<TeamConfig>) => Promise<TeamConfig>;
+  listMembers?: (vaultPath?: string) => Promise<MemberProfile[]>;
   createMember?: (payload: CreateMemberPayload) => Promise<MemberProfile>;
   updateMember?: (payload: UpdateMemberPayload) => Promise<MemberProfile | null>;
-  deleteMember?: (memberId: string) => Promise<boolean>;
+  deleteMember?: (memberId: string, vaultPath?: string) => Promise<boolean>;
   saveAsset: (payload: {
     fileName: string;
     base64Data: string;

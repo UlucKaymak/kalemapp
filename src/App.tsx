@@ -94,6 +94,7 @@ import { NoteEditor } from '@/components/editor/NoteEditor';
 import { SidePeekPanel } from '@/components/editor/SidePeekPanel';
 import { InspectorPanel } from '@/components/inspector/InspectorPanel';
 import { GraphView } from '@/components/graph/GraphView';
+import { MembersView } from '@/components/team/MembersView';
 import { BaseView } from '@/components/database/BaseView';
 import { CanvasView } from '@/components/canvas/CanvasView';
 import { CommandPalette } from '@/components/search/CommandPalette';
@@ -186,14 +187,16 @@ export const App: React.FC = () => {
     localStorage.setItem('terracota_locale', localeSetting);
     document.documentElement.lang = locale;
     void client.setAppLocale?.(locale);
-    // Keep open Settings & New Tab titles in sync with active language
+    // Keep open Settings, Members & New Tab titles in sync with active language
     const syncLocaleTitles = (prev: EditorTab[]) =>
       prev.map((tab) =>
         tab.kind === 'settings'
           ? { ...tab, title: translate(locale, 'settings.title') }
-          : tab.kind === 'home'
-            ? { ...tab, title: translate(locale, 'empty.newTab') }
-            : tab
+          : tab.kind === 'members'
+            ? { ...tab, title: locale === 'en' ? 'Members' : 'Üyeler' }
+            : tab.kind === 'home'
+              ? { ...tab, title: translate(locale, 'empty.newTab') }
+              : tab
       );
     setOpenTabs(syncLocaleTitles);
     setSplitTabs(syncLocaleTitles);
@@ -350,6 +353,7 @@ export const App: React.FC = () => {
   const [bottomPanelHeight, setBottomPanelHeight] = useState<number>(210);
   const [settingsCategory, setSettingsCategory] =
     useState<SettingsCategory>('workbench');
+  const [highlightedMemberId, setHighlightedMemberId] = useState<string | null>(null);
   const [outputLogs, setOutputLogs] = useState<OutputLogEntry[]>([]);
   const [vaultProfiles, setVaultProfiles] = useState<VaultProfile[]>([]);
   const [secretStorageAvailable, setSecretStorageAvailable] = useState<boolean>(false);
@@ -763,6 +767,22 @@ export const App: React.FC = () => {
       openTabInGroup({ id: 'graph:main', kind: 'graph', title: 'Graph View' }, group);
     },
     [openTabInGroup]
+  );
+
+  // Open Team Members full-page workspace tab (Team Vaults)
+  const openMembersTab = useCallback(
+    (highlightId?: string, group?: 'primary' | 'split') => {
+      setHighlightedMemberId(highlightId ?? null);
+      openTabInGroup(
+        {
+          id: 'members:main',
+          kind: 'members',
+          title: locale === 'en' ? 'Members' : 'Üyeler',
+        },
+        group
+      );
+    },
+    [locale, openTabInGroup]
   );
 
   // Open Settings in a VS Code Tab (⌘,)
@@ -1928,6 +1948,10 @@ export const App: React.FC = () => {
       if (vault && payload.path === vault.vaultPath) {
         if (payload.kind) {
           setVaultKind(payload.kind);
+          if (payload.kind === 'personal') {
+            setOpenTabs((prev) => prev.filter((t) => t.kind !== 'members'));
+            setSplitTabs((prev) => prev.filter((t) => t.kind !== 'members'));
+          }
           const refreshed = await client.scanVault();
           setVault(refreshed);
         }
@@ -1957,6 +1981,10 @@ export const App: React.FC = () => {
       const saved = await client.saveTeamConfig(patch);
       if (typeof patch.enabled === 'boolean') {
         setVaultKind(saved.enabled ? 'team' : 'personal');
+        if (!saved.enabled) {
+          setOpenTabs((prev) => prev.filter((t) => t.kind !== 'members'));
+          setSplitTabs((prev) => prev.filter((t) => t.kind !== 'members'));
+        }
       }
       const [index, profiles] = await Promise.all([
         client.scanVault(),
@@ -2247,6 +2275,7 @@ export const App: React.FC = () => {
       onOpenNote: openNote,
       onPeekNote: openPeekNote,
       onOpenBase: (baseId: string) => openDatabase(baseId),
+      onOpenMembers: (highlightId?: string) => openMembersTab(highlightId),
       onUpdateNoteFrontmatter: handleUpdateRecordFrontmatter,
       onCreateRecord: handleCreateDatabaseRecord,
       onUpdateBaseConfig: handleUpdateDatabaseConfig,
@@ -2269,6 +2298,7 @@ export const App: React.FC = () => {
       openNote,
       openPeekNote,
       openDatabase,
+      openMembersTab,
       handleUpdateRecordFrontmatter,
       handleCreateDatabaseRecord,
       handleUpdateDatabaseConfig,
@@ -2324,6 +2354,9 @@ export const App: React.FC = () => {
     if (activeTab.kind === 'graph') {
       return [vault.vaultName, 'Graph View'];
     }
+    if (activeTab.kind === 'members') {
+      return [vault.vaultName, locale === 'en' ? 'Members' : 'Üyeler'];
+    }
     if (activeTab.kind === 'settings') {
       return [vault.vaultName, t('settings.title')];
     }
@@ -2363,6 +2396,9 @@ export const App: React.FC = () => {
     }
     if (splitTab.kind === 'graph') {
       return [vault.vaultName, 'Graph View'];
+    }
+    if (splitTab.kind === 'members') {
+      return [vault.vaultName, locale === 'en' ? 'Members' : 'Üyeler'];
     }
     if (splitTab.kind === 'settings') {
       return [vault.vaultName, t('settings.title')];
@@ -2410,6 +2446,10 @@ export const App: React.FC = () => {
       {/* 1. VS Code Top Title Bar with Command Center */}
       <TitleBar
         vaultName={vault.vaultName}
+        vaultKind={vaultKind}
+        members={vault.members}
+        currentUserHandle={currentUserHandle}
+        resolveAssetUrl={(rel) => client.resolveAssetUrl(rel)}
         sidebarOpen={sidebarOpen}
         bottomPanelOpen={bottomPanelOpen}
         inspectorOpen={inspectorOpen}
@@ -2430,6 +2470,7 @@ export const App: React.FC = () => {
           setModal({ type: 'folder', parentFolder: '' });
           setModalInput('');
         }}
+        onOpenMembers={() => openMembersTab()}
         onOpenSettings={() => openSettingsTab('interface')}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
         onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
@@ -2443,8 +2484,11 @@ export const App: React.FC = () => {
           <ActivityBar
             activePanel={activePanel}
             sidebarOpen={sidebarOpen}
+            vaultKind={vaultKind}
             isGraphActive={activeTab?.kind === 'graph'}
+            isMembersActive={activeTab?.kind === 'members'}
             isSettingsActive={activeTab?.kind === 'settings'}
+            memberCount={vault.members.filter((m) => m.status !== 'archived').length}
             showStatusBar={showStatusBar}
             bottomPanelOpen={bottomPanelOpen}
             showNewPageButton={interfacePrefs.newPageSlots.includes('activityBar')}
@@ -2455,6 +2499,7 @@ export const App: React.FC = () => {
             theme={theme}
             onSelectPanel={handleSelectActivityPanel}
             onOpenGraph={() => openGraphTab(false)}
+            onOpenMembers={() => openMembersTab()}
             onNewPage={(anchorEl) => handleNewPageButtonAction(anchorEl, focusedGroup)}
             onNewCanvas={() => void handleCreateCanvas('')}
             onNewBase={() => {
@@ -2481,7 +2526,9 @@ export const App: React.FC = () => {
             activePanel={activePanel}
             vaultName={vault.vaultName}
             vaultPath={vault.vaultPath}
+            vaultKind={vaultKind}
             vaultProfiles={vaultProfiles}
+            resolveAssetUrl={(rel) => client.resolveAssetUrl(rel)}
             tree={vault.tree}
             notes={vault.notes}
             databases={vault.databases}
@@ -2532,6 +2579,7 @@ export const App: React.FC = () => {
             onSwitchVault={handleSwitchVault}
             onOpenVaultProfile={handleOpenVaultProfile}
             onOpenSettings={openSettingsTab}
+            onOpenMembers={(id) => openMembersTab(id)}
             onQuickCreateMember={handleQuickCreateMember}
             onStartResize={handleStartResize}
           />
@@ -2712,6 +2760,24 @@ export const App: React.FC = () => {
                   />
                 )}
 
+                {activeTab?.kind === 'members' && (
+                  <MembersView
+                    vaultName={vault.vaultName}
+                    teamConfig={vault.teamConfig}
+                    members={vault.members}
+                    mentions={vault.mentions}
+                    notes={vault.notes}
+                    currentUserHandle={currentUserHandle}
+                    highlightedMemberId={highlightedMemberId}
+                    onSelectCurrentUser={handleSelectCurrentUser}
+                    onCreateMember={handleCreateMember}
+                    onUpdateMember={handleUpdateMember}
+                    onDeleteMember={handleDeleteMember}
+                    onOpenTeamSettings={() => openSettingsTab('team', 'primary')}
+                    onOpenNote={openNote}
+                  />
+                )}
+
                 {activeTab?.kind === 'settings' && (
                   <SettingsView
                     initialCategory={settingsCategory}
@@ -2771,15 +2837,10 @@ export const App: React.FC = () => {
                     onOpenExternalUrl={handleOpenExternalUrl}
                     teamConfig={vault.teamConfig}
                     members={vault.members}
-                    mentions={vault.mentions}
-                    notes={vault.notes}
                     currentUserHandle={currentUserHandle}
                     onSelectCurrentUser={handleSelectCurrentUser}
                     onSaveTeamConfig={handleSaveTeamConfig}
-                    onCreateMember={handleCreateMember}
-                    onUpdateMember={handleUpdateMember}
-                    onDeleteMember={handleDeleteMember}
-                    onOpenNote={openNote}
+                    onOpenMembers={(id) => openMembersTab(id, 'primary')}
                   />
                 )}
 
@@ -2978,6 +3039,23 @@ export const App: React.FC = () => {
                           }}
                         />
                       )}
+                      {splitTab.kind === 'members' && (
+                        <MembersView
+                          vaultName={vault.vaultName}
+                          teamConfig={vault.teamConfig}
+                          members={vault.members}
+                          mentions={vault.mentions}
+                          notes={vault.notes}
+                          currentUserHandle={currentUserHandle}
+                          highlightedMemberId={highlightedMemberId}
+                          onSelectCurrentUser={handleSelectCurrentUser}
+                          onCreateMember={handleCreateMember}
+                          onUpdateMember={handleUpdateMember}
+                          onDeleteMember={handleDeleteMember}
+                          onOpenTeamSettings={() => openSettingsTab('team', 'split')}
+                          onOpenNote={(id) => openNote(id, 'split')}
+                        />
+                      )}
                       {splitTab.kind === 'settings' && (
                         <SettingsView
                           initialCategory={settingsCategory}
@@ -3037,15 +3115,10 @@ export const App: React.FC = () => {
                           onOpenExternalUrl={handleOpenExternalUrl}
                           teamConfig={vault.teamConfig}
                           members={vault.members}
-                          mentions={vault.mentions}
-                          notes={vault.notes}
                           currentUserHandle={currentUserHandle}
                           onSelectCurrentUser={handleSelectCurrentUser}
                           onSaveTeamConfig={handleSaveTeamConfig}
-                          onCreateMember={handleCreateMember}
-                          onUpdateMember={handleUpdateMember}
-                          onDeleteMember={handleDeleteMember}
-                          onOpenNote={(id) => openNote(id, 'split')}
+                          onOpenMembers={(id) => openMembersTab(id, 'split')}
                         />
                       )}
                       {splitTab.kind === 'home' && (

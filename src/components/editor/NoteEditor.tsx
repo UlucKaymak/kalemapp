@@ -156,6 +156,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     inkSettings,
     updateInkSettings,
     reportInkStrokeCount,
+    onOpenMembers,
   } = useWorkspace();
 
   const [titleInput, setTitleInput] = useState(note.title);
@@ -618,7 +619,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             const found = membersRef.current.find((m) => m.handle === id.toLowerCase());
             if (found) {
               event.preventDefault();
-              onOpenNote(found.id);
+              if (found.noteId) onOpenNote(found.noteId);
+              else onOpenMembers?.(found.id);
               return true;
             }
           } else if (kind === 'base' && id) {

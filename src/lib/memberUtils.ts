@@ -1,4 +1,10 @@
-import type { MemberProfile, NoteFrontmatter } from '@shared/types';
+import type {
+  MemberPermissionRole,
+  MemberProfile,
+  MemberStatus,
+  NoteFrontmatter,
+  ResolvedLocale,
+} from '@shared/types';
 
 export interface MemberColorOption {
   id: string;
@@ -68,6 +74,74 @@ export const MEMBER_COLOR_OPTIONS: MemberColorOption[] = [
   },
 ];
 
+export interface PermissionRoleMeta {
+  id: MemberPermissionRole;
+  labelTr: string;
+  labelEn: string;
+  descTr: string;
+  descEn: string;
+  badgeBg: string;
+  badgeFg: string;
+}
+
+export const MEMBER_PERMISSION_ROLES: PermissionRoleMeta[] = [
+  {
+    id: 'owner',
+    labelTr: 'Sahip',
+    labelEn: 'Owner',
+    descTr: 'Tam yetki: Vault ayarları, üye yönetimi ve içerik düzenleme.',
+    descEn: 'Full control over Vault settings, members, and content.',
+    badgeBg: 'rgba(196, 98, 63, 0.18)',
+    badgeFg: '#d47452',
+  },
+  {
+    id: 'admin',
+    labelTr: 'Yönetici',
+    labelEn: 'Admin',
+    descTr: 'Üyeleri yönetebilir ve tüm içerikleri düzenleyebilir.',
+    descEn: 'Can manage members and edit all workspace content.',
+    badgeBg: 'rgba(148, 98, 178, 0.18)',
+    badgeFg: '#b17ad1',
+  },
+  {
+    id: 'editor',
+    labelTr: 'Düzenleyici',
+    labelEn: 'Editor',
+    descTr: 'Not, Base ve Canvas oluşturabilir ve düzenleyebilir.',
+    descEn: 'Can create and edit notes, Bases, and Canvases.',
+    badgeBg: 'rgba(78, 134, 212, 0.18)',
+    badgeFg: '#6098e6',
+  },
+  {
+    id: 'viewer',
+    labelTr: 'İzleyici',
+    labelEn: 'Viewer',
+    descTr: 'Salt okunur erişim ve yorum/mention görünürlüğü.',
+    descEn: 'Read-only access with comment and mention visibility.',
+    badgeBg: 'rgba(125, 137, 152, 0.2)',
+    badgeFg: '#96a3b3',
+  },
+];
+
+export function getPermissionMeta(
+  permission?: MemberPermissionRole
+): PermissionRoleMeta {
+  return (
+    MEMBER_PERMISSION_ROLES.find((r) => r.id === permission) ||
+    MEMBER_PERMISSION_ROLES[2]
+  );
+}
+
+export function getMemberStatusLabel(
+  status: MemberStatus,
+  locale: ResolvedLocale
+): string {
+  const isEn = locale === 'en';
+  if (status === 'invited') return isEn ? 'Invited' : 'Davetli';
+  if (status === 'archived') return isEn ? 'Archived' : 'Arşivli';
+  return isEn ? 'Active' : 'Aktif';
+}
+
 export function getMemberColorStyle(colorId?: string): MemberColorOption {
   const key = (colorId || '').trim().toLowerCase();
   return (
@@ -85,6 +159,10 @@ export function getMemberInitials(name: string): string {
   return clean.slice(0, 2).toUpperCase();
 }
 
+export function getActiveMembers(members: MemberProfile[]): MemberProfile[] {
+  return members.filter((m) => m.status !== 'archived');
+}
+
 export function resolveMemberByRef(
   members: MemberProfile[],
   ref?: string | null
@@ -95,9 +173,10 @@ export function resolveMemberByRef(
   return (
     members.find(
       (m) =>
+        m.id.toLowerCase() === normalized ||
         m.handle.toLowerCase() === normalized ||
         m.name.toLowerCase() === normalized ||
-        m.id.toLowerCase() === normalized
+        (m.noteId && m.noteId.toLowerCase() === normalized)
     ) || null
   );
 }

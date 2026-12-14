@@ -85,8 +85,16 @@ const CanvasActiveRichEditor: React.FC<{
   onExitEdit: () => void;
   onTurnIntoPage?: (title: string) => void;
 }> = ({ value, centered, placeholder, onChange, onExitEdit, onTurnIntoPage }) => {
-  const { notes, bases, members, onOpenNote, onOpenBase, pickAssetFile, saveAsset } =
-    useWorkspace();
+  const {
+    notes,
+    bases,
+    members,
+    onOpenNote,
+    onOpenBase,
+    onOpenMembers,
+    pickAssetFile,
+    saveAsset,
+  } = useWorkspace();
 
   const [bubble, setBubble] = useState<{ top: number; left: number } | null>(null);
   const [colorOpen, setColorOpen] = useState(false);
@@ -299,7 +307,8 @@ const CanvasActiveRichEditor: React.FC<{
             const found = membersRef.current.find((m) => m.handle === id.toLowerCase());
             if (found) {
               event.preventDefault();
-              onOpenNote(found.id);
+              if (found.noteId) onOpenNote(found.noteId);
+              else onOpenMembers?.(found.id);
               return true;
             }
           } else if (kind === 'base' && id) {
@@ -944,7 +953,7 @@ export const CanvasRichText: React.FC<CanvasRichTextProps> = ({
   onExitEdit,
   onTurnIntoPage,
 }) => {
-  const { members, onOpenNote, onOpenBase } = useWorkspace();
+  const { members, onOpenNote, onOpenBase, onOpenMembers } = useWorkspace();
 
   const renderedHtml = useMemo(
     () => (value && value.trim() ? highlightInlineTagsInHtml(markdownToHtml(value)) : ''),
@@ -1000,7 +1009,8 @@ export const CanvasRichText: React.FC<CanvasRichTextProps> = ({
             const m = members.find((x) => x.handle === id.toLowerCase());
             if (m) {
               e.stopPropagation();
-              onOpenNote(m.id);
+              if (m.noteId) onOpenNote(m.noteId);
+              else onOpenMembers?.(m.id);
             }
           } else if (kind === 'base' && id) {
             e.stopPropagation();

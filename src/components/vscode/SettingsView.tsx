@@ -4,11 +4,8 @@ import type {
   AccentColorPreset,
   AppBuildInfo,
   AppearanceMode,
-  CreateMemberPayload,
   LocaleSetting,
   MemberProfile,
-  MentionEntry,
-  NoteSummary,
   TeamConfig,
   ThemeMode,
   ThemeStyleId,
@@ -16,7 +13,6 @@ import type {
   UpdateApplyResult,
   UpdateChannel,
   UpdateCheckResult,
-  UpdateMemberPayload,
   UpdateProgressEvent,
   VaultKind,
   VaultProfile,
@@ -129,15 +125,10 @@ interface SettingsViewProps {
   onOpenExternalUrl?: (url: string) => void | Promise<unknown>;
   teamConfig?: TeamConfig;
   members?: MemberProfile[];
-  mentions?: Record<string, MentionEntry[]>;
-  notes?: NoteSummary[];
   currentUserHandle?: string;
   onSelectCurrentUser?: (handle: string) => void;
   onSaveTeamConfig?: (patch: Partial<TeamConfig>) => Promise<void> | void;
-  onCreateMember?: (payload: CreateMemberPayload) => Promise<MemberProfile | null>;
-  onUpdateMember?: (payload: UpdateMemberPayload) => Promise<MemberProfile | null>;
-  onDeleteMember?: (memberId: string) => Promise<boolean>;
-  onOpenNote?: (noteId: string) => void;
+  onOpenMembers?: (highlightMemberId?: string) => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -194,15 +185,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenExternalUrl,
   teamConfig,
   members = [],
-  mentions = {},
-  notes = [],
   currentUserHandle = '',
   onSelectCurrentUser,
   onSaveTeamConfig,
-  onCreateMember,
-  onUpdateMember,
-  onDeleteMember,
-  onOpenNote,
+  onOpenMembers,
 }) => {
   const { t, locale, localeSetting, setLocaleSetting } = useI18n();
   const [category, setCategory] = useState<SettingsCategory>(initialCategory);
@@ -1266,21 +1252,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   version: 1,
                   enabled: vaultKind === 'team',
                   teamName: '',
-                  membersFolder: locale === 'en' ? 'Members' : 'Üyeler',
                   autoAuthorMetadata: true,
                   updatedAt: 0,
                 }
               }
               members={members}
-              mentions={mentions}
-              notes={notes}
               currentUserHandle={currentUserHandle}
               onSelectCurrentUser={(h) => onSelectCurrentUser?.(h)}
               onSaveTeamConfig={(patch) => onSaveTeamConfig?.(patch)}
-              onCreateMember={async (p) => (onCreateMember ? onCreateMember(p) : null)}
-              onUpdateMember={async (p) => (onUpdateMember ? onUpdateMember(p) : null)}
-              onDeleteMember={async (id) => (onDeleteMember ? onDeleteMember(id) : false)}
-              onOpenNote={(id) => onOpenNote?.(id)}
+              onOpenMembers={onOpenMembers}
             />
           )}
 
@@ -1478,6 +1458,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             </div>
 
                             <div className="flex items-center gap-1.5 shrink-0">
+                              {isCurrent && prof.kind === 'team' && onOpenMembers && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenMembers()}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[var(--accent)]/45 bg-[var(--accent-soft)]/70 hover:bg-[var(--accent-soft)] text-[11px] font-medium text-[var(--accent)] cursor-pointer transition"
+                                >
+                                  <Users size={11} />
+                                  <span>
+                                    {isEn
+                                      ? `Members (${members.filter((m) => m.status !== 'archived').length})`
+                                      : `Üyeler (${members.filter((m) => m.status !== 'archived').length})`}
+                                  </span>
+                                </button>
+                              )}
                               {!isCurrent && (
                                 <button
                                   type="button"

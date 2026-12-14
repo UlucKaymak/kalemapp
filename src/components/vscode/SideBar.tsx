@@ -6,6 +6,7 @@ import type {
   MentionEntry,
   NoteSummary,
   TagCount,
+  VaultKind,
   VaultProfile,
   VaultTreeNode,
 } from '@shared/types';
@@ -14,9 +15,10 @@ import { useDismissable } from '@/hooks/useDismissable';
 import { useI18n } from '@/lib/i18n';
 import { AppIcon } from '@/components/common/AppIcon';
 import { KalemLogo } from '@/components/common/KalemLogo';
+import { MemberAvatar } from '@/components/common/MemberAvatar';
 import { noteMatchesBase } from '@shared/baseEngine';
 import { buildNoteSearchIndex, queryNoteSearchIndex } from '@/lib/searchEngine';
-import { getMemberColorStyle, getMemberInitials } from '@/lib/memberUtils';
+import { getPermissionMeta } from '@/lib/memberUtils';
 import {
   AtSign,
   Check,
@@ -48,7 +50,7 @@ import {
 
 export interface EditorTab {
   id: string;
-  kind: 'note' | 'database' | 'canvas' | 'graph' | 'settings' | 'home';
+  kind: 'note' | 'database' | 'canvas' | 'graph' | 'members' | 'settings' | 'home';
   title: string;
   icon?: string;
 }
@@ -58,7 +60,9 @@ interface SideBarProps {
   activePanel: ActivityPanel;
   vaultName: string;
   vaultPath?: string;
+  vaultKind?: VaultKind;
   vaultProfiles?: VaultProfile[];
+  resolveAssetUrl?: (rel: string) => string;
   tree: VaultTreeNode[];
   notes: NoteSummary[];
   databases: DatabaseConfig[];
@@ -97,6 +101,7 @@ interface SideBarProps {
   onOpenSettings?: (
     section?: 'workbench' | 'interface' | 'templates' | 'vaults' | 'team' | 'shortcuts'
   ) => void;
+  onOpenMembers?: (highlightMemberId?: string) => void;
   onQuickCreateMember?: (name: string, role?: string) => Promise<void>;
   showNewPageButton?: boolean;
   showNewCanvasButton?: boolean;
@@ -113,7 +118,9 @@ export const SideBar: React.FC<SideBarProps> = ({
   activePanel,
   vaultName,
   vaultPath = '',
+  vaultKind = 'personal',
   vaultProfiles = [],
+  resolveAssetUrl,
   tree,
   notes,
   databases,
@@ -150,6 +157,7 @@ export const SideBar: React.FC<SideBarProps> = ({
   onSwitchVault,
   onOpenVaultProfile,
   onOpenSettings,
+  onOpenMembers,
   onQuickCreateMember,
   showNewPageButton = true,
   showNewCanvasButton = true,
@@ -180,6 +188,8 @@ export const SideBar: React.FC<SideBarProps> = ({
   // VS Code Explorer collapsible accordion sections
   const [secOpenEditors, setSecOpenEditors] = useState(true);
   const [secVault, setSecVault] = useState(true);
+  const [secMembers, setSecMembers] = useState(true);
+  const [explorerQuickAddOpen, setExplorerQuickAddOpen] = useState(false);
 
   // Search panel state
   const { t, locale } = useI18n();
@@ -717,6 +727,188 @@ export const SideBar: React.FC<SideBarProps> = ({
               </div>
             )}
           </div>
+
+          {/* Section 3: TEAM MEMBERS (Only inside Team Vaults) */}
+          {vaultKind === 'team' && (() => {
+            const activeTeamMembers = members.filter((m) => m.status !== 'archived');
+            return (
+              <div className="border-t border-[var(--vsc-border)] shrink-0">
+                <div className="w-full h-[24px] px-1.5 flex items-center gap-1 text-[11px] font-bold tracking-wider uppercase text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]">
+                  <button
+                    type="button"
+                    onClick={() => setSecMembers((v) => !v)}
+                    className="flex items-center gap-1 flex-1 min-w-0 text-left cursor-pointer"
+                  >
+                    <ChevronRight
+                      size={13}
+                      className="transition-transform duration-100 shrink-0"
+                      style={{
+                        transform: secMembers ? 'rotate(90deg)' : 'rotate(0deg)',
+                      }}
+                    />
+                    <Users size={11.5} className="text-[var(--accent)] shrink-0" />
+                    <span className="truncate">
+                      {isEn ? 'MEMBERS' : 'ÜYELER'}
+                    </span>
+                    <span className="text-[10px] font-mono-code text-[var(--text-muted)] ml-1">
+                      {activeTeamMembers.length}
+                    </span>
+                  </button>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    {onQuickCreateMember && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSecMembers(true);
+                          setExplorerQuickAddOpen((v) => !v);
+                        }}
+                        title={isEn ? 'Quick add member' : 'Hızlı üye ekle'}
+                        className="p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        <Plus size={12} />
+                      </button>
+                    )}
+                    {onOpenMembers && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenMembers()}
+                        title={isEn ? 'Manage all members' : 'Üyeleri yönet'}
+                        className="p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                      >
+                        <Settings size={11} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {secMembers && (
+                  <div className="max-h-52 overflow-y-auto px-2 py-1.5 space-y-1">
+                    {explorerQuickAddOpen && onQuickCreateMember && (
+                      <form
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          const clean = quickMemberName.trim();
+                          if (!clean || quickMemberSaving) return;
+                          setQuickMemberSaving(true);
+                          try {
+                            await onQuickCreateMember(
+                              clean,
+                              quickMemberRole.trim() || undefined
+                            );
+                            setQuickMemberName('');
+                            setQuickMemberRole('');
+                            setExplorerQuickAddOpen(false);
+                          } finally {
+                            setQuickMemberSaving(false);
+                          }
+                        }}
+                        className="rounded-md border border-[var(--accent)]/45 bg-[var(--vsc-editor-bg)] p-2 space-y-1.5 mb-1"
+                      >
+                        <input
+                          autoFocus
+                          type="text"
+                          value={quickMemberName}
+                          onChange={(e) => setQuickMemberName(e.target.value)}
+                          placeholder={isEn ? 'Member name...' : 'Üye adı...'}
+                          className="w-full px-2 py-1 rounded border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-sidebar-bg)] text-[11.5px] text-[var(--text-primary)] outline-none"
+                        />
+                        <input
+                          type="text"
+                          value={quickMemberRole}
+                          onChange={(e) => setQuickMemberRole(e.target.value)}
+                          placeholder={isEn ? 'Title (optional)' : 'Ünvan (isteğe bağlı)'}
+                          className="w-full px-2 py-1 rounded border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-sidebar-bg)] text-[11.5px] text-[var(--text-primary)] outline-none"
+                        />
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setExplorerQuickAddOpen(false);
+                              setQuickMemberName('');
+                              setQuickMemberRole('');
+                            }}
+                            className="px-1.5 py-0.5 rounded text-[10.5px] text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] cursor-pointer"
+                          >
+                            {isEn ? 'Cancel' : 'İptal'}
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={quickMemberSaving || !quickMemberName.trim()}
+                            className="px-2 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-50 text-[10.5px] font-medium cursor-pointer"
+                          >
+                            {isEn ? 'Add' : 'Ekle'}
+                          </button>
+                        </div>
+                      </form>
+                    )}
+
+                    {activeTeamMembers.length === 0 ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenMembers
+                            ? onOpenMembers()
+                            : setExplorerQuickAddOpen(true)
+                        }
+                        className="w-full px-2 py-1.5 rounded border border-dashed border-[var(--vsc-border-strong)] hover:border-[var(--accent)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition cursor-pointer"
+                      >
+                        <UserPlus size={11} />
+                        <span>{isEn ? 'Add first member' : 'İlk üyeyi ekle'}</span>
+                      </button>
+                    ) : (
+                      activeTeamMembers.map((m) => {
+                        const isMe =
+                          currentUserHandle.toLowerCase() === m.handle.toLowerCase();
+                        const perm = getPermissionMeta(m.permission);
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() =>
+                              onOpenMembers
+                                ? onOpenMembers(m.id)
+                                : m.noteId
+                                  ? onSelectNote(m.noteId)
+                                  : undefined
+                            }
+                            className="w-full text-left px-1.5 py-1 rounded hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2 group"
+                          >
+                            <MemberAvatar
+                              member={m}
+                              resolveAssetUrl={resolveAssetUrl}
+                              size="sm"
+                              ring={isMe}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[12px] text-[var(--text-primary)] truncate">
+                                  {m.name}
+                                </span>
+                                {isMe && (
+                                  <span className="px-1 rounded text-[9px] bg-[var(--accent-soft)] text-[var(--accent)] font-semibold shrink-0">
+                                    {isEn ? 'You' : 'Ben'}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <span
+                              className="px-1.5 py-0.2 rounded text-[9.5px] font-medium shrink-0"
+                              style={{
+                                backgroundColor: perm.badgeBg,
+                                color: perm.badgeFg,
+                              }}
+                            >
+                              {isEn ? perm.labelEn : perm.labelTr}
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -826,11 +1018,13 @@ export const SideBar: React.FC<SideBarProps> = ({
                 <option value="">
                   {isEn ? '— Select profile —' : '— Profil seç —'}
                 </option>
-                {members.map((m) => (
-                  <option key={m.id} value={m.handle}>
-                    {m.name} (@{m.handle})
-                  </option>
-                ))}
+                {members
+                  .filter((m) => m.status !== 'archived')
+                  .map((m) => (
+                    <option key={m.id} value={m.handle}>
+                      {m.name} (@{m.handle})
+                    </option>
+                  ))}
               </select>
             ) : (
               <div className="rounded-md border border-dashed border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]/50 p-2.5 space-y-2">
@@ -1044,48 +1238,65 @@ export const SideBar: React.FC<SideBarProps> = ({
                 )}
               </div>
 
-              {members.length === 0 ? (
+              {members.filter((m) => m.status !== 'archived').length === 0 ? (
                 <div className="text-xs text-[var(--text-muted)] italic">
                   {isEn ? 'No members listed.' : 'Listelenecek üye yok.'}
                 </div>
               ) : (
                 <div className="space-y-1">
-                  {members.map((m) => {
-                    const mStyle = getMemberColorStyle(m.color);
-                    const isMe =
-                      currentUserHandle.toLowerCase() === m.handle.toLowerCase();
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => onSelectNote(m.id)}
-                        className="w-full text-left px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2"
-                      >
-                        <span
-                          className="w-5 h-5 rounded-full text-[9px] font-bold flex items-center justify-center shrink-0"
-                          style={{ backgroundColor: mStyle.bg, color: mStyle.fg }}
+                  {members
+                    .filter((m) => m.status !== 'archived')
+                    .map((m) => {
+                      const isMe =
+                        currentUserHandle.toLowerCase() === m.handle.toLowerCase();
+                      const perm = getPermissionMeta(m.permission);
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() =>
+                            onOpenMembers
+                              ? onOpenMembers(m.id)
+                              : m.noteId
+                                ? onSelectNote(m.noteId)
+                                : undefined
+                          }
+                          className="w-full text-left px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2"
                         >
-                          {getMemberInitials(m.name)}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-medium text-[var(--text-primary)] truncate">
-                              {m.name}
-                            </span>
-                            {isMe && (
-                              <span className="px-1 rounded text-[9px] bg-[var(--accent-soft)] text-[var(--accent)] font-semibold shrink-0">
-                                {isEn ? 'You' : 'Ben'}
+                          <MemberAvatar
+                            member={m}
+                            resolveAssetUrl={resolveAssetUrl}
+                            size="sm"
+                            ring={isMe}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-medium text-[var(--text-primary)] truncate">
+                                {m.name}
                               </span>
-                            )}
+                              {isMe && (
+                                <span className="px-1 rounded text-[9px] bg-[var(--accent-soft)] text-[var(--accent)] font-semibold shrink-0">
+                                  {isEn ? 'You' : 'Ben'}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] text-[var(--text-muted)] truncate">
+                              @{m.handle}
+                              {m.role ? ` · ${m.role}` : ''}
+                            </div>
                           </div>
-                          <div className="text-[10px] text-[var(--text-muted)] truncate">
-                            @{m.handle}
-                            {m.role ? ` · ${m.role}` : ''}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
+                          <span
+                            className="px-1.5 py-0.2 rounded text-[9.5px] font-medium shrink-0"
+                            style={{
+                              backgroundColor: perm.badgeBg,
+                              color: perm.badgeFg,
+                            }}
+                          >
+                            {isEn ? perm.labelEn : perm.labelTr}
+                          </span>
+                        </button>
+                      );
+                    })}
                 </div>
               )}
             </div>

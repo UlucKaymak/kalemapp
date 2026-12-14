@@ -41,9 +41,11 @@ const api: KalemAPI = {
   writeInk: (docKey, strokes) => ipcRenderer.invoke('ink:write', docKey, strokes),
   getTeamConfig: () => ipcRenderer.invoke('team:get-config'),
   saveTeamConfig: (patch) => ipcRenderer.invoke('team:save-config', patch),
+  listMembers: (vaultPath) => ipcRenderer.invoke('team:list-members', vaultPath),
   createMember: (payload) => ipcRenderer.invoke('team:create-member', payload),
   updateMember: (payload) => ipcRenderer.invoke('team:update-member', payload),
-  deleteMember: (memberId) => ipcRenderer.invoke('team:delete-member', memberId),
+  deleteMember: (memberId, vaultPath) =>
+    ipcRenderer.invoke('team:delete-member', memberId, vaultPath),
   saveAsset: (payload) => ipcRenderer.invoke('asset:save', payload),
   pickAssetFile: (options) => ipcRenderer.invoke('asset:pick', options),
   openAsset: (relativePath) => ipcRenderer.invoke('asset:open', relativePath),

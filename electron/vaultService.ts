@@ -10,7 +10,10 @@ import type {
   CanvasSummary,
   CreateMemberPayload,
   InkDocument,
+  MemberPermissionRole,
   MemberProfile,
+  MembersFile,
+  MemberStatus,
   MentionEntry,
   NoteDocument,
   NoteFrontmatter,
@@ -461,48 +464,22 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
   }
 
   const teamConfig = await readTeamConfig(vaultPath);
-  const configuredMembersFolder = teamConfig.membersFolder
-    ? toPosix(teamConfig.membersFolder).replace(/^\/+|\/+$/g, '').toLowerCase()
-    : '';
+  const membersStore = await readMembersFile(vaultPath);
 
-  // Detect team members (notes with type: member or inside configured/default Members/Üyeler/Ekip folder)
-  const MEMBER_COLORS = ['terracotta', 'sage', 'ochre', 'slate', 'plum'];
-  const members: MemberProfile[] = [];
-  const memberByHandle = new Map<string, MemberProfile>();
-  for (const note of notes) {
-    const folderLower = note.folder.toLowerCase();
-    const isMember =
-      String(note.frontmatter.type || '').toLowerCase() === 'member' ||
-      folderLower === 'members' ||
-      folderLower === 'üyeler' ||
-      folderLower === 'ekip' ||
-      (configuredMembersFolder !== '' && folderLower === configuredMembersFolder);
-    if (!isMember) continue;
-
-    const handle = slugifyHandle(
-      String(note.frontmatter.handle || note.name || note.title)
-    );
-    const profile: MemberProfile = {
-      id: note.id,
-      handle,
-      name: note.title,
-      role: typeof note.frontmatter.role === 'string' && note.frontmatter.role.trim()
-        ? note.frontmatter.role.trim()
-        : undefined,
-      email: typeof note.frontmatter.email === 'string' && note.frontmatter.email.trim()
-        ? note.frontmatter.email.trim()
-        : undefined,
-      icon: note.icon,
-      color:
-        typeof note.frontmatter.color === 'string' && note.frontmatter.color.trim()
-          ? note.frontmatter.color.trim()
-          : MEMBER_COLORS[members.length % MEMBER_COLORS.length],
-    };
-    members.push(profile);
-    memberByHandle.set(handle, profile);
+  // Authoritative per-vault .kalem/members.json; fall back to legacy member notes only if members.json does not exist yet
+  let members: MemberProfile[];
+  if (membersStore.exists) {
+    members = membersStore.file.members;
+  } else {
+    members = extractLegacyNoteMembers(notes, teamConfig.membersFolder);
   }
 
-  // Extract @mentions across all notes + wire member mentions into backlinks
+  const memberByHandle = new Map<string, MemberProfile>();
+  for (const profile of members) {
+    memberByHandle.set(profile.handle.toLowerCase(), profile);
+  }
+
+  // Extract @mentions across all notes + wire member mentions into backlinks (when linked to a note)
   const knownHandles = new Set(memberByHandle.keys());
   const mentions: Record<string, MentionEntry[]> = {};
   for (const source of notes) {
@@ -521,10 +498,11 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
       });
 
       const memberProfile = memberByHandle.get(m.handle);
-      if (memberProfile && memberProfile.id !== source.id) {
-        if (!backlinks[memberProfile.id]) backlinks[memberProfile.id] = [];
-        if (!backlinks[memberProfile.id].some((b) => b.sourceId === source.id)) {
-          backlinks[memberProfile.id].push({
+      const linkedNoteId = memberProfile?.noteId;
+      if (linkedNoteId && linkedNoteId !== source.id) {
+        if (!backlinks[linkedNoteId]) backlinks[linkedNoteId] = [];
+        if (!backlinks[linkedNoteId].some((b) => b.sourceId === source.id)) {
+          backlinks[linkedNoteId].push({
             sourceId: source.id,
             sourceTitle: source.title,
             sourceIcon: source.icon,
@@ -1289,11 +1267,222 @@ export async function deleteInkSidecar(
 }
 
 // ============================================================================
-// Team & Identity Configuration (.kalem/team.json) & Member Directory CRUD
+// Team Config (.kalem/team.json) & Per-Vault Member Store (.kalem/members.json)
 // ============================================================================
 
 const TEAM_CONFIG_REL_PATH = '.kalem/team.json';
-const MEMBER_COLOR_PALETTE = ['terracotta', 'sage', 'ochre', 'slate', 'plum'];
+const MEMBERS_FILE_REL_PATH = '.kalem/members.json';
+const MEMBER_COLOR_PALETTE = [
+  'terracotta',
+  'sage',
+  'ochre',
+  'blue',
+  'plum',
+  'rose',
+  'slate',
+];
+const VALID_PERMISSIONS = new Set<MemberPermissionRole>([
+  'owner',
+  'admin',
+  'editor',
+  'viewer',
+]);
+const VALID_STATUSES = new Set<MemberStatus>(['active', 'invited', 'archived']);
+
+function normalizePermission(raw: unknown, fallback: MemberPermissionRole = 'editor'): MemberPermissionRole {
+  if (typeof raw === 'string' && VALID_PERMISSIONS.has(raw as MemberPermissionRole)) {
+    return raw as MemberPermissionRole;
+  }
+  return fallback;
+}
+
+function normalizeStatus(raw: unknown, fallback: MemberStatus = 'active'): MemberStatus {
+  if (typeof raw === 'string' && VALID_STATUSES.has(raw as MemberStatus)) {
+    return raw as MemberStatus;
+  }
+  return fallback;
+}
+
+function normalizeMemberEntry(raw: unknown, index: number): MemberProfile | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Partial<MemberProfile>;
+  const name = typeof obj.name === 'string' ? obj.name.trim() : '';
+  if (!name) return null;
+  const handle =
+    slugifyHandle(typeof obj.handle === 'string' && obj.handle.trim() ? obj.handle : name) ||
+    `member${index + 1}`;
+  const id =
+    typeof obj.id === 'string' && obj.id.trim()
+      ? obj.id.trim()
+      : `mem_${crypto.randomBytes(6).toString('hex')}`;
+  return {
+    id,
+    handle,
+    name,
+    permission: normalizePermission(obj.permission, index === 0 ? 'owner' : 'editor'),
+    role: typeof obj.role === 'string' && obj.role.trim() ? obj.role.trim() : undefined,
+    email: typeof obj.email === 'string' && obj.email.trim() ? obj.email.trim() : undefined,
+    color:
+      typeof obj.color === 'string' && obj.color.trim()
+        ? obj.color.trim()
+        : MEMBER_COLOR_PALETTE[index % MEMBER_COLOR_PALETTE.length],
+    avatar: typeof obj.avatar === 'string' && obj.avatar.trim() ? obj.avatar.trim() : undefined,
+    icon: typeof obj.icon === 'string' && obj.icon.trim() ? obj.icon.trim() : undefined,
+    status: normalizeStatus(obj.status, 'active'),
+    joinedAt:
+      typeof obj.joinedAt === 'number' && Number.isFinite(obj.joinedAt)
+        ? obj.joinedAt
+        : Date.now(),
+    noteId: typeof obj.noteId === 'string' && obj.noteId.trim() ? obj.noteId.trim() : undefined,
+  };
+}
+
+function extractLegacyNoteMembers(
+  notes: NoteSummary[],
+  configuredFolder?: string
+): MemberProfile[] {
+  const configuredLower = configuredFolder
+    ? toPosix(configuredFolder).replace(/^\/+|\/+$/g, '').toLowerCase()
+    : '';
+  const members: MemberProfile[] = [];
+  const usedHandles = new Set<string>();
+
+  for (const note of notes) {
+    const folderLower = note.folder.toLowerCase();
+    const isMember =
+      String(note.frontmatter.type || '').toLowerCase() === 'member' ||
+      folderLower === 'members' ||
+      folderLower === 'üyeler' ||
+      folderLower === 'ekip' ||
+      (configuredLower !== '' && folderLower === configuredLower);
+    if (!isMember) continue;
+
+    const baseHandle =
+      slugifyHandle(String(note.frontmatter.handle || note.name || note.title)) || 'member';
+    let handle = baseHandle;
+    let n = 2;
+    while (usedHandles.has(handle)) {
+      handle = `${baseHandle}${n}`;
+      n += 1;
+    }
+    usedHandles.add(handle);
+
+    members.push({
+      id: `mem_${crypto.createHash('sha1').update(note.id).digest('hex').slice(0, 12)}`,
+      handle,
+      name: note.title,
+      permission: normalizePermission(
+        note.frontmatter.permission,
+        members.length === 0 ? 'owner' : 'editor'
+      ),
+      role:
+        typeof note.frontmatter.role === 'string' && note.frontmatter.role.trim()
+          ? note.frontmatter.role.trim()
+          : undefined,
+      email:
+        typeof note.frontmatter.email === 'string' && note.frontmatter.email.trim()
+          ? note.frontmatter.email.trim()
+          : undefined,
+      color:
+        typeof note.frontmatter.color === 'string' && note.frontmatter.color.trim()
+          ? note.frontmatter.color.trim()
+          : MEMBER_COLOR_PALETTE[members.length % MEMBER_COLOR_PALETTE.length],
+      avatar:
+        typeof note.frontmatter.avatar === 'string' && note.frontmatter.avatar.trim()
+          ? note.frontmatter.avatar.trim()
+          : undefined,
+      icon: note.icon,
+      status: normalizeStatus(note.frontmatter.status, 'active'),
+      joinedAt: note.createdAt || Date.now(),
+      noteId: note.id,
+    });
+  }
+  return members;
+}
+
+export async function readMembersFile(
+  vaultPath: string
+): Promise<{ exists: boolean; file: MembersFile }> {
+  try {
+    const abs = ensureInsideVault(vaultPath, MEMBERS_FILE_REL_PATH);
+    const raw = await fs.readFile(abs, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<MembersFile>;
+    const rawList = Array.isArray(parsed.members) ? parsed.members : [];
+    const normalized: MemberProfile[] = [];
+    for (let i = 0; i < rawList.length; i++) {
+      const m = normalizeMemberEntry(rawList[i], i);
+      if (m) normalized.push(m);
+    }
+    return {
+      exists: true,
+      file: {
+        version: 1,
+        members: normalized,
+        updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+      },
+    };
+  } catch {
+    return {
+      exists: false,
+      file: {
+        version: 1,
+        members: [],
+        updatedAt: 0,
+      },
+    };
+  }
+}
+
+export async function writeMembersFile(
+  vaultPath: string,
+  members: MemberProfile[]
+): Promise<MembersFile> {
+  const file: MembersFile = {
+    version: 1,
+    members,
+    updatedAt: Date.now(),
+  };
+  const abs = ensureInsideVault(vaultPath, MEMBERS_FILE_REL_PATH);
+  await atomicWriteFile(abs, JSON.stringify(file, null, 2));
+  return file;
+}
+
+async function loadMembersForMutation(vaultPath: string): Promise<MemberProfile[]> {
+  const store = await readMembersFile(vaultPath);
+  if (store.exists) return [...store.file.members];
+  // If migrating on first mutation from a vault with legacy member .md notes, carry them over cleanly
+  const index = await scanVault(vaultPath);
+  return [...index.members];
+}
+
+function assertNotRemovingLastActiveOwner(
+  members: MemberProfile[],
+  targetId: string,
+  nextPermission?: MemberPermissionRole,
+  nextStatus?: MemberStatus,
+  deleting = false
+): void {
+  const current = members.find((m) => m.id === targetId);
+  if (!current) return;
+  const wasActiveOwner = current.permission === 'owner' && current.status !== 'archived';
+  if (!wasActiveOwner) return;
+
+  const willStayActiveOwner =
+    !deleting &&
+    (nextPermission ?? current.permission) === 'owner' &&
+    (nextStatus ?? current.status) !== 'archived';
+  if (willStayActiveOwner) return;
+
+  const otherActiveMembers = members.filter(
+    (m) => m.id !== targetId && m.status !== 'archived'
+  );
+  if (otherActiveMembers.length === 0) return;
+
+  const hasOtherActiveOwner = otherActiveMembers.some((m) => m.permission === 'owner');
+  if (!hasOtherActiveOwner) {
+    throw new Error('At least one active owner is required.');
+  }
+}
 
 export function getDefaultTeamConfig(locale: ResolvedLocale = 'tr'): TeamConfig {
   return {
@@ -1364,21 +1553,37 @@ export async function writeTeamConfig(
 
   const abs = ensureInsideVault(vaultPath, TEAM_CONFIG_REL_PATH);
   await atomicWriteFile(abs, JSON.stringify(next, null, 2));
+
+  // Ensure .kalem/members.json exists when a Vault is enabled as a Team Vault
+  if (next.enabled) {
+    const existingStore = await readMembersFile(vaultPath);
+    if (!existingStore.exists) {
+      await writeMembersFile(vaultPath, []);
+    }
+  }
+
   return next;
+}
+
+export async function listMembers(vaultPath: string): Promise<MemberProfile[]> {
+  const store = await readMembersFile(vaultPath);
+  if (store.exists) return store.file.members;
+  const index = await scanVault(vaultPath);
+  return index.members;
 }
 
 export async function createMember(
   vaultPath: string,
   payload: CreateMemberPayload,
-  locale: ResolvedLocale = 'tr'
+  _locale: ResolvedLocale = 'tr'
 ): Promise<MemberProfile> {
   const cleanName = payload.name.trim();
   if (!cleanName) {
     throw new Error('Member name is required.');
   }
 
-  const index = await scanVault(vaultPath);
-  const existingHandles = new Set(index.members.map((m) => m.handle.toLowerCase()));
+  const members = await loadMembersForMutation(vaultPath);
+  const existingHandles = new Set(members.map((m) => m.handle.toLowerCase()));
   const baseHandle = slugifyHandle(payload.handle?.trim() || cleanName) || 'member';
   let handle = baseHandle;
   let suffix = 2;
@@ -1387,124 +1592,120 @@ export async function createMember(
     suffix += 1;
   }
 
-  // Pick target folder: explicit -> existing member folder -> configured folder -> locale default
-  const existingFolder = index.members.find((m) => m.id.includes('/'))?.id.split('/')[0];
-  const rawFolder =
-    payload.folder?.trim() ||
-    existingFolder ||
-    index.teamConfig?.membersFolder ||
-    (locale === 'en' ? 'Members' : 'Üyeler');
-  const targetFolder = toPosix(rawFolder).replace(/^\/+|\/+$/g, '');
+  const hasActiveOwner = members.some(
+    (m) => m.permission === 'owner' && m.status !== 'archived'
+  );
+  const permission: MemberPermissionRole = payload.permission
+    ? normalizePermission(payload.permission)
+    : hasActiveOwner
+      ? 'editor'
+      : 'owner';
+
+  const status: MemberStatus = payload.status
+    ? normalizeStatus(payload.status)
+    : 'active';
 
   const color =
     payload.color?.trim() ||
-    MEMBER_COLOR_PALETTE[index.members.length % MEMBER_COLOR_PALETTE.length];
-  const icon = payload.icon?.trim() || 'ms:person';
+    MEMBER_COLOR_PALETTE[members.length % MEMBER_COLOR_PALETTE.length];
 
-  const frontmatter: NoteFrontmatter = {
-    title: cleanName,
-    type: 'member',
+  const created: MemberProfile = {
+    id: `mem_${crypto.randomBytes(6).toString('hex')}`,
     handle,
-    color,
-    icon,
-  };
-  if (payload.role?.trim()) frontmatter.role = payload.role.trim();
-  if (payload.email?.trim()) frontmatter.email = payload.email.trim();
-
-  const created = await createNote(vaultPath, {
-    folder: targetFolder,
-    title: cleanName,
-    frontmatter,
-    content: '',
-  });
-
-  return {
-    id: created.id,
-    handle,
-    name: created.title,
+    name: cleanName,
+    permission,
     role: payload.role?.trim() || undefined,
     email: payload.email?.trim() || undefined,
-    icon: created.icon,
     color,
+    avatar: payload.avatar?.trim() || undefined,
+    status,
+    joinedAt: Date.now(),
+    noteId: payload.noteId?.trim() || undefined,
   };
+
+  members.push(created);
+  await writeMembersFile(vaultPath, members);
+  return created;
 }
 
 export async function updateMember(
   vaultPath: string,
   payload: UpdateMemberPayload
 ): Promise<MemberProfile | null> {
-  const existing = await readNote(vaultPath, payload.id);
-  if (!existing) return null;
+  const members = await loadMembersForMutation(vaultPath);
+  const idx = members.findIndex((m) => m.id === payload.id);
+  if (idx === -1) return null;
 
-  let workingDoc = existing;
-  const trimmedName = payload.name?.trim();
-  if (trimmedName && trimmedName !== existing.title) {
-    const renamed = await renameNote(vaultPath, existing.id, trimmedName);
-    if (renamed) {
-      workingDoc = renamed;
-    }
-  }
+  const existing = members[idx];
+  const nextPermission =
+    payload.permission !== undefined
+      ? normalizePermission(payload.permission, existing.permission)
+      : existing.permission;
+  const nextStatus =
+    payload.status !== undefined
+      ? normalizeStatus(payload.status, existing.status)
+      : existing.status;
 
-  const nextFm: NoteFrontmatter = {
-    ...workingDoc.frontmatter,
-    title: trimmedName || workingDoc.title,
-    type: 'member',
-  };
+  assertNotRemovingLastActiveOwner(members, existing.id, nextPermission, nextStatus, false);
 
+  const nextName = payload.name !== undefined ? payload.name.trim() || existing.name : existing.name;
+
+  let nextHandle = existing.handle;
   if (payload.handle !== undefined) {
-    const normalized = slugifyHandle(payload.handle.trim() || workingDoc.title);
-    if (normalized) nextFm.handle = normalized;
-  } else if (!nextFm.handle) {
-    nextFm.handle = slugifyHandle(workingDoc.name || workingDoc.title);
+    const candidate = slugifyHandle(payload.handle.trim() || nextName) || existing.handle;
+    const collision = members.some(
+      (m) => m.id !== existing.id && m.handle.toLowerCase() === candidate.toLowerCase()
+    );
+    if (collision) {
+      throw new Error(`Handle "@${candidate}" is already in use.`);
+    }
+    nextHandle = candidate;
   }
 
-  if (payload.role !== undefined) {
-    if (payload.role.trim()) nextFm.role = payload.role.trim();
-    else delete nextFm.role;
-  }
-
-  if (payload.email !== undefined) {
-    if (payload.email.trim()) nextFm.email = payload.email.trim();
-    else delete nextFm.email;
-  }
-
-  if (payload.color !== undefined && payload.color.trim()) {
-    nextFm.color = payload.color.trim();
-  }
-
-  if (payload.icon !== undefined) {
-    if (payload.icon.trim()) nextFm.icon = payload.icon.trim();
-    else delete nextFm.icon;
-  }
-
-  const updated = await writeNote(vaultPath, workingDoc.id, {
-    content: workingDoc.content,
-    frontmatter: nextFm,
-  });
-
-  return {
-    id: updated.id,
-    handle: slugifyHandle(String(updated.frontmatter.handle || updated.name || updated.title)),
-    name: updated.title,
+  const updated: MemberProfile = {
+    ...existing,
+    name: nextName,
+    handle: nextHandle,
+    permission: nextPermission,
+    status: nextStatus,
     role:
-      typeof updated.frontmatter.role === 'string' && updated.frontmatter.role.trim()
-        ? updated.frontmatter.role.trim()
-        : undefined,
+      payload.role !== undefined
+        ? payload.role.trim() || undefined
+        : existing.role,
     email:
-      typeof updated.frontmatter.email === 'string' && updated.frontmatter.email.trim()
-        ? updated.frontmatter.email.trim()
-        : undefined,
-    icon: updated.icon,
+      payload.email !== undefined
+        ? payload.email.trim() || undefined
+        : existing.email,
     color:
-      typeof updated.frontmatter.color === 'string' && updated.frontmatter.color.trim()
-        ? updated.frontmatter.color.trim()
-        : 'terracotta',
+      payload.color !== undefined && payload.color.trim()
+        ? payload.color.trim()
+        : existing.color,
+    avatar:
+      payload.avatar !== undefined
+        ? payload.avatar.trim() || undefined
+        : existing.avatar,
+    noteId:
+      payload.noteId !== undefined
+        ? payload.noteId.trim() || undefined
+        : existing.noteId,
   };
+
+  members[idx] = updated;
+  await writeMembersFile(vaultPath, members);
+  return updated;
 }
 
 export async function deleteMember(
   vaultPath: string,
   memberId: string
 ): Promise<boolean> {
-  return deleteNote(vaultPath, memberId);
+  const members = await loadMembersForMutation(vaultPath);
+  const exists = members.some((m) => m.id === memberId);
+  if (!exists) return false;
+
+  assertNotRemovingLastActiveOwner(members, memberId, undefined, undefined, true);
+
+  const next = members.filter((m) => m.id !== memberId);
+  await writeMembersFile(vaultPath, next);
+  return true;
 }

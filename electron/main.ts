@@ -63,6 +63,7 @@ import {
   deleteMember,
   deleteNote,
   ensureStarterVault,
+  listMembers,
   moveNote,
   readCanvas,
   readInk,
@@ -800,6 +801,21 @@ function registerIpcHandlers() {
     }
   );
 
+  const resolveAuthorizedVaultPath = async (targetPath?: string): Promise<string> => {
+    const trimmed = targetPath?.trim();
+    if (!trimmed || path.resolve(trimmed) === path.resolve(activeVaultPath)) {
+      return activeVaultPath;
+    }
+    const cfg = await loadConfig();
+    const known = (cfg.recentVaults || []).some(
+      (p) => path.resolve(p.path) === path.resolve(trimmed)
+    );
+    if (!known) {
+      throw new Error('Unauthorized vault path.');
+    }
+    return trimmed;
+  };
+
   ipcMain.handle('team:get-config', async () =>
     readTeamConfig(activeVaultPath, activeLocale)
   );
@@ -817,26 +833,48 @@ function registerIpcHandlers() {
     }
   );
 
+  ipcMain.handle('team:list-members', async (_event, targetVaultPath?: string) => {
+    const resolved = await resolveAuthorizedVaultPath(targetVaultPath);
+    try {
+      await fs.access(resolved);
+    } catch {
+      return [];
+    }
+    return listMembers(resolved);
+  });
+
   ipcMain.handle(
     'team:create-member',
     async (_event, payload: CreateMemberPayload) => {
-      suppressWatchBriefly();
-      return createMember(activeVaultPath, payload, activeLocale);
+      const resolved = await resolveAuthorizedVaultPath(payload.vaultPath);
+      if (path.resolve(resolved) === path.resolve(activeVaultPath)) {
+        suppressWatchBriefly();
+      }
+      return createMember(resolved, payload, activeLocale);
     }
   );
 
   ipcMain.handle(
     'team:update-member',
     async (_event, payload: UpdateMemberPayload) => {
-      suppressWatchBriefly();
-      return updateMember(activeVaultPath, payload);
+      const resolved = await resolveAuthorizedVaultPath(payload.vaultPath);
+      if (path.resolve(resolved) === path.resolve(activeVaultPath)) {
+        suppressWatchBriefly();
+      }
+      return updateMember(resolved, payload);
     }
   );
 
-  ipcMain.handle('team:delete-member', async (_event, memberId: string) => {
-    suppressWatchBriefly();
-    return deleteMember(activeVaultPath, memberId);
-  });
+  ipcMain.handle(
+    'team:delete-member',
+    async (_event, memberId: string, targetVaultPath?: string) => {
+      const resolved = await resolveAuthorizedVaultPath(targetVaultPath);
+      if (path.resolve(resolved) === path.resolve(activeVaultPath)) {
+        suppressWatchBriefly();
+      }
+      return deleteMember(resolved, memberId);
+    }
+  );
 
   ipcMain.handle(
     'asset:save',
