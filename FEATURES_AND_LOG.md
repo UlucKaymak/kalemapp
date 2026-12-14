@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Üye Sayfası Özellikleri (PropertiesBar) Doğrudan `Members` Base Şemasına ve Verisine Bağlandı
+- **`PropertiesBar.tsx`:**
+  - Bir üye sayfası (`Members/Uluckaymak.md` vb.) açıldığında `findMemberForNote` ile eşleşen üye ve `membersBase` otomatik tespit edilerek sayfa artık bağımsız (standalone) sayfa yerine doğrudan **Members Base kaydı** olarak açılıyor.
+  - Sayfadaki `Status`, `Permission`, `Username`, `Email`, `Cursor Color`, `Joined` ve özel property'ler artık Members Base ile **birebir aynı şema, renk ve seçenekleri** (`invited / pending / active / archived`) gösteriyor; her iki taraftan yapılan değişiklikler canlı ve çift yönlü olarak `.kalem/members.json` ve `.kalem/members.base` ile senkronize oluyor.
+  - Bonus: Normal Base klasörlerinin içindeki alt klasörlerde bulunan sayfalar da artık üst Base'in şemasına otomatik bağlanıyor (`note.folder.startsWith(src + '/')`).
+
 ### 2026-12-14 — Inline Base & Kart Blokları Seçim Kutusu (Overlay) Geometrisi Düzeltildi
 - **`NoteEditor.tsx`:**
   - `resolveBlockVisualBox` eklendi: tam genişlikli breakout Inline Base (`.terracota-inline-base-breakout > div`), Markdown tablo, Callout ve medya/kart blokları seçildiğinde seçim overlay'i artık dar dış ProseMirror sarmalayıcısı yerine doğrudan kartın gerçek sınırlarına milimetrik oturuyor (üstten/alttan taşmıyor ve tam genişliği kaplıyor).

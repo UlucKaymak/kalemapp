@@ -12,11 +12,13 @@ import type {
   NoteSummary,
 } from '@shared/types';
 import {
+  findMemberForNote,
   hasInlineLinks,
   normalizeTagToken,
   parsePageCustomProps,
   serializePageCustomProps,
 } from '@shared/frontmatter';
+import { memberToVirtualNote } from '@shared/membersBase';
 import {
   buildBaseHierarchy,
   computeOptionRenameNotePatches,
@@ -634,11 +636,15 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
 }) => {
   const {
     bases,
+    membersBase,
+    members,
     notes,
     currentUserHandle,
     onPeekNote,
     onOpenNote,
     onUpdateNoteFrontmatter,
+    onUpdateMemberFrontmatter,
+    onSaveMembersBase,
     onCreateRecord,
     onUpdateBaseConfig,
   } = useWorkspace();
@@ -660,12 +666,33 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
 
   const closeEditMenu = useCallback(() => setEditingPropMenu(null), []);
 
-  const ownerBase = useMemo(
-    () =>
-      note.folder
-        ? bases.find((b) => getBaseSourceFolder(b) === note.folder) || null
-        : null,
-    [bases, note.folder]
+  const linkedMember = useMemo(
+    () => findMemberForNote(members, notes, note),
+    [members, notes, note]
+  );
+  const isMembersOwner = Boolean(linkedMember && membersBase);
+
+  const ownerBase = useMemo(() => {
+    if (linkedMember && membersBase) return membersBase;
+    if (!note.folder) return null;
+    return (
+      bases.find((b) => getBaseSourceFolder(b) === note.folder) ||
+      bases.find((b) => {
+        const src = getBaseSourceFolder(b);
+        return Boolean(src) && note.folder.startsWith(`${src}/`);
+      }) ||
+      null
+    );
+  }, [linkedMember, membersBase, bases, note.folder]);
+
+  const saveOwnerBase = useCallback(
+    (nextConfig: BaseConfig) => {
+      if (isMembersOwner) {
+        return onSaveMembersBase?.(nextConfig);
+      }
+      return onUpdateBaseConfig(nextConfig);
+    },
+    [isMembersOwner, onSaveMembersBase, onUpdateBaseConfig]
   );
 
   const ownerSubConfig = useMemo(() => {
@@ -689,6 +716,8 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
   );
 
   // Live NoteSummary view of current page with latest unsaved frontmatter
+  // When the page belongs to a Member, project directly from the live Member record so
+  // Members Base and the Member page always share the exact same schema, options, and values.
   const liveNoteSummary = useMemo<NoteSummary>(() => {
     const tagsList = Array.isArray(frontmatter.tags)
       ? frontmatter.tags.map(String)
@@ -698,12 +727,16 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
             .map((s) => s.trim())
             .filter(Boolean)
         : note.tags;
-    return {
+    const baseSummary: NoteSummary = {
       ...note,
       frontmatter,
       tags: tagsList,
     };
-  }, [note, frontmatter]);
+    if (isMembersOwner && linkedMember) {
+      return memberToVirtualNote(linkedMember, baseSummary);
+    }
+    return baseSummary;
+  }, [note, frontmatter, isMembersOwner, linkedMember]);
 
   const hasTagsProp =
     frontmatter.tags !== undefined &&
@@ -715,6 +748,9 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
   const tags = liveNoteSummary.tags;
 
   const patchFrontmatter = (patch: Partial<NoteFrontmatter>) => {
+    if (isMembersOwner && linkedMember && onUpdateMemberFrontmatter) {
+      void onUpdateMemberFrontmatter(linkedMember.id, patch);
+    }
     const next: NoteFrontmatter = { ...frontmatter };
     for (const [k, v] of Object.entries(patch)) {
       if (v === null || v === undefined) {
@@ -885,7 +921,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
       if (existing.some((o) => o.value === option.value)) return p;
       return { ...p, options: [...existing, option] };
     });
-    void onUpdateBaseConfig({ ...ownerBase, properties: nextProps });
+    void saveOwnerBase({ ...ownerBase, properties: nextProps });
   };
 
   const handleUpdateOptions = (propKey: string, nextOptions: BaseOption[]) => {
@@ -893,7 +929,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
     const nextProps = ownerBase.properties.map((p) =>
       p.key === propKey ? { ...p, options: nextOptions } : p
     );
-    void onUpdateBaseConfig({ ...ownerBase, properties: nextProps });
+    void saveOwnerBase({ ...ownerBase, properties: nextProps });
   };
 
   const handleRenameOption = (
@@ -904,10 +940,24 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
   ) => {
     if (!ownerBase) return;
     const targetProp = ownerBase.properties.find((p) => p.key === propKey);
-    void onUpdateBaseConfig(
+    void saveOwnerBase(
       renameOptionInBaseConfig(ownerBase, propKey, nextOptions, oldValue, newValue)
     );
     if (!targetProp) return;
+    if (isMembersOwner) {
+      const memberVirtuals = members.map((m) => memberToVirtualNote(m));
+      const patches = computeOptionRenameNotePatches(
+        memberVirtuals,
+        propKey,
+        targetProp.type,
+        oldValue,
+        newValue
+      );
+      for (const { noteId, patch } of patches) {
+        void onUpdateMemberFrontmatter?.(noteId, patch);
+      }
+      return;
+    }
     const baseNotes = notes.filter((n) => noteMatchesBase(n, ownerBase));
     const patches = computeOptionRenameNotePatches(
       baseNotes,
@@ -979,7 +1029,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
                 setDragKey(null);
                 setOverKey(null);
                 if (from && from !== prop.key) {
-                  void onUpdateBaseConfig({
+                  void saveOwnerBase({
                     ...ownerBase,
                     properties: reorderBaseProperties(ownerBase.properties, from, prop.key),
                   });
@@ -1059,7 +1109,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
             onCloseForceOpen={onCloseForceAddMenu}
             buttonLabel={isEn ? 'Add property' : 'Özellik ekle'}
             onCreateProperty={(newProp) => {
-              void onUpdateBaseConfig({
+              void saveOwnerBase({
                 ...ownerBase,
                 properties: [...ownerBase.properties, newProp],
               });
@@ -1251,7 +1301,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
             ownerBase={ownerBase}
             isBaseProperty
             onUpdate={(updated) => {
-              void onUpdateBaseConfig({
+              void saveOwnerBase({
                 ...ownerBase,
                 properties: ownerBase.properties.map((p) =>
                   p.key === updated.key ? updated : p
@@ -1277,13 +1327,13 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
               const idx = ownerBase.properties.findIndex((p) => p.key === activeEditProp.key);
               const nextProps = [...ownerBase.properties];
               nextProps.splice(idx + 1, 0, copyDef);
-              void onUpdateBaseConfig({ ...ownerBase, properties: nextProps });
+              void saveOwnerBase({ ...ownerBase, properties: nextProps });
             }}
             onDelete={() => {
               const nextProps = ownerBase.properties.filter(
                 (p) => p.key !== activeEditProp.key
               );
-              void onUpdateBaseConfig({ ...ownerBase, properties: nextProps });
+              void saveOwnerBase({ ...ownerBase, properties: nextProps });
               if (frontmatter[activeEditProp.key] !== undefined) {
                 patchFrontmatter({ [activeEditProp.key]: null });
               }
