@@ -25,6 +25,14 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Homepage Yerine Katlanabilir `PINNED PAGES` (Sabitlenenler) Paneli
+- **Çoklu Sabitlenen Sayfa Desteği (`shared/types.ts`, `electron/main.ts`, `src/lib/vaultClient.ts`, `src/App.tsx`, `WorkspaceContext.tsx`):**
+  - Tekil `homeNoteId` yapısı Vault bazlı sıralı `pinnedNoteIds: string[]` listesine dönüştürüldü (eski `homeNoteId` kayıtları otomatik olarak ilk sabitlenen sayfaya göç ettirilir).
+  - Vault ilk açılışında (kayıtlı sekme yoksa) veya Vault değişiminde ilk sabitlenmiş sayfa otomatik açılır; sayfa yeniden adlandırma, taşıma, silme ve klasör yeniden adlandırma/silme işlemlerinde sabit liste otomatik güncellenir.
+- **`OPEN EDITORS` Tarzı `PINNED PAGES` Paneli & Yönetim (`SideBar.tsx`, `NoteEditor.tsx`, `SettingsView.tsx`, `CommandPalette.tsx`):**
+  - Explorer kenar çubuğunda `OPEN EDITORS` ile birebir aynı yapıda açılır/kapanır **`PINNED PAGES` / `SABİTLENENLER`** paneli eklendi: sayaç rozeti, aktif sekme vurgusu, tek tıkla sabitleme kaldırma (`X`) ve **sürükle-bırak ile yeniden sıralama**.
+  - Sayfa `...` menüsünde, Explorer dosya ağacı sağ tık menüsünde (*Sayfayı Sabitle / Sabitlemeyi Kaldır*), Ayarlar → Kayıtlı Vault'lar → Düzenle alanında ve `Cmd+K` Komut Paleti'nde tam Pinned Pages desteği sağlandı.
+
 ### 2026-12-14 — Sayfa & Base Hero İkon ve Başlık (Header) Tasarımı Yenilendi
 - **Çerçevesiz Büyük Hero İkon (`AppIcon.tsx`, `NoteEditor.tsx`, `BaseView.tsx`):**
   - Sayfa üst ikonu 46px küçük kutulu görünümden çıkarılıp Notion oranlarına uygun **`96px × 96px`** (Side Peek'te `72px × 72px`, kapaklı Base'lerde `88px × 88px`) **çerçevesiz/kutusuz** hero ikona yükseltildi.

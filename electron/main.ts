@@ -447,7 +447,11 @@ async function recordVaultProfile(
     kind: resolvedKind,
     path: vaultPath,
     ...(prev?.teamId ? { teamId: prev.teamId } : {}),
-    ...(prev?.homeNoteId ? { homeNoteId: prev.homeNoteId } : {}),
+    ...(prev?.pinnedNoteIds && prev.pinnedNoteIds.length > 0
+      ? { pinnedNoteIds: prev.pinnedNoteIds }
+      : prev?.homeNoteId
+        ? { pinnedNoteIds: [prev.homeNoteId] }
+        : {}),
     lastOpenedAt: setAsActive ? Date.now() : prev?.lastOpenedAt || Date.now(),
   };
   const nextRecent = setAsActive
@@ -2222,7 +2226,7 @@ function resetTeamspaceSessionForVaultSwitch(): void {
         newPath?: string;
         name?: string;
         kind?: VaultKind;
-        homeNoteId?: string | null;
+        pinnedNoteIds?: string[];
       }
     ) => {
       const cfg = await loadConfig();
@@ -2232,12 +2236,22 @@ function resetTeamspaceSessionForVaultSwitch(): void {
         if (p.path !== payload.path) return p;
         const nextKind = payload.kind ?? p.kind;
         const nextName = payload.name?.trim() || p.name;
-        const nextHomeNoteId =
-          payload.homeNoteId === null
-            ? undefined
-            : typeof payload.homeNoteId === 'string' && payload.homeNoteId.trim()
-              ? payload.homeNoteId.trim()
-              : p.homeNoteId;
+        const prevPinned =
+          Array.isArray(p.pinnedNoteIds)
+            ? p.pinnedNoteIds
+            : p.homeNoteId
+              ? [p.homeNoteId]
+              : [];
+        const nextPinned =
+          payload.pinnedNoteIds !== undefined
+            ? Array.from(
+                new Set(
+                  payload.pinnedNoteIds
+                    .map((id) => (typeof id === 'string' ? id.trim() : ''))
+                    .filter(Boolean)
+                )
+              )
+            : prevPinned;
         const updated: VaultProfile = {
           ...p,
           id: `${nextKind}:${resolvedNewPath}`,
@@ -2245,8 +2259,9 @@ function resetTeamspaceSessionForVaultSwitch(): void {
           path: resolvedNewPath,
           kind: nextKind,
         };
-        if (nextHomeNoteId) updated.homeNoteId = nextHomeNoteId;
-        else delete updated.homeNoteId;
+        delete updated.homeNoteId;
+        if (nextPinned.length > 0) updated.pinnedNoteIds = nextPinned;
+        else delete updated.pinnedNoteIds;
         return updated;
       });
       // Deduplicate by path if user pointed two profiles to the same folder

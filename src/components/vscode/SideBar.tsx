@@ -36,10 +36,11 @@ import {
   FolderPlus,
   HardDrive,
   Hash,
-  Home,
   LayoutDashboard,
   Network,
   Pencil,
+  Pin,
+  PinOff,
   Plus,
   Search,
   Settings,
@@ -77,8 +78,9 @@ interface SideBarProps {
   readMentionIds: Set<string>;
   openTabs: EditorTab[];
   activeTabId: string | null;
-  homeNoteId?: string | null;
-  onSetHomeNote?: (noteId: string | null) => void;
+  pinnedNoteIds?: string[];
+  onTogglePinNote?: (noteId: string) => void;
+  onReorderPinnedNotes?: (nextIds: string[]) => void;
   onSelectNote: (noteId: string) => void;
   onSelectDatabase: (dbId: string) => void;
   onSelectCanvas?: (canvasId: string) => void;
@@ -140,8 +142,9 @@ export const SideBar: React.FC<SideBarProps> = ({
   readMentionIds,
   openTabs,
   activeTabId,
-  homeNoteId,
-  onSetHomeNote,
+  pinnedNoteIds = [],
+  onTogglePinNote,
+  onReorderPinnedNotes,
   onSelectNote,
   onSelectDatabase,
   onSelectCanvas,
@@ -195,6 +198,9 @@ export const SideBar: React.FC<SideBarProps> = ({
   });
 
   // VS Code Explorer collapsible accordion sections
+  const [secPinned, setSecPinned] = useState(true);
+  const [draggedPinnedId, setDraggedPinnedId] = useState<string | null>(null);
+  const [pinnedDropTargetId, setPinnedDropTargetId] = useState<string | null>(null);
   const [secOpenEditors, setSecOpenEditors] = useState(true);
   const [secVault, setSecVault] = useState(true);
   const [secMembers, setSecMembers] = useState(true);
@@ -582,12 +588,12 @@ export const SideBar: React.FC<SideBarProps> = ({
           )}
         </span>
         <span className="truncate flex-1 leading-none">{node.name}</span>
-        {!isBaseFile && !isCanvas && homeNoteId === node.id && (
+        {!isBaseFile && !isCanvas && pinnedNoteIds.includes(node.id) && (
           <span
             className="shrink-0 text-[var(--accent)]"
-            title={isEn ? 'Vault Homepage' : 'Vault Ana Sayfası'}
+            title={isEn ? 'Pinned page' : 'Sabitlenmiş sayfa'}
           >
-            <Home size={11} />
+            <Pin size={10.5} />
           </span>
         )}
         {isBaseFile && (
@@ -671,37 +677,123 @@ export const SideBar: React.FC<SideBarProps> = ({
       {/* ================= EXPLORER PANEL ================= */}
       {activePanel === 'explorer' && (
         <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-          {/* Pinned Vault Homepage Shortcut */}
+          {/* Section 0: PINNED PAGES (collapsible panel like OPEN EDITORS) */}
           {(() => {
-            const homeNote = homeNoteId
-              ? notes.find((n) => n.id === homeNoteId)
-              : undefined;
-            if (!homeNote) return null;
-            const isHomeActive = activeTabId === `note:${homeNote.id}`;
+            const pinnedNotes = pinnedNoteIds
+              .map((id) => notes.find((n) => n.id === id))
+              .filter((n): n is NoteSummary => Boolean(n));
+            if (pinnedNotes.length === 0) return null;
             return (
-              <div className="border-t border-[var(--vsc-border)] px-1.5 py-1 shrink-0">
+              <div className="border-t border-[var(--vsc-border)] shrink-0">
                 <button
                   type="button"
-                  onClick={() => onSelectNote(homeNote.id)}
-                  className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[12.5px] transition cursor-pointer outline-none ${
-                    isHomeActive
-                      ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
-                      : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
-                  }`}
-                  title={
-                    isEn
-                      ? `Homepage: ${stripInlineLinksToPlainText(homeNote.title)}`
-                      : `Ana Sayfa: ${stripInlineLinksToPlainText(homeNote.title)}`
-                  }
+                  onClick={() => setSecPinned((v) => !v)}
+                  className="w-full h-[22px] px-1.5 flex items-center gap-1 text-[11px] font-bold tracking-wider uppercase text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] cursor-pointer"
                 >
-                  <Home size={13} className="text-[var(--accent)] shrink-0" />
-                  <span className="truncate flex-1 text-left">
-                    {stripInlineLinksToPlainText(homeNote.title)}
+                  <ChevronRight
+                    size={13}
+                    className="transition-transform duration-100 shrink-0"
+                    style={{ transform: secPinned ? 'rotate(90deg)' : 'rotate(0deg)' }}
+                  />
+                  <Pin size={10.5} className="text-[var(--accent)] shrink-0" />
+                  <span className="truncate">
+                    {isEn ? 'PINNED PAGES' : 'SABİTLENENLER'}
                   </span>
-                  <span className="text-[9.5px] uppercase tracking-wider font-semibold text-[var(--text-muted)] shrink-0">
-                    {isEn ? 'Home' : 'Ana'}
+                  <span className="ml-auto mr-2 text-[10px] font-mono-code text-[var(--text-muted)]">
+                    {pinnedNotes.length}
                   </span>
                 </button>
+                {secPinned && (
+                  <div className="max-h-40 overflow-y-auto py-0.5">
+                    {pinnedNotes.map((pinnedNote) => {
+                      const isPinnedActive = activeTabId === `note:${pinnedNote.id}`;
+                      const isDropTarget =
+                        pinnedDropTargetId === pinnedNote.id &&
+                        draggedPinnedId !== null &&
+                        draggedPinnedId !== pinnedNote.id;
+                      return (
+                        <div
+                          key={pinnedNote.id}
+                          draggable={Boolean(onReorderPinnedNotes)}
+                          onDragStart={(e) => {
+                            if (!onReorderPinnedNotes) return;
+                            setDraggedPinnedId(pinnedNote.id);
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', pinnedNote.id);
+                          }}
+                          onDragOver={(e) => {
+                            if (!draggedPinnedId || draggedPinnedId === pinnedNote.id) return;
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = 'move';
+                            if (pinnedDropTargetId !== pinnedNote.id) {
+                              setPinnedDropTargetId(pinnedNote.id);
+                            }
+                          }}
+                          onDragLeave={() => {
+                            if (pinnedDropTargetId === pinnedNote.id) {
+                              setPinnedDropTargetId(null);
+                            }
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            const sourceId = draggedPinnedId;
+                            setDraggedPinnedId(null);
+                            setPinnedDropTargetId(null);
+                            if (
+                              !sourceId ||
+                              sourceId === pinnedNote.id ||
+                              !onReorderPinnedNotes
+                            ) {
+                              return;
+                            }
+                            const next = pinnedNoteIds.filter((id) => id !== sourceId);
+                            const targetIdx = next.indexOf(pinnedNote.id);
+                            if (targetIdx >= 0) {
+                              next.splice(targetIdx, 0, sourceId);
+                              onReorderPinnedNotes(next);
+                            }
+                          }}
+                          onDragEnd={() => {
+                            setDraggedPinnedId(null);
+                            setPinnedDropTargetId(null);
+                          }}
+                          onClick={() => onSelectNote(pinnedNote.id)}
+                          title={pinnedNote.path}
+                          className={`group flex items-center gap-1.5 h-[23px] pl-5 pr-2 text-[12.5px] cursor-pointer ${
+                            isPinnedActive
+                              ? 'bg-[var(--vsc-active)] text-[var(--text-primary)]'
+                              : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
+                          } ${isDropTarget ? 'border-t-2 border-[var(--accent)]' : ''}`}
+                        >
+                          {onTogglePinNote && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onTogglePinNote(pinnedNote.id);
+                              }}
+                              className="opacity-0 group-hover:opacity-100 hover:bg-[var(--vsc-subtle)] rounded p-0.5 text-[var(--text-muted)] cursor-pointer"
+                              title={isEn ? 'Unpin page' : 'Sabitlemeyi kaldır'}
+                            >
+                              <X size={11} />
+                            </button>
+                          )}
+                          <span className="leading-none shrink-0 flex items-center">
+                            <AppIcon
+                              icon={pinnedNote.icon}
+                              fallback="file-text"
+                              size={12}
+                              className="text-[var(--text-muted)]"
+                            />
+                          </span>
+                          <span className="truncate flex-1">
+                            {stripInlineLinksToPlainText(pinnedNote.title)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             );
           })()}
@@ -1692,35 +1784,35 @@ export const SideBar: React.FC<SideBarProps> = ({
                 </button>
                 {contextMenu.node.type === 'note' && (
                   <>
-                    {onSetHomeNote && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const targetId = contextMenu.node.id;
-                          setContextMenu(null);
-                          onSetHomeNote(homeNoteId === targetId ? null : targetId);
-                        }}
-                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
-                      >
-                        <Home
-                          size={13}
-                          className={
-                            homeNoteId === contextMenu.node.id
-                              ? 'text-[var(--accent)]'
-                              : 'text-[var(--text-secondary)]'
-                          }
-                        />
-                        <span>
-                          {homeNoteId === contextMenu.node.id
-                            ? isEn
-                              ? 'Remove Homepage'
-                              : 'Ana Sayfayı Kaldır'
-                            : isEn
-                              ? 'Set as Homepage'
-                              : 'Ana Sayfa Yap'}
-                        </span>
-                      </button>
-                    )}
+                    {onTogglePinNote && (() => {
+                      const isPinned = pinnedNoteIds.includes(contextMenu.node.id);
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const targetId = contextMenu.node.id;
+                            setContextMenu(null);
+                            onTogglePinNote(targetId);
+                          }}
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                        >
+                          {isPinned ? (
+                            <PinOff size={13} className="text-[var(--accent)]" />
+                          ) : (
+                            <Pin size={13} className="text-[var(--text-secondary)]" />
+                          )}
+                          <span>
+                            {isPinned
+                              ? isEn
+                                ? 'Unpin Page'
+                                : 'Sabitlemeyi Kaldır'
+                              : isEn
+                                ? 'Pin Page'
+                                : 'Sayfayı Sabitle'}
+                          </span>
+                        </button>
+                      );
+                    })()}
                     <button
                       type="button"
                       onClick={async () => {

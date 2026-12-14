@@ -33,8 +33,8 @@ export interface WorkspaceContextValue {
     memberRef: string,
     opts?: { peek?: boolean; fallbackLabel?: string }
   ) => Promise<void>;
-  homeNoteId?: string | null;
-  onSetHomeNote?: (noteId: string | null) => void;
+  pinnedNoteIds?: string[];
+  onTogglePinNote?: (noteId: string) => void;
   onUpdateNoteFrontmatter: (
     noteId: string,
     patch: Partial<NoteFrontmatter>

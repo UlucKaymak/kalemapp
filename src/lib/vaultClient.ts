@@ -676,17 +676,30 @@ function createBrowserFallbackAPI(): KalemAPI {
     getVaultProfiles: async () => {
       const tc = getBrowserTeamConfig();
       const kind: VaultKind = tc.enabled ? 'team' : 'personal';
-      const savedHome =
-        typeof localStorage !== 'undefined'
-          ? localStorage.getItem('kalemlique_browser_home_note') || undefined
-          : undefined;
+      let savedPinned: string[] = [];
+      if (typeof localStorage !== 'undefined') {
+        try {
+          const raw = localStorage.getItem('kalemlique_browser_pinned_notes');
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              savedPinned = parsed.filter((x): x is string => typeof x === 'string' && Boolean(x.trim()));
+            }
+          } else {
+            const legacyHome = localStorage.getItem('kalemlique_browser_home_note');
+            if (legacyHome) savedPinned = [legacyHome];
+          }
+        } catch {
+          savedPinned = [];
+        }
+      }
       return [
         {
           id: `${kind}:browser`,
           name: 'Kalemlique Vault',
           kind,
           path: getBrowserVaultPath(getBrowserLocale()),
-          ...(savedHome ? { homeNoteId: savedHome } : {}),
+          ...(savedPinned.length > 0 ? { pinnedNoteIds: savedPinned } : {}),
           lastOpenedAt: Date.now(),
         },
       ];
@@ -696,26 +709,41 @@ function createBrowserFallbackAPI(): KalemAPI {
       if (payload.kind) {
         saveBrowserTeamConfig({ enabled: payload.kind === 'team' });
       }
-      if (typeof localStorage !== 'undefined' && payload.homeNoteId !== undefined) {
-        if (payload.homeNoteId) {
-          localStorage.setItem('kalemlique_browser_home_note', payload.homeNoteId);
-        } else {
+      let savedPinned: string[] = [];
+      if (typeof localStorage !== 'undefined') {
+        if (payload.pinnedNoteIds !== undefined) {
+          savedPinned = Array.from(
+            new Set(payload.pinnedNoteIds.map((x) => x.trim()).filter(Boolean))
+          );
+          if (savedPinned.length > 0) {
+            localStorage.setItem('kalemlique_browser_pinned_notes', JSON.stringify(savedPinned));
+          } else {
+            localStorage.removeItem('kalemlique_browser_pinned_notes');
+          }
           localStorage.removeItem('kalemlique_browser_home_note');
+        } else {
+          try {
+            const raw = localStorage.getItem('kalemlique_browser_pinned_notes');
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (Array.isArray(parsed)) {
+                savedPinned = parsed.filter((x): x is string => typeof x === 'string' && Boolean(x.trim()));
+              }
+            }
+          } catch {
+            savedPinned = [];
+          }
         }
       }
       const tc = getBrowserTeamConfig();
       const kind: VaultKind = payload.kind ?? (tc.enabled ? 'team' : 'personal');
-      const savedHome =
-        typeof localStorage !== 'undefined'
-          ? localStorage.getItem('kalemlique_browser_home_note') || undefined
-          : undefined;
       return [
         {
           id: `${kind}:${payload.newPath || payload.path}`,
           name: payload.name || 'Kalemlique Vault',
           kind,
           path: payload.newPath || payload.path,
-          ...(savedHome ? { homeNoteId: savedHome } : {}),
+          ...(savedPinned.length > 0 ? { pinnedNoteIds: savedPinned } : {}),
           lastOpenedAt: Date.now(),
         },
       ];

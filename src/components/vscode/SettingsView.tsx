@@ -60,13 +60,13 @@ import {
   FolderOpen,
   Globe,
   HardDrive,
-  Home,
   Keyboard,
   Link2,
   Monitor,
   Moon,
   Palette,
   Pencil,
+  Pin,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -76,6 +76,7 @@ import {
   Trash2,
   UserCircle2,
   Users,
+  X,
 } from 'lucide-react';
 
 export type SettingsCategory =
@@ -106,8 +107,8 @@ interface SettingsViewProps {
   templateSettings: NoteTemplateSettings;
   vaultProfiles: VaultProfile[];
   notes?: NoteSummary[];
-  homeNoteId?: string | null;
-  onSetHomeNote?: (noteId: string | null) => void;
+  pinnedNoteIds?: string[];
+  onTogglePinNote?: (noteId: string) => void;
   secretStorageAvailable: boolean;
   userDataPath?: string | null;
   onOpenUserDataFolder?: () => void | Promise<boolean | undefined>;
@@ -131,7 +132,7 @@ interface SettingsViewProps {
     newPath?: string;
     name?: string;
     kind?: VaultKind;
-    homeNoteId?: string | null;
+    pinnedNoteIds?: string[];
   }) => void;
   onRemoveVaultProfile?: (
     path: string,
@@ -228,8 +229,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   templateSettings,
   vaultProfiles,
   notes = [],
-  homeNoteId,
-  onSetHomeNote,
+  pinnedNoteIds = [],
+  onTogglePinNote,
   secretStorageAvailable,
   userDataPath,
   onOpenUserDataFolder,
@@ -1648,32 +1649,62 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               </div>
                             </div>
 
-                            {isCurrent && onSetHomeNote && (
-                              <div className="space-y-1">
-                                <label className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-muted)]">
-                                  <Home size={11} className="text-[var(--accent)]" />
-                                  <span>{isEn ? 'Homepage' : 'Ana Sayfa (Homepage)'}</span>
-                                </label>
-                                <select
-                                  value={homeNoteId || ''}
-                                  onChange={(e) =>
-                                    onSetHomeNote(e.target.value || null)
-                                  }
-                                  className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)] cursor-pointer"
-                                >
-                                  <option value="">
-                                    {isEn
-                                      ? 'Default (Automatic)'
-                                      : 'Varsayılan (Otomatik)'}
-                                  </option>
-                                  {notes.map((n) => (
-                                    <option key={n.id} value={n.id}>
-                                      {n.folder ? `${n.folder} / ${n.name}` : n.name}
+                            {isCurrent && onTogglePinNote && (() => {
+                              const pinnedSet = new Set(pinnedNoteIds);
+                              const pinnedList = pinnedNoteIds
+                                .map((id) => notes.find((n) => n.id === id))
+                                .filter((n): n is NoteSummary => Boolean(n));
+                              const unpinnedNotes = notes.filter((n) => !pinnedSet.has(n.id));
+                              return (
+                                <div className="space-y-1.5">
+                                  <label className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-muted)]">
+                                    <Pin size={11} className="text-[var(--accent)]" />
+                                    <span>
+                                      {isEn ? 'Pinned Pages' : 'Sabitlenen Sayfalar (Pinned Pages)'}
+                                    </span>
+                                  </label>
+                                  {pinnedList.length > 0 && (
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {pinnedList.map((n) => (
+                                        <span
+                                          key={n.id}
+                                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)]"
+                                        >
+                                          <Pin size={10} className="text-[var(--accent)] shrink-0" />
+                                          <span className="truncate max-w-[180px]">
+                                            {n.name}
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={() => onTogglePinNote(n.id)}
+                                            className="p-0.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                                            title={isEn ? 'Unpin' : 'Kaldır'}
+                                          >
+                                            <X size={10} />
+                                          </button>
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+                                  <select
+                                    value=""
+                                    onChange={(e) => {
+                                      if (e.target.value) onTogglePinNote(e.target.value);
+                                    }}
+                                    className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)] cursor-pointer"
+                                  >
+                                    <option value="">
+                                      {isEn ? '+ Pin a page...' : '+ Sayfa sabitle...'}
                                     </option>
-                                  ))}
-                                </select>
-                              </div>
-                            )}
+                                    {unpinnedNotes.map((n) => (
+                                      <option key={n.id} value={n.id}>
+                                        {n.folder ? `${n.folder} / ${n.name}` : n.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              );
+                            })()}
 
                             <div className="flex items-center justify-end gap-1.5 pt-1">
                               <button
@@ -1733,21 +1764,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                       {t('common.active')}
                                     </span>
                                   )}
-                                  {prof.homeNoteId && (
-                                    <span
-                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-[var(--vsc-subtle)] text-[var(--text-secondary)] shrink-0 max-w-[140px] truncate"
-                                      title={
-                                        isEn
-                                          ? `Homepage: ${prof.homeNoteId}`
-                                          : `Ana Sayfa: ${prof.homeNoteId}`
-                                      }
-                                    >
-                                      <Home size={9.5} className="text-[var(--accent)] shrink-0" />
-                                      <span className="truncate">
-                                        {prof.homeNoteId.split('/').pop()?.replace(/\.md$/i, '')}
+                                  {(() => {
+                                    const pinned = prof.pinnedNoteIds?.length
+                                      ? prof.pinnedNoteIds
+                                      : prof.homeNoteId
+                                        ? [prof.homeNoteId]
+                                        : [];
+                                    if (pinned.length === 0) return null;
+                                    const label =
+                                      pinned.length === 1
+                                        ? pinned[0].split('/').pop()?.replace(/\.md$/i, '')
+                                        : isEn
+                                          ? `${pinned.length} pinned`
+                                          : `${pinned.length} sabit`;
+                                    return (
+                                      <span
+                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-[var(--vsc-subtle)] text-[var(--text-secondary)] shrink-0 max-w-[140px] truncate"
+                                        title={pinned.join(', ')}
+                                      >
+                                        <Pin size={9.5} className="text-[var(--accent)] shrink-0" />
+                                        <span className="truncate">{label}</span>
                                       </span>
-                                    </span>
-                                  )}
+                                    );
+                                  })()}
                                 </div>
                                 <div className="text-[11px] font-mono-code text-[var(--text-muted)] truncate mt-0.5">
                                   {prof.path}
