@@ -524,6 +524,7 @@ export interface KalemAPI {
   platform: string;
   hasTitleBarOverlay?: boolean;
   setTitleBarOverlay?: (options: TitleBarOverlayConfig) => Promise<void>;
+  setAppIcon?: (pngDataUrl: string) => Promise<boolean>;
   runWindowMenuCommand?: (command: WindowMenuCommand) => Promise<boolean>;
   getVaultInfo: () => Promise<{ vaultPath: string; vaultName: string; vaultKind: VaultKind }>;
   getVaultProfiles: () => Promise<VaultProfile[]>;

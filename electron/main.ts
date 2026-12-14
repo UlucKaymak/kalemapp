@@ -946,6 +946,29 @@ function registerIpcHandlers() {
     }
   );
 
+  // Sync live OS Taskbar / Dock app icon to active accent color
+  ipcMain.handle('app:set-icon', (_event, pngDataUrl: string): boolean => {
+    if (
+      typeof pngDataUrl !== 'string' ||
+      !pngDataUrl.startsWith('data:image/png;base64,') ||
+      pngDataUrl.length > 512 * 1024
+    ) {
+      return false;
+    }
+    try {
+      const img = nativeImage.createFromDataURL(pngDataUrl);
+      if (img.isEmpty()) return false;
+      if (process.platform === 'darwin') {
+        app.dock?.setIcon(img);
+      } else if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.setIcon(img);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
   // Execute native menu roles/commands from custom VS Code-style Windows MenuBar
   ipcMain.handle(
     'window:menu-command',

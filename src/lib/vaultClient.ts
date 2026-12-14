@@ -481,6 +481,7 @@ function createBrowserFallbackAPI(): KalemAPI {
         : 'darwin',
     hasTitleBarOverlay: false,
     setTitleBarOverlay: async () => {},
+    setAppIcon: async () => false,
     runWindowMenuCommand: async () => false,
     getVaultInfo: async () => ({
       vaultPath: 'Tarayıcı Önizleme Vault',

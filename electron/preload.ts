@@ -10,6 +10,7 @@ const api: KalemAPI = {
   hasTitleBarOverlay: process.platform === 'win32',
   setTitleBarOverlay: (options) =>
     ipcRenderer.invoke('window:set-titlebar-overlay', options),
+  setAppIcon: (pngDataUrl) => ipcRenderer.invoke('app:set-icon', pngDataUrl),
   runWindowMenuCommand: (command) =>
     ipcRenderer.invoke('window:menu-command', command),
   getVaultInfo: () => ipcRenderer.invoke('vault:get-info'),
