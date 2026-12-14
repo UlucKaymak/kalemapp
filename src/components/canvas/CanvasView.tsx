@@ -39,24 +39,28 @@ import {
 import { getVaultClient } from '@/lib/vaultClient';
 import {
   alignNodes,
+  applyAutoLayout,
   cloneSelectionWithOffset,
-  computeArrayPreviewBoxes,
   computeSmartGuides,
-  createArrayDuplicates,
   distributeNodes,
   findNearestAnchorSide,
+  getGroupChildren,
   getNodesBoundingBox,
   matchNodeSizes,
   nudgeNodes,
   reorderNodesZOrder,
   tidyUpNodes,
   wrapSelectionInGroup,
+  type AutoLayoutOptions,
   type CanvasAlignment,
+  type CanvasAutoLayoutAlign,
+  type CanvasAutoLayoutDirection,
   type CanvasDistributeAxis,
   type CanvasSizeMatchDimension,
   type CanvasZOrderAction,
   type SmartGuide,
 } from '@/lib/canvasLayout';
+import { AppCheckbox } from '@/components/common/AppFormControls';
 import { ViewportPopover } from '@/components/database/BaseDropdownSelect';
 import {
   CanvasContextMenu,
@@ -83,6 +87,7 @@ import {
   ChevronDown,
   ChevronUp,
   ClipboardPaste,
+  Columns3,
   Copy,
   Crop,
   Diamond,
@@ -90,7 +95,6 @@ import {
   Eye,
   FileText,
   Frame,
-  Grid2x2Plus,
   Group,
   Hand,
   ImagePlus,
@@ -106,6 +110,7 @@ import {
   PenTool,
   Plus,
   Redo2,
+  Rows3,
   Scissors,
   Search,
   Spline,
@@ -397,16 +402,22 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const [erasingStrokeIds, setErasingStrokeIds] = useState<Set<string>>(() => new Set());
   const [croppingImageNodeId, setCroppingImageNodeId] = useState<string | null>(null);
   const [smartGuides, setSmartGuides] = useState<SmartGuide[]>([]);
-  const [toolbarPopover, setToolbarPopover] = useState<'align' | 'array' | null>(null);
-  const [arrayConfig, setArrayConfig] = useState({
-    rows: 2,
-    cols: 3,
-    gapX: 24,
-    gapY: 24,
-    linkedGap: true,
+  const [toolbarPopover, setToolbarPopover] = useState<'align' | 'autolayout' | null>(null);
+  const [autoLayoutConfig, setAutoLayoutConfig] = useState<{
+    direction: CanvasAutoLayoutDirection;
+    gap: number;
+    align: CanvasAutoLayoutAlign;
+    padding: number;
+    fitFrame: boolean;
+  }>({
+    direction: 'vertical',
+    gap: 16,
+    align: 'start',
+    padding: 24,
+    fitFrame: true,
   });
   const alignBtnRef = useRef<HTMLButtonElement | null>(null);
-  const arrayBtnRef = useRef<HTMLButtonElement | null>(null);
+  const autoLayoutBtnRef = useRef<HTMLButtonElement | null>(null);
   const [remotePeers, setRemotePeers] = useState<CanvasRemotePeer[]>([]);
   const presenceRef = useRef<CanvasPresenceProvider | null>(null);
   const dataRef = useRef(data);
@@ -1006,44 +1017,30 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     setToolbarPopover(null);
   }, [readOnly, selectedNodeIds, commitData, isEn, beginInlineEdit]);
 
-  const handleApplyArrayDuplicate = useCallback(
-    (override?: { rows: number; cols: number; gapX: number; gapY: number }) => {
+  // Figma Auto Layout: arrange children inside a selected Frame (or 2+ selected nodes) into a vertical or horizontal stack
+  const handleApplyAutoLayout = useCallback(
+    (patch?: Partial<AutoLayoutOptions>) => {
       if (readOnly || selectedNodeIds.length === 0) return;
-      const cfg = override || arrayConfig;
-      const rows = Math.max(1, Math.min(12, Math.floor(cfg.rows || 1)));
-      const cols = Math.max(1, Math.min(12, Math.floor(cfg.cols || 1)));
-      const gapX = Math.max(0, Math.min(400, Math.round(cfg.gapX || 0)));
-      const gapY = Math.max(0, Math.min(400, Math.round(cfg.gapY || 0)));
-      if (rows === 1 && cols === 1) {
-        setToolbarPopover(null);
-        return;
-      }
-
-      const current = dataRef.current;
-      const expandedIds = expandIdsWithGroupChildren(current.nodes, selectedNodeIds);
-      const res = createArrayDuplicates(
-        current.nodes,
-        current.edges,
-        expandedIds,
-        { rows, cols, gapX, gapY },
-        genId
-      );
-      if (res.createdNodeIds.length === 0) {
-        setToolbarPopover(null);
-        return;
-      }
-
-      const addedNodes = res.nodes.slice(current.nodes.length);
-      const addedEdges = res.edges.slice(current.edges.length);
+      const nextCfg: AutoLayoutOptions = {
+        direction: patch?.direction ?? autoLayoutConfig.direction,
+        gap: patch?.gap ?? autoLayoutConfig.gap,
+        align: patch?.align ?? autoLayoutConfig.align,
+        padding: patch?.padding ?? autoLayoutConfig.padding,
+        fitFrame: patch?.fitFrame ?? autoLayoutConfig.fitFrame,
+      };
+      setAutoLayoutConfig({
+        direction: nextCfg.direction,
+        gap: nextCfg.gap,
+        align: nextCfg.align ?? 'start',
+        padding: nextCfg.padding ?? 24,
+        fitFrame: nextCfg.fitFrame ?? true,
+      });
       commitData((prev) => ({
         ...prev,
-        nodes: [...prev.nodes, ...addedNodes],
-        edges: [...prev.edges, ...addedEdges],
+        nodes: applyAutoLayout(prev.nodes, selectedNodeIds, nextCfg),
       }));
-      setSelectedNodeIds([...selectedNodeIds, ...res.createdNodeIds]);
-      setToolbarPopover(null);
     },
-    [readOnly, selectedNodeIds, arrayConfig, expandIdsWithGroupChildren, commitData]
+    [readOnly, selectedNodeIds, autoLayoutConfig, commitData]
   );
 
   // Pick image file from Finder via toolbar or context menu
@@ -2345,26 +2342,17 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     setSearchMatchIdx(0);
   }, [searchQuery]);
 
-  // Live Figma-style ghost preview boxes when Array Duplicate popover is open
-  const arrayPreviewBoxes = useMemo(() => {
-    if (toolbarPopover !== 'array' || selectedNodeIds.length === 0 || readOnly) {
-      return [];
+  // Whether current selection supports Auto Layout (a Frame/Group with items OR 2+ selected nodes)
+  const autoLayoutMeta = useMemo(() => {
+    if (selectedNodes.length === 1 && selectedNodes[0].type === 'group') {
+      const childCount = getGroupChildren(data.nodes, selectedNodes[0]).length;
+      return { enabled: childCount > 0, isFrame: true, itemCount: childCount };
     }
-    const expandedIds = expandIdsWithGroupChildren(data.nodes, selectedNodeIds);
-    return computeArrayPreviewBoxes(data.nodes, expandedIds, {
-      rows: arrayConfig.rows,
-      cols: arrayConfig.cols,
-      gapX: arrayConfig.gapX,
-      gapY: arrayConfig.gapY,
-    });
-  }, [
-    toolbarPopover,
-    selectedNodeIds,
-    readOnly,
-    data.nodes,
-    arrayConfig,
-    expandIdsWithGroupChildren,
-  ]);
+    if (selectedNodes.length >= 2) {
+      return { enabled: true, isFrame: false, itemCount: selectedNodes.length };
+    }
+    return { enabled: false, isFrame: false, itemCount: 0 };
+  }, [selectedNodes, data.nodes]);
 
   // Edge geometry lookup (used for both SVG paths and auto-sized HTML label pills / inline editing)
   const edgeGeometries = useMemo(() => {
@@ -2646,13 +2634,36 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           disabled: readOnly,
           onClick: duplicateSelection,
         },
-        {
-          id: 'node-array',
-          label: isEn ? 'Array Duplicate (Grid)…' : 'Dizi Çoğalt (Izgara)…',
-          icon: <Grid2x2Plus size={12} />,
-          disabled: readOnly,
-          onClick: () => setToolbarPopover('array'),
-        },
+        ...(autoLayoutMeta.enabled
+          ? [
+              {
+                id: 'node-al-vert',
+                label: autoLayoutMeta.isFrame
+                  ? isEn
+                    ? 'Auto Layout: Vertical Stack'
+                    : 'Dikey Diziye Diz (Auto Layout)'
+                  : isEn
+                    ? 'Stack Vertically'
+                    : 'Dikey Dizi Yap',
+                icon: <Rows3 size={12} />,
+                disabled: readOnly,
+                onClick: () => handleApplyAutoLayout({ direction: 'vertical' }),
+              },
+              {
+                id: 'node-al-horiz',
+                label: autoLayoutMeta.isFrame
+                  ? isEn
+                    ? 'Auto Layout: Horizontal Row'
+                    : 'Yatay Diziye Diz (Auto Layout)'
+                  : isEn
+                    ? 'Stack Horizontally'
+                    : 'Yatay Dizi Yap',
+                icon: <Columns3 size={12} />,
+                disabled: readOnly,
+                onClick: () => handleApplyAutoLayout({ direction: 'horizontal' }),
+              },
+            ]
+          : []),
         {
           id: 'node-wrap',
           label: isEn ? 'Wrap in Frame' : 'Çerçeveye Al',
@@ -2825,6 +2836,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     copySelectionToClipboard,
     deleteSelection,
     duplicateSelection,
+    autoLayoutMeta,
+    handleApplyAutoLayout,
     handleWrapSelectionInGroup,
     handleReorderZOrder,
     createNodeAt,
@@ -3265,24 +3278,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
               </div>
             );
           })}
-
-          {/* Figma-Style Live Ghost Preview Boxes for Array Duplicate */}
-          {arrayPreviewBoxes.length > 0 &&
-            arrayPreviewBoxes.map((box, idx) => (
-              <div
-                key={`arr-preview-${idx}`}
-                style={{
-                  left: box.x,
-                  top: box.y,
-                  width: box.width,
-                  height: box.height,
-                  backgroundColor: 'var(--accent-soft)',
-                }}
-                className={`absolute pointer-events-none border-[1.5px] border-dashed border-[var(--accent)]/80 ${
-                  box.isGroup ? 'rounded-xl opacity-55' : 'rounded-xl opacity-75'
-                }`}
-              />
-            ))}
 
           {/* Nodes Layer */}
           {sortedNodes.map((node) => {
@@ -4333,218 +4328,221 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
                 <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
 
-                {/* Figma Array / Matrix Duplicate ViewportPopover (with Live Ghost Preview) */}
-                <button
-                  ref={arrayBtnRef}
-                  type="button"
-                  onClick={() =>
-                    setToolbarPopover((curr) => (curr === 'array' ? null : 'array'))
-                  }
-                  className={`p-1 rounded transition cursor-pointer outline-none ${
-                    toolbarPopover === 'array'
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-                  }`}
-                  title={isEn ? 'Array duplicate (Live grid preview)' : 'Dizi halinde çoğalt (Canlı ızgara önizleme)'}
-                >
-                  <Grid2x2Plus size={13} />
-                </button>
-
-                {toolbarPopover === 'array' && (() => {
-                  const rows = Math.max(1, Math.min(12, Math.floor(arrayConfig.rows || 1)));
-                  const cols = Math.max(1, Math.min(12, Math.floor(arrayConfig.cols || 1)));
-                  const extraCount = (rows * cols - 1) * selectedNodes.length;
-                  return (
-                    <ViewportPopover
-                      anchorEl={arrayBtnRef.current}
-                      width={256}
-                      align="right"
-                      zIndex={260}
-                      onClose={() => setToolbarPopover(null)}
-                      className="p-2.5 space-y-2.5"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                          {isEn ? 'Array Duplicate' : 'Dizi Çoğalt (Array)'}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setToolbarPopover(null)}
-                          className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                        >
-                          <X size={12} />
-                        </button>
-                      </div>
-
-                      {/* Quick Presets */}
-                      <div className="grid grid-cols-6 gap-1">
-                        {(
-                          [
-                            { label: '1×3', rows: 1, cols: 3 },
-                            { label: '1×4', rows: 1, cols: 4 },
-                            { label: '3×1', rows: 3, cols: 1 },
-                            { label: '2×2', rows: 2, cols: 2 },
-                            { label: '2×3', rows: 2, cols: 3 },
-                            { label: '3×3', rows: 3, cols: 3 },
-                          ] as const
-                        ).map((preset) => {
-                          const active =
-                            arrayConfig.rows === preset.rows &&
-                            arrayConfig.cols === preset.cols;
-                          return (
-                            <button
-                              key={preset.label}
-                              type="button"
-                              onClick={() =>
-                                setArrayConfig((prev) => ({
-                                  ...prev,
-                                  rows: preset.rows,
-                                  cols: preset.cols,
-                                }))
-                              }
-                              className={`py-1 rounded text-[10px] font-mono-code transition cursor-pointer outline-none ${
-                                active
-                                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
-                                  : 'bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-                              }`}
-                            >
-                              {preset.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {/* Rows & Cols */}
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-muted)]">
-                          <span>{isEn ? 'Rows' : 'Satır'}</span>
-                          <input
-                            type="number"
-                            min={1}
-                            max={12}
-                            value={arrayConfig.rows}
-                            onChange={(e) =>
-                              setArrayConfig((prev) => ({
-                                ...prev,
-                                rows: Math.max(1, Math.min(12, Number(e.target.value) || 1)),
-                              }))
-                            }
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') handleApplyArrayDuplicate();
-                            }}
-                            className="w-full px-2 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs font-mono-code text-[var(--text-primary)] outline-none"
-                          />
-                        </label>
-                        <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-muted)]">
-                          <span>{isEn ? 'Cols' : 'Sütun'}</span>
-                          <input
-                            type="number"
-                            min={1}
-                            max={12}
-                            value={arrayConfig.cols}
-                            onChange={(e) =>
-                              setArrayConfig((prev) => ({
-                                ...prev,
-                                cols: Math.max(1, Math.min(12, Number(e.target.value) || 1)),
-                              }))
-                            }
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') handleApplyArrayDuplicate();
-                            }}
-                            className="w-full px-2 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs font-mono-code text-[var(--text-primary)] outline-none"
-                          />
-                        </label>
-                      </div>
-
-                      {/* Gap X / Gap Y (Independent or Linked) */}
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-muted)]">
-                          <span>{isEn ? 'Gap X (px)' : 'Yatay Boşluk'}</span>
-                          <input
-                            type="number"
-                            min={0}
-                            max={400}
-                            step={4}
-                            value={arrayConfig.gapX}
-                            onChange={(e) => {
-                              const next = Math.max(0, Math.min(400, Number(e.target.value) || 0));
-                              setArrayConfig((prev) => ({
-                                ...prev,
-                                gapX: next,
-                                gapY: prev.linkedGap ? next : prev.gapY,
-                              }));
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') handleApplyArrayDuplicate();
-                            }}
-                            className="w-full px-2 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs font-mono-code text-[var(--text-primary)] outline-none"
-                          />
-                        </label>
-                        <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-muted)]">
-                          <span className="flex items-center justify-between">
-                            <span>{isEn ? 'Gap Y (px)' : 'Dikey Boşluk'}</span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setArrayConfig((prev) => ({
-                                  ...prev,
-                                  linkedGap: !prev.linkedGap,
-                                  gapY: !prev.linkedGap ? prev.gapX : prev.gapY,
-                                }))
-                              }
-                              className={`text-[9.5px] cursor-pointer ${
-                                arrayConfig.linkedGap
-                                  ? 'text-[var(--accent)]'
-                                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                              }`}
-                              title={isEn ? 'Link X & Y gap' : 'Yatay/dikey boşluğu kilitle'}
-                            >
-                              {arrayConfig.linkedGap ? (isEn ? 'Linked' : 'Kilitli') : (isEn ? 'Free' : 'Serbest')}
-                            </button>
-                          </span>
-                          <input
-                            type="number"
-                            min={0}
-                            max={400}
-                            step={4}
-                            value={arrayConfig.gapY}
-                            onChange={(e) => {
-                              const next = Math.max(0, Math.min(400, Number(e.target.value) || 0));
-                              setArrayConfig((prev) => ({
-                                ...prev,
-                                gapY: next,
-                                linkedGap: false,
-                              }));
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') handleApplyArrayDuplicate();
-                            }}
-                            className="w-full px-2 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs font-mono-code text-[var(--text-primary)] outline-none"
-                          />
-                        </label>
-                      </div>
-
-                      <button
-                        type="button"
-                        disabled={extraCount <= 0}
-                        onClick={() => handleApplyArrayDuplicate()}
-                        className={`w-full py-1.5 rounded-lg text-xs font-medium transition outline-none ${
-                          extraCount > 0
-                            ? 'bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-95 cursor-pointer'
-                            : 'bg-[var(--vsc-sidebar-bg)] text-[var(--text-muted)] cursor-not-allowed'
-                        }`}
-                      >
-                        {extraCount > 0
+                {/* Figma Auto Layout (Vertical / Horizontal Stack for Frame children or multi-selection) */}
+                {autoLayoutMeta.enabled && (
+                  <>
+                    <button
+                      ref={autoLayoutBtnRef}
+                      type="button"
+                      onClick={() =>
+                        setToolbarPopover((curr) =>
+                          curr === 'autolayout' ? null : 'autolayout'
+                        )
+                      }
+                      className={`inline-flex items-center gap-1 px-1.5 py-1 rounded transition cursor-pointer outline-none ${
+                        toolbarPopover === 'autolayout'
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                      }`}
+                      title={
+                        autoLayoutMeta.isFrame
                           ? isEn
-                            ? `Create +${extraCount} ${extraCount === 1 ? 'copy' : 'copies'}`
-                            : `+${extraCount} kopya oluştur`
+                            ? 'Auto Layout: arrange items inside frame vertically or horizontally'
+                            : 'Auto Layout: çerçeve içindeki öğeleri dikey/yatay dizi yap'
                           : isEn
-                            ? 'Select at least 2 cells'
-                            : 'En az 2 hücre seçin'}
-                      </button>
-                    </ViewportPopover>
-                  );
-                })()}
+                            ? 'Auto Layout: arrange selected items vertically or horizontally'
+                            : 'Auto Layout: seçili öğeleri dikey/yatay dizi yap'
+                      }
+                    >
+                      {autoLayoutConfig.direction === 'horizontal' ? (
+                        <Columns3 size={13} />
+                      ) : (
+                        <Rows3 size={13} />
+                      )}
+                      <span className="text-[11px] hidden sm:inline">
+                        {isEn ? 'Stack' : 'Dizi'}
+                      </span>
+                      <ChevronDown size={10} />
+                    </button>
+
+                    {toolbarPopover === 'autolayout' && (
+                      <ViewportPopover
+                        anchorEl={autoLayoutBtnRef.current}
+                        width={252}
+                        align="right"
+                        zIndex={260}
+                        onClose={() => setToolbarPopover(null)}
+                        className="p-2.5 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                            {autoLayoutMeta.isFrame
+                              ? isEn
+                                ? `Frame Stack (${autoLayoutMeta.itemCount})`
+                                : `Çerçeve Dizisi (${autoLayoutMeta.itemCount})`
+                              : isEn
+                                ? `Auto Layout (${autoLayoutMeta.itemCount})`
+                                : `Otomatik Dizi (${autoLayoutMeta.itemCount})`}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setToolbarPopover(null)}
+                            className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+
+                        {/* Direction: Vertical vs Horizontal (applies immediately) */}
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleApplyAutoLayout({ direction: 'vertical' })
+                            }
+                            className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md border text-[11px] font-medium transition cursor-pointer outline-none ${
+                              autoLayoutConfig.direction === 'vertical'
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                                : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                            }`}
+                          >
+                            <Rows3 size={12.5} />
+                            <span>{isEn ? 'Vertical' : 'Dikey'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleApplyAutoLayout({ direction: 'horizontal' })
+                            }
+                            className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md border text-[11px] font-medium transition cursor-pointer outline-none ${
+                              autoLayoutConfig.direction === 'horizontal'
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                                : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                            }`}
+                          >
+                            <Columns3 size={12.5} />
+                            <span>{isEn ? 'Horizontal' : 'Yatay'}</span>
+                          </button>
+                        </div>
+
+                        {/* Cross-Axis Alignment */}
+                        <div className="space-y-1">
+                          <div className="text-[10px] text-[var(--text-muted)]">
+                            {isEn ? 'Cross-axis align' : 'Hizalama'}
+                          </div>
+                          <div className="grid grid-cols-4 gap-1">
+                            {(
+                              [
+                                { id: 'start' as const, label: isEn ? 'Start' : 'Baş' },
+                                { id: 'center' as const, label: isEn ? 'Center' : 'Orta' },
+                                { id: 'end' as const, label: isEn ? 'End' : 'Son' },
+                                { id: 'stretch' as const, label: isEn ? 'Fill' : 'Eşitle' },
+                              ] as const
+                            ).map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() =>
+                                  handleApplyAutoLayout({ align: opt.id })
+                                }
+                                className={`py-1 rounded text-[10.5px] transition cursor-pointer outline-none ${
+                                  autoLayoutConfig.align === opt.id
+                                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                                    : 'bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Gap Presets & Custom Gap Input */}
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
+                            <span>{isEn ? 'Gap (px)' : 'Aralık (px)'}</span>
+                            <div className="flex items-center gap-1">
+                              {[8, 16, 24, 32].map((g) => (
+                                <button
+                                  key={g}
+                                  type="button"
+                                  onClick={() => handleApplyAutoLayout({ gap: g })}
+                                  className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono-code transition cursor-pointer outline-none ${
+                                    autoLayoutConfig.gap === g
+                                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                                      : 'bg-[var(--vsc-sidebar-bg)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                  }`}
+                                >
+                                  {g}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          <div
+                            className={`grid gap-1.5 ${
+                              autoLayoutMeta.isFrame ? 'grid-cols-2' : 'grid-cols-1'
+                            }`}
+                          >
+                            <input
+                              type="number"
+                              min={0}
+                              max={240}
+                              step={4}
+                              value={autoLayoutConfig.gap}
+                              onChange={(e) => {
+                                const nextGap = Math.max(
+                                  0,
+                                  Math.min(240, Number(e.target.value) || 0)
+                                );
+                                handleApplyAutoLayout({ gap: nextGap });
+                              }}
+                              className="w-full px-2 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs font-mono-code text-[var(--text-primary)] outline-none"
+                              title={isEn ? 'Spacing between items (px)' : 'Öğeler arası boşluk (px)'}
+                            />
+                            {autoLayoutMeta.isFrame && (
+                              <input
+                                type="number"
+                                min={0}
+                                max={120}
+                                step={4}
+                                value={autoLayoutConfig.padding}
+                                onChange={(e) => {
+                                  const nextPad = Math.max(
+                                    0,
+                                    Math.min(120, Number(e.target.value) || 0)
+                                  );
+                                  handleApplyAutoLayout({ padding: nextPad });
+                                }}
+                                className="w-full px-2 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs font-mono-code text-[var(--text-primary)] outline-none"
+                                title={isEn ? 'Frame inner padding (px)' : 'Çerçeve iç boşluğu (px)'}
+                                placeholder={isEn ? 'Padding' : 'İç boşluk'}
+                              />
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Auto-Fit Frame Option */}
+                        {autoLayoutMeta.isFrame && (
+                          <div className="pt-1 border-t border-[var(--vsc-border)]">
+                            <AppCheckbox
+                              checked={autoLayoutConfig.fitFrame}
+                              onChange={(checked) =>
+                                handleApplyAutoLayout({ fitFrame: checked })
+                              }
+                              className="text-[11px] text-[var(--text-secondary)] items-center"
+                            >
+                              <span>
+                                {isEn
+                                  ? 'Hug contents (auto-fit frame)'
+                                  : 'İçeriğe sar (çerçeveyi sığdır)'}
+                              </span>
+                            </AppCheckbox>
+                          </div>
+                        )}
+                      </ViewportPopover>
+                    )}
+                  </>
+                )}
 
                 {/* Z-Order Quick Buttons (Bring to Front / Send to Back) */}
                 <button

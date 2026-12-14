@@ -30,11 +30,16 @@ export interface BoundingBox {
   centerY: number;
 }
 
-export interface ArrayDuplicateOptions {
-  rows: number;
-  cols: number;
-  gapX: number;
-  gapY: number;
+export type CanvasAutoLayoutDirection = 'vertical' | 'horizontal';
+
+export type CanvasAutoLayoutAlign = 'start' | 'center' | 'end' | 'stretch';
+
+export interface AutoLayoutOptions {
+  direction: CanvasAutoLayoutDirection;
+  gap: number;
+  align?: CanvasAutoLayoutAlign;
+  padding?: number;
+  fitFrame?: boolean;
 }
 
 export function getNodesBoundingBox(nodes: CanvasNode[]): BoundingBox | null {
@@ -307,80 +312,159 @@ export function wrapSelectionInGroup(
   };
 }
 
-export function createArrayDuplicates(
+/**
+ * Returns all non-group child nodes whose visual center lies inside the given Group/Frame.
+ */
+export function getGroupChildren(
   nodes: CanvasNode[],
-  edges: CanvasEdge[],
-  selectedIds: string[],
-  options: ArrayDuplicateOptions,
-  genId: (prefix: string) => string
-): {
-  nodes: CanvasNode[];
-  edges: CanvasEdge[];
-  createdNodeIds: string[];
-} {
-  const rows = Math.max(1, Math.min(12, Math.floor(options.rows)));
-  const cols = Math.max(1, Math.min(12, Math.floor(options.cols)));
-  const gapX = Math.max(0, Math.min(400, Math.round(options.gapX)));
-  const gapY = Math.max(0, Math.min(400, Math.round(options.gapY)));
+  group: CanvasNode
+): CanvasNode[] {
+  return nodes.filter((n) => {
+    if (n.id === group.id) return false;
+    const cx = n.x + n.width / 2;
+    const cy = n.y + n.height / 2;
+    return (
+      cx >= group.x &&
+      cx <= group.x + group.width &&
+      cy >= group.y &&
+      cy <= group.y + group.height
+    );
+  });
+}
 
-  if (rows === 1 && cols === 1) {
-    return { nodes, edges, createdNodeIds: [] };
-  }
+/**
+ * Figma-style Auto Layout (Vertical / Horizontal Array Stack):
+ * - When a single Group/Frame is selected, arranges all items inside that Frame
+ *   into a clean vertical or horizontal stack with configurable gap, cross-axis
+ *   alignment (start/center/end/stretch), padding, and optional frame auto-fit.
+ * - When 2+ nodes are selected directly, arranges those selected nodes into a
+ *   vertical or horizontal stack anchored at the selection's top-left corner.
+ */
+export function applyAutoLayout(
+  nodes: CanvasNode[],
+  selectedIds: string[],
+  options: AutoLayoutOptions
+): CanvasNode[] {
+  if (selectedIds.length === 0) return nodes;
+  const gap = Math.max(0, Math.min(400, Math.round(options.gap ?? 16)));
+  const align: CanvasAutoLayoutAlign = options.align ?? 'start';
+  const padding = Math.max(0, Math.min(160, Math.round(options.padding ?? 24)));
+  const fitFrame = options.fitFrame ?? true;
+  const direction = options.direction;
 
   const selSet = new Set(selectedIds);
   const selected = nodes.filter((n) => selSet.has(n.id));
-  const box = getNodesBoundingBox(selected);
-  if (!box) {
-    return { nodes, edges, createdNodeIds: [] };
-  }
+  if (selected.length === 0) return nodes;
 
-  const internalEdges = edges.filter(
-    (e) => selSet.has(e.fromNode) && selSet.has(e.toNode)
+  const isSingleGroup = selected.length === 1 && selected[0].type === 'group';
+  const hostGroup = isSingleGroup ? selected[0] : null;
+  const items = hostGroup ? getGroupChildren(nodes, hostGroup) : selected;
+  if (items.length === 0) return nodes;
+
+  // Sort items naturally along the primary layout axis
+  const ordered = [...items].sort((a, b) =>
+    direction === 'vertical'
+      ? a.y - b.y || a.x - b.x || a.id.localeCompare(b.id)
+      : a.x - b.x || a.y - b.y || a.id.localeCompare(b.id)
   );
 
-  const newNodes: CanvasNode[] = [];
-  const newEdges: CanvasEdge[] = [];
-  const createdNodeIds: string[] = [];
+  const maxW = Math.max(...ordered.map((n) => n.width));
+  const maxH = Math.max(...ordered.map((n) => n.height));
 
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      if (r === 0 && c === 0) continue; // Keep original selection at (0, 0)
-      const offsetX = Math.round(c * (box.width + gapX));
-      const offsetY = Math.round(r * (box.height + gapY));
-      const idMap = new Map<string, string>();
+  const padTop = hostGroup ? Math.max(44, padding + 12) : 0;
+  const padX = hostGroup ? padding : 0;
+  const padBottom = hostGroup ? padding : 0;
 
-      for (const n of selected) {
-        const nextId = genId(n.type);
-        idMap.set(n.id, nextId);
-        createdNodeIds.push(nextId);
-        newNodes.push({
-          ...n,
-          crop: n.crop ? { ...n.crop } : undefined,
-          id: nextId,
-          x: Math.round(n.x + offsetX),
-          y: Math.round(n.y + offsetY),
-        });
+  let originX: number;
+  let originY: number;
+  if (hostGroup) {
+    originX = hostGroup.x + padX;
+    originY = hostGroup.y + padTop;
+  } else {
+    const box = getNodesBoundingBox(ordered);
+    if (!box) return nodes;
+    originX = box.minX;
+    originY = box.minY;
+  }
+
+  // Target cross-axis span (respect existing frame inner span when not auto-fitting & stretching)
+  const crossSpan =
+    direction === 'vertical'
+      ? hostGroup && !fitFrame && align === 'stretch'
+        ? Math.max(110, hostGroup.width - padX * 2)
+        : maxW
+      : hostGroup && !fitFrame && align === 'stretch'
+        ? Math.max(64, hostGroup.height - padTop - padBottom)
+        : maxH;
+
+  const updates = new Map<
+    string,
+    { x: number; y: number; width: number; height: number }
+  >();
+
+  let cursorX = originX;
+  let cursorY = originY;
+  let totalMain = 0;
+
+  for (let i = 0; i < ordered.length; i++) {
+    const n = ordered[i];
+    if (direction === 'vertical') {
+      const nextW = align === 'stretch' ? Math.round(crossSpan) : n.width;
+      let nextX = originX;
+      if (align === 'center') {
+        nextX = Math.round(originX + (crossSpan - nextW) / 2);
+      } else if (align === 'end') {
+        nextX = Math.round(originX + (crossSpan - nextW));
       }
-
-      for (const e of internalEdges) {
-        const mappedFrom = idMap.get(e.fromNode);
-        const mappedTo = idMap.get(e.toNode);
-        if (!mappedFrom || !mappedTo) continue;
-        newEdges.push({
-          ...e,
-          id: genId('edge'),
-          fromNode: mappedFrom,
-          toNode: mappedTo,
-        });
+      updates.set(n.id, {
+        x: Math.round(nextX),
+        y: Math.round(cursorY),
+        width: nextW,
+        height: n.height,
+      });
+      cursorY += n.height + gap;
+      totalMain += n.height + (i > 0 ? gap : 0);
+    } else {
+      const nextH = align === 'stretch' ? Math.round(crossSpan) : n.height;
+      let nextY = originY;
+      if (align === 'center') {
+        nextY = Math.round(originY + (crossSpan - nextH) / 2);
+      } else if (align === 'end') {
+        nextY = Math.round(originY + (crossSpan - nextH));
       }
+      updates.set(n.id, {
+        x: Math.round(cursorX),
+        y: Math.round(nextY),
+        width: n.width,
+        height: nextH,
+      });
+      cursorX += n.width + gap;
+      totalMain += n.width + (i > 0 ? gap : 0);
     }
   }
 
-  return {
-    nodes: [...nodes, ...newNodes],
-    edges: [...edges, ...newEdges],
-    createdNodeIds,
-  };
+  let groupUpdate: { width: number; height: number } | null = null;
+  if (hostGroup && fitFrame) {
+    if (direction === 'vertical') {
+      groupUpdate = {
+        width: Math.max(180, Math.round(crossSpan + padX * 2)),
+        height: Math.max(120, Math.round(totalMain + padTop + padBottom)),
+      };
+    } else {
+      groupUpdate = {
+        width: Math.max(180, Math.round(totalMain + padX * 2)),
+        height: Math.max(120, Math.round(crossSpan + padTop + padBottom)),
+      };
+    }
+  }
+
+  return nodes.map((n) => {
+    if (hostGroup && groupUpdate && n.id === hostGroup.id) {
+      return { ...n, width: groupUpdate.width, height: groupUpdate.height };
+    }
+    const u = updates.get(n.id);
+    return u ? { ...n, x: u.x, y: u.y, width: u.width, height: u.height } : n;
+  });
 }
 
 export function computeSmartGuides(
@@ -595,54 +679,6 @@ export function reorderNodesZOrder(
   const groups = reorderBucket(nodes.filter((n) => n.type === 'group'));
   const regular = reorderBucket(nodes.filter((n) => n.type !== 'group'));
   return [...groups, ...regular];
-}
-
-export interface ArrayPreviewBox {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  isGroup: boolean;
-}
-
-/**
- * Computes live ghost preview rectangles for Figma-style Array Duplicate
- * before the user commits the operation.
- */
-export function computeArrayPreviewBoxes(
-  nodes: CanvasNode[],
-  selectedIds: string[],
-  options: ArrayDuplicateOptions
-): ArrayPreviewBox[] {
-  const rows = Math.max(1, Math.min(12, Math.floor(options.rows || 1)));
-  const cols = Math.max(1, Math.min(12, Math.floor(options.cols || 1)));
-  const gapX = Math.max(0, Math.min(400, Math.round(options.gapX || 0)));
-  const gapY = Math.max(0, Math.min(400, Math.round(options.gapY || 0)));
-  if (rows === 1 && cols === 1) return [];
-
-  const selSet = new Set(selectedIds);
-  const selected = nodes.filter((n) => selSet.has(n.id));
-  const box = getNodesBoundingBox(selected);
-  if (!box) return [];
-
-  const previews: ArrayPreviewBox[] = [];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      if (r === 0 && c === 0) continue;
-      const offsetX = Math.round(c * (box.width + gapX));
-      const offsetY = Math.round(r * (box.height + gapY));
-      for (const n of selected) {
-        previews.push({
-          x: Math.round(n.x + offsetX),
-          y: Math.round(n.y + offsetY),
-          width: n.width,
-          height: n.height,
-          isGroup: n.type === 'group',
-        });
-      }
-    }
-  }
-  return previews;
 }
 
 /**

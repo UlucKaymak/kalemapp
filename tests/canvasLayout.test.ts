@@ -2,10 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { CanvasEdge, CanvasNode } from '../shared/types';
 import {
   alignNodes,
+  applyAutoLayout,
   cloneSelectionWithOffset,
-  computeArrayPreviewBoxes,
   computeSmartGuides,
-  createArrayDuplicates,
   distributeNodes,
   findNearestAnchorSide,
   matchNodeSizes,
@@ -135,44 +134,68 @@ describe('Canvas Layout Engine (Align, Distribute, Tidy Up, Array, Smart Guides)
     });
   });
 
-  it('creates an array/matrix of duplicates and remaps internal edges', () => {
-    let seq = 0;
-    const genId = (prefix: string) => `${prefix}-${++seq}`;
-    const nodes: CanvasNode[] = [
-      makeNode('a', 0, 0, 100, 80),
-      makeNode('b', 140, 0, 100, 80),
-    ];
-    const edges: CanvasEdge[] = [
-      { id: 'e1', fromNode: 'a', toNode: 'b', toEnd: 'arrow' },
-    ];
+  it('arranges items inside a Frame into a vertical or horizontal Auto Layout stack and auto-fits the frame', () => {
+    const frame: CanvasNode = {
+      id: 'frm',
+      type: 'group',
+      label: 'Card Stack',
+      x: 100,
+      y: 100,
+      width: 500,
+      height: 500,
+    };
+    const b = makeNode('b', 140, 260, 200, 80);
+    const a = makeNode('a', 180, 150, 140, 60);
+    const outside = makeNode('out', 900, 900, 120, 60);
 
-    // Bounding box of [a, b]: width = 240, height = 80
-    // 2 rows x 2 cols -> 3 duplicated tiles (6 new nodes, 3 new edges)
-    const res = createArrayDuplicates(
-      nodes,
-      edges,
-      ['a', 'b'],
-      { rows: 2, cols: 2, gapX: 20, gapY: 30 },
-      genId
-    );
+    // Vertical stack inside Frame with gap=16, padding=24, align='stretch', fitFrame=true
+    const vert = applyAutoLayout([frame, b, a, outside], ['frm'], {
+      direction: 'vertical',
+      gap: 16,
+      padding: 24,
+      align: 'stretch',
+      fitFrame: true,
+    });
+    const vById = new Map(vert.map((n) => [n.id, n]));
+    // padTop = max(44, 24+12) = 44; originX = 124, originY = 144
+    expect(vById.get('a')).toMatchObject({ x: 124, y: 144, width: 200, height: 60 });
+    expect(vById.get('b')).toMatchObject({ x: 124, y: 220, width: 200, height: 80 });
+    expect(vById.get('frm')).toMatchObject({
+      width: 200 + 48,
+      height: 60 + 16 + 80 + 44 + 24,
+    });
+    expect(vById.get('out')).toMatchObject({ x: 900, y: 900 });
 
-    expect(res.createdNodeIds).toHaveLength(6);
-    expect(res.nodes).toHaveLength(8);
-    expect(res.edges).toHaveLength(4);
+    // Horizontal stack inside Frame with gap=20, padding=24, align='center', fitFrame=true
+    const horiz = applyAutoLayout([frame, b, a, outside], ['frm'], {
+      direction: 'horizontal',
+      gap: 20,
+      padding: 24,
+      align: 'center',
+      fitFrame: true,
+    });
+    const hById = new Map(horiz.map((n) => [n.id, n]));
+    // Sorted by x: b (x=140, w=200, h=80), then a (x=180, w=140, h=60)
+    expect(hById.get('b')).toMatchObject({ x: 124, y: 144, width: 200, height: 80 });
+    expect(hById.get('a')).toMatchObject({ x: 344, y: 154, width: 140, height: 60 });
+    expect(hById.get('frm')).toMatchObject({
+      width: 200 + 20 + 140 + 48,
+      height: 80 + 44 + 24,
+    });
+  });
 
-    // Tile (r=0, c=1) shifted by x = 240 + 20 = 260, y = 0
-    expect(res.nodes[2]).toMatchObject({ x: 260, y: 0 });
-    expect(res.nodes[3]).toMatchObject({ x: 400, y: 0 });
-    // Tile (r=1, c=0) shifted by x = 0, y = 80 + 30 = 110
-    expect(res.nodes[4]).toMatchObject({ x: 0, y: 110 });
-    // Tile (r=1, c=1) shifted by x = 260, y = 110
-    expect(res.nodes[6]).toMatchObject({ x: 260, y: 110 });
-
-    // Every cloned edge points to cloned nodes, never the original IDs
-    for (const clonedEdge of res.edges.slice(1)) {
-      expect(res.createdNodeIds).toContain(clonedEdge.fromNode);
-      expect(res.createdNodeIds).toContain(clonedEdge.toNode);
-    }
+  it('arranges 2+ directly selected nodes into a vertical or horizontal Auto Layout stack', () => {
+    const n1 = makeNode('n1', 300, 50, 120, 60);
+    const n2 = makeNode('n2', 50, 200, 180, 90);
+    const horiz = applyAutoLayout([n1, n2], ['n1', 'n2'], {
+      direction: 'horizontal',
+      gap: 24,
+      align: 'end',
+    });
+    const byId = new Map(horiz.map((n) => [n.id, n]));
+    // Bounding box origin: minX=50, minY=50; sorted by x -> n2 (180x90), n1 (120x60)
+    expect(byId.get('n2')).toMatchObject({ x: 50, y: 50 });
+    expect(byId.get('n1')).toMatchObject({ x: 50 + 180 + 24, y: 50 + (90 - 60) });
   });
 
   it('computes smart alignment guides and snaps dragged node edges/centers within threshold', () => {
@@ -240,21 +263,6 @@ describe('Canvas Layout Engine (Align, Distribute, Tidy Up, Array, Smart Guides)
       'b',
       'c',
     ]);
-  });
-
-  it('computes live Figma array preview boxes with independent gapX and gapY', () => {
-    const nodes: CanvasNode[] = [makeNode('card', 10, 20, 100, 50)];
-    const boxes = computeArrayPreviewBoxes(nodes, ['card'], {
-      rows: 2,
-      cols: 3,
-      gapX: 20,
-      gapY: 40,
-    });
-    // 2x3 - 1 original = 5 preview boxes
-    expect(boxes).toHaveLength(5);
-    expect(boxes[0]).toMatchObject({ x: 130, y: 20, width: 100, height: 50 });
-    expect(boxes[1]).toMatchObject({ x: 250, y: 20, width: 100, height: 50 });
-    expect(boxes[2]).toMatchObject({ x: 10, y: 110, width: 100, height: 50 });
   });
 
   it('clones selection with offset and remaps internal edges for Smart Duplicate & Clipboard', () => {

@@ -25,6 +25,15 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Canvas Array Duplicate Kaldırıldı, Yerine Figma Auto Layout (Dikey/Yatay Dizi) Eklendi
+- **`src/lib/canvasLayout.ts`, `src/components/canvas/CanvasView.tsx`, `tests/canvasLayout.test.ts`:**
+  - Çoğaltma yapan `Array Duplicate` aracı kaldırıldı; yerine bir **Çerçeve/Grup (Frame)** içindeki tüm öğeleri veya seçili 2+ öğeyi tek tıkla **Dikey (`Vertical`)** ya da **Yatay (`Horizontal`)** diziye hizalayan Figma tarzı **Auto Layout (`Stack / Dizi`)** eklendi.
+  - Karşı eksen hizalama (`Baş / Orta / Son / Eşitle [Fill]`), aralık (`Gap: 8 / 16 / 24 / 32 px` + özel değer), çerçeve iç boşluğu (`Padding`) ve **"İçeriğe sar (Hug contents)"** otomatik çerçeve sığdırma desteği hem üst araç çubuğuna hem sağ tık menüsüne eklendi.
+
+### 2026-12-15 — Yan Panel Sağ Tık Menüsünde Canvas Etiketine `(.canvas)` Eklendi
+- **`src/components/vscode/SideBar.tsx`:**
+  - Hem kök hem klasör sağ tık menüsündeki `New Canvas / Yeni Canvas` seçeneği `New Base (.base)` ile tutarlı olacak şekilde `New Canvas (.canvas) / Yeni Canvas (.canvas)` olarak güncellendi.
+
 ### 2026-12-15 — LLM Öncelikli Canvas Şema ve Prototip Üretim Rehberi (`CANVAS_AI_GUIDE.md`)
 - **`CANVAS_AI_GUIDE.md`:**
   - Yapay zeka ajanlarının Kalemlique `.canvas` dosyalarında çakışmasız diyagramlar, sistem mimarileri, Figma tarzı ekran prototipleri, zihin haritaları ve beyin fırtınası panoları üretebilmesi için LLM okumasına optimize edilmiş tam şema, koordinat/yerleşim matematiği, renk semantiği, kopyalanabilir şablonlar ve çıktı öncesi doğrulama kontrol listesi eklendi.
