@@ -2118,6 +2118,75 @@ export const App: React.FC = () => {
     [client, closeTab, closeSplitTab, syncTwoWayRelations]
   );
 
+  const handleRenameFolder = useCallback(
+    async (folderPath: string, newName: string) => {
+      const res = await client.renameFolder(folderPath, newName);
+      if (!res || res.oldPath === res.newPath) return;
+      const { oldPath, newPath } = res;
+      const remapRel = (p: string): string =>
+        p === oldPath
+          ? newPath
+          : p.startsWith(`${oldPath}/`)
+            ? `${newPath}${p.slice(oldPath.length)}`
+            : p;
+      const remapTabId = (id: string): string => {
+        if (id.startsWith('note:')) return `note:${remapRel(id.slice(5))}`;
+        if (id.startsWith('canvas:')) return `canvas:${remapRel(id.slice(7))}`;
+        if (id.startsWith('db:')) return `db:${remapRel(id.slice(3))}`;
+        return id;
+      };
+      const remapTabs = (list: EditorTab[]) =>
+        list.map((t) => {
+          const nextId = remapTabId(t.id);
+          return nextId === t.id ? t : { ...t, id: nextId };
+        });
+
+      setOpenTabs(remapTabs);
+      setSplitTabs(remapTabs);
+      setActiveTabId((curr) => (curr ? remapTabId(curr) : curr));
+      setSplitActiveTabId((curr) => (curr ? remapTabId(curr) : curr));
+      setPeekNoteId((curr) => (curr ? remapRel(curr) : curr));
+
+      setLoadedNotes((prev) => {
+        const next: Record<string, NoteDocument> = {};
+        for (const [id, doc] of Object.entries(prev)) {
+          const nextId = remapRel(id);
+          next[nextId] =
+            nextId === id
+              ? doc
+              : {
+                  ...doc,
+                  id: nextId,
+                  path: nextId,
+                  folder: remapRel(doc.folder),
+                };
+        }
+        return next;
+      });
+
+      setLoadedCanvases((prev) => {
+        const next: Record<string, CanvasDocument> = {};
+        for (const [id, doc] of Object.entries(prev)) {
+          const nextId = remapRel(id);
+          next[nextId] =
+            nextId === id
+              ? doc
+              : {
+                  ...doc,
+                  id: nextId,
+                  path: nextId,
+                  folder: remapRel(doc.folder),
+                };
+        }
+        return next;
+      });
+
+      const index = await client.scanVault();
+      setVault(index);
+    },
+    [client]
+  );
+
   const handleDeleteFolder = useCallback(
     async (folderPath: string) => {
       await client.deleteFolder(folderPath);
@@ -3571,8 +3640,12 @@ export const App: React.FC = () => {
       onCreateBase: handleCreateBaseInline,
       resolveAssetUrl: (rel: string) => client.resolveAssetUrl(rel),
       openAsset: (rel: string) => client.openAsset(rel),
-      pickAssetFile: (opts?: { kind?: 'image' | 'any' }) =>
+      pickAssetFile: (opts?: { kind?: 'image' | 'media' | 'pdf' | 'any' }) =>
         client.pickAssetFile(opts),
+      fetchLinkPreview: (url: string) =>
+        client.fetchLinkPreview
+          ? client.fetchLinkPreview(url)
+          : Promise.resolve({ url, title: url }),
       saveAsset: (payload: { fileName: string; base64Data: string }) =>
         client.saveAsset(payload),
       showEmojiPanel: () =>
@@ -3866,6 +3939,7 @@ export const App: React.FC = () => {
             onRenameNote={handleRenameNote}
             onRenameCanvas={handleRenameCanvas}
             onRenameDatabase={handleRenameDatabase}
+            onRenameFolder={handleRenameFolder}
             onMoveNote={handleMoveNote}
             onDuplicateNote={handleDuplicateNote}
             onDeleteNote={handleDeleteNote}

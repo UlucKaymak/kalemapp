@@ -888,6 +888,10 @@ export interface KalemAPI {
   moveNote: (noteId: string, targetFolder: string) => Promise<NoteDocument | null>;
   deleteNote: (noteId: string) => Promise<boolean>;
   createFolder: (parentFolder: string, name: string) => Promise<string>;
+  renameFolder: (
+    folderPath: string,
+    newName: string
+  ) => Promise<{ oldPath: string; newPath: string } | null>;
   deleteFolder: (folderPath: string) => Promise<boolean>;
   revealInFileManager: (relativePath: string) => Promise<boolean>;
   createDatabase: (options: {

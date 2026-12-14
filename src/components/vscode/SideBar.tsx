@@ -87,6 +87,7 @@ interface SideBarProps {
   onRenameNote: (noteId: string, newTitle: string) => Promise<void>;
   onRenameCanvas?: (canvasId: string, newName: string) => Promise<void>;
   onRenameDatabase?: (baseId: string, newName: string) => Promise<void>;
+  onRenameFolder?: (folderPath: string, newName: string) => Promise<void>;
   onMoveNote: (noteId: string, targetFolder: string) => Promise<void>;
   onDuplicateNote: (noteId: string) => Promise<void>;
   onDeleteNote: (noteId: string) => Promise<void>;
@@ -147,6 +148,7 @@ export const SideBar: React.FC<SideBarProps> = ({
   onRenameNote,
   onRenameCanvas,
   onRenameDatabase,
+  onRenameFolder,
   onMoveNote,
   onDuplicateNote,
   onDeleteNote,
@@ -230,6 +232,20 @@ export const SideBar: React.FC<SideBarProps> = ({
       await onRenameCanvas?.(node.id, trimmed);
     } else if (node.type === 'base') {
       await onRenameDatabase?.(node.id, trimmed);
+    } else if (node.type === 'folder') {
+      const wasOpen = Boolean(expandedFolders[node.id]);
+      const lastSlash = node.path.lastIndexOf('/');
+      const parentPrefix = lastSlash >= 0 ? node.path.slice(0, lastSlash) : '';
+      const predictedNext = parentPrefix ? `${parentPrefix}/${trimmed}` : trimmed;
+      await onRenameFolder?.(node.path, trimmed);
+      if (wasOpen) {
+        setExpandedFolders((prev) => {
+          const next = { ...prev };
+          delete next[node.id];
+          next[predictedNext] = true;
+          return next;
+        });
+      }
     }
   };
 
@@ -376,7 +392,30 @@ export const SideBar: React.FC<SideBarProps> = ({
               />
             )}
 
-            <span className="truncate flex-1 leading-none">{node.name}</span>
+            {renamingId === node.id ? (
+              <input
+                autoFocus
+                type="text"
+                value={renameDraft}
+                onClick={(e) => e.stopPropagation()}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => setRenameDraft(e.target.value)}
+                onBlur={() => commitInlineRename(node)}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commitInlineRename(node);
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setRenamingId(null);
+                  }
+                }}
+                className="flex-1 min-w-0 h-[20px] px-1.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--accent)] text-[12.5px] text-[var(--text-primary)] outline-none"
+              />
+            ) : (
+              <span className="truncate flex-1 leading-none">{node.name}</span>
+            )}
 
             {(node.isBase || node.isDatabase) && (
               <span className="text-[9px] font-mono-code px-1 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold">
@@ -1579,7 +1618,8 @@ export const SideBar: React.FC<SideBarProps> = ({
               </>
             )}
 
-            {(contextMenu.node.type === 'note' ||
+            {(contextMenu.node.type === 'folder' ||
+              contextMenu.node.type === 'note' ||
               contextMenu.node.type === 'canvas' ||
               contextMenu.node.type === 'base') && (
               <>

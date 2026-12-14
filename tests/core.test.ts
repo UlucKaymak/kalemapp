@@ -59,6 +59,7 @@ import {
   readNote,
   renameCanvas,
   renameDatabase,
+  renameFolder,
   renameNote,
   rewriteWikilinksInMarkdown,
   scanVault,
@@ -1907,5 +1908,48 @@ describe('Base Two-Way Relations & Real Rollup Engine', () => {
     );
     expect(uniqueStatuses.kind).toBe('values');
     expect(uniqueStatuses.values).toEqual(['Done', 'In progress']);
+  });
+
+  it('renames folders and propagates sourceFolder and relationTarget updates across .base files', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-folder-rename-'));
+    try {
+      const base = await createDatabase(
+        tmpDir,
+        {
+          name: 'Tasks',
+          properties: [
+            {
+              key: 'parent_task',
+              label: 'Parent task',
+              type: 'relation',
+              relationTarget: 'Tasks',
+              multiRelation: true,
+            },
+          ],
+        },
+        'en'
+      );
+      await createNote(tmpDir, {
+        folder: 'Tasks',
+        title: 'Alpha',
+        content: 'Inside renamed folder.',
+      });
+
+      const res = await renameFolder(tmpDir, 'Tasks', 'Sprint Tasks');
+      expect(res).toEqual({ oldPath: 'Tasks', newPath: 'Sprint Tasks' });
+
+      const index = await scanVault(tmpDir, 'en');
+      expect(index.notes.some((n) => n.id === 'Sprint Tasks/Alpha.md')).toBe(true);
+      const updatedBase = index.bases.find((b) => b.id === base.id);
+      expect(updatedBase?.sourceFolder).toBe('Sprint Tasks');
+      expect(updatedBase?.properties[0]?.relationTarget).toBe('Sprint Tasks');
+
+      // Case-only rename works cleanly on case-insensitive macOS/Windows filesystems
+      const caseRes = await renameFolder(tmpDir, 'Sprint Tasks', 'sprint tasks');
+      expect(caseRes).toEqual({ oldPath: 'Sprint Tasks', newPath: 'sprint tasks' });
+    } finally {
+      clearVaultCache(tmpDir);
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
   });
 });

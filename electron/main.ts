@@ -151,6 +151,7 @@ import {
   readTeamConfig,
   renameCanvas,
   renameDatabase,
+  renameFolder,
   renameNote,
   requestJoinTeam,
   resolveSafeAssetAbsPath,
@@ -2454,6 +2455,14 @@ function resetTeamspaceSessionForVaultSwitch(): void {
     async (_event, parentFolder: string, name: string) => {
       suppressWatchBriefly();
       return createFolder(activeVaultPath, parentFolder, name);
+    }
+  );
+
+  ipcMain.handle(
+    'folder:rename',
+    async (_event, folderPath: string, newName: string) => {
+      suppressWatchBriefly();
+      return renameFolder(activeVaultPath, folderPath, newName);
     }
   );
 

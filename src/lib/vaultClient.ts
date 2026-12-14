@@ -812,6 +812,68 @@ function createBrowserFallbackAPI(): KalemAPI {
       notify();
       return rel;
     },
+    renameFolder: async (folderPath, newName) => {
+      const store = loadMemoryStore();
+      const oldRel = folderPath.replace(/^\/+|\/+$/g, '');
+      const clean = newName.trim();
+      if (!oldRel || !clean) return null;
+      const idx = oldRel.lastIndexOf('/');
+      const parent = idx >= 0 ? oldRel.slice(0, idx) : '';
+      const safe = sanitizeName(clean);
+      let newRel = parent ? `${parent}/${safe}` : safe;
+      if (newRel === oldRel) return { oldPath: oldRel, newPath: oldRel };
+      if (newRel.toLowerCase() !== oldRel.toLowerCase()) {
+        let counter = 2;
+        while (store.folders.some((f) => f.toLowerCase() === newRel.toLowerCase())) {
+          newRel = parent ? `${parent}/${safe} ${counter}` : `${safe} ${counter}`;
+          counter += 1;
+        }
+      }
+
+      const rewrite = (p: string): string =>
+        p === oldRel
+          ? newRel
+          : p.startsWith(`${oldRel}/`)
+            ? `${newRel}${p.slice(oldRel.length)}`
+            : p;
+
+      store.folders = store.folders.map(rewrite);
+      const nextFiles: typeof store.files = {};
+      for (const [k, entry] of Object.entries(store.files)) {
+        const nextKey = rewrite(k);
+        if (nextKey.toLowerCase().endsWith('.base')) {
+          const parsed = parseBaseFileContent(entry.raw);
+          let changed = false;
+          if (typeof parsed.sourceFolder === 'string') {
+            const nf = rewrite(parsed.sourceFolder);
+            if (nf !== parsed.sourceFolder) {
+              parsed.sourceFolder = nf;
+              changed = true;
+            }
+          }
+          if (changed) {
+            const normalized = normalizeBaseConfig(
+              parsed,
+              nextKey,
+              parsed.name || nextKey.split('/').pop()?.replace(/\.base$/i, '') || 'Base',
+              [],
+              { filePath: nextKey }
+            );
+            nextFiles[nextKey] = {
+              ...entry,
+              raw: serializeBaseFileContent(normalized),
+              updatedAt: Date.now(),
+            };
+            continue;
+          }
+        }
+        nextFiles[nextKey] = entry;
+      }
+      store.files = nextFiles;
+      saveMemoryStore(store);
+      notify();
+      return { oldPath: oldRel, newPath: newRel };
+    },
     deleteFolder: async (folderPath) => {
       const store = loadMemoryStore();
       store.folders = store.folders.filter(

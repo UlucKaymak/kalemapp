@@ -914,6 +914,137 @@ export async function createFolder(
   return relPath;
 }
 
+export async function renameFolder(
+  vaultPath: string,
+  folderPath: string,
+  newName: string
+): Promise<{ oldPath: string; newPath: string } | null> {
+  const oldRel = toPosix(folderPath).replace(/^\/+|\/+$/g, '');
+  if (!oldRel) return null;
+  const cleanName = newName.trim();
+  if (!cleanName) return null;
+
+  const oldAbs = ensureInsideVault(vaultPath, oldRel);
+  try {
+    const stat = await fs.stat(oldAbs);
+    if (!stat.isDirectory()) return null;
+  } catch {
+    return null;
+  }
+
+  const parent = path.posix.dirname(oldRel);
+  const parentPrefix = parent === '.' ? '' : parent;
+  const safeNew = sanitizeFileName(cleanName);
+  let targetRel = parentPrefix ? `${parentPrefix}/${safeNew}` : safeNew;
+
+  if (targetRel === oldRel) {
+    return { oldPath: oldRel, newPath: oldRel };
+  }
+
+  // Only deduplicate if the target differs case-insensitively (allows case-only renames on macOS/Windows)
+  if (targetRel.toLowerCase() !== oldRel.toLowerCase()) {
+    let counter = 2;
+    while (true) {
+      try {
+        await fs.access(ensureInsideVault(vaultPath, targetRel));
+        targetRel = parentPrefix
+          ? `${parentPrefix}/${safeNew} ${counter}`
+          : `${safeNew} ${counter}`;
+        counter += 1;
+      } catch {
+        break;
+      }
+    }
+  }
+
+  const newAbs = ensureInsideVault(vaultPath, targetRel);
+  if (targetRel.toLowerCase() === oldRel.toLowerCase() && targetRel !== oldRel) {
+    // Two-step rename for case-only changes on case-insensitive filesystems (APFS/NTFS)
+    const tmpRel = `${targetRel}.__kalem_rename_${Date.now()}`;
+    const tmpAbs = ensureInsideVault(vaultPath, tmpRel);
+    await fs.rename(oldAbs, tmpAbs);
+    await fs.rename(tmpAbs, newAbs);
+  } else {
+    await fs.rename(oldAbs, newAbs);
+  }
+
+  clearVaultCache(vaultPath);
+
+  // Update .base files whose sourceFolder or relationTarget pointed at the renamed folder
+  const rewritePrefix = (value: string): string => {
+    const norm = toPosix(value).replace(/^\/+|\/+$/g, '');
+    if (norm === oldRel) return targetRel;
+    if (norm.startsWith(`${oldRel}/`)) {
+      return `${targetRel}${norm.slice(oldRel.length)}`;
+    }
+    return value;
+  };
+
+  async function updateBaseFilesRecursive(relDir: string): Promise<void> {
+    const absDir = relDir ? ensureInsideVault(vaultPath, relDir) : vaultPath;
+    let entries;
+    try {
+      entries = await fs.readdir(absDir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.name.startsWith('.') || entry.name === '_assets' || entry.name === 'node_modules') {
+        continue;
+      }
+      const relPosix = relDir ? `${relDir}/${entry.name.normalize('NFC')}` : entry.name.normalize('NFC');
+      if (entry.isDirectory()) {
+        await updateBaseFilesRecursive(relPosix);
+      } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.base')) {
+        try {
+          const absFile = ensureInsideVault(vaultPath, relPosix);
+          const raw = await fs.readFile(absFile, 'utf8');
+          const parsed = parseBaseFileContent(raw);
+          let changed = false;
+
+          if (typeof parsed.sourceFolder === 'string') {
+            const nextFolder = rewritePrefix(parsed.sourceFolder);
+            if (nextFolder !== parsed.sourceFolder) {
+              parsed.sourceFolder = nextFolder;
+              changed = true;
+            }
+          }
+
+          if (Array.isArray(parsed.properties)) {
+            parsed.properties = parsed.properties.map((p) => {
+              if (p.type === 'relation' && p.relationTarget) {
+                const nextTarget = rewritePrefix(p.relationTarget);
+                if (nextTarget !== p.relationTarget) {
+                  changed = true;
+                  return { ...p, relationTarget: nextTarget };
+                }
+              }
+              return p;
+            });
+          }
+
+          if (changed) {
+            const normalized = normalizeBaseConfig(
+              parsed,
+              relPosix,
+              parsed.name || path.posix.basename(relPosix, '.base'),
+              [],
+              { filePath: relPosix }
+            );
+            await atomicWriteFile(absFile, serializeBaseFileContent(normalized));
+          }
+        } catch {
+          // ignore malformed .base files
+        }
+      }
+    }
+  }
+
+  await updateBaseFilesRecursive('');
+
+  return { oldPath: oldRel, newPath: targetRel };
+}
+
 export async function deleteFolder(
   vaultPath: string,
   folderPath: string

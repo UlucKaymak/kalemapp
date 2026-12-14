@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Klasör Yeniden Adlandırma (Folder Rename) Desteği
+- `electron/vaultService.ts` (`renameFolder`), `electron/main.ts` (`folder:rename`), `electron/preload.ts`, `shared/types.ts`, `src/lib/vaultClient.ts`, `src/App.tsx` ve `src/components/vscode/SideBar.tsx` güncellendi:
+  - Sol Gezgin'deki klasörlere sağ tıklayınca **Yeniden Adlandır (Rename)** seçeneği eklendi; satır içi düzenleme (inline input) ile `Enter`/`Blur` onay ve `Esc` iptal desteklenir.
+  - Yeniden adlandırma sırasında büyük/küçük harf değişiklikleri (macOS APFS/Windows NTFS iki adımlı yeniden adlandırma) güvenle yapılır; açık sekmeler, split sekmeler, Side Peek ve önbellek yolları kesintisiz güncellenir.
+  - Vault genelindeki `.base` dosyalarının yeniden adlandırılan klasöre işaret eden `sourceFolder` ve `relationTarget` alanları otomatik olarak güncellenir.
+
 ### 2026-12-14 — Yeni Base'lerin Özellike/Sütunsuz (Boş) Olarak Oluşturulması
 - `shared/baseEngine.ts`, `shared/types.ts`, `electron/vaultService.ts`, `electron/main.ts`, `src/lib/vaultClient.ts` ve `src/components/database/BaseView.tsx` güncellendi:
   - Yeni oluşturulan `.base` dosyaları artık varsayılan 6 özelliği (`Durum`, `Öncelik`, `Sorumlu`, `Son Tarih`, `Tamamlandı`, `Etiketler`) eklemeden **tamamen boş (`properties: []`)** olarak oluşturulur; ileride eklenecek Base şablonları için isteğe bağlı `options.properties` parametresi desteklenir.

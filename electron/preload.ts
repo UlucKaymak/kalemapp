@@ -35,6 +35,8 @@ const api: KalemAPI = {
   deleteNote: (noteId) => ipcRenderer.invoke('note:delete', noteId),
   createFolder: (parentFolder, name) =>
     ipcRenderer.invoke('folder:create', parentFolder, name),
+  renameFolder: (folderPath, newName) =>
+    ipcRenderer.invoke('folder:rename', folderPath, newName),
   deleteFolder: (folderPath) => ipcRenderer.invoke('folder:delete', folderPath),
   revealInFileManager: (relativePath) =>
     ipcRenderer.invoke('fs:reveal', relativePath),
@@ -127,6 +129,7 @@ const api: KalemAPI = {
   saveAsset: (payload) => ipcRenderer.invoke('asset:save', payload),
   pickAssetFile: (options) => ipcRenderer.invoke('asset:pick', options),
   openAsset: (relativePath) => ipcRenderer.invoke('asset:open', relativePath),
+  fetchLinkPreview: (url) => ipcRenderer.invoke('link:fetch-preview', url),
   resolveAssetUrl: (relativePath) => {
     if (!relativePath) return '';
     if (/^(https?:|data:|blob:|kalem-asset:|terracota-asset:)/i.test(relativePath)) {
