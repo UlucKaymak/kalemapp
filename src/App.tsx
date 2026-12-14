@@ -4639,14 +4639,17 @@ export const App: React.FC = () => {
     ]
   );
 
-  const isDrawableTab = (tab: EditorTab | null) =>
-    Boolean(
-      tab &&
-        (tab.kind === 'note' ||
-          tab.kind === 'database' ||
-          tab.kind === 'canvas' ||
-          tab.kind === 'graph')
-    );
+  const isDrawableTab = (tab: EditorTab | null, mode: 'rich' | 'source' = 'rich') => {
+    if (!tab) return false;
+    if (tab.kind === 'graph') return true;
+    if (
+      mode === 'source' &&
+      (tab.kind === 'note' || tab.kind === 'database' || tab.kind === 'canvas')
+    ) {
+      return false;
+    }
+    return tab.kind === 'note' || tab.kind === 'database' || tab.kind === 'canvas';
+  };
 
   const tabHasInkStrokes = (tab: EditorTab | null) => {
     if (!tab) return false;
@@ -5101,9 +5104,11 @@ export const App: React.FC = () => {
                 editorMode={editorMode}
                 isNoteActive={activeTab?.kind === 'note'}
                 activeTabKind={activeTab?.kind}
-                canDraw={vaultIdentity.canDrawInk && isDrawableTab(activeTab)}
+                canDraw={vaultIdentity.canDrawInk && isDrawableTab(activeTab, editorMode)}
                 isDrawActive={
-                  vaultIdentity.canDrawInk && primaryInkActive && isDrawableTab(activeTab)
+                  vaultIdentity.canDrawInk &&
+                  primaryInkActive &&
+                  isDrawableTab(activeTab, editorMode)
                 }
                 hasInkStrokes={tabHasInkStrokes(activeTab)}
                 isSplitOpen={isSplitOpen}
@@ -5140,9 +5145,13 @@ export const App: React.FC = () => {
                   setModal({ type: 'folder', parentFolder: '' });
                   setModalInput('');
                 }}
-                onToggleEditorMode={() =>
-                  setEditorMode((m) => (m === 'rich' ? 'source' : 'rich'))
-                }
+                onToggleEditorMode={() => {
+                  setEditorMode((m) => {
+                    const next = m === 'rich' ? 'source' : 'rich';
+                    if (next === 'source') setPrimaryInkActive(false);
+                    return next;
+                  });
+                }}
               />
               <div
                 className="flex-1 flex min-w-0 min-h-0 overflow-hidden relative"
@@ -5503,8 +5512,14 @@ export const App: React.FC = () => {
                     editorMode={splitEditorMode}
                     isNoteActive={splitTab.kind === 'note'}
                     activeTabKind={splitTab.kind}
-                    canDraw={isDrawableTab(splitTab)}
-                    isDrawActive={splitInkActive && isDrawableTab(splitTab)}
+                    canDraw={
+                      vaultIdentity.canDrawInk && isDrawableTab(splitTab, splitEditorMode)
+                    }
+                    isDrawActive={
+                      vaultIdentity.canDrawInk &&
+                      splitInkActive &&
+                      isDrawableTab(splitTab, splitEditorMode)
+                    }
                     hasInkStrokes={tabHasInkStrokes(splitTab)}
                     isGroupFocused={focusedGroup === 'split'}
                     showNewPageButton={interfacePrefs.newPageSlots.includes('tabBar')}
@@ -5539,9 +5554,13 @@ export const App: React.FC = () => {
                       setModal({ type: 'folder', parentFolder: '' });
                       setModalInput('');
                     }}
-                    onToggleEditorMode={() =>
-                      setSplitEditorMode((m) => (m === 'rich' ? 'source' : 'rich'))
-                    }
+                    onToggleEditorMode={() => {
+                      setSplitEditorMode((m) => {
+                        const next = m === 'rich' ? 'source' : 'rich';
+                        if (next === 'source') setSplitInkActive(false);
+                        return next;
+                      });
+                    }}
                   />
 
                   <div

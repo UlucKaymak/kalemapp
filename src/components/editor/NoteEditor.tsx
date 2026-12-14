@@ -4994,23 +4994,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           </div>
         </div>
       ) : (
-        /* VS Code Monospace Raw Markdown Source View */
+        /* VS Code Monospace Raw Markdown Source View (no Ink Overlay on raw source) */
         <div
           ref={sourceContainerRef}
           className="flex-1 flex flex-col p-6 overflow-hidden relative"
         >
-          <InkLayer
-            docKey={`note:${note.id}`}
-            active={inkActive}
-            settings={inkSettings}
-            onUpdateSettings={updateInkSettings}
-            onDeactivate={() => onSetInkActive?.(false)}
-            onAutoActivate={() => onSetInkActive?.(true)}
-            coordOrigin="center-x"
-            hostRef={sourceContainerRef}
-            onStrokeCountChange={reportInkStrokeCount}
-            disableBlockAnchors
-          />
           <div className="text-[11px] font-mono-code text-[var(--text-muted)] mb-2 flex items-center justify-between">
             <span>
               {isEn

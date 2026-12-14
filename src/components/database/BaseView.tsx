@@ -452,20 +452,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
         readOnly={readOnly}
         error={sourceError}
         onChange={handleSourceChange}
-      >
-        <InkLayer
-          docKey={`base:${base.id}`}
-          active={inkActive}
-          settings={inkSettings}
-          onUpdateSettings={updateInkSettings}
-          onDeactivate={() => onSetInkActive?.(false)}
-          onAutoActivate={() => onSetInkActive?.(true)}
-          coordOrigin="center-x"
-          hostRef={sourceContainerRef}
-          onStrokeCountChange={reportInkStrokeCount}
-          disableBlockAnchors
-        />
-      </RawSourceEditor>
+      />
     );
   }
 

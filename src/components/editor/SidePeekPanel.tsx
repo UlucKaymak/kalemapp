@@ -129,30 +129,38 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => setInkActive((v) => !v)}
-            title={
-              inkActive
-                ? isEn
-                  ? 'Exit Pen Mode (Esc)'
-                  : 'Kalem Modundan Çık (Esc)'
-                : isEn
-                  ? 'Pen Mode'
-                  : 'Kalem Modu'
-            }
-            className={`p-1.5 rounded-md cursor-pointer transition outline-none ${
-              inkActive
-                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)]'
-            }`}
-          >
-            <PenTool size={13} />
-          </button>
+          {mode === 'rich' && (
+            <button
+              type="button"
+              onClick={() => setInkActive((v) => !v)}
+              title={
+                inkActive
+                  ? isEn
+                    ? 'Exit Pen Mode (Esc)'
+                    : 'Kalem Modundan Çık (Esc)'
+                  : isEn
+                    ? 'Pen Mode'
+                    : 'Kalem Modu'
+              }
+              className={`p-1.5 rounded-md cursor-pointer transition outline-none ${
+                inkActive
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)]'
+              }`}
+            >
+              <PenTool size={13} />
+            </button>
+          )}
 
           <button
             type="button"
-            onClick={() => setMode((m) => (m === 'rich' ? 'source' : 'rich'))}
+            onClick={() => {
+              setMode((m) => {
+                const next = m === 'rich' ? 'source' : 'rich';
+                if (next === 'source') setInkActive(false);
+                return next;
+              });
+            }}
             title={
               mode === 'rich'
                 ? isEn
