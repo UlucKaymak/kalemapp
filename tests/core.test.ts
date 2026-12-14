@@ -31,6 +31,9 @@ import {
   computeTwoWayRelationSyncPatches,
   findPairedRelation,
   getBaseSourceFolder,
+  getFilterRuleValues,
+  matchesFilterRule,
+  normalizeBaseConfig,
   noteMatchesBase,
   parseBaseFileContent,
   pickDefaultStatusValue,
@@ -2786,5 +2789,147 @@ describe('Base & Property Option Rename Propagation', () => {
       await fs.rm(vaultDir, { recursive: true, force: true });
       await fs.rm(extDir, { recursive: true, force: true });
     }
+  });
+
+  it('supports multi-option Base filters (OR for equals/contains, NOR for not_equals/not_contains), YAML persistence, option rename, and filter-aware record creation', () => {
+    const props: BasePropertyDef[] = [
+      {
+        key: 'status',
+        label: 'Status',
+        type: 'status',
+        options: [
+          { value: 'Not started', color: 'slate', group: 'todo' },
+          { value: 'In progress', color: 'amber', group: 'in_progress' },
+          { value: 'Review', color: 'indigo', group: 'in_progress' },
+          { value: 'Done', color: 'sage', group: 'complete' },
+        ],
+      },
+      {
+        key: 'labels',
+        label: 'Labels',
+        type: 'multi_select',
+        options: [
+          { value: 'Frontend', color: 'indigo' },
+          { value: 'Backend', color: 'amber' },
+          { value: 'Urgent', color: 'crimson' },
+        ],
+      },
+      { key: 'tags', label: 'Tags', type: 'tags' },
+    ];
+
+    const makeNote = (
+      id: string,
+      status: string,
+      labels: string[],
+      tags: string[]
+    ): NoteSummary => ({
+      id,
+      name: id.replace(/\.md$/, ''),
+      path: id,
+      folder: 'Tasks',
+      title: id.replace(/\.md$/, ''),
+      excerpt: '',
+      tags,
+      frontmatter: { status, labels, tags },
+      links: [],
+      wordCount: 5,
+      updatedAt: 1000,
+      createdAt: 1000,
+    });
+
+    const notes = [
+      makeNote('A.md', 'Not started', ['Frontend'], ['ui']),
+      makeNote('B.md', 'In progress', ['Backend'], ['api']),
+      makeNote('C.md', 'Review', ['Urgent'], ['release']),
+      makeNote('D.md', 'Done', ['Frontend', 'Urgent'], ['done']),
+    ];
+
+    // 1. Multi-option equals (OR): status is "Not started" OR "Review"
+    const ruleEqMulti: BaseFilterRule = {
+      id: 'f1',
+      property: 'status',
+      operator: 'equals',
+      value: 'Not started',
+      values: ['Not started', 'Review'],
+    };
+    expect(getFilterRuleValues(ruleEqMulti)).toEqual(['Not started', 'Review']);
+    const eqMatches = applyBaseFiltersAndSorts(notes, props, [ruleEqMulti], [], '');
+    expect(eqMatches.map((n) => n.id)).toEqual(['A.md', 'C.md']);
+
+    // 2. Multi-option not_equals (NOR): status is neither "Not started" nor "Done"
+    const ruleNeqMulti: BaseFilterRule = {
+      id: 'f2',
+      property: 'status',
+      operator: 'not_equals',
+      value: 'Not started',
+      values: ['Not started', 'Done'],
+    };
+    const neqMatches = applyBaseFiltersAndSorts(notes, props, [ruleNeqMulti], [], '');
+    expect(neqMatches.map((n) => n.id)).toEqual(['B.md', 'C.md']);
+
+    // 3. Multi-option contains / not_contains on multi_select & tags
+    const ruleMultiContains: BaseFilterRule = {
+      id: 'f3',
+      property: 'labels',
+      operator: 'contains',
+      value: 'Backend',
+      values: ['Backend', 'Urgent'],
+    };
+    expect(
+      applyBaseFiltersAndSorts(notes, props, [ruleMultiContains], [], '').map((n) => n.id)
+    ).toEqual(['B.md', 'C.md', 'D.md']);
+
+    const ruleTagsNotContains: BaseFilterRule = {
+      id: 'f4',
+      property: 'tags',
+      operator: 'not_contains',
+      value: '#api',
+      values: ['#api', '#done'],
+    };
+    expect(
+      applyBaseFiltersAndSorts(notes, props, [ruleTagsNotContains], [], '').map((n) => n.id)
+    ).toEqual(['A.md', 'C.md']);
+
+    // 4. Filter-aware record creation respects multi-option positive & negative filters
+    const created1 = buildNewRecordFromFilters(props, [ruleEqMulti]);
+    expect(created1.frontmatter.status).toBe('Not started');
+    const created2 = buildNewRecordFromFilters(props, [ruleNeqMulti]);
+    expect(created2.frontmatter.status).toBe('In progress');
+    expect(matchesFilterRule(makeNote('New.md', String(created2.frontmatter.status), [], []), ruleNeqMulti, props[0])).toBe(true);
+
+    // 5. Option rename updates rule.values cleanly + YAML round-trip preserves rule.values
+    const baseCfg = normalizeBaseConfig(
+      {
+        name: 'Tasks',
+        sourceFolder: 'Tasks',
+        properties: props,
+        views: [
+          {
+            id: 'v1',
+            name: 'Active',
+            type: 'table',
+            filters: [ruleEqMulti],
+            sorts: [],
+            hiddenProperties: [],
+            calculations: {},
+          },
+        ],
+      },
+      'Tasks.base',
+      'Tasks',
+      props
+    );
+    const renamed = renameOptionInBaseConfig(
+      baseCfg,
+      'status',
+      props[0].options!.map((o) => (o.value === 'Review' ? { ...o, value: 'QA Review' } : o)),
+      'Review',
+      'QA Review'
+    );
+    expect(renamed.views[0].filters[0].values).toEqual(['Not started', 'QA Review']);
+
+    const yaml = serializeBaseFileContent(renamed);
+    const reparsed = normalizeBaseConfig(parseBaseFileContent(yaml), 'Tasks.base', 'Tasks', props);
+    expect(reparsed.views[0].filters[0].values).toEqual(['Not started', 'QA Review']);
   });
 });

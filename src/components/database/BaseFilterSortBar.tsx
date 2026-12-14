@@ -11,7 +11,7 @@ import type {
 } from '@shared/types';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
-import { resolveRelationFolder } from '@shared/baseEngine';
+import { getFilterRuleValues, resolveRelationFolder } from '@shared/baseEngine';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
   BADGE_STYLES,
@@ -228,6 +228,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
   const [pickingFilterProp, setPickingFilterProp] = useState(false);
   const [propQuery, setPropQuery] = useState('');
   const [expandedRuleId, setExpandedRuleId] = useState<string | null>(null);
+  const [valueSearchQuery, setValueSearchQuery] = useState('');
   const [openOpMenu, setOpenOpMenu] = useState<{
     ruleId: string;
     anchorEl: HTMLElement;
@@ -248,6 +249,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
     setPickingFilterProp(false);
     setPickingSortProp(false);
     setExpandedRuleId(null);
+    setValueSearchQuery('');
     setOpenOpMenu(null);
     setOpCoords(null);
     setPropQuery('');
@@ -299,17 +301,32 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
     [base.properties, isEn]
   );
 
+  const allVaultTags = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const n of notes) {
+      for (const rawTag of n.tags || []) {
+        const clean = String(rawTag || '').replace(/^#/, '').trim();
+        if (!clean) continue;
+        const key = clean.toLowerCase();
+        if (!seen.has(key)) seen.set(key, clean);
+      }
+    }
+    return Array.from(seen.values()).sort((a, b) => a.localeCompare(b, locale));
+  }, [notes, locale]);
+
   const filterTooltip =
     view.filters.length > 0
       ? view.filters
-          .map(
-            (r) =>
-              `${getPropLabel(r.property)} ${opSymbol(r.operator, isEn)}${
-                r.operator !== 'is_empty' && r.operator !== 'is_not_empty' && r.value
-                  ? ` ${r.value}`
-                  : ''
-              }`
-          )
+          .map((r) => {
+            const vals = getFilterRuleValues(r);
+            return `${getPropLabel(r.property)} ${opSymbol(r.operator, isEn)}${
+              r.operator !== 'is_empty' &&
+              r.operator !== 'is_not_empty' &&
+              vals.length > 0
+                ? ` ${vals.join(', ')}`
+                : ''
+            }`;
+          })
           .join(' · ')
       : isEn
         ? 'Filter'
@@ -328,6 +345,31 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
     onChangeView({
       filters: view.filters.map((r) => (r.id === ruleId ? { ...r, ...patch } : r)),
     });
+  };
+
+  const toggleRuleValue = (rule: BaseFilterRule, optionValue: string) => {
+    const trimmed = optionValue.trim();
+    if (!trimmed) return;
+    const current = getFilterRuleValues(rule);
+    const lower = trimmed.toLowerCase();
+    const exists = current.some((v) => v.toLowerCase() === lower);
+    const next = exists
+      ? current.filter((v) => v.toLowerCase() !== lower)
+      : [...current, trimmed];
+    updateRule(rule.id, {
+      value: next[0] || '',
+      values: next.length > 0 ? next : undefined,
+    });
+  };
+
+  const clearRuleValues = (rule: BaseFilterRule) => {
+    updateRule(rule.id, { value: '', values: undefined });
+  };
+
+  const toggleExpandedRule = (ruleId: string) => {
+    setOpenOpMenu(null);
+    setValueSearchQuery('');
+    setExpandedRuleId((curr) => (curr === ruleId ? null : ruleId));
   };
 
   const removeRule = (ruleId: string) => {
@@ -402,62 +444,126 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
         prop.type === 'status' && (!prop.options || prop.options.length === 0)
           ? DEFAULT_STATUS_OPTIONS
           : prop.options || [];
-      const colors = rule.value ? getOptionColors(options, rule.value) : null;
+      const selectedVals = getFilterRuleValues(rule);
+      const visibleVals = selectedVals.slice(0, 2);
+      const overflow = selectedVals.length - visibleVals.length;
       return (
         <button
           type="button"
-          onClick={() => {
-            setOpenOpMenu(null);
-            setExpandedRuleId((curr) => (curr === rule.id ? null : rule.id));
-          }}
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none min-h-[24px]"
+          onClick={() => toggleExpandedRule(rule.id)}
+          title={selectedVals.length > 0 ? selectedVals.join(', ') : undefined}
+          className="inline-flex items-center flex-wrap gap-1 px-1.5 py-0.5 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none min-h-[24px] max-w-full"
         >
-          {rule.value ? (
-            <TagPill
-              label={rule.value}
-              colors={colors}
-              pill={prop.type === 'status'}
-            />
+          {visibleVals.length > 0 ? (
+            <>
+              {visibleVals.map((val) => (
+                <TagPill
+                  key={val}
+                  label={val}
+                  colors={getOptionColors(options, val)}
+                  pill={prop.type === 'status'}
+                />
+              ))}
+              {overflow > 0 && (
+                <span className="text-[10.5px] font-mono-code px-1 py-0.5 rounded bg-[var(--vsc-subtle)] text-[var(--text-secondary)]">
+                  +{overflow}
+                </span>
+              )}
+            </>
           ) : (
             <span className="text-[11.5px] text-[var(--text-muted)] px-1">
-              {isEn ? 'Select option…' : 'Seçenek seç…'}
+              {isEn ? 'Select options…' : 'Seçenek seç…'}
             </span>
           )}
-          <ChevronDown size={11} className="text-[var(--text-muted)]" />
+          <ChevronDown size={11} className="text-[var(--text-muted)] shrink-0" />
+        </button>
+      );
+    }
+
+    if (prop?.type === 'tags') {
+      const selectedVals = getFilterRuleValues(rule);
+      const visibleVals = selectedVals.slice(0, 2);
+      const overflow = selectedVals.length - visibleVals.length;
+      return (
+        <button
+          type="button"
+          onClick={() => toggleExpandedRule(rule.id)}
+          title={selectedVals.length > 0 ? selectedVals.map((t) => `#${t.replace(/^#/, '')}`).join(', ') : undefined}
+          className="inline-flex items-center flex-wrap gap-1 px-1.5 py-0.5 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none min-h-[24px] max-w-full"
+        >
+          {visibleVals.length > 0 ? (
+            <>
+              {visibleVals.map((tag) => {
+                const clean = tag.replace(/^#/, '');
+                return (
+                  <span
+                    key={clean}
+                    className="inline-flex items-center px-1.5 py-0.5 rounded bg-[var(--vsc-subtle)] text-[11px] font-medium text-[var(--text-primary)]"
+                  >
+                    #{clean}
+                  </span>
+                );
+              })}
+              {overflow > 0 && (
+                <span className="text-[10.5px] font-mono-code px-1 py-0.5 rounded bg-[var(--vsc-subtle)] text-[var(--text-secondary)]">
+                  +{overflow}
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="text-[11.5px] text-[var(--text-muted)] px-1">
+              {isEn ? 'Select tags…' : 'Etiket seç…'}
+            </span>
+          )}
+          <ChevronDown size={11} className="text-[var(--text-muted)] shrink-0" />
         </button>
       );
     }
 
     if (prop?.type === 'person') {
-      const matched = members.find(
-        (m) =>
-          m.name.toLowerCase() === rule.value.toLowerCase() ||
-          m.handle.toLowerCase() === rule.value.toLowerCase()
-      );
+      const selectedVals = getFilterRuleValues(rule);
+      const resolvedPeople = selectedVals.map((val) => {
+        const matched = members.find(
+          (m) =>
+            m.name.toLowerCase() === val.toLowerCase() ||
+            m.handle.toLowerCase() === val.toLowerCase()
+        );
+        return {
+          key: val,
+          label: matched?.name || val,
+          badge: matched?.icon || val.slice(0, 2).toUpperCase(),
+        };
+      });
       return (
         <button
           type="button"
-          onClick={() => {
-            setOpenOpMenu(null);
-            setExpandedRuleId((curr) => (curr === rule.id ? null : rule.id));
-          }}
-          className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none min-h-[24px]"
+          onClick={() => toggleExpandedRule(rule.id)}
+          title={resolvedPeople.length > 0 ? resolvedPeople.map((p) => p.label).join(', ') : undefined}
+          className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none min-h-[24px] max-w-full"
         >
-          {rule.value ? (
+          {resolvedPeople.length > 0 ? (
             <>
-              <span className="w-4 h-4 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-primary)] text-[9px] font-bold flex items-center justify-center">
-                {matched?.icon || rule.value.slice(0, 2).toUpperCase()}
+              <span className="flex items-center -space-x-1 shrink-0">
+                {resolvedPeople.slice(0, 2).map((p) => (
+                  <span
+                    key={p.key}
+                    className="w-4 h-4 rounded-full bg-[var(--vsc-subtle)] ring-1 ring-[var(--vsc-elevated)] text-[9px] font-bold text-[var(--text-primary)] flex items-center justify-center"
+                  >
+                    {p.badge}
+                  </span>
+                ))}
               </span>
-              <span className="text-[11.5px] text-[var(--text-primary)] font-medium">
-                {matched?.name || rule.value}
+              <span className="text-[11.5px] text-[var(--text-primary)] font-medium truncate">
+                {resolvedPeople[0].label}
+                {resolvedPeople.length > 1 ? ` +${resolvedPeople.length - 1}` : ''}
               </span>
             </>
           ) : (
             <span className="text-[11.5px] text-[var(--text-muted)]">
-              {isEn ? 'Select person…' : 'Kişi seç…'}
+              {isEn ? 'Select people…' : 'Kişi seç…'}
             </span>
           )}
-          <ChevronDown size={11} className="text-[var(--text-muted)]" />
+          <ChevronDown size={11} className="text-[var(--text-muted)] shrink-0" />
         </button>
       );
     }
@@ -466,10 +572,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
       return (
         <button
           type="button"
-          onClick={() => {
-            setOpenOpMenu(null);
-            setExpandedRuleId((curr) => (curr === rule.id ? null : rule.id));
-          }}
+          onClick={() => toggleExpandedRule(rule.id)}
           className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] hover:border-[var(--vsc-border-strong)] cursor-pointer outline-none min-h-[24px]"
         >
           <Calendar size={11} className="text-[var(--text-muted)]" />
@@ -481,17 +584,22 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
     }
 
     if (prop?.type === 'relation') {
+      const selectedVals = getFilterRuleValues(rule);
       return (
         <button
           type="button"
-          onClick={() => {
-            setOpenOpMenu(null);
-            setExpandedRuleId((curr) => (curr === rule.id ? null : rule.id));
-          }}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] hover:border-[var(--vsc-border-strong)] cursor-pointer outline-none min-h-[24px] max-w-[140px]"
+          onClick={() => toggleExpandedRule(rule.id)}
+          title={selectedVals.length > 0 ? selectedVals.join(', ') : undefined}
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] hover:border-[var(--vsc-border-strong)] cursor-pointer outline-none min-h-[24px] max-w-[165px]"
         >
           <span className="text-[11.5px] text-[var(--text-primary)] truncate">
-            {rule.value || (isEn ? 'Select page…' : 'Sayfa seç…')}
+            {selectedVals.length > 0
+              ? selectedVals.length === 1
+                ? selectedVals[0]
+                : `${selectedVals[0]} +${selectedVals.length - 1}`
+              : isEn
+                ? 'Select pages…'
+                : 'Sayfa seç…'}
           </span>
           <ChevronDown size={11} className="text-[var(--text-muted)] shrink-0" />
         </button>
@@ -519,6 +627,53 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
       return null;
     }
 
+    const renderMultiPickerFooter = (selectedCount: number) => (
+      <div className="mt-1.5 pt-1.5 border-t border-[var(--vsc-border)]/60 flex items-center justify-between text-[11px]">
+        <div className="flex items-center gap-2 text-[var(--text-muted)]">
+          <span>
+            {selectedCount > 0
+              ? isEn
+                ? `${selectedCount} selected`
+                : `${selectedCount} seçili`
+              : isEn
+                ? 'Select multiple options'
+                : 'Birden fazla seçenek seçebilirsiniz'}
+          </span>
+          {selectedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => clearRuleValues(rule)}
+              className="text-[var(--text-secondary)] hover:text-[var(--crimson)] cursor-pointer outline-none"
+            >
+              {isEn ? 'Clear' : 'Temizle'}
+            </button>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setExpandedRuleId(null);
+            setValueSearchQuery('');
+          }}
+          className="px-2 py-0.5 rounded bg-[var(--vsc-hover)] hover:bg-[var(--vsc-subtle)] text-[var(--text-primary)] font-medium cursor-pointer outline-none"
+        >
+          {isEn ? 'Done' : 'Tamam'}
+        </button>
+      </div>
+    );
+
+    const renderCheckboxIcon = (checked: boolean) => (
+      <span
+        className={`w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0 transition ${
+          checked
+            ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
+            : 'border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]'
+        }`}
+      >
+        {checked && <Check size={10} strokeWidth={3} />}
+      </span>
+    );
+
     if (
       prop &&
       (prop.type === 'status' ||
@@ -530,59 +685,157 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
         prop.type === 'status' && (!prop.options || prop.options.length === 0)
           ? DEFAULT_STATUS_OPTIONS
           : prop.options || [];
+      const selectedVals = getFilterRuleValues(rule);
+      const selectedSet = new Set(selectedVals.map((v) => v.toLowerCase()));
+      const q = valueSearchQuery.trim().toLowerCase();
+      const filteredOpts = q
+        ? options.filter((o) => o.value.toLowerCase().includes(q))
+        : options;
       return (
-        <div className="mt-1.5 pt-1.5 border-t border-[var(--vsc-border)]/70 max-h-48 overflow-y-auto space-y-0.5">
-          {options.map((opt) => {
-            const selected = rule.value === opt.value;
-            const c = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
-            return (
+        <div className="mt-1.5 pt-1.5 border-t border-[var(--vsc-border)]/70">
+          {options.length > 6 && (
+            <div className="flex items-center gap-1.5 px-2 py-1 mb-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]">
+              <Search size={11} className="text-[var(--text-muted)] shrink-0" />
+              <input
+                type="text"
+                value={valueSearchQuery}
+                onChange={(e) => setValueSearchQuery(e.target.value)}
+                placeholder={isEn ? 'Filter options...' : 'Seçenek ara...'}
+                className="w-full bg-transparent text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+              />
+            </div>
+          )}
+          <div className="max-h-48 overflow-y-auto space-y-0.5">
+            {filteredOpts.map((opt) => {
+              const selected = selectedSet.has(opt.value.toLowerCase());
+              const c = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => toggleRuleValue(rule, opt.value)}
+                  className={`w-full flex items-center gap-2 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none ${
+                    selected ? 'bg-[var(--vsc-hover)]/75' : ''
+                  }`}
+                >
+                  {renderCheckboxIcon(selected)}
+                  <TagPill label={opt.value} colors={c} pill={prop.type === 'status'} />
+                </button>
+              );
+            })}
+            {filteredOpts.length === 0 && (
+              <div className="px-2 py-2 text-[11px] text-[var(--text-muted)] text-center">
+                {isEn ? 'No options' : 'Seçenek yok'}
+              </div>
+            )}
+          </div>
+          {renderMultiPickerFooter(selectedVals.length)}
+        </div>
+      );
+    }
+
+    if (prop?.type === 'tags') {
+      const selectedVals = getFilterRuleValues(rule).map((t) => t.replace(/^#/, ''));
+      const selectedSet = new Set(selectedVals.map((v) => v.toLowerCase()));
+      const q = valueSearchQuery.replace(/^#/, '').trim();
+      const qLower = q.toLowerCase();
+      const candidateTags = Array.from(new Set([...allVaultTags, ...selectedVals]));
+      const filteredTags = qLower
+        ? candidateTags.filter((t) => t.toLowerCase().includes(qLower))
+        : candidateTags;
+      const canAddCustom = Boolean(q) && !candidateTags.some((t) => t.toLowerCase() === qLower);
+      return (
+        <div className="mt-1.5 pt-1.5 border-t border-[var(--vsc-border)]/70">
+          <div className="flex items-center gap-1.5 px-2 py-1 mb-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]">
+            <Search size={11} className="text-[var(--text-muted)] shrink-0" />
+            <input
+              autoFocus
+              type="text"
+              value={valueSearchQuery}
+              onChange={(e) => setValueSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && q) {
+                  e.preventDefault();
+                  toggleRuleValue(rule, q);
+                  setValueSearchQuery('');
+                }
+              }}
+              placeholder={isEn ? 'Search or add tag...' : 'Etiket ara veya ekle...'}
+              className="w-full bg-transparent text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+            />
+          </div>
+          <div className="max-h-44 overflow-y-auto space-y-0.5">
+            {canAddCustom && (
               <button
-                key={opt.value}
                 type="button"
                 onClick={() => {
-                  updateRule(rule.id, { value: selected ? '' : opt.value });
-                  setExpandedRuleId(null);
+                  toggleRuleValue(rule, q);
+                  setValueSearchQuery('');
                 }}
-                className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none ${
-                  selected ? 'bg-[var(--vsc-hover)]' : ''
-                }`}
+                className="w-full flex items-center gap-2 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-xs text-[var(--accent)] cursor-pointer outline-none"
               >
-                <TagPill label={opt.value} colors={c} pill={prop.type === 'status'} />
-                {selected && <Check size={12} className="text-[var(--text-primary)] shrink-0" />}
+                <Plus size={12} />
+                <span>#{q}</span>
               </button>
-            );
-          })}
+            )}
+            {filteredTags.map((tag) => {
+              const selected = selectedSet.has(tag.toLowerCase());
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleRuleValue(rule, tag)}
+                  className={`w-full flex items-center gap-2 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none ${
+                    selected ? 'bg-[var(--vsc-hover)]/75' : ''
+                  }`}
+                >
+                  {renderCheckboxIcon(selected)}
+                  <span className="text-xs text-[var(--text-primary)] truncate">#{tag}</span>
+                </button>
+              );
+            })}
+            {filteredTags.length === 0 && !canAddCustom && (
+              <div className="px-2 py-2 text-[11px] text-[var(--text-muted)] text-center">
+                {isEn ? 'No tags found' : 'Etiket bulunamadı'}
+              </div>
+            )}
+          </div>
+          {renderMultiPickerFooter(selectedVals.length)}
         </div>
       );
     }
 
     if (prop?.type === 'person') {
+      const selectedVals = getFilterRuleValues(rule);
+      const selectedSet = new Set(selectedVals.map((v) => v.toLowerCase()));
       return (
-        <div className="mt-1.5 pt-1.5 border-t border-[var(--vsc-border)]/70 max-h-44 overflow-y-auto space-y-0.5">
-          {members.map((m) => {
-            const selected = rule.value.toLowerCase() === m.name.toLowerCase();
-            return (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => {
-                  updateRule(rule.id, { value: selected ? '' : m.name });
-                  setExpandedRuleId(null);
-                }}
-                className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none ${
-                  selected ? 'bg-[var(--vsc-hover)]' : ''
-                }`}
-              >
-                <span className="flex items-center gap-2 min-w-0">
-                  <span className="w-5 h-5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-primary)] text-[10px] font-bold flex items-center justify-center shrink-0">
-                    {m.icon || m.name.slice(0, 2).toUpperCase()}
+        <div className="mt-1.5 pt-1.5 border-t border-[var(--vsc-border)]/70">
+          <div className="max-h-44 overflow-y-auto space-y-0.5">
+            {members.map((m) => {
+              const selected =
+                selectedSet.has(m.name.toLowerCase()) ||
+                selectedSet.has(m.handle.toLowerCase());
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => toggleRuleValue(rule, m.name)}
+                  className={`w-full flex items-center gap-2 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none ${
+                    selected ? 'bg-[var(--vsc-hover)]/75' : ''
+                  }`}
+                >
+                  {renderCheckboxIcon(selected)}
+                  <span className="flex items-center gap-2 min-w-0">
+                    <span className="w-5 h-5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-primary)] text-[10px] font-bold flex items-center justify-center shrink-0">
+                      {m.icon || m.name.slice(0, 2).toUpperCase()}
+                    </span>
+                    <span className="text-xs text-[var(--text-primary)] truncate">{m.name}</span>
                   </span>
-                  <span className="text-xs text-[var(--text-primary)] truncate">{m.name}</span>
-                </span>
-                {selected && <Check size={12} className="text-[var(--text-primary)] shrink-0" />}
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
+          </div>
+          {renderMultiPickerFooter(selectedVals.length)}
         </div>
       );
     }
@@ -593,7 +846,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
           <DatePickerCalendar
             value={rule.value}
             onSelect={(iso) => {
-              updateRule(rule.id, { value: iso || '' });
+              updateRule(rule.id, { value: iso || '', values: undefined });
               setExpandedRuleId(null);
             }}
           />
@@ -613,37 +866,65 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
               n.folder.startsWith(`${targetFolder}/`)
           )
         : notes;
+      const selectedVals = getFilterRuleValues(rule);
+      const selectedSet = new Set(selectedVals.map((v) => v.toLowerCase()));
+      const q = valueSearchQuery.trim().toLowerCase();
+      const filteredCands = q
+        ? candidates.filter(
+            (c) =>
+              c.title.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)
+          )
+        : candidates;
       return (
-        <div className="mt-1.5 pt-1.5 border-t border-[var(--vsc-border)]/70 max-h-44 overflow-y-auto space-y-0.5">
-          {candidates.slice(0, 30).map((cand) => {
-            const selected = rule.value.toLowerCase() === cand.name.toLowerCase();
-            return (
-              <button
-                key={cand.id}
-                type="button"
-                onClick={() => {
-                  updateRule(rule.id, { value: selected ? '' : cand.name });
-                  setExpandedRuleId(null);
-                }}
-                className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none ${
-                  selected ? 'bg-[var(--vsc-hover)]' : ''
-                }`}
-              >
-                <span className="flex items-center gap-1.5 min-w-0">
-                  <AppIcon
-                    icon={cand.icon}
-                    fallback="file-text"
-                    size={12}
-                    className="text-[var(--text-muted)]"
-                  />
-                  <span className="text-xs text-[var(--text-primary)] truncate">
-                    {cand.title}
+        <div className="mt-1.5 pt-1.5 border-t border-[var(--vsc-border)]/70">
+          {candidates.length > 6 && (
+            <div className="flex items-center gap-1.5 px-2 py-1 mb-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]">
+              <Search size={11} className="text-[var(--text-muted)] shrink-0" />
+              <input
+                type="text"
+                value={valueSearchQuery}
+                onChange={(e) => setValueSearchQuery(e.target.value)}
+                placeholder={isEn ? 'Search pages...' : 'Sayfa ara...'}
+                className="w-full bg-transparent text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+              />
+            </div>
+          )}
+          <div className="max-h-44 overflow-y-auto space-y-0.5">
+            {filteredCands.slice(0, 40).map((cand) => {
+              const selected =
+                selectedSet.has(cand.name.toLowerCase()) ||
+                selectedSet.has(cand.title.toLowerCase());
+              return (
+                <button
+                  key={cand.id}
+                  type="button"
+                  onClick={() => toggleRuleValue(rule, cand.name)}
+                  className={`w-full flex items-center gap-2 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none ${
+                    selected ? 'bg-[var(--vsc-hover)]/75' : ''
+                  }`}
+                >
+                  {renderCheckboxIcon(selected)}
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <AppIcon
+                      icon={cand.icon}
+                      fallback="file-text"
+                      size={12}
+                      className="text-[var(--text-muted)] shrink-0"
+                    />
+                    <span className="text-xs text-[var(--text-primary)] truncate">
+                      {cand.title}
+                    </span>
                   </span>
-                </span>
-                {selected && <Check size={12} className="text-[var(--text-primary)] shrink-0" />}
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
+            {filteredCands.length === 0 && (
+              <div className="px-2 py-2 text-[11px] text-[var(--text-muted)] text-center">
+                {isEn ? 'No pages found' : 'Sayfa bulunamadı'}
+              </div>
+            )}
+          </div>
+          {renderMultiPickerFooter(selectedVals.length)}
         </div>
       );
     }
@@ -727,7 +1008,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
       {openMenu === 'filter' && (
         <FloatingPanel
           anchorEl={filterBtnRef.current}
-          width={showFilterPropertyPicker ? 248 : 372}
+          width={showFilterPropertyPicker ? 248 : 396}
           onClose={closeMenu}
         >
           {showFilterPropertyPicker ? (

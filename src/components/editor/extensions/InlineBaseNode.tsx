@@ -74,11 +74,16 @@ function parseQuickFilter(filterStr: string): BaseFilterRule[] {
   for (const part of filterStr.split(';')) {
     const [prop, val] = part.split('=').map((s) => s.trim());
     if (prop && val) {
+      const multi = val
+        .split('|')
+        .map((v) => v.trim())
+        .filter(Boolean);
       rules.push({
         id: `inline-${prop}`,
         property: prop,
         operator: 'contains',
-        value: val,
+        value: multi[0] || val,
+        ...(multi.length > 1 ? { values: multi } : {}),
       });
     }
   }

@@ -155,6 +155,8 @@ export interface BaseFilterRule {
   property: string;
   operator: BaseFilterOperator;
   value: string;
+  /** Optional multi-option values for Notion-style multi-select filters (OR for equals/contains, NOR for not_equals/not_contains). */
+  values?: string[];
 }
 
 export interface BaseSortRule {

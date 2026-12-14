@@ -25,6 +25,13 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Base Filtrelerinde Çoklu Seçenek Desteği (Multi-Option Filters)
+- **`shared/types.ts`, `shared/baseEngine.ts`, `InlineBaseNode.tsx`, `tests/core.test.ts`:**
+  - `BaseFilterRule` şemasına geriye dönük tam uyumlu `values?: string[]` alanı ve `getFilterRuleValues` yardımcısı eklendi (`.base` YAML okuma/yazma ve seçenek yeniden adlandırma `renameOptionInBaseConfig` tam destekli).
+  - `matchesFilterRule` ve `buildNewRecordFromFilters` çoklu seçenekleri destekleyecek şekilde güncellendi: `equals` / `contains` seçilen seçeneklerden **herhangi birini (OR)**, `not_equals` / `not_contains` ise seçilen seçeneklerin **hiçbirini (NOR)** içermeyen kayıtları eşleştirir; Inline Base hızlı filtresi `|` ayracı (`status=To Do|In Progress`) ile çoklu değer kabul eder.
+- **`src/components/database/BaseFilterSortBar.tsx`:**
+  - `status`, `priority`, `select`, `multi_select`, `tags`, `person` ve `relation` filtrelerine onay kutulu çoklu seçim açılır listesi eklendi: seçenek tıklandıkça açılır menü kapanmadan birden fazla değer işaretlenebilir, seçilen değerler özet çip (`+N` taşma göstergesiyle) olarak görünür; `Temizle` / `Tamam` alt çubuğu ve uzun listeler için arama kutusu eklendi (`163/163` test geçti).
+
 ### 2026-12-14 — `---` Ayırıcı Çizgisi (`horizontalRule`) Altındaki Blokta Backspace Koruması
 - **`blockOps.ts`, `NoteEditor.tsx`, `CanvasRichTextEditor.tsx`, `terracotta.css`, `tests/notionEditor.test.ts`:**
   - `horizontalRule` (`---`) `PROTECTED_ATOMIC_BLOCKS` kümesine dahil edildi ve tüm derinliklerde (üst düzey, Callout, Toggle, Columns) çalışan ortak `handleBackspaceAfterProtectedBlock` koruması eklendi.

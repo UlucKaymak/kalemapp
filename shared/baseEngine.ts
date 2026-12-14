@@ -134,7 +134,29 @@ export function normalizeBaseConfig(
       ...(v.dateProperty || dateProperty
         ? { dateProperty: v.dateProperty || dateProperty }
         : {}),
-      filters: Array.isArray(v.filters) ? v.filters : [],
+      filters: Array.isArray(v.filters)
+        ? v.filters.map((f) => {
+            const cleanValues = Array.isArray(f.values)
+              ? Array.from(
+                  new Set(
+                    f.values
+                      .map((item) => String(item ?? '').trim())
+                      .filter(Boolean)
+                  )
+                )
+              : undefined;
+            return {
+              ...f,
+              value:
+                typeof f.value === 'string'
+                  ? f.value
+                  : cleanValues?.[0] || '',
+              ...(cleanValues && cleanValues.length > 0
+                ? { values: cleanValues }
+                : { values: undefined }),
+            };
+          })
+        : [],
       sorts: Array.isArray(v.sorts) ? v.sorts : [],
       hiddenProperties: Array.isArray(v.hiddenProperties) ? v.hiddenProperties : [],
       calculations: v.calculations || {},
@@ -443,14 +465,44 @@ export function toStringList(value: unknown): string[] {
   return [];
 }
 
+/**
+ * Returns the normalized list of selected filter values for a rule, supporting both
+ * legacy single-value (`rule.value`) and multi-option (`rule.values`) filter rules.
+ */
+export function getFilterRuleValues(rule: BaseFilterRule): string[] {
+  if (Array.isArray(rule.values) && rule.values.length > 0) {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const raw of rule.values) {
+      const trimmed = String(raw ?? '').trim();
+      if (!trimmed) continue;
+      const key = trimmed.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(trimmed);
+      }
+    }
+    if (out.length > 0) return out;
+  }
+  const single = String(rule.value ?? '').trim();
+  return single ? [single] : [];
+}
+
 export function matchesFilterRule(
   note: NoteSummary,
   rule: BaseFilterRule,
   propDef?: BasePropertyDef
 ): boolean {
   const raw = getRawPropertyValue(note, rule.property, propDef);
-  const rawTarget = rule.value.trim().toLowerCase();
-  const target = propDef?.type === 'tags' ? rawTarget.replace(/^#/, '') : rawTarget;
+  const normalizeTarget = (val: string) => {
+    const lower = val.trim().toLowerCase();
+    return propDef?.type === 'tags' ? lower.replace(/^#/, '') : lower;
+  };
+  const ruleValues = getFilterRuleValues(rule);
+  const targets =
+    ruleValues.length > 0
+      ? ruleValues.map(normalizeTarget)
+      : [normalizeTarget(rule.value || '')];
 
   const isEmpty =
     raw === undefined ||
@@ -465,23 +517,35 @@ export function matchesFilterRule(
       return !isEmpty;
     case 'equals': {
       if (Array.isArray(raw)) {
-        return raw.some((v) => String(v).toLowerCase() === target);
+        return raw.some((v) => targets.includes(String(v).toLowerCase()));
       }
-      return String(raw ?? '').toLowerCase() === target;
+      return targets.includes(String(raw ?? '').toLowerCase());
     }
     case 'not_equals': {
       if (Array.isArray(raw)) {
-        return !raw.some((v) => String(v).toLowerCase() === target);
+        return !raw.some((v) => targets.includes(String(v).toLowerCase()));
       }
-      return String(raw ?? '').toLowerCase() !== target;
+      return !targets.includes(String(raw ?? '').toLowerCase());
     }
     case 'contains': {
-      const str = Array.isArray(raw) ? raw.join(' ') : String(raw ?? '');
-      return str.toLowerCase().includes(target);
+      if (Array.isArray(raw)) {
+        return raw.some((v) => {
+          const itemStr = String(v).toLowerCase();
+          return targets.some((t) => itemStr.includes(t));
+        });
+      }
+      const str = String(raw ?? '').toLowerCase();
+      return targets.some((t) => str.includes(t));
     }
     case 'not_contains': {
-      const str = Array.isArray(raw) ? raw.join(' ') : String(raw ?? '');
-      return !str.toLowerCase().includes(target);
+      if (Array.isArray(raw)) {
+        return !raw.some((v) => {
+          const itemStr = String(v).toLowerCase();
+          return targets.some((t) => itemStr.includes(t));
+        });
+      }
+      const str = String(raw ?? '').toLowerCase();
+      return !targets.some((t) => str.includes(t));
     }
     case 'gt': {
       const a = Number(raw);
@@ -1617,11 +1681,22 @@ export function renameOptionInBaseConfig(
       p.key === propKey ? { ...p, options: nextOptions } : p
     ),
     views: base.views.map((view) => {
-      const nextFilters = view.filters.map((f) =>
-        f.property === propKey && f.value === oldValue
-          ? { ...f, value: newValue }
-          : f
-      );
+      const nextFilters = view.filters.map((f) => {
+        if (f.property !== propKey) return f;
+        const nextSingle = f.value === oldValue ? newValue : f.value;
+        const hasValues = Array.isArray(f.values) && f.values.length > 0;
+        if (!hasValues) {
+          return nextSingle !== f.value ? { ...f, value: nextSingle } : f;
+        }
+        const mappedValues = Array.from(
+          new Set(f.values!.map((v) => (v === oldValue ? newValue : v)))
+        );
+        return {
+          ...f,
+          value: mappedValues[0] || '',
+          values: mappedValues,
+        };
+      });
       return {
         ...view,
         filters: nextFilters,
@@ -1710,9 +1785,13 @@ function violatesNegativeStringRules(
 ): boolean {
   const lower = candidate.toLowerCase();
   for (const r of rules) {
-    const target = r.value.trim().toLowerCase();
-    if (r.operator === 'not_equals' && lower === target) return true;
-    if (r.operator === 'not_contains' && target && lower.includes(target)) return true;
+    if (r.operator !== 'not_equals' && r.operator !== 'not_contains') continue;
+    const targets = getFilterRuleValues(r).map((v) => v.toLowerCase());
+    const effective = targets.length > 0 ? targets : [r.value.trim().toLowerCase()];
+    for (const target of effective) {
+      if (r.operator === 'not_equals' && lower === target) return true;
+      if (r.operator === 'not_contains' && target && lower.includes(target)) return true;
+    }
   }
   return false;
 }
@@ -1824,15 +1903,25 @@ export function buildNewRecordFromFilters(
       const collected: string[] = [];
       const seen = new Set<string>();
       for (const r of rules) {
-        if (
-          (r.operator === 'equals' || r.operator === 'contains') &&
-          r.value.trim() !== ''
-        ) {
-          let val = r.value.trim();
+        if (r.operator === 'equals' || r.operator === 'contains') {
+          const op = r.operator;
+          const vals = getFilterRuleValues(r);
+          if (vals.length === 0) continue;
+          const pickedRaw =
+            vals.find((candidate) => {
+              const cleaned =
+                prop.type === 'tags'
+                  ? candidate.replace(/^#/, '').trim()
+                  : prop.type === 'multi_select'
+                    ? resolveChoiceOptionValue(candidate, prop.options, op)
+                    : candidate;
+              return cleaned && !violatesNegativeStringRules(cleaned, rules);
+            }) || vals[0];
+          let val = pickedRaw.trim();
           if (prop.type === 'tags') {
             val = val.replace(/^#/, '').trim();
           } else if (prop.type === 'multi_select') {
-            val = resolveChoiceOptionValue(val, prop.options, r.operator);
+            val = resolveChoiceOptionValue(val, prop.options, op);
           }
           if (!val) continue;
           const lower = val.toLowerCase();
@@ -1910,14 +1999,28 @@ export function buildNewRecordFromFilters(
         .find(
           (r) =>
             (r.operator === 'equals' || r.operator === 'contains') &&
-            r.value.trim() !== ''
+            getFilterRuleValues(r).length > 0
         );
       if (posRule) {
-        frontmatter[targetKey] = resolveChoiceOptionValue(
-          posRule.value,
-          prop.options,
-          posRule.operator as 'equals' | 'contains'
+        const candidates = getFilterRuleValues(posRule).map((v) =>
+          resolveChoiceOptionValue(
+            v,
+            prop.options,
+            posRule.operator as 'equals' | 'contains'
+          )
         );
+        const nonViolating = candidates.filter(
+          (c) => !violatesNegativeStringRules(c, rules)
+        );
+        const preferred =
+          prop.type === 'status'
+            ? nonViolating.find((c) => !isStatusFinished(c, prop)) ||
+              nonViolating[0] ||
+              candidates[0]
+            : nonViolating[0] || candidates[0];
+        if (preferred) {
+          frontmatter[targetKey] = preferred;
+        }
         continue;
       }
 
@@ -1967,13 +2070,14 @@ export function buildNewRecordFromFilters(
       const collected: string[] = [];
       const seen = new Set<string>();
       for (const r of rules) {
-        if (
-          (r.operator === 'equals' || r.operator === 'contains') &&
-          r.value.trim() !== ''
-        ) {
-          const val = r.value.trim();
+        if (r.operator === 'equals' || r.operator === 'contains') {
+          const vals = getFilterRuleValues(r);
+          if (vals.length === 0) continue;
+          const picked =
+            vals.find((v) => !violatesNegativeStringRules(v, rules)) || vals[0];
+          const val = picked.trim();
           const lower = val.toLowerCase();
-          if (!seen.has(lower)) {
+          if (val && !seen.has(lower)) {
             seen.add(lower);
             collected.push(val);
           }
