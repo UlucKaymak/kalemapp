@@ -1999,27 +1999,93 @@ function registerIpcHandlers() {
     return Array.isArray(cfg.recentVaults) ? cfg.recentVaults : [];
   });
 
+function resetTeamspaceSessionForVaultSwitch(): void {
+  if (teamspacePushTimer) {
+    clearTimeout(teamspacePushTimer);
+    teamspacePushTimer = null;
+  }
+  teamspaceSyncQueued = null;
+  disconnectTeamspaceWebSocket();
+  pendingSyncPushes.clear();
+  teamspaceConflictCount = 0;
+}
+
   ipcMain.handle('vault:open-profile', async (_event, targetPath: string) => {
     if (!targetPath) return null;
-    try {
-      await fs.access(targetPath);
-    } catch {
-      return null;
-    }
     const cfg = await loadConfig();
-    const match = (cfg.recentVaults || []).find((p) => p.path === targetPath);
+    const list = Array.isArray(cfg.recentVaults) ? cfg.recentVaults : [];
+    const match = list.find((p) => p.path === targetPath);
+
+    let resolvedTargetPath = targetPath;
+    let folderExists = true;
+    try {
+      await fs.access(resolvedTargetPath);
+    } catch {
+      folderExists = false;
+    }
+
+    if (!folderExists) {
+      const defaultVaultPath = path.join(app.getPath('documents'), 'Kalemlique Vault');
+      const isDefaultVault =
+        path.resolve(resolvedTargetPath) === path.resolve(defaultVaultPath);
+
+      if (isDefaultVault) {
+        // Default personal vault was removed/never created — recreate cleanly
+        await fs.mkdir(resolvedTargetPath, { recursive: true });
+      } else if (mainWindow && !mainWindow.isDestroyed()) {
+        const isEn = activeLocale === 'en';
+        const { response } = await dialog.showMessageBox(mainWindow, {
+          type: 'warning',
+          title: isEn ? 'Vault Folder Not Found' : 'Vault Klasörü Bulunamadı',
+          message: isEn
+            ? `The folder "${path.basename(resolvedTargetPath)}" no longer exists at this location.`
+            : `"${path.basename(resolvedTargetPath)}" klasörü bu konumda artık bulunamıyor.`,
+          detail: resolvedTargetPath,
+          buttons: isEn
+            ? ['Recreate Folder', 'Locate Folder…', 'Cancel']
+            : ['Klasörü Yeniden Oluştur', 'Yeni Konum Seç…', 'İptal'],
+          defaultId: 0,
+          cancelId: 2,
+        });
+
+        if (response === 0) {
+          await fs.mkdir(resolvedTargetPath, { recursive: true });
+        } else if (response === 1) {
+          const picked = await dialog.showOpenDialog(mainWindow, {
+            title: isEn ? 'Locate Vault Folder' : 'Vault Klasörünü Seç',
+            properties: ['openDirectory', 'createDirectory'],
+          });
+          if (picked.canceled || picked.filePaths.length === 0) return null;
+          resolvedTargetPath = picked.filePaths[0];
+          // Update the stale profile path in config so future switches work immediately
+          const updatedProfiles = list.map((p) =>
+            p.path === targetPath
+              ? {
+                  ...p,
+                  id: `${p.kind}:${resolvedTargetPath}`,
+                  path: resolvedTargetPath,
+                }
+              : p
+          );
+          await saveConfig({ ...cfg, recentVaults: updatedProfiles });
+        } else {
+          return null;
+        }
+      } else {
+        await fs.mkdir(resolvedTargetPath, { recursive: true });
+      }
+    }
+
     clearVaultCache(activeVaultPath);
-    activeVaultPath = targetPath;
+    resetTeamspaceSessionForVaultSwitch();
+    activeVaultPath = resolvedTargetPath;
     const teamCfg = await readTeamConfig(activeVaultPath, activeLocale);
     activeVaultKind = teamCfg.enabled ? 'team' : match?.kind || 'personal';
     await ensureStarterVault(activeVaultPath, activeLocale);
     await recordVaultProfile(activeVaultPath, activeVaultKind);
     await startWatcher(activeVaultPath);
-    disconnectTeamspaceWebSocket();
-    pendingSyncPushes.clear();
-    teamspaceConflictCount = 0;
     if (activeVaultKind === 'team' && teamCfg.spaceId) {
-      void syncActiveTeamspace();
+      void syncActiveTeamspace({ includeMembers: true, includeAssets: true });
     } else {
       emitTeamspaceStatus({ connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] });
     }
@@ -2116,17 +2182,15 @@ function registerIpcHandlers() {
     if (result.canceled || result.filePaths.length === 0) return null;
 
     clearVaultCache(activeVaultPath);
+    resetTeamspaceSessionForVaultSwitch();
     activeVaultPath = result.filePaths[0];
     const teamCfg = await readTeamConfig(activeVaultPath, activeLocale);
     activeVaultKind = teamCfg.enabled ? 'team' : 'personal';
     await ensureStarterVault(activeVaultPath, activeLocale);
     await recordVaultProfile(activeVaultPath, activeVaultKind);
     await startWatcher(activeVaultPath);
-    disconnectTeamspaceWebSocket();
-    pendingSyncPushes.clear();
-    teamspaceConflictCount = 0;
     if (activeVaultKind === 'team' && teamCfg.spaceId) {
-      void syncActiveTeamspace();
+      void syncActiveTeamspace({ includeMembers: true, includeAssets: true });
     } else {
       emitTeamspaceStatus({ connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] });
     }

@@ -25,6 +25,13 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Vault Değiştirme Sessiz Hata Düzeltmesi ve Eksik Klasör Kurtarma
+- **Eksik Vault Klasörü Kurtarma & Temiz Oturum Sıfırlama (`electron/main.ts`):**
+  - Kayıtlı bir Vault klasörü diskte silinmiş/taşınmış olduğunda `vault:open-profile` artık sessizce başarısız olmaz: varsayılan `~/Documents/Kalemlique Vault` otomatik yeniden oluşturulur; diğer eksik klasörlerde kullanıcıya **"Klasörü Yeniden Oluştur / Yeni Konum Seç… / İptal"** diyaloğu sunulur ve yeni konum seçildiğinde profil yolu otomatik güncellenir.
+  - Vault değiştirirken bekleyen Teamspace push zamanlayıcısı ve sync kuyruğu (`resetTeamspaceSessionForVaultSwitch`) temizlenerek eski Vault verisinin yeni Vault'a karışması önlendi.
+- **SideBar Vault Değiştirici (`src/components/vscode/SideBar.tsx`):**
+  - Alt Vault menüsüne doğrudan **"Başka Klasör Aç…"** seçeneği eklendi.
+
 ### 2026-12-14 — Notion Tarzı Sağ Üst "Edited X ago" Göreceli Düzenleme Göstergesi
 - **Göreceli Zaman Biçimlendirici (`src/lib/timeFormat.ts`, `src/components/editor/NoteEditor.tsx`):**
   - Sayfa üst sağında `···` menüsünün hemen solunda Notion tarzı canlı göreceli düzenleme etiketi eklendi (`Edited just now` / `Edited 5m ago` / `Edited 15h ago` / `Edited 3d ago` ve Türkçe karşılıkları `Az önce düzenlendi`, `15 sa önce düzenlendi` vb.).
