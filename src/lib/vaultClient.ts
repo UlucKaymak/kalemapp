@@ -1295,6 +1295,58 @@ function createBrowserFallbackAPI(): KalemAPI {
       localStorage.setItem('kalem_local_user_profile', JSON.stringify(next));
       return next;
     },
+    pickUserAvatar: async () => null,
+    getDeviceIdentity: async () => {
+      const raw = localStorage.getItem('kalem_local_user_profile');
+      let userId = 'usr_browser_preview';
+      try {
+        if (raw) {
+          const parsed = JSON.parse(raw) as LocalUserProfile;
+          if (parsed?.userId) userId = parsed.userId;
+        }
+      } catch {
+        // ignore
+      }
+      return {
+        userId,
+        publicKey: 'browser_preview_key',
+        defaultHomeserver:
+          localStorage.getItem('kalem_auth_api_url') ||
+          'https://kalemlique-auth-api.uluckaymak.workers.dev',
+        keychainProtected: false,
+        connectedHosts: [],
+      };
+    },
+    exportRecoveryKey: async () => null,
+    importRecoveryKey: async () => ({
+      ok: false,
+      error: 'Recovery keys require the Kalemlique desktop app.',
+    }),
+    setDefaultHomeserver: async (url: string) => {
+      const clean =
+        url.trim().replace(/\/+$/, '') ||
+        'https://kalemlique-auth-api.uluckaymak.workers.dev';
+      localStorage.setItem('kalem_auth_api_url', clean);
+      return { ok: true, url: clean };
+    },
+    publishTeamspace: async () => ({
+      ok: false,
+      error: 'Serverless Teamspace sync requires the Kalemlique desktop app.',
+    }),
+    joinTeamspaceById: async () => ({
+      ok: false,
+      error: 'Joining a Teamspace by ID requires the Kalemlique desktop app.',
+    }),
+    createTeamspaceInvite: async () => ({
+      ok: false,
+      error: 'Creating Teamspace invites requires the Kalemlique desktop app.',
+    }),
+    addTeamspaceMemberById: async () => ({
+      ok: false,
+      error: 'Adding members by User ID requires the Kalemlique desktop app.',
+    }),
+    syncTeamspaceNow: async () => ({ connected: false, rev: 0, syncing: false }),
+    getTeamspaceSyncStatus: async () => ({ connected: false, rev: 0, syncing: false }),
     getAuthState: async (): Promise<AuthState> => {
       const apiUrl =
         localStorage.getItem('kalem_auth_api_url') ||

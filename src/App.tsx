@@ -9,6 +9,7 @@ import type {
   CanvasDocument,
   CreateMemberPayload,
   DatabaseConfig,
+  DeviceIdentityInfo,
   ExternalOpenTarget,
   InviteMemberPayload,
   LocaleSetting,
@@ -255,6 +256,7 @@ export const App: React.FC = () => {
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [vaultKind, setVaultKind] = useState<VaultKind>('personal');
   const [userProfile, setUserProfile] = useState<LocalUserProfile | null>(null);
+  const [deviceIdentity, setDeviceIdentity] = useState<DeviceIdentityInfo | null>(null);
   const [authState, setAuthState] = useState<AuthState | null>(null);
   const [rolePreview, setRolePreview] = useState<MemberPermissionRole | null>(null);
   const [inviteCodeOpen, setInviteCodeOpen] = useState(false);
@@ -1088,6 +1090,7 @@ export const App: React.FC = () => {
         userDataDir,
         appBuild,
         loadedProfile,
+        loadedIdentity,
         loadedAuth,
       ] = await Promise.all([
         client.scanVault(),
@@ -1097,10 +1100,12 @@ export const App: React.FC = () => {
         client.getUserDataPath?.().catch(() => null) ?? Promise.resolve(null),
         client.getAppBuildInfo?.().catch(() => null) ?? Promise.resolve(null),
         client.getUserProfile?.().catch(() => null) ?? Promise.resolve(null),
+        client.getDeviceIdentity?.().catch(() => null) ?? Promise.resolve(null),
         client.getAuthState?.().catch(() => null) ?? Promise.resolve(null),
       ]);
       if (!mounted) return;
       if (loadedProfile) setUserProfile(loadedProfile);
+      if (loadedIdentity) setDeviceIdentity(loadedIdentity);
       if (loadedAuth) setAuthState(loadedAuth);
       if (info?.vaultKind) setVaultKind(info.vaultKind);
       setVaultProfiles(profiles);
@@ -2052,6 +2057,115 @@ export const App: React.FC = () => {
     },
     [client]
   );
+
+  const handlePickUserAvatar = useCallback(async () => {
+    if (!client.pickUserAvatar) return null;
+    return client.pickUserAvatar();
+  }, [client]);
+
+  const handleExportRecoveryKey = useCallback(async () => {
+    if (!client.exportRecoveryKey) return null;
+    return client.exportRecoveryKey();
+  }, [client]);
+
+  const handleImportRecoveryKey = useCallback(
+    async (recoveryKey: string) => {
+      if (!client.importRecoveryKey) {
+        return { ok: false, error: 'Unavailable' };
+      }
+      const res = await client.importRecoveryKey(recoveryKey);
+      if (res.ok) {
+        if (res.profile) setUserProfile(res.profile);
+        if (res.identity) setDeviceIdentity(res.identity);
+        const index = await client.scanVault();
+        setVault(index);
+      }
+      return res;
+    },
+    [client]
+  );
+
+  const handleSetDefaultHomeserver = useCallback(
+    async (url: string) => {
+      if (!client.setDefaultHomeserver) {
+        return { ok: false, url, error: 'Unavailable' };
+      }
+      const res = await client.setDefaultHomeserver(url);
+      if (res.ok) {
+        setDeviceIdentity((prev) =>
+          prev ? { ...prev, defaultHomeserver: res.url } : prev
+        );
+      }
+      return res;
+    },
+    [client]
+  );
+
+  const handlePublishTeamspace = useCallback(async () => {
+    if (!client.publishTeamspace) {
+      return { ok: false, error: 'Serverless Teamspace publish is unavailable.' };
+    }
+    const res = await client.publishTeamspace();
+    if (res.ok) {
+      const [index, profiles] = await Promise.all([
+        client.scanVault(),
+        client.getVaultProfiles(),
+      ]);
+      setVault(index);
+      setVaultProfiles(profiles);
+      setVaultKind('team');
+    }
+    return res;
+  }, [client]);
+
+  const handleJoinTeamspaceById = useCallback(
+    async (input: string, inviteCode?: string) => {
+      if (!client.joinTeamspaceById) {
+        return { ok: false, error: 'Unavailable' };
+      }
+      const res = await client.joinTeamspaceById(input, inviteCode);
+      if (res.ok && res.status === 'active' && res.vaultIndex) {
+        await applySwitchedVault(res.vaultIndex);
+      }
+      return res;
+    },
+    [client, applySwitchedVault]
+  );
+
+  const handleCreateTeamspaceInvite = useCallback(
+    async (options?: { permission?: MemberPermissionRole; maxUses?: number }) => {
+      if (!client.createTeamspaceInvite) {
+        return { ok: false, error: 'Unavailable' };
+      }
+      return client.createTeamspaceInvite(options);
+    },
+    [client]
+  );
+
+  const handleAddTeamspaceMemberById = useCallback(
+    async (userId: string, permission?: MemberPermissionRole) => {
+      if (!client.addTeamspaceMemberById) {
+        return { ok: false, error: 'Unavailable' };
+      }
+      const res = await client.addTeamspaceMemberById(userId, permission);
+      if (res.ok) {
+        const index = await client.scanVault();
+        setVault(index);
+      }
+      return res;
+    },
+    [client]
+  );
+
+  const handleSyncTeamspaceNow = useCallback(async () => {
+    if (!client.syncTeamspaceNow) {
+      return { connected: false, rev: 0, syncing: false };
+    }
+    const status = await client.syncTeamspaceNow();
+    const index = await client.scanVault();
+    setVault(index);
+    return status;
+  }, [client]);
 
   const handleRefreshAuthState = useCallback(async () => {
     if (!client.getAuthState) return;
@@ -3181,6 +3295,10 @@ export const App: React.FC = () => {
                     onDeleteMember={handleDeleteMember}
                     onSaveMembersBase={handleSaveMembersBase}
                     onRequestJoinTeam={handleRequestJoinTeam}
+                    onPublishTeamspace={handlePublishTeamspace}
+                    onCreateTeamspaceInvite={handleCreateTeamspaceInvite}
+                    onAddTeamspaceMemberById={handleAddTeamspaceMemberById}
+                    onSyncTeamspaceNow={handleSyncTeamspaceNow}
                     onOpenExternalUrl={(url) => client.openExternalUrl?.(url)}
                     onOpenProfileSettings={() => openSettingsTab('profile', 'primary')}
                     onOpenTeamSettings={() => openSettingsTab('team', 'primary')}
@@ -3246,10 +3364,16 @@ export const App: React.FC = () => {
                     onRelaunchApp={handleRelaunchApp}
                     onOpenExternalUrl={handleOpenExternalUrl}
                     userProfile={userProfile}
+                    deviceIdentity={deviceIdentity}
                     authState={authState}
                     vaultIdentity={vaultIdentity}
                     resolveAssetUrl={(rel) => client.resolveAssetUrl(rel)}
                     onSaveUserProfile={handleSaveUserProfile}
+                    onPickUserAvatar={handlePickUserAvatar}
+                    onExportRecoveryKey={handleExportRecoveryKey}
+                    onImportRecoveryKey={handleImportRecoveryKey}
+                    onSetDefaultHomeserver={handleSetDefaultHomeserver}
+                    onJoinTeamspaceById={handleJoinTeamspaceById}
                     onSetAuthApiUrl={handleSetAuthApiUrl}
                     onRequestAuthOtp={handleRequestAuthOtp}
                     onVerifyAuthOtp={handleVerifyAuthOtp}
@@ -3484,6 +3608,10 @@ export const App: React.FC = () => {
                           onDeleteMember={handleDeleteMember}
                           onSaveMembersBase={handleSaveMembersBase}
                           onRequestJoinTeam={handleRequestJoinTeam}
+                          onPublishTeamspace={handlePublishTeamspace}
+                          onCreateTeamspaceInvite={handleCreateTeamspaceInvite}
+                          onAddTeamspaceMemberById={handleAddTeamspaceMemberById}
+                          onSyncTeamspaceNow={handleSyncTeamspaceNow}
                           onOpenExternalUrl={(url) => client.openExternalUrl?.(url)}
                           onOpenProfileSettings={() => openSettingsTab('profile', 'split')}
                           onOpenTeamSettings={() => openSettingsTab('team', 'split')}
@@ -3548,10 +3676,16 @@ export const App: React.FC = () => {
                           onRelaunchApp={handleRelaunchApp}
                           onOpenExternalUrl={handleOpenExternalUrl}
                           userProfile={userProfile}
+                          deviceIdentity={deviceIdentity}
                           authState={authState}
                           vaultIdentity={vaultIdentity}
                           resolveAssetUrl={(rel) => client.resolveAssetUrl(rel)}
                           onSaveUserProfile={handleSaveUserProfile}
+                          onPickUserAvatar={handlePickUserAvatar}
+                          onExportRecoveryKey={handleExportRecoveryKey}
+                          onImportRecoveryKey={handleImportRecoveryKey}
+                          onSetDefaultHomeserver={handleSetDefaultHomeserver}
+                          onJoinTeamspaceById={handleJoinTeamspaceById}
                           onSetAuthApiUrl={handleSetAuthApiUrl}
                           onRequestAuthOtp={handleRequestAuthOtp}
                           onVerifyAuthOtp={handleVerifyAuthOtp}

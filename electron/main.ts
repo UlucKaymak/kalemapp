@@ -34,6 +34,32 @@ import {
   verifyAuthOtpRemote,
 } from './authService';
 import {
+  addRemoteTeamspaceMemberById,
+  applyRemoteSyncFiles,
+  authenticateEd25519WithHomeserver,
+  collectVaultSyncFiles,
+  createRemoteTeamspace,
+  createRemoteTeamspaceInvite,
+  decodeRecoveryKey,
+  deriveEd25519FromSeed,
+  ED25519_SEED_SECRET_KEY,
+  encodeRecoveryKey,
+  fetchRemoteChanges,
+  fetchRemoteSnapshot,
+  fetchRemoteSpaceDetails,
+  generateEd25519Seed,
+  HOMESERVER_TOKENS_SECRET_KEY,
+  joinRemoteTeamspace,
+  mergeRemoteMembersIntoLocalVault,
+  pushRemoteFiles,
+  updateRemoteIdentityProfile,
+  updateRemoteSpaceMember,
+} from './teamspaceService';
+import {
+  DEFAULT_HOMESERVER_URL,
+  parseTeamspaceAddress,
+} from '../shared/teamspace';
+import {
   applyGitHubUpdate,
   checkForGitHubUpdates,
   getAppBuildInfo,
@@ -45,14 +71,18 @@ import type {
   AuthUser,
   CreateMemberPayload,
   DatabaseConfig,
+  DeviceIdentityInfo,
   EmbeddedBuildMeta,
   ExternalOpenTarget,
   InviteMemberPayload,
+  JoinTeamspaceResult,
   LocalUserProfile,
+  MemberPermissionRole,
   NoteFrontmatter,
   ResolvedLocale,
   SaveUserProfilePayload,
   TeamConfig,
+  TeamspaceSyncStatus,
   UpdateApplyOptions,
   UpdateChannel,
   UpdateMemberPayload,
@@ -140,6 +170,11 @@ let activeLocale: ResolvedLocale = 'en';
 let vaultWatcher: FSWatcher | null = null;
 let watchDebounceTimer: NodeJS.Timeout | null = null;
 let suppressWatcherUntil = 0;
+let teamspaceSyncTimer: NodeJS.Timeout | null = null;
+let teamspacePushTimer: NodeJS.Timeout | null = null;
+let teamspaceSyncInFlight = false;
+let teamspaceLastError: string | undefined;
+const pendingSyncPushes = new Map<string, { deleted: boolean }>();
 let rendererReadyForOpenTargets = false;
 const pendingOsPaths: string[] = [];
 const authorizedExternalFiles = new Set<string>();
@@ -394,7 +429,320 @@ async function getResolvedAuthApiUrl(): Promise<string> {
     const parsed = normalizeAuthApiUrl(cfg.authApiUrl);
     if (parsed.ok) return parsed.url;
   }
-  return DEFAULT_AUTH_API_URL;
+  return DEFAULT_HOMESERVER_URL || DEFAULT_AUTH_API_URL;
+}
+
+function getFallbackSeedFilePath(): string {
+  return path.join(app.getPath('userData'), 'device-ed25519.key');
+}
+
+async function getOrCreateEd25519Seed(): Promise<{
+  seed: Buffer;
+  keychainProtected: boolean;
+}> {
+  // 1. Prefer OS Keychain via electron.safeStorage
+  if (safeStorage.isEncryptionAvailable()) {
+    const existing = await readSecretValue(ED25519_SEED_SECRET_KEY);
+    if (existing) {
+      const buf = Buffer.from(existing, 'base64url');
+      if (buf.length === 32) {
+        return { seed: buf, keychainProtected: true };
+      }
+    }
+    const fresh = generateEd25519Seed();
+    await writeSecretValue(ED25519_SEED_SECRET_KEY, fresh.toString('base64url'));
+    return { seed: fresh, keychainProtected: true };
+  }
+
+  // 2. Fallback file with owner-only permissions when OS Keychain is unavailable
+  const fallbackPath = getFallbackSeedFilePath();
+  try {
+    const raw = (await fs.readFile(fallbackPath, 'utf8')).trim();
+    const buf = Buffer.from(raw, 'base64url');
+    if (buf.length === 32) {
+      return { seed: buf, keychainProtected: false };
+    }
+  } catch {
+    // create fresh
+  }
+  const fresh = generateEd25519Seed();
+  await fs.mkdir(path.dirname(fallbackPath), { recursive: true });
+  await fs.writeFile(fallbackPath, fresh.toString('base64url'), {
+    encoding: 'utf8',
+    mode: 0o600,
+  });
+  return { seed: fresh, keychainProtected: false };
+}
+
+async function saveEd25519Seed(seed: Buffer): Promise<boolean> {
+  if (safeStorage.isEncryptionAvailable()) {
+    return writeSecretValue(ED25519_SEED_SECRET_KEY, seed.toString('base64url'));
+  }
+  const fallbackPath = getFallbackSeedFilePath();
+  await fs.mkdir(path.dirname(fallbackPath), { recursive: true });
+  await fs.writeFile(fallbackPath, seed.toString('base64url'), {
+    encoding: 'utf8',
+    mode: 0o600,
+  });
+  return true;
+}
+
+async function loadHomeserverTokens(): Promise<Record<string, string>> {
+  const raw = await readSecretValue(HOMESERVER_TOKENS_SECRET_KEY);
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as Record<string, string>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+async function saveHomeserverTokens(map: Record<string, string>): Promise<void> {
+  await writeSecretValue(HOMESERVER_TOKENS_SECRET_KEY, JSON.stringify(map));
+}
+
+async function ensureEd25519Profile(): Promise<{
+  profile: LocalUserProfile;
+  seed: Buffer;
+  publicKey: string;
+  keychainProtected: boolean;
+}> {
+  const { seed, keychainProtected } = await getOrCreateEd25519Seed();
+  const derived = deriveEd25519FromSeed(seed);
+  const current = await getOrCreateLocalUserProfile();
+  if (current.userId !== derived.userId) {
+    const prevId = current.userId;
+    const updated: LocalUserProfile = {
+      ...current,
+      userId: derived.userId,
+      updatedAt: Date.now(),
+    };
+    const profilePath = getUserProfilePath();
+    await fs.mkdir(path.dirname(profilePath), { recursive: true });
+    await fs.writeFile(profilePath, JSON.stringify(updated, null, 2), 'utf8');
+    if (activeVaultPath) {
+      try {
+        suppressWatchBriefly();
+        await syncUserProfileToVaultMembers(activeVaultPath, updated, prevId);
+      } catch {
+        // non-fatal
+      }
+    }
+    return { profile: updated, seed, publicKey: derived.publicKey, keychainProtected };
+  }
+  return { profile: current, seed, publicKey: derived.publicKey, keychainProtected };
+}
+
+async function ensureHomeserverToken(
+  apiUrl: string,
+  forceRefresh = false
+): Promise<{ ok: boolean; token?: string; error?: string }> {
+  const cleanUrl = apiUrl.replace(/\/+$/, '');
+  const tokens = await loadHomeserverTokens();
+  if (!forceRefresh && tokens[cleanUrl]) {
+    return { ok: true, token: tokens[cleanUrl] };
+  }
+  const { profile, seed } = await ensureEd25519Profile();
+  const deviceName = `${os.hostname()} (${process.platform})`;
+  const authRes = await authenticateEd25519WithHomeserver(
+    cleanUrl,
+    seed,
+    profile,
+    deviceName
+  );
+  if (!authRes.ok || !authRes.token) {
+    return { ok: false, error: authRes.error || 'Could not authenticate with homeserver.' };
+  }
+  tokens[cleanUrl] = authRes.token;
+  await saveHomeserverTokens(tokens);
+  return { ok: true, token: authRes.token };
+}
+
+async function getActiveSpaceContext(): Promise<{
+  spaceId: string;
+  apiUrl: string;
+  host: string;
+  teamConfig: TeamConfig;
+} | null> {
+  if (!activeVaultPath || activeVaultKind !== 'team') return null;
+  const teamConfig = await readTeamConfig(activeVaultPath, activeLocale);
+  if (!teamConfig.enabled || !teamConfig.spaceId) return null;
+  const parsed = parseTeamspaceAddress(teamConfig.spaceId);
+  if (!parsed) return null;
+  return {
+    spaceId: parsed.spaceId,
+    apiUrl: teamConfig.homeserverUrl || parsed.apiUrl,
+    host: parsed.host,
+    teamConfig,
+  };
+}
+
+async function syncActiveTeamspace(options?: {
+  pushAllLocal?: boolean;
+}): Promise<TeamspaceSyncStatus> {
+  const ctx = await getActiveSpaceContext();
+  if (!ctx) {
+    return { connected: false, rev: 0, syncing: false };
+  }
+  if (teamspaceSyncInFlight) {
+    return {
+      connected: true,
+      spaceId: ctx.spaceId,
+      host: ctx.host,
+      rev: ctx.teamConfig.lastSyncedRev || 0,
+      syncing: true,
+      lastSyncedAt: ctx.teamConfig.lastSyncedAt,
+      error: teamspaceLastError,
+    };
+  }
+
+  teamspaceSyncInFlight = true;
+  let currentRev = ctx.teamConfig.lastSyncedRev || 0;
+  try {
+    let tokenRes = await ensureHomeserverToken(ctx.apiUrl);
+    if (!tokenRes.ok || !tokenRes.token) {
+      teamspaceLastError = tokenRes.error;
+      return {
+        connected: false,
+        spaceId: ctx.spaceId,
+        host: ctx.host,
+        rev: currentRev,
+        syncing: false,
+        lastSyncedAt: ctx.teamConfig.lastSyncedAt,
+        error: tokenRes.error,
+      };
+    }
+
+    // 1. Pull remote changes since currentRev (retry once on 401 with fresh Ed25519 token)
+    let changesRes =
+      currentRev === 0
+        ? await fetchRemoteSnapshot(ctx.apiUrl, tokenRes.token, ctx.spaceId)
+        : await fetchRemoteChanges(ctx.apiUrl, tokenRes.token, ctx.spaceId, currentRev);
+
+    if (!changesRes.ok && changesRes.error?.includes('401')) {
+      tokenRes = await ensureHomeserverToken(ctx.apiUrl, true);
+      if (tokenRes.ok && tokenRes.token) {
+        changesRes =
+          currentRev === 0
+            ? await fetchRemoteSnapshot(ctx.apiUrl, tokenRes.token, ctx.spaceId)
+            : await fetchRemoteChanges(ctx.apiUrl, tokenRes.token, ctx.spaceId, currentRev);
+      }
+    }
+
+    let localFilesTouched = 0;
+    if (changesRes.ok) {
+      if (changesRes.files.length > 0) {
+        suppressWatchBriefly(900);
+        localFilesTouched += await applyRemoteSyncFiles(activeVaultPath, changesRes.files);
+      }
+      if (changesRes.rev > currentRev) {
+        currentRev = changesRes.rev;
+      }
+    }
+
+    // 2. Merge remote member roster (avatars, cursor colors, roles, pending approvals)
+    if (tokenRes.token) {
+      const details = await fetchRemoteSpaceDetails(ctx.apiUrl, tokenRes.token, ctx.spaceId);
+      if (details.ok && details.members && details.members.length > 0) {
+        suppressWatchBriefly(900);
+        const membersChanged = await mergeRemoteMembersIntoLocalVault(
+          activeVaultPath,
+          details.members
+        );
+        if (membersChanged) localFilesTouched += 1;
+      }
+    }
+
+    // 3. Push any queued or full local files
+    if (tokenRes.token && (options?.pushAllLocal || pendingSyncPushes.size > 0)) {
+      const ops: Array<{ path: string; content?: string; deleted?: boolean }> = [];
+      if (options?.pushAllLocal) {
+        const allLocal = await collectVaultSyncFiles(activeVaultPath);
+        for (const f of allLocal) ops.push({ path: f.path, content: f.content });
+      } else {
+        const queued = Array.from(pendingSyncPushes.entries());
+        pendingSyncPushes.clear();
+        for (const [relPath, meta] of queued) {
+          if (meta.deleted) {
+            ops.push({ path: relPath, deleted: true });
+          } else {
+            try {
+              const abs = resolveSafeAssetAbsPath(activeVaultPath, relPath);
+              const content = await fs.readFile(abs, 'utf8');
+              ops.push({ path: relPath, content });
+            } catch {
+              ops.push({ path: relPath, deleted: true });
+            }
+          }
+        }
+      }
+      if (ops.length > 0) {
+        const pushRes = await pushRemoteFiles(ctx.apiUrl, tokenRes.token, ctx.spaceId, ops);
+        if (pushRes.ok && typeof pushRes.rev === 'number' && pushRes.rev > currentRev) {
+          currentRev = pushRes.rev;
+        }
+      }
+    }
+
+    const now = Date.now();
+    suppressWatchBriefly(500);
+    await writeTeamConfig(
+      activeVaultPath,
+      { lastSyncedRev: currentRev, lastSyncedAt: now },
+      activeLocale
+    );
+    teamspaceLastError = undefined;
+
+    if (localFilesTouched > 0 && mainWindow && !mainWindow.isDestroyed()) {
+      clearVaultCache(activeVaultPath);
+      mainWindow.webContents.send('vault:changed');
+    }
+
+    return {
+      connected: true,
+      spaceId: ctx.spaceId,
+      host: ctx.host,
+      rev: currentRev,
+      syncing: false,
+      lastSyncedAt: now,
+    };
+  } catch (err) {
+    teamspaceLastError = err instanceof Error ? err.message : String(err);
+    return {
+      connected: false,
+      spaceId: ctx.spaceId,
+      host: ctx.host,
+      rev: currentRev,
+      syncing: false,
+      lastSyncedAt: ctx.teamConfig.lastSyncedAt,
+      error: teamspaceLastError,
+    };
+  } finally {
+    teamspaceSyncInFlight = false;
+  }
+}
+
+function scheduleTeamspaceFilePush(relPath: string, deleted = false): void {
+  if (!relPath || activeVaultKind !== 'team') return;
+  pendingSyncPushes.set(relPath.replace(/\\/g, '/').replace(/^\/+/, ''), { deleted });
+  if (teamspacePushTimer) clearTimeout(teamspacePushTimer);
+  teamspacePushTimer = setTimeout(() => {
+    teamspacePushTimer = null;
+    void syncActiveTeamspace();
+  }, 900);
+}
+
+function startTeamspaceBackgroundSync(): void {
+  if (teamspaceSyncTimer) {
+    clearInterval(teamspaceSyncTimer);
+    teamspaceSyncTimer = null;
+  }
+  teamspaceSyncTimer = setInterval(() => {
+    if (activeVaultKind === 'team' && activeVaultPath && !teamspaceSyncInFlight) {
+      void syncActiveTeamspace();
+    }
+  }, 8000);
 }
 
 async function syncAuthUserIntoLocalProfile(authUser: AuthUser): Promise<LocalUserProfile> {
@@ -830,7 +1178,9 @@ function registerIpcHandlers() {
         return writeExternalNote(absPath, payload.content, payload.frontmatter);
       }
       suppressWatchBriefly();
-      return writeNote(activeVaultPath, noteId, payload);
+      const doc = await writeNote(activeVaultPath, noteId, payload);
+      scheduleTeamspaceFilePush(doc.id, false);
+      return doc;
     }
   );
 
@@ -843,7 +1193,9 @@ function registerIpcHandlers() {
       return writeExternalNoteRaw(absPath, raw);
     }
     suppressWatchBriefly();
-    return writeNoteRaw(activeVaultPath, noteId, raw);
+    const doc = await writeNoteRaw(activeVaultPath, noteId, raw);
+    scheduleTeamspaceFilePush(doc.id, false);
+    return doc;
   });
 
   ipcMain.handle(
@@ -858,7 +1210,9 @@ function registerIpcHandlers() {
       }
     ) => {
       suppressWatchBriefly();
-      return createNote(activeVaultPath, options);
+      const created = await createNote(activeVaultPath, options);
+      scheduleTeamspaceFilePush(created.id, false);
+      return created;
     }
   );
 
@@ -866,7 +1220,12 @@ function registerIpcHandlers() {
     'note:rename',
     async (_event, noteId: string, newTitle: string) => {
       suppressWatchBriefly();
-      return renameNote(activeVaultPath, noteId, newTitle);
+      const renamed = await renameNote(activeVaultPath, noteId, newTitle);
+      if (renamed) {
+        if (renamed.id !== noteId) scheduleTeamspaceFilePush(noteId, true);
+        scheduleTeamspaceFilePush(renamed.id, false);
+      }
+      return renamed;
     }
   );
 
@@ -874,7 +1233,12 @@ function registerIpcHandlers() {
     'note:move',
     async (_event, noteId: string, targetFolder: string) => {
       suppressWatchBriefly();
-      return moveNote(activeVaultPath, noteId, targetFolder);
+      const moved = await moveNote(activeVaultPath, noteId, targetFolder);
+      if (moved) {
+        if (moved.id !== noteId) scheduleTeamspaceFilePush(noteId, true);
+        scheduleTeamspaceFilePush(moved.id, false);
+      }
+      return moved;
     }
   );
 
@@ -883,9 +1247,12 @@ function registerIpcHandlers() {
     try {
       const absPath = resolveSafeAssetAbsPath(activeVaultPath, noteId);
       await shell.trashItem(absPath);
+      scheduleTeamspaceFilePush(noteId, true);
       return true;
     } catch {
-      return deleteNote(activeVaultPath, noteId);
+      const ok = await deleteNote(activeVaultPath, noteId);
+      if (ok) scheduleTeamspaceFilePush(noteId, true);
+      return ok;
     }
   });
 
@@ -1040,21 +1407,456 @@ function registerIpcHandlers() {
     return trimmed;
   };
 
-  ipcMain.handle('user:get-profile', async () => getOrCreateLocalUserProfile());
+  ipcMain.handle('user:get-profile', async () => {
+    const { profile } = await ensureEd25519Profile();
+    return profile;
+  });
+
+  ipcMain.handle('user:pick-avatar', async () => {
+    if (!mainWindow) return null;
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: activeLocale === 'en' ? 'Choose Profile Photo' : 'Profil Fotoğrafı Seç',
+      properties: ['openFile'],
+      filters: [
+        {
+          name: 'Images',
+          extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'],
+        },
+      ],
+    });
+    if (res.canceled || res.filePaths.length === 0) return null;
+    try {
+      const img = nativeImage.createFromPath(res.filePaths[0]);
+      if (img.isEmpty()) return null;
+      const size = img.getSize();
+      const side = Math.min(size.width, size.height);
+      const cropped =
+        side > 0
+          ? img.crop({
+              x: Math.floor((size.width - side) / 2),
+              y: Math.floor((size.height - side) / 2),
+              width: side,
+              height: side,
+            })
+          : img;
+      const resized = cropped.resize({ width: 192, height: 192, quality: 'good' });
+      const jpegBuf = resized.toJPEG(85);
+      return `data:image/jpeg;base64,${jpegBuf.toString('base64')}`;
+    } catch {
+      return null;
+    }
+  });
 
   ipcMain.handle(
     'user:save-profile',
     async (_event, payload: SaveUserProfilePayload) => {
+      await ensureEd25519Profile();
       const saved = await saveLocalUserProfile(payload);
       try {
         suppressWatchBriefly();
         await syncUserProfileToVaultMembers(activeVaultPath, saved);
+        scheduleTeamspaceFilePush('.kalem/members.json', false);
       } catch {
         // non-fatal
+      }
+
+      // Sync updated profile (displayName, username, color, avatar) to connected homeservers
+      try {
+        const tokens = await loadHomeserverTokens();
+        const hosts = Object.entries(tokens);
+        const defaultHs = await getResolvedAuthApiUrl();
+        if (!tokens[defaultHs]) {
+          const authRes = await ensureHomeserverToken(defaultHs);
+          if (authRes.ok && authRes.token) {
+            hosts.push([defaultHs, authRes.token]);
+          }
+        }
+        await Promise.all(
+          hosts.map(([hsUrl, tok]) =>
+            updateRemoteIdentityProfile(hsUrl, tok, {
+              displayName: saved.displayName,
+              username: saved.username,
+              color: saved.color,
+              avatar: saved.avatar ?? '',
+            }).catch(() => null)
+          )
+        );
+      } catch {
+        // offline safe
       }
       return saved;
     }
   );
+
+  ipcMain.handle('identity:get-info', async (): Promise<DeviceIdentityInfo> => {
+    const { profile, publicKey, keychainProtected } = await ensureEd25519Profile();
+    const defaultHomeserver = await getResolvedAuthApiUrl();
+    const tokens = await loadHomeserverTokens();
+    return {
+      userId: profile.userId,
+      publicKey,
+      defaultHomeserver,
+      keychainProtected,
+      connectedHosts: Object.keys(tokens),
+    };
+  });
+
+  ipcMain.handle('identity:export-recovery-key', async () => {
+    const { seed } = await getOrCreateEd25519Seed();
+    return encodeRecoveryKey(seed);
+  });
+
+  ipcMain.handle(
+    'identity:import-recovery-key',
+    async (_event, recoveryKey: string) => {
+      const seed = decodeRecoveryKey(recoveryKey || '');
+      if (!seed) {
+        return {
+          ok: false,
+          error:
+            activeLocale === 'en'
+              ? 'Invalid recovery key format (expected klm_key_...).'
+              : 'Geçersiz kurtarma anahtarı (klm_key_... biçiminde olmalı).',
+        };
+      }
+      const prev = await getOrCreateLocalUserProfile();
+      await saveEd25519Seed(seed);
+      // Clear cached tokens from old keypair
+      await saveHomeserverTokens({});
+
+      const derived = deriveEd25519FromSeed(seed);
+      const nextProfile: LocalUserProfile = {
+        ...prev,
+        userId: derived.userId,
+        updatedAt: Date.now(),
+      };
+      const defaultHs = await getResolvedAuthApiUrl();
+      // Authenticate with default homeserver to pull existing username/displayName/avatar if registered
+      const authRes = await authenticateEd25519WithHomeserver(
+        defaultHs,
+        seed,
+        nextProfile,
+        `${os.hostname()} (${process.platform})`
+      );
+      if (authRes.ok && authRes.token) {
+        await saveHomeserverTokens({ [defaultHs]: authRes.token });
+        if (authRes.identity) {
+          nextProfile.username = authRes.identity.username || nextProfile.username;
+          nextProfile.displayName =
+            authRes.identity.displayName || nextProfile.displayName;
+          nextProfile.color = authRes.identity.color || nextProfile.color;
+          nextProfile.avatar = authRes.identity.avatar ?? nextProfile.avatar;
+        }
+      }
+
+      const profilePath = getUserProfilePath();
+      await fs.mkdir(path.dirname(profilePath), { recursive: true });
+      await fs.writeFile(profilePath, JSON.stringify(nextProfile, null, 2), 'utf8');
+      if (activeVaultPath) {
+        try {
+          suppressWatchBriefly();
+          await syncUserProfileToVaultMembers(activeVaultPath, nextProfile);
+        } catch {
+          // non-fatal
+        }
+      }
+
+      return {
+        ok: true,
+        profile: nextProfile,
+        identity: {
+          userId: derived.userId,
+          publicKey: derived.publicKey,
+          defaultHomeserver: defaultHs,
+          keychainProtected: safeStorage.isEncryptionAvailable(),
+          connectedHosts: authRes.ok ? [defaultHs] : [],
+        },
+      };
+    }
+  );
+
+  ipcMain.handle('identity:set-default-homeserver', async (_event, rawUrl: string) => {
+    const parsed = normalizeAuthApiUrl(rawUrl || '');
+    if (!parsed.ok) {
+      return {
+        ok: false,
+        url: await getResolvedAuthApiUrl(),
+        error: parsed.error,
+      };
+    }
+    const cfg = await loadConfig();
+    await saveConfig({ ...cfg, authApiUrl: parsed.url });
+    return { ok: true, url: parsed.url };
+  });
+
+  ipcMain.handle(
+    'teamspace:publish',
+    async (
+      _event,
+      options?: {
+        name?: string;
+        homeserverUrl?: string;
+        joinPolicy?: 'invite_only' | 'request_approval';
+      }
+    ) => {
+      if (!activeVaultPath) {
+        return { ok: false, error: 'No active vault.' };
+      }
+      const apiUrl = options?.homeserverUrl
+        ? (() => {
+            const p = normalizeAuthApiUrl(options.homeserverUrl);
+            return p.ok ? p.url : null;
+          })()
+        : await getResolvedAuthApiUrl();
+      if (!apiUrl) {
+        return { ok: false, error: 'Invalid homeserver URL.' };
+      }
+
+      const { profile } = await ensureEd25519Profile();
+      const tokenRes = await ensureHomeserverToken(apiUrl);
+      if (!tokenRes.ok || !tokenRes.token) {
+        return { ok: false, error: tokenRes.error || 'Homeserver auth failed.' };
+      }
+
+      const existingCfg = await readTeamConfig(activeVaultPath, activeLocale);
+      const name =
+        options?.name?.trim() ||
+        existingCfg.teamName?.trim() ||
+        path.basename(activeVaultPath) ||
+        'Team Vault';
+
+      const createRes = await createRemoteTeamspace(apiUrl, tokenRes.token, {
+        name,
+        joinPolicy: options?.joinPolicy || 'request_approval',
+      });
+      if (!createRes.ok || !createRes.space) {
+        return { ok: false, error: createRes.error || 'Could not create Teamspace.' };
+      }
+
+      suppressWatchBriefly(900);
+      const savedCfg = await writeTeamConfig(
+        activeVaultPath,
+        {
+          enabled: true,
+          teamName: name,
+          spaceId: createRes.space.spaceId,
+          homeserverUrl: apiUrl,
+          joinPolicy: createRes.space.joinPolicy,
+          lastSyncedRev: 0,
+        },
+        activeLocale
+      );
+      activeVaultKind = 'team';
+      await recordVaultProfile(activeVaultPath, 'team');
+      await ensureBootstrapOwner(activeVaultPath, profile);
+
+      // Push initial Vault snapshot to Durable Object
+      await syncActiveTeamspace({ pushAllLocal: true });
+      startTeamspaceBackgroundSync();
+
+      return {
+        ok: true,
+        space: createRes.space,
+        teamConfig: await readTeamConfig(activeVaultPath, activeLocale),
+      };
+    }
+  );
+
+  ipcMain.handle(
+    'teamspace:join-by-id',
+    async (
+      _event,
+      rawInput: string,
+      explicitInviteCode?: string
+    ): Promise<JoinTeamspaceResult> => {
+      const parsed = parseTeamspaceAddress(rawInput || '');
+      if (!parsed) {
+        return {
+          ok: false,
+          error:
+            activeLocale === 'en'
+              ? 'Invalid Teamspace ID. Expected format: !spc_...:<server>'
+              : 'Geçersiz Teamspace ID. Beklenen biçim: !spc_...:<sunucu>',
+        };
+      }
+      const inviteCode = explicitInviteCode?.trim() || parsed.inviteCode;
+      const tokenRes = await ensureHomeserverToken(parsed.apiUrl);
+      if (!tokenRes.ok || !tokenRes.token) {
+        return { ok: false, error: tokenRes.error || 'Could not authenticate with server.' };
+      }
+
+      const joinRes = await joinRemoteTeamspace(
+        parsed.apiUrl,
+        tokenRes.token,
+        parsed.spaceId,
+        inviteCode
+      );
+      if (!joinRes.ok || !joinRes.space) {
+        return { ok: false, error: joinRes.error || 'Could not join Teamspace.' };
+      }
+
+      if (joinRes.status === 'pending') {
+        return {
+          ok: true,
+          status: 'pending',
+          space: joinRes.space,
+        };
+      }
+
+      // Active membership! Create or reuse local Vault folder for this Teamspace
+      const cfg = await loadConfig();
+      let targetVaultPath: string | null = null;
+      for (const prof of cfg.recentVaults || []) {
+        try {
+          const tc = await readTeamConfig(prof.path, activeLocale);
+          if (tc.spaceId === parsed.spaceId) {
+            targetVaultPath = prof.path;
+            break;
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      if (!targetVaultPath) {
+        const safeFolder =
+          joinRes.space.name
+            .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
+            .replace(/\s+/g, ' ')
+            .trim() || parsed.localId;
+        const baseDir = path.join(
+          app.getPath('documents'),
+          'Kalemlique Teamspaces'
+        );
+        targetVaultPath = path.join(baseDir, `${safeFolder} (${parsed.localId.slice(-6)})`);
+        await fs.mkdir(targetVaultPath, { recursive: true });
+      }
+
+      suppressWatchBriefly(1200);
+      await writeTeamConfig(
+        targetVaultPath,
+        {
+          enabled: true,
+          teamName: joinRes.space.name,
+          spaceId: parsed.spaceId,
+          homeserverUrl: parsed.apiUrl,
+          joinPolicy: joinRes.space.joinPolicy,
+          lastSyncedRev: 0,
+        },
+        activeLocale
+      );
+
+      // Pull full snapshot + member roster from Durable Object & D1
+      const [snap, details] = await Promise.all([
+        fetchRemoteSnapshot(parsed.apiUrl, tokenRes.token, parsed.spaceId),
+        fetchRemoteSpaceDetails(parsed.apiUrl, tokenRes.token, parsed.spaceId),
+      ]);
+      if (snap.ok && snap.files.length > 0) {
+        await applyRemoteSyncFiles(targetVaultPath, snap.files);
+      }
+      if (details.ok && details.members && details.members.length > 0) {
+        await mergeRemoteMembersIntoLocalVault(targetVaultPath, details.members);
+      }
+      await writeTeamConfig(
+        targetVaultPath,
+        { lastSyncedRev: snap.ok ? snap.rev : 0, lastSyncedAt: Date.now() },
+        activeLocale
+      );
+
+      // Switch active vault to the newly joined Teamspace
+      activeVaultPath = targetVaultPath;
+      activeVaultKind = 'team';
+      await recordVaultProfile(activeVaultPath, 'team');
+      await startWatcher(activeVaultPath);
+      startTeamspaceBackgroundSync();
+      clearVaultCache(activeVaultPath);
+      const vaultIndex = await scanVault(activeVaultPath);
+
+      return {
+        ok: true,
+        status: 'active',
+        space: joinRes.space,
+        vaultPath: activeVaultPath,
+        vaultIndex,
+      };
+    }
+  );
+
+  ipcMain.handle(
+    'teamspace:create-invite',
+    async (
+      _event,
+      options?: { permission?: MemberPermissionRole; maxUses?: number }
+    ) => {
+      const ctx = await getActiveSpaceContext();
+      if (!ctx) {
+        return {
+          ok: false,
+          error:
+            activeLocale === 'en'
+              ? 'Publish this Team Vault first to generate a Teamspace ID and invite code.'
+              : 'Davet kodu üretmek için önce bu Ekip Vault için bir Teamspace ID oluştur.',
+        };
+      }
+      const tokenRes = await ensureHomeserverToken(ctx.apiUrl);
+      if (!tokenRes.ok || !tokenRes.token) {
+        return { ok: false, error: tokenRes.error };
+      }
+      return createRemoteTeamspaceInvite(ctx.apiUrl, tokenRes.token, ctx.spaceId, {
+        permission: options?.permission || 'editor',
+        maxUses: options?.maxUses ?? 1,
+      });
+    }
+  );
+
+  ipcMain.handle(
+    'teamspace:add-member-by-id',
+    async (_event, userId: string, permission?: MemberPermissionRole) => {
+      const ctx = await getActiveSpaceContext();
+      if (!ctx) {
+        return {
+          ok: false,
+          error:
+            activeLocale === 'en'
+              ? 'Publish this Team Vault as a Teamspace first.'
+              : 'Önce bu Ekip Vault için bir Teamspace ID oluştur.',
+        };
+      }
+      const tokenRes = await ensureHomeserverToken(ctx.apiUrl);
+      if (!tokenRes.ok || !tokenRes.token) {
+        return { ok: false, error: tokenRes.error };
+      }
+      const res = await addRemoteTeamspaceMemberById(
+        ctx.apiUrl,
+        tokenRes.token,
+        ctx.spaceId,
+        userId.trim(),
+        permission || 'editor'
+      );
+      if (res.ok) {
+        await syncActiveTeamspace();
+      }
+      return res;
+    }
+  );
+
+  ipcMain.handle('teamspace:sync-now', async () => syncActiveTeamspace());
+
+  ipcMain.handle('teamspace:sync-status', async (): Promise<TeamspaceSyncStatus> => {
+    const ctx = await getActiveSpaceContext();
+    if (!ctx) {
+      return { connected: false, rev: 0, syncing: false };
+    }
+    return {
+      connected: true,
+      spaceId: ctx.spaceId,
+      host: ctx.host,
+      rev: ctx.teamConfig.lastSyncedRev || 0,
+      syncing: teamspaceSyncInFlight,
+      lastSyncedAt: ctx.teamConfig.lastSyncedAt,
+      error: teamspaceLastError,
+    };
+  });
 
   ipcMain.handle('auth:get-state', async (): Promise<AuthState> => {
     const apiUrl = await getResolvedAuthApiUrl();
@@ -1349,7 +2151,28 @@ function registerIpcHandlers() {
       if (path.resolve(resolved) === path.resolve(activeVaultPath)) {
         suppressWatchBriefly();
       }
-      return updateMember(resolved, payload);
+      const updated = await updateMember(resolved, payload);
+      if (updated && path.resolve(resolved) === path.resolve(activeVaultPath)) {
+        scheduleTeamspaceFilePush('.kalem/members.json', false);
+        // Mirror permission/status updates to remote Teamspace D1 if connected
+        const ctx = await getActiveSpaceContext();
+        if (ctx && updated.userId && (payload.permission || payload.status)) {
+          const tokenRes = await ensureHomeserverToken(ctx.apiUrl);
+          if (tokenRes.ok && tokenRes.token) {
+            void updateRemoteSpaceMember(
+              ctx.apiUrl,
+              tokenRes.token,
+              ctx.spaceId,
+              updated.userId,
+              {
+                permission: payload.permission,
+                status: payload.status,
+              }
+            );
+          }
+        }
+      }
+      return updated;
     }
   );
 
@@ -1750,6 +2573,7 @@ if (!gotSingleInstanceLock) {
 
     registerIpcHandlers();
     subscribeSystemAccentChanges();
+    startTeamspaceBackgroundSync();
     createWindow();
 
     app.on('activate', () => {
@@ -1761,6 +2585,10 @@ if (!gotSingleInstanceLock) {
 }
 
 app.on('window-all-closed', async () => {
+  if (teamspaceSyncTimer) {
+    clearInterval(teamspaceSyncTimer);
+    teamspaceSyncTimer = null;
+  }
   if (vaultWatcher) {
     await vaultWatcher.close();
   }

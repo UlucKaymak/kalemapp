@@ -1554,6 +1554,22 @@ export async function readTeamConfig(
         typeof parsed.autoAuthorMetadata === 'boolean'
           ? parsed.autoAuthorMetadata
           : true,
+      spaceId:
+        typeof parsed.spaceId === 'string' && parsed.spaceId.trim()
+          ? parsed.spaceId.trim()
+          : undefined,
+      homeserverUrl:
+        typeof parsed.homeserverUrl === 'string' && parsed.homeserverUrl.trim()
+          ? parsed.homeserverUrl.trim()
+          : undefined,
+      joinPolicy:
+        parsed.joinPolicy === 'invite_only' || parsed.joinPolicy === 'request_approval'
+          ? parsed.joinPolicy
+          : undefined,
+      lastSyncedRev:
+        typeof parsed.lastSyncedRev === 'number' ? parsed.lastSyncedRev : undefined,
+      lastSyncedAt:
+        typeof parsed.lastSyncedAt === 'number' ? parsed.lastSyncedAt : undefined,
       updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
     };
   } catch {
@@ -1586,6 +1602,19 @@ export async function writeTeamConfig(
       typeof patch.autoAuthorMetadata === 'boolean'
         ? patch.autoAuthorMetadata
         : current.autoAuthorMetadata,
+    spaceId:
+      patch.spaceId !== undefined
+        ? patch.spaceId?.trim() || undefined
+        : current.spaceId,
+    homeserverUrl:
+      patch.homeserverUrl !== undefined
+        ? patch.homeserverUrl?.trim() || undefined
+        : current.homeserverUrl,
+    joinPolicy: patch.joinPolicy !== undefined ? patch.joinPolicy : current.joinPolicy,
+    lastSyncedRev:
+      patch.lastSyncedRev !== undefined ? patch.lastSyncedRev : current.lastSyncedRev,
+    lastSyncedAt:
+      patch.lastSyncedAt !== undefined ? patch.lastSyncedAt : current.lastSyncedAt,
     updatedAt: Date.now(),
   };
 

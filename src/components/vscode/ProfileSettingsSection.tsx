@@ -1,14 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type {
-  AuthOtpRequestResult,
-  AuthProfileUpdatePayload,
-  AuthProfileUpdateResult,
-  AuthState,
-  AuthUsernameCheckResult,
-  AuthVerifyResult,
-  CloudVaultInvite,
+  DeviceIdentityInfo,
   LocalUserProfile,
-  MemberProfile,
   ResolvedLocale,
   SaveUserProfilePayload,
   VaultKind,
@@ -19,184 +12,139 @@ import {
   sanitizeUsernameInput,
   slugifyHandle,
 } from '@shared/frontmatter';
-import { isValidEmail } from '@shared/membersBase';
 import { MemberAvatar } from '@/components/common/MemberAvatar';
 import {
   getMemberColorStyle,
-  getPermissionMeta,
   MEMBER_COLOR_OPTIONS,
 } from '@/lib/memberUtils';
 import {
   AlertCircle,
-  BadgeCheck,
+  Camera,
   Check,
   Copy,
   Fingerprint,
   KeyRound,
   Loader2,
-  LogOut,
-  Mail,
   MousePointer2,
-  RefreshCw,
   Server,
+  ShieldCheck,
+  Trash2,
   UserCircle2,
-  WifiOff,
 } from 'lucide-react';
 
 interface ProfileSettingsSectionProps {
   locale: ResolvedLocale;
   userProfile: LocalUserProfile | null;
-  authState?: AuthState | null;
+  deviceIdentity?: DeviceIdentityInfo | null;
   vaultName: string;
   vaultKind: VaultKind;
   vaultIdentity: EffectiveVaultIdentity;
   resolveAssetUrl?: (rel: string) => string;
   onSaveUserProfile: (payload: SaveUserProfilePayload) => Promise<void> | void;
-  onSetAuthApiUrl?: (
-    url: string
-  ) => Promise<{ ok: boolean; apiUrl: string; error?: string }>;
-  onRequestAuthOtp?: (
-    email: string,
-    locale?: ResolvedLocale
-  ) => Promise<AuthOtpRequestResult>;
-  onVerifyAuthOtp?: (email: string, code: string) => Promise<AuthVerifyResult>;
-  onUpdateAuthProfile?: (
-    payload: AuthProfileUpdatePayload
-  ) => Promise<AuthProfileUpdateResult>;
-  onCheckAuthUsername?: (username: string) => Promise<AuthUsernameCheckResult>;
-  onLogoutAuth?: () => Promise<boolean>;
-  onAcceptCloudInvite?: (
-    token: string
+  onPickUserAvatar?: () => Promise<string | null>;
+  onExportRecoveryKey?: () => Promise<string | null>;
+  onImportRecoveryKey?: (
+    recoveryKey: string
   ) => Promise<{
     ok: boolean;
-    invite?: CloudVaultInvite;
-    member?: MemberProfile | null;
+    profile?: LocalUserProfile;
+    identity?: DeviceIdentityInfo;
     error?: string;
   }>;
-  onRefreshAuthState?: () => Promise<void>;
+  onSetDefaultHomeserver?: (
+    url: string
+  ) => Promise<{ ok: boolean; url: string; error?: string }>;
+}
+
+/** Browser-fallback square avatar resizer (used when running outside Electron). */
+async function resizeImageFileToDataUrl(file: File): Promise<string | null> {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = Math.min(img.width, img.height);
+        const sx = Math.floor((img.width - size) / 2);
+        const sy = Math.floor((img.height - size) / 2);
+        const canvas = document.createElement('canvas');
+        canvas.width = 192;
+        canvas.height = 192;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        ctx.drawImage(img, sx, sy, size, size, 0, 0, 192, 192);
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+      };
+      img.onerror = () => resolve(null);
+      img.src = String(reader.result || '');
+    };
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
 }
 
 export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
   locale,
   userProfile,
-  authState,
+  deviceIdentity,
   resolveAssetUrl,
   onSaveUserProfile,
-  onSetAuthApiUrl,
-  onRequestAuthOtp,
-  onVerifyAuthOtp,
-  onUpdateAuthProfile,
-  onCheckAuthUsername,
-  onLogoutAuth,
-  onAcceptCloudInvite,
-  onRefreshAuthState,
+  onPickUserAvatar,
+  onExportRecoveryKey,
+  onImportRecoveryKey,
+  onSetDefaultHomeserver,
 }) => {
   const isEn = locale === 'en';
-  const isSignedIn = Boolean(authState?.authenticated && authState.user);
-  const authUser = authState?.user ?? null;
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Profile form state
-  const [displayName, setDisplayName] = useState(
-    authUser?.displayName || userProfile?.displayName || ''
-  );
-  const [username, setUsername] = useState(
-    authUser?.username || userProfile?.username || ''
-  );
-  const [email, setEmail] = useState(authUser?.email || userProfile?.email || '');
-  const [color, setColor] = useState(
-    authUser?.color || userProfile?.color || 'terracotta'
-  );
+  const [displayName, setDisplayName] = useState(userProfile?.displayName || '');
+  const [username, setUsername] = useState(userProfile?.username || '');
+  const [color, setColor] = useState(userProfile?.color || 'terracotta');
+  const [avatar, setAvatar] = useState(userProfile?.avatar || '');
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
-  const [profileError, setProfileError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState(false);
 
-  // Live username availability check (only when signed in + online)
-  const [usernameStatus, setUsernameStatus] = useState<
-    'idle' | 'checking' | 'available' | 'taken'
-  >('idle');
+  // Ed25519 Recovery Key state
+  const [copiedRecoveryKey, setCopiedRecoveryKey] = useState(false);
+  const [showImportKey, setShowImportKey] = useState(false);
+  const [importKeyDraft, setImportKeyDraft] = useState('');
+  const [importingKey, setImportingKey] = useState(false);
+  const [keyMessage, setKeyMessage] = useState<{
+    type: 'ok' | 'error';
+    text: string;
+  } | null>(null);
 
-  // Email OTP Sign-In state
-  const [otpStep, setOtpStep] = useState<'email' | 'code'>('email');
-  const [loginEmail, setLoginEmail] = useState(userProfile?.email || '');
-  const [otpCode, setOtpCode] = useState('');
-  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
-  const [otpLoading, setOtpLoading] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [authNotice, setAuthNotice] = useState<string | null>(null);
-
-  // Server URL config
+  // Homeserver URL state
   const [showServerConfig, setShowServerConfig] = useState(false);
-  const [serverUrlDraft, setServerUrlDraft] = useState(
-    authState?.apiUrl || 'https://kalemlique-auth-api.uluckaymak.workers.dev'
+  const [serverDraft, setServerDraft] = useState(
+    deviceIdentity?.defaultHomeserver ||
+      'https://kalemlique-auth-api.uluckaymak.workers.dev'
   );
-  const [savingServerUrl, setSavingServerUrl] = useState(false);
-  const [serverUrlStatus, setServerUrlStatus] = useState<string | null>(null);
-
-  // Pending invites action state
-  const [acceptingToken, setAcceptingToken] = useState<string | null>(null);
-  const [copiedInviteToken, setCopiedInviteToken] = useState<string | null>(null);
-  const [inviteStatusMessage, setInviteStatusMessage] = useState<string | null>(null);
+  const [serverStatus, setServerStatus] = useState<string | null>(null);
 
   useEffect(() => {
-    if (authUser) {
-      setDisplayName(authUser.displayName);
-      setUsername(authUser.username);
-      setEmail(authUser.email);
-      setColor(authUser.color || 'terracotta');
-      setUsernameStatus('idle');
-      return;
-    }
     if (!userProfile) return;
     setDisplayName(userProfile.displayName);
     setUsername(userProfile.username);
-    setEmail(userProfile.email || '');
     setColor(userProfile.color || 'terracotta');
-  }, [authUser, userProfile]);
+    setAvatar(userProfile.avatar || '');
+  }, [userProfile]);
 
   useEffect(() => {
-    if (authState?.apiUrl) {
-      setServerUrlDraft(authState.apiUrl);
+    if (deviceIdentity?.defaultHomeserver) {
+      setServerDraft(deviceIdentity.defaultHomeserver);
     }
-  }, [authState?.apiUrl]);
+  }, [deviceIdentity?.defaultHomeserver]);
 
-  // Debounced global @username check when signed in and editing username
-  useEffect(() => {
-    if (!isSignedIn || authState?.offline || !onCheckAuthUsername) {
-      setUsernameStatus('idle');
-      return;
-    }
-    const clean = sanitizeUsernameInput(username);
-    if (!clean || clean.length < 2 || clean === authUser?.username) {
-      setUsernameStatus('idle');
-      return;
-    }
-    let cancelled = false;
-    setUsernameStatus('checking');
-    const timer = window.setTimeout(async () => {
-      try {
-        const res = await onCheckAuthUsername(clean);
-        if (cancelled) return;
-        if (res.ok) {
-          setUsernameStatus(res.available ? 'available' : 'taken');
-        } else {
-          setUsernameStatus('idle');
-        }
-      } catch {
-        if (!cancelled) setUsernameStatus('idle');
-      }
-    }, 320);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [username, isSignedIn, authState?.offline, authUser?.username, onCheckAuthUsername]);
+  const effectiveUserId = deviceIdentity?.userId || userProfile?.userId;
 
   const handleCopyUserId = async () => {
-    const id = authUser?.userId || userProfile?.userId;
-    if (!id) return;
+    if (!effectiveUserId) return;
     try {
-      await navigator.clipboard.writeText(id);
+      await navigator.clipboard.writeText(effectiveUserId);
       setCopiedId(true);
       window.setTimeout(() => setCopiedId(false), 1600);
     } catch {
@@ -204,124 +152,51 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
     }
   };
 
-  const handleRequestOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!onRequestAuthOtp) return;
-    const cleanEmail = loginEmail.trim().toLowerCase();
-    if (!isValidEmail(cleanEmail)) {
-      setAuthError(
-        isEn ? 'Please enter a valid email address.' : 'Lütfen geçerli bir e-posta adresi gir.'
-      );
-      return;
-    }
-    setOtpLoading(true);
-    setAuthError(null);
-    setAuthNotice(null);
-    setDevOtpHint(null);
-    try {
-      const res = await onRequestAuthOtp(cleanEmail, locale);
-      if (!res.ok) {
-        setAuthError(
-          res.error ||
-            (isEn ? 'Could not send verification code.' : 'Doğrulama kodu gönderilemedi.')
-        );
+  const handlePickAvatar = async () => {
+    if (onPickUserAvatar) {
+      const dataUrl = await onPickUserAvatar();
+      if (dataUrl) {
+        setAvatar(dataUrl);
+        await onSaveUserProfile({
+          displayName: displayName.trim() || userProfile?.displayName || 'Kalemlique User',
+          username: sanitizeUsernameInput(username) || userProfile?.username || 'user',
+          color,
+          avatar: dataUrl,
+        });
+        setSavedNotice(true);
+        window.setTimeout(() => setSavedNotice(false), 1500);
         return;
       }
-      setOtpStep('code');
-      setOtpCode('');
-      if (res.devOtp) {
-        setDevOtpHint(res.devOtp);
-      }
-      setAuthNotice(
-        res.delivery === 'dev-preview'
-          ? isEn
-            ? 'Local dev mode active — use the 6-digit code shown below.'
-            : 'Yerel geliştirici modu aktif — aşağıdaki 6 haneli kodu kullanabilirsin.'
-          : isEn
-            ? `6-digit verification code sent to ${cleanEmail}.`
-            : `6 haneli doğrulama kodu ${cleanEmail} adresine gönderildi.`
-      );
-    } finally {
-      setOtpLoading(false);
+    }
+    // Browser fallback if native picker returned null/unavailable
+    if (!onPickUserAvatar && fileInputRef.current) {
+      fileInputRef.current.click();
     }
   };
 
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!onVerifyAuthOtp) return;
-    const cleanCode = otpCode.replace(/\D+/g, '');
-    if (cleanCode.length !== 6) {
-      setAuthError(
-        isEn ? 'Enter the 6-digit code.' : '6 haneli doğrulama kodunu gir.'
-      );
-      return;
-    }
-    setOtpLoading(true);
-    setAuthError(null);
-    try {
-      const res = await onVerifyAuthOtp(loginEmail.trim().toLowerCase(), cleanCode);
-      if (!res.ok) {
-        setAuthError(
-          res.error || (isEn ? 'Invalid verification code.' : 'Doğrulama kodu hatalı.')
-        );
-        return;
-      }
-      setOtpStep('email');
-      setOtpCode('');
-      setDevOtpHint(null);
-      setAuthNotice(null);
-    } finally {
-      setOtpLoading(false);
-    }
+  const handleBrowserFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const dataUrl = await resizeImageFileToDataUrl(file);
+    if (!dataUrl) return;
+    setAvatar(dataUrl);
+    await onSaveUserProfile({
+      displayName: displayName.trim() || userProfile?.displayName || 'Kalemlique User',
+      username: sanitizeUsernameInput(username) || userProfile?.username || 'user',
+      color,
+      avatar: dataUrl,
+    });
   };
 
-  const handleSaveServerUrl = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!onSetAuthApiUrl) return;
-    setSavingServerUrl(true);
-    setServerUrlStatus(null);
-    try {
-      const res = await onSetAuthApiUrl(serverUrlDraft);
-      if (!res.ok) {
-        setServerUrlStatus(res.error || 'Invalid URL');
-        return;
-      }
-      setServerUrlDraft(res.apiUrl);
-      setServerUrlStatus(isEn ? 'Saved' : 'Kaydedildi');
-      await onRefreshAuthState?.();
-      window.setTimeout(() => setServerUrlStatus(null), 1800);
-    } finally {
-      setSavingServerUrl(false);
-    }
-  };
-
-  const handleLogout = async () => {
-    if (!onLogoutAuth) return;
-    setAuthError(null);
-    setAuthNotice(null);
-    await onLogoutAuth();
-  };
-
-  const handleAcceptInvite = async (invite: CloudVaultInvite) => {
-    if (!onAcceptCloudInvite) return;
-    setAcceptingToken(invite.token);
-    setInviteStatusMessage(null);
-    try {
-      const res = await onAcceptCloudInvite(invite.token);
-      if (!res.ok) {
-        setInviteStatusMessage(
-          res.error || (isEn ? 'Could not accept invite.' : 'Davet kabul edilemedi.')
-        );
-      } else {
-        setInviteStatusMessage(
-          isEn
-            ? `Joined "${invite.vaultName}".`
-            : `"${invite.vaultName}" daveti kabul edildi.`
-        );
-      }
-    } finally {
-      setAcceptingToken(null);
-    }
+  const handleRemoveAvatar = async () => {
+    setAvatar('');
+    await onSaveUserProfile({
+      displayName: displayName.trim() || userProfile?.displayName || 'Kalemlique User',
+      username: sanitizeUsernameInput(username) || userProfile?.username || 'user',
+      color,
+      avatar: '',
+    });
   };
 
   const handleSubmitProfile = async (e: React.FormEvent) => {
@@ -329,32 +204,14 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
     const cleanDisplayName = displayName.trim();
     const cleanUsername = sanitizeUsernameInput(username);
     if (!cleanDisplayName || !isValidUsername(cleanUsername)) return;
-    if (usernameStatus === 'taken') return;
-
     setSaving(true);
-    setProfileError(null);
     try {
-      if (isSignedIn && !authState?.offline && onUpdateAuthProfile) {
-        const res = await onUpdateAuthProfile({
-          displayName: cleanDisplayName,
-          username: cleanUsername,
-          color,
-        });
-        if (!res.ok) {
-          setProfileError(
-            res.error ||
-              (isEn ? 'Could not save profile.' : 'Profil güncellenemedi.')
-          );
-          return;
-        }
-      } else {
-        await onSaveUserProfile({
-          displayName: cleanDisplayName,
-          username: cleanUsername || slugifyHandle(cleanDisplayName),
-          email: email.trim(),
-          color,
-        });
-      }
+      await onSaveUserProfile({
+        displayName: cleanDisplayName,
+        username: cleanUsername || slugifyHandle(cleanDisplayName),
+        color,
+        avatar,
+      });
       setUsername(cleanUsername);
       setSavedNotice(true);
       window.setTimeout(() => setSavedNotice(false), 1800);
@@ -363,10 +220,69 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
     }
   };
 
-  const effectiveUserId = authUser?.userId || userProfile?.userId;
+  const handleCopyRecoveryKey = async () => {
+    if (!onExportRecoveryKey) return;
+    const key = await onExportRecoveryKey();
+    if (!key) return;
+    try {
+      await navigator.clipboard.writeText(key);
+      setCopiedRecoveryKey(true);
+      setKeyMessage({
+        type: 'ok',
+        text: isEn
+          ? 'Recovery key copied. Keep it private — use it to restore this ID on another device.'
+          : 'Kurtarma anahtarı kopyalandı. Gizli tut — başka bir cihazda bu kimliği geri yüklemek için kullanabilirsin.',
+      });
+      window.setTimeout(() => setCopiedRecoveryKey(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleImportRecoveryKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onImportRecoveryKey || !importKeyDraft.trim()) return;
+    setImportingKey(true);
+    setKeyMessage(null);
+    try {
+      const res = await onImportRecoveryKey(importKeyDraft.trim());
+      if (!res.ok) {
+        setKeyMessage({
+          type: 'error',
+          text:
+            res.error ||
+            (isEn ? 'Could not import recovery key.' : 'Kurtarma anahtarı yüklenemedi.'),
+        });
+        return;
+      }
+      setImportKeyDraft('');
+      setShowImportKey(false);
+      setKeyMessage({
+        type: 'ok',
+        text: isEn
+          ? 'Identity restored on this device.'
+          : 'Kimlik bu cihaza başarıyla yüklendi.',
+      });
+    } finally {
+      setImportingKey(false);
+    }
+  };
+
+  const handleSaveHomeserver = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSetDefaultHomeserver) return;
+    const res = await onSetDefaultHomeserver(serverDraft);
+    if (!res.ok) {
+      setServerStatus(res.error || 'Invalid URL');
+      return;
+    }
+    setServerDraft(res.url);
+    setServerStatus(isEn ? 'Saved' : 'Kaydedildi');
+    window.setTimeout(() => setServerStatus(null), 1800);
+  };
+
   const activeColorStyle = getMemberColorStyle(color);
   const isCustomHex = /^#[0-9a-f]{6}$/i.test(color);
-  const pendingInvites = authState?.pendingInvites || [];
 
   return (
     <div className="space-y-5">
@@ -376,211 +292,56 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
           <UserCircle2 size={15} className="text-[var(--accent)]" />
           <span>{isEn ? 'Global User Profile' : 'Global Kullanıcı Profilim'}</span>
         </h2>
-        <div className="flex items-center gap-2">
-          {effectiveUserId && (
-            <button
-              type="button"
-              onClick={() => void handleCopyUserId()}
-              title={isEn ? 'Copy immutable User ID' : 'Sabit User ID kopyala'}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] font-mono-code text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
-            >
-              <Fingerprint size={11.5} className="text-[var(--accent)]" />
-              <span>{effectiveUserId}</span>
-              {copiedId ? (
-                <Check size={11} className="text-[var(--sage)]" />
-              ) : (
-                <Copy size={11} className="opacity-70" />
-              )}
-            </button>
-          )}
-          {isSignedIn && onLogoutAuth && (
-            <button
-              type="button"
-              onClick={() => void handleLogout()}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--crimson-soft)] hover:text-[var(--crimson)] text-[11px] text-[var(--text-secondary)] transition cursor-pointer"
-            >
-              <LogOut size={11.5} />
-              <span>{isEn ? 'Sign Out' : 'Çıkış Yap'}</span>
-            </button>
-          )}
-        </div>
+        {effectiveUserId && (
+          <button
+            type="button"
+            onClick={() => void handleCopyUserId()}
+            title={isEn ? 'Copy immutable User ID' : 'Sabit User ID kopyala'}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] font-mono-code text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
+          >
+            <Fingerprint size={11.5} className="text-[var(--accent)]" />
+            <span>{effectiveUserId}</span>
+            {copiedId ? (
+              <Check size={11} className="text-[var(--sage)]" />
+            ) : (
+              <Copy size={11} className="opacity-70" />
+            )}
+          </button>
+        )}
       </div>
 
-      {/* Email OTP Sign-In Card (when signed out) */}
-      {!isSignedIn && onRequestAuthOtp && onVerifyAuthOtp && (
-        <div className="rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-4 space-y-3.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Mail size={14} className="text-[var(--accent)]" />
-              <span className="text-xs font-semibold text-[var(--text-primary)]">
-                {isEn ? 'Sign in with Email' : 'E-posta ile Giriş Yap'}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowServerConfig((v) => !v)}
-              className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition"
-            >
-              <Server size={11} />
-              <span>{isEn ? 'Auth Server' : 'Auth Sunucusu'}</span>
-            </button>
-          </div>
-
-          {otpStep === 'email' ? (
-            <form onSubmit={handleRequestOtp} className="flex flex-col sm:flex-row gap-2">
-              <input
-                type="email"
-                required
-                value={loginEmail}
-                onChange={(e) => {
-                  setLoginEmail(e.target.value);
-                  setAuthError(null);
-                }}
-                placeholder="ornek@takim.com"
-                className="flex-1 px-3 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none"
-              />
-              <button
-                type="submit"
-                disabled={otpLoading || !isValidEmail(loginEmail)}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-55 text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition shrink-0"
-              >
-                {otpLoading ? (
-                  <Loader2 size={12.5} className="animate-spin" />
-                ) : (
-                  <KeyRound size={12.5} />
-                )}
-                <span>
-                  {isEn ? 'Send Verification Code' : 'Doğrulama Kodu Gönder'}
-                </span>
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={handleVerifyOtp} className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
-                <span className="truncate font-medium text-[var(--text-secondary)]">
-                  {loginEmail.trim().toLowerCase()}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOtpStep('email');
-                    setOtpCode('');
-                    setDevOtpHint(null);
-                    setAuthError(null);
-                    setAuthNotice(null);
-                  }}
-                  className="text-[var(--accent)] hover:underline cursor-pointer shrink-0"
-                >
-                  {isEn ? 'Change email' : 'E-postayı değiştir'}
-                </button>
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  autoFocus
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  value={otpCode}
-                  onChange={(e) => {
-                    setOtpCode(e.target.value.replace(/\D+/g, '').slice(0, 6));
-                    setAuthError(null);
-                  }}
-                  placeholder="000000"
-                  className="w-full sm:w-40 px-3 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] font-mono-code text-sm tracking-[0.25em] text-center text-[var(--text-primary)] outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={otpLoading || otpCode.length !== 6}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-55 text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
-                >
-                  {otpLoading ? (
-                    <Loader2 size={12.5} className="animate-spin" />
-                  ) : (
-                    <Check size={12.5} />
-                  )}
-                  <span>{isEn ? 'Verify & Sign In' : 'Doğrula ve Giriş Yap'}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={otpLoading}
-                  onClick={(e) => void handleRequestOtp(e)}
-                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] cursor-pointer transition"
-                >
-                  <RefreshCw size={11} />
-                  <span>{isEn ? 'Resend' : 'Tekrar Gönder'}</span>
-                </button>
-              </div>
-
-              {devOtpHint && (
-                <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-md border border-[var(--sage)]/40 bg-[var(--sage)]/10 text-[11px]">
-                  <span className="text-[var(--text-secondary)]">
-                    {isEn ? 'Local dev OTP:' : 'Yerel dev kodu:'}{' '}
-                    <strong className="font-mono-code text-[var(--text-primary)] tracking-wider">
-                      {devOtpHint}
-                    </strong>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setOtpCode(devOtpHint)}
-                    className="text-[var(--accent)] font-medium hover:underline cursor-pointer"
-                  >
-                    {isEn ? 'Fill' : 'Doldur'}
-                  </button>
-                </div>
-              )}
-            </form>
-          )}
-
-          {authNotice && !authError && (
-            <div className="text-[11px] text-[var(--sage)]">{authNotice}</div>
-          )}
-          {authError && (
-            <div className="flex items-center gap-1.5 text-[11px] text-[var(--crimson)]">
-              <AlertCircle size={12} className="shrink-0" />
-              <span>{authError}</span>
-            </div>
-          )}
-
-          {showServerConfig && onSetAuthApiUrl && (
-            <form
-              onSubmit={handleSaveServerUrl}
-              className="pt-2.5 border-t border-[var(--vsc-border)] flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
-            >
-              <input
-                type="url"
-                value={serverUrlDraft}
-                onChange={(e) => setServerUrlDraft(e.target.value)}
-                placeholder="https://auth.kalemlique.workers.dev"
-                className="flex-1 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] font-mono-code text-[11px] text-[var(--text-primary)] outline-none"
-              />
-              <button
-                type="submit"
-                disabled={savingServerUrl}
-                className="px-3 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11px] font-medium text-[var(--text-primary)] cursor-pointer transition shrink-0"
-              >
-                {serverUrlStatus || (isEn ? 'Save URL' : 'Adresi Kaydet')}
-              </button>
-            </form>
-          )}
-        </div>
-      )}
-
-      {/* Clean Profile Preview Card */}
+      {/* Profile Preview + Avatar Upload Card */}
       <div className="rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-4 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-3 min-w-0">
-          <MemberAvatar
-            member={{
-              name: displayName || userProfile?.displayName || '?',
-              color,
-              avatar: authUser?.avatar || userProfile?.avatar,
-              status: 'active',
-            }}
-            resolveAssetUrl={resolveAssetUrl}
-            size="lg"
-            ring
+        <div className="flex items-center gap-3.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => void handlePickAvatar()}
+            title={isEn ? 'Change profile photo' : 'Profil fotoğrafını değiştir'}
+            className="relative group rounded-full cursor-pointer shrink-0 focus:outline-none"
+          >
+            <MemberAvatar
+              member={{
+                name: displayName || userProfile?.displayName || '?',
+                color,
+                avatar: avatar || undefined,
+                status: 'active',
+              }}
+              resolveAssetUrl={resolveAssetUrl}
+              size="lg"
+              ring
+            />
+            <span className="absolute inset-0 rounded-full bg-black/45 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
+              <Camera size={14} className="text-white" />
+            </span>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            onChange={(e) => void handleBrowserFileChange(e)}
+            className="hidden"
           />
+
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
@@ -589,152 +350,38 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
               <span className="text-xs font-mono-code text-[var(--accent)]">
                 @{username || userProfile?.username || 'user'}
               </span>
-              {isSignedIn && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[var(--sage)]/15 text-[var(--sage)] text-[10px] font-medium">
-                  {authState?.offline ? (
-                    <>
-                      <WifiOff size={10} />
-                      <span>{isEn ? 'Offline' : 'Çevrimdışı'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <BadgeCheck size={10.5} />
-                      <span>{isEn ? 'Verified' : 'Doğrulandı'}</span>
-                    </>
-                  )}
+            </div>
+            <div className="flex items-center gap-2 mt-1.5">
+              <button
+                type="button"
+                onClick={() => void handlePickAvatar()}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer transition"
+              >
+                <Camera size={11} />
+                <span>
+                  {avatar
+                    ? isEn
+                      ? 'Change Photo'
+                      : 'Fotoğrafı Değiştir'
+                    : isEn
+                      ? 'Upload Photo'
+                      : 'Fotoğraf Ekle'}
                 </span>
+              </button>
+              {avatar && (
+                <button
+                  type="button"
+                  onClick={() => void handleRemoveAvatar()}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--vsc-border)] hover:bg-[var(--crimson-soft)] text-[11px] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer transition"
+                >
+                  <Trash2 size={10.5} />
+                  <span>{isEn ? 'Remove' : 'Kaldır'}</span>
+                </button>
               )}
             </div>
-            {email.trim() && (
-              <div className="text-[11px] text-[var(--text-muted)] mt-0.5 truncate">
-                {email.trim()}
-              </div>
-            )}
           </div>
         </div>
-
-        {isSignedIn && onSetAuthApiUrl && (
-          <button
-            type="button"
-            onClick={() => setShowServerConfig((v) => !v)}
-            title={authState?.apiUrl}
-            className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition"
-          >
-            <Server size={11} />
-            <span className="font-mono-code max-w-[160px] truncate">
-              {authState?.apiUrl?.replace(/^https?:\/\//, '')}
-            </span>
-          </button>
-        )}
       </div>
-
-      {isSignedIn && showServerConfig && onSetAuthApiUrl && (
-        <form
-          onSubmit={handleSaveServerUrl}
-          className="rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/45 p-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
-        >
-          <input
-            type="url"
-            value={serverUrlDraft}
-            onChange={(e) => setServerUrlDraft(e.target.value)}
-            placeholder="https://auth.kalemlique.workers.dev"
-            className="flex-1 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] font-mono-code text-[11px] text-[var(--text-primary)] outline-none"
-          />
-          <button
-            type="submit"
-            disabled={savingServerUrl}
-            className="px-3 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11px] font-medium text-[var(--text-primary)] cursor-pointer transition shrink-0"
-          >
-            {serverUrlStatus || (isEn ? 'Save URL' : 'Adresi Kaydet')}
-          </button>
-        </form>
-      )}
-
-      {/* Pending Cloud Invites (when signed in & invites exist) */}
-      {isSignedIn && pendingInvites.length > 0 && (
-        <div className="rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)]/25 p-4 space-y-2.5">
-          <div className="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-2">
-            <Mail size={13.5} className="text-[var(--accent)]" />
-            <span>
-              {isEn
-                ? `Pending Team Invitations (${pendingInvites.length})`
-                : `Bekleyen Ekip Davetleri (${pendingInvites.length})`}
-            </span>
-          </div>
-          <div className="space-y-2">
-            {pendingInvites.map((inv) => {
-              const meta = getPermissionMeta(inv.permission);
-              return (
-                <div
-                  key={inv.id}
-                  className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] px-3 py-2.5 flex items-center justify-between gap-3 flex-wrap"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                        {inv.vaultName}
-                      </span>
-                      <span
-                        className="px-1.5 py-0.5 rounded text-[10px] font-semibold"
-                        style={{ backgroundColor: meta.badgeBg, color: meta.badgeFg }}
-                      >
-                        {isEn ? meta.labelEn : meta.labelTr}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                      {isEn
-                        ? `Invited by ${inv.invitedByName}`
-                        : `Davet eden: ${inv.invitedByName}`}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(inv.token);
-                          setCopiedInviteToken(inv.token);
-                          window.setTimeout(() => setCopiedInviteToken(null), 1500);
-                        } catch {
-                          // ignore
-                        }
-                      }}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] font-mono-code text-[10.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                    >
-                      <span>{inv.token}</span>
-                      {copiedInviteToken === inv.token ? (
-                        <Check size={10} className="text-[var(--sage)]" />
-                      ) : (
-                        <Copy size={10} />
-                      )}
-                    </button>
-                    {onAcceptCloudInvite && (
-                      <button
-                        type="button"
-                        disabled={acceptingToken === inv.token}
-                        onClick={() => void handleAcceptInvite(inv)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-55 text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer transition"
-                      >
-                        {acceptingToken === inv.token ? (
-                          <Loader2 size={11} className="animate-spin" />
-                        ) : (
-                          <Check size={11} />
-                        )}
-                        <span>{isEn ? 'Accept' : 'Kabul Et'}</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          {inviteStatusMessage && (
-            <div className="text-[11px] text-[var(--text-secondary)]">
-              {inviteStatusMessage}
-            </div>
-          )}
-        </div>
-      )}
 
       {/* Edit Global Profile Form */}
       <form
@@ -756,26 +403,11 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
           </div>
 
           <div className="space-y-1">
-            <div className="flex items-center justify-between gap-2">
-              <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-                {isEn
-                  ? 'Username (English letters, no spaces)'
-                  : 'Kullanıcı Adı (İngilizce karakter, boşluksuz)'}
-              </label>
-              {usernameStatus === 'checking' && (
-                <span className="text-[10px] text-[var(--text-muted)]">…</span>
-              )}
-              {usernameStatus === 'available' && (
-                <span className="text-[10px] text-[var(--sage)] font-medium">
-                  ✓ {isEn ? 'Available' : 'Uygun'}
-                </span>
-              )}
-              {usernameStatus === 'taken' && (
-                <span className="text-[10px] text-[var(--crimson)] font-medium">
-                  ✗ {isEn ? 'Taken' : 'Kullanılıyor'}
-                </span>
-              )}
-            </div>
+            <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+              {isEn
+                ? 'Username (English letters, no spaces)'
+                : 'Kullanıcı Adı (İngilizce karakter, boşluksuz)'}
+            </label>
             <div className="relative">
               <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--text-muted)] select-none">
                 @
@@ -783,53 +415,20 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
               <input
                 type="text"
                 value={username}
-                onChange={(e) => {
-                  setUsername(sanitizeUsernameInput(e.target.value));
-                  setProfileError(null);
-                }}
+                onChange={(e) => setUsername(sanitizeUsernameInput(e.target.value))}
                 placeholder="uluckaymak"
                 autoComplete="off"
                 spellCheck={false}
-                className={`w-full pl-6 pr-2.5 py-1.5 rounded-md border bg-[var(--vsc-editor-bg)] font-mono-code text-xs text-[var(--text-primary)] outline-none ${
-                  usernameStatus === 'taken'
-                    ? 'border-[var(--crimson)]'
-                    : 'border-[var(--vsc-border-strong)] focus:border-[var(--accent)]'
-                }`}
+                className="w-full pl-6 pr-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] font-mono-code text-xs text-[var(--text-primary)] outline-none"
               />
             </div>
           </div>
 
-          <div className="space-y-1">
-            <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-              {isSignedIn
-                ? isEn
-                  ? 'Verified Email'
-                  : 'Doğrulanmış E-posta'
-                : isEn
-                  ? 'Email (used to auto-match invitations)'
-                  : 'E-posta (davetlerle otomatik eşleşir)'}
-            </label>
-            <input
-              type="email"
-              value={email}
-              readOnly={isSignedIn}
-              onChange={(e) => {
-                if (!isSignedIn) setEmail(e.target.value);
-              }}
-              placeholder="name@team.com"
-              className={`w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] text-xs outline-none ${
-                isSignedIn
-                  ? 'bg-[var(--vsc-sidebar-bg)] text-[var(--text-muted)] cursor-not-allowed'
-                  : 'bg-[var(--vsc-editor-bg)] focus:border-[var(--accent)] text-[var(--text-primary)]'
-              }`}
-            />
-          </div>
-
-          <div className="space-y-1">
+          <div className="space-y-1 sm:col-span-2">
             <label className="block text-[11px] font-medium text-[var(--text-muted)]">
               {isEn ? 'Cursor Color' : 'İmleç Rengi'}
             </label>
-            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] min-h-[30px]">
+            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] min-h-[32px]">
               <div className="flex items-center gap-1.5 flex-wrap">
                 {MEMBER_COLOR_OPTIONS.map((c) => {
                   const active = color === c.id;
@@ -880,7 +479,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
                   className="-rotate-12"
                 />
                 <span
-                  className="px-1.5 py-0.5 rounded-full text-[10px] font-medium text-white leading-none max-w-[120px] truncate"
+                  className="px-1.5 py-0.5 rounded-full text-[10px] font-medium text-white leading-none max-w-[140px] truncate"
                   style={{ backgroundColor: activeColorStyle.dot }}
                 >
                   {displayName.trim() || userProfile?.displayName || 'User'}
@@ -890,22 +489,10 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
           </div>
         </div>
 
-        {profileError && (
-          <div className="flex items-center gap-1.5 text-[11px] text-[var(--crimson)]">
-            <AlertCircle size={12} className="shrink-0" />
-            <span>{profileError}</span>
-          </div>
-        )}
-
         <div className="flex items-center justify-end pt-2 border-t border-[var(--vsc-border)]">
           <button
             type="submit"
-            disabled={
-              saving ||
-              !displayName.trim() ||
-              !isValidUsername(username) ||
-              usernameStatus === 'taken'
-            }
+            disabled={saving || !displayName.trim() || !isValidUsername(username)}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-55 text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
           >
             <Check size={13} />
@@ -921,6 +508,131 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
           </button>
         </div>
       </form>
+
+      {/* Ed25519 Device Key & Homeserver Card */}
+      <div className="rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/45 p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
+            <ShieldCheck size={14} className="text-[var(--sage)]" />
+            <span>
+              {isEn ? 'Cryptographic Device ID (Ed25519)' : 'Kriptografik Cihaz Kimliği (Ed25519)'}
+            </span>
+          </div>
+          {onSetDefaultHomeserver && (
+            <button
+              type="button"
+              onClick={() => setShowServerConfig((v) => !v)}
+              className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition"
+            >
+              <Server size={11} />
+              <span>{isEn ? 'Homeserver' : 'Homeserver'}</span>
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {onExportRecoveryKey && (
+            <button
+              type="button"
+              onClick={() => void handleCopyRecoveryKey()}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-primary)] cursor-pointer transition"
+            >
+              {copiedRecoveryKey ? (
+                <Check size={12} className="text-[var(--sage)]" />
+              ) : (
+                <Copy size={12} />
+              )}
+              <span>
+                {copiedRecoveryKey
+                  ? isEn
+                    ? 'Recovery Key Copied'
+                    : 'Kurtarma Anahtarı Kopyalandı'
+                  : isEn
+                    ? 'Copy Recovery Key'
+                    : 'Kurtarma Anahtarını Kopyala'}
+              </span>
+            </button>
+          )}
+          {onImportRecoveryKey && (
+            <button
+              type="button"
+              onClick={() => {
+                setShowImportKey((v) => !v);
+                setKeyMessage(null);
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition"
+            >
+              <KeyRound size={12} />
+              <span>
+                {isEn ? 'Restore Another Device' : 'Başka Cihazdan Yükle'}
+              </span>
+            </button>
+          )}
+        </div>
+
+        {showImportKey && onImportRecoveryKey && (
+          <form onSubmit={handleImportRecoveryKey} className="flex flex-col sm:flex-row gap-2 pt-1">
+            <input
+              type="password"
+              value={importKeyDraft}
+              onChange={(e) => setImportKeyDraft(e.target.value)}
+              placeholder="klm_key_..."
+              spellCheck={false}
+              className="flex-1 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] font-mono-code text-xs text-[var(--text-primary)] outline-none"
+            />
+            <button
+              type="submit"
+              disabled={importingKey || !importKeyDraft.trim()}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-55 text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition shrink-0"
+            >
+              {importingKey ? (
+                <Loader2 size={12} className="animate-spin" />
+              ) : (
+                <Check size={12} />
+              )}
+              <span>{isEn ? 'Restore ID' : 'Kimliği Yükle'}</span>
+            </button>
+          </form>
+        )}
+
+        {keyMessage && (
+          <div
+            className={`flex items-center gap-1.5 text-[11px] ${
+              keyMessage.type === 'error'
+                ? 'text-[var(--crimson)]'
+                : 'text-[var(--sage)]'
+            }`}
+          >
+            {keyMessage.type === 'error' ? (
+              <AlertCircle size={12} className="shrink-0" />
+            ) : (
+              <Check size={12} className="shrink-0" />
+            )}
+            <span>{keyMessage.text}</span>
+          </div>
+        )}
+
+        {showServerConfig && onSetDefaultHomeserver && (
+          <form
+            onSubmit={handleSaveHomeserver}
+            className="pt-2.5 border-t border-[var(--vsc-border)] flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+          >
+            <input
+              type="url"
+              value={serverDraft}
+              onChange={(e) => setServerDraft(e.target.value)}
+              placeholder="https://kalemlique-auth-api.uluckaymak.workers.dev"
+              className="flex-1 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] font-mono-code text-[11px] text-[var(--text-primary)] outline-none"
+            />
+            <button
+              type="submit"
+              className="px-3 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11px] font-medium text-[var(--text-primary)] cursor-pointer transition shrink-0"
+            >
+              {serverStatus || (isEn ? 'Save Server' : 'Sunucuyu Kaydet')}
+            </button>
+          </form>
+        )}
+      </div>
     </div>
   );
 };

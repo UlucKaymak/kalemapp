@@ -463,7 +463,66 @@ export interface TeamConfig {
   /** @deprecated Legacy folder for markdown member notes; members now live in .kalem/members.json */
   membersFolder?: string;
   autoAuthorMetadata: boolean;
+  /** Matrix-style serverless Teamspace ID, e.g. "!spc_9f3a8c21b40e:kalemlique-auth-api.uluckaymak.workers.dev" */
+  spaceId?: string;
+  /** Resolved Homeserver API URL for this Teamspace */
+  homeserverUrl?: string;
+  /** How new users may join via Space ID */
+  joinPolicy?: 'invite_only' | 'request_approval';
+  /** Last synced monotonic revision in Durable Object */
+  lastSyncedRev?: number;
+  lastSyncedAt?: number;
   updatedAt: number;
+}
+
+export interface DeviceIdentityInfo {
+  userId: string;
+  publicKey: string;
+  defaultHomeserver: string;
+  keychainProtected: boolean;
+  connectedHosts: string[];
+}
+
+export interface ServerlessTeamspaceSummary {
+  spaceId: string;
+  localId: string;
+  name: string;
+  ownerUserId: string;
+  joinPolicy: 'invite_only' | 'request_approval';
+  myPermission: MemberPermissionRole;
+  myStatus: MemberStatus;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface TeamspaceInviteCodeResult {
+  ok: boolean;
+  code?: string;
+  spaceId?: string;
+  permission?: MemberPermissionRole;
+  maxUses?: number;
+  expiresAt?: number;
+  joinLink?: string;
+  error?: string;
+}
+
+export interface TeamspaceSyncStatus {
+  connected: boolean;
+  spaceId?: string;
+  host?: string;
+  rev: number;
+  syncing: boolean;
+  lastSyncedAt?: number;
+  error?: string;
+}
+
+export interface JoinTeamspaceResult {
+  ok: boolean;
+  status?: 'active' | 'pending';
+  space?: ServerlessTeamspaceSummary;
+  vaultIndex?: VaultIndex | null;
+  vaultPath?: string;
+  error?: string;
 }
 
 export interface InviteMemberPayload {
@@ -711,6 +770,44 @@ export interface KalemAPI {
   writeInk: (docKey: string, strokes: CanvasStroke[]) => Promise<InkDocument>;
   getUserProfile?: () => Promise<LocalUserProfile | null>;
   saveUserProfile?: (payload: SaveUserProfilePayload) => Promise<LocalUserProfile>;
+  pickUserAvatar?: () => Promise<string | null>;
+  getDeviceIdentity?: () => Promise<DeviceIdentityInfo>;
+  exportRecoveryKey?: () => Promise<string | null>;
+  importRecoveryKey?: (
+    recoveryKey: string
+  ) => Promise<{
+    ok: boolean;
+    profile?: LocalUserProfile;
+    identity?: DeviceIdentityInfo;
+    error?: string;
+  }>;
+  setDefaultHomeserver?: (
+    url: string
+  ) => Promise<{ ok: boolean; url: string; error?: string }>;
+  publishTeamspace?: (options?: {
+    name?: string;
+    homeserverUrl?: string;
+    joinPolicy?: 'invite_only' | 'request_approval';
+  }) => Promise<{
+    ok: boolean;
+    space?: ServerlessTeamspaceSummary;
+    teamConfig?: TeamConfig;
+    error?: string;
+  }>;
+  joinTeamspaceById?: (
+    input: string,
+    inviteCode?: string
+  ) => Promise<JoinTeamspaceResult>;
+  createTeamspaceInvite?: (options?: {
+    permission?: MemberPermissionRole;
+    maxUses?: number;
+  }) => Promise<TeamspaceInviteCodeResult>;
+  addTeamspaceMemberById?: (
+    userId: string,
+    permission?: MemberPermissionRole
+  ) => Promise<{ ok: boolean; error?: string }>;
+  syncTeamspaceNow?: () => Promise<TeamspaceSyncStatus>;
+  getTeamspaceSyncStatus?: () => Promise<TeamspaceSyncStatus>;
   getAuthState?: () => Promise<AuthState>;
   setAuthApiUrl?: (
     url: string

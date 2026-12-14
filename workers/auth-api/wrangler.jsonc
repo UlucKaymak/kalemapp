@@ -11,8 +11,7 @@
   },
   "vars": {
     "APP_NAME": "Kalemlique",
-    "EMAIL_FROM": "Kalemlique <noreply@mail.uluckaymak.com>",
-    "DEV_MODE": "false"
+    "PUBLIC_HOST": "kalemlique-auth-api.uluckaymak.workers.dev"
   },
   "d1_databases": [
     {
@@ -22,9 +21,18 @@
       "migrations_dir": "migrations"
     }
   ],
-  "send_email": [
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "TEAMSPACE_ROOM",
+        "class_name": "TeamspaceRoom"
+      }
+    ]
+  },
+  "migrations": [
     {
-      "name": "EMAIL"
+      "tag": "v1",
+      "new_sqlite_classes": ["TeamspaceRoom"]
     }
   ]
 }

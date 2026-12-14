@@ -11,6 +11,8 @@ import type {
   AuthUsernameCheckResult,
   AuthVerifyResult,
   CloudVaultInvite,
+  DeviceIdentityInfo,
+  JoinTeamspaceResult,
   LocaleSetting,
   LocalUserProfile,
   MemberProfile,
@@ -39,6 +41,7 @@ import { ProfileSettingsSection } from './ProfileSettingsSection';
 import { TeamSettingsSection } from './TeamSettingsSection';
 import { TemplateSettingsSection } from './TemplateSettingsSection';
 import { UpdateSettingsSection } from './UpdateSettingsSection';
+import { JoinTeamspaceModal } from '@/components/common/JoinTeamspaceModal';
 import { VaultKindConfirmModal } from '@/components/common/VaultKindConfirmModal';
 import {
   ACCENT_PRESETS,
@@ -56,6 +59,7 @@ import {
   Globe,
   HardDrive,
   Keyboard,
+  Link2,
   Monitor,
   Moon,
   Palette,
@@ -139,10 +143,28 @@ interface SettingsViewProps {
   onRelaunchApp?: () => void | Promise<unknown>;
   onOpenExternalUrl?: (url: string) => void | Promise<unknown>;
   userProfile?: LocalUserProfile | null;
+  deviceIdentity?: DeviceIdentityInfo | null;
   authState?: AuthState | null;
   vaultIdentity?: EffectiveVaultIdentity;
   resolveAssetUrl?: (rel: string) => string;
   onSaveUserProfile?: (payload: SaveUserProfilePayload) => Promise<void> | void;
+  onPickUserAvatar?: () => Promise<string | null>;
+  onExportRecoveryKey?: () => Promise<string | null>;
+  onImportRecoveryKey?: (
+    recoveryKey: string
+  ) => Promise<{
+    ok: boolean;
+    profile?: LocalUserProfile;
+    identity?: DeviceIdentityInfo;
+    error?: string;
+  }>;
+  onSetDefaultHomeserver?: (
+    url: string
+  ) => Promise<{ ok: boolean; url: string; error?: string }>;
+  onJoinTeamspaceById?: (
+    input: string,
+    inviteCode?: string
+  ) => Promise<JoinTeamspaceResult>;
   onSetAuthApiUrl?: (
     url: string
   ) => Promise<{ ok: boolean; apiUrl: string; error?: string }>;
@@ -226,10 +248,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onRelaunchApp,
   onOpenExternalUrl,
   userProfile = null,
+  deviceIdentity = null,
   authState = null,
   vaultIdentity,
   resolveAssetUrl,
   onSaveUserProfile,
+  onPickUserAvatar,
+  onExportRecoveryKey,
+  onImportRecoveryKey,
+  onSetDefaultHomeserver,
+  onJoinTeamspaceById,
   onSetAuthApiUrl,
   onRequestAuthOtp,
   onVerifyAuthOtp,
@@ -253,6 +281,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [editingProfileName, setEditingProfileName] = useState('');
   const [editingProfileNewPath, setEditingProfileNewPath] = useState('');
   const [editingProfileKind, setEditingProfileKind] = useState<VaultKind>('personal');
+  const [joinSpaceModalOpen, setJoinSpaceModalOpen] = useState(false);
   const [pendingKindChange, setPendingKindChange] = useState<{
     path: string;
     vaultName: string;
@@ -1331,20 +1360,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <ProfileSettingsSection
               locale={locale}
               userProfile={userProfile}
-              authState={authState}
+              deviceIdentity={deviceIdentity}
               vaultName={vaultName}
               vaultKind={vaultKind}
               vaultIdentity={vaultIdentity}
               resolveAssetUrl={resolveAssetUrl}
               onSaveUserProfile={(p) => onSaveUserProfile?.(p)}
-              onSetAuthApiUrl={onSetAuthApiUrl}
-              onRequestAuthOtp={onRequestAuthOtp}
-              onVerifyAuthOtp={onVerifyAuthOtp}
-              onUpdateAuthProfile={onUpdateAuthProfile}
-              onCheckAuthUsername={onCheckAuthUsername}
-              onLogoutAuth={onLogoutAuth}
-              onAcceptCloudInvite={onAcceptCloudInvite}
-              onRefreshAuthState={onRefreshAuthState}
+              onPickUserAvatar={onPickUserAvatar}
+              onExportRecoveryKey={onExportRecoveryKey}
+              onImportRecoveryKey={onImportRecoveryKey}
+              onSetDefaultHomeserver={onSetDefaultHomeserver}
             />
           )}
 
@@ -1372,19 +1397,41 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {category === 'vaults' && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2">
+              <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2 flex-wrap">
                 <h2 className="text-sm font-semibold text-[var(--text-primary)]">
                   {t('settings.vaults.title')}
                 </h2>
-                <button
-                  type="button"
-                  onClick={onSwitchVault}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
-                >
-                  <Plus size={12} />
-                  <span>{t('vaultSwitcher.addProfile')}</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  {onJoinTeamspaceById && (
+                    <button
+                      type="button"
+                      onClick={() => setJoinSpaceModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--accent)]/50 bg-[var(--accent-soft)]/55 hover:bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-medium cursor-pointer transition"
+                    >
+                      <Link2 size={12} />
+                      <span>
+                        {isEn ? 'Join Teamspace (ID)' : 'Teamspace ID ile Katıl'}
+                      </span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onSwitchVault}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
+                  >
+                    <Plus size={12} />
+                    <span>{t('vaultSwitcher.addProfile')}</span>
+                  </button>
+                </div>
               </div>
+              {onJoinTeamspaceById && (
+                <JoinTeamspaceModal
+                  open={joinSpaceModalOpen}
+                  locale={locale}
+                  onClose={() => setJoinSpaceModalOpen(false)}
+                  onJoinTeamspaceById={onJoinTeamspaceById}
+                />
+              )}
 
               {vaultProfiles.length === 0 ? (
                 <p className="text-xs text-[var(--text-muted)]">

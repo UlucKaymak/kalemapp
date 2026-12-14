@@ -41,6 +41,23 @@ const api: KalemAPI = {
   writeInk: (docKey, strokes) => ipcRenderer.invoke('ink:write', docKey, strokes),
   getUserProfile: () => ipcRenderer.invoke('user:get-profile'),
   saveUserProfile: (payload) => ipcRenderer.invoke('user:save-profile', payload),
+  pickUserAvatar: () => ipcRenderer.invoke('user:pick-avatar'),
+  getDeviceIdentity: () => ipcRenderer.invoke('identity:get-info'),
+  exportRecoveryKey: () => ipcRenderer.invoke('identity:export-recovery-key'),
+  importRecoveryKey: (recoveryKey) =>
+    ipcRenderer.invoke('identity:import-recovery-key', recoveryKey),
+  setDefaultHomeserver: (url) =>
+    ipcRenderer.invoke('identity:set-default-homeserver', url),
+  publishTeamspace: (options) =>
+    ipcRenderer.invoke('teamspace:publish', options),
+  joinTeamspaceById: (input, inviteCode) =>
+    ipcRenderer.invoke('teamspace:join-by-id', input, inviteCode),
+  createTeamspaceInvite: (options) =>
+    ipcRenderer.invoke('teamspace:create-invite', options),
+  addTeamspaceMemberById: (userId, permission) =>
+    ipcRenderer.invoke('teamspace:add-member-by-id', userId, permission),
+  syncTeamspaceNow: () => ipcRenderer.invoke('teamspace:sync-now'),
+  getTeamspaceSyncStatus: () => ipcRenderer.invoke('teamspace:sync-status'),
   getAuthState: () => ipcRenderer.invoke('auth:get-state'),
   setAuthApiUrl: (url) => ipcRenderer.invoke('auth:set-api-url', url),
   requestAuthOtp: (email, locale) =>

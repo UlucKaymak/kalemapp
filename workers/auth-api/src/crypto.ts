@@ -9,6 +9,28 @@ function bytesToHex(bytes: Uint8Array): string {
   return out;
 }
 
+export function base64UrlToBytes(input: string): Uint8Array {
+  const padded = input
+    .trim()
+    .replace(/-/g, '+')
+    .replace(/_/g, '/')
+    .padEnd(Math.ceil(input.trim().length / 4) * 4, '=');
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+export function bytesToBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
 export function generateSecureId(prefix: string, byteLength = 12): string {
   const bytes = new Uint8Array(byteLength);
   crypto.getRandomValues(bytes);
@@ -19,6 +41,12 @@ export function generateSessionToken(): string {
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
   return `klm_sess_${bytesToHex(bytes)}`;
+}
+
+export function generateNonce(byteLength = 24): string {
+  const bytes = new Uint8Array(byteLength);
+  crypto.getRandomValues(bytes);
+  return bytesToBase64Url(bytes);
 }
 
 /**
@@ -36,10 +64,58 @@ export function generateOtpCode(): string {
   return String(value % max).padStart(6, '0');
 }
 
-export async function sha256Hex(input: string): Promise<string> {
-  const data = new TextEncoder().encode(input);
-  const digest = await crypto.subtle.digest('SHA-256', data);
+export async function sha256Hex(input: string | Uint8Array): Promise<string> {
+  const data = typeof input === 'string' ? new TextEncoder().encode(input) : input;
+  const digest = await crypto.subtle.digest('SHA-256', data as BufferSource);
   return bytesToHex(new Uint8Array(digest));
+}
+
+/**
+ * Deterministic immutable User ID derived from a raw 32-byte Ed25519 public key (base64url).
+ */
+export async function deriveUserIdFromPublicKey(
+  publicKeyBase64Url: string
+): Promise<string> {
+  const raw = base64UrlToBytes(publicKeyBase64Url);
+  if (raw.length !== 32) {
+    throw new Error('Ed25519 public key must be 32 raw bytes.');
+  }
+  const hash = await sha256Hex(raw);
+  return `usr_${hash.slice(0, 16)}`;
+}
+
+/**
+ * Verifies an Ed25519 signature over a UTF-8 message using Web Crypto.
+ * Expects raw 32-byte public key (base64url) and 64-byte signature (base64url).
+ */
+export async function verifyEd25519Signature(
+  publicKeyBase64Url: string,
+  signatureBase64Url: string,
+  message: string
+): Promise<boolean> {
+  try {
+    const pubBytes = base64UrlToBytes(publicKeyBase64Url);
+    const sigBytes = base64UrlToBytes(signatureBase64Url);
+    if (pubBytes.length !== 32 || sigBytes.length !== 64) {
+      return false;
+    }
+    const key = await crypto.subtle.importKey(
+      'raw',
+      pubBytes as BufferSource,
+      { name: 'Ed25519' },
+      false,
+      ['verify']
+    );
+    const msgBytes = new TextEncoder().encode(message);
+    return await crypto.subtle.verify(
+      'Ed25519',
+      key,
+      sigBytes as BufferSource,
+      msgBytes as BufferSource
+    );
+  } catch {
+    return false;
+  }
 }
 
 export async function hashOtpCode(

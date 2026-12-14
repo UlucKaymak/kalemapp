@@ -25,6 +25,20 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Matrix Tarzı Serverless Teamspace (`!spc_<id>:<host>`), Mailsiz Ed25519 Kimlik & Profil Fotoğrafı (`feat/team-collaboration`)
+- **Serverless Teamspace Sunucusu (Cloudflare Workers + D1 + SQLite Durable Objects Free Tier — `$0`):**
+  - E-posta/OTP yerine tamamen mailsiz **Ed25519 kriptografik kimlik doğrulama** (`/v1/auth/challenge`, `/v1/auth/verify`, `identities`, `auth_challenges`, `identity_sessions`) ve Matrix tarzı **`!spc_<12hex>:<host>`** Teamspace modeli (`teamspaces`, `teamspace_members`, `teamspace_invites`) eklendi (`workers/auth-api/src/router.ts`, `migrations/0002_teamspaces_ed25519.sql`).
+  - Her Teamspace için ayrı SQLite destekli **Durable Object (`TeamspaceRoom`)** (`workers/auth-api/src/teamspaceRoom.ts`) kuruldu ve canlıya alındı (`https://kalemlique-auth-api.uluckaymak.workers.dev`, WebSocket Hibernation + artımlı `/snapshot`, `/changes?since=rev`, `/push` dosya senkronizasyonu ve RBAC salt-okunur koruması).
+- **Electron OS Keychain Ed25519, Profil Fotoğrafı & Otomatik Senkron (`shared/teamspace.ts`, `electron/teamspaceService.ts`, `electron/main.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
+  - Cihazda OS Keychain (`safeStorage`) içinde şifrelenen Ed25519 anahtar çiftiyle deterministik sabit `userId` (`usr_<16hex>`), cihazlar arası taşıma için **Kurtarma Anahtarı (`klm_key_...`)** ve çoklu homeserver oturum önbelleği eklendi.
+  - Yerel görsel seçiciden otomatik 192×192 kare kırpma ve JPEG sıkıştırma ile **Profil Fotoğrafı (`user:pick-avatar`)** eklendi; fotoğraf yerel profil, `.kalem/members.json` ve Teamspace sunucusuyla otomatik senkronize olur.
+  - Bağlı Ekip Vault'larda not kaydetme/oluşturma/yeniden adlandırma/silme işlemlerinde otomatik arka plan push ve 8 saniyelik artımlı pull senkronizasyonu eklendi.
+- **ID Tabanlı Arayüz (`ProfileSettingsSection.tsx`, `JoinTeamspaceModal.tsx`, `MembersView.tsx`, `SettingsView.tsx`, `App.tsx`):**
+  - **Ayarlar → Profilim:** Profil fotoğrafı yükleme/kaldırma, Ad Soyad, İngilizce `@username`, İmleç Rengi (canlı Display Name önizlemeli), **Ed25519 Kurtarma Anahtarı** kopyalama/yükleme ve Homeserver adresi ayarı (mail/OTP kaldırıldı).
+  - **Ayarlar → Vaultlar:** **`Teamspace ID ile Katıl`** penceresi (`!spc_...:host`, `kalemlique://join/...` linki ve isteğe bağlı davet kodu desteği; katılınca yerel Vault klasörünü otomatik oluşturup senkronize eder).
+  - **Üyeler Sekmesi:** Üst şeritte kopyalanabilir **`!spc_...:host`** Teamspace ID + canlı `rev #N` senkron düğmesi (veya tek tıkla **`Teamspace ID Oluştur`**) ve **ID ile Davet Et** penceresi (**Davet Kodu & Link** + **User ID ile Ekle** sekmeleri).
+- **Testler (`tests/auth.test.ts`):** Ed25519 Kurtarma Anahtarı, `!spc_...:host` adres/link ayrıştırma, avatar senkronizasyonu, Teamspace oluşturma, davet koduyla katılım, Durable Object dosya senkronu ve İzleyici (403) koruması doğrulandı (66/66 test geçti).
+
 ### 2026-12-14 — Canlı Cloudflare Workers + D1 + Cloudflare Email Sending Deploy (`feat/team-collaboration`)
 - **Canlı Altyapı (`workers/auth-api/`):**
   - Cloudflare hesabında **`kalemlique-auth-db`** D1 veritabanı (`596eaef6-3ac2-4881-b7d3-2ce5e1a15db5`, EEUR) oluşturuldu ve `0001_initial.sql` (`users`, `otp_codes`, `sessions`, `vault_invites`) migrasyonu uygulandı.

@@ -11,7 +11,10 @@ import type {
   MentionEntry,
   NoteFrontmatter,
   NoteSummary,
+  ServerlessTeamspaceSummary,
   TeamConfig,
+  TeamspaceInviteCodeResult,
+  TeamspaceSyncStatus,
   UpdateMemberPayload,
 } from '@shared/types';
 import {
@@ -45,13 +48,18 @@ import {
   ArchiveRestore,
   Check,
   Clock,
+  Cloud,
   Copy,
   Eye,
   Fingerprint,
   ImagePlus,
+  KeyRound,
+  Link2,
+  Loader2,
   Mail,
   MousePointer2,
   Pencil,
+  RefreshCw,
   Send,
   Settings,
   Trash2,
@@ -81,6 +89,21 @@ interface MembersViewProps {
   onDeleteMember: (memberId: string) => Promise<boolean>;
   onSaveMembersBase: (config: BaseConfig) => Promise<void>;
   onRequestJoinTeam?: () => Promise<MemberProfile | null>;
+  onPublishTeamspace?: () => Promise<{
+    ok: boolean;
+    space?: ServerlessTeamspaceSummary;
+    teamConfig?: TeamConfig;
+    error?: string;
+  }>;
+  onCreateTeamspaceInvite?: (options?: {
+    permission?: MemberPermissionRole;
+    maxUses?: number;
+  }) => Promise<TeamspaceInviteCodeResult>;
+  onAddTeamspaceMemberById?: (
+    userId: string,
+    permission?: MemberPermissionRole
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onSyncTeamspaceNow?: () => Promise<TeamspaceSyncStatus>;
   onOpenExternalUrl?: (url: string) => Promise<boolean> | void;
   onOpenProfileSettings?: () => void;
   onOpenTeamSettings?: () => void;
@@ -128,6 +151,10 @@ export const MembersView: React.FC<MembersViewProps> = ({
   onDeleteMember,
   onSaveMembersBase,
   onRequestJoinTeam,
+  onPublishTeamspace,
+  onCreateTeamspaceInvite,
+  onAddTeamspaceMemberById,
+  onSyncTeamspaceNow,
   onOpenExternalUrl,
   onOpenProfileSettings,
   onOpenTeamSettings,
@@ -144,13 +171,23 @@ export const MembersView: React.FC<MembersViewProps> = ({
   const [inviteName, setInviteName] = useState('');
   const [invitePermission, setInvitePermission] = useState<MemberPermissionRole>('editor');
   const [inviteMessage, setInviteMessage] = useState('');
+  const [inviteTab, setInviteTab] = useState<'code' | 'userid'>('code');
+  const [inviteMaxUses, setInviteMaxUses] = useState<number>(1);
+  const [inviteTargetUserId, setInviteTargetUserId] = useState('');
+  const [generatedSpaceInvite, setGeneratedSpaceInvite] =
+    useState<TeamspaceInviteCodeResult | null>(null);
+  const [publishingSpace, setPublishingSpace] = useState(false);
+  const [syncingSpace, setSyncingSpace] = useState(false);
+  const [copiedSpaceId, setCopiedSpaceId] = useState(false);
   const [lastInvited, setLastInvited] = useState<{
     member: MemberProfile;
     subject: string;
     body: string;
     mailtoUrl: string;
   } | null>(null);
-  const [copiedInvitePart, setCopiedInvitePart] = useState<'code' | 'body' | null>(null);
+  const [copiedInvitePart, setCopiedInvitePart] = useState<
+    'code' | 'body' | 'space' | 'link' | null
+  >(null);
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [copiedUserId, setCopiedUserId] = useState(false);
@@ -222,6 +259,10 @@ export const MembersView: React.FC<MembersViewProps> = ({
     setInviteEmail('');
     setInviteName('');
     setInviteMessage('');
+    setInviteTab('code');
+    setInviteMaxUses(1);
+    setInviteTargetUserId('');
+    setGeneratedSpaceInvite(null);
     setInvitePermission(
       overridePerm &&
         ['owner', 'admin', 'editor', 'viewer'].includes(overridePerm) &&
@@ -380,13 +421,108 @@ export const MembersView: React.FC<MembersViewProps> = ({
     }
   };
 
-  const handleCopyText = async (text: string, part: 'code' | 'body') => {
+  const handleCopyText = async (
+    text: string,
+    part: 'code' | 'body' | 'space' | 'link'
+  ) => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedInvitePart(part);
       window.setTimeout(() => setCopiedInvitePart(null), 1600);
     } catch {
       // ignore
+    }
+  };
+
+  const handlePublishSpace = async () => {
+    if (!onPublishTeamspace) return;
+    setPublishingSpace(true);
+    setActionError(null);
+    try {
+      const res = await onPublishTeamspace();
+      if (!res.ok) {
+        setActionError(
+          res.error ||
+            (isEn ? 'Could not create Teamspace ID.' : 'Teamspace ID oluşturulamadı.')
+        );
+      }
+    } finally {
+      setPublishingSpace(false);
+    }
+  };
+
+  const handleSyncNow = async () => {
+    if (!onSyncTeamspaceNow) return;
+    setSyncingSpace(true);
+    setActionError(null);
+    try {
+      const status = await onSyncTeamspaceNow();
+      if (status.error) {
+        setActionError(status.error);
+      }
+    } finally {
+      setSyncingSpace(false);
+    }
+  };
+
+  const handleGenerateSpaceInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManage || !onCreateTeamspaceInvite) return;
+    setSubmitting(true);
+    setActionError(null);
+    try {
+      if (!teamConfig?.spaceId && onPublishTeamspace) {
+        const pub = await onPublishTeamspace();
+        if (!pub.ok) {
+          setActionError(
+            pub.error ||
+              (isEn ? 'Could not initialize Teamspace.' : 'Teamspace başlatılamadı.')
+          );
+          return;
+        }
+      }
+      const res = await onCreateTeamspaceInvite({
+        permission: invitePermission,
+        maxUses: inviteMaxUses,
+      });
+      if (!res.ok) {
+        setActionError(
+          res.error ||
+            (isEn ? 'Could not create invite code.' : 'Davet kodu oluşturulamadı.')
+        );
+        return;
+      }
+      setGeneratedSpaceInvite(res);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleAddByUserId = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManage || !onAddTeamspaceMemberById) return;
+    const cleanId = inviteTargetUserId.trim();
+    if (!cleanId) return;
+    setSubmitting(true);
+    setActionError(null);
+    try {
+      if (!teamConfig?.spaceId && onPublishTeamspace) {
+        const pub = await onPublishTeamspace();
+        if (!pub.ok) {
+          setActionError(pub.error || 'Could not initialize Teamspace.');
+          return;
+        }
+      }
+      const res = await onAddTeamspaceMemberById(cleanId, invitePermission);
+      if (!res.ok) {
+        setActionError(
+          res.error || (isEn ? 'Could not add User ID.' : 'Kullanıcı ID eklenemedi.')
+        );
+        return;
+      }
+      closeModal();
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -488,7 +624,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
     <div className="flex-1 flex flex-col h-full min-w-0 bg-[var(--vsc-editor-bg)] overflow-hidden">
       {/* Compact Team Utility Strip */}
       <div className="shrink-0 px-6 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/45 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-[11.5px] text-[var(--text-muted)]">
+        <div className="flex items-center gap-2 text-[11.5px] text-[var(--text-muted)] flex-wrap">
           <span
             className="px-1.5 py-0.5 rounded text-[10px] font-semibold"
             style={{
@@ -501,9 +637,70 @@ export const MembersView: React.FC<MembersViewProps> = ({
               ? getPermissionMeta(vaultIdentity.effectivePermission).labelEn
               : getPermissionMeta(vaultIdentity.effectivePermission).labelTr}
           </span>
-          <span className="font-mono-code text-[10.5px] opacity-80">
-            .kalem/members.base
-          </span>
+          {teamConfig?.spaceId ? (
+            <div className="inline-flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(teamConfig.spaceId!);
+                    setCopiedSpaceId(true);
+                    window.setTimeout(() => setCopiedSpaceId(false), 1600);
+                  } catch {
+                    // ignore
+                  }
+                }}
+                title={isEn ? 'Copy Teamspace ID' : 'Teamspace ID kopyala'}
+                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] font-mono-code text-[10.5px] text-[var(--accent)] cursor-pointer transition max-w-[320px]"
+              >
+                <Cloud size={11} className="shrink-0" />
+                <span className="truncate">{teamConfig.spaceId}</span>
+                {copiedSpaceId ? (
+                  <Check size={10.5} className="text-[var(--sage)] shrink-0" />
+                ) : (
+                  <Copy size={10.5} className="opacity-70 shrink-0" />
+                )}
+              </button>
+              {onSyncTeamspaceNow && (
+                <button
+                  type="button"
+                  disabled={syncingSpace}
+                  onClick={() => void handleSyncNow()}
+                  title={isEn ? 'Sync Teamspace now' : 'Şimdi senkronize et'}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[10.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                >
+                  <RefreshCw size={10.5} className={syncingSpace ? 'animate-spin' : ''} />
+                  <span>
+                    {typeof teamConfig.lastSyncedRev === 'number'
+                      ? `rev #${teamConfig.lastSyncedRev}`
+                      : isEn
+                        ? 'Sync'
+                        : 'Senkron'}
+                  </span>
+                </button>
+              )}
+            </div>
+          ) : canManage && onPublishTeamspace ? (
+            <button
+              type="button"
+              disabled={publishingSpace}
+              onClick={() => void handlePublishSpace()}
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded border border-[var(--accent)]/45 bg-[var(--accent-soft)]/50 hover:bg-[var(--accent-soft)] text-[11px] font-medium text-[var(--accent)] cursor-pointer transition"
+            >
+              {publishingSpace ? (
+                <Loader2 size={11} className="animate-spin" />
+              ) : (
+                <Cloud size={11} />
+              )}
+              <span>
+                {isEn ? 'Create Serverless Teamspace ID' : 'Teamspace ID Oluştur (Serverless)'}
+              </span>
+            </button>
+          ) : (
+            <span className="font-mono-code text-[10.5px] opacity-80">
+              .kalem/members.base
+            </span>
+          )}
           {!canManage && (
             <span className="text-[11px] opacity-80">
               · {isEn ? 'Read-only directory' : 'Salt okunur üye listesi'}
@@ -587,8 +784,8 @@ export const MembersView: React.FC<MembersViewProps> = ({
               onClick={() => openInviteModal()}
               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11.5px] font-medium cursor-pointer transition"
             >
-              <Mail size={12} />
-              <span>{isEn ? 'Invite Member' : 'Üye Davet Et'}</span>
+              <Link2 size={12} />
+              <span>{isEn ? 'Invite by ID' : 'ID ile Davet Et'}</span>
             </button>
           )}
         </div>
@@ -693,7 +890,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
         />
       </div>
 
-      {/* Invite Member by Email Modal */}
+      {/* ID-based Teamspace Invite Modal (Zero Email!) */}
       {modalMode === 'invite' &&
         createPortal(
           <div
@@ -702,15 +899,16 @@ export const MembersView: React.FC<MembersViewProps> = ({
               if (e.target === e.currentTarget) closeModal();
             }}
           >
-            <form
-              onSubmit={(e) => void handleSubmitInvite(e, true)}
+            <div
               style={{ boxShadow: 'var(--shadow-lg)' }}
-              className="w-full max-w-[460px] rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-[var(--text-primary)] overflow-hidden"
+              className="w-full max-w-[480px] rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-[var(--text-primary)] overflow-hidden"
             >
               <div className="px-5 py-3.5 border-b border-[var(--vsc-border)] flex items-center justify-between gap-2">
                 <div className="text-sm font-semibold flex items-center gap-2">
-                  <Mail size={15} className="text-[var(--accent)]" />
-                  <span>{isEn ? 'Invite Member by Email' : 'E-posta ile Üye Davet Et'}</span>
+                  <Link2 size={15} className="text-[var(--accent)]" />
+                  <span>
+                    {isEn ? 'Invite to Teamspace' : 'Teamspace Daveti Oluştur'}
+                  </span>
                 </div>
                 <button
                   type="button"
@@ -721,128 +919,283 @@ export const MembersView: React.FC<MembersViewProps> = ({
                 </button>
               </div>
 
-              <div className="p-5 space-y-3.5">
-                <div className="space-y-1">
-                  <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-                    {isEn ? 'Email Address *' : 'E-posta Adresi *'}
-                  </label>
-                  <input
-                    autoFocus
-                    type="email"
-                    required
-                    value={inviteEmail}
-                    onChange={(e) => setInviteEmail(e.target.value)}
-                    placeholder="teammate@company.com"
-                    className="w-full px-3 py-2 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none"
-                  />
-                </div>
+              <div className="px-5 pt-3 flex items-center gap-1.5 border-b border-[var(--vsc-border)]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInviteTab('code');
+                    setActionError(null);
+                  }}
+                  className={`px-3 py-1.5 text-xs font-medium border-b-2 transition cursor-pointer ${
+                    inviteTab === 'code'
+                      ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                      : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {isEn ? 'Invite Code & Link' : 'Davet Kodu & Link'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInviteTab('userid');
+                    setActionError(null);
+                  }}
+                  className={`px-3 py-1.5 text-xs font-medium border-b-2 transition cursor-pointer ${
+                    inviteTab === 'userid'
+                      ? 'border-[var(--accent)] text-[var(--text-primary)]'
+                      : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {isEn ? 'Add by User ID' : 'User ID ile Ekle'}
+                </button>
+              </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-                      {isEn ? 'Permission Role' : 'Yetki Rolü'}
-                    </label>
-                    <select
-                      value={invitePermission}
-                      onChange={(e) =>
-                        setInvitePermission(e.target.value as MemberPermissionRole)
-                      }
-                      className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none cursor-pointer"
-                    >
-                      {MEMBER_PERMISSION_ROLES.filter(
-                        (r) => r.id !== 'owner' || canManageOwners
-                      ).map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {isEn ? r.labelEn : r.labelTr}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+              {inviteTab === 'code' ? (
+                generatedSpaceInvite?.ok && generatedSpaceInvite.code ? (
+                  <div className="p-5 space-y-3.5">
+                    <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/65 p-3.5 space-y-2.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-[var(--text-muted)]">
+                          Teamspace ID
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleCopyText(
+                              generatedSpaceInvite.spaceId || teamConfig?.spaceId || '',
+                              'space'
+                            )
+                          }
+                          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] font-mono-code text-[11px] text-[var(--text-primary)] cursor-pointer max-w-[290px]"
+                        >
+                          <span className="truncate">
+                            {generatedSpaceInvite.spaceId || teamConfig?.spaceId}
+                          </span>
+                          {copiedInvitePart === 'space' ? (
+                            <Check size={11} className="text-[var(--sage)] shrink-0" />
+                          ) : (
+                            <Copy size={11} className="shrink-0 opacity-70" />
+                          )}
+                        </button>
+                      </div>
 
-                  <div className="space-y-1">
-                    <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-                      {isEn ? 'Name (optional)' : 'İsim (isteğe bağlı)'}
-                    </label>
-                    <input
-                      type="text"
-                      value={inviteName}
-                      onChange={(e) => setInviteName(e.target.value)}
-                      placeholder={isEn ? 'Auto-filled from email' : 'E-postadan otomatik'}
-                      className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none"
-                    />
-                  </div>
-                </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-[var(--text-muted)]">
+                          {isEn ? 'Invite Code' : 'Davet Kodu'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleCopyText(generatedSpaceInvite.code!, 'code')
+                          }
+                          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] font-mono-code text-[11px] text-[var(--accent)] cursor-pointer"
+                        >
+                          <span>{generatedSpaceInvite.code}</span>
+                          {copiedInvitePart === 'code' ? (
+                            <Check size={11} className="text-[var(--sage)]" />
+                          ) : (
+                            <Copy size={11} />
+                          )}
+                        </button>
+                      </div>
+                    </div>
 
-                <p className="text-[11px] text-[var(--text-muted)]">
-                  {isEn
-                    ? getPermissionMeta(invitePermission).descEn
-                    : getPermissionMeta(invitePermission).descTr}
-                </p>
-
-                <div className="space-y-1">
-                  <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-                    {isEn ? 'Personal Note (optional)' : 'Davet Notu (isteğe bağlı)'}
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={inviteMessage}
-                    onChange={(e) => setInviteMessage(e.target.value)}
-                    placeholder={
-                      isEn
-                        ? 'Add a short note to include in the invite email...'
-                        : 'Davet e-postasına eklenecek kısa bir not yazabilirsin...'
-                    }
-                    className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none resize-none"
-                  />
-                </div>
-
-                {!(authState?.authenticated && !authState.offline) && onOpenProfileSettings && (
-                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 text-[11px] text-[var(--text-muted)]">
-                    <span>
-                      {isEn
-                        ? 'Sign in with email for automatic invite delivery.'
-                        : 'Otomatik davet e-postası gönderimi için giriş yapabilirsin.'}
-                    </span>
                     <button
                       type="button"
-                      onClick={() => {
-                        closeModal();
-                        onOpenProfileSettings();
-                      }}
-                      className="text-[var(--accent)] font-medium hover:underline shrink-0 cursor-pointer"
+                      onClick={() =>
+                        void handleCopyText(
+                          generatedSpaceInvite.joinLink ||
+                            `${generatedSpaceInvite.spaceId} ${generatedSpaceInvite.code}`,
+                          'link'
+                        )
+                      }
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
                     >
-                      {isEn ? 'Sign In' : 'Giriş Yap'}
+                      {copiedInvitePart === 'link' ? (
+                        <Check size={13} />
+                      ) : (
+                        <Copy size={13} />
+                      )}
+                      <span>
+                        {copiedInvitePart === 'link'
+                          ? isEn
+                            ? 'Join Link Copied!'
+                            : 'Davet Linki Kopyalandı!'
+                          : isEn
+                            ? 'Copy One-Click Join Link'
+                            : 'Tek Tıkla Katılım Linkini Kopyala'}
+                      </span>
+                    </button>
+
+                    <div className="flex items-center justify-between pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setGeneratedSpaceInvite(null)}
+                        className="text-xs text-[var(--accent)] hover:underline cursor-pointer"
+                      >
+                        {isEn ? '+ Generate another code' : '+ Yeni kod oluştur'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={closeModal}
+                        className="px-3.5 py-1.5 rounded-md bg-[var(--vsc-hover)] hover:bg-[var(--vsc-subtle)] text-xs font-medium text-[var(--text-primary)] cursor-pointer transition"
+                      >
+                        {isEn ? 'Done' : 'Tamam'}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <form onSubmit={handleGenerateSpaceInvite}>
+                    <div className="p-5 space-y-3.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                            {isEn ? 'Permission Role' : 'Yetki Rolü'}
+                          </label>
+                          <select
+                            value={invitePermission}
+                            onChange={(e) =>
+                              setInvitePermission(e.target.value as MemberPermissionRole)
+                            }
+                            className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none cursor-pointer"
+                          >
+                            {MEMBER_PERMISSION_ROLES.filter(
+                              (r) => r.id !== 'owner' || canManageOwners
+                            ).map((r) => (
+                              <option key={r.id} value={r.id}>
+                                {isEn ? r.labelEn : r.labelTr}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                            {isEn ? 'Usage Limit' : 'Kullanım Limiti'}
+                          </label>
+                          <select
+                            value={inviteMaxUses}
+                            onChange={(e) => setInviteMaxUses(Number(e.target.value))}
+                            className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none cursor-pointer"
+                          >
+                            <option value={1}>
+                              {isEn ? 'Single use (1 person)' : 'Tek kullanımlık (1 kişi)'}
+                            </option>
+                            <option value={5}>
+                              {isEn ? 'Up to 5 people' : 'En fazla 5 kişi'}
+                            </option>
+                            <option value={0}>
+                              {isEn ? 'Unlimited' : 'Sınırsız'}
+                            </option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        {isEn
+                          ? getPermissionMeta(invitePermission).descEn
+                          : getPermissionMeta(invitePermission).descTr}
+                      </p>
+
+                      {actionError && (
+                        <div className="text-xs text-[var(--crimson)]">{actionError}</div>
+                      )}
+                    </div>
+
+                    <div className="px-5 py-3 border-t border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={closeModal}
+                        className="px-3 py-1.5 rounded-md border border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-secondary)] cursor-pointer transition"
+                      >
+                        {isEn ? 'Cancel' : 'İptal'}
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={submitting}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-55 text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
+                      >
+                        {submitting ? (
+                          <Loader2 size={12.5} className="animate-spin" />
+                        ) : (
+                          <KeyRound size={12.5} />
+                        )}
+                        <span>
+                          {isEn ? 'Generate Invite Code' : 'Davet Kodu Oluştur'}
+                        </span>
+                      </button>
+                    </div>
+                  </form>
+                )
+              ) : (
+                <form onSubmit={handleAddByUserId}>
+                  <div className="p-5 space-y-3.5">
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                        {isEn ? 'Teammate User ID *' : 'Ekip Arkadaşı User ID *'}
+                      </label>
+                      <input
+                        autoFocus
+                        type="text"
+                        required
+                        value={inviteTargetUserId}
+                        onChange={(e) => setInviteTargetUserId(e.target.value)}
+                        placeholder="usr_..."
+                        spellCheck={false}
+                        className="w-full px-3 py-2 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] font-mono-code text-xs text-[var(--text-primary)] outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                        {isEn ? 'Permission Role' : 'Yetki Rolü'}
+                      </label>
+                      <select
+                        value={invitePermission}
+                        onChange={(e) =>
+                          setInvitePermission(e.target.value as MemberPermissionRole)
+                        }
+                        className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none cursor-pointer"
+                      >
+                        {MEMBER_PERMISSION_ROLES.filter(
+                          (r) => r.id !== 'owner' || canManageOwners
+                        ).map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {isEn ? r.labelEn : r.labelTr}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {actionError && (
+                      <div className="text-xs text-[var(--crimson)]">{actionError}</div>
+                    )}
+                  </div>
+
+                  <div className="px-5 py-3 border-t border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={closeModal}
+                      className="px-3 py-1.5 rounded-md border border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-secondary)] cursor-pointer transition"
+                    >
+                      {isEn ? 'Cancel' : 'İptal'}
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={submitting || !inviteTargetUserId.trim()}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-55 text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
+                    >
+                      {submitting ? (
+                        <Loader2 size={12.5} className="animate-spin" />
+                      ) : (
+                        <UserPlus size={12.5} />
+                      )}
+                      <span>{isEn ? 'Add Member' : 'Üyeyi Ekle'}</span>
                     </button>
                   </div>
-                )}
-              </div>
-
-              <div className="px-5 py-3 border-t border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  className="px-3 py-1.5 rounded-md border border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-secondary)] cursor-pointer transition"
-                >
-                  {isEn ? 'Cancel' : 'İptal'}
-                </button>
-                <button
-                  type="button"
-                  disabled={submitting || !isValidEmail(inviteEmail)}
-                  onClick={(e) => void handleSubmitInvite(e, false)}
-                  className="px-3 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] disabled:opacity-55 text-xs text-[var(--text-primary)] cursor-pointer transition"
-                >
-                  {isEn ? 'Create Invite Only' : 'Sadece Davet Oluştur'}
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting || !isValidEmail(inviteEmail)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-55 text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
-                >
-                  <Send size={12.5} />
-                  <span>{isEn ? 'Send Email Invite' : 'Mail ile Davet Et'}</span>
-                </button>
-              </div>
-            </form>
+                </form>
+              )}
+            </div>
           </div>,
           document.body
         )}
