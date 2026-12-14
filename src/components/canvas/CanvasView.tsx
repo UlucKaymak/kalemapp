@@ -3448,9 +3448,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
             const stickyBg =
               STICKY_PAPER_COLORS[node.color || '3'] || STICKY_PAPER_COLORS['3'];
 
-            const nodeBg = isSticky
-              ? stickyBg
-              : isDiamondShape || isTransparentText
+            const nodeBg =
+              isSticky || isDiamondShape || isTransparentText
                 ? 'transparent'
                 : isShape || isTintedText
                   ? colorMeta.flatBg
@@ -3787,6 +3786,22 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 {/* TEXT / MIRO STICKY NOTE / MIRO FLAT DIAGRAM SHAPE */}
                 {(node.type === 'text' || isShape) && (
                   <>
+                    {isSticky && (
+                      <div className="terracota-sticky-paper absolute inset-0 pointer-events-none">
+                        <div
+                          className="terracota-sticky-sheet absolute inset-0"
+                          style={{ backgroundColor: stickyBg }}
+                        />
+                        <div
+                          className="terracota-sticky-fold absolute bottom-0 right-0 w-[20px] h-[20px]"
+                          style={{
+                            backgroundColor: stickyBg,
+                            backgroundImage:
+                              'linear-gradient(135deg, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.18) 100%)',
+                          }}
+                        />
+                      </div>
+                    )}
                     {isDiamondShape && (
                       <svg
                         viewBox="0 0 100 100"

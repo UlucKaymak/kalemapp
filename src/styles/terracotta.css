@@ -1476,41 +1476,33 @@ body,
   cursor: pointer;
 }
 
-/* Authentic Tactile Miro / Post-it Sticky Note */
+/* Authentic Tactile Miro / Post-it Sticky Note (True Cut-Out Corner Fold) */
 .terracota-sticky-note {
   border: none !important;
-  border-radius: 2px 2px 2px 2px !important;
+  border-radius: 2px !important;
   color: #1f1c14 !important;
-  box-shadow:
-    0 14px 26px -10px rgba(0, 0, 0, 0.45),
-    0 4px 10px -2px rgba(0, 0, 0, 0.22),
-    inset 0 22px 24px -18px rgba(0, 0, 0, 0.08) !important;
 }
-.terracota-sticky-note::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 18px;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.055) 0%, transparent 100%);
-  pointer-events: none;
+.terracota-sticky-paper {
+  filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.28))
+    drop-shadow(0 2px 4px rgba(0, 0, 0, 0.14));
 }
-.terracota-sticky-note::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  right: 0;
-  width: 22px;
-  height: 22px;
-  background: linear-gradient(
-    135deg,
-    rgba(0, 0, 0, 0.12) 0%,
-    rgba(0, 0, 0, 0.06) 46%,
-    rgba(0, 0, 0, 0.22) 50%,
-    transparent 52%
+.terracota-sticky-sheet {
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - 20px),
+    calc(100% - 20px) 100%,
+    0 100%
   );
-  pointer-events: none;
+  border-radius: 2px;
+  background-image: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.055) 0%,
+    transparent 18px
+  );
+}
+.terracota-sticky-fold {
+  clip-path: polygon(0 0, 100% 0, 0 100%);
   border-top-left-radius: 3px;
 }
 .terracota-sticky-note .terracota-canvas-richtext,

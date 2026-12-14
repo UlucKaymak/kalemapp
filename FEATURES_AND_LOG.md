@@ -25,6 +25,10 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Post-it Köşe Kıvrımı Gerçek Kesik Köşe (Clip-Path) ile Düzeltildi
+- **`src/styles/terracotta.css`, `src/components/canvas/CanvasView.tsx`:**
+  - Post-it notunun sağ alt kıvrımının arkasında ikinci bir yapışkan not köşesi gibi görünen sahte `::after` gölgesi kaldırıldı; yapışkan kağıt gövdesi gerçek kesik köşe (`clip-path`) + kıvrılmış üçgen kulakçık ve kesik kenarı takip eden `drop-shadow` ile yeniden çizildi.
+
 ### 2026-12-15 — Canvas'ta Tıkla-Sürükle (Click & Drag) ile Şekil ve Çerçeve Oluşturma
 - **`src/components/canvas/CanvasView.tsx`:**
   - Şekil (`R`) ve Çerçeve/Grup (`G`) araçları artık tıkla-sürükle ile anlık canlı önizleme ve `W × H` boyut rozeti göstererek çizilebilir (`Shift` ile tam kare, `Alt` ile merkezden dışa çizim; sürüklemeden tek tık yine varsayılan boyutta oluşturur).
