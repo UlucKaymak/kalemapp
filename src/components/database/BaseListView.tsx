@@ -234,6 +234,8 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
     return (
       <React.Fragment key={rec.id}>
         <div
+          data-inline-base-record-id={rec.id}
+          data-inline-base-record-kind="row"
           onClick={(e) => onOpenRecord(rec.id, e)}
           style={{ paddingLeft: `${10 + depth * 20}px` }}
           className={`group/row w-full flex items-center justify-between gap-4 pr-2.5 py-1.5 rounded-md hover:bg-[var(--notion-hover)] transition cursor-pointer border-b border-[var(--vsc-border)]/35 last:border-b-0 ${

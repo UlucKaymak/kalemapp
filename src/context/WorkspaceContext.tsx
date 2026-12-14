@@ -28,6 +28,7 @@ export interface WorkspaceContextValue {
   teamspaceCollab?: TeamspaceCollabContext | null;
   onOpenNote: (noteId: string) => void;
   onPeekNote: (noteId: string) => void;
+  onDeleteNote?: (noteId: string) => Promise<void> | void;
   onOpenBase: (baseId: string) => void;
   onOpenMembers?: (highlightMemberId?: string) => void;
   onOpenMemberPage?: (

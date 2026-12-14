@@ -556,9 +556,17 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
       className="terracota-inline-base-breakout my-6 select-none"
       contentEditable={false}
     >
-      <div className="rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] overflow-hidden">
+      <div
+        data-inline-base-card="true"
+        data-inline-base-source={base.id}
+        data-inline-base-members={isMembersBase ? 'true' : undefined}
+        className="rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] overflow-hidden"
+      >
         {/* Compact Notion Inline Base Header */}
-        <div className="flex items-center justify-between gap-2 px-3.5 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 flex-wrap">
+        <div
+          data-inline-base-header="true"
+          className="flex items-center justify-between gap-2 px-3.5 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 flex-wrap"
+        >
           <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
             <button
               type="button"
@@ -753,8 +761,10 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                 return (
                 <div
                   key={rec.id}
+                  data-inline-base-record-id={rec.id}
+                  data-inline-base-record-kind="card"
                   onClick={(e) => openRecord(rec.id, e)}
-                  className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] overflow-hidden hover:border-[var(--accent)] transition cursor-pointer group"
+                  className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] overflow-hidden hover:border-[var(--accent)] transition cursor-pointer group relative"
                 >
                   <div
                     className={`aspect-video w-full relative overflow-hidden flex items-center justify-center ${
@@ -920,6 +930,8 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                         {colItems.map((item) => (
                           <div
                             key={item.id}
+                            data-inline-base-record-id={item.id}
+                            data-inline-base-record-kind="card"
                             draggable={Boolean(gProp)}
                             onDragStart={() => setDraggedNoteId(item.id)}
                             onDragEnd={() => {
@@ -927,7 +939,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                               setDragOverCol(null);
                             }}
                             onClick={(e) => openRecord(item.id, e)}
-                            className="p-2 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] cursor-pointer text-xs font-medium text-[var(--text-primary)] space-y-1.5"
+                            className="p-2 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] cursor-pointer text-xs font-medium text-[var(--text-primary)] space-y-1.5 relative"
                           >
                             <div className="flex items-center gap-1.5 truncate">
                               <AppIcon
@@ -1100,8 +1112,10 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                             <button
                               key={item.id}
                               type="button"
+                              data-inline-base-record-id={item.id}
+                              data-inline-base-record-kind="chip"
                               onClick={(e) => openRecord(item.id, e)}
-                              className="w-full text-left px-1.5 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] text-[10.5px] text-[var(--text-primary)] flex items-center gap-1 truncate cursor-pointer"
+                              className="w-full text-left px-1.5 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] text-[10.5px] text-[var(--text-primary)] flex items-center gap-1 truncate cursor-pointer relative"
                             >
                               <AppIcon
                                 icon={item.icon}

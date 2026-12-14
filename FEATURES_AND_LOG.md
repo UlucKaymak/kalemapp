@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Inline Base Dikdörtgen (Marquee) Seçimi: Üst Bar ile Base Seçimi, İçerikte Öğe Seçimi
+- **`NoteEditor.tsx`, `InlineBaseNode.tsx`, `BaseTableView.tsx`, `BaseListView.tsx`, `terracotta.css`, `WorkspaceContext.tsx`, `App.tsx`:**
+  - Dikdörtgen (marquee) seçim yaparken bir **Inline Base** bloğu artık yalnızca **üst başlık çubuğu (`[data-inline-base-header]`)** dikdörtgenle kesişirse bütün blok olarak seçiliyor.
+  - Üst başlık çubuğuna dokunmadan Inline Base gövdesi (Galeri kartları, Pano kartları, Tablo satırları, Liste satırları, Takvim öğeleri) üzerinden dikdörtgen çekildiğinde Base bloğu seçilmiyor; bunun yerine kesişen **içerik kayıtları (`[data-inline-base-record-id]`)** ayrı ayrı seçilip vurgulanıyor.
+  - Seçili Inline Base öğeleri için yüzen aksiyon çubuğu ve klavye kısayolları eklendi: **Aç (`Enter`)**, **Bağlantı kopyala (`⌘C`)**, **Sil (`Backspace`/`Delete`)** ve **Temizle (`Esc`)**; ayrıca sürükleme bitiminde kartların yanlışlıkla açılmasını önleyen tıklama bastırma eklendi.
+
 ### 2026-12-14 — Members Sayfası Sadeleştirildi, Teamspace Kontrolleri Team Settings'e Taşındı
 - **`MembersView.tsx`:**
   - Members sayfasının üstündeki özel araç çubuğu (`Owner` rozeti, `!spc_...` Space ID kopyalama, `rev #...` senkronizasyon, `Preview: My Role`, `My Profile`, `Team Settings`, `Invite by ID`) kaldırıldı. Members sayfası artık doğrudan saf, sade bir **Base** görünümü olarak açılıyor (üye davet etmek için Base içindeki `+ New Note` / `+ New` akışı aynen çalışıyor; bekleyen katılım isteği olduğunda yalnızca ilgili onay şeridi gösteriliyor).

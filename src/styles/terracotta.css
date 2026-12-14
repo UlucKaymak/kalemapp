@@ -1372,6 +1372,31 @@ body,
   background: transparent;
 }
 
+/* Marquee-selected records inside an Inline Base (when marquee doesn't touch the Base top bar) */
+.terracota-inline-base-breakout [data-inline-record-selected="true"][data-inline-base-record-kind="card"] {
+  border-color: color-mix(in srgb, var(--accent) 80%, transparent) !important;
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.terracota-inline-base-breakout [data-inline-record-selected="true"][data-inline-base-record-kind="card"]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: color-mix(in srgb, var(--accent) 18%, transparent);
+  pointer-events: none;
+  z-index: 5;
+}
+.terracota-inline-base-breakout tr[data-inline-record-selected="true"] {
+  background-color: color-mix(in srgb, var(--accent) 16%, transparent) !important;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.terracota-inline-base-breakout div[data-inline-record-selected="true"][data-inline-base-record-kind="row"],
+.terracota-inline-base-breakout button[data-inline-record-selected="true"][data-inline-base-record-kind="chip"] {
+  background-color: color-mix(in srgb, var(--accent) 16%, transparent) !important;
+  border-color: color-mix(in srgb, var(--accent) 65%, transparent) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
 /* Canvas Card Rich Text Typography */
 .terracota-canvas-richtext h1 {
   font-size: 1.35rem;

@@ -135,6 +135,7 @@ import {
   Code,
   Columns3,
   Copy,
+  ExternalLink,
   FilePlus2,
   Flame,
   Globe,
@@ -258,8 +259,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     inkSettings,
     updateInkSettings,
     reportInkStrokeCount,
+    onPeekNote,
+    onDeleteNote,
     onOpenMembers,
     onOpenMemberPage,
+    members: workspaceMembers = [],
     favoriteNoteIds = [],
     onToggleFavoriteNote,
     readOnly = false,
@@ -343,8 +347,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     height: number;
   } | null>(null);
   const [multiColorOpen, setMultiColorOpen] = useState(false);
+  const [selectedInlineRecords, setSelectedInlineRecords] = useState<
+    { id: string; isMember: boolean }[]
+  >([]);
+  const [copiedInlineLinks, setCopiedInlineLinks] = useState(false);
   const selectedBlockIndicesRef = useRef<number[]>([]);
   selectedBlockIndicesRef.current = selectedBlockIndices;
+  const selectedInlineRecordsRef = useRef<{ id: string; isMember: boolean }[]>([]);
+  selectedInlineRecordsRef.current = selectedInlineRecords;
   const isMarqueeDraggingRef = useRef(false);
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -437,7 +447,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   const clearBlockSelection = useCallback(() => {
     setSelectedBlockIndices([]);
+    setSelectedInlineRecords([]);
     setMultiColorOpen(false);
+    setCopiedInlineLinks(false);
+    const proseEl = editorContainerRef.current?.querySelector('.ProseMirror');
+    if (proseEl) {
+      proseEl
+        .querySelectorAll('[data-inline-record-selected="true"]')
+        .forEach((el) => el.removeAttribute('data-inline-record-selected'));
+    }
   }, []);
 
   // Notion Floating Selection Bubble Toolbar
@@ -2147,6 +2165,85 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     };
   }, [selectedBlockIndices, editor, mode, fullWidth, smallText, resolveBlockVisualBox]);
 
+  // Sync visual `data-inline-record-selected="true"` attribute for marquee-selected Inline Base records
+  useLayoutEffect(() => {
+    const proseEl = editorContainerRef.current?.querySelector('.ProseMirror');
+    if (!proseEl) return;
+    const selectedIds = new Set(selectedInlineRecords.map((r) => r.id));
+    const recordEls = Array.from(
+      proseEl.querySelectorAll('[data-inline-base-record-id]')
+    ) as HTMLElement[];
+    recordEls.forEach((el) => {
+      const id = el.getAttribute('data-inline-base-record-id');
+      if (id && selectedIds.has(id)) {
+        el.setAttribute('data-inline-record-selected', 'true');
+      } else {
+        el.removeAttribute('data-inline-record-selected');
+      }
+    });
+    return () => {
+      recordEls.forEach((el) => el.removeAttribute('data-inline-record-selected'));
+    };
+  }, [selectedInlineRecords, mode, note.id]);
+
+  // Clear inline record selection when switching notes or leaving rich mode
+  useEffect(() => {
+    setSelectedInlineRecords([]);
+    setCopiedInlineLinks(false);
+  }, [note.id, mode]);
+
+  const handleOpenSelectedInlineRecords = useCallback(() => {
+    const recs = selectedInlineRecordsRef.current;
+    if (recs.length === 0) return;
+    if (recs.length === 1) {
+      const target = recs[0];
+      if (target.isMember && onOpenMemberPage) {
+        void onOpenMemberPage(target.id, { peek: true });
+      } else {
+        onPeekNote(target.id);
+      }
+    } else {
+      for (const target of recs) {
+        if (target.isMember && onOpenMemberPage) {
+          void onOpenMemberPage(target.id, { peek: false });
+        } else {
+          onOpenNote(target.id);
+        }
+      }
+    }
+    clearBlockSelection();
+  }, [onPeekNote, onOpenNote, onOpenMemberPage, clearBlockSelection]);
+
+  const handleCopySelectedInlineRecordLinks = useCallback(async () => {
+    const recs = selectedInlineRecordsRef.current;
+    if (recs.length === 0) return;
+    const lines = recs.map((r) => {
+      if (r.isMember) {
+        const member = workspaceMembers.find((m) => m.id === r.id);
+        return member ? `@${member.name}` : `[[${r.id}]]`;
+      }
+      const found = allNotes.find((n) => n.id === r.id);
+      return found ? `[[${found.title || found.name}]]` : `[[${r.id}]]`;
+    });
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      setCopiedInlineLinks(true);
+      window.setTimeout(() => setCopiedInlineLinks(false), 1500);
+    } catch {
+      // ignore clipboard errors
+    }
+  }, [allNotes, workspaceMembers]);
+
+  const handleDeleteSelectedInlineRecords = useCallback(async () => {
+    if (readOnly || !onDeleteNote) return;
+    const deletable = selectedInlineRecordsRef.current.filter((r) => !r.isMember);
+    if (deletable.length === 0) return;
+    clearBlockSelection();
+    for (const rec of deletable) {
+      await onDeleteNote(rec.id);
+    }
+  }, [readOnly, onDeleteNote, clearBlockSelection]);
+
   // Multi-block batch operations (Delete, Duplicate, Copy Markdown, Color, Group Reorder)
   const getTopLevelOffsets = useCallback(() => {
     if (!editor) return [] as { index: number; pos: number; size: number }[];
@@ -2304,7 +2401,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   // Supports: Esc, ArrowUp/Down, Shift+ArrowUp/Down, Enter, Backspace/Delete, Cmd+C/X/D, Cmd+Shift+Up/Down, Cmd+/, Cmd+Shift+H, Turn-Into 0-9
   useEffect(() => {
     const hasBlockTarget =
-      selectedBlockIndices.length > 0 || (blockMenuOpen && hoveredBlock !== null);
+      selectedBlockIndices.length > 0 ||
+      selectedInlineRecords.length > 0 ||
+      (blockMenuOpen && hoveredBlock !== null);
     if (!hasBlockTarget) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -2332,6 +2431,28 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         e.preventDefault();
         e.stopPropagation();
         clearBlockSelection();
+      } else if (
+        selectedInlineRecordsRef.current.length > 0 &&
+        selectedBlockIndicesRef.current.length === 0
+      ) {
+        if (e.key === 'Enter' && !mod && !e.altKey && !e.shiftKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          handleOpenSelectedInlineRecords();
+        } else if (e.key === 'Backspace' || e.key === 'Delete') {
+          if (
+            !readOnly &&
+            selectedInlineRecordsRef.current.some((r) => !r.isMember)
+          ) {
+            e.preventDefault();
+            e.stopPropagation();
+            void handleDeleteSelectedInlineRecords();
+          }
+        } else if (mod && !e.shiftKey && !e.altKey && key === 'c') {
+          e.preventDefault();
+          e.stopPropagation();
+          void handleCopySelectedInlineRecordLinks();
+        }
       } else if (e.key === 'Enter' && !mod && !e.altKey && !e.shiftKey) {
         if (blockMenuOpen || !editor || selectedBlockIndicesRef.current.length === 0) return;
         e.preventDefault();
@@ -2447,8 +2568,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   }, [
     editor,
     selectedBlockIndices,
+    selectedInlineRecords,
     blockMenuOpen,
     hoveredBlock,
+    readOnly,
     clearBlockSelection,
     getTopLevelOffsets,
     openBlockMenuForIndex,
@@ -2457,6 +2580,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     handleDeleteSelectedBlocks,
     handleCopySelectedBlocks,
     handleDuplicateSelectedBlocks,
+    handleOpenSelectedInlineRecords,
+    handleCopySelectedInlineRecordLinks,
+    handleDeleteSelectedInlineRecords,
   ]);
 
   // Notion Find in Page (Cmd/Ctrl + F)
@@ -2663,10 +2789,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const target = e.target as HTMLElement | null;
     if (!target) return;
 
-    // Never hijack interactive controls, popovers, header inputs, properties, tables, or code blocks
+    // Never hijack interactive controls, popovers, header inputs, properties, markdown tables, draggable cards, or code blocks
     if (
       target.closest(
-        'button, input, textarea, select, a, [data-block-handle], [data-multi-toolbar], [data-table-toolbar], [data-table-quick-add], [data-type="inline-base"], .terracota-base-table, .tableWrapper, table, .column-resize-handle, pre, code, [role="menu"], [role="dialog"]'
+        'button, input, textarea, select, a, [draggable="true"], [data-block-handle], [data-multi-toolbar], [data-table-toolbar], [data-table-quick-add], .tableWrapper, table:not(.terracota-base-table), .column-resize-handle, pre, code, [role="menu"], [role="dialog"]'
       ) ||
       (headerRef.current && headerRef.current.contains(target)) ||
       (pageMenuRef.current && pageMenuRef.current.contains(target))
@@ -2678,15 +2804,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const scroller = scrollerRef.current;
     if (!proseEl || !scroller) return;
 
-    // If pointerdown is inside ProseMirror, only allow marquee when starting in empty space
-    // (e.g. to the right of a line, on an empty line, or between blocks — NOT over text!)
-    if (proseEl.contains(target)) {
+    // If pointerdown is inside ProseMirror (outside an Inline Base card), only allow marquee
+    // when starting in empty space (NOT over editable prose text!)
+    const startedInInlineBase = Boolean(target.closest('[data-inline-base-card="true"]'));
+    if (proseEl.contains(target) && !startedInInlineBase) {
       let blockEl: HTMLElement | null = target;
       while (blockEl && blockEl.parentElement !== proseEl) {
         blockEl = blockEl.parentElement;
       }
       if (blockEl && isPointOverText(blockEl, e.clientX, e.clientY)) {
-        if (selectedBlockIndicesRef.current.length > 0) {
+        if (
+          selectedBlockIndicesRef.current.length > 0 ||
+          selectedInlineRecordsRef.current.length > 0
+        ) {
           clearBlockSelection();
         }
         return;
@@ -2721,11 +2851,71 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       const rawTop = Math.min(currentAnchorY, curY);
       const rawBottom = Math.max(currentAnchorY, curY);
 
-      // True 2D Notion-style intersection against each top-level block's visual bounding rect
+      // True 2D Notion-style intersection against each top-level block's visual bounding rect.
+      // For Inline Bases: only select the Base block itself if the marquee touches its top header bar;
+      // otherwise let the marquee select the individual records/cards/rows inside the Inline Base!
       const children = Array.from(proseEl.children) as HTMLElement[];
       const hit: number[] = [];
+      const hitRecords: { id: string; isMember: boolean }[] = [];
+      const seenRecordIds = new Set<string>();
+
       for (let i = 0; i < children.length; i++) {
-        const { el } = resolveBlockVisualBox(children[i]);
+        const child = children[i];
+        const inlineHeaderEl = child.querySelector(
+          '[data-inline-base-header="true"]'
+        ) as HTMLElement | null;
+
+        if (inlineHeaderEl) {
+          const hr = inlineHeaderEl.getBoundingClientRect();
+          const headerHit =
+            hr.width > 0 &&
+            hr.height > 0 &&
+            hr.right >= left &&
+            hr.left <= right &&
+            hr.bottom >= rawTop &&
+            hr.top <= rawBottom;
+
+          const recordEls = Array.from(
+            child.querySelectorAll('[data-inline-base-record-id]')
+          ) as HTMLElement[];
+
+          if (headerHit) {
+            hit.push(i);
+            child.setAttribute('data-block-selected', 'true');
+            recordEls.forEach((recEl) =>
+              recEl.removeAttribute('data-inline-record-selected')
+            );
+          } else {
+            child.removeAttribute('data-block-selected');
+            const isMembersCard = Boolean(
+              child.querySelector('[data-inline-base-members="true"]')
+            );
+            for (const recEl of recordEls) {
+              const recId = recEl.getAttribute('data-inline-base-record-id');
+              if (!recId) continue;
+              const rr = recEl.getBoundingClientRect();
+              if (
+                rr.width > 0 &&
+                rr.height > 0 &&
+                rr.right >= left &&
+                rr.left <= right &&
+                rr.bottom >= rawTop &&
+                rr.top <= rawBottom
+              ) {
+                recEl.setAttribute('data-inline-record-selected', 'true');
+                if (!seenRecordIds.has(recId)) {
+                  seenRecordIds.add(recId);
+                  hitRecords.push({ id: recId, isMember: isMembersCard });
+                }
+              } else {
+                recEl.removeAttribute('data-inline-record-selected');
+              }
+            }
+          }
+          continue;
+        }
+
+        const { el } = resolveBlockVisualBox(child);
         const r = el.getBoundingClientRect();
         if (
           r.right >= left - 6 &&
@@ -2734,9 +2924,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           r.top <= rawBottom
         ) {
           hit.push(i);
-          children[i].setAttribute('data-block-selected', 'true');
+          child.setAttribute('data-block-selected', 'true');
         } else {
-          children[i].removeAttribute('data-block-selected');
+          child.removeAttribute('data-block-selected');
         }
       }
 
@@ -2745,6 +2935,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         prev.length === hit.length && prev.every((val, idx) => val === hit[idx]);
       if (!unchanged) {
         setSelectedBlockIndices(hit);
+      }
+
+      const prevRecs = selectedInlineRecordsRef.current;
+      const recsUnchanged =
+        prevRecs.length === hitRecords.length &&
+        prevRecs.every((val, idx) => val.id === hitRecords[idx].id);
+      if (!recsUnchanged) {
+        setSelectedInlineRecords(hitRecords);
       }
     };
 
@@ -2815,7 +3013,23 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const onPointerUp = (ev: PointerEvent) => {
       const didMarquee = isMarquee;
       cleanup();
-      if (!didMarquee && selectedBlockIndicesRef.current.length > 0) {
+      if (didMarquee) {
+        // Prevent the trailing click event after a marquee drag from accidentally opening a card/row
+        const suppressTrailingClick = (clickEv: MouseEvent) => {
+          clickEv.preventDefault();
+          clickEv.stopPropagation();
+        };
+        window.addEventListener('click', suppressTrailingClick, true);
+        window.setTimeout(() => {
+          window.removeEventListener('click', suppressTrailingClick, true);
+        }, 0);
+        return;
+      }
+      if (
+        !didMarquee &&
+        (selectedBlockIndicesRef.current.length > 0 ||
+          selectedInlineRecordsRef.current.length > 0)
+      ) {
         clearBlockSelection();
         return;
       }
@@ -4990,19 +5204,34 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             border: '1px solid color-mix(in srgb, var(--accent) 65%, transparent)',
           }}
         >
-          {selectedBlockIndices.length > 0 &&
+          {(selectedBlockIndices.length > 0 || selectedInlineRecords.length > 0) &&
             marqueeRect.width > 56 &&
             marqueeRect.height > 26 && (
               <span
-                className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded text-[10.5px] font-medium leading-none shadow-sm"
+                className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded text-[10.5px] font-medium leading-none shadow-sm whitespace-nowrap"
                 style={{
                   backgroundColor: 'var(--accent)',
                   color: 'var(--accent-fg)',
                 }}
               >
-                {isEn
-                  ? `${selectedBlockIndices.length} ${selectedBlockIndices.length === 1 ? 'block' : 'blocks'}`
-                  : `${selectedBlockIndices.length} blok`}
+                {(() => {
+                  const parts: string[] = [];
+                  if (selectedBlockIndices.length > 0) {
+                    parts.push(
+                      isEn
+                        ? `${selectedBlockIndices.length} ${selectedBlockIndices.length === 1 ? 'block' : 'blocks'}`
+                        : `${selectedBlockIndices.length} blok`
+                    );
+                  }
+                  if (selectedInlineRecords.length > 0) {
+                    parts.push(
+                      isEn
+                        ? `${selectedInlineRecords.length} ${selectedInlineRecords.length === 1 ? 'item' : 'items'}`
+                        : `${selectedInlineRecords.length} öğe`
+                    );
+                  }
+                  return parts.join(' · ');
+                })()}
               </span>
             )}
         </div>
@@ -5079,6 +5308,82 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             <Trash2 size={13} />
             <span>{isEn ? 'Delete' : 'Sil'}</span>
           </button>
+
+          <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
+
+          <button
+            type="button"
+            onClick={clearBlockSelection}
+            className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+            title={isEn ? 'Clear selection (Esc)' : 'Seçimi temizle (Esc)'}
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
+
+      {/* Floating Inline Base Records Action Bar (when marquee selects inner items without touching Base header) */}
+      {mode === 'rich' &&
+        selectedInlineRecords.length > 0 &&
+        selectedBlockIndices.length === 0 &&
+        !marqueeRect && (
+        <div
+          data-multi-toolbar="true"
+          style={{ boxShadow: 'var(--shadow-lg)' }}
+          className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[145] flex items-center gap-1 px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none"
+        >
+          <span className="px-2 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] font-semibold text-[11.5px]">
+            {isEn
+              ? `${selectedInlineRecords.length} ${selectedInlineRecords.length === 1 ? 'item' : 'items'} selected`
+              : `${selectedInlineRecords.length} öğe seçildi`}
+          </span>
+          <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
+
+          <button
+            type="button"
+            onClick={handleOpenSelectedInlineRecords}
+            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+            title={isEn ? 'Open selected items (Enter)' : 'Seçili öğeleri aç (Enter)'}
+          >
+            <ExternalLink size={13} />
+            <span>{isEn ? 'Open' : 'Aç'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleCopySelectedInlineRecordLinks()}
+            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+            title={isEn ? 'Copy links (⌘C)' : 'Bağlantıları kopyala (⌘C)'}
+          >
+            {copiedInlineLinks ? (
+              <Check size={13} className="text-[var(--sage)]" />
+            ) : (
+              <Copy size={13} />
+            )}
+            <span>
+              {copiedInlineLinks
+                ? isEn
+                  ? 'Copied'
+                  : 'Kopyalandı'
+                : isEn
+                  ? 'Copy links'
+                  : 'Bağlantı kopyala'}
+            </span>
+          </button>
+
+          {!readOnly &&
+            onDeleteNote &&
+            selectedInlineRecords.some((r) => !r.isMember) && (
+            <button
+              type="button"
+              onClick={() => void handleDeleteSelectedInlineRecords()}
+              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[var(--crimson)] hover:bg-[var(--crimson-soft)] transition cursor-pointer outline-none"
+              title={isEn ? 'Delete selected items (Backspace)' : 'Seçili öğeleri sil (Backspace)'}
+            >
+              <Trash2 size={13} />
+              <span>{isEn ? 'Delete' : 'Sil'}</span>
+            </button>
+          )}
 
           <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
 

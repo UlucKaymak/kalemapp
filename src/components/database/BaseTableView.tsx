@@ -428,6 +428,8 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     return (
       <React.Fragment key={rec.id}>
         <tr
+          data-inline-base-record-id={rec.id}
+          data-inline-base-record-kind="row"
           onDragOver={(e) => {
             if (!canDragReparent || !dragRowId) return;
             if (!canReparentRecord(dragRowId, rec.id, parentByChildId)) return;
