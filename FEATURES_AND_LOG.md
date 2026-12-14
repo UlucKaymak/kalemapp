@@ -25,6 +25,10 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Graph View Toplam Düğüm/Bağ Sayısı Arama Pill'inin Altına Satır Satır Taşındı
+- **`src/components/graph/GraphView.tsx`:**
+  - Sol üst arama pill'i yalnızca arama kutusu ve `All Vault / Local` kapsam anahtarını tutacak şekilde sadeleştirildi; düğüm ve bağ toplamları pill dışına, hemen altına `pointer-events-none` ile satır satır yerleştirildi.
+
 ### 2026-12-15 — Base Filtre ve Sıralama Pill'lerine Tek Tıkla Kapatma (`X`) & Çubuğu Gizleme (`ChevronUp`) Eklendi
 - **`BaseFilterSortBar.tsx`, `BaseView.tsx`, `InlineBaseNode.tsx`:**
   - Hem tam sayfa Base'lerde hem gömülü Inline Base'lerde her basit filtre çipine, gelişmiş filtre çipine (`AND / OR`) ve sıralama çipine tek tıkla kaldırma (`X`) düğmesi eklendi.
