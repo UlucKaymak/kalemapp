@@ -387,7 +387,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const noteContentRef = useRef(note.content);
   const frontmatterRef = useRef(frontmatter);
   const saveTimerRef = useRef<number | null>(null);
-  const pendingSaveRef = useRef<(() => void) | null>(null);
+  const pendingSaveRef = useRef<(() => Promise<void>) | null>(null);
   const lastLocalSaveAtRef = useRef<number>(0);
   const triggerRef = useRef<TriggerState | null>(null);
   const selectedIndexRef = useRef(0);
@@ -452,8 +452,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           suppressEditorChangeRef.current = false;
         });
       },
-      onRemoteUpdate: () => {
-        setLastEditedAt(Date.now());
+      onRemoteUpdate: (kind) => {
+        if (kind === 'update') {
+          setLastEditedAt(Date.now());
+        }
         isRemoteYjsUpdateRef.current = true;
         window.setTimeout(() => {
           isRemoteYjsUpdateRef.current = false;
@@ -475,14 +477,24 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     readOnly,
   ]);
 
-  const flushPendingSave = useCallback(() => {
+  const cancelPendingSave = useCallback(() => {
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    pendingSaveRef.current = null;
+  }, []);
+
+  const flushPendingSave = useCallback(async () => {
     if (saveTimerRef.current) {
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
     const pending = pendingSaveRef.current;
     pendingSaveRef.current = null;
-    if (pending) pending();
+    if (pending) {
+      await pending();
+    }
   }, []);
 
   const scheduleRichSave = useCallback(
@@ -490,16 +502,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       if (readOnly) return;
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
       const targetId = noteIdRef.current;
-      const run = () => {
+      const run = async () => {
         pendingSaveRef.current = null;
         const now = Date.now();
         lastLocalSaveAtRef.current = now;
         setLastEditedAt(now);
-        void onSave(targetId, nextContent, nextFm, source);
+        await onSave(targetId, nextContent, nextFm, source);
       };
       pendingSaveRef.current = run;
       // In Yjs mode, deltas stream every 100ms over WS; persist canonical .md snapshot gently (1100ms)
-      saveTimerRef.current = window.setTimeout(run, source === 'yjs' ? 1100 : 360);
+      saveTimerRef.current = window.setTimeout(() => {
+        void run();
+      }, source === 'yjs' ? 1100 : 360);
     },
     [onSave, readOnly]
   );
@@ -508,13 +522,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     (nextRaw: string) => {
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
       const targetId = noteIdRef.current;
-      const run = () => {
+      const run = async () => {
         pendingSaveRef.current = null;
         lastLocalSaveAtRef.current = Date.now();
-        void onSaveRaw(targetId, nextRaw);
+        await onSaveRaw(targetId, nextRaw);
       };
       pendingSaveRef.current = run;
-      saveTimerRef.current = window.setTimeout(run, 400);
+      saveTimerRef.current = window.setTimeout(() => {
+        void run();
+      }, 400);
     },
     [onSaveRaw]
   );
@@ -522,7 +538,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   // Flush any pending debounced save when unmounting (e.g. closing tab / Side Peek)
   useEffect(() => {
     return () => {
-      flushPendingSave();
+      void flushPendingSave();
     };
   }, [flushPendingSave]);
 
@@ -1098,7 +1114,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         setBubble(null);
       }
     },
-    onUpdate: ({ editor: ed }) => {
+    onUpdate: ({ editor: ed, transaction }) => {
       if (suppressEditorChangeRef.current) return;
 
       const { selection } = ed.state;
@@ -1167,7 +1183,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
       const md = tiptapDocToMarkdown(ed.state.doc);
       setRawText(serializeFrontmatter(frontmatterRef.current, md));
-      if (!isRemoteYjsUpdateRef.current) {
+      const isRemoteYjs =
+        isRemoteYjsUpdateRef.current ||
+        Boolean(activeCollabProviderRef.current?.isApplyingRemote) ||
+        Boolean(transaction.getMeta('y-sync$'));
+      if (!isRemoteYjs) {
         scheduleRichSave(
           md,
           frontmatterRef.current,
@@ -1273,22 +1293,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     if (document.activeElement !== titleInputRef.current) {
       setTitleInput(note.title);
     }
-    const yjsLiveOnServer = Boolean(activeCollabProvider?.serverConfirmed);
-    if (editor && !yjsLiveOnServer && !editor.isFocused) {
+    // For Teamspace Yjs notes, NEVER inject disk Markdown into the Y.Doc here —
+    // doing so before yjs:sync arrives creates a separate local CRDT copy that merges
+    // with the server state and doubles all content on every open/close!
+    if (editor && !activeCollabProvider && !editor.isFocused) {
       const currentMd = tiptapDocToMarkdown(editor.state.doc).trim();
       const nextMd = note.content.trim();
       if (currentMd !== nextMd) {
-        const applyExternal = () => {
-          suppressEditorChangeRef.current = true;
-          editor.commands.setContent(markdownToHtml(note.content), false);
-          suppressEditorChangeRef.current = false;
-          setRawText(note.raw);
-        };
-        if (activeCollabProvider) {
-          activeCollabProvider.runExternalReplace(applyExternal);
-        } else {
-          applyExternal();
-        }
+        suppressEditorChangeRef.current = true;
+        editor.commands.setContent(markdownToHtml(note.content), false);
+        suppressEditorChangeRef.current = false;
+        setRawText(note.raw);
       }
     }
   }, [
@@ -1322,9 +1337,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     } else if (mode === 'rich' && editor) {
       const parsed = parseFrontmatter(rawText);
       setFrontmatter(parsed.frontmatter);
-      suppressEditorChangeRef.current = true;
-      editor.commands.setContent(markdownToHtml(parsed.content), false);
-      suppressEditorChangeRef.current = false;
+      const currentMd = tiptapDocToMarkdown(editor.state.doc).trim();
+      if (currentMd !== parsed.content.trim()) {
+        suppressEditorChangeRef.current = true;
+        editor.commands.setContent(markdownToHtml(parsed.content), false);
+        suppressEditorChangeRef.current = false;
+      }
     }
   }, [mode, editor, rawText]);
 
@@ -1332,7 +1350,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setFrontmatter(nextFm);
     const md = editor ? tiptapDocToMarkdown(editor.state.doc) : note.content;
     setRawText(serializeFrontmatter(nextFm, md));
-    scheduleRichSave(md, nextFm);
+    scheduleRichSave(
+      md,
+      nextFm,
+      activeCollabProviderRef.current ? 'yjs' : undefined
+    );
   };
 
   const syncTitleHeight = useCallback(() => {
@@ -1367,6 +1389,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       setTitleInput(note.title);
       return;
     }
+    // Flush any pending body save BEFORE renaming so unmount after rename never resurrects the old path!
+    await flushPendingSave();
     await onRename(note.id, trimmed);
   };
 
@@ -2237,6 +2261,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       type="button"
                       onClick={() => {
                         setShowPageMenu(false);
+                        cancelPendingSave();
                         onDelete(note.id);
                       }}
                       className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[var(--crimson)] hover:bg-[var(--crimson-soft)] transition cursor-pointer"

@@ -339,7 +339,8 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
         continue;
       }
 
-      const relPosix = relDir ? `${relDir}/${entry.name}` : entry.name;
+      const entryName = entry.name.normalize('NFC');
+      const relPosix = relDir ? `${relDir}/${entryName}` : entryName;
 
       if (entry.isDirectory()) {
         const baseConfig = await readBaseConfigInFolder(
@@ -705,7 +706,8 @@ async function listAllMarkdownRelPaths(
     ) {
       continue;
     }
-    const relPosix = relDir ? `${relDir}/${entry.name}` : entry.name;
+    const entryName = entry.name.normalize('NFC');
+    const relPosix = relDir ? `${relDir}/${entryName}` : entryName;
     if (entry.isDirectory()) {
       results.push(...(await listAllMarkdownRelPaths(vaultPath, relPosix)));
     } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {

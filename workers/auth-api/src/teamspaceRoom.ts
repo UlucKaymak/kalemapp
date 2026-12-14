@@ -10,6 +10,7 @@ export interface SyncedFileRecord {
   updatedBy: string;
   updatedAt: number;
   deleted: boolean;
+  source?: 'yjs' | 'ws' | 'http';
 }
 
 export interface SyncPushOperation {
@@ -107,8 +108,15 @@ function canEditPermission(permission?: string): boolean {
   return permission === 'owner' || permission === 'admin' || permission === 'editor';
 }
 
+function normalizeSyncPath(p: unknown): string {
+  return String(p || '')
+    .replace(/\\/g, '/')
+    .replace(/^\/+/, '')
+    .normalize('NFC');
+}
+
 function isSafeSyncPath(p: string): boolean {
-  const clean = p.replace(/\\/g, '/').replace(/^\/+/, '');
+  const clean = normalizeSyncPath(p);
   if (!clean || clean.length > 260 || clean.includes('..')) return false;
   if (clean === '.kalem/members.json' || clean === '.kalem/members.base') {
     return true;
@@ -314,9 +322,7 @@ export class TeamspaceRoom extends DurableObject {
     let inlineChars = 0;
 
     for (const op of operations.slice(0, 120)) {
-      const cleanPath = String(op.path || '')
-        .replace(/\\/g, '/')
-        .replace(/^\/+/, '');
+      const cleanPath = normalizeSyncPath(op.path);
       if (!isSafeSyncPath(cleanPath)) continue;
 
       const deleted = Boolean(op.deleted);
@@ -386,6 +392,7 @@ export class TeamspaceRoom extends DurableObject {
         updatedBy: actorUserId,
         updatedAt: now,
         deleted,
+        source,
       };
       appliedRecords.push(record);
       inlineChars += content.length + cleanPath.length + 128;
@@ -731,9 +738,7 @@ export class TeamspaceRoom extends DurableObject {
 
     // --- Yjs CRDT Live Collaborative Editing ---
     if (parsed.type === 'yjs:join') {
-      const cleanPath = String(parsed.path || '')
-        .replace(/\\/g, '/')
-        .replace(/^\/+/, '');
+      const cleanPath = normalizeSyncPath(parsed.path);
       if (!isSafeSyncPath(cleanPath)) return;
 
       const prevYjsPath = att.yjsPath;
@@ -780,6 +785,10 @@ export class TeamspaceRoom extends DurableObject {
           })
         );
       } else {
+        // Delete stale yjs_docs row before requesting a fresh seed so INSERT OR IGNORE succeeds!
+        if (yjsRow) {
+          this.ctx.storage.sql.exec('DELETE FROM yjs_docs WHERE path = ?', cleanPath);
+        }
         ws.send(
           JSON.stringify({
             type: 'yjs:seed-needed',
@@ -792,10 +801,7 @@ export class TeamspaceRoom extends DurableObject {
     }
 
     if (parsed.type === 'yjs:leave') {
-      const targetPath =
-        String(parsed.path || '')
-          .replace(/\\/g, '/')
-          .replace(/^\/+/, '') || att.yjsPath;
+      const targetPath = normalizeSyncPath(parsed.path) || att.yjsPath;
       if (att.yjsPath && (!targetPath || targetPath === att.yjsPath)) {
         const leftPath = att.yjsPath;
         ws.serializeAttachment({ ...att, yjsPath: undefined });
@@ -809,9 +815,8 @@ export class TeamspaceRoom extends DurableObject {
     }
 
     if (parsed.type === 'yjs:seed') {
-      const cleanPath = String(parsed.path || '')
-        .replace(/\\/g, '/')
-        .replace(/^\/+/, '');
+      if (!canEditPermission(att.permission)) return;
+      const cleanPath = normalizeSyncPath(parsed.path);
       const stateB64 = typeof parsed.state === 'string' ? parsed.state : '';
       const baseHash = typeof parsed.baseHash === 'string' ? parsed.baseHash.slice(0, 128) : '';
       if (!isSafeSyncPath(cleanPath) || !stateB64 || stateB64.length > MAX_YJS_DOC_B64_LEN) {
@@ -865,9 +870,7 @@ export class TeamspaceRoom extends DurableObject {
 
     if (parsed.type === 'yjs:update') {
       if (!canEditPermission(att.permission)) return;
-      const cleanPath = String(parsed.path || '')
-        .replace(/\\/g, '/')
-        .replace(/^\/+/, '');
+      const cleanPath = normalizeSyncPath(parsed.path);
       const updateB64 = typeof parsed.update === 'string' ? parsed.update : '';
       if (!isSafeSyncPath(cleanPath) || !updateB64 || updateB64.length > MAX_YJS_UPDATE_B64_LEN) {
         return;
@@ -928,9 +931,7 @@ export class TeamspaceRoom extends DurableObject {
 
     // Live cursors & selection awareness — pure in-memory relay (0 SQLite writes!)
     if (parsed.type === 'yjs:awareness') {
-      const cleanPath = String(parsed.path || '')
-        .replace(/\\/g, '/')
-        .replace(/^\/+/, '');
+      const cleanPath = normalizeSyncPath(parsed.path);
       const updateB64 = typeof parsed.update === 'string' ? parsed.update : '';
       if (!isSafeSyncPath(cleanPath) || !updateB64 || updateB64.length > 32_768) {
         return;

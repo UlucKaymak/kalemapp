@@ -25,6 +25,19 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Teamspace Sayfa Giriş/Çıkışında Metin İki Katına Çıkma & Sayfa Çoğalma (Duplicate) Düzeltmesi
+- **Yjs CRDT İçerik Çiftlenmesi Kök Neden Düzeltmesi (`src/components/editor/NoteEditor.tsx`, `src/lib/yjsCollabProvider.ts`, `workers/auth-api/src/teamspaceRoom.ts`):**
+  - `NoteEditor` açılır açılmaz `yjs:sync` cevabı gelmeden önce yerel disk Markdown'ını `runExternalReplace` ile `Y.Doc` içine basıyordu; ardından gelen `yjs:sync` farklı `clientID` ile birleşince tüm metin 2× oluyordu ve `needsVectorCatchup` + geç set edilen `isRemoteYjsUpdateRef` yüzünden sayfa çıkışında hem sunucuya hem diske 2× olarak yazılıyordu.
+  - `NoteEditor` artık aktif Yjs oturumlarında diskten gövde enjeksiyonu yapmaz; `provider.isApplyingRemote` + `transaction.getMeta('y-sync$')` ile uzak Yjs güncellemeleri senkron olarak tespit edilip gereksiz yerel disk kaydı engellenir.
+  - `TeamspaceYjsProvider` artık yalnızca gerçek yerel düzenleme varsa `yjs:update` gönderir (salt okuma / aç-kapa sıfır yazım); çevrimdışı yedek veya eşzamanlı `yjs:seed` yarışını kaybeden istemciler `yjs:sync` geldiğinde onaylanmamış yerel fragment'ı temizleyerek çiftlenmeyi matematiksel olarak imkânsız hale getirir.
+  - `TeamspaceRoom` içinde bayat `yjs_docs` satırı `yjs:seed-needed` öncesinde silinir ve salt-okur izleyicilerin `yjs:seed` yazması engellenir.
+- **Sayfa Çoğalma (Duplicate / Sahte Conflict Kopyası) Düzeltmesi (`electron/teamspaceService.ts`, `electron/main.ts`, `electron/vaultService.ts`, `src/App.tsx`):**
+  - Canlı Yjs ile yönetilen notlar (`source: 'yjs'` veya aktif `activeYjsPaths`) ve mevcut `(Conflict ...)` dosyaları için sahte `(Conflict ...).md` kopyalarının üretilip tüm ekibe geri gönderilmesi engellendi.
+  - `.kalem/sync-state.json` okumaları/yazmaları `withSyncStateLock` sırasal kilidi altına alınarak eşzamanlı `lastSyncedHashes` ezilmeleri giderildi.
+  - macOS NFD / Windows NFC Türkçe karakterli dosya adlarının (`ğ, ü, ş, ı, ö, ç`) ayrı dosya gibi algılanmaması için tüm senkron ve Vault tarama yolları `.normalize('NFC')` ile standartlaştırıldı.
+  - Başlık yeniden adlandırma (`commitTitleRename`), taşıma ve silme işlemlerinde unmount `flushPendingSave()` yarışıyla eski/silinmiş sayfanın diskte yeniden doğması engellendi.
+- **Doğrulama (`tests/realtime.test.ts`):** 5 tekrarlı sayfa giriş/çıkışı, eşzamanlı `yjs:seed` yarışı + devamında düzenleme, `isApplyingRemote` senkron bayrağı ve Yjs / Türkçe NFC-NFD çakışma koruması testleri eklendi (`104/104` birim testi, kök + worker `tsc --noEmit` ve `npm run build` geçti).
+
 ### 2026-12-14 — Canvas Canlı Çoklu Kullanıcı İmleçleri (Multiuser Cursors) & Seçim Varlığı
 - **Sıfır SQLite Yazımlı Canvas Awareness Sağlayıcısı (`src/lib/canvasPresenceProvider.ts`):**
   - Mevcut Teamspace WebSocket (`yjs:join` / `yjs:awareness` / `yjs:leave` / `yjs:peer-left`) kanalı üzerinden dünya koordinatlı (world-space) imleç konumu ve seçili kart ID'lerini yayınlayan `CanvasPresenceProvider` eklendi.

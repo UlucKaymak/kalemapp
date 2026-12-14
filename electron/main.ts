@@ -217,6 +217,21 @@ let lastApprovedSpacesCheckAt = 0;
 let lastFullReconcileAt = 0;
 let wsPushSeq = 0;
 const pendingSyncPushes = new Map<string, { deleted: boolean; source?: 'yjs' }>();
+const activeYjsPaths = new Set<string>();
+let syncStateLockChain: Promise<void> = Promise.resolve();
+
+function withSyncStateLock<T>(fn: () => Promise<T>): Promise<T> {
+  const run = syncStateLockChain.then(fn, fn);
+  syncStateLockChain = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+}
+
+function normalizeTeamspacePath(relPath: string): string {
+  return relPath.replace(/\\/g, '/').replace(/^\/+/, '').normalize('NFC');
+}
 const pendingWsPushAcks = new Map<
   string,
   {
@@ -680,6 +695,7 @@ function disconnectTeamspaceWebSocket(): void {
     teamspaceWsPingTimer = null;
   }
   clearPendingWsPushAcks(true);
+  activeYjsPaths.clear();
   teamspaceWsConnected = false;
   teamspaceWsSpaceId = '';
   teamspacePeers = [];
@@ -703,20 +719,36 @@ async function applyInlineWsFiles(
   if (!activeVaultPath || activeVaultKind !== 'team' || files.length === 0) return;
   const targetVault = activeVaultPath;
   try {
-    const syncState = await readVaultSyncState(targetVault);
-    const nextHashes = { ...syncState.lastSyncedHashes };
-    suppressWatchBriefly(700);
-    const applied = await applyRemoteSyncFiles(targetVault, files, nextHashes);
-    if (applied.conflicts.length > 0) {
-      teamspaceConflictCount += applied.conflicts.length;
-      for (const conflictRel of applied.conflicts) {
-        pendingSyncPushes.set(conflictRel, { deleted: false });
+    const applied = await withSyncStateLock(async () => {
+      const syncState = await readVaultSyncState(targetVault);
+      const nextHashes = { ...syncState.lastSyncedHashes };
+      // Skip overwriting a local file that has an in-flight Yjs push queued on this client
+      const filesToApply: RemoteSyncedFile[] = [];
+      for (const f of files) {
+        const cleanPath = normalizeTeamspacePath(f.path);
+        const isYjsManaged = f.source === 'yjs' || activeYjsPaths.has(cleanPath);
+        if (!f.deleted && isYjsManaged && pendingSyncPushes.has(cleanPath)) {
+          nextHashes[cleanPath] = f.hash || sha256Utf8(f.content);
+          continue;
+        }
+        filesToApply.push(f);
       }
-    }
-    await writeVaultSyncState(targetVault, {
-      ...syncState,
-      lastSyncedHashes: applied.updatedHashes,
-      updatedAt: Date.now(),
+      suppressWatchBriefly(700);
+      const res = await applyRemoteSyncFiles(targetVault, filesToApply, nextHashes, {
+        skipConflictPaths: activeYjsPaths,
+      });
+      if (res.conflicts.length > 0) {
+        teamspaceConflictCount += res.conflicts.length;
+        for (const conflictRel of res.conflicts) {
+          pendingSyncPushes.set(normalizeTeamspacePath(conflictRel), { deleted: false });
+        }
+      }
+      await writeVaultSyncState(targetVault, {
+        ...syncState,
+        lastSyncedHashes: res.updatedHashes,
+        updatedAt: Date.now(),
+      });
+      return res;
     });
 
     const now = Date.now();
@@ -782,24 +814,27 @@ async function handleWsPushAck(msg: Record<string, unknown>): Promise<void> {
   }
 
   try {
-    const syncState = await readVaultSyncState(pending.vaultPath);
-    const nextHashes = { ...syncState.lastSyncedHashes };
-    const nextPending = { ...syncState.pendingPushes };
-    for (const op of pending.ops) {
-      if (op.deleted) {
-        delete nextHashes[op.path];
-      } else if (typeof op.content === 'string') {
-        nextHashes[op.path] = sha256Utf8(op.content);
+    await withSyncStateLock(async () => {
+      const syncState = await readVaultSyncState(pending.vaultPath);
+      const nextHashes = { ...syncState.lastSyncedHashes };
+      const nextPending = { ...syncState.pendingPushes };
+      for (const op of pending.ops) {
+        const cleanPath = normalizeTeamspacePath(op.path);
+        if (op.deleted) {
+          delete nextHashes[cleanPath];
+        } else if (typeof op.content === 'string') {
+          nextHashes[cleanPath] = sha256Utf8(op.content);
+        }
+        if (!pendingSyncPushes.has(cleanPath)) {
+          delete nextPending[cleanPath];
+        }
       }
-      if (!pendingSyncPushes.has(op.path)) {
-        delete nextPending[op.path];
-      }
-    }
-    await writeVaultSyncState(pending.vaultPath, {
-      ...syncState,
-      lastSyncedHashes: nextHashes,
-      pendingPushes: nextPending,
-      updatedAt: Date.now(),
+      await writeVaultSyncState(pending.vaultPath, {
+        ...syncState,
+        lastSyncedHashes: nextHashes,
+        pendingPushes: nextPending,
+        updatedAt: Date.now(),
+      });
     });
 
     const cur = await getActiveSpaceContext();
@@ -1292,7 +1327,8 @@ async function syncActiveTeamspace(options?: {
         const applied = await applyRemoteSyncFiles(
           activeVaultPath,
           changesRes.files,
-          nextHashes
+          nextHashes,
+          { skipConflictPaths: activeYjsPaths }
         );
         localFilesTouched += applied.changed;
         if (applied.changed > 0) {
@@ -1435,12 +1471,21 @@ async function syncActiveTeamspace(options?: {
       }
     }
 
-    await writeVaultSyncState(activeVaultPath, {
-      version: 1,
-      lastSyncedHashes: nextHashes,
-      lastAssetHashes: nextAssetHashes,
-      pendingPushes: remainingPending,
-      updatedAt: Date.now(),
+    await withSyncStateLock(async () => {
+      const latest = await readVaultSyncState(activeVaultPath);
+      const mergedHashes = { ...latest.lastSyncedHashes, ...nextHashes };
+      if (changesRes.ok) {
+        for (const f of changesRes.files) {
+          if (f.deleted) delete mergedHashes[normalizeTeamspacePath(f.path)];
+        }
+      }
+      await writeVaultSyncState(activeVaultPath, {
+        version: 1,
+        lastSyncedHashes: mergedHashes,
+        lastAssetHashes: { ...latest.lastAssetHashes, ...nextAssetHashes },
+        pendingPushes: remainingPending,
+        updatedAt: Date.now(),
+      });
     });
 
     const now = Date.now();
@@ -1507,17 +1552,16 @@ function scheduleTeamspaceFilePush(
   source?: 'yjs'
 ): void {
   if (!relPath || activeVaultKind !== 'team') return;
-  const cleanRel = relPath.replace(/\\/g, '/').replace(/^\/+/, '');
+  const cleanRel = normalizeTeamspacePath(relPath);
   pendingSyncPushes.set(cleanRel, { deleted, source });
-  // Persist queued path immediately so offline edits survive app restarts
+  // Persist queued path immediately under mutex so offline edits survive restarts without clobbering lastSyncedHashes
   const targetVault = activeVaultPath;
   if (targetVault) {
-    void readVaultSyncState(targetVault)
-      .then((state) => {
-        state.pendingPushes[cleanRel] = { deleted };
-        return writeVaultSyncState(targetVault, state);
-      })
-      .catch(() => {});
+    void withSyncStateLock(async () => {
+      const state = await readVaultSyncState(targetVault);
+      state.pendingPushes[cleanRel] = { deleted };
+      await writeVaultSyncState(targetVault, state);
+    }).catch(() => {});
   }
   if (teamspacePushTimer) clearTimeout(teamspacePushTimer);
   teamspacePushTimer = setTimeout(() => {
@@ -2051,6 +2095,7 @@ function resetTeamspaceSessionForVaultSwitch(): void {
   teamspaceSyncQueued = null;
   disconnectTeamspaceWebSocket();
   pendingSyncPushes.clear();
+  activeYjsPaths.clear();
   teamspaceConflictCount = 0;
 }
 
@@ -3154,11 +3199,21 @@ function resetTeamspaceSessionForVaultSwitch(): void {
   ipcMain.handle(
     'teamspace:yjs-send',
     async (_event, message: TeamspaceYjsOutgoingMessage): Promise<boolean> => {
+      const cleanPath =
+        'path' in message && typeof message.path === 'string'
+          ? normalizeTeamspacePath(message.path)
+          : '';
+      if (message.type === 'yjs:join' && cleanPath) {
+        activeYjsPaths.add(cleanPath);
+      } else if (message.type === 'yjs:leave' && cleanPath) {
+        activeYjsPaths.delete(cleanPath);
+      }
       if (!teamspaceWs || !teamspaceWsConnected || teamspaceWs.readyState !== 1) {
         return false;
       }
       try {
-        teamspaceWs.send(JSON.stringify(message));
+        const normalizedMsg = cleanPath ? { ...message, path: cleanPath } : message;
+        teamspaceWs.send(JSON.stringify(normalizedMsg));
         return true;
       } catch {
         return false;

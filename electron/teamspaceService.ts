@@ -583,6 +583,7 @@ export interface RemoteSyncedFile {
   updatedBy: string;
   updatedAt: number;
   deleted: boolean;
+  source?: 'yjs' | 'ws' | 'http';
 }
 
 export async function fetchRemoteSnapshot(
@@ -676,7 +677,8 @@ export async function collectVaultSyncFiles(
       return;
     }
     for (const entry of entries) {
-      const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+      const entryNameNfc = entry.name.normalize('NFC');
+      const rel = relPrefix ? `${relPrefix}/${entryNameNfc}` : entryNameNfc;
       const abs = path.join(absDir, entry.name);
       if (entry.isDirectory()) {
         if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === '_assets') {
@@ -720,24 +722,24 @@ function getSyncStatePath(vaultPath: string): string {
   return path.join(vaultPath, '.kalem', 'sync-state.json');
 }
 
+function normalizeRecordKeysNfc<T>(raw: unknown): Record<string, T> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<string, T> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, T>)) {
+    out[k.replace(/\\/g, '/').replace(/^\/+/, '').normalize('NFC')] = v;
+  }
+  return out;
+}
+
 export async function readVaultSyncState(vaultPath: string): Promise<VaultSyncState> {
   try {
     const raw = await fs.readFile(getSyncStatePath(vaultPath), 'utf8');
     const parsed = JSON.parse(raw) as Partial<VaultSyncState>;
     return {
       version: 1,
-      lastSyncedHashes:
-        parsed.lastSyncedHashes && typeof parsed.lastSyncedHashes === 'object'
-          ? parsed.lastSyncedHashes
-          : {},
-      lastAssetHashes:
-        parsed.lastAssetHashes && typeof parsed.lastAssetHashes === 'object'
-          ? parsed.lastAssetHashes
-          : {},
-      pendingPushes:
-        parsed.pendingPushes && typeof parsed.pendingPushes === 'object'
-          ? parsed.pendingPushes
-          : {},
+      lastSyncedHashes: normalizeRecordKeysNfc<string>(parsed.lastSyncedHashes),
+      lastAssetHashes: normalizeRecordKeysNfc<string>(parsed.lastAssetHashes),
+      pendingPushes: normalizeRecordKeysNfc<{ deleted: boolean }>(parsed.pendingPushes),
       updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0,
     };
   } catch {
@@ -762,6 +764,10 @@ export async function writeVaultSyncState(
     JSON.stringify({ ...state, version: 1, updatedAt: Date.now() }, null, 2),
     'utf8'
   );
+}
+
+function isConflictCopyPath(relPath: string): boolean {
+  return /\s+\(Conflict \d{4}-\d{2}-\d{2} \d{2}-\d{2}\)(?:\.[^./]+)?$/i.test(relPath);
 }
 
 function buildConflictFilePath(relPath: string): string {
@@ -917,31 +923,40 @@ export async function syncVaultAssets(params: {
 export async function applyRemoteSyncFiles(
   vaultPath: string,
   files: RemoteSyncedFile[],
-  lastSyncedHashes?: Record<string, string>
+  lastSyncedHashes?: Record<string, string>,
+  options?: { skipConflictPaths?: Set<string> }
 ): Promise<{
   changed: number;
   conflicts: string[];
   updatedHashes: Record<string, string>;
 }> {
   const rootResolved = path.resolve(vaultPath);
-  const updatedHashes = { ...(lastSyncedHashes || {}) };
+  const updatedHashes = normalizeRecordKeysNfc<string>(lastSyncedHashes);
   const conflicts: string[] = [];
   let changed = 0;
 
   for (const file of files) {
-    if (!isSyncableVaultPath(file.path)) continue;
-    const abs = path.resolve(rootResolved, file.path);
+    const filePath = file.path.replace(/\\/g, '/').replace(/^\/+/, '').normalize('NFC');
+    if (!isSyncableVaultPath(filePath)) continue;
+    const abs = path.resolve(rootResolved, filePath);
     if (!abs.startsWith(rootResolved + path.sep)) continue;
 
     const existing = await fs.readFile(abs, 'utf8').catch(() => null);
     const localHash = existing !== null ? sha256Utf8(existing) : null;
-    const baseHash = updatedHashes[file.path];
+    const baseHash = updatedHashes[filePath];
+    // Never fork duplicate "(Conflict ...)" pages for live Yjs-managed notes (CRDT already merges them),
+    // internal .kalem metadata, or files that are already conflict copies.
+    const skipConflict =
+      file.source === 'yjs' ||
+      Boolean(options?.skipConflictPaths?.has(filePath)) ||
+      filePath.startsWith('.kalem/') ||
+      isConflictCopyPath(filePath);
 
     if (file.deleted) {
       if (existing !== null) {
         // Preserve local unsynced edits if file was modified locally before remote delete
-        if (baseHash && localHash && localHash !== baseHash && !file.path.startsWith('.kalem/')) {
-          const conflictRel = buildConflictFilePath(file.path);
+        if (baseHash && localHash && localHash !== baseHash && !skipConflict) {
+          const conflictRel = buildConflictFilePath(filePath);
           const conflictAbs = path.resolve(rootResolved, conflictRel);
           if (conflictAbs.startsWith(rootResolved + path.sep)) {
             await fs.mkdir(path.dirname(conflictAbs), { recursive: true });
@@ -956,27 +971,27 @@ export async function applyRemoteSyncFiles(
           // already deleted
         }
       }
-      delete updatedHashes[file.path];
+      delete updatedHashes[filePath];
       continue;
     }
 
     try {
       const remoteHash = file.hash || sha256Utf8(file.content);
       if (existing === file.content) {
-        updatedHashes[file.path] = remoteHash;
+        updatedHashes[filePath] = remoteHash;
         continue;
       }
 
-      // Non-destructive conflict protection for notes/bases/canvases (never duplicate .kalem metadata)
+      // Non-destructive conflict protection for non-Yjs notes/bases/canvases
       if (
         existing !== null &&
         baseHash &&
         localHash &&
         localHash !== baseHash &&
         localHash !== remoteHash &&
-        !file.path.startsWith('.kalem/')
+        !skipConflict
       ) {
-        const conflictRel = buildConflictFilePath(file.path);
+        const conflictRel = buildConflictFilePath(filePath);
         const conflictAbs = path.resolve(rootResolved, conflictRel);
         if (conflictAbs.startsWith(rootResolved + path.sep)) {
           await fs.mkdir(path.dirname(conflictAbs), { recursive: true });
@@ -987,7 +1002,7 @@ export async function applyRemoteSyncFiles(
 
       await fs.mkdir(path.dirname(abs), { recursive: true });
       await fs.writeFile(abs, file.content, 'utf8');
-      updatedHashes[file.path] = remoteHash;
+      updatedHashes[filePath] = remoteHash;
       changed += 1;
     } catch {
       // ignore individual file errors

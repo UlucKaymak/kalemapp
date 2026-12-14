@@ -1128,6 +1128,15 @@ export const App: React.FC = () => {
     bottomPanelHeight,
   ]);
 
+  // Prevent unmount flushPendingSave() from resurrecting a just-renamed, moved, or deleted note
+  const suppressedNoteSaveIdsRef = useRef<Set<string>>(new Set());
+  const suppressStaleNoteSave = useCallback((noteId: string) => {
+    suppressedNoteSaveIdsRef.current.add(noteId);
+    window.setTimeout(() => {
+      suppressedNoteSaveIdsRef.current.delete(noteId);
+    }, 5_000);
+  }, []);
+
   // Initial Vault load + Session Restore + Chokidar watcher
   useEffect(() => {
     let mounted = true;
@@ -1272,11 +1281,22 @@ export const App: React.FC = () => {
       const changedSet =
         changedPaths && changedPaths.length > 0 ? new Set(changedPaths) : null;
 
-      // Refresh any currently loaded open notes whose mtime changed on disk (WS sync / external edit / Git pull)
+      // Refresh any currently loaded open notes whose mtime changed on disk (WS sync / external edit / Git pull),
+      // and suppress stale unmount saves for notes that were remotely deleted/renamed.
+      const removedNoteIds: string[] = [];
       setLoadedNotes((prev) => {
         const idsToCheck = Object.keys(prev);
+        let nextMap: Record<string, NoteDocument> | null = null;
         for (const id of idsToCheck) {
+          if (id.startsWith('ext::')) continue;
           const summary = index.notes.find((n) => n.id === id);
+          if (!summary && changedSet && changedSet.has(id)) {
+            removedNoteIds.push(id);
+            suppressStaleNoteSave(id);
+            if (!nextMap) nextMap = { ...prev };
+            delete nextMap[id];
+            continue;
+          }
           if (
             summary &&
             (summary.updatedAt > prev[id].updatedAt ||
@@ -1294,8 +1314,16 @@ export const App: React.FC = () => {
             });
           }
         }
-        return prev;
+        return nextMap || prev;
       });
+      if (removedNoteIds.length > 0) {
+        const removedTabIds = new Set(removedNoteIds.map((id) => `note:${id}`));
+        setOpenTabs((prev) => prev.filter((t) => !removedTabIds.has(t.id)));
+        setSplitTabs((prev) => prev.filter((t) => !removedTabIds.has(t.id)));
+        setActiveTabId((curr) => (curr && removedTabIds.has(curr) ? null : curr));
+        setSplitActiveTabId((curr) => (curr && removedTabIds.has(curr) ? null : curr));
+        setPeekNoteId((curr) => (curr && removedNoteIds.includes(curr) ? null : curr));
+      }
 
       // Refresh any currently loaded open canvases updated by remote Teamspace peers
       setLoadedCanvases((prev) => {
@@ -1593,6 +1621,7 @@ export const App: React.FC = () => {
       frontmatter: NoteFrontmatter,
       source?: 'yjs'
     ) => {
+      if (suppressedNoteSaveIdsRef.current.has(noteId)) return;
       if (!noteId.startsWith('ext::') && !canEditContentRef.current) return;
       const stampedFrontmatter = noteId.startsWith('ext::')
         ? frontmatter
@@ -1625,6 +1654,7 @@ export const App: React.FC = () => {
 
   const handleSaveNoteRaw = useCallback(
     async (noteId: string, raw: string) => {
+      if (suppressedNoteSaveIdsRef.current.has(noteId)) return;
       if (!noteId.startsWith('ext::') && !canEditContentRef.current) return;
       const updated = await client.writeNoteRaw(noteId, raw);
       setLoadedNotes((prev) => ({ ...prev, [noteId]: updated }));
@@ -1648,6 +1678,10 @@ export const App: React.FC = () => {
     async (noteId: string, newTitle: string) => {
       const renamed = await client.renameNote(noteId, newTitle);
       if (!renamed) return;
+      if (renamed.id !== noteId) {
+        suppressStaleNoteSave(noteId);
+      }
+      suppressedNoteSaveIdsRef.current.delete(renamed.id);
       setLoadedNotes((prev) => {
         const next = { ...prev };
         delete next[noteId];
@@ -1677,6 +1711,8 @@ export const App: React.FC = () => {
     async (noteId: string, targetFolder: string) => {
       const moved = await client.moveNote(noteId, targetFolder);
       if (!moved || moved.id === noteId) return;
+      suppressStaleNoteSave(noteId);
+      suppressedNoteSaveIdsRef.current.delete(moved.id);
       setLoadedNotes((prev) => {
         const next = { ...prev };
         delete next[noteId];
@@ -1727,6 +1763,7 @@ export const App: React.FC = () => {
 
   const handleDeleteNote = useCallback(
     async (noteId: string) => {
+      suppressStaleNoteSave(noteId);
       await client.deleteNote(noteId);
       closeTab(`note:${noteId}`);
       closeSplitTab(`note:${noteId}`);

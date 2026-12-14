@@ -1,4 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import * as Y from 'yjs';
 import type {
   KalemAPI,
@@ -10,7 +13,11 @@ import {
   TeamspaceYjsProvider,
 } from '../src/lib/yjsCollabProvider';
 import { formatEditedAgo, formatEditedTooltip } from '../src/lib/timeFormat';
-import { isSafeTrashableVaultPath } from '../electron/teamspaceService';
+import {
+  applyRemoteSyncFiles,
+  isSafeTrashableVaultPath,
+  sha256Utf8,
+} from '../electron/teamspaceService';
 
 function createMockCollabClient() {
   const sent: TeamspaceYjsOutgoingMessage[] = [];
@@ -276,5 +283,205 @@ describe('Free-Tier Realtime Yjs Collaboration Provider', () => {
     expect(isSafeTrashableVaultPath('/Users/alice/Documents/ActiveVault', protectedDirs)).toBe(false);
     expect(isSafeTrashableVaultPath('/Users/alice/Documents/OldVault', protectedDirs)).toBe(true);
     expect(isSafeTrashableVaultPath('/Users/alice/Desktop/Acme', protectedDirs)).toBe(true);
+  });
+
+  it('never doubles content or emits yjs:update across repeated page enter/exit cycles', async () => {
+    // Authoritative server doc with one paragraph in XmlFragment('default')
+    const serverDoc = new Y.Doc();
+    const serverFrag = serverDoc.getXmlFragment('default');
+    const p = new Y.XmlElement('paragraph');
+    p.insert(0, [new Y.XmlText('Merhaba Kalemlique')]);
+    serverFrag.insert(0, [p]);
+
+    for (let cycle = 0; cycle < 5; cycle += 1) {
+      const { client, sent, emit } = createMockCollabClient();
+      const provider = new TeamspaceYjsProvider({
+        client,
+        notePath: 'Notlar/Plan.md',
+        user: { userId: `usr_${cycle}`, name: `User ${cycle}`, color: 'terracotta' },
+        onSeedNeeded: () => {},
+      });
+
+      // Even if something tries to call runExternalReplace before yjs:sync, it must be ignored!
+      provider.runExternalReplace(() => {
+        const dup = new Y.XmlElement('paragraph');
+        dup.insert(0, [new Y.XmlText('Merhaba Kalemlique')]);
+        provider.doc.getXmlFragment('default').insert(0, [dup]);
+      });
+
+      const serverStateB64 = Buffer.from(Y.encodeStateAsUpdate(serverDoc)).toString('base64');
+      emit({ type: 'yjs:sync', path: 'Notlar/Plan.md', state: serverStateB64 });
+
+      const frag = provider.doc.getXmlFragment('default');
+      expect(frag.length).toBe(1);
+      expect(frag.toString()).toBe('<paragraph>Merhaba Kalemlique</paragraph>');
+
+      // Exit page -> MUST NOT send any yjs:update
+      provider.destroy();
+      const updates = sent.filter((m) => m.type === 'yjs:update');
+      expect(updates.length).toBe(0);
+    }
+
+    serverDoc.destroy();
+  });
+
+  it('replaces unconfirmed local seed cleanly on late yjs:sync (offline fallback & concurrent seed race) without doubling', async () => {
+    // Authoritative server state seeded by Peer A
+    const serverDoc = new Y.Doc();
+    const pA = new Y.XmlElement('paragraph');
+    pA.insert(0, [new Y.XmlText('Ortak Sayfa')]);
+    serverDoc.getXmlFragment('default').insert(0, [pA]);
+    const serverStateB64 = Buffer.from(Y.encodeStateAsUpdate(serverDoc)).toString('base64');
+
+    // Peer B joins, receives yjs:seed-needed concurrently, populates its own local doc, then loses race and gets yjs:sync
+    const peerB = createMockCollabClient();
+    const provB = new TeamspaceYjsProvider({
+      client: peerB.client,
+      notePath: 'Ortak.md',
+      user: { userId: 'usr_b', name: 'Bob', color: 'sage' },
+      onSeedNeeded: () => {
+        provB.runSeedTransaction(() => {
+          const pB = new Y.XmlElement('paragraph');
+          pB.insert(0, [new Y.XmlText('Ortak Sayfa')]);
+          provB.doc.getXmlFragment('default').insert(0, [pB]);
+        });
+      },
+    });
+
+    peerB.emit({ type: 'yjs:seed-needed', path: 'Ortak.md', baseHash: 'h1' });
+    expect(provB.doc.getXmlFragment('default').length).toBe(1);
+
+    // Server replies with Peer A's authoritative state because Peer A won the seed race
+    peerB.emit({ type: 'yjs:sync', path: 'Ortak.md', state: serverStateB64 });
+
+    // Peer B must have 1x content, NOT 2x!
+    expect(provB.doc.getXmlFragment('default').length).toBe(1);
+    expect(provB.doc.getXmlFragment('default').toString()).toBe(
+      '<paragraph>Ortak Sayfa</paragraph>'
+    );
+
+    // Now Peer B actually types a second paragraph -> must sync cleanly onto serverDoc with ZERO doubling or clock gap!
+    const p2 = new Y.XmlElement('paragraph');
+    p2.insert(0, [new Y.XmlText('Yeni Satır')]);
+    provB.doc.getXmlFragment('default').insert(1, [p2]);
+
+    await vi.advanceTimersByTimeAsync(150);
+    const updateMsgs = peerB.sent.filter((m) => m.type === 'yjs:update');
+    expect(updateMsgs.length).toBe(1);
+    const updateBytes = Buffer.from(
+      updateMsgs[0].type === 'yjs:update' ? updateMsgs[0].update : '',
+      'base64'
+    );
+    Y.applyUpdate(serverDoc, updateBytes);
+
+    expect(serverDoc.getXmlFragment('default').length).toBe(2);
+    expect(serverDoc.getXmlFragment('default').toString()).toBe(
+      '<paragraph>Ortak Sayfa</paragraph><paragraph>Yeni Satır</paragraph>'
+    );
+
+    provB.destroy();
+    serverDoc.destroy();
+  });
+
+  it('sets isApplyingRemote synchronously during yjs:sync and yjs:update so editors never schedule spurious disk saves', () => {
+    const { client, emit } = createMockCollabClient();
+    const observedFlags: boolean[] = [];
+
+    const provider = new TeamspaceYjsProvider({
+      client,
+      notePath: 'SyncFlag.md',
+      user: { userId: 'usr_a', name: 'Alice', color: 'terracotta' },
+      onSeedNeeded: () => {},
+    });
+
+    provider.doc.on('update', () => {
+      observedFlags.push(provider.isApplyingRemote);
+    });
+
+    const remoteDoc = new Y.Doc();
+    remoteDoc.getText('body').insert(0, 'Hello');
+    emit({
+      type: 'yjs:sync',
+      path: 'SyncFlag.md',
+      state: Buffer.from(Y.encodeStateAsUpdate(remoteDoc)).toString('base64'),
+    });
+    expect(provider.isApplyingRemote).toBe(false);
+
+    const delta = Y.encodeStateAsUpdate(remoteDoc, Y.encodeStateVector(provider.doc));
+    remoteDoc.getText('body').insert(5, ' World');
+    const delta2 = Y.encodeStateAsUpdate(remoteDoc, Y.encodeStateVector(provider.doc));
+    emit({
+      type: 'yjs:update',
+      path: 'SyncFlag.md',
+      update: Buffer.from(delta2).toString('base64'),
+    });
+
+    expect(delta.length).toBeGreaterThan(0);
+    expect(observedFlags).toEqual([true, true]);
+    expect(provider.isApplyingRemote).toBe(false);
+
+    remoteDoc.destroy();
+    provider.destroy();
+  });
+
+  it('never forks duplicate (Conflict ...) pages for Yjs-managed notes or Turkish NFC/NFD paths', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-sync-test-'));
+    try {
+      const nfcName = 'Görevler.md'.normalize('NFC');
+      const nfdName = 'Görevler.md'.normalize('NFD');
+      const absFile = path.join(tmpDir, nfcName);
+
+      const initial = '---\nlast_edited_by: alice\n---\nMerhaba';
+      const localEdited = '---\nlast_edited_by: bob\n---\nMerhaba';
+      const remoteYjs = '---\nlast_edited_by: alice\n---\nMerhaba dünya';
+
+      await fs.writeFile(absFile, localEdited, 'utf8');
+      const baseHashes = { [nfdName]: sha256Utf8(initial) };
+
+      // 1. Incoming Yjs canonical snapshot -> must NOT create a (Conflict ...) duplicate file
+      const resYjs = await applyRemoteSyncFiles(
+        tmpDir,
+        [
+          {
+            path: nfcName,
+            content: remoteYjs,
+            hash: sha256Utf8(remoteYjs),
+            rev: 2,
+            updatedBy: 'usr_a',
+            updatedAt: Date.now(),
+            deleted: false,
+            source: 'yjs',
+          },
+        ],
+        baseHashes
+      );
+      expect(resYjs.conflicts).toEqual([]);
+      expect(resYjs.updatedHashes[nfcName]).toBe(sha256Utf8(remoteYjs));
+
+      // 2. Incoming update while path is in skipConflictPaths (active Yjs session) -> must NOT create conflict copy
+      await fs.writeFile(absFile, localEdited, 'utf8');
+      const resActive = await applyRemoteSyncFiles(
+        tmpDir,
+        [
+          {
+            path: nfcName,
+            content: remoteYjs + '!',
+            hash: sha256Utf8(remoteYjs + '!'),
+            rev: 3,
+            updatedBy: 'usr_a',
+            updatedAt: Date.now(),
+            deleted: false,
+          },
+        ],
+        resYjs.updatedHashes,
+        { skipConflictPaths: new Set([nfcName]) }
+      );
+      expect(resActive.conflicts).toEqual([]);
+
+      const filesOnDisk = await fs.readdir(tmpDir);
+      expect(filesOnDisk.length).toBe(1);
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
   });
 });
