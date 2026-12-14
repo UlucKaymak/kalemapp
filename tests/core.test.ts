@@ -353,13 +353,7 @@ describe('Vault Service (Atomic Writes, Incremental Cache & Link Refactoring)', 
     expect(created.id).toBe('Projeler.base');
     expect(created.filePath).toBe('Projeler.base');
     expect(created.sourceFolder).toBe('Projeler');
-    expect(created.views.map((v) => v.name)).toEqual([
-      'Table',
-      'Board',
-      'Gallery',
-      'List',
-      'Calendar',
-    ]);
+    expect(created.views.map((v) => v.name)).toEqual(['Table']);
     expect(created.properties).toEqual([]);
     expect(created.views[0].sorts).toEqual([]);
     expect(getDefaultBaseProperties('en').map((p) => p.label)).toEqual([

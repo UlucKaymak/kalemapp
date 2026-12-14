@@ -25,6 +25,10 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Yeni Base'lerin Yalnızca Tablo Görünümüyle Açılması
+- `shared/baseEngine.ts` (`normalizeBaseConfig`) güncellendi:
+  - Yeni oluşturulan Base'ler artık varsayılan olarak 5 görünüm yerine yalnızca tek bir **Tablo (Table)** görünümüyle açılır; Pano, Galeri, Liste ve Takvim görünümleri görünüm çubuğundaki `+` düğmesinden istenildiği zaman eklenebilir.
+
 ### 2026-12-14 — "About Kalemlique" Ayarlar Sayfasının Kaldırılması
 - `src/components/vscode/AboutSettingsSection.tsx` silindi; `src/components/vscode/SettingsView.tsx` içinden `'about'` (`About Kalemlique` / `Kalemlique Hakkında`) ayarlar kategorisi ve görünümü kaldırıldı.
 - `src/components/vscode/StartPageView.tsx` içindeki üst marka başlığının kaldırılan `about` ayar sayfasına yönlendiren tıklama aksiyonu temizlendi.

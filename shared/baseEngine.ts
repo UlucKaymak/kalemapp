@@ -146,63 +146,31 @@ export function normalizeBaseConfig(
       ...(dateProperty ? { dateProperty } : {}),
     };
 
+    const defaultViewNames: Record<BaseViewType, string> = {
+      table: isTr ? 'Tablo' : 'Table',
+      board: isTr ? 'Pano' : 'Board',
+      gallery: isTr ? 'Galeri' : 'Gallery',
+      list: isTr ? 'Liste' : 'List',
+      calendar: isTr ? 'Takvim' : 'Calendar',
+    };
+
     views = [
       {
-        id: 'view-table',
-        name: isTr ? 'Tablo' : 'Table',
-        type: 'table',
+        id: `view-${legacyDefault}`,
+        name: defaultViewNames[legacyDefault],
+        type: legacyDefault,
         ...sharedViewMeta,
         filters: [],
-        sorts: dateProperty ? [{ property: dateProperty, direction: 'asc' }] : [],
-        hiddenProperties: [],
-        calculations: {},
-      },
-      {
-        id: 'view-board',
-        name: isTr ? 'Pano' : 'Board',
-        type: 'board',
-        ...sharedViewMeta,
-        filters: [],
-        sorts: [],
-        hiddenProperties: [],
-        calculations: {},
-      },
-      {
-        id: 'view-gallery',
-        name: isTr ? 'Galeri' : 'Gallery',
-        type: 'gallery',
-        ...sharedViewMeta,
-        filters: [],
-        sorts: [],
-        hiddenProperties: [],
-        calculations: {},
-      },
-      {
-        id: 'view-list',
-        name: isTr ? 'Liste' : 'List',
-        type: 'list',
-        ...sharedViewMeta,
-        filters: [],
-        sorts: [],
-        hiddenProperties: [],
-        calculations: {},
-      },
-      {
-        id: 'view-calendar',
-        name: isTr ? 'Takvim' : 'Calendar',
-        type: 'calendar',
-        ...sharedViewMeta,
-        filters: [],
-        sorts: [],
+        sorts:
+          legacyDefault === 'table' && dateProperty
+            ? [{ property: dateProperty, direction: 'asc' }]
+            : [],
         hiddenProperties: [],
         calculations: {},
       },
     ];
 
-    const preferred = views.find((v) => v.type === legacyDefault);
-    if (preferred) {
-      raw.activeViewId = raw.activeViewId || preferred.id;
-    }
+    raw.activeViewId = raw.activeViewId || views[0].id;
   }
 
   const filePath = opts?.filePath || raw.filePath;
