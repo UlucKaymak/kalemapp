@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Base Filtre Seçenekleri Yalnızca İlgili Özelliğin Alanına Sınırlandırıldı
+- **`shared/baseEngine.ts`, `BaseFilterSortBar.tsx`, `tests/core.test.ts`:**
+  - `resolveRelationFilterOptions` eklendi: `relation` tipi filtrelerde artık tüm Vault notları yerine yalnızca ilgili hedefteki Base kayıtları (iç içe başka Base klasörleri ve mevcut Base'in kendi satırları hariç) veya hedef belirtilmemişse yalnızca o özellikte gerçekten kullanılan değerler listelenir.
+  - `tags` filtresi de tüm Vault yerine yalnızca ilgili Base'e ait kayıtlardaki etiketleri listeleyecek şekilde sınırlandırıldı (`165/165` test geçti).
+
 ### 2026-12-15 — Sub-items Tek Tıkla Toggle Haline Getirildi
 - **`src/components/database/BaseSubItemsMenu.tsx`:**
   - `Sub-items` (`Alt öğeler`) araç çubuğu düğmesindeki ek açılır panel kaldırıldı; düğmeye tıklandığında doğrudan açılıp kapanan tek tık toggle olarak çalışır (henüz alt öğe ilişkisi yoksa ilk açılışta otomatik oluşturur).

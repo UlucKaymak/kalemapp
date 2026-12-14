@@ -12,7 +12,11 @@ import type {
 } from '@shared/types';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
-import { getFilterRuleValues, resolveRelationFolder } from '@shared/baseEngine';
+import {
+  getFilterRuleValues,
+  noteMatchesBase,
+  resolveRelationFilterOptions,
+} from '@shared/baseEngine';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
   BADGE_STYLES,
@@ -570,23 +574,19 @@ const FilterRuleValueEditor: React.FC<{
   }
 
   if (prop?.type === 'relation') {
-    const targetFolder = prop.relationTarget
-      ? resolveRelationFolder(prop.relationTarget, bases)
-      : '';
-    const candidates = prop.relationTarget
-      ? notes.filter(
-          (n) =>
-            !targetFolder ||
-            n.folder === targetFolder ||
-            n.folder.startsWith(`${targetFolder}/`)
-        )
-      : notes;
     const selectedVals = getFilterRuleValues(rule);
+    const candidates = resolveRelationFilterOptions(
+      base,
+      prop,
+      bases,
+      notes,
+      selectedVals
+    );
     const selectedSet = new Set(selectedVals.map((v) => v.toLowerCase()));
     const q = search.trim().toLowerCase();
     const filtered = q
       ? candidates.filter(
-          (c) => c.title.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)
+          (c) => c.label.toLowerCase().includes(q) || c.value.toLowerCase().includes(q)
         )
       : candidates;
 
@@ -608,13 +608,13 @@ const FilterRuleValueEditor: React.FC<{
         <div className="max-h-44 overflow-y-auto space-y-0.5">
           {filtered.slice(0, 50).map((cand) => {
             const selected =
-              selectedSet.has(cand.name.toLowerCase()) ||
-              selectedSet.has(cand.title.toLowerCase());
+              selectedSet.has(cand.value.toLowerCase()) ||
+              selectedSet.has(cand.label.toLowerCase());
             return (
               <button
-                key={cand.id}
+                key={cand.value}
                 type="button"
-                onClick={() => toggleVal(cand.name)}
+                onClick={() => toggleVal(cand.value)}
                 className={`w-full flex items-center gap-2 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none ${
                   selected ? 'bg-[var(--vsc-hover)]/75' : ''
                 }`}
@@ -626,13 +626,13 @@ const FilterRuleValueEditor: React.FC<{
                   size={12}
                   className="text-[var(--text-muted)] shrink-0"
                 />
-                <span className="text-xs text-[var(--text-primary)] truncate">{cand.title}</span>
+                <span className="text-xs text-[var(--text-primary)] truncate">{cand.label}</span>
               </button>
             );
           })}
           {filtered.length === 0 && (
             <div className="px-2 py-2 text-[11px] text-[var(--text-muted)] text-center">
-              {isEn ? 'No pages found' : 'Sayfa bulunamadı'}
+              {isEn ? 'No options available' : 'Seçenek bulunamadı'}
             </div>
           )}
         </div>
@@ -1230,7 +1230,8 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
 
   const allVaultTags = useMemo(() => {
     const seen = new Map<string, string>();
-    for (const n of notes) {
+    const scopedNotes = notes.filter((n) => noteMatchesBase(n, base));
+    for (const n of scopedNotes) {
       for (const rawTag of n.tags || []) {
         const clean = String(rawTag || '').replace(/^#/, '').trim();
         if (!clean) continue;
@@ -1239,7 +1240,7 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
       }
     }
     return Array.from(seen.values()).sort((a, b) => a.localeCompare(b, locale));
-  }, [notes, locale]);
+  }, [notes, base, locale]);
 
   // Honor external open requests from toolbar buttons (e.g., auto-open newly added pill!)
   useEffect(() => {

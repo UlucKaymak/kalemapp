@@ -41,6 +41,7 @@ import {
   renameOptionInList,
   reorderTableColumnOrder,
   resolveAllColumnOrderKeys,
+  resolveRelationFilterOptions,
   resolveTableColumnOrder,
   computeOptionRenameNotePatches,
   resolveRelationFolder,
@@ -3108,5 +3109,75 @@ describe('Base & Property Option Rename Propagation', () => {
       combinator: 'or',
       rules: [{ id: 'r1', property: 'status', operator: 'equals', value: 'Active' }],
     });
+  });
+
+  it('scopes relation filter options strictly to property target Base or actually used values (never leaking unrelated vault notes)', () => {
+    const projectsBase: BaseConfig = normalizeBaseConfig(
+      { name: 'Projects', sourceFolder: 'Projects', properties: [] },
+      'Projects.base',
+      'Projects',
+      []
+    );
+    const tasksBase: BaseConfig = normalizeBaseConfig(
+      {
+        name: 'Tasks',
+        sourceFolder: 'Tasks',
+        properties: [
+          { key: 'project', label: 'Project', type: 'relation', relationTarget: 'Projects.base' },
+          { key: 'unscoped_rel', label: 'Unscoped', type: 'relation' },
+        ],
+      },
+      'Tasks.base',
+      'Tasks',
+      []
+    );
+    const nestedBase: BaseConfig = normalizeBaseConfig(
+      { name: 'Assets', sourceFolder: 'Projects/Assets', properties: [] },
+      'Projects/Assets.base',
+      'Assets',
+      []
+    );
+    const allBases = [projectsBase, tasksBase, nestedBase];
+
+    const mkNote = (id: string, folder: string, fm: Record<string, unknown> = {}): NoteSummary => ({
+      id,
+      name: id.split('/').pop()!.replace(/\.md$/, ''),
+      path: id,
+      folder,
+      title: id.split('/').pop()!.replace(/\.md$/, ''),
+      excerpt: '',
+      tags: [],
+      frontmatter: fm,
+      links: [],
+      wordCount: 5,
+      updatedAt: 1000,
+      createdAt: 1000,
+    });
+
+    const allNotes = [
+      mkNote('Projects/Voidle.md', 'Projects'),
+      mkNote('Projects/The Tales of the Trade.md', 'Projects'),
+      mkNote('Projects/Assets/Sesler.md', 'Projects/Assets'),
+      mkNote('Tasks/Fix Bug.md', 'Tasks', { project: 'Voidle', unscoped_rel: 'The Tales of the Trade' }),
+      mkNote('Oguzhandan Gelen.md', ''),
+    ];
+
+    // 1. Scoped relation (Projects.base): only includes Projects records, excludes root notes, Tasks, and nested Assets Base
+    const scopedOpts = resolveRelationFilterOptions(
+      tasksBase,
+      tasksBase.properties[0],
+      allBases,
+      allNotes
+    );
+    expect(scopedOpts.map((o) => o.value)).toEqual(['Voidle', 'The Tales of the Trade']);
+
+    // 2. Unscoped relation (no relationTarget): only shows values actually used in this property on Tasks (NOT random vault notes!)
+    const unscopedOpts = resolveRelationFilterOptions(
+      tasksBase,
+      tasksBase.properties[1],
+      allBases,
+      allNotes
+    );
+    expect(unscopedOpts.map((o) => o.value)).toEqual(['The Tales of the Trade']);
   });
 });

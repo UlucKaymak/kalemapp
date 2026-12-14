@@ -38,6 +38,133 @@ export function noteMatchesBase(
   return note.folder === target || note.folder.startsWith(`${target}/`);
 }
 
+export interface RelationFilterOption {
+  value: string;
+  label: string;
+  icon?: string;
+}
+
+/**
+ * Resolves the valid filter options for a `relation` property on `base`:
+ * - Collects all values actually assigned to `prop.key` across `base`'s own records (plus any currently selected filter values).
+ * - If `prop.relationTarget` points to a specific non-empty target folder/Base, includes records from that target
+ *   (excluding records inside other more-specific nested Bases and excluding `base`'s own records unless it's a self-relation),
+ *   ordering already-used values first.
+ * - If `prop.relationTarget` is empty or resolves to the vault root (`""`), restricts options strictly to the
+ *   distinct values actually present in `prop.key` (and `selectedValues`), avoiding dumping unrelated vault notes.
+ */
+export function resolveRelationFilterOptions(
+  base: Pick<BaseConfig, 'id' | 'name' | 'sourceFolder'>,
+  prop: BasePropertyDef,
+  allBases: BaseConfig[],
+  allNotes: NoteSummary[],
+  selectedValues: string[] = []
+): RelationFilterOption[] {
+  const baseNotes = allNotes.filter((n) => noteMatchesBase(n, base));
+  const hasExplicitTarget = Boolean(prop.relationTarget?.trim());
+  const isExplicitSelf =
+    hasExplicitTarget && isSelfRelationProperty(prop, base, allBases);
+  const targetFolder = hasExplicitTarget
+    ? resolveRelationFolder(prop.relationTarget, allBases)
+    : '';
+
+  const usedRefs: string[] = [];
+  const usedSet = new Set<string>();
+  const pushRef = (raw: string) => {
+    const clean = raw
+      .trim()
+      .replace(/^\[\[|\]\]$/g, '')
+      .split('|')[0]
+      .trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (!usedSet.has(key)) {
+      usedSet.add(key);
+      usedRefs.push(clean);
+    }
+  };
+
+  for (const rec of baseNotes) {
+    for (const v of toStringList(rec.frontmatter[prop.key])) {
+      pushRef(v);
+    }
+  }
+  for (const sel of selectedValues) {
+    pushRef(sel);
+  }
+
+  const out: RelationFilterOption[] = [];
+  const addedKeys = new Set<string>();
+  const addNoteOption = (n: NoteSummary) => {
+    const key = n.name.toLowerCase();
+    if (addedKeys.has(key)) return;
+    addedKeys.add(key);
+    out.push({
+      value: n.name,
+      label: n.title || n.name,
+      icon: n.icon,
+    });
+  };
+
+  // 1. Always include values actually used in this Base's property (or currently selected) first
+  for (const ref of usedRefs) {
+    const matched = resolveRelationTargetNote(ref, allNotes, targetFolder);
+    if (matched) {
+      addNoteOption(matched);
+    } else {
+      const key = ref.toLowerCase();
+      if (!addedKeys.has(key)) {
+        addedKeys.add(key);
+        out.push({ value: ref, label: ref });
+      }
+    }
+  }
+
+  // 2. If relation targets a specific non-empty folder/Base (or explicit self-relation),
+  //    include its remaining target records while excluding unrelated or nested-Base records.
+  if (isExplicitSelf) {
+    for (const rec of baseNotes) {
+      addNoteOption(rec);
+    }
+  } else if (targetFolder) {
+    const baseSourceFolder = getBaseSourceFolder(base);
+    const moreSpecificBaseFolders = allBases
+      .map((b) => getBaseSourceFolder(b))
+      .filter(
+        (f) =>
+          Boolean(f) &&
+          f.toLowerCase() !== targetFolder.toLowerCase() &&
+          f.toLowerCase().startsWith(`${targetFolder.toLowerCase()}/`)
+      );
+
+    for (const n of allNotes) {
+      const inTarget =
+        n.folder === targetFolder || n.folder.startsWith(`${targetFolder}/`);
+      if (!inTarget) continue;
+
+      // Exclude records that belong to a different more-specific nested Base
+      const inNestedOtherBase = moreSpecificBaseFolders.some(
+        (other) => n.folder === other || n.folder.startsWith(`${other}/`)
+      );
+      if (inNestedOtherBase) continue;
+
+      // Exclude current Base's own records unless targetFolder IS the current Base's folder
+      if (
+        baseSourceFolder &&
+        baseSourceFolder.toLowerCase() !== targetFolder.toLowerCase() &&
+        (n.folder === baseSourceFolder ||
+          n.folder.startsWith(`${baseSourceFolder}/`))
+      ) {
+        continue;
+      }
+
+      addNoteOption(n);
+    }
+  }
+
+  return out;
+}
+
 export function resolveRelationFolder(
   relationTarget: string | undefined,
   bases: Pick<BaseConfig, 'id' | 'name' | 'sourceFolder'>[]
