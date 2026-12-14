@@ -274,7 +274,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenMembers,
 }) => {
   const { t, locale, localeSetting, setLocaleSetting } = useI18n();
-  const [category, setCategory] = useState<SettingsCategory>(initialCategory);
+  const [category, setCategory] = useState<SettingsCategory>(
+    initialCategory === 'team' ? 'vaults' : initialCategory
+  );
   const [query, setQuery] = useState('');
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [editingProfilePath, setEditingProfilePath] = useState<string | null>(null);
@@ -296,14 +298,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const q = query.trim().toLowerCase();
 
   useEffect(() => {
-    setCategory(initialCategory === 'team' && vaultKind !== 'team' ? 'vaults' : initialCategory);
-  }, [initialCategory, vaultKind]);
+    setCategory(initialCategory === 'team' ? 'vaults' : initialCategory);
+  }, [initialCategory]);
 
   useEffect(() => {
-    if (vaultKind !== 'team' && category === 'team') {
+    if (category === 'team') {
       setCategory('vaults');
     }
-  }, [vaultKind, category]);
+  }, [category]);
 
   useEffect(() => {
     if (!q) return;
@@ -332,16 +334,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     ) {
       setCategory('profile');
     } else if (
-      vaultKind === 'team' &&
-      'ekip team üye member kimlik identity handle mention yazarlık author created_by last_edited_by'.includes(
-        q
-      )
-    ) {
-      setCategory('team');
-    } else if (
-      'vault kişisel personal klasör folder teamspace'.includes(
-        q
-      )
+      (vaultKind === 'team' &&
+        'ekip team üye member kimlik identity handle mention yazarlık author created_by last_edited_by'.includes(
+          q
+        )) ||
+      'vault kişisel personal klasör folder teamspace'.includes(q)
     ) {
       setCategory('vaults');
     } else if ('kısayol shortcut klavye keyboard'.includes(q)) {
@@ -430,15 +427,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       icon: UserCircle2,
     },
     { id: 'vaults', label: t('settings.cat.vaults'), icon: HardDrive },
-    ...(vaultKind === 'team'
-      ? [
-          {
-            id: 'team' as const,
-            label: locale === 'en' ? 'Team & Identity' : 'Ekip & Kimlik',
-            icon: Users,
-          },
-        ]
-      : []),
     {
       id: 'interface',
       label: locale === 'en' ? 'Interface Layout' : 'Arayüz Düzenleme',
@@ -1375,30 +1363,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
           )}
 
-          {category === 'team' && (
-            <TeamSettingsSection
-              locale={locale}
-              vaultName={vaultName}
-              vaultKind={vaultKind}
-              teamConfig={
-                teamConfig || {
-                  version: 1,
-                  enabled: vaultKind === 'team',
-                  teamName: '',
-                  autoAuthorMetadata: true,
-                  updatedAt: 0,
-                }
-              }
-              members={members}
-              currentUserHandle={currentUserHandle}
-              onSelectCurrentUser={(h) => onSelectCurrentUser?.(h)}
-              onSaveTeamConfig={(patch) => onSaveTeamConfig?.(patch)}
-              onOpenMembers={onOpenMembers}
-            />
-          )}
-
           {category === 'vaults' && (
-            <div className="space-y-4">
+            <div className="space-y-6">
+              <div className="space-y-4">
               <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2 flex-wrap">
                 <h2 className="text-sm font-semibold text-[var(--text-primary)]">
                   {t('settings.vaults.title')}
@@ -1727,6 +1694,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </div>
                     );
                   })}
+                </div>
+              )}
+              </div>
+
+              {vaultKind === 'team' && (
+                <div className="pt-6 border-t border-[var(--vsc-border)]">
+                  <TeamSettingsSection
+                    key={vaultPath}
+                    locale={locale}
+                    vaultName={vaultName}
+                    vaultKind={vaultKind}
+                    teamConfig={
+                      teamConfig || {
+                        version: 1,
+                        enabled: true,
+                        teamName: '',
+                        autoAuthorMetadata: true,
+                        updatedAt: 0,
+                      }
+                    }
+                    members={members}
+                    currentUserHandle={currentUserHandle}
+                    onSelectCurrentUser={(h) => onSelectCurrentUser?.(h)}
+                    onSaveTeamConfig={(patch) => onSaveTeamConfig?.(patch)}
+                    onOpenMembers={onOpenMembers}
+                  />
                 </div>
               )}
             </div>
