@@ -12,17 +12,33 @@ import {
 } from 'd3-force';
 import type { NoteSummary, ThemeMode } from '@shared/types';
 import { getNoteMatchKeys, normalizeNoteMatchKey } from '@shared/frontmatter';
+import { noteMatchesBase } from '@shared/baseEngine';
+import {
+  buildGraphBaseAugmentation,
+  getColorableBaseProps,
+  getConnectableBaseProps,
+  getDefaultRuleForBase,
+  type GraphBaseColorMode,
+  type GraphBaseConnectMode,
+  type GraphBaseRulesMap,
+  type GraphSemanticColorKey,
+} from '@/lib/graphBaseEngine';
 import { AppIcon } from '@/components/common/AppIcon';
 import { InkLayer } from '@/components/common/InkLayer';
+import { BaseDropdownSelect } from '@/components/database/BaseDropdownSelect';
+import { PropertyTypeIcon } from '@/components/database/BasePropertyCell';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
 import {
   ArrowUpRight,
   Crosshair,
+  Database,
   ExternalLink,
   Hash,
+  Link2,
   Maximize2,
   Minus,
+  Palette,
   Plus,
   RotateCcw,
   Search,
@@ -44,8 +60,14 @@ interface GraphViewProps {
 interface SimNode extends SimulationNodeDatum {
   id: string;
   label: string;
-  kind: 'note' | 'tag' | 'unresolved';
+  kind: 'note' | 'tag' | 'unresolved' | 'base_hub' | 'prop_hub';
   note?: NoteSummary;
+  baseId?: string;
+  baseName?: string;
+  baseIcon?: string;
+  propLabel?: string;
+  colorKey?: GraphSemanticColorKey;
+  colorLabel?: string;
   x: number;
   y: number;
   vx: number;
@@ -55,16 +77,18 @@ interface SimNode extends SimulationNodeDatum {
   degree: number;
 }
 
+type SimEdgeKind = 'wikilink' | 'tag' | 'relation' | 'base_group';
+
 interface SimEdge {
   source: string;
   target: string;
-  kind: 'wikilink' | 'tag';
+  kind: SimEdgeKind;
 }
 
 interface D3SimLink extends SimulationLinkDatum<SimNode> {
   source: string | SimNode;
   target: string | SimNode;
-  kind: 'wikilink' | 'tag';
+  kind: SimEdgeKind;
 }
 
 interface GraphPalette {
@@ -76,6 +100,7 @@ interface GraphPalette {
   textMuted: string;
   borderStrong: string;
   tagColor: string;
+  semanticColors: Record<GraphSemanticColorKey, string>;
   isDark: boolean;
 }
 
@@ -101,8 +126,35 @@ function readGraphPalette(fallbackTheme: ThemeMode): GraphPalette {
       isDark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.16)'
     ),
     tagColor: get('--sage', isDark ? '#70c492' : '#2d7a4f'),
+    semanticColors: {
+      slate: get('--pill-gray-dot', isDark ? '#9b9a97' : '#787774'),
+      brown: get('--pill-brown-dot', isDark ? '#ba856f' : '#9f6b53'),
+      terracotta: get('--pill-orange-dot', isDark ? '#d9730d' : '#d9730d'),
+      ochre: get('--pill-yellow-dot', isDark ? '#dfab01' : '#cb912f'),
+      sage: get('--pill-green-dot', isDark ? '#4dab9a' : '#448361'),
+      blue: get('--pill-blue-dot', isDark ? '#529cca' : '#337ea9'),
+      plum: get('--pill-purple-dot', isDark ? '#9a6dd7' : '#9065b0'),
+      pink: get('--pill-pink-dot', isDark ? '#e255a1' : '#c14c8a'),
+      crimson: get('--pill-red-dot', isDark ? '#ff7369' : '#d44c47'),
+    },
     isDark,
   };
+}
+
+const GRAPH_BASE_RULES_STORAGE_KEY = 'kalem_graph_base_rules_v1';
+
+function loadStoredGraphBaseRules(): GraphBaseRulesMap {
+  try {
+    const raw = localStorage.getItem(GRAPH_BASE_RULES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as GraphBaseRulesMap;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return {};
 }
 
 export const GraphView: React.FC<GraphViewProps> = ({
@@ -115,7 +167,13 @@ export const GraphView: React.FC<GraphViewProps> = ({
   onOpenNote,
   onSelectTagFilter,
 }) => {
-  const { inkSettings, updateInkSettings, reportInkStrokeCount } = useWorkspace();
+  const {
+    bases,
+    onOpenBase,
+    inkSettings,
+    updateInkSettings,
+    reportInkStrokeCount,
+  } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -129,6 +187,39 @@ export const GraphView: React.FC<GraphViewProps> = ({
   const [showArrows, setShowArrows] = useState(false);
   const [nodeScale, setNodeScale] = useState(1);
   const [labelFadeZoom, setLabelFadeZoom] = useState(0.65);
+
+  // Per-Base graph connection & coloring rules
+  const [baseRules, setBaseRules] = useState<GraphBaseRulesMap>(() =>
+    loadStoredGraphBaseRules()
+  );
+
+  const updateBaseRule = useCallback(
+    (
+      baseId: string,
+      patch: Partial<{
+        connectBy: GraphBaseConnectMode;
+        colorBy: GraphBaseColorMode;
+      }>
+    ) => {
+      setBaseRules((prev) => {
+        const targetBase = bases.find((b) => b.id === baseId);
+        const current =
+          prev[baseId] ??
+          (targetBase ? getDefaultRuleForBase(targetBase) : { connectBy: 'none', colorBy: 'none' });
+        const next: GraphBaseRulesMap = {
+          ...prev,
+          [baseId]: { ...current, ...patch },
+        };
+        try {
+          localStorage.setItem(GRAPH_BASE_RULES_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    },
+    [bases]
+  );
 
   // Force simulation controls
   const [repulsion, setRepulsion] = useState(3200);
@@ -170,8 +261,8 @@ export const GraphView: React.FC<GraphViewProps> = ({
     setLocalOnly(initialLocalMode);
   }, [initialLocalMode]);
 
-  // Build graph nodes & edges from vault notes
-  const { graphNodes, graphEdges, adjacency } = useMemo(() => {
+  // Build graph nodes & edges from vault notes + Base connection/coloring rules
+  const { graphNodes, graphEdges, adjacency, activeColorLegend } = useMemo(() => {
     const noteByKey = new Map<string, NoteSummary>();
     for (const n of notes) {
       for (const key of getNoteMatchKeys(n)) {
@@ -183,7 +274,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
     const edges: SimEdge[] = [];
     const edgeKeys = new Set<string>();
 
-    const addEdge = (a: string, b: string, kind: 'wikilink' | 'tag') => {
+    const addEdge = (a: string, b: string, kind: SimEdgeKind) => {
       if (a === b) return;
       const key = `${a}->${b}|${kind}`;
       if (edgeKeys.has(key)) return;
@@ -191,14 +282,20 @@ export const GraphView: React.FC<GraphViewProps> = ({
       edges.push({ source: a, target: b, kind });
     };
 
+    const baseAug = buildGraphBaseAugmentation(notes, bases, baseRules, isEn);
+
     notes.forEach((n, idx) => {
       const goldenAngle = idx * 2.399963229728653;
       const radius = 38 * Math.sqrt(idx + 1);
+      const colorMeta = baseAug.nodeColors.get(n.id);
       nodeMap.set(n.id, {
         id: n.id,
         label: n.title,
         kind: 'note',
         note: n,
+        baseId: colorMeta?.baseId,
+        colorKey: colorMeta?.colorKey,
+        colorLabel: colorMeta?.legendLabel,
         x: Math.cos(goldenAngle) * radius,
         y: Math.sin(goldenAngle) * radius,
         vx: 0,
@@ -206,6 +303,35 @@ export const GraphView: React.FC<GraphViewProps> = ({
         degree: 0,
       });
     });
+
+    // Inject Base hub & property group hub nodes
+    for (const hub of baseAug.hubNodes) {
+      if (nodeMap.has(hub.id)) continue;
+      const anchor = hub.anchorNoteId ? nodeMap.get(hub.anchorNoteId) : undefined;
+      nodeMap.set(hub.id, {
+        id: hub.id,
+        label: hub.label,
+        kind: hub.kind,
+        baseId: hub.baseId,
+        baseName: hub.baseName,
+        baseIcon: hub.baseIcon,
+        propLabel: hub.propLabel,
+        colorKey: hub.colorKey,
+        colorLabel: hub.propLabel ? `${hub.propLabel}: ${hub.label}` : hub.baseName,
+        x: (anchor?.x ?? 0) + (Math.random() - 0.5) * 60,
+        y: (anchor?.y ?? 0) + (Math.random() - 0.5) * 60,
+        vx: 0,
+        vy: 0,
+        degree: 0,
+      });
+    }
+
+    // Inject Base relation & group edges
+    for (const be of baseAug.edges) {
+      if (nodeMap.has(be.source) && nodeMap.has(be.target)) {
+        addEdge(be.source, be.target, be.kind);
+      }
+    }
 
     for (const n of notes) {
       for (const link of n.outgoingLinks) {
@@ -293,8 +419,13 @@ export const GraphView: React.FC<GraphViewProps> = ({
       );
     }
 
-    return { graphNodes: finalNodes, graphEdges: finalEdges, adjacency: adj };
-  }, [notes, showTags, showUnresolved, showOrphans, localOnly, activeNoteId]);
+    return {
+      graphNodes: finalNodes,
+      graphEdges: finalEdges,
+      adjacency: adj,
+      activeColorLegend: baseAug.legendItems,
+    };
+  }, [notes, bases, baseRules, isEn, showTags, showUnresolved, showOrphans, localOnly, activeNoteId]);
 
   useEffect(() => {
     const prevPos = new Map(simNodesRef.current.map((n) => [n.id, { x: n.x, y: n.y }]));
@@ -326,8 +457,14 @@ export const GraphView: React.FC<GraphViewProps> = ({
         'link',
         forceLink<SimNode, D3SimLink>(d3Links)
           .id((d) => d.id)
-          .distance((l) => (l.kind === 'tag' ? linkDistance * 1.15 : linkDistance))
-          .strength(0.45)
+          .distance((l) =>
+            l.kind === 'tag'
+              ? linkDistance * 1.15
+              : l.kind === 'base_group'
+                ? linkDistance * 0.92
+                : linkDistance
+          )
+          .strength((l) => (l.kind === 'base_group' ? 0.52 : 0.45))
       )
       .force('x', forceX<SimNode>(0).strength(Math.min(0.35, centerGravity * 6)))
       .force('y', forceY<SimNode>(0).strength(Math.min(0.35, centerGravity * 6)))
@@ -384,6 +521,12 @@ export const GraphView: React.FC<GraphViewProps> = ({
     setRepulsion(3200);
     setLinkDistance(110);
     setCenterGravity(0.01);
+    setBaseRules({});
+    try {
+      localStorage.removeItem(GRAPH_BASE_RULES_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
   };
 
   // Physics + 60fps Canvas Render Loop
@@ -465,11 +608,15 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
       const getNodeRadius = (n: SimNode) => {
         const base =
-          n.kind === 'tag'
-            ? 4.2 + Math.min(n.degree, 8) * 0.55
-            : n.kind === 'unresolved'
-              ? 4.2
-              : 5.2 + Math.min(n.degree, 12) * 0.95;
+          n.kind === 'base_hub'
+            ? 8.5 + Math.min(n.degree, 10) * 0.6
+            : n.kind === 'prop_hub'
+              ? 6.8 + Math.min(n.degree, 10) * 0.55
+              : n.kind === 'tag'
+                ? 4.2 + Math.min(n.degree, 8) * 0.55
+                : n.kind === 'unresolved'
+                  ? 4.2
+                  : 5.2 + Math.min(n.degree, 12) * 0.95;
         return base * nodeScale;
       };
 
@@ -501,6 +648,20 @@ export const GraphView: React.FC<GraphViewProps> = ({
         } else if (e.kind === 'tag') {
           ctx.strokeStyle = pal.tagColor;
           ctx.globalAlpha = 0.22;
+        } else if (e.kind === 'base_group') {
+          const hubNode =
+            a.kind === 'base_hub' || a.kind === 'prop_hub'
+              ? a
+              : b.kind === 'base_hub' || b.kind === 'prop_hub'
+                ? b
+                : null;
+          ctx.strokeStyle =
+            hubNode?.colorKey ? pal.semanticColors[hubNode.colorKey] : pal.textMuted;
+          ctx.globalAlpha = pal.isDark ? 0.24 : 0.22;
+        } else if (e.kind === 'relation') {
+          ctx.strokeStyle =
+            a.colorKey ? pal.semanticColors[a.colorKey] : pal.textSecondary;
+          ctx.globalAlpha = pal.isDark ? 0.34 : 0.3;
         } else {
           ctx.strokeStyle = pal.textMuted;
           ctx.globalAlpha = pal.isDark ? 0.28 : 0.24;
@@ -508,7 +669,11 @@ export const GraphView: React.FC<GraphViewProps> = ({
         ctx.stroke();
 
         // Optional Obsidian-style directional arrowheads
-        if (showArrows && e.kind === 'wikilink' && (!focusId || isHighlighted)) {
+        if (
+          showArrows &&
+          (e.kind === 'wikilink' || e.kind === 'relation') &&
+          (!focusId || isHighlighted)
+        ) {
           const dx = b.x - a.x;
           const dy = b.y - a.y;
           const dist = Math.hypot(dx, dy);
@@ -558,23 +723,74 @@ export const GraphView: React.FC<GraphViewProps> = ({
           ctx.fill();
         }
 
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, radius, 0, Math.PI * 2);
+        const nodeSemanticColor = n.colorKey
+          ? pal.semanticColors[n.colorKey]
+          : null;
 
         if (n.kind === 'unresolved') {
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, radius, 0, Math.PI * 2);
           ctx.fillStyle = pal.bg;
           ctx.fill();
           ctx.setLineDash([2.5 / cam.zoom, 2 / cam.zoom]);
           ctx.lineWidth = 1.35 / cam.zoom;
           ctx.strokeStyle = isFocused ? pal.accent : pal.textMuted;
           ctx.stroke();
+        } else if (n.kind === 'base_hub') {
+          // Rounded square hub node for Bases
+          const size = radius * 1.85;
+          const r = Math.min(4.5, size * 0.26);
+          const x0 = n.x - size / 2;
+          const y0 = n.y - size / 2;
+          ctx.beginPath();
+          ctx.moveTo(x0 + r, y0);
+          ctx.lineTo(x0 + size - r, y0);
+          ctx.quadraticCurveTo(x0 + size, y0, x0 + size, y0 + r);
+          ctx.lineTo(x0 + size, y0 + size - r);
+          ctx.quadraticCurveTo(x0 + size, y0 + size, x0 + size - r, y0 + size);
+          ctx.lineTo(x0 + r, y0 + size);
+          ctx.quadraticCurveTo(x0, y0 + size, x0, y0 + size - r);
+          ctx.lineTo(x0, y0 + r);
+          ctx.quadraticCurveTo(x0, y0, x0 + r, y0);
+          ctx.closePath();
+          ctx.fillStyle =
+            isFocused || isSearchHit
+              ? pal.accent
+              : nodeSemanticColor || pal.accent;
+          ctx.fill();
+          ctx.lineWidth = (n.id === selectedNodeId ? 2.1 : 1.3) / cam.zoom;
+          ctx.strokeStyle =
+            n.id === selectedNodeId ? pal.textPrimary : pal.bg;
+          ctx.stroke();
+        } else if (n.kind === 'prop_hub') {
+          // Ringed semantic hub node for Base property values (Status, Priority, Person, etc.)
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, radius, 0, Math.PI * 2);
+          ctx.fillStyle = pal.bg;
+          ctx.fill();
+          ctx.lineWidth = 2.1 / cam.zoom;
+          ctx.strokeStyle =
+            isFocused || isSearchHit
+              ? pal.accent
+              : nodeSemanticColor || pal.textSecondary;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, radius * 0.48, 0, Math.PI * 2);
+          ctx.fillStyle =
+            isFocused || isSearchHit
+              ? pal.accent
+              : nodeSemanticColor || pal.textSecondary;
+          ctx.fill();
         } else {
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, radius, 0, Math.PI * 2);
           ctx.fillStyle =
             isFocused || isActive || isSearchHit
               ? pal.accent
               : n.kind === 'tag'
                 ? pal.tagColor
-                : pal.textSecondary;
+                : nodeSemanticColor || pal.textSecondary;
           ctx.fill();
 
           if (n.id === selectedNodeId) {
@@ -589,6 +805,8 @@ export const GraphView: React.FC<GraphViewProps> = ({
           isFocused ||
           isActive ||
           isSearchHit ||
+          n.kind === 'base_hub' ||
+          n.kind === 'prop_hub' ||
           cam.zoom >= labelFadeZoom;
 
         if (showLabel) {
@@ -731,6 +949,8 @@ export const GraphView: React.FC<GraphViewProps> = ({
     if (!hit) return;
     if (hit.kind === 'note' && hit.note) {
       onOpenNote(hit.note.id);
+    } else if (hit.kind === 'base_hub' && hit.baseId) {
+      onOpenBase(hit.baseId);
     } else if (hit.kind === 'tag') {
       onSelectTagFilter(hit.label.replace(/^#/, ''));
     }
@@ -906,7 +1126,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           {settingsOpen && (
             <div
               style={{ boxShadow: 'var(--shadow-lg)' }}
-              className="w-64 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-3 text-xs space-y-3.5 max-h-[calc(100vh-140px)] overflow-y-auto"
+              className="w-72 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-3 text-xs space-y-3.5 max-h-[calc(100vh-140px)] overflow-y-auto"
             >
               <div className="flex items-center justify-between border-b border-[var(--vsc-border)] pb-2">
                 <span className="text-[11.5px] font-semibold text-[var(--text-primary)]">
@@ -944,6 +1164,131 @@ export const GraphView: React.FC<GraphViewProps> = ({
                   onChange={() => setShowOrphans((v) => !v)}
                 />
               </div>
+
+              {/* Section 1.5: Bases — Connect & Color by Base Property */}
+              {bases.length > 0 && (
+                <div className="space-y-2 pt-2 border-t border-[var(--vsc-border)]">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                      {isEn ? 'Bases (Links & Colors)' : 'Base Bağlantı & Renk'}
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {bases.map((b) => {
+                      const rule = baseRules[b.id] ?? getDefaultRuleForBase(b);
+                      const recCount = notes.filter((n) => noteMatchesBase(n, b)).length;
+                      const connectableProps = getConnectableBaseProps(b);
+                      const colorableProps = getColorableBaseProps(b);
+                      const hasRelations = b.properties.some((p) => p.type === 'relation');
+
+                      const connectOptions = [
+                        {
+                          value: 'none',
+                          label: isEn ? 'None' : 'Bağlama',
+                        },
+                        {
+                          value: 'base_hub',
+                          label: isEn ? 'Base hub' : 'Base merkezi',
+                          icon: <Database size={11} />,
+                        },
+                        ...(hasRelations
+                          ? [
+                              {
+                                value: 'relations',
+                                label: isEn ? 'All relations' : 'Tüm ilişkiler',
+                                icon: <Link2 size={11} />,
+                              },
+                            ]
+                          : []),
+                        ...connectableProps.map((p) => ({
+                          value: `prop:${p.key}`,
+                          label: p.label,
+                          icon: <PropertyTypeIcon type={p.type} size={11} />,
+                        })),
+                      ];
+
+                      const colorOptions = [
+                        {
+                          value: 'none',
+                          label: isEn ? 'Default' : 'Varsayılan',
+                        },
+                        {
+                          value: 'base',
+                          label: isEn ? 'Base color' : 'Base rengi',
+                          icon: <Database size={11} />,
+                        },
+                        ...colorableProps.map((p) => ({
+                          value: `prop:${p.key}`,
+                          label: p.label,
+                          icon: <PropertyTypeIcon type={p.type} size={11} />,
+                        })),
+                      ];
+
+                      return (
+                        <div
+                          key={b.id}
+                          className="rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-2 space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-1.5 min-w-0">
+                            <span className="inline-flex items-center gap-1.5 min-w-0 font-medium text-[11.5px] text-[var(--text-primary)]">
+                              <AppIcon
+                                icon={b.icon}
+                                fallback="database"
+                                size={12}
+                                className="text-[var(--text-secondary)] shrink-0"
+                              />
+                              <span className="truncate">{b.name}</span>
+                            </span>
+                            <span className="text-[10px] font-mono-code text-[var(--text-muted)] shrink-0">
+                              {recCount}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-[54px_1fr] items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--text-muted)]">
+                              <Link2 size={10} />
+                              <span>{isEn ? 'Link' : 'Bağla'}</span>
+                            </span>
+                            <BaseDropdownSelect
+                              value={rule.connectBy}
+                              options={connectOptions}
+                              align="right"
+                              menuWidth={186}
+                              active={rule.connectBy !== 'none'}
+                              onChange={(val) =>
+                                updateBaseRule(b.id, {
+                                  connectBy: val as GraphBaseConnectMode,
+                                })
+                              }
+                              triggerClassName="w-full justify-between px-1.5 py-0.5 border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] text-[11px]"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-[54px_1fr] items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--text-muted)]">
+                              <Palette size={10} />
+                              <span>{isEn ? 'Color' : 'Renk'}</span>
+                            </span>
+                            <BaseDropdownSelect
+                              value={rule.colorBy}
+                              options={colorOptions}
+                              align="right"
+                              menuWidth={186}
+                              active={rule.colorBy !== 'none'}
+                              onChange={(val) =>
+                                updateBaseRule(b.id, {
+                                  colorBy: val as GraphBaseColorMode,
+                                })
+                              }
+                              triggerClassName="w-full justify-between px-1.5 py-0.5 border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] text-[11px]"
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Section 2: Display */}
               <div className="space-y-2.5 pt-2 border-t border-[var(--vsc-border)]">
@@ -1022,8 +1367,16 @@ export const GraphView: React.FC<GraphViewProps> = ({
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-7 h-7 rounded-lg bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] flex items-center justify-center text-[var(--text-secondary)] shrink-0">
                   <AppIcon
-                    icon={selectedNode.note?.icon}
-                    fallback={selectedNode.kind === 'tag' ? 'tag' : 'file-text'}
+                    icon={selectedNode.note?.icon || selectedNode.baseIcon}
+                    fallback={
+                      selectedNode.kind === 'tag'
+                        ? 'tag'
+                        : selectedNode.kind === 'base_hub'
+                          ? 'database'
+                          : selectedNode.kind === 'prop_hub'
+                            ? 'layers'
+                            : 'file-text'
+                    }
                     size={14}
                   />
                 </span>
@@ -1034,9 +1387,13 @@ export const GraphView: React.FC<GraphViewProps> = ({
                   <div className="text-[10.5px] font-mono-code text-[var(--text-muted)] truncate">
                     {selectedNode.kind === 'note'
                       ? `${selectedNode.note?.folder || (isEn ? 'Root Vault' : 'Kök Vault')} · ${selectedNode.degree} ${isEn ? (selectedNode.degree === 1 ? 'link' : 'links') : 'bağ'}`
-                      : selectedNode.kind === 'tag'
-                        ? `${isEn ? 'Tag' : 'Etiket'} · ${selectedNode.degree} ${isEn ? (selectedNode.degree === 1 ? 'note' : 'notes') : 'not'}`
-                        : `${isEn ? 'Unresolved link' : 'Bekleyen bağlantı'} · ${selectedNode.degree} ${isEn ? (selectedNode.degree === 1 ? 'ref' : 'refs') : 'referans'}`}
+                      : selectedNode.kind === 'base_hub'
+                        ? `Base · ${selectedNode.degree} ${isEn ? (selectedNode.degree === 1 ? 'record' : 'records') : 'kayıt'}`
+                        : selectedNode.kind === 'prop_hub'
+                          ? `${selectedNode.baseName || 'Base'} · ${selectedNode.propLabel || ''} (${selectedNode.degree})`
+                          : selectedNode.kind === 'tag'
+                            ? `${isEn ? 'Tag' : 'Etiket'} · ${selectedNode.degree} ${isEn ? (selectedNode.degree === 1 ? 'note' : 'notes') : 'not'}`
+                            : `${isEn ? 'Unresolved link' : 'Bekleyen bağlantı'} · ${selectedNode.degree} ${isEn ? (selectedNode.degree === 1 ? 'ref' : 'refs') : 'referans'}`}
                   </div>
                 </div>
               </div>
@@ -1087,6 +1444,18 @@ export const GraphView: React.FC<GraphViewProps> = ({
               </button>
             )}
 
+            {(selectedNode.kind === 'base_hub' || selectedNode.kind === 'prop_hub') &&
+              selectedNode.baseId && (
+                <button
+                  type="button"
+                  onClick={() => onOpenBase(selectedNode.baseId!)}
+                  className="w-full py-1.5 px-3 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium transition cursor-pointer flex items-center justify-center gap-1.5 outline-none"
+                >
+                  <Database size={12} />
+                  <span>{isEn ? 'Open Base' : "Base'i Aç"}</span>
+                </button>
+              )}
+
             {selectedNode.kind === 'tag' && (
               <button
                 type="button"
@@ -1100,8 +1469,8 @@ export const GraphView: React.FC<GraphViewProps> = ({
           </div>
         )}
 
-        {/* Bottom-Left Ultra-Clean Legend */}
-        <div className="absolute bottom-3.5 left-3.5 z-10 flex items-center gap-3 px-2.5 py-1 rounded-[4px] border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] text-[11px] text-[var(--text-muted)]">
+        {/* Bottom-Left Ultra-Clean Legend (includes active Base color swatches) */}
+        <div className="absolute bottom-3.5 left-3.5 z-10 flex items-center gap-3 flex-wrap max-w-[calc(100%-220px)] px-2.5 py-1 rounded-[4px] border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] text-[11px] text-[var(--text-muted)]">
           <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[var(--accent)]" />
             <span>{isEn ? 'Active' : 'Aktif'}</span>
@@ -1110,6 +1479,22 @@ export const GraphView: React.FC<GraphViewProps> = ({
             <span className="w-2 h-2 rounded-full bg-[var(--text-secondary)]" />
             <span>{isEn ? 'Note' : 'Not'}</span>
           </span>
+          {activeColorLegend.slice(0, 6).map((item) => (
+            <span key={item.label} className="flex items-center gap-1.5">
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{
+                  backgroundColor: paletteRef.current.semanticColors[item.colorKey],
+                }}
+              />
+              <span className="truncate max-w-[100px]">{item.label}</span>
+            </span>
+          ))}
+          {activeColorLegend.length > 6 && (
+            <span className="text-[10px] font-mono-code opacity-75">
+              +{activeColorLegend.length - 6}
+            </span>
+          )}
           {showTags && (
             <span className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-[var(--sage)]" />

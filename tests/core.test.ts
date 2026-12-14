@@ -20,6 +20,10 @@ import {
   formatFrontmatterHistoryToast,
   isTextEditableElement,
 } from '../src/lib/frontmatterUndo';
+import {
+  buildGraphBaseAugmentation,
+  getDefaultRuleForBase,
+} from '../src/lib/graphBaseEngine';
 import { buildWindowMenus } from '../src/components/vscode/WindowMenuBar';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -3402,5 +3406,128 @@ describe('Base UX Overhaul Helpers (titleWidth, hideEmptyGroups & Status Complet
     expect(isStatusOptionFinished(undefined, 'Tamamlandı')).toBe(true);
     expect(isStatusOptionFinished(undefined, 'Finished')).toBe(true);
     expect(isStatusOptionFinished(undefined, 'In progress')).toBe(false);
+  });
+});
+
+describe('Graph View Base Connections & Coloring Engine', () => {
+  const makeNote = (
+    folder: string,
+    name: string,
+    frontmatter: NoteSummary['frontmatter'] = {}
+  ): NoteSummary => ({
+    id: `${folder}/${name}.md`,
+    path: `${folder}/${name}.md`,
+    folder,
+    name,
+    title: name,
+    frontmatter: { title: name, ...frontmatter },
+    tags: [],
+    outgoingLinks: [],
+    headings: [],
+    excerpt: '',
+    wordCount: 0,
+    updatedAt: 1,
+    createdAt: 1,
+  });
+
+  const projectsBase: BaseConfig = {
+    id: 'Projects.base',
+    filePath: 'Projects.base',
+    sourceFolder: 'Projects',
+    name: 'Projects',
+    icon: 'ms:folder',
+    properties: [],
+    views: [],
+  };
+
+  const taskBase: BaseConfig = {
+    id: 'Tasks.base',
+    filePath: 'Tasks.base',
+    sourceFolder: 'Tasks',
+    name: 'Task Tracker',
+    icon: 'ms:checklist',
+    properties: [
+      {
+        key: 'status',
+        label: 'Status',
+        type: 'status',
+        options: [
+          { value: 'To Do', color: 'slate', group: 'not_started' },
+          { value: 'In Progress', color: 'blue', group: 'in_progress' },
+          { value: 'Done', color: 'sage', group: 'finished' },
+        ],
+      },
+      {
+        key: 'project',
+        label: 'Project',
+        type: 'relation',
+        relationTarget: 'Projects.base',
+      },
+    ],
+    views: [],
+  };
+
+  const notes = [
+    makeNote('Projects', 'Alpha'),
+    makeNote('Tasks', 'Build Graph', { status: 'In Progress', project: 'Alpha' }),
+    makeNote('Tasks', 'Ship Release', { status: 'Done', project: 'Alpha' }),
+  ];
+
+  it('defaults Bases with relation properties to relations mode and generates direct relation edges', () => {
+    expect(getDefaultRuleForBase(taskBase)).toEqual({
+      connectBy: 'relations',
+      colorBy: 'none',
+    });
+    expect(getDefaultRuleForBase(projectsBase)).toEqual({
+      connectBy: 'none',
+      colorBy: 'none',
+    });
+
+    const aug = buildGraphBaseAugmentation(notes, [projectsBase, taskBase], {}, true);
+    expect(aug.hubNodes).toHaveLength(0);
+    expect(aug.edges).toEqual([
+      { source: 'Tasks/Build Graph.md', target: 'Projects/Alpha.md', kind: 'relation' },
+      { source: 'Tasks/Ship Release.md', target: 'Projects/Alpha.md', kind: 'relation' },
+    ]);
+  });
+
+  it('connects by property hub (e.g. Status) and colors nodes using option semantic colors', () => {
+    const aug = buildGraphBaseAugmentation(
+      notes,
+      [projectsBase, taskBase],
+      {
+        'Tasks.base': { connectBy: 'prop:status', colorBy: 'prop:status' },
+      },
+      true
+    );
+
+    expect(aug.hubNodes.map((h) => ({ label: h.label, colorKey: h.colorKey }))).toEqual([
+      { label: 'In Progress', colorKey: 'blue' },
+      { label: 'Done', colorKey: 'sage' },
+    ]);
+    expect(aug.edges).toHaveLength(2);
+    expect(aug.nodeColors.get('Tasks/Build Graph.md')?.colorKey).toBe('blue');
+    expect(aug.nodeColors.get('Tasks/Ship Release.md')?.colorKey).toBe('sage');
+    expect(aug.legendItems).toEqual([
+      { label: 'In Progress', colorKey: 'blue' },
+      { label: 'Done', colorKey: 'sage' },
+    ]);
+  });
+
+  it('connects all Base records to a central Base hub node when base_hub mode is selected', () => {
+    const aug = buildGraphBaseAugmentation(
+      notes,
+      [projectsBase, taskBase],
+      {
+        'Tasks.base': { connectBy: 'base_hub', colorBy: 'base' },
+      },
+      true
+    );
+
+    expect(aug.hubNodes).toHaveLength(1);
+    expect(aug.hubNodes[0].kind).toBe('base_hub');
+    expect(aug.hubNodes[0].label).toBe('Task Tracker');
+    expect(aug.edges).toHaveLength(2);
+    expect(aug.nodeColors.get('Tasks/Build Graph.md')?.legendLabel).toBe('Task Tracker');
   });
 });

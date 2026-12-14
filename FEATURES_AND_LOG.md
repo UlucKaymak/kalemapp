@@ -25,6 +25,13 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Graph View'da Base Parametrelerine Göre Bağlama ve Renklendirme Ayarları
+- **`src/lib/graphBaseEngine.ts`, `src/components/graph/GraphView.tsx`, `tests/core.test.ts`:**
+  - Sağdaki **Grafik Ayarları** paneline her Base için ayrı **`Bağla (Link)`** ve **`Renk (Color)`** seçicileri eklendi (`localStorage` ile kalıcı, `Sıfırla` ile varsayılana döner):
+    - **Bağla:** `Bağlama`, `Base merkezi` (Base'e çift tıkla açılan merkez hub düğüm), `Tüm ilişkiler` (Relation alanlarını doğrudan hedef sayfalara bağlar; ilişkisi olan Base'lerde varsayılan) veya seçili herhangi bir özellik (`Durum`, `Öncelik`, `Seçim`, `Çoklu Seçim`, `Kişi`, `İlişki`, `Etiketler`, `Onay Kutusu`).
+    - **Renk:** `Varsayılan`, `Base rengi` veya seçili herhangi bir özellik (`Durum`, `Öncelik`, `Seçim`, `Çoklu Seçim`, `Kişi`, `İlişki`, `Onay Kutusu`) — Base'teki gerçek seçenek renklerini (`--pill-*-dot`) aktif temaya uyumlu biçimde düğümlere ve sol alt lejant çubuğuna yansıtır.
+  - Base hub (yuvarlatılmış kare) ve özellik grup hub'ları (halkalı düğüm) görsel olarak ayrıştırıldı; seçili düğüm kartında ilgili Base'i doğrudan açan **"Base'i Aç"** düğmesi eklendi (`175/175` test geçti).
+
 ### 2026-12-15 — Graph View Toplam Düğüm/Bağ Sayısı Arama Pill'inin Altına Satır Satır Taşındı
 - **`src/components/graph/GraphView.tsx`:**
   - Sol üst arama pill'i yalnızca arama kutusu ve `All Vault / Local` kapsam anahtarını tutacak şekilde sadeleştirildi; düğüm ve bağ toplamları pill dışına, hemen altına `pointer-events-none` ile satır satır yerleştirildi.
