@@ -571,14 +571,22 @@ export async function scanVault(
     }
   }
 
-  const tagMap = new Map<string, number>();
+  const tagMap = new Map<string, { tag: string; count: number }>();
   for (const note of notes) {
     for (const tag of note.tags) {
-      tagMap.set(tag, (tagMap.get(tag) || 0) + 1);
+      const key = tag.toLowerCase();
+      const existing = tagMap.get(key);
+      if (existing) {
+        existing.count += 1;
+        if (existing.tag === existing.tag.toLowerCase() && tag !== tag.toLowerCase()) {
+          existing.tag = tag;
+        }
+      } else {
+        tagMap.set(key, { tag, count: 1 });
+      }
     }
   }
-  const allTags: TagCount[] = Array.from(tagMap.entries())
-    .map(([tag, count]) => ({ tag, count }))
+  const allTags: TagCount[] = Array.from(tagMap.values())
     .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, locale));
 
   const membersBase = teamConfig.enabled

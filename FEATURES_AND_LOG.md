@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Etiketlerde (Tags) Büyük/Küçük Harf (PascalCase) Desteği
+- **`shared/frontmatter.ts`, `src/lib/vaultClient.ts`, `electron/vaultService.ts`, `src/components/vscode/SideBar.tsx`, `src/components/editor/TagPopup.tsx`, `src/components/editor/PropertiesBar.tsx`, `tests/core.test.ts`:**
+  - `normalizeTagToken` ve `extractTags` içindeki zorunlu `.toLowerCase()` dönüşümü kaldırıldı; etiketlerin orijinal yazımı (PascalCase/camelCase vb.) korunurken not içi ve Vault genelindeki tekilleştirme ve filtreleme büyük/küçük harf duyarsız (case-insensitive) hale getirildi.
+  - `allTags` toplaması ve `TagPopup` otomatik tamamlama önerileri de orijinal büyük/küçük harf biçimini koruyacak (ve büyük harf içeren yazımı tercih edecek) şekilde güncellendi.
+
 ### 2026-12-15 — Ink Overlay & Canvas Çizim Modu UX İyileştirmeleri
 - **`src/lib/inkEngine.ts`, `src/components/common/InkToolbar.tsx`, `src/components/common/InkLayer.tsx`, `src/components/canvas/CanvasView.tsx`, `src/styles/terracotta.css`, `tests/ink.test.ts`:**
   - **Dar Panel Uyumlu InkToolbar:** `flex-wrap` ve responsive kompakt buton etiketleriyle Side Peek ve Split View gibi dar panellerde taşma tamamen giderildi.

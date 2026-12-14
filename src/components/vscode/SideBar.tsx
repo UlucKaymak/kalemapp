@@ -2018,8 +2018,9 @@ export const SideBar: React.FC<SideBarProps> = ({
           ) : (
             allTags.map((item) => {
               const isOpen = expandedTag === item.tag;
+              const targetTagLower = item.tag.toLowerCase();
               const taggedNotes = isOpen
-                ? notes.filter((n) => n.tags.includes(item.tag))
+                ? notes.filter((n) => n.tags.some((t) => t.toLowerCase() === targetTagLower))
                 : [];
               return (
                 <div key={item.tag}>

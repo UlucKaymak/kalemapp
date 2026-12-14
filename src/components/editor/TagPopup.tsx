@@ -10,36 +10,46 @@ export interface TagChoice {
 }
 
 export function getTagChoices(notes: NoteSummary[], query: string): TagChoice[] {
-  const counts = new Map<string, number>();
+  const counts = new Map<string, { tag: string; count: number }>();
   for (const n of notes) {
     for (const rawTag of n.tags) {
-      const normalized = rawTag.replace(/^#/, '').trim().toLowerCase();
-      if (!normalized) continue;
-      counts.set(normalized, (counts.get(normalized) || 0) + 1);
+      const cleaned = rawTag.replace(/^#/, '').trim();
+      if (!cleaned) continue;
+      const key = cleaned.toLowerCase();
+      const existing = counts.get(key);
+      if (existing) {
+        existing.count += 1;
+        if (existing.tag === existing.tag.toLowerCase() && cleaned !== cleaned.toLowerCase()) {
+          existing.tag = cleaned;
+        }
+      } else {
+        counts.set(key, { tag: cleaned, count: 1 });
+      }
     }
   }
 
-  const q = query.replace(/^#/, '').trim().toLowerCase();
-  const matched: TagChoice[] = Array.from(counts.entries())
-    .filter(([tag]) => !q || tag.includes(q))
+  const rawQuery = query.replace(/^#/, '').trim();
+  const q = rawQuery.toLowerCase();
+  const matched: TagChoice[] = Array.from(counts.values())
+    .filter(({ tag }) => !q || tag.toLowerCase().includes(q))
     .sort((a, b) => {
       // Exact prefix matches first, then higher usage count, then alphabetical
-      const aStarts = q && a[0].startsWith(q) ? 1 : 0;
-      const bStarts = q && b[0].startsWith(q) ? 1 : 0;
+      const aStarts = q && a.tag.toLowerCase().startsWith(q) ? 1 : 0;
+      const bStarts = q && b.tag.toLowerCase().startsWith(q) ? 1 : 0;
       if (aStarts !== bStarts) return bStarts - aStarts;
-      return b[1] - a[1] || a[0].localeCompare(b[0], 'tr');
+      return b.count - a.count || a.tag.localeCompare(b.tag, 'tr');
     })
     .slice(0, 10)
-    .map(([tag, count]) => ({ tag, count }));
+    .map(({ tag, count }) => ({ tag, count }));
 
   if (
-    q &&
-    /[a-zA-ZğüşöçıİĞÜŞÖÇ]/.test(q) &&
-    !q.startsWith('/') &&
-    !q.endsWith('/') &&
+    rawQuery &&
+    /[a-zA-ZğüşöçıİĞÜŞÖÇ]/.test(rawQuery) &&
+    !rawQuery.startsWith('/') &&
+    !rawQuery.endsWith('/') &&
     !counts.has(q)
   ) {
-    matched.unshift({ tag: q, count: 0, isNew: true });
+    matched.unshift({ tag: rawQuery, count: 0, isNew: true });
   }
 
   return matched;

@@ -2094,13 +2094,18 @@ describe('Inline Page Links Everywhere (@ and [[]] in Title, Properties, Tags)',
     );
     expect(links).not.toContain('ShouldIgnoreIcon');
 
-    expect(normalizeTagToken('#Frontend')).toBe('frontend');
+    expect(normalizeTagToken('#Frontend')).toBe('Frontend');
     expect(normalizeTagToken('[[Design System]]')).toBe('[[Design System]]');
     expect(extractTags('', fm)).toEqual([
-      'frontend',
+      'Frontend',
       '[[Design System]]',
       '@[Uluc](member:uluc)',
     ]);
+    expect(
+      extractTags('Body with #PascalCase and #pascalcase and #CamelCase', {
+        tags: ['MyTag', 'mytag'],
+      })
+    ).toEqual(['MyTag', 'PascalCase', 'CamelCase']);
   });
 
   it('detects [[ and @ inline triggers and includes Vault pages in @ mention choices', () => {

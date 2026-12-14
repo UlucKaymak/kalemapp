@@ -981,7 +981,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
       setAddingTag(false);
       return;
     }
-    if (!tags.includes(cleaned)) {
+    if (!tags.some((t) => t.toLowerCase() === cleaned.toLowerCase())) {
       patchFrontmatter({ tags: [...tags, cleaned] });
     }
     setNewTag('');

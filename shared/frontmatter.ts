@@ -482,23 +482,28 @@ export function extractWikilinks(markdown: string, frontmatter?: NoteFrontmatter
 }
 
 export function normalizeTagToken(raw: string): string {
-  const trimmed = raw.replace(/^#/, '').trim();
-  if (!trimmed) return '';
-  return hasInlineLinks(trimmed) ? trimmed : trimmed.toLowerCase();
+  return raw.replace(/^#/, '').trim();
 }
 
 export function extractTags(markdown: string, frontmatter: NoteFrontmatter): string[] {
-  const tags = new Set<string>();
+  const tags: string[] = [];
+  const seen = new Set<string>();
+  const addTag = (rawTag: string) => {
+    const cleaned = normalizeTagToken(rawTag);
+    if (!cleaned) return;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    tags.push(cleaned);
+  };
 
   if (Array.isArray(frontmatter.tags)) {
     for (const t of frontmatter.tags) {
-      const cleaned = normalizeTagToken(String(t));
-      if (cleaned) tags.add(cleaned);
+      addTag(String(t));
     }
   } else if (typeof frontmatter.tags === 'string') {
     for (const t of frontmatter.tags.split(',')) {
-      const cleaned = normalizeTagToken(t);
-      if (cleaned) tags.add(cleaned);
+      addTag(t);
     }
   }
 
@@ -512,7 +517,7 @@ export function extractTags(markdown: string, frontmatter: NoteFrontmatter): str
     /(?:^|[\s([{"'“‘])#([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_][a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_/-]{0,40})(?=$|[\s.,;:!?)}\]'"”’])/g;
   let match: RegExpExecArray | null;
   while ((match = regex.exec(stripped)) !== null) {
-    const tag = match[1].toLowerCase();
+    const tag = match[1];
     if (
       tag.startsWith('/') ||
       tag.endsWith('/') ||
@@ -522,11 +527,11 @@ export function extractTags(markdown: string, frontmatter: NoteFrontmatter): str
     }
     // Skip 6/8-digit hex color codes containing digits (e.g. #1f1c14, #fef08a)
     if (!(/^[0-9a-f]{6}([0-9a-f]{2})?$/i.test(tag) && /\d/.test(tag))) {
-      tags.add(tag);
+      addTag(tag);
     }
   }
 
-  return Array.from(tags);
+  return tags;
 }
 
 export function extractHeadings(markdown: string): NoteHeading[] {
