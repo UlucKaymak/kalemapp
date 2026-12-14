@@ -764,6 +764,7 @@ interface BasePropertyCellProps {
   prop: BasePropertyDef;
   allNotes: NoteSummary[];
   compact?: boolean;
+  suppressContextMenu?: boolean;
   onUpdate: (patch: Partial<NoteFrontmatter>) => void;
   onAddOption?: (propKey: string, option: BaseOption) => void;
   onUpdateOptions?: (propKey: string, nextOptions: BaseOption[]) => void;
@@ -793,6 +794,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   prop,
   allNotes,
   compact = false,
+  suppressContextMenu = false,
   onUpdate,
   onAddOption,
   onUpdateOptions,
@@ -3004,7 +3006,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     <div
       ref={cellWrapperRef}
       onContextMenu={
-        canEditProperty
+        canEditProperty && !suppressContextMenu
           ? (e) => {
               e.preventDefault();
               e.stopPropagation();

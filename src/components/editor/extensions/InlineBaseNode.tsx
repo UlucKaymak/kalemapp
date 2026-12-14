@@ -29,6 +29,10 @@ import { BaseTableView } from '@/components/database/BaseTableView';
 import { BaseListView } from '@/components/database/BaseListView';
 import { BaseInlineTitleEditor } from '@/components/database/BaseInlineTitleEditor';
 import {
+  BaseRecordContextMenu,
+  type BaseRecordContextMenuTarget,
+} from '@/components/database/BaseRecordContextMenu';
+import {
   isMembersBaseSource,
   MEMBERS_BASE_ID,
   memberToVirtualNote,
@@ -123,6 +127,8 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
   const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
+  const [recordMenuTarget, setRecordMenuTarget] =
+    useState<BaseRecordContextMenuTarget | null>(null);
   const now = new Date();
   const [calYear, setCalYear] = useState(now.getFullYear());
   const [calMonth, setCalMonth] = useState(now.getMonth());
@@ -149,6 +155,18 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     } else {
       onPeekNote(noteId);
     }
+  };
+
+  const openRecordFullPage = (noteId: string) => {
+    if (isMembersBase) {
+      if (onOpenMemberPage) {
+        void onOpenMemberPage(noteId, { peek: false });
+      } else {
+        onOpenMembers?.(noteId);
+      }
+      return;
+    }
+    onOpenNote(noteId);
   };
 
   const handleUpdateRecord = async (
@@ -801,7 +819,20 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                     if (isEditingCard) return;
                     openRecord(rec.id, e);
                   }}
-                  className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] overflow-hidden hover:border-[var(--accent)] transition cursor-pointer group relative"
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setRecordMenuTarget({
+                      record: rec,
+                      x: e.clientX,
+                      y: e.clientY,
+                    });
+                  }}
+                  className={`rounded-lg border bg-[var(--vsc-elevated)] overflow-hidden hover:border-[var(--accent)] transition cursor-pointer group relative ${
+                    recordMenuTarget?.record.id === rec.id
+                      ? 'border-[var(--accent)]'
+                      : 'border-[var(--vsc-border)]'
+                  }`}
                 >
                   <div
                     className={`aspect-video w-full relative overflow-hidden flex items-center justify-center ${
@@ -897,6 +928,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               records={records}
               visibleProps={visibleProps}
               onOpenRecord={openRecord}
+              onOpenRecordFull={openRecordFullPage}
               onRenameRecord={canRenameRecord ? onRenameNote : undefined}
               editingRecordId={editingRecordId}
               onEditingRecordChange={setEditingRecordId}
@@ -1018,7 +1050,20 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                               if (isEditingCard) return;
                               openRecord(item.id, e);
                             }}
-                            className="group/card p-2 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] cursor-pointer text-xs font-medium text-[var(--text-primary)] space-y-1.5 relative"
+                            onContextMenu={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setRecordMenuTarget({
+                                record: item,
+                                x: e.clientX,
+                                y: e.clientY,
+                              });
+                            }}
+                            className={`group/card p-2 rounded-md border bg-[var(--vsc-elevated)] hover:border-[var(--accent)] cursor-pointer text-xs font-medium text-[var(--text-primary)] space-y-1.5 relative ${
+                              recordMenuTarget?.record.id === item.id
+                                ? 'border-[var(--accent)]'
+                                : 'border-[var(--vsc-border)]'
+                            }`}
                           >
                             <div className="flex items-center gap-1.5 min-w-0">
                               <AppIcon
@@ -1239,7 +1284,20 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                                 data-inline-base-record-id={item.id}
                                 data-inline-base-record-kind="chip"
                                 onClick={(e) => openRecord(item.id, e)}
-                                className="w-full text-left px-1.5 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] text-[10.5px] text-[var(--text-primary)] flex items-center gap-1 truncate cursor-pointer relative"
+                                onContextMenu={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setRecordMenuTarget({
+                                    record: item,
+                                    x: e.clientX,
+                                    y: e.clientY,
+                                  });
+                                }}
+                                className={`w-full text-left px-1.5 py-0.5 rounded border bg-[var(--vsc-elevated)] hover:border-[var(--accent)] text-[10.5px] text-[var(--text-primary)] flex items-center gap-1 truncate cursor-pointer relative ${
+                                  recordMenuTarget?.record.id === item.id
+                                    ? 'border-[var(--accent)]'
+                                    : 'border-[var(--vsc-border)]'
+                                }`}
                               >
                                 <AppIcon
                                   icon={item.icon}
@@ -1270,6 +1328,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               visibleProps={visibleProps}
               inline
               onOpenRecord={openRecord}
+              onOpenRecordFull={openRecordFullPage}
               onRenameRecord={canRenameRecord ? onRenameNote : undefined}
               editingRecordId={editingRecordId}
               onEditingRecordChange={setEditingRecordId}
@@ -1284,6 +1343,15 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
           ) : null}
         </div>
       </div>
+      <BaseRecordContextMenu
+        target={recordMenuTarget}
+        isMembersBase={isMembersBase}
+        readOnly={workspaceReadOnly}
+        onClose={() => setRecordMenuTarget(null)}
+        onOpenSidePeek={(id) => openRecord(id)}
+        onOpenFullPage={openRecordFullPage}
+        onRename={canRenameRecord ? (id) => setEditingRecordId(id) : undefined}
+      />
     </NodeViewWrapper>
   );
 };

@@ -23,6 +23,11 @@ import {
 } from './BasePropertyCell';
 import { PropertyEditPopover } from './PropertyEditPopover';
 import { BaseInlineTitleEditor } from './BaseInlineTitleEditor';
+import {
+  BaseRecordContextMenu,
+  type BaseRecordContextMenuTarget,
+} from './BaseRecordContextMenu';
+import { useWorkspace } from '@/context/WorkspaceContext';
 import { slugifyPropertyKey } from './AddPropertyPopover';
 import { AppIcon } from '@/components/common/AppIcon';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
@@ -41,6 +46,7 @@ interface BaseListViewProps {
   records: NoteSummary[];
   visibleProps: BasePropertyDef[];
   onOpenRecord: (noteId: string, e?: React.MouseEvent) => void;
+  onOpenRecordFull?: (noteId: string) => void;
   onRenameRecord?: (noteId: string, newTitle: string) => Promise<void>;
   editingRecordId?: string | null;
   onEditingRecordChange?: (noteId: string | null) => void;
@@ -66,6 +72,7 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
   records,
   visibleProps,
   onOpenRecord,
+  onOpenRecordFull,
   onRenameRecord,
   editingRecordId,
   onEditingRecordChange,
@@ -74,9 +81,12 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
   onAddOption,
   onUpdateBase,
 }) => {
+  const { onOpenNote: workspaceOpenNote } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const emptyGroupLabel = isEn ? 'Empty' : 'Boş';
+  const [recordMenuTarget, setRecordMenuTarget] =
+    useState<BaseRecordContextMenuTarget | null>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [expandedParents, setExpandedParents] = useState<Record<string, boolean>>({});
   const [addingSubForId, setAddingSubForId] = useState<string | null>(null);
@@ -267,10 +277,21 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
             if (onRenameRecord && activeEditingId === rec.id) return;
             onOpenRecord(rec.id, e);
           }}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setRecordMenuTarget({
+              record: rec,
+              x: e.clientX,
+              y: e.clientY,
+            });
+          }}
           style={{ paddingLeft: `${10 + depth * 20}px` }}
-          className={`group/row w-full flex items-center justify-between gap-4 pr-2.5 py-1.5 rounded-md hover:bg-[var(--notion-hover)] transition cursor-pointer border-b border-[var(--vsc-border)]/35 last:border-b-0 ${
-            isDimmed ? 'opacity-55 hover:opacity-90' : ''
-          }`}
+          className={`group/row w-full flex items-center justify-between gap-4 pr-2.5 py-1.5 rounded-md transition cursor-pointer border-b border-[var(--vsc-border)]/35 last:border-b-0 ${
+            recordMenuTarget?.record.id === rec.id
+              ? 'bg-[var(--notion-hover)]'
+              : 'hover:bg-[var(--notion-hover)]'
+          } ${isDimmed ? 'opacity-55 hover:opacity-90' : ''}`}
         >
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
             {subConfig.enabled && (
@@ -394,11 +415,25 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             {propsToShow.map((prop) => (
-              <div key={prop.key} className="shrink-0">
+              <div
+                key={prop.key}
+                className="shrink-0"
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setRecordMenuTarget({
+                    record: rec,
+                    x: e.clientX,
+                    y: e.clientY,
+                    cellProp: { prop, anchorEl: e.currentTarget },
+                  });
+                }}
+              >
                 <BasePropertyCell
                   note={rec}
                   prop={prop}
                   allNotes={allNotes}
+                  suppressContextMenu
                   onUpdate={(patch) => onUpdateNoteFrontmatter(rec.id, patch)}
                   onAddOption={onAddOption}
                   onUpdateOptions={handleUpdateOptions}
@@ -595,6 +630,20 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
           })
         )}
         {propertyEditPopoverEl}
+        <BaseRecordContextMenu
+          target={recordMenuTarget}
+          isMembersBase={base.systemKind === 'members'}
+          onClose={() => setRecordMenuTarget(null)}
+          onOpenSidePeek={(id) => onOpenRecord(id)}
+          onOpenFullPage={(id) =>
+            onOpenRecordFull ? onOpenRecordFull(id) : workspaceOpenNote(id)
+          }
+          onRename={onRenameRecord ? (id) => setEditingRecordId(id) : undefined}
+          onAddSubItem={subConfig.enabled ? startInlineSubItem : undefined}
+          onEditCellProperty={(p, anchorEl) => {
+            setEditingPropAnchor({ key: p.key, anchorEl });
+          }}
+        />
       </div>
     );
   }
@@ -617,6 +666,20 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
         <Plus size={12} /> {isEn ? 'New' : 'Yeni'}
       </button>
       {propertyEditPopoverEl}
+      <BaseRecordContextMenu
+        target={recordMenuTarget}
+        isMembersBase={base.systemKind === 'members'}
+        onClose={() => setRecordMenuTarget(null)}
+        onOpenSidePeek={(id) => onOpenRecord(id)}
+        onOpenFullPage={(id) =>
+          onOpenRecordFull ? onOpenRecordFull(id) : workspaceOpenNote(id)
+        }
+        onRename={onRenameRecord ? (id) => setEditingRecordId(id) : undefined}
+        onAddSubItem={subConfig.enabled ? startInlineSubItem : undefined}
+        onEditCellProperty={(p, anchorEl) => {
+          setEditingPropAnchor({ key: p.key, anchorEl });
+        }}
+      />
     </div>
   );
 };

@@ -30,6 +30,11 @@ import { reorderBaseProperties } from './BasePropertiesMenu';
 import { AddPropertyPopover, slugifyPropertyKey } from './AddPropertyPopover';
 import { PropertyEditPopover } from './PropertyEditPopover';
 import { BaseInlineTitleEditor } from './BaseInlineTitleEditor';
+import {
+  BaseRecordContextMenu,
+  type BaseRecordContextMenuTarget,
+} from './BaseRecordContextMenu';
+import { useWorkspace } from '@/context/WorkspaceContext';
 import { AppIcon } from '@/components/common/AppIcon';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import { InlineLinkInput } from '@/components/common/InlineLinkAutocomplete';
@@ -106,6 +111,7 @@ interface BaseTableViewProps {
   visibleProps: BasePropertyDef[];
   inline?: boolean;
   onOpenRecord: (noteId: string, e?: React.MouseEvent) => void;
+  onOpenRecordFull?: (noteId: string) => void;
   onRenameRecord?: (noteId: string, newTitle: string) => Promise<void>;
   editingRecordId?: string | null;
   onEditingRecordChange?: (noteId: string | null) => void;
@@ -133,6 +139,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   visibleProps,
   inline = false,
   onOpenRecord,
+  onOpenRecordFull,
   onRenameRecord,
   editingRecordId,
   onEditingRecordChange,
@@ -142,9 +149,12 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   onUpdateBase,
   onChangeView,
 }) => {
+  const { onOpenNote: workspaceOpenNote } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const emptyGroupLabel = isEn ? 'Empty' : 'Boş';
+  const [recordMenuTarget, setRecordMenuTarget] =
+    useState<BaseRecordContextMenuTarget | null>(null);
   const [expandedParents, setExpandedParents] = useState<Record<string, boolean>>({});
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [addingGroup, setAddingGroup] = useState(false);
@@ -458,6 +468,16 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
         <tr
           data-inline-base-record-id={rec.id}
           data-inline-base-record-kind="row"
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setColMenuTarget(null);
+            setRecordMenuTarget({
+              record: rec,
+              x: e.clientX,
+              y: e.clientY,
+            });
+          }}
           onDragOver={(e) => {
             if (!canDragReparent || !dragRowId) return;
             if (!canReparentRecord(dragRowId, rec.id, parentByChildId)) return;
@@ -482,7 +502,9 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
           className={`group/row border-b border-[var(--vsc-border)]/75 transition-colors ${
             isValidDropTarget
               ? 'bg-[var(--accent-soft)] ring-1 ring-inset ring-[var(--accent)]'
-              : 'hover:bg-[var(--notion-hover)]'
+              : recordMenuTarget?.record.id === rec.id
+                ? 'bg-[var(--notion-hover)]'
+                : 'hover:bg-[var(--notion-hover)]'
           } ${isDragSource ? 'opacity-45' : ''} ${
             isDimmed ? 'opacity-55 hover:opacity-90' : ''
           }`}
@@ -725,6 +747,17 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
             return (
               <td
                 key={prop.key}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setColMenuTarget(null);
+                  setRecordMenuTarget({
+                    record: rec,
+                    x: e.clientX,
+                    y: e.clientY,
+                    cellProp: { prop, anchorEl: e.currentTarget },
+                  });
+                }}
                 style={{
                   width: w,
                   minWidth: w,
@@ -747,6 +780,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                   note={rec}
                   prop={prop}
                   allNotes={allNotes}
+                  suppressContextMenu
                   onUpdate={(patch) => onUpdateNoteFrontmatter(rec.id, patch)}
                   onAddOption={onAddOption}
                   onUpdateOptions={(propKey, nextOptions) => {
@@ -1390,6 +1424,20 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
           </div>
         )}
         {columnHeaderMenuEl}
+        <BaseRecordContextMenu
+          target={recordMenuTarget}
+          isMembersBase={base.systemKind === 'members'}
+          onClose={() => setRecordMenuTarget(null)}
+          onOpenSidePeek={(id) => onOpenRecord(id)}
+          onOpenFullPage={(id) =>
+            onOpenRecordFull ? onOpenRecordFull(id) : workspaceOpenNote(id)
+          }
+          onRename={onRenameRecord ? (id) => setEditingRecordId(id) : undefined}
+          onAddSubItem={subConfig.enabled ? startInlineSubItem : undefined}
+          onEditCellProperty={(p, anchorEl) => {
+            setEditingPropAnchor({ key: p.key, anchorEl });
+          }}
+        />
       </div>
     );
   }
@@ -1430,6 +1478,20 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
         {renderFooter(records)}
       </table>
       {columnHeaderMenuEl}
+      <BaseRecordContextMenu
+        target={recordMenuTarget}
+        isMembersBase={base.systemKind === 'members'}
+        onClose={() => setRecordMenuTarget(null)}
+        onOpenSidePeek={(id) => onOpenRecord(id)}
+        onOpenFullPage={(id) =>
+          onOpenRecordFull ? onOpenRecordFull(id) : workspaceOpenNote(id)
+        }
+        onRename={onRenameRecord ? (id) => setEditingRecordId(id) : undefined}
+        onAddSubItem={subConfig.enabled ? startInlineSubItem : undefined}
+        onEditCellProperty={(p, anchorEl) => {
+          setEditingPropAnchor({ key: p.key, anchorEl });
+        }}
+      />
     </div>
   );
 };

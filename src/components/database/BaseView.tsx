@@ -29,6 +29,10 @@ import { BaseSubItemsTrigger } from './BaseSubItemsMenu';
 import { BaseTableView } from './BaseTableView';
 import { BaseListView } from './BaseListView';
 import { BaseInlineTitleEditor } from './BaseInlineTitleEditor';
+import {
+  BaseRecordContextMenu,
+  type BaseRecordContextMenuTarget,
+} from './BaseRecordContextMenu';
 import { AppIcon } from '@/components/common/AppIcon';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
@@ -134,6 +138,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
     updateInkSettings,
     reportInkStrokeCount,
     resolveAssetUrl,
+    onOpenNote: workspaceOpenNote,
     onRenameNote: workspaceRenameNote,
     readOnly: workspaceReadOnly = false,
   } = useWorkspace();
@@ -151,6 +156,19 @@ export const BaseView: React.FC<BaseViewProps> = ({
     base.activeViewId || base.views[0]?.id || 'view-table'
   );
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
+  const [recordMenuTarget, setRecordMenuTarget] =
+    useState<BaseRecordContextMenuTarget | null>(null);
+
+  const openRecordFullPage = useCallback(
+    (noteId: string) => {
+      if (base.systemKind === 'members') {
+        onOpenNote(noteId, { metaKey: true } as React.MouseEvent);
+        return;
+      }
+      workspaceOpenNote(noteId);
+    },
+    [base.systemKind, onOpenNote, workspaceOpenNote]
+  );
   const [search, setSearch] = useState('');
   const [nameDraft, setNameDraft] = useState(base.name);
   const [descDraft, setDescDraft] = useState(base.description || '');
@@ -172,6 +190,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
     setCoverHeightDraft(null);
     setShowCoverPicker(false);
     setEditingRecordId(null);
+    setRecordMenuTarget(null);
     setCoverPosDraft(
       typeof base.coverPosition === 'number'
         ? Math.min(100, Math.max(0, base.coverPosition))
@@ -1125,6 +1144,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
             records={visibleRecords}
             visibleProps={visibleProps}
             onOpenRecord={(id, e) => onOpenNote(id, e)}
+            onOpenRecordFull={openRecordFullPage}
             onRenameRecord={canRenameRecord ? effectiveRenameNote : undefined}
             editingRecordId={editingRecordId}
             onEditingRecordChange={setEditingRecordId}
@@ -1290,7 +1310,20 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           if (isEditingCard) return;
                           onOpenNote(card.id);
                         }}
-                        className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] p-3 hover:border-[var(--accent)] transition cursor-pointer group"
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setRecordMenuTarget({
+                            record: card,
+                            x: e.clientX,
+                            y: e.clientY,
+                          });
+                        }}
+                        className={`rounded-lg border bg-[var(--vsc-elevated)] p-3 hover:border-[var(--accent)] transition cursor-pointer group ${
+                          recordMenuTarget?.record.id === card.id
+                            ? 'border-[var(--accent)]'
+                            : 'border-[var(--vsc-border)]'
+                        }`}
                         style={{ boxShadow: 'var(--shadow-sm)' }}
                       >
                         {cardParent && (
@@ -1525,7 +1558,20 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   if (isEditingCard) return;
                   onOpenNote(card.id);
                 }}
-                className="rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] overflow-hidden hover:border-[var(--accent)] transition cursor-pointer group flex flex-col"
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setRecordMenuTarget({
+                    record: card,
+                    x: e.clientX,
+                    y: e.clientY,
+                  });
+                }}
+                className={`rounded-md border bg-[var(--vsc-elevated)] overflow-hidden hover:border-[var(--accent)] transition cursor-pointer group flex flex-col ${
+                  recordMenuTarget?.record.id === card.id
+                    ? 'border-[var(--accent)]'
+                    : 'border-[var(--vsc-border)]'
+                }`}
                 style={{ boxShadow: 'var(--shadow-sm)' }}
               >
                 {/* Cover Preview Strip (16:9) */}
@@ -1646,6 +1692,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
             records={visibleRecords}
             visibleProps={visibleProps}
             onOpenRecord={(id, e) => onOpenNote(id, e)}
+            onOpenRecordFull={openRecordFullPage}
             onRenameRecord={canRenameRecord ? effectiveRenameNote : undefined}
             editingRecordId={editingRecordId}
             onEditingRecordChange={setEditingRecordId}
@@ -1793,6 +1840,15 @@ export const BaseView: React.FC<BaseViewProps> = ({
                             key={item.id}
                             type="button"
                             onClick={() => onOpenNote(item.id)}
+                            onContextMenu={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setRecordMenuTarget({
+                                record: item,
+                                x: e.clientX,
+                                y: e.clientY,
+                              });
+                            }}
                             style={{ backgroundColor: c.bg, color: c.fg }}
                             className="w-full text-left px-1.5 py-0.5 rounded text-[11px] font-medium truncate hover:brightness-95 transition cursor-pointer flex items-center gap-1"
                           >
@@ -1816,6 +1872,15 @@ export const BaseView: React.FC<BaseViewProps> = ({
           </div>
         )}
       </div>
+      <BaseRecordContextMenu
+        target={recordMenuTarget}
+        isMembersBase={base.systemKind === 'members'}
+        readOnly={readOnly}
+        onClose={() => setRecordMenuTarget(null)}
+        onOpenSidePeek={(id) => onOpenNote(id)}
+        onOpenFullPage={openRecordFullPage}
+        onRename={canRenameRecord ? (id) => setEditingRecordId(id) : undefined}
+      />
     </div>
   );
 };

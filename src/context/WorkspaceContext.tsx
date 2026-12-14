@@ -29,6 +29,10 @@ export interface WorkspaceContextValue {
   onOpenNote: (noteId: string) => void;
   onPeekNote: (noteId: string) => void;
   onRenameNote?: (noteId: string, newTitle: string) => Promise<void>;
+  onDuplicateNote?: (
+    noteId: string,
+    options?: { openTab?: boolean }
+  ) => Promise<void>;
   onDeleteNote?: (noteId: string) => Promise<void> | void;
   onOpenBase: (baseId: string) => void;
   onOpenMembers?: (highlightMemberId?: string) => void;

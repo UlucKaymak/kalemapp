@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Base Öğelerinde Sağ Tık Bağlam Menüsü (`BaseRecordContextMenu`)
+- **`BaseRecordContextMenu.tsx`, `BaseTableView.tsx`, `BaseListView.tsx`, `BaseView.tsx`, `InlineBaseNode.tsx`, `BasePropertyCell.tsx`, `App.tsx`, `WorkspaceContext.tsx`:**
+  - Hem tam sayfa Base'lerde hem de sayfa içi gömülü Inline Base'lerde tüm görünümlere (**Table, List, Board, Gallery, Calendar**) kayıt bazlı sağ tık bağlam menüsü eklendi.
+  - Menü aksiyonları: **Yan panelde aç**, **Tam sayfada aç**, **Yeniden adlandır** (satır içi başlık düzenleme), **Alt öğe ekle** (alt öğeler etkinse), **Favorilere ekle / çıkar**, **Bağlantıyı kopyala (`[[...]]`)**, **Çoğalt** (Base'ten ayrılmadan, çift yönlü ilişki senkronizasyonuyla), hücreye sağ tıklandıysa **"Özelliği düzenle"** ve **Sil**.
+  - Tablo/Liste satırlarında bir özellik hücresine sağ tıklandığında da satır bağlam menüsü açılır ve ilgili özelliği düzenleme seçeneği menü içinde sunulur.
+
 ### 2026-12-14 — Base'lerde Aktif Filtrelere Göre Yeni Sayfa Oluşturma & Satır İçi Ad Düzenleme
 - **`shared/baseEngine.ts`, `tests/core.test.ts`:**
   - `buildNewRecordFromFilters` motoru eklendi: hem tam sayfa Base'lerde (`BaseView`) hem de sayfa içi gömülü Base'lerde (`InlineBaseNode`, `filterStr` hızlı filtreleri dahil) `+ New` / `Yeni Not` / `Yeni Kart` / `Yeni kayıt` düğmesine basıldığında oluşturulan sayfa, aktif görünümün tüm filtre kurallarına (`status`, `select`, `priority`, `person`, `multi_select`, `tags`, `relation`, `checkbox`, `number` `=`/`>`/`<`, `date`, `text`, `title`, `is_empty`, `is_not_empty`, `not_equals`, `not_contains`) ve grup/sütun/takvim günü bağlamına uygun frontmatter ile oluşturulur.

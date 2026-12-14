@@ -2240,7 +2240,8 @@ export const App: React.FC = () => {
   );
 
   const handleDuplicateNote = useCallback(
-    async (noteId: string) => {
+    async (noteId: string, options?: { openTab?: boolean }) => {
+      if (!canEditContentRef.current) return;
       const existing = await client.readNote(noteId);
       if (!existing) return;
       const copySuffix = locale === 'en' ? '(Copy)' : '(Kopya)';
@@ -2253,17 +2254,20 @@ export const App: React.FC = () => {
         },
         content: existing.content,
       });
+      await syncTwoWayRelations(created, {}, created.frontmatter);
       const index = await client.scanVault();
       setVault(index);
       setLoadedNotes((prev) => ({ ...prev, [created.id]: created }));
-      openTabInGroup({
-        id: `note:${created.id}`,
-        kind: 'note',
-        title: created.title,
-        icon: created.icon,
-      });
+      if (options?.openTab !== false) {
+        openTabInGroup({
+          id: `note:${created.id}`,
+          kind: 'note',
+          title: created.title,
+          icon: created.icon,
+        });
+      }
     },
-    [client, locale, openTabInGroup]
+    [client, locale, openTabInGroup, syncTwoWayRelations]
   );
 
   const handleDeleteNote = useCallback(
@@ -4042,6 +4046,7 @@ export const App: React.FC = () => {
       onOpenNote: openNote,
       onPeekNote: openPeekNote,
       onRenameNote: handleRenameNote,
+      onDuplicateNote: handleDuplicateNote,
       onDeleteNote: handleDeleteNote,
       onOpenBase: (baseId: string) => openDatabase(baseId),
       onOpenMembers: (highlightId?: string) => openMembersTab(highlightId),
@@ -4079,6 +4084,7 @@ export const App: React.FC = () => {
       openNote,
       openPeekNote,
       handleRenameNote,
+      handleDuplicateNote,
       handleDeleteNote,
       openDatabase,
       openMembersTab,
