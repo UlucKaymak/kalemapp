@@ -2,10 +2,13 @@ import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import type { ResolvedLocale, VaultKind } from '@shared/types';
 import {
-  AlertTriangle,
-  Check,
+  ArrowRight,
+  EyeOff,
+  FileCheck2,
   HardDrive,
-  Shield,
+  ShieldCheck,
+  Unlock,
+  UserCheck,
   Users,
   X,
 } from 'lucide-react';
@@ -18,6 +21,18 @@ interface VaultKindConfirmModalProps {
   onConfirm: () => void;
   onCancel: () => void;
 }
+
+interface ChangeRow {
+  icon: React.ReactNode;
+  title: string;
+  description: React.ReactNode;
+}
+
+const InlineCode: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <code className="font-mono-code text-[11px] px-1 py-[1px] rounded bg-[var(--vsc-subtle)] text-[var(--text-primary)]">
+    {children}
+  </code>
+);
 
 export const VaultKindConfirmModal: React.FC<VaultKindConfirmModalProps> = ({
   open,
@@ -44,33 +59,97 @@ export const VaultKindConfirmModal: React.FC<VaultKindConfirmModalProps> = ({
 
   if (!open) return null;
 
-  const changes = toTeam
+  const rows: ChangeRow[] = toTeam
     ? isEn
       ? [
-          'Creates .kalem/team.json and .kalem/members.json inside this Vault (your Markdown notes stay untouched).',
-          'Registers your Global Profile as the initial Owner if the Vault has no active members yet.',
-          'Enables Team Settings, the Members tab, Explorer Members section, Title Bar avatar stack, @Team Inbox, and role-based permissions.',
+          {
+            icon: <Users size={13} />,
+            title: 'Team workspace',
+            description: 'Enables Members, @Team Inbox, avatars, and role permissions.',
+          },
+          {
+            icon: <UserCheck size={13} />,
+            title: 'Initial Owner',
+            description: 'Registers your profile as Owner if no active members exist.',
+          },
+          {
+            icon: <FileCheck2 size={13} />,
+            title: 'Notes stay untouched',
+            description: (
+              <>
+                Stores team metadata inside <InlineCode>.kalem/</InlineCode> only.
+              </>
+            ),
+          },
         ]
       : [
-          'Bu Vault içinde .kalem/team.json ve .kalem/members.json dosyaları oluşturulur (Markdown notlarına dokunulmaz).',
-          'Vault\'ta henüz aktif üye yoksa Global Profilin otomatik ilk Sahip (Owner) olarak eklenir.',
-          'Ekip & Kimlik ayarları, Üyeler sekmesi, Gezgin Üyeler bölümü, üst bar avatarları, @Ekip Gelen Kutusu ve rol bazlı yetki kilitleri açılır.',
+          {
+            icon: <Users size={13} />,
+            title: 'Ekip çalışma alanı',
+            description: 'Üyeler, @Ekip Gelen Kutusu, avatarlar ve rol yetkileri açılır.',
+          },
+          {
+            icon: <UserCheck size={13} />,
+            title: 'İlk Sahip ataması',
+            description: 'Aktif üye yoksa profilin otomatik Sahip olarak eklenir.',
+          },
+          {
+            icon: <FileCheck2 size={13} />,
+            title: 'Notlarına dokunulmaz',
+            description: (
+              <>
+                Ekip verileri yalnızca <InlineCode>.kalem/</InlineCode> içinde tutulur.
+              </>
+            ),
+          },
         ]
     : isEn
       ? [
-          'Hides Team Settings, Members tab, Explorer Members section, Title Bar avatars, and @Team Inbox for this Vault.',
-          'Disables role-based read-only locks so you have full local editing control.',
-          'Your .kalem/members.json file is safely kept on disk in case you switch back to Team mode later.',
+          {
+            icon: <EyeOff size={13} />,
+            title: 'Team UI hidden',
+            description: 'Hides Members, @Team Inbox, avatars, and Team settings.',
+          },
+          {
+            icon: <Unlock size={13} />,
+            title: 'Full local editing',
+            description: 'Disables role-based read-only locks across this Vault.',
+          },
+          {
+            icon: <ShieldCheck size={13} />,
+            title: 'Member data preserved',
+            description: (
+              <>
+                <InlineCode>.kalem/members.json</InlineCode> stays safely on disk.
+              </>
+            ),
+          },
         ]
       : [
-          'Bu Vault için Ekip & Kimlik ayarları, Üyeler sekmesi, Gezgin Üyeler bölümü, üst bar avatarları ve @Ekip Gelen Kutusu gizlenir.',
-          'Rol bazlı salt-okunur kilitler devre dışı bırakılır ve tam yerel düzenleme açılır.',
-          'Disk üzerindeki .kalem/members.json dosyan silinmez; ileride tekrar Ekip moduna dönersen üyelerin korunur.',
+          {
+            icon: <EyeOff size={13} />,
+            title: 'Ekip arayüzü gizlenir',
+            description: 'Üyeler, @Ekip Gelen Kutusu, avatarlar ve Ekip ayarları gizlenir.',
+          },
+          {
+            icon: <Unlock size={13} />,
+            title: 'Tam yerel düzenleme',
+            description: 'Rol bazlı salt-okunur kilitler devre dışı bırakılır.',
+          },
+          {
+            icon: <ShieldCheck size={13} />,
+            title: 'Üye verileri korunur',
+            description: (
+              <>
+                <InlineCode>.kalem/members.json</InlineCode> diskte güvenle saklanır.
+              </>
+            ),
+          },
         ];
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[220] flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-4"
+      className="fixed inset-0 z-[220] flex items-center justify-center bg-black/60 backdrop-blur-[3px] p-4 select-none"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onCancel();
       }}
@@ -78,101 +157,135 @@ export const VaultKindConfirmModal: React.FC<VaultKindConfirmModalProps> = ({
       <div
         role="dialog"
         aria-modal="true"
+        aria-labelledby="vault-kind-modal-title"
         style={{ boxShadow: 'var(--shadow-lg)' }}
-        className="w-full max-w-[460px] rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-[var(--text-primary)] overflow-hidden"
+        className="w-full max-w-[400px] rounded-2xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-[var(--text-primary)] p-5"
       >
-        {/* Header */}
-        <div className="px-5 pt-5 pb-3 flex items-start justify-between gap-3">
-          <div className="flex items-start gap-3 min-w-0">
-            <span
-              className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                toTeam
-                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                  : 'bg-[var(--vsc-subtle)] text-[var(--text-primary)]'
-              }`}
-            >
-              {toTeam ? <Users size={18} /> : <HardDrive size={18} />}
-            </span>
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+        {/* Top bar: Mode transition pill + Close */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[11px]">
+            <span className="inline-flex items-center gap-1 text-[var(--text-muted)]">
+              {toTeam ? <HardDrive size={11} /> : <Users size={11} />}
+              <span>
                 {toTeam
                   ? isEn
-                    ? 'Switch to Team Vault?'
-                    : 'Ekip Vault\'una Geçilsin mi?'
+                    ? 'Personal'
+                    : 'Kişisel'
                   : isEn
-                    ? 'Switch to Personal Vault?'
-                    : 'Kişisel Vault\'a Geçilsin mi?'}
-              </h3>
-              <p className="text-xs text-[var(--text-muted)] mt-0.5 truncate">
-                {vaultName}
-              </p>
-            </div>
+                    ? 'Team'
+                    : 'Ekip'}
+              </span>
+            </span>
+            <ArrowRight size={11} className="text-[var(--text-muted)]" />
+            <span className="inline-flex items-center gap-1 font-medium text-[var(--text-primary)]">
+              {toTeam ? (
+                <Users size={11} className="text-[var(--accent)]" />
+              ) : (
+                <HardDrive size={11} className="text-[var(--text-primary)]" />
+              )}
+              <span>
+                {toTeam
+                  ? isEn
+                    ? 'Team'
+                    : 'Ekip'
+                  : isEn
+                    ? 'Personal'
+                    : 'Kişisel'}
+              </span>
+            </span>
           </div>
+
           <button
             type="button"
             onClick={onCancel}
-            className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+            aria-label={isEn ? 'Close' : 'Kapat'}
+            className="p-1 -mr-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
           >
             <X size={15} />
           </button>
         </div>
 
-        {/* Body: What settings & features will change */}
-        <div className="px-5 pb-4 space-y-3">
-          <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/70 p-3 space-y-2">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-              {toTeam ? (
-                <Shield size={12} className="text-[var(--accent)]" />
+        {/* Title & Vault context */}
+        <div className="mt-4">
+          <h3
+            id="vault-kind-modal-title"
+            className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--text-primary)] leading-snug"
+          >
+            {toTeam
+              ? isEn
+                ? 'Switch to Team Vault'
+                : 'Ekip Vault\'una Geç'
+              : isEn
+                ? 'Switch to Personal Vault'
+                : 'Kişisel Vault\'a Geç'}
+          </h3>
+          <p className="mt-1 text-[12.5px] text-[var(--text-muted)] leading-relaxed">
+            {toTeam ? (
+              isEn ? (
+                <>
+                  <span className="text-[var(--text-secondary)] font-medium">{vaultName}</span> will
+                  be set up for team collaboration.
+                </>
               ) : (
-                <AlertTriangle size={12} className="text-[var(--ochre)]" />
-              )}
-              <span>
-                {isEn
-                  ? 'Settings & features that will change:'
-                  : 'Değişecek ayarlar ve özellikler:'}
-              </span>
-            </div>
-            <ul className="space-y-1.5 text-[11.5px] text-[var(--text-secondary)] leading-relaxed">
-              {changes.map((line, i) => (
-                <li key={i} className="flex items-start gap-2">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0" />
-                  <span>{line}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <p className="text-[11.5px] text-[var(--text-muted)]">
-            {isEn
-              ? 'Are you sure you want to change this Vault mode?'
-              : 'Bu Vault\'un çalışma modunu değiştirmek istediğine emin misin?'}
+                <>
+                  <span className="text-[var(--text-secondary)] font-medium">{vaultName}</span> ekip
+                  iş birliği için yapılandırılacak.
+                </>
+              )
+            ) : isEn ? (
+              <>
+                <span className="text-[var(--text-secondary)] font-medium">{vaultName}</span> will
+                return to private local mode.
+              </>
+            ) : (
+              <>
+                <span className="text-[var(--text-secondary)] font-medium">{vaultName}</span> yerel
+                kişisel moda dönecek.
+              </>
+            )}
           </p>
         </div>
 
-        {/* Footer Actions */}
-        <div className="px-5 py-3 border-t border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 flex items-center justify-end gap-2">
+        {/* Clean scannable change rows */}
+        <ul className="mt-4 pt-4 border-t border-[var(--vsc-border)] space-y-3">
+          {rows.map((row, idx) => (
+            <li key={idx} className="flex items-start gap-2.5">
+              <span className="mt-0.5 w-6 h-6 rounded-md bg-[var(--vsc-subtle)]/80 text-[var(--text-secondary)] flex items-center justify-center shrink-0">
+                {row.icon}
+              </span>
+              <div className="min-w-0 leading-snug">
+                <div className="text-[12px] font-medium text-[var(--text-primary)]">
+                  {row.title}
+                </div>
+                <div className="text-[11.5px] text-[var(--text-muted)] mt-0.5 leading-relaxed">
+                  {row.description}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        {/* Actions */}
+        <div className="mt-5 flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={onCancel}
-            className="px-3 py-1.5 rounded-md border border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition"
+            className="px-3.5 py-1.5 rounded-lg text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
           >
             {isEn ? 'Cancel' : 'Vazgeç'}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
+            className="px-4 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[12px] font-medium transition cursor-pointer"
           >
-            <Check size={13} />
-            <span>
-              {toTeam
-                ? isEn
-                  ? 'Yes, Switch to Team Vault'
-                  : 'Evet, Ekip Vault\'una Geç'
-                : isEn
-                  ? 'Yes, Switch to Personal Vault'
-                  : 'Evet, Kişisel Vault\'a Geç'}
-            </span>
+            {toTeam
+              ? isEn
+                ? 'Switch to Team'
+                : 'Ekip Moduna Geç'
+              : isEn
+                ? 'Switch to Personal'
+                : 'Kişisel Moda Geç'}
           </button>
         </div>
       </div>
