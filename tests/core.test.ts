@@ -20,13 +20,16 @@ import {
   evaluateRollup,
   applyBaseFiltersAndSorts,
   buildBaseHierarchy,
+  canReparentRecord,
   collectSubtreeRecords,
   computeColumnCalculation,
+  computeSubItemProgress,
   computeTwoWayRelationSyncPatches,
   findPairedRelation,
   getBaseSourceFolder,
   noteMatchesBase,
   parseBaseFileContent,
+  pickDefaultStatusValue,
   resolveRelationFolder,
   resolveSubItemConfig,
   serializeBaseFileContent,
@@ -1728,6 +1731,35 @@ describe('Base Table View — Hierarchical Sub-Items Engine', () => {
     const tree = buildBaseHierarchy([a, b, c], [a, b, c], subConfig);
     const flattened = collectSubtreeRecords(tree.rootRecords, tree.childrenByParent);
     expect(flattened.map((r) => r.name).sort()).toEqual(['Task A', 'Task B', 'Task C']);
+  });
+
+  it('computes subtask progress, prevents cycle reparenting, and picks not_started default status', () => {
+    const doneTask = makeTask('Child 1', { status: 'Done' });
+    const wipTask = makeTask('Child 2', { status: 'In progress' });
+    const progress = computeSubItemProgress([doneTask, wipTask], taskBase);
+    expect(progress).toEqual({ done: 1, total: 2, hasCompletionProp: true });
+
+    const parentMap = new Map<string, string>([
+      ['mid', 'root'],
+      ['leaf', 'mid'],
+    ]);
+    expect(canReparentRecord('root', 'leaf', parentMap)).toBe(false);
+    expect(canReparentRecord('root', 'mid', parentMap)).toBe(false);
+    expect(canReparentRecord('leaf', 'root', parentMap)).toBe(true);
+    expect(canReparentRecord('other', 'leaf', parentMap)).toBe(true);
+
+    expect(
+      pickDefaultStatusValue({
+        key: 'status',
+        label: 'Status',
+        type: 'status',
+        options: [
+          { value: 'Done', color: 'sage', group: 'finished' },
+          { value: 'Not started', color: 'slate', group: 'not_started' },
+          { value: 'In progress', color: 'blue', group: 'in_progress' },
+        ],
+      })
+    ).toBe('Not started');
   });
 });
 

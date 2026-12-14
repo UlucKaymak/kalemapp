@@ -25,6 +25,18 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Kapsamlı Base Subtask Deneyimi (Tablo, Liste, Pano & Sayfa İçi Alt Öğeler)
+- **Motor Yardımcıları (`shared/baseEngine.ts`):**
+  - `computeSubItemProgress` (`done/total` alt görev ilerleme hesabı), `canReparentRecord` (döngü korumalı sürükle-bırak ebeveyn değiştirme kontrolü) ve `pickDefaultStatusValue` (yeni görev/alt görevlerin `Done` yerine her zaman `not_started` durumunda açılması) eklendi.
+- **Tablo Görünümünde Gelişmiş Subtask Akışı (`src/components/database/BaseTableView.tsx`):**
+  - **Satır İçi Hızlı Alt Öğe Ekleme:** `+ Yeni alt öğe` / `+ Alt` tıklandığında satır içi başlık kutusu açılır; `Enter` ile ardışık hızlı alt öğe eklenir (boş bırakılırsa `New Page`).
+  - **Sürükle-Bırak ile Alt Öğe Yapma & Kök Düzeye Çıkarma:** Satırlar tutamaçtan (`GripVertical`) başka bir satırın üzerine sürüklenerek alt öğe yapılabilir; alt öğeler üstte beliren bırakma şeridine sürüklenerek veya hover `Üst düzeye çıkar` (`CornerLeftUp`) düğmesiyle tek tıkla kök düzeye taşınabilir.
+  - **İlerleme Rozeti & Aramada Otomatik Genişletme:** Üst satırlarda canlı `tamamlanan/toplam` rozeti (`done === total` olunca yeşil) gösterilir ve arama yapılırken eşleşen alt öğelerin üst satırları otomatik açılır.
+- **Liste, Pano (Kanban) & Sayfa İçi Subtask Yönetimi (`BaseListView.tsx`, `BaseView.tsx`, `InlineBaseNode.tsx`, `PropertiesBar.tsx`):**
+  - **Liste Görünümü:** Çok seviyeli açılır alt öğeler, ilerleme rozeti ve satır içi `+ Yeni alt öğe` eklendi.
+  - **Pano (Kanban) Kartları:** Alt görev kartlarında `↳ Üst Görev` bağlantısı; üst görev kartlarında açılır-kapanır `2/4 alt öğe` mini listesi ve kart içi `+ Yeni alt öğe` eklendi.
+  - **Üst Görev Sayfası (`PropertiesBar`):** Alt öğe destekli Base kayıtlarının sayfasında katlanabilir **Alt Öğeler (Sub-items)** paneli, satır içi canlı durum/onay kutusu düzenleme ve doğrudan sayfa içinden `+ Yeni alt öğe` ekleme özelliği eklendi.
+
 ### 2026-12-14 — Hazır Yeni Not Şablonlarını Silme Desteği
 - `src/components/vscode/TemplateSettingsSection.tsx` güncellendi:
   - Önceden yalnızca özel (custom) şablonlarda görünen **Şablonu Sil** (`Trash2`) düğmesi artık `Blank Note` dışındaki tüm hazır (built-in) şablonlar (`Weekly Meeting Note`, `Quick Note`, `Reminder`, `Daily Note`, `Hourly Focus Log`) için de hem üst araç çubuğunda hem sol şablon listesi satırlarında (hover ile) görünür ve silme işlemini kalıcı olarak uygular; istenirse üstteki **Varsayılanlara Sıfırla** ile tüm hazır şablonlar geri getirilebilir.

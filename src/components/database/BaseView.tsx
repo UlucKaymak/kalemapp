@@ -9,8 +9,12 @@ import type {
 } from '@shared/types';
 import {
   applyBaseFiltersAndSorts,
+  buildBaseHierarchy,
+  computeSubItemProgress,
   getBaseSourceFolder,
   noteMatchesBase,
+  pickDefaultStatusValue,
+  resolveSubItemConfig,
   toStringList,
 } from '@shared/baseEngine';
 import {
@@ -32,6 +36,8 @@ import { useI18n } from '@/lib/i18n';
 import {
   ChevronLeft,
   ChevronRight,
+  CornerDownRight,
+  ListTree,
   Plus,
   Search,
 } from 'lucide-react';
@@ -175,9 +181,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
     () => localStorage.getItem('terracota_base_tools_collapsed') === 'true'
   );
 
-  // Kanban drag state
+  // Kanban drag & card sub-item expand state
   const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
+  const [expandedBoardCards, setExpandedBoardCards] = useState<Record<string, boolean>>({});
 
   // Calendar month state
   const now = new Date();
@@ -245,30 +252,47 @@ export const BaseView: React.FC<BaseViewProps> = ({
     onUpdateBaseConfig({ ...base, properties: nextProps });
   };
 
-  const handleQuickAdd = async (overrides: Partial<NoteFrontmatter> = {}) => {
+  const handleQuickAdd = async (
+    overrides: Partial<NoteFrontmatter> = {},
+    customTitle?: string
+  ) => {
     if (readOnly) return;
-    if (onQuickAddOverride && Object.keys(overrides).length === 0) {
+    if (onQuickAddOverride && Object.keys(overrides).length === 0 && !customTitle) {
       onQuickAddOverride();
       return;
     }
-    const today = new Date().toISOString().slice(0, 10);
     const defaults: NoteFrontmatter = {};
     for (const prop of base.properties) {
-      if (prop.type === 'status' && prop.options?.[0]) {
-        defaults[prop.key] = prop.options[0].value;
-      } else if (prop.type === 'priority' && prop.options?.[1]) {
-        defaults[prop.key] = prop.options[1].value;
-      } else if (prop.type === 'date') {
-        defaults[prop.key] = today;
+      if (prop.type === 'status') {
+        const defStatus = pickDefaultStatusValue(prop);
+        if (defStatus) defaults[prop.key] = defStatus;
       } else if (prop.type === 'checkbox') {
         defaults[prop.key] = false;
       }
     }
-    await onCreateRecord(getBaseSourceFolder(base), 'New Page', {
+    const cleanTitle = customTitle?.trim() || 'New Page';
+    await onCreateRecord(getBaseSourceFolder(base), cleanTitle, {
       ...defaults,
       ...overrides,
     });
   };
+
+  // Sub-item hierarchy summary for Board card badges & expandable subtask lists
+  const activeSubConfig = useMemo(
+    () => resolveSubItemConfig(base, activeView, allBases),
+    [base, activeView, allBases]
+  );
+
+  const boardHierarchy = useMemo(
+    () => buildBaseHierarchy(baseNotes, baseNotes, activeSubConfig),
+    [baseNotes, activeSubConfig]
+  );
+
+  const noteByIdMap = useMemo(() => {
+    const m = new Map<string, NoteSummary>();
+    for (const n of baseNotes) m.set(n.id, n);
+    return m;
+  }, [baseNotes]);
 
   // Grouping logic for Board View
   const groupableProps = useMemo(
@@ -512,8 +536,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   </select>
                 )}
 
-                {/* Sub-items hierarchy configuration for Table view */}
-                {activeView.type === 'table' && (
+                {/* Sub-items hierarchy configuration for Table, List & Board views */}
+                {(activeView.type === 'table' ||
+                  activeView.type === 'list' ||
+                  activeView.type === 'board') && (
                   <BaseSubItemsTrigger
                     base={base}
                     allBases={allBases}
@@ -606,12 +632,15 @@ export const BaseView: React.FC<BaseViewProps> = ({
             allBases={allBases}
             allNotes={allNotes}
             baseNotes={baseNotes}
+            searchQuery={search}
             view={activeView}
             records={visibleRecords}
             visibleProps={visibleProps}
             onOpenRecord={(id) => onOpenNote(id)}
             onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
-            onCreateRecord={(overrides) => handleQuickAdd(overrides)}
+            onCreateRecord={(overrides, customTitle) =>
+              handleQuickAdd(overrides, customTitle)
+            }
             onAddOption={handleAddOptionToProperty}
             onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
             onChangeView={patchActiveView}
@@ -735,7 +764,23 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   </div>
 
                   <div className="space-y-2">
-                    {colCards.map((card) => (
+                    {colCards.map((card) => {
+                      const cardChildren = activeSubConfig.enabled
+                        ? boardHierarchy.childrenByParent.get(card.id) || []
+                        : [];
+                      const cardParentId = activeSubConfig.enabled
+                        ? boardHierarchy.parentByChildId.get(card.id)
+                        : undefined;
+                      const cardParent = cardParentId
+                        ? noteByIdMap.get(cardParentId)
+                        : undefined;
+                      const cardProgress =
+                        cardChildren.length > 0
+                          ? computeSubItemProgress(cardChildren, base)
+                          : null;
+                      const isCardSubExpanded = Boolean(expandedBoardCards[card.id]);
+
+                      return (
                       <div
                         key={card.id}
                         draggable
@@ -752,6 +797,20 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] p-3 hover:border-[var(--accent)] transition cursor-pointer group"
                         style={{ boxShadow: 'var(--shadow-sm)' }}
                       >
+                        {cardParent && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenNote(cardParent.id);
+                            }}
+                            className="inline-flex items-center gap-1 text-[10.5px] text-[var(--text-muted)] hover:text-[var(--accent)] mb-1 max-w-full cursor-pointer outline-none"
+                            title={cardParent.title}
+                          >
+                            <CornerDownRight size={10} className="shrink-0" />
+                            <span className="truncate">{cardParent.title}</span>
+                          </button>
+                        )}
                         <div className="flex items-start gap-2 mb-2">
                           <AppIcon
                             icon={card.icon}
@@ -781,8 +840,113 @@ export const BaseView: React.FC<BaseViewProps> = ({
                               />
                             ))}
                         </div>
+
+                        {cardChildren.length > 0 && cardProgress && (
+                          <div
+                            className="mt-2 pt-2 border-t border-[var(--vsc-border)]/60"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedBoardCards((prev) => ({
+                                  ...prev,
+                                  [card.id]: !prev[card.id],
+                                }))
+                              }
+                              className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                            >
+                              <ChevronRight
+                                size={11}
+                                className="transition-transform"
+                                style={{
+                                  transform: isCardSubExpanded
+                                    ? 'rotate(90deg)'
+                                    : 'rotate(0deg)',
+                                }}
+                              />
+                              <ListTree size={11} />
+                              <span className="font-mono-code">
+                                {cardProgress.hasCompletionProp
+                                  ? `${cardProgress.done}/${cardProgress.total}`
+                                  : cardChildren.length}
+                              </span>
+                              <span>
+                                {isEn
+                                  ? cardChildren.length === 1
+                                    ? 'sub-item'
+                                    : 'sub-items'
+                                  : 'alt öğe'}
+                              </span>
+                            </button>
+
+                            {isCardSubExpanded && (
+                              <div className="mt-1.5 space-y-1 pl-1">
+                                {cardChildren.map((sub) => {
+                                  const statusProp = base.properties.find(
+                                    (p) => p.type === 'status'
+                                  );
+                                  const subStatus = statusProp
+                                    ? String(sub.frontmatter[statusProp.key] || '')
+                                    : '';
+                                  return (
+                                    <button
+                                      key={sub.id}
+                                      type="button"
+                                      onClick={() => onOpenNote(sub.id)}
+                                      className="w-full flex items-center justify-between gap-2 px-1.5 py-1 rounded hover:bg-[var(--notion-hover)] text-left text-[11.5px] text-[var(--text-primary)] cursor-pointer outline-none"
+                                    >
+                                      <span className="flex items-center gap-1.5 min-w-0">
+                                        <AppIcon
+                                          icon={sub.icon}
+                                          fallback="file-text"
+                                          size={11}
+                                          className="text-[var(--text-muted)]"
+                                        />
+                                        <span className="truncate">{sub.title}</span>
+                                      </span>
+                                      {subStatus && statusProp && (
+                                        <span
+                                          className="w-2 h-2 rounded-full shrink-0"
+                                          style={{
+                                            backgroundColor: getOptionColors(
+                                              statusProp.options,
+                                              subStatus
+                                            ).dot,
+                                          }}
+                                          title={subStatus}
+                                        />
+                                      )}
+                                    </button>
+                                  );
+                                })}
+                                {activeSubConfig.parentKey && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const parentProp = base.properties.find(
+                                        (p) => p.key === activeSubConfig.parentKey
+                                      );
+                                      void handleQuickAdd({
+                                        [activeSubConfig.parentKey!]:
+                                          parentProp?.multiRelation
+                                            ? [card.name]
+                                            : card.name,
+                                      });
+                                    }}
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                                  >
+                                    <Plus size={10} />
+                                    <span>{isEn ? 'New sub-item' : 'Yeni alt öğe'}</span>
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
                   <button
@@ -886,13 +1050,18 @@ export const BaseView: React.FC<BaseViewProps> = ({
         {activeView.type === 'list' && (
           <BaseListView
             base={base}
+            allBases={allBases}
             allNotes={allNotes}
+            baseNotes={baseNotes}
+            searchQuery={search}
             view={activeView}
             records={visibleRecords}
             visibleProps={visibleProps}
             onOpenRecord={(id) => onOpenNote(id)}
             onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
-            onCreateRecord={(overrides) => handleQuickAdd(overrides)}
+            onCreateRecord={(overrides, customTitle) =>
+              handleQuickAdd(overrides, customTitle)
+            }
             onAddOption={handleAddOptionToProperty}
             onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
           />

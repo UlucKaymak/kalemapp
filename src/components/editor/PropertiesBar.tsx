@@ -15,7 +15,15 @@ import {
   parsePageCustomProps,
   serializePageCustomProps,
 } from '@shared/frontmatter';
-import { getBaseSourceFolder } from '@shared/baseEngine';
+import {
+  buildBaseHierarchy,
+  computeSubItemProgress,
+  getBaseSourceFolder,
+  noteMatchesBase,
+  pickDefaultStatusValue,
+  resolveSubItemConfig,
+} from '@shared/baseEngine';
+import { AppIcon } from '@/components/common/AppIcon';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
 import { useDismissable } from '@/hooks/useDismissable';
@@ -35,6 +43,7 @@ import {
   Copy,
   GripVertical,
   Hash,
+  ListTree,
   Plus,
   Search,
   Trash2,
@@ -594,6 +603,8 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
     currentUserHandle,
     onPeekNote,
     onOpenNote,
+    onUpdateNoteFrontmatter,
+    onCreateRecord,
     onUpdateBaseConfig,
   } = useWorkspace();
   const { locale } = useI18n();
@@ -608,6 +619,9 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
     key: string;
     anchorEl: HTMLElement;
   } | null>(null);
+  const [subItemsOpen, setSubItemsOpen] = useState(true);
+  const [addingSubItem, setAddingSubItem] = useState(false);
+  const [subItemTitle, setSubItemTitle] = useState('');
 
   const closeEditMenu = useCallback(() => setEditingPropMenu(null), []);
 
@@ -618,6 +632,21 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
         : null,
     [bases, note.folder]
   );
+
+  const ownerSubConfig = useMemo(() => {
+    if (!ownerBase) return null;
+    const primaryView =
+      ownerBase.views.find((v) => v.type === 'table') || ownerBase.views[0] || { subItemProperty: undefined };
+    const cfg = resolveSubItemConfig(ownerBase, primaryView, bases);
+    return cfg.enabled ? cfg : null;
+  }, [ownerBase, bases]);
+
+  const ownerSubItems = useMemo(() => {
+    if (!ownerBase || !ownerSubConfig) return [];
+    const inBase = notes.filter((n) => noteMatchesBase(n, ownerBase));
+    const tree = buildBaseHierarchy(inBase, inBase, ownerSubConfig);
+    return tree.childrenByParent.get(note.id) || [];
+  }, [ownerBase, ownerSubConfig, notes, note.id]);
 
   const customPageProps = useMemo(
     () => parsePageCustomProps(frontmatter),
@@ -941,6 +970,179 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
             }}
           />
         </div>
+
+        {/* Interactive Notion-style Sub-items Section inside Base Record Page */}
+        {ownerSubConfig && (
+          <div className="mt-2 pt-2.5 border-t border-[var(--vsc-border)]/70">
+            {(() => {
+              const progress = computeSubItemProgress(ownerSubItems, ownerBase);
+              const statusProp = ownerBase.properties.find((p) => p.type === 'status');
+              const checkProp = !statusProp
+                ? ownerBase.properties.find((p) => p.type === 'checkbox')
+                : undefined;
+
+              const handleAddSubFromPage = async (keepAdding = false) => {
+                const cleanTitle = subItemTitle.trim() || 'New Page';
+                const defaults: NoteFrontmatter = {};
+                for (const p of ownerBase.properties) {
+                  if (p.type === 'status') {
+                    const def = pickDefaultStatusValue(p);
+                    if (def) defaults[p.key] = def;
+                  } else if (p.type === 'checkbox') {
+                    defaults[p.key] = false;
+                  }
+                }
+                if (ownerSubConfig.parentKey) {
+                  const pDef = ownerBase.properties.find(
+                    (p) => p.key === ownerSubConfig.parentKey
+                  );
+                  defaults[ownerSubConfig.parentKey] = pDef?.multiRelation
+                    ? [note.name]
+                    : note.name;
+                }
+                if (frontmatter._collection !== undefined) {
+                  defaults._collection = frontmatter._collection;
+                }
+                setSubItemTitle('');
+                if (!keepAdding) setAddingSubItem(false);
+                await onCreateRecord(
+                  getBaseSourceFolder(ownerBase),
+                  cleanTitle,
+                  defaults
+                );
+              };
+
+              return (
+                <>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <button
+                      type="button"
+                      onClick={() => setSubItemsOpen((v) => !v)}
+                      className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                    >
+                      <ChevronRight
+                        size={12}
+                        className="transition-transform"
+                        style={{
+                          transform: subItemsOpen ? 'rotate(90deg)' : 'rotate(0deg)',
+                        }}
+                      />
+                      <ListTree size={12} className="text-[var(--text-muted)]" />
+                      <span>{isEn ? 'Sub-items' : 'Alt öğeler'}</span>
+                      {ownerSubItems.length > 0 && (
+                        <span
+                          className={`text-[10px] font-mono-code px-1.5 py-0.2 rounded ${
+                            progress.hasCompletionProp &&
+                            progress.done === progress.total
+                              ? 'bg-[var(--pill-green-bg)] text-[var(--pill-green-fg)]'
+                              : 'bg-[var(--vsc-subtle)] text-[var(--text-muted)]'
+                          }`}
+                        >
+                          {progress.hasCompletionProp
+                            ? `${progress.done}/${progress.total}`
+                            : ownerSubItems.length}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+
+                  {subItemsOpen && (
+                    <div className="space-y-0.5 pl-3">
+                      {ownerSubItems.map((sub) => (
+                        <div
+                          key={sub.id}
+                          className="group/sub flex items-center justify-between gap-2 px-2 py-1 rounded-md hover:bg-[var(--notion-hover)] transition"
+                        >
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              if (e.metaKey || e.ctrlKey) onOpenNote(sub.id);
+                              else onPeekNote(sub.id);
+                            }}
+                            className="flex items-center gap-1.5 min-w-0 flex-1 text-left text-[12.5px] font-medium text-[var(--text-primary)] hover:text-[var(--accent)] cursor-pointer outline-none"
+                          >
+                            <AppIcon
+                              icon={sub.icon}
+                              fallback="file-text"
+                              size={12}
+                              className="text-[var(--text-muted)]"
+                            />
+                            <span className="truncate">{sub.title}</span>
+                          </button>
+
+                          {(statusProp || checkProp) && (
+                            <div
+                              className="shrink-0"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <BasePropertyCell
+                                note={sub}
+                                prop={(statusProp || checkProp)!}
+                                allNotes={notes}
+                                onUpdate={(patch) =>
+                                  onUpdateNoteFrontmatter(sub.id, patch)
+                                }
+                              />
+                            </div>
+                          )}
+                        </div>
+                      ))}
+
+                      {addingSubItem ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void handleAddSubFromPage(true);
+                          }}
+                          className="px-2 py-1"
+                        >
+                          <input
+                            autoFocus
+                            type="text"
+                            value={subItemTitle}
+                            onChange={(e) => setSubItemTitle(e.target.value)}
+                            onBlur={() => {
+                              if (subItemTitle.trim()) {
+                                void handleAddSubFromPage(false);
+                              } else {
+                                setAddingSubItem(false);
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                e.preventDefault();
+                                setAddingSubItem(false);
+                                setSubItemTitle('');
+                              }
+                            }}
+                            placeholder={
+                              isEn
+                                ? 'Sub-item title (Enter to add)...'
+                                : 'Alt öğe başlığı (eklemek için Enter)...'
+                            }
+                            className="w-full max-w-sm px-2 py-1 rounded bg-[var(--vsc-elevated)] border border-[var(--accent)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                          />
+                        </form>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAddingSubItem(true);
+                            setSubItemTitle('');
+                          }}
+                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] cursor-pointer outline-none"
+                        >
+                          <Plus size={11} />
+                          <span>{isEn ? 'New sub-item' : 'Yeni alt öğe'}</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
+          </div>
+        )}
 
         {/* Property Edit & Delete Popover (Base Page) */}
         {editingPropMenu && activeEditProp && (

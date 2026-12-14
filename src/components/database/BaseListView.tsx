@@ -7,7 +7,12 @@ import type {
   NoteFrontmatter,
   NoteSummary,
 } from '@shared/types';
-import { toStringList } from '@shared/baseEngine';
+import {
+  buildBaseHierarchy,
+  computeSubItemProgress,
+  resolveSubItemConfig,
+  toStringList,
+} from '@shared/baseEngine';
 import {
   BasePropertyCell,
   TagPill,
@@ -21,7 +26,10 @@ const EMPTY_GROUP_KEY = '__empty__';
 
 interface BaseListViewProps {
   base: BaseConfig;
+  allBases?: BaseConfig[];
   allNotes: NoteSummary[];
+  baseNotes?: NoteSummary[];
+  searchQuery?: string;
   view: BaseViewConfig;
   records: NoteSummary[];
   visibleProps: BasePropertyDef[];
@@ -30,14 +38,20 @@ interface BaseListViewProps {
     noteId: string,
     patch: Partial<NoteFrontmatter>
   ) => Promise<void>;
-  onCreateRecord: (overrides?: Partial<NoteFrontmatter>) => Promise<void>;
+  onCreateRecord: (
+    overrides?: Partial<NoteFrontmatter>,
+    customTitle?: string
+  ) => Promise<void>;
   onAddOption: (propKey: string, option: BaseOption) => void;
   onUpdateBase: (nextBase: BaseConfig) => void;
 }
 
 export const BaseListView: React.FC<BaseListViewProps> = ({
   base,
+  allBases = [],
   allNotes,
+  baseNotes,
+  searchQuery = '',
   view,
   records,
   visibleProps,
@@ -51,6 +65,21 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
   const isEn = locale === 'en';
   const emptyGroupLabel = isEn ? 'Empty' : 'Boş';
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [expandedParents, setExpandedParents] = useState<Record<string, boolean>>({});
+  const [addingSubForId, setAddingSubForId] = useState<string | null>(null);
+  const [subItemDraft, setSubItemDraft] = useState('');
+
+  const subConfig = useMemo(
+    () => resolveSubItemConfig(base, view, allBases),
+    [base, view, allBases]
+  );
+
+  const { rootRecords, childrenByParent, dimmedIds } = useMemo(
+    () => buildBaseHierarchy(records, baseNotes, subConfig),
+    [records, baseNotes, subConfig]
+  );
+
+  const isSearching = Boolean(searchQuery.trim());
 
   const groupProp = useMemo(() => {
     if (!view.tableGroupBy) return null;
@@ -67,25 +96,35 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
       buckets.set(opt.value, []);
     }
 
-    for (const rec of records) {
+    const isMulti =
+      groupProp.type === 'multi_select' ||
+      groupProp.type === 'person' ||
+      groupProp.type === 'relation' ||
+      groupProp.type === 'tags';
+
+    for (const rec of rootRecords) {
       const raw = rec.frontmatter[groupProp.key];
-      const vals = Array.isArray(raw)
+      const extracted = isMulti
         ? toStringList(raw)
-        : raw !== undefined && raw !== null && String(raw).trim() !== ''
-          ? [String(raw)]
-          : [EMPTY_GROUP_KEY];
-      const primary = vals[0] || EMPTY_GROUP_KEY;
-      if (!buckets.has(primary)) {
-        order.push({ value: primary, color: 'slate' });
-        buckets.set(primary, []);
+        : Array.isArray(raw)
+          ? toStringList(raw)
+          : raw !== undefined && raw !== null && String(raw).trim() !== ''
+            ? [String(raw)]
+            : [];
+      const keys = extracted.length > 0 ? extracted : [EMPTY_GROUP_KEY];
+      for (const k of keys) {
+        if (!buckets.has(k)) {
+          order.push({ value: k, color: 'slate' });
+          buckets.set(k, []);
+        }
+        buckets.get(k)!.push(rec);
       }
-      buckets.get(primary)!.push(rec);
     }
 
     return order
       .map((b) => ({ ...b, items: buckets.get(b.value) || [] }))
       .filter((g) => g.items.length > 0);
-  }, [groupProp, records]);
+  }, [groupProp, rootRecords]);
 
   const handleUpdateOptions = (propKey: string, nextOptions: BaseOption[]) => {
     onUpdateBase({
@@ -99,55 +138,214 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
   // Only render properties that actually have a value on this row (clean Notion List look)
   const hasValue = (rec: NoteSummary, prop: BasePropertyDef) => {
     if (prop.type === 'tags') return rec.tags.length > 0;
-    if (prop.type === 'created_time' || prop.type === 'formula') return true;
+    if (prop.type === 'created_time' || prop.type === 'formula' || prop.type === 'rollup') {
+      return true;
+    }
     const raw = rec.frontmatter[prop.key];
     if (raw === undefined || raw === null || raw === '') return false;
     if (Array.isArray(raw)) return raw.length > 0;
     return true;
   };
 
-  const renderRow = (rec: NoteSummary) => {
+  const startInlineSubItem = (parentRec: NoteSummary) => {
+    setExpandedParents((prev) => ({ ...prev, [parentRec.id]: true }));
+    setAddingSubForId(parentRec.id);
+    setSubItemDraft('');
+  };
+
+  const commitInlineSubItem = async (
+    parentRec: NoteSummary,
+    keepAdding = false
+  ) => {
+    const trimmed = subItemDraft.trim();
+    const overrides: Partial<NoteFrontmatter> = {};
+    if (subConfig.parentKey) {
+      const pProp = base.properties.find((p) => p.key === subConfig.parentKey);
+      overrides[subConfig.parentKey] = pProp?.multiRelation
+        ? [parentRec.name]
+        : parentRec.name;
+    }
+    if (groupProp && parentRec.frontmatter[groupProp.key] !== undefined) {
+      overrides[groupProp.key] = parentRec.frontmatter[groupProp.key];
+    }
+    if (parentRec.frontmatter._collection !== undefined) {
+      overrides._collection = parentRec.frontmatter._collection;
+    }
+    setSubItemDraft('');
+    if (!keepAdding) setAddingSubForId(null);
+    await onCreateRecord(overrides, trimmed || 'New Page');
+  };
+
+  const renderRow = (
+    rec: NoteSummary,
+    depth = 0,
+    ancestors?: Set<string>
+  ): React.ReactNode => {
+    if (ancestors?.has(rec.id)) return null;
+    const children = childrenByParent.get(rec.id) || [];
+    const hasChildren = children.length > 0;
+    const progress = hasChildren ? computeSubItemProgress(children, base) : null;
+    const isExpanded = isSearching
+      ? hasChildren
+      : (expandedParents[rec.id] ?? false);
+    const isAddingSubHere = addingSubForId === rec.id;
+    const isDimmed = dimmedIds.has(rec.id);
+    const nextAncestors = new Set(ancestors || []);
+    nextAncestors.add(rec.id);
+
     const propsToShow = visibleProps.filter(
       (p) => p.key !== groupProp?.key && hasValue(rec, p)
     );
 
     return (
-      <div
-        key={rec.id}
-        onClick={(e) => onOpenRecord(rec.id, e)}
-        className="group/row w-full flex items-center justify-between gap-4 px-2.5 py-1.5 rounded-md hover:bg-[var(--notion-hover)] transition cursor-pointer border-b border-[var(--vsc-border)]/35 last:border-b-0"
-      >
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          <AppIcon
-            icon={rec.icon}
-            fallback="file-text"
-            size={14}
-            className="text-[var(--text-muted)]"
-          />
-          <span className="text-[13px] font-medium text-[var(--text-primary)] truncate border-b border-transparent group-hover/row:border-[var(--vsc-border-strong)] leading-snug transition-colors">
-            {rec.title}
-          </span>
+      <React.Fragment key={rec.id}>
+        <div
+          onClick={(e) => onOpenRecord(rec.id, e)}
+          style={{ paddingLeft: `${10 + depth * 20}px` }}
+          className={`group/row w-full flex items-center justify-between gap-4 pr-2.5 py-1.5 rounded-md hover:bg-[var(--notion-hover)] transition cursor-pointer border-b border-[var(--vsc-border)]/35 last:border-b-0 ${
+            isDimmed ? 'opacity-55 hover:opacity-90' : ''
+          }`}
+        >
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            {subConfig.enabled && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (hasChildren) {
+                    setExpandedParents((prev) => ({
+                      ...prev,
+                      [rec.id]: !prev[rec.id],
+                    }));
+                  }
+                }}
+                className={`w-4 h-4 flex items-center justify-center rounded text-[var(--text-muted)] shrink-0 outline-none ${
+                  hasChildren
+                    ? 'hover:bg-[var(--vsc-subtle)] hover:text-[var(--text-primary)] cursor-pointer'
+                    : 'opacity-0 pointer-events-none'
+                }`}
+              >
+                <ChevronRight
+                  size={12}
+                  className="transition-transform"
+                  style={{ transform: isExpanded ? 'rotate(90deg)' : 'rotate(0deg)' }}
+                />
+              </button>
+            )}
+            <AppIcon
+              icon={rec.icon}
+              fallback="file-text"
+              size={14}
+              className="text-[var(--text-muted)]"
+            />
+            <span className="text-[13px] font-medium text-[var(--text-primary)] truncate border-b border-transparent group-hover/row:border-[var(--vsc-border-strong)] leading-snug transition-colors">
+              {rec.title}
+            </span>
+            {hasChildren && progress && (
+              <span
+                className={`text-[10px] font-mono-code px-1 py-0.2 rounded shrink-0 ${
+                  progress.hasCompletionProp &&
+                  progress.done === progress.total &&
+                  progress.total > 0
+                    ? 'bg-[var(--pill-green-bg)] text-[var(--pill-green-fg)]'
+                    : 'bg-[var(--vsc-subtle)] text-[var(--text-muted)]'
+                }`}
+              >
+                {progress.hasCompletionProp
+                  ? `${progress.done}/${progress.total}`
+                  : children.length}
+              </span>
+            )}
+            {subConfig.enabled && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  startInlineSubItem(rec);
+                }}
+                className="opacity-0 group-hover/row:opacity-100 ml-1 px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0 transition-opacity"
+                title={isEn ? 'Add sub-item' : 'Alt öğe ekle'}
+              >
+                {isEn ? '+ Sub' : '+ Alt'}
+              </button>
+            )}
+          </div>
+
+          <div
+            className="flex items-center gap-2 shrink-0 justify-end"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {propsToShow.map((prop) => (
+              <div key={prop.key} className="shrink-0">
+                <BasePropertyCell
+                  note={rec}
+                  prop={prop}
+                  allNotes={allNotes}
+                  onUpdate={(patch) => onUpdateNoteFrontmatter(rec.id, patch)}
+                  onAddOption={onAddOption}
+                  onUpdateOptions={handleUpdateOptions}
+                  onOpenNote={(id) => onOpenRecord(id)}
+                />
+              </div>
+            ))}
+          </div>
         </div>
 
-        <div
-          className="flex items-center gap-2 shrink-0 justify-end"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {propsToShow.map((prop) => (
-            <div key={prop.key} className="shrink-0">
-              <BasePropertyCell
-                note={rec}
-                prop={prop}
-                allNotes={allNotes}
-                onUpdate={(patch) => onUpdateNoteFrontmatter(rec.id, patch)}
-                onAddOption={onAddOption}
-                onUpdateOptions={handleUpdateOptions}
-                onOpenNote={(id) => onOpenRecord(id)}
-              />
+        {((isExpanded && hasChildren) || isAddingSubHere) && (
+          <>
+            {isExpanded && children.map((ch) => renderRow(ch, depth + 1, nextAncestors))}
+            <div
+              style={{ paddingLeft: `${30 + (depth + 1) * 20}px` }}
+              className="py-1 pr-2.5 border-b border-[var(--vsc-border)]/25"
+            >
+              {isAddingSubHere ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void commitInlineSubItem(rec, true);
+                  }}
+                >
+                  <input
+                    autoFocus
+                    type="text"
+                    value={subItemDraft}
+                    onChange={(e) => setSubItemDraft(e.target.value)}
+                    onBlur={() => {
+                      if (subItemDraft.trim()) {
+                        void commitInlineSubItem(rec, false);
+                      } else {
+                        setAddingSubForId(null);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        e.preventDefault();
+                        setAddingSubForId(null);
+                        setSubItemDraft('');
+                      }
+                    }}
+                    placeholder={
+                      isEn
+                        ? 'Sub-item title (Enter to add)...'
+                        : 'Alt öğe başlığı (eklemek için Enter)...'
+                    }
+                    className="w-full max-w-sm px-1.5 py-0.5 rounded bg-[var(--vsc-elevated)] border border-[var(--accent)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                  />
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => startInlineSubItem(rec)}
+                  className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                >
+                  <Plus size={11} />
+                  <span>{isEn ? 'New sub-item' : 'Yeni alt öğe'}</span>
+                </button>
+              )}
             </div>
-          ))}
-        </div>
-      </div>
+          </>
+        )}
+      </React.Fragment>
     );
   };
 
@@ -194,7 +392,7 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
 
                 {!isCollapsed && (
                   <div className="w-full border-t border-[var(--vsc-border)]/60 pt-0.5">
-                    {grp.items.map(renderRow)}
+                    {grp.items.map((rec) => renderRow(rec, 0))}
                     <button
                       type="button"
                       onClick={() =>
@@ -225,12 +423,12 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
 
   return (
     <div className="w-full">
-      {records.length === 0 ? (
+      {rootRecords.length === 0 ? (
         <div className="py-8 text-center text-xs text-[var(--text-muted)]">
           {isEn ? 'No records in this view.' : 'Bu görünümde kayıt yok.'}
         </div>
       ) : (
-        <div className="w-full">{records.map(renderRow)}</div>
+        <div className="w-full">{rootRecords.map((rec) => renderRow(rec, 0))}</div>
       )}
 
       <button

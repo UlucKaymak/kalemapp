@@ -1064,6 +1064,90 @@ export function collectSubtreeRecords(
   return out;
 }
 
+export interface SubItemProgress {
+  done: number;
+  total: number;
+  hasCompletionProp: boolean;
+}
+
+/**
+ * Computes direct (or recursive) subtask completion progress for a parent record
+ * using the Base's `status` (finished group) or `checkbox` property.
+ */
+export function computeSubItemProgress(
+  children: NoteSummary[],
+  base: Pick<BaseConfig, 'properties'>
+): SubItemProgress {
+  if (children.length === 0) {
+    return { done: 0, total: 0, hasCompletionProp: false };
+  }
+  const statusProp = base.properties.find((p) => p.type === 'status');
+  const checkProp = base.properties.find(
+    (p) => p.type === 'checkbox' && (p.key === 'done' || p.key === 'completed' || true)
+  );
+  if (!statusProp && !checkProp) {
+    return { done: 0, total: children.length, hasCompletionProp: false };
+  }
+
+  let done = 0;
+  for (const child of children) {
+    if (statusProp) {
+      const rawStatus = String(child.frontmatter[statusProp.key] || '').trim();
+      if (rawStatus && isStatusFinished(rawStatus, statusProp)) {
+        done += 1;
+        continue;
+      }
+    }
+    if (checkProp && Boolean(child.frontmatter[checkProp.key]) === true) {
+      done += 1;
+    }
+  }
+  return { done, total: children.length, hasCompletionProp: true };
+}
+
+/**
+ * Checks whether `draggedId` can be nested under `targetParentId` without creating a cycle.
+ */
+export function canReparentRecord(
+  draggedId: string,
+  targetParentId: string,
+  parentByChildId: Map<string, string>
+): boolean {
+  if (!draggedId || !targetParentId || draggedId === targetParentId) return false;
+  let curr: string | undefined = targetParentId;
+  const seen = new Set<string>();
+  while (curr) {
+    if (curr === draggedId) return false;
+    if (seen.has(curr)) return false;
+    seen.add(curr);
+    curr = parentByChildId.get(curr);
+  }
+  return true;
+}
+
+/**
+ * Picks the default initial value for a `status` property when creating a new record
+ * (always prefers a `not_started` option instead of accidentally picking `Done`).
+ */
+export function pickDefaultStatusValue(prop: BasePropertyDef): string | undefined {
+  if (!prop.options || prop.options.length === 0) return undefined;
+  const notStarted = prop.options.find((o) => {
+    if (o.group) return o.group === 'not_started';
+    const v = o.value.toLowerCase();
+    return (
+      v.includes('not started') ||
+      v.includes('başlamadı') ||
+      v.includes('todo') ||
+      v.includes('to do') ||
+      v.includes('backlog') ||
+      v.includes('yapılacak')
+    );
+  });
+  if (notStarted) return notStarted.value;
+  const nonFinished = prop.options.find((o) => !isStatusFinished(o.value, prop));
+  return nonFinished?.value ?? prop.options[0].value;
+}
+
 // ============================================================================
 // Two-Way Relation Sync & Real Notion Rollup Engine
 // ============================================================================

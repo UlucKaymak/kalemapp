@@ -11,6 +11,7 @@ import {
   applyBaseFiltersAndSorts,
   getBaseSourceFolder,
   noteMatchesBase,
+  pickDefaultStatusValue,
 } from '@shared/baseEngine';
 import type {
   BaseConfig,
@@ -260,12 +261,23 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     onUpdateBaseConfig({ ...base, properties: nextProps });
   };
 
-  const handleQuickAdd = async (overrides: Partial<NoteFrontmatter> = {}) => {
+  const handleQuickAdd = async (
+    overrides: Partial<NoteFrontmatter> = {},
+    customTitle?: string
+  ) => {
     if (!base) return;
-    await onCreateRecord(getBaseSourceFolder(base), 'New Page', {
-      ...(base.properties[0]?.type === 'status' && base.properties[0].options?.[0]
-        ? { [base.properties[0].key]: base.properties[0].options[0].value }
-        : {}),
+    const defaults: NoteFrontmatter = {};
+    for (const prop of base.properties) {
+      if (prop.type === 'status') {
+        const defStatus = pickDefaultStatusValue(prop);
+        if (defStatus) defaults[prop.key] = defStatus;
+      } else if (prop.type === 'checkbox') {
+        defaults[prop.key] = false;
+      }
+    }
+    const cleanTitle = customTitle?.trim() || 'New Page';
+    await onCreateRecord(getBaseSourceFolder(base), cleanTitle, {
+      ...defaults,
       ...overrides,
     });
   };
@@ -501,7 +513,8 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                   </select>
                 )}
 
-                {activeView?.type === 'table' && inlineBaseConfig && (
+                {(activeView?.type === 'table' || activeView?.type === 'list') &&
+                  inlineBaseConfig && (
                   <BaseSubItemsTrigger
                     base={inlineBaseConfig}
                     allBases={bases}
@@ -643,13 +656,18 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
           ) : activeView?.type === 'list' && inlineBaseConfig ? (
             <BaseListView
               base={inlineBaseConfig}
+              allBases={bases}
               allNotes={notes}
+              baseNotes={baseNotes}
+              searchQuery={search}
               view={activeView}
               records={records}
               visibleProps={visibleProps}
               onOpenRecord={openRecord}
               onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
-              onCreateRecord={(overrides) => handleQuickAdd(overrides)}
+              onCreateRecord={(overrides, customTitle) =>
+                handleQuickAdd(overrides, customTitle)
+              }
               onAddOption={handleAddOptionToProperty}
               onUpdateBase={handleInlineBaseUpdate}
             />
@@ -951,13 +969,16 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               allBases={bases}
               allNotes={notes}
               baseNotes={baseNotes}
+              searchQuery={search}
               view={activeView}
               records={records}
               visibleProps={visibleProps}
               inline
               onOpenRecord={openRecord}
               onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
-              onCreateRecord={(overrides) => handleQuickAdd(overrides)}
+              onCreateRecord={(overrides, customTitle) =>
+                handleQuickAdd(overrides, customTitle)
+              }
               onAddOption={handleAddOptionToProperty}
               onUpdateBase={handleInlineBaseUpdate}
               onChangeView={patchActiveView}

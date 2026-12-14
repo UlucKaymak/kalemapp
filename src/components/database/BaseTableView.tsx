@@ -10,8 +10,10 @@ import type {
 } from '@shared/types';
 import {
   buildBaseHierarchy,
+  canReparentRecord,
   collectSubtreeRecords,
   computeColumnCalculation,
+  computeSubItemProgress,
   resolveSubItemConfig,
   toStringList,
 } from '@shared/baseEngine';
@@ -36,6 +38,8 @@ import {
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
+  CornerLeftUp,
+  GripVertical,
   PanelRightOpen,
   Pin,
   Plus,
@@ -87,6 +91,8 @@ interface BaseTableViewProps {
   allNotes: NoteSummary[];
   /** All notes belonging to this Base prior to view filters (used to preserve filtered bridge ancestors) */
   baseNotes?: NoteSummary[];
+  /** Active search text — when non-empty, matching parent rows auto-expand */
+  searchQuery?: string;
   view: BaseViewConfig;
   records: NoteSummary[];
   visibleProps: BasePropertyDef[];
@@ -96,7 +102,10 @@ interface BaseTableViewProps {
     noteId: string,
     patch: Partial<NoteFrontmatter>
   ) => Promise<void>;
-  onCreateRecord: (overrides?: Partial<NoteFrontmatter>) => Promise<void>;
+  onCreateRecord: (
+    overrides?: Partial<NoteFrontmatter>,
+    customTitle?: string
+  ) => Promise<void>;
   onAddOption: (propKey: string, option: BaseOption) => void;
   onUpdateBase: (nextBase: BaseConfig) => void;
   onChangeView: (patch: Partial<BaseViewConfig>) => void;
@@ -107,6 +116,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   allBases,
   allNotes,
   baseNotes,
+  searchQuery = '',
   view,
   records,
   visibleProps,
@@ -127,6 +137,11 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   const [newGroupName, setNewGroupName] = useState('');
   const [dragPropKey, setDragPropKey] = useState<string | null>(null);
   const [overPropKey, setOverPropKey] = useState<string | null>(null);
+  const [dragRowId, setDragRowId] = useState<string | null>(null);
+  const [dropTargetRowId, setDropTargetRowId] = useState<string | null>(null);
+  const [dropOnRootActive, setDropOnRootActive] = useState(false);
+  const [addingSubForId, setAddingSubForId] = useState<string | null>(null);
+  const [subItemDraft, setSubItemDraft] = useState('');
   const [titleWidth, setTitleWidth] = useState<number>(inline ? 280 : 310);
   const [liveColWidths, setLiveColWidths] = useState<Record<string, number>>({});
   const [colMenuTarget, setColMenuTarget] = useState<ColumnMenuTarget | null>(null);
@@ -158,11 +173,16 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     rootRecords,
     childrenByParent,
     descendantCountById,
+    parentByChildId,
     dimmedIds,
   } = useMemo(
     () => buildBaseHierarchy(records, baseNotes, subConfig),
     [records, baseNotes, subConfig]
   );
+
+  const isSearching = Boolean(searchQuery.trim());
+  const canDragReparent = Boolean(subConfig.enabled && subConfig.parentKey);
+  const isDraggingNestedRow = Boolean(dragRowId && parentByChildId.has(dragRowId));
 
   const hasAnyHierarchy = subConfig.enabled && childrenByParent.size > 0;
   const allParentsExpanded = useMemo(() => {
@@ -314,7 +334,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   const showPageIcon = view.showPageIcon !== false;
   const wrapTitle = Boolean(view.wrapTitle);
 
-  const handleCreateSubItem = (parentRec: NoteSummary) => {
+  const buildSubItemOverrides = (parentRec: NoteSummary): Partial<NoteFrontmatter> => {
     const overrides: Partial<NoteFrontmatter> = {};
     const targetParentKey = subConfig.parentKey;
     if (targetParentKey) {
@@ -329,8 +349,43 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     if (parentRec.frontmatter._collection !== undefined) {
       overrides._collection = parentRec.frontmatter._collection;
     }
+    return overrides;
+  };
+
+  const startInlineSubItem = (parentRec: NoteSummary) => {
     setExpandedParents((prev) => ({ ...prev, [parentRec.id]: true }));
-    void onCreateRecord(overrides);
+    setAddingSubForId(parentRec.id);
+    setSubItemDraft('');
+  };
+
+  const commitInlineSubItem = async (
+    parentRec: NoteSummary,
+    keepAdding = false
+  ) => {
+    const trimmed = subItemDraft.trim();
+    const overrides = buildSubItemOverrides(parentRec);
+    setSubItemDraft('');
+    if (!keepAdding) {
+      setAddingSubForId(null);
+    }
+    await onCreateRecord(overrides, trimmed || 'New Page');
+  };
+
+  const handleReparentRow = async (childId: string, newParentRec: NoteSummary | null) => {
+    if (!subConfig.parentKey) return;
+    if (newParentRec && !canReparentRecord(childId, newParentRec.id, parentByChildId)) {
+      return;
+    }
+    const parentProp = base.properties.find((p) => p.key === subConfig.parentKey);
+    const nextVal = newParentRec
+      ? parentProp?.multiRelation
+        ? [newParentRec.name]
+        : newParentRec.name
+      : null;
+    if (newParentRec) {
+      setExpandedParents((prev) => ({ ...prev, [newParentRec.id]: true }));
+    }
+    await onUpdateNoteFrontmatter(childId, { [subConfig.parentKey]: nextVal });
   };
 
   const renderRow = (
@@ -341,9 +396,20 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     if (ancestors?.has(rec.id)) return null;
     const children = childrenByParent.get(rec.id) || [];
     const hasChildren = children.length > 0;
+    const progress = hasChildren ? computeSubItemProgress(children, base) : null;
     const totalDescendants = descendantCountById.get(rec.id) ?? children.length;
-    const isExpanded = expandedParents[rec.id] ?? false;
+    const isExpanded = isSearching
+      ? hasChildren
+      : (expandedParents[rec.id] ?? false);
+    const isAddingSubHere = addingSubForId === rec.id;
     const isDimmed = dimmedIds.has(rec.id);
+    const isDragSource = dragRowId === rec.id;
+    const isValidDropTarget = Boolean(
+      canDragReparent &&
+        dragRowId &&
+        dropTargetRowId === rec.id &&
+        canReparentRecord(dragRowId, rec.id, parentByChildId)
+    );
     const nextAncestors = new Set(ancestors || []);
     nextAncestors.add(rec.id);
     const indentPx = depth * 22;
@@ -351,14 +417,43 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     return (
       <React.Fragment key={rec.id}>
         <tr
-          className={`group/row border-b border-[var(--vsc-border)]/75 hover:bg-[var(--notion-hover)] transition-colors ${
+          onDragOver={(e) => {
+            if (!canDragReparent || !dragRowId) return;
+            if (!canReparentRecord(dragRowId, rec.id, parentByChildId)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            if (dropTargetRowId !== rec.id) setDropTargetRowId(rec.id);
+          }}
+          onDragLeave={() => {
+            if (dropTargetRowId === rec.id) setDropTargetRowId(null);
+          }}
+          onDrop={(e) => {
+            if (!canDragReparent || !dragRowId) return;
+            e.preventDefault();
+            const sourceId = dragRowId;
+            setDragRowId(null);
+            setDropTargetRowId(null);
+            setDropOnRootActive(false);
+            if (canReparentRecord(sourceId, rec.id, parentByChildId)) {
+              void handleReparentRow(sourceId, rec);
+            }
+          }}
+          className={`group/row border-b border-[var(--vsc-border)]/75 transition-colors ${
+            isValidDropTarget
+              ? 'bg-[var(--accent-soft)] ring-1 ring-inset ring-[var(--accent)]'
+              : 'hover:bg-[var(--notion-hover)]'
+          } ${isDragSource ? 'opacity-45' : ''} ${
             isDimmed ? 'opacity-55 hover:opacity-90' : ''
           }`}
         >
-          {/* Sticky Title Cell with Multi-level Hierarchy Indentation & Hover "AÇ" Button */}
+          {/* Sticky Title Cell with Multi-level Hierarchy Indentation, Drag Handle & Hover "AÇ" Button */}
           <td
             style={{ width: titleWidth, minWidth: titleWidth, maxWidth: titleWidth }}
-            className={`sticky left-0 z-10 bg-[var(--vsc-editor-bg)] group-hover/row:bg-[var(--vsc-sidebar-bg)] border-r border-[var(--vsc-border)]/75 py-1.5 px-2.5 align-middle transition-colors relative ${
+            className={`sticky left-0 z-10 border-r border-[var(--vsc-border)]/75 py-1.5 px-2.5 align-middle transition-colors relative ${
+              isValidDropTarget
+                ? 'bg-[var(--accent-soft)]'
+                : 'bg-[var(--vsc-editor-bg)] group-hover/row:bg-[var(--vsc-sidebar-bg)]'
+            } ${
               frozenMeta.lastFrozenKey === 'title'
                 ? 'border-r-[var(--accent)]/45 shadow-[2px_0_6px_rgba(0,0,0,0.12)]'
                 : ''
@@ -376,9 +471,34 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
               ))}
 
             <div
-              className="flex items-center gap-1.5 min-w-0 relative"
+              className="flex items-center gap-1 min-w-0 relative"
               style={{ paddingLeft: indentPx }}
             >
+              {canDragReparent && (
+                <span
+                  draggable
+                  onDragStart={(e) => {
+                    e.stopPropagation();
+                    setDragRowId(rec.id);
+                    e.dataTransfer.setData('text/kalem-row-id', rec.id);
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onDragEnd={() => {
+                    setDragRowId(null);
+                    setDropTargetRowId(null);
+                    setDropOnRootActive(false);
+                  }}
+                  title={
+                    isEn
+                      ? 'Drag onto a row to nest as sub-item'
+                      : 'Alt öğe yapmak için başka bir satırın üzerine sürükle'
+                  }
+                  className="opacity-0 group-hover/row:opacity-65 hover:!opacity-100 -ml-1.5 w-3.5 h-4 flex items-center justify-center text-[var(--text-muted)] cursor-grab active:cursor-grabbing shrink-0"
+                >
+                  <GripVertical size={11} />
+                </span>
+              )}
+
               {subConfig.enabled && (
                 <button
                   type="button"
@@ -437,28 +557,53 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                 >
                   {rec.title}
                 </span>
-                {hasChildren && (
+                {hasChildren && progress && (
                   <span
-                    className="text-[10px] font-mono-code px-1 py-0.2 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)] shrink-0"
+                    className={`text-[10px] font-mono-code px-1 py-0.2 rounded shrink-0 ${
+                      progress.hasCompletionProp &&
+                      progress.done === progress.total &&
+                      progress.total > 0
+                        ? 'bg-[var(--pill-green-bg)] text-[var(--pill-green-fg)]'
+                        : 'bg-[var(--vsc-subtle)] text-[var(--text-muted)]'
+                    }`}
                     title={
-                      isEn
-                        ? `${totalDescendants} sub-item${totalDescendants === 1 ? '' : 's'}`
-                        : `${totalDescendants} alt öğe`
+                      progress.hasCompletionProp
+                        ? isEn
+                          ? `${progress.done}/${progress.total} completed (${totalDescendants} total)`
+                          : `${progress.done}/${progress.total} tamamlandı (toplam ${totalDescendants})`
+                        : isEn
+                          ? `${totalDescendants} sub-item${totalDescendants === 1 ? '' : 's'}`
+                          : `${totalDescendants} alt öğe`
                     }
                   >
-                    {children.length}
+                    {progress.hasCompletionProp
+                      ? `${progress.done}/${progress.total}`
+                      : children.length}
                   </span>
                 )}
               </button>
 
-              {/* Signature Notion Row-Hover "+ Alt" & "AÇ" (Side Peek) Pills */}
+              {/* Signature Notion Row-Hover Promote, "+ Alt" & "AÇ" (Side Peek) Pills */}
               <div className="opacity-0 group-hover/row:opacity-100 flex items-center gap-1 shrink-0 transition-opacity">
+                {subConfig.enabled && subConfig.parentKey && depth > 0 && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleReparentRow(rec.id, null);
+                    }}
+                    className="p-0.5 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                    title={isEn ? 'Move to top level' : 'Üst düzeye çıkar'}
+                  >
+                    <CornerLeftUp size={10} />
+                  </button>
+                )}
                 {subConfig.enabled && (
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleCreateSubItem(rec);
+                      startInlineSubItem(rec);
                     }}
                     className="px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
                     title={isEn ? 'Add sub-item' : 'Alt öğe ekle'}
@@ -536,10 +681,10 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
           <td className="w-9" />
         </tr>
 
-        {isExpanded && hasChildren && (
+        {((isExpanded && hasChildren) || isAddingSubHere) && (
           <>
-            {children.map((child) => renderRow(child, depth + 1, nextAncestors))}
-            {/* Notion-style inline "+ New sub-item" row aligned at child depth */}
+            {isExpanded && children.map((child) => renderRow(child, depth + 1, nextAncestors))}
+            {/* Notion-style inline "+ New sub-item" row (or active inline title input) aligned at child depth */}
             <tr className="border-b border-[var(--vsc-border)]/55 hover:bg-[var(--notion-hover)]/60 transition-colors">
               <td
                 style={{ width: titleWidth, minWidth: titleWidth, maxWidth: titleWidth }}
@@ -553,15 +698,52 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                     className="pointer-events-none absolute top-0 bottom-0 w-px bg-[var(--vsc-border)]/70"
                   />
                 ))}
-                <div style={{ paddingLeft: (depth + 1) * 22 + 20 }}>
-                  <button
-                    type="button"
-                    onClick={() => handleCreateSubItem(rec)}
-                    className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] py-0.5 cursor-pointer outline-none"
-                  >
-                    <Plus size={11} />
-                    <span>{isEn ? 'New sub-item' : 'Yeni alt öğe'}</span>
-                  </button>
+                <div style={{ paddingLeft: (depth + 1) * 22 + 16 }}>
+                  {isAddingSubHere ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void commitInlineSubItem(rec, true);
+                      }}
+                      className="flex items-center gap-1.5"
+                    >
+                      <input
+                        autoFocus
+                        type="text"
+                        value={subItemDraft}
+                        onChange={(e) => setSubItemDraft(e.target.value)}
+                        onBlur={() => {
+                          if (subItemDraft.trim()) {
+                            void commitInlineSubItem(rec, false);
+                          } else {
+                            setAddingSubForId(null);
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') {
+                            e.preventDefault();
+                            setAddingSubForId(null);
+                            setSubItemDraft('');
+                          }
+                        }}
+                        placeholder={
+                          isEn
+                            ? 'Sub-item title (Enter to add)...'
+                            : 'Alt öğe başlığı (eklemek için Enter)...'
+                        }
+                        className="flex-1 min-w-0 px-1.5 py-0.5 rounded bg-[var(--vsc-elevated)] border border-[var(--accent)] text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                      />
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => startInlineSubItem(rec)}
+                      className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] py-0.5 cursor-pointer outline-none"
+                    >
+                      <Plus size={11} />
+                      <span>{isEn ? 'New sub-item' : 'Yeni alt öğe'}</span>
+                    </button>
+                  )}
                 </div>
               </td>
               <td colSpan={visibleProps.length + 1} />
@@ -840,6 +1022,39 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     />
   ) : null;
 
+  const rootPromoteDropBar = isDraggingNestedRow ? (
+    <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        if (!dropOnRootActive) setDropOnRootActive(true);
+      }}
+      onDragLeave={() => setDropOnRootActive(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        const sourceId = dragRowId;
+        setDragRowId(null);
+        setDropTargetRowId(null);
+        setDropOnRootActive(false);
+        if (sourceId) {
+          void handleReparentRow(sourceId, null);
+        }
+      }}
+      className={`mb-2 px-3 py-1.5 rounded-md border border-dashed text-[11.5px] flex items-center justify-center gap-1.5 transition-colors ${
+        dropOnRootActive
+          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+          : 'border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)]/60 text-[var(--text-muted)]'
+      }`}
+    >
+      <CornerLeftUp size={12} />
+      <span>
+        {isEn
+          ? 'Drop here to promote sub-item to top level'
+          : 'Üst düzeye çıkarmak için buraya bırak'}
+      </span>
+    </div>
+  ) : null;
+
   // ---------- GROUPED TABLE RENDERING (Exact Notion Collapsible Groups) ----------
   if (tableGroupProp && groupedSections) {
     const canAddNewGroupOption =
@@ -850,6 +1065,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
 
     return (
       <div className={inline ? 'px-3 py-2.5 space-y-4' : 'space-y-5'}>
+        {rootPromoteDropBar}
         {groupedSections.length === 0 ? (
           <div className="py-8 text-center text-xs text-[var(--text-muted)]">
             {isEn ? 'No matching records found.' : 'Eşleşen kayıt bulunamadı.'}
@@ -995,6 +1211,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   // ---------- FLAT NOTION TABLE RENDERING ----------
   return (
     <div className="overflow-x-auto">
+      {rootPromoteDropBar}
       <table className="terracota-base-table text-left text-xs">
         {renderTableHeader()}
         <tbody>
