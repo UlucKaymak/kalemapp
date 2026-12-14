@@ -25,6 +25,18 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Dışarıdan Sürükle-Bırak ile Klasör ve Dosya İçe Aktarma (Drag & Drop Import)
+- **`electron/vaultService.ts`, `electron/preload.ts`, `electron/main.ts`, `shared/types.ts`, `src/lib/vaultClient.ts`:**
+  - `importExternalPaths` motoru, Electron 34 uyumlu `webUtils.getPathForFile` köprüsü, `vault:import-external` IPC kanalı ve tarayıcı önizleme yedeği (`importExternalFiles`) eklendi.
+  - Dışarıdan (Finder / Dosya Gezgini) sürüklenen tekil veya çoklu **klasörler ve dosyalar** doğrudan hedef klasöre kopyalanarak içe aktarılır:
+    - `.md`, `.markdown`, `.mdown`, `.mkd` ve `.txt` dosyaları `.md` sayfası; `.canvas` ve `.base` dosyaları yerel formatlarıyla doğrudan aktarılır (çakışmasız otomatik adlandırma ile).
+    - Tekil veya referanssız PDF, görsel, video, ses ve diğer belgeler `_assets/` altına kaydedilir ve Gezgin'de anında açılabilir bir `.md` sarmalayıcı sayfa (`![...]`, `[pdf: ...]`, `[video: ...]`, `[audio: ...]`, `[file: ...]`) ile eklenir.
+    - **Akıllı Klasör İçe Aktarma:** Klasör hiyerarşisi özyinelemeli olarak korunur; klasör içindeki Markdown notlarının referans verdiği yerel görseller/dosyalar (`![](...)` ve Obsidian `![[...]]`) otomatik olarak `_assets/` altına taşınıp bağlantıları yeniden yazılır (gereksiz sarmalayıcı sayfa üretilmez). `.DS_Store`, `.git`, `node_modules` ve kendi kendini içeren (self-import) döngüsel klasörler güvenle atlanır.
+    - Teamspace kasalarında `Private/` dışına aktarılan öğeler otomatik senkronize edilir; `Private/` içine bırakılan öğeler yerel kalır.
+- **`src/lib/externalDrop.ts`, `SideBar.tsx`, `NoteEditor.tsx`, `CanvasView.tsx`, `CoverPickerPopover.tsx`, `App.tsx`, `tests/core.test.ts`:**
+  - Sol Gezgin'de herhangi bir **klasöre** (açık alt ağaç dahil), **Vault köküne** veya Teamspace **`PRIVATE` (Yerel)** bölümüne doğrudan sürükle-bırak desteği eklendi; pencere genelinde bırakma katmanı ve Türkçe/İngilizce özet bildirim (toast) eklendi.
+  - Açık Not Editörü'ne görsel/PDF/medya bırakma (satır içi gömme) ve Canvas'a görsel bırakma davranışı korundu; editör veya Canvas üzerine **klasör** ya da **`.md`/`.canvas`/`.base`** bırakıldığında otomatik olarak Vault'a içe aktarılır (`160/160` test geçti).
+
 ### 2026-12-14 — Bookmark & Embed Bloklarının Sağlamlaştırılması ve Yjs Otomatik İyileştirme (Self-Healing)
 - **`src/lib/markdown.ts`, `tests/embeds.test.ts`:**
   - `kalem-bookmark`, `kalem-base` ve `kalem-embed` (ayrıca `terracota-*` ve 3+ backtick / `~~~`) çit ayrıştırıcıları sağlamlaştırıldı ve üretilen özel blok HTML'leri boş satırla izole edildi; **Callout** (`> [!note]`) ve **Toggle** (`<details>`) içindeki bookmark/embed/medya/dosya/base blokları da artık canlı düğüm olarak ayrıştırılıyor.

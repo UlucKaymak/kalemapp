@@ -1070,18 +1070,23 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
   const handleCanvasDrop = (e: React.DragEvent<HTMLDivElement>) => {
     if (e.dataTransfer.types.includes('application/x-terracota-tab')) return;
-    e.preventDefault();
-    const pt = screenToWorld(e.clientX, e.clientY);
     const files = e.dataTransfer.files;
     if (files && files.length > 0) {
       const imgs = Array.from(files).filter((f) => f.type.startsWith('image/'));
       if (imgs.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        const pt = screenToWorld(e.clientX, e.clientY);
         imgs.forEach((f, idx) =>
           addImageFileToCanvas(f, { x: pt.x + idx * 28, y: pt.y + idx * 28 })
         );
         return;
       }
+      // Let non-image external files/folders bubble up to the Vault importer
+      return;
     }
+    e.preventDefault();
+    const pt = screenToWorld(e.clientX, e.clientY);
     const noteId = e.dataTransfer.getData('text/plain');
     if (!noteId) return;
     const found = allNotes.find((n) => n.id === noteId);
@@ -1712,6 +1717,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           presenceRef.current?.setCursor(null);
         }}
         onWheel={handleWheel}
+        data-canvas-viewport="true"
         onDragOver={handleCanvasDragOver}
         onDrop={handleCanvasDrop}
         className={`flex-1 relative overflow-hidden ${cursorClass}`}

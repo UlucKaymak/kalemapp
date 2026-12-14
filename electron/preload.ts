@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type {
   ExternalOpenTarget,
   KalemAPI,
@@ -42,6 +42,15 @@ const api: KalemAPI = {
   moveFolder: (folderPath, targetFolder) =>
     ipcRenderer.invoke('folder:move', folderPath, targetFolder),
   deleteFolder: (folderPath) => ipcRenderer.invoke('folder:delete', folderPath),
+  getPathForFile: (file) => {
+    try {
+      return webUtils.getPathForFile(file) || '';
+    } catch {
+      return '';
+    }
+  },
+  importExternalPaths: (sourcePaths, targetFolder) =>
+    ipcRenderer.invoke('vault:import-external', sourcePaths, targetFolder),
   revealInFileManager: (relativePath) =>
     ipcRenderer.invoke('fs:reveal', relativePath),
   createDatabase: (options) => ipcRenderer.invoke('db:create', options),

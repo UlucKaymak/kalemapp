@@ -150,6 +150,7 @@ import {
   ensureBootstrapOwner,
   ensureStarterVault,
   getInkSidecarRelPath,
+  importExternalPaths,
   inviteMemberByEmail,
   listMembers,
   moveCanvas,
@@ -2644,6 +2645,35 @@ function resetTeamspaceSessionForVaultSwitch(): void {
       return deleteFolder(activeVaultPath, folderPath);
     }
   });
+
+  ipcMain.handle(
+    'vault:import-external',
+    async (_event, sourcePaths: string[], targetFolder = '') => {
+      suppressWatchBriefly();
+      const result = await importExternalPaths(
+        activeVaultPath,
+        Array.isArray(sourcePaths) ? sourcePaths : [],
+        typeof targetFolder === 'string' ? targetFolder : ''
+      );
+      const totalImported =
+        result.importedNotes.length +
+        result.importedCanvases.length +
+        result.importedBases.length +
+        result.importedFolders.length +
+        result.importedAssets.length;
+      if (
+        totalImported > 0 &&
+        activeVaultKind === 'team' &&
+        !isPrivateVaultPath(targetFolder || '')
+      ) {
+        void syncActiveTeamspace({
+          includeMembers: false,
+          includeAssets: result.importedAssets.length > 0,
+        });
+      }
+      return result;
+    }
+  );
 
   ipcMain.handle('fs:reveal', async (_event, relativePath: string) => {
     try {

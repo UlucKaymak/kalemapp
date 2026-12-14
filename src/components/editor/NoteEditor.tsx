@@ -71,6 +71,7 @@ import {
   isSingleHttpUrl,
   resolveEmbedUrl,
 } from '@/lib/embeds';
+import { isVaultImportPreferredDrop } from '@/lib/externalDrop';
 import { ColumnsNode, ColumnNode } from './extensions/ColumnsNode';
 import { CodeBlockNode } from './extensions/CodeBlockNode';
 import { InlineTagExtension } from './extensions/InlineTagExtension';
@@ -1623,7 +1624,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       handleDrop: (_view, event) => {
         const files = event.dataTransfer?.files;
         if (!files || files.length === 0) return false;
+        // Let folders and Vault-native documents (.md/.canvas/.base) bubble up to the Vault importer
+        if (isVaultImportPreferredDrop(event.dataTransfer)) {
+          return false;
+        }
         event.preventDefault();
+        event.stopPropagation();
         Array.from(files).forEach((file) => {
           const reader = new FileReader();
           reader.onload = async () => {

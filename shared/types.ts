@@ -861,6 +861,25 @@ export type TeamspaceYjsIncomingEvent =
   | { type: 'yjs:peer-left'; path: string; userId: string }
   | { type: 'yjs:ws-reconnected' };
 
+export interface ExternalImportResult {
+  importedNotes: string[];
+  importedCanvases: string[];
+  importedBases: string[];
+  importedFolders: string[];
+  importedAssets: string[];
+  skippedCount: number;
+  firstOpenedTarget?: {
+    kind: 'note' | 'canvas' | 'base';
+    id: string;
+  };
+}
+
+export interface ExternalImportFileEntry {
+  relativePath: string;
+  textContent?: string;
+  base64Data?: string;
+}
+
 export interface KalemAPI {
   platform: string;
   hasTitleBarOverlay?: boolean;
@@ -913,6 +932,15 @@ export interface KalemAPI {
     targetFolder: string
   ) => Promise<{ oldPath: string; newPath: string } | null>;
   deleteFolder: (folderPath: string) => Promise<boolean>;
+  getPathForFile?: (file: File) => string;
+  importExternalPaths?: (
+    sourcePaths: string[],
+    targetFolder?: string
+  ) => Promise<ExternalImportResult>;
+  importExternalFiles?: (
+    files: ExternalImportFileEntry[],
+    targetFolder?: string
+  ) => Promise<ExternalImportResult>;
   revealInFileManager: (relativePath: string) => Promise<boolean>;
   createDatabase: (options: {
     parentFolder?: string;

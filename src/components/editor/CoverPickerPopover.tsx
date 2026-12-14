@@ -335,6 +335,7 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
             onDragLeave={() => setDragOver(false)}
             onDrop={(e) => {
               e.preventDefault();
+              e.stopPropagation();
               setDragOver(false);
               const file = e.dataTransfer.files?.[0];
               if (file) void handleUploadFile(file);

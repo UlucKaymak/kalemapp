@@ -139,10 +139,16 @@ import { BaseView } from '@/components/database/BaseView';
 import { CanvasView } from '@/components/canvas/CanvasView';
 import { CommandPalette } from '@/components/search/CommandPalette';
 import {
+  extractFallbackEntriesFromDrop,
+  extractNativePathsFromDrop,
+  isExternalFileDrag,
+} from '@/lib/externalDrop';
+import {
   FilePlus,
   FolderPlus,
   LayoutDashboard,
   Database,
+  Upload,
   X,
 } from 'lucide-react';
 
@@ -2389,6 +2395,132 @@ export const App: React.FC = () => {
     [client, applyFolderPathRemap]
   );
 
+  const [windowExternalDropActive, setWindowExternalDropActive] = useState(false);
+
+  const handleImportExternalDrop = useCallback(
+    async (dataTransfer: DataTransfer, targetFolder = '') => {
+      const cleanTarget = targetFolder.replace(/^\/+|\/+$/g, '');
+      if (
+        vaultKind === 'team' &&
+        !vaultIdentity.canEditContent &&
+        !isPrivateVaultPath(cleanTarget)
+      ) {
+        showShortcutToast(
+          locale === 'en'
+            ? 'Viewers can only import external files into Private/'
+            : 'İzleyici rolü dışarıdan dosyaları yalnızca Private/ klasörüne aktarabilir'
+        );
+        return;
+      }
+
+      try {
+        let result: import('@shared/types').ExternalImportResult | null = null;
+        const nativePaths = extractNativePathsFromDrop(
+          dataTransfer,
+          client.getPathForFile
+        );
+        if (nativePaths.length > 0 && client.importExternalPaths) {
+          result = await client.importExternalPaths(nativePaths, cleanTarget);
+        } else if (client.importExternalFiles) {
+          const entries = await extractFallbackEntriesFromDrop(dataTransfer);
+          if (entries.length > 0) {
+            result = await client.importExternalFiles(entries, cleanTarget);
+          }
+        }
+
+        if (!result) return;
+
+        const importedCount =
+          result.importedNotes.length +
+          result.importedCanvases.length +
+          result.importedBases.length +
+          result.importedFolders.length;
+
+        if (importedCount === 0 && result.importedAssets.length === 0) {
+          showShortcutToast(
+            locale === 'en'
+              ? 'Nothing to import'
+              : 'İçe aktarılacak uygun öğe bulunamadı'
+          );
+          return;
+        }
+
+        const index = await client.scanVault();
+        setVault(index);
+
+        if (result.firstOpenedTarget) {
+          if (result.firstOpenedTarget.kind === 'note') {
+            void openNote(result.firstOpenedTarget.id);
+          } else if (result.firstOpenedTarget.kind === 'canvas') {
+            void openCanvas(result.firstOpenedTarget.id);
+          } else if (result.firstOpenedTarget.kind === 'base') {
+            openDatabase(result.firstOpenedTarget.id);
+          }
+        }
+
+        const parts: string[] = [];
+        if (result.importedFolders.length > 0) {
+          parts.push(
+            locale === 'en'
+              ? `${result.importedFolders.length} folder${result.importedFolders.length > 1 ? 's' : ''}`
+              : `${result.importedFolders.length} klasör`
+          );
+        }
+        if (result.importedNotes.length > 0) {
+          parts.push(
+            locale === 'en'
+              ? `${result.importedNotes.length} page${result.importedNotes.length > 1 ? 's' : ''}`
+              : `${result.importedNotes.length} sayfa`
+          );
+        }
+        if (result.importedCanvases.length > 0) {
+          parts.push(
+            locale === 'en'
+              ? `${result.importedCanvases.length} canvas${result.importedCanvases.length > 1 ? 'es' : ''}`
+              : `${result.importedCanvases.length} canvas`
+          );
+        }
+        if (result.importedBases.length > 0) {
+          parts.push(
+            locale === 'en'
+              ? `${result.importedBases.length} base${result.importedBases.length > 1 ? 's' : ''}`
+              : `${result.importedBases.length} base`
+          );
+        }
+        if (parts.length === 0 && result.importedAssets.length > 0) {
+          parts.push(
+            locale === 'en'
+              ? `${result.importedAssets.length} file${result.importedAssets.length > 1 ? 's' : ''}`
+              : `${result.importedAssets.length} dosya`
+          );
+        }
+        const destLabel = cleanTarget ? ` → ${cleanTarget}/` : '';
+        showShortcutToast(
+          locale === 'en'
+            ? `Imported ${parts.join(', ')}${destLabel}`
+            : `İçe aktarıldı: ${parts.join(', ')}${destLabel}`
+        );
+      } catch (err) {
+        console.error('[kalem] External import failed:', err);
+        showShortcutToast(
+          locale === 'en'
+            ? 'Failed to import dropped files'
+            : 'Sürüklenen öğeler içe aktarılamadı'
+        );
+      }
+    },
+    [
+      client,
+      vaultKind,
+      vaultIdentity.canEditContent,
+      locale,
+      showShortcutToast,
+      openNote,
+      openCanvas,
+      openDatabase,
+    ]
+  );
+
   const handleDeleteFolder = useCallback(
     async (folderPath: string) => {
       await client.deleteFolder(folderPath);
@@ -4304,7 +4436,43 @@ export const App: React.FC = () => {
   return (
     <I18nProvider value={i18nCtxValue}>
     <WorkspaceProvider value={workspaceCtxValue}>
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[var(--vsc-editor-bg)] text-[var(--text-primary)]">
+    <div
+      className="h-screen w-screen flex flex-col overflow-hidden bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] relative"
+      onDragOverCapture={(e) => {
+        if (!isExternalFileDrag(e.dataTransfer)) {
+          if (windowExternalDropActive) setWindowExternalDropActive(false);
+          return;
+        }
+        const target = e.target as HTMLElement | null;
+        const inSpecializedZone = Boolean(
+          target?.closest('[data-explorer-drop-zone], .ProseMirror, [data-canvas-viewport]')
+        );
+        if (inSpecializedZone) {
+          if (windowExternalDropActive) setWindowExternalDropActive(false);
+        } else if (!windowExternalDropActive) {
+          setWindowExternalDropActive(true);
+        }
+      }}
+      onDragOver={(e) => {
+        if (!isExternalFileDrag(e.dataTransfer)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setWindowExternalDropActive(false);
+        }
+      }}
+      onDropCapture={() => {
+        if (windowExternalDropActive) setWindowExternalDropActive(false);
+      }}
+      onDrop={(e) => {
+        setWindowExternalDropActive(false);
+        if (!isExternalFileDrag(e.dataTransfer)) return;
+        e.preventDefault();
+        void handleImportExternalDrop(e.dataTransfer, '');
+      }}
+    >
       {/* 1. VS Code Top Title Bar with Command Center */}
       <TitleBar
         vaultName={vault.vaultName}
@@ -4438,6 +4606,7 @@ export const App: React.FC = () => {
             onMoveDatabase={handleMoveDatabase}
             onMoveCanvas={handleMoveCanvas}
             onMoveFolder={handleMoveFolder}
+            onImportExternalDrop={handleImportExternalDrop}
             onDuplicateNote={handleDuplicateNote}
             onDeleteNote={handleDeleteNote}
             onDeleteCanvas={handleDeleteCanvas}
@@ -5730,6 +5899,27 @@ export const App: React.FC = () => {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {windowExternalDropActive && (
+        <div className="fixed inset-0 z-50 pointer-events-none flex items-center justify-center bg-[var(--vsc-editor-bg)]/55 backdrop-blur-[1px]">
+          <div
+            style={{ boxShadow: 'var(--shadow-lg)' }}
+            className="flex flex-col items-center gap-2 px-6 py-4 rounded-xl border-2 border-dashed border-[var(--accent)] bg-[var(--vsc-elevated)]/95 text-[var(--text-primary)]"
+          >
+            <Upload size={22} className="text-[var(--accent)]" />
+            <span className="text-sm font-semibold">
+              {locale === 'en'
+                ? `Drop to import into ${vault.vaultName}`
+                : `${vault.vaultName} içine aktarmak için bırakın`}
+            </span>
+            <span className="text-[11px] text-[var(--text-muted)]">
+              {locale === 'en'
+                ? 'Folders, Markdown notes, Canvas, Base, PDFs & media supported'
+                : 'Klasör, Markdown not, Canvas, Base, PDF ve medya desteklenir'}
+            </span>
+          </div>
         </div>
       )}
 

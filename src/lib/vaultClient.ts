@@ -1000,6 +1000,135 @@ function createBrowserFallbackAPI(): KalemAPI {
       notify();
       return true;
     },
+    importExternalFiles: async (entries, targetFolder = '') => {
+      const store = loadMemoryStore();
+      const cleanTarget = targetFolder.replace(/^\/+|\/+$/g, '');
+      const now = Date.now();
+      const result: import('@shared/types').ExternalImportResult = {
+        importedNotes: [],
+        importedCanvases: [],
+        importedBases: [],
+        importedFolders: [],
+        importedAssets: [],
+        skippedCount: 0,
+      };
+      const seenFolders = new Set<string>();
+      const ensureFolders = (dirRel: string) => {
+        if (!dirRel) return;
+        const parts = dirRel.split('/').filter(Boolean);
+        let acc = '';
+        for (const p of parts) {
+          acc = acc ? `${acc}/${p}` : p;
+          if (!store.folders.includes(acc)) {
+            store.folders.push(acc);
+          }
+          if (!seenFolders.has(acc)) {
+            seenFolders.add(acc);
+            result.importedFolders.push(acc);
+          }
+        }
+      };
+
+      for (const entry of entries) {
+        const cleanRel = entry.relativePath
+          .replace(/\\/g, '/')
+          .replace(/^\/+|\/+$/g, '');
+        if (!cleanRel) {
+          result.skippedCount += 1;
+          continue;
+        }
+        const parts = cleanRel.split('/').filter(Boolean);
+        const rawName = parts[parts.length - 1] || 'Imported';
+        const subDir = parts.slice(0, -1).join('/');
+        const destDir = [cleanTarget, subDir].filter(Boolean).join('/');
+        ensureFolders(destDir);
+
+        const dotIdx = rawName.lastIndexOf('.');
+        const ext = dotIdx >= 0 ? rawName.slice(dotIdx).toLowerCase() : '';
+        const stem = sanitizeName(dotIdx >= 0 ? rawName.slice(0, dotIdx) : rawName);
+
+        const allocKey = (extOut: string) => {
+          let key = destDir ? `${destDir}/${stem}${extOut}` : `${stem}${extOut}`;
+          let c = 2;
+          while (store.files[key]) {
+            key = destDir
+              ? `${destDir}/${stem} ${c}${extOut}`
+              : `${stem} ${c}${extOut}`;
+            c += 1;
+          }
+          return key;
+        };
+
+        if (['.md', '.markdown', '.mdown', '.mkd', '.txt'].includes(ext)) {
+          const key = allocKey('.md');
+          store.files[key] = {
+            raw: entry.textContent ?? '',
+            createdAt: now,
+            updatedAt: now,
+          };
+          result.importedNotes.push(key);
+        } else if (ext === '.canvas') {
+          const key = allocKey('.canvas');
+          store.files[key] = {
+            raw: entry.textContent ?? '{"nodes":[],"edges":[],"strokes":[]}',
+            createdAt: now,
+            updatedAt: now,
+          };
+          result.importedCanvases.push(key);
+        } else if (ext === '.base') {
+          const key = allocKey('.base');
+          store.files[key] = {
+            raw: entry.textContent ?? '',
+            createdAt: now,
+            updatedAt: now,
+          };
+          result.importedBases.push(key);
+        } else if (entry.base64Data) {
+          const assetRel = `_assets/${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}-${rawName}`;
+          const dataUrl = entry.base64Data.startsWith('data:')
+            ? entry.base64Data
+            : `data:application/octet-stream;base64,${entry.base64Data}`;
+          saveBrowserAsset(assetRel, dataUrl);
+          result.importedAssets.push(assetRel);
+          const key = allocKey('.md');
+          const isImg = /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(rawName);
+          const isPdf = /\.pdf$/i.test(rawName);
+          const body = isImg
+            ? `![${stem}](${assetRel})\n`
+            : isPdf
+              ? `[pdf: ${rawName}](${assetRel})\n`
+              : `[file: ${rawName}](${assetRel})\n`;
+          store.files[key] = { raw: body, createdAt: now, updatedAt: now };
+          result.importedNotes.push(key);
+        } else {
+          result.skippedCount += 1;
+        }
+      }
+
+      saveMemoryStore(store);
+      notify();
+
+      if (
+        result.importedFolders.length === 0 &&
+        result.importedNotes.length +
+          result.importedCanvases.length +
+          result.importedBases.length ===
+          1
+      ) {
+        if (result.importedNotes.length === 1) {
+          result.firstOpenedTarget = { kind: 'note', id: result.importedNotes[0] };
+        } else if (result.importedCanvases.length === 1) {
+          result.firstOpenedTarget = {
+            kind: 'canvas',
+            id: result.importedCanvases[0],
+          };
+        } else if (result.importedBases.length === 1) {
+          result.firstOpenedTarget = { kind: 'base', id: result.importedBases[0] };
+        }
+      }
+
+      return result;
+    },
     revealInFileManager: async () => false,
     createDatabase: async (options) => {
       const store = loadMemoryStore();

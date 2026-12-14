@@ -11,6 +11,7 @@ import type {
   CanvasStroke,
   CanvasSummary,
   CreateMemberPayload,
+  ExternalImportResult,
   InkDocument,
   InviteMemberPayload,
   LocalUserProfile,
@@ -1433,6 +1434,763 @@ export function resolveSafeAssetAbsPath(
 ): string {
   const clean = relativePath.replace(/^\/+/, '');
   return ensureInsideVault(vaultPath, clean);
+}
+
+// ============================================================================
+// External File & Folder Drag-and-Drop Import
+// ============================================================================
+
+const IMPORT_SKIP_NAMES = new Set([
+  '.ds_store',
+  'thumbs.db',
+  'desktop.ini',
+  'node_modules',
+  '.git',
+  '.svn',
+  '.hg',
+  '__macosx',
+  '.trash',
+]);
+
+const IMPORT_PRESERVE_DOTFILES = new Set([
+  BASE_CONFIG_FILENAME.toLowerCase(),
+  ...LEGACY_BASE_CONFIG_FILENAMES.map((n) => n.toLowerCase()),
+]);
+
+const IMPORT_MARKDOWN_EXTS = new Set(['.md', '.markdown', '.mdown', '.mkd']);
+const IMPORT_PLAINTEXT_EXTS = new Set(['.txt']);
+const IMPORT_IMAGE_EXTS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.svg',
+  '.avif',
+  '.bmp',
+  '.ico',
+]);
+const IMPORT_VIDEO_EXTS = new Set([
+  '.mp4',
+  '.webm',
+  '.mov',
+  '.m4v',
+  '.ogv',
+  '.ogg',
+]);
+const IMPORT_AUDIO_EXTS = new Set([
+  '.mp3',
+  '.wav',
+  '.m4a',
+  '.aac',
+  '.flac',
+  '.oga',
+  '.opus',
+]);
+const IMPORT_MAX_DEPTH = 24;
+const IMPORT_MAX_FILES = 2500;
+
+function classifyImportAssetKind(
+  fileName: string
+): 'image' | 'video' | 'audio' | 'pdf' | 'file' {
+  const ext = path.extname(fileName).toLowerCase();
+  if (IMPORT_IMAGE_EXTS.has(ext)) return 'image';
+  if (IMPORT_VIDEO_EXTS.has(ext)) return 'video';
+  if (IMPORT_AUDIO_EXTS.has(ext)) return 'audio';
+  if (ext === '.pdf') return 'pdf';
+  return 'file';
+}
+
+function buildAttachmentEmbedMarkdown(
+  assetRelPath: string,
+  fileName: string
+): string {
+  const kind = classifyImportAssetKind(fileName);
+  const safeLabel = fileName.replace(/[\[\]\r\n]/g, ' ').trim() || 'File';
+  if (kind === 'image') {
+    const alt = path.basename(safeLabel, path.extname(safeLabel)) || safeLabel;
+    return `![${alt}](${assetRelPath})`;
+  }
+  if (kind === 'video') return `[video: ${safeLabel}](${assetRelPath})`;
+  if (kind === 'audio') return `[audio: ${safeLabel}](${assetRelPath})`;
+  if (kind === 'pdf') return `[pdf: ${safeLabel}](${assetRelPath})`;
+  return `[file: ${safeLabel}](${assetRelPath})`;
+}
+
+async function allocateUniqueVaultRelPath(
+  vaultPath: string,
+  targetDirRel: string,
+  baseName: string,
+  ext: string,
+  reserved: Set<string>
+): Promise<string> {
+  const cleanDir = toPosix(targetDirRel).replace(/^\/+|\/+$/g, '');
+  const safeBase = sanitizeFileName(baseName).slice(0, 120) || 'Imported';
+  let candidate = cleanDir
+    ? `${cleanDir}/${safeBase}${ext}`
+    : `${safeBase}${ext}`;
+  let counter = 2;
+  while (true) {
+    const key = candidate.toLowerCase();
+    let exists = reserved.has(key);
+    if (!exists) {
+      try {
+        await fs.access(ensureInsideVault(vaultPath, candidate));
+        exists = true;
+      } catch {
+        exists = false;
+      }
+    }
+    if (!exists) {
+      reserved.add(key);
+      return candidate;
+    }
+    candidate = cleanDir
+      ? `${cleanDir}/${safeBase} ${counter}${ext}`
+      : `${safeBase} ${counter}${ext}`;
+    counter += 1;
+  }
+}
+
+async function saveImportedAssetBuffer(
+  vaultPath: string,
+  fileName: string,
+  buffer: Buffer,
+  reserved: Set<string>
+): Promise<{ relativePath: string; fileName: string }> {
+  const ext = path.extname(fileName);
+  const base = sanitizeFileName(path.basename(fileName, ext)).slice(0, 60);
+  let relativePath = '';
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const rand = crypto.randomBytes(3).toString('hex');
+    const stamped = `${Date.now().toString(36)}-${rand}-${base}${ext.toLowerCase()}`;
+    const candidate = `_assets/${stamped}`;
+    if (reserved.has(candidate.toLowerCase())) continue;
+    try {
+      await fs.access(ensureInsideVault(vaultPath, candidate));
+    } catch {
+      relativePath = candidate;
+      reserved.add(candidate.toLowerCase());
+      break;
+    }
+  }
+  if (!relativePath) {
+    return saveAssetBuffer(vaultPath, fileName, buffer);
+  }
+  const absPath = ensureInsideVault(vaultPath, relativePath);
+  await atomicWriteFile(absPath, buffer);
+  return { relativePath, fileName: `${base}${ext}` };
+}
+
+function safeDecodeUriTarget(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+function isExternalOrHashTarget(target: string): boolean {
+  const t = target.trim();
+  if (!t || t.startsWith('#')) return true;
+  return /^(?:https?:|mailto:|tel:|data:|blob:|kalem-asset:|terracota-asset:|file:)/i.test(
+    t
+  );
+}
+
+interface CollectedImportFile {
+  absPath: string;
+  relInFolder: string; // POSIX relative path inside imported root folder
+  relDirInFolder: string; // '' or 'sub/dir'
+  name: string;
+}
+
+/**
+ * Imports one or more external files and/or folders from disk into `targetFolder`
+ * inside the active vault.
+ * - `.md` / `.markdown` / `.mdown` / `.mkd` / `.txt` -> imported as `.md` notes
+ * - `.canvas` -> imported as Canvas boards
+ * - `.base` -> imported as Bases (and `.kalem-base.json` preserved inside folders)
+ * - Folders -> imported recursively with folder hierarchy preserved; local images/media/files
+ *   referenced by Markdown notes inside the folder are copied to `_assets/` with links rewritten,
+ *   while unreferenced non-markdown files get clean `.md` wrapper notes backed by `_assets/`.
+ * - Standalone non-markdown files (PDF, images, media, docs, etc.) -> saved to `_assets/`
+ *   and accompanied by a clean `.md` wrapper note so they appear immediately in the Explorer.
+ */
+export async function importExternalPaths(
+  vaultPath: string,
+  sourcePaths: string[],
+  targetFolder = ''
+): Promise<ExternalImportResult> {
+  const result: ExternalImportResult = {
+    importedNotes: [],
+    importedCanvases: [],
+    importedBases: [],
+    importedFolders: [],
+    importedAssets: [],
+    skippedCount: 0,
+  };
+
+  if (!Array.isArray(sourcePaths) || sourcePaths.length === 0) {
+    return result;
+  }
+
+  const cleanTarget = toPosix(targetFolder).replace(/^\/+|\/+$/g, '');
+  const destRootAbs = cleanTarget
+    ? ensureInsideVault(vaultPath, cleanTarget)
+    : path.resolve(vaultPath);
+  await fs.mkdir(destRootAbs, { recursive: true });
+
+  const resolvedVault = path.resolve(vaultPath);
+  const reserved = new Set<string>();
+  let totalFilesProcessed = 0;
+
+  // Normalize & deduplicate source paths; drop paths nested inside another selected folder
+  const normalizedSources = Array.from(
+    new Set(
+      sourcePaths
+        .map((p) => (typeof p === 'string' ? p.trim() : ''))
+        .filter(Boolean)
+        .map((p) => path.resolve(p))
+    )
+  ).sort((a, b) => a.length - b.length);
+
+  const topSources: string[] = [];
+  for (const candidate of normalizedSources) {
+    const coveredByParent = topSources.some(
+      (parent) =>
+        candidate === parent || candidate.startsWith(`${parent}${path.sep}`)
+    );
+    if (!coveredByParent) topSources.push(candidate);
+  }
+
+  const importStandaloneFile = async (
+    srcAbs: string,
+    destRelDir: string
+  ): Promise<void> => {
+    if (totalFilesProcessed >= IMPORT_MAX_FILES) {
+      result.skippedCount += 1;
+      return;
+    }
+    const rawName = path.basename(srcAbs).normalize('NFC');
+    const lowerName = rawName.toLowerCase();
+    if (
+      IMPORT_SKIP_NAMES.has(lowerName) ||
+      (rawName.startsWith('.') && !IMPORT_PRESERVE_DOTFILES.has(lowerName))
+    ) {
+      result.skippedCount += 1;
+      return;
+    }
+
+    const ext = path.extname(rawName).toLowerCase();
+    const stem = path.basename(rawName, path.extname(rawName)) || rawName;
+    totalFilesProcessed += 1;
+
+    if (IMPORT_MARKDOWN_EXTS.has(ext) || IMPORT_PLAINTEXT_EXTS.has(ext)) {
+      const text = await fs.readFile(srcAbs, 'utf8');
+      const noteRel = await allocateUniqueVaultRelPath(
+        vaultPath,
+        destRelDir,
+        stem,
+        '.md',
+        reserved
+      );
+      await atomicWriteFile(ensureInsideVault(vaultPath, noteRel), text);
+      result.importedNotes.push(noteRel);
+      return;
+    }
+
+    if (ext === '.canvas') {
+      const raw = await fs.readFile(srcAbs, 'utf8');
+      let output = raw;
+      try {
+        const parsed = normalizeCanvasData(JSON.parse(raw));
+        output = JSON.stringify(parsed, null, 2);
+      } catch {
+        // Keep raw content if user imports a custom JSON canvas variant
+      }
+      const canvasRel = await allocateUniqueVaultRelPath(
+        vaultPath,
+        destRelDir,
+        stem,
+        '.canvas',
+        reserved
+      );
+      await atomicWriteFile(ensureInsideVault(vaultPath, canvasRel), output);
+      result.importedCanvases.push(canvasRel);
+      return;
+    }
+
+    if (ext === '.base') {
+      const raw = await fs.readFile(srcAbs, 'utf8');
+      const baseRel = await allocateUniqueVaultRelPath(
+        vaultPath,
+        destRelDir,
+        stem,
+        '.base',
+        reserved
+      );
+      await atomicWriteFile(ensureInsideVault(vaultPath, baseRel), raw);
+      result.importedBases.push(baseRel);
+      return;
+    }
+
+    // Any other file (image, PDF, video, audio, document, archive, etc.)
+    const buffer = await fs.readFile(srcAbs);
+    const saved = await saveImportedAssetBuffer(
+      vaultPath,
+      rawName,
+      buffer,
+      reserved
+    );
+    result.importedAssets.push(saved.relativePath);
+    const noteRel = await allocateUniqueVaultRelPath(
+      vaultPath,
+      destRelDir,
+      stem,
+      '.md',
+      reserved
+    );
+    const mdBody = `${buildAttachmentEmbedMarkdown(saved.relativePath, rawName)}\n`;
+    await atomicWriteFile(ensureInsideVault(vaultPath, noteRel), mdBody);
+    result.importedNotes.push(noteRel);
+  };
+
+  const importFolder = async (
+    srcFolderAbs: string,
+    destParentRel: string
+  ): Promise<void> => {
+    // Prevent infinite recursion if user drops the vault itself or an ancestor of the vault/target
+    if (
+      srcFolderAbs === resolvedVault ||
+      resolvedVault.startsWith(`${srcFolderAbs}${path.sep}`) ||
+      destRootAbs === srcFolderAbs ||
+      destRootAbs.startsWith(`${srcFolderAbs}${path.sep}`)
+    ) {
+      result.skippedCount += 1;
+      return;
+    }
+
+    const folderBaseName = path.basename(srcFolderAbs).normalize('NFC') || 'Imported';
+    const destFolderRel = await allocateUniqueVaultRelPath(
+      vaultPath,
+      destParentRel,
+      folderBaseName,
+      '',
+      reserved
+    );
+    const destFolderAbs = ensureInsideVault(vaultPath, destFolderRel);
+    await fs.mkdir(destFolderAbs, { recursive: true });
+    result.importedFolders.push(destFolderRel);
+
+    const mdFiles: CollectedImportFile[] = [];
+    const canvasFiles: CollectedImportFile[] = [];
+    const baseFiles: CollectedImportFile[] = [];
+    const legacyBaseConfigs: CollectedImportFile[] = [];
+    const otherFiles: CollectedImportFile[] = [];
+    const emptySubDirs: string[] = [];
+
+    const collectDir = async (
+      absDir: string,
+      relInFolder: string,
+      depth: number
+    ): Promise<boolean> => {
+      if (depth > IMPORT_MAX_DEPTH) {
+        result.skippedCount += 1;
+        return false;
+      }
+      let entries;
+      try {
+        entries = await fs.readdir(absDir, { withFileTypes: true });
+      } catch {
+        result.skippedCount += 1;
+        return false;
+      }
+
+      let hasAnyContent = false;
+      for (const entry of entries) {
+        const name = entry.name.normalize('NFC');
+        const lower = name.toLowerCase();
+        if (IMPORT_SKIP_NAMES.has(lower)) {
+          result.skippedCount += 1;
+          continue;
+        }
+        if (name.startsWith('.') && !IMPORT_PRESERVE_DOTFILES.has(lower)) {
+          result.skippedCount += 1;
+          continue;
+        }
+        if (entry.isSymbolicLink()) {
+          result.skippedCount += 1;
+          continue;
+        }
+
+        const childAbs = path.join(absDir, entry.name);
+        const childRel = relInFolder ? `${relInFolder}/${name}` : name;
+
+        if (entry.isDirectory()) {
+          const childHasContent = await collectDir(childAbs, childRel, depth + 1);
+          if (!childHasContent && lower !== '_assets') {
+            emptySubDirs.push(childRel);
+          }
+          hasAnyContent = true;
+          continue;
+        }
+
+        if (!entry.isFile()) continue;
+        if (totalFilesProcessed >= IMPORT_MAX_FILES) {
+          result.skippedCount += 1;
+          continue;
+        }
+        totalFilesProcessed += 1;
+        hasAnyContent = true;
+
+        const fileInfo: CollectedImportFile = {
+          absPath: childAbs,
+          relInFolder: childRel,
+          relDirInFolder: relInFolder,
+          name,
+        };
+
+        if (IMPORT_PRESERVE_DOTFILES.has(lower)) {
+          legacyBaseConfigs.push(fileInfo);
+          continue;
+        }
+
+        const ext = path.extname(name).toLowerCase();
+        if (IMPORT_MARKDOWN_EXTS.has(ext) || IMPORT_PLAINTEXT_EXTS.has(ext)) {
+          mdFiles.push(fileInfo);
+        } else if (ext === '.canvas') {
+          canvasFiles.push(fileInfo);
+        } else if (ext === '.base') {
+          baseFiles.push(fileInfo);
+        } else {
+          otherFiles.push(fileInfo);
+        }
+      }
+
+      return hasAnyContent;
+    };
+
+    await collectDir(srcFolderAbs, '', 0);
+
+    // Map non-markdown files for smart Markdown reference resolution & link rewriting
+    const otherByRel = new Map<string, CollectedImportFile>();
+    const otherByBase = new Map<string, CollectedImportFile[]>();
+    for (const f of otherFiles) {
+      otherByRel.set(f.relInFolder.toLowerCase(), f);
+      const baseKey = f.name.toLowerCase();
+      const bucket = otherByBase.get(baseKey);
+      if (bucket) bucket.push(f);
+      else otherByBase.set(baseKey, [f]);
+    }
+
+    const referencedOtherRels = new Set<string>();
+    const savedAssetCache = new Map<
+      string,
+      { relativePath: string; fileName: string }
+    >();
+
+    const ensureOtherAssetSaved = async (
+      fileInfo: CollectedImportFile
+    ): Promise<{ relativePath: string; fileName: string }> => {
+      const key = fileInfo.relInFolder.toLowerCase();
+      referencedOtherRels.add(key);
+      const cached = savedAssetCache.get(key);
+      if (cached) return cached;
+      const buf = await fs.readFile(fileInfo.absPath);
+      const saved = await saveImportedAssetBuffer(
+        vaultPath,
+        fileInfo.name,
+        buf,
+        reserved
+      );
+      savedAssetCache.set(key, saved);
+      result.importedAssets.push(saved.relativePath);
+      return saved;
+    };
+
+    const resolveOtherFileMatch = (
+      rawTarget: string,
+      mdDirInFolder: string
+    ): CollectedImportFile | null => {
+      const stripped = rawTarget
+        .trim()
+        .replace(/^<|>$/g, '')
+        .split('#')[0]
+        .split('?')[0]
+        .trim();
+      if (!stripped || isExternalOrHashTarget(stripped)) return null;
+      const decoded = safeDecodeUriTarget(stripped).replace(/\\/g, '/');
+
+      // 1. Relative to the markdown file's folder
+      const joined = path.posix
+        .normalize(mdDirInFolder ? `${mdDirInFolder}/${decoded}` : decoded)
+        .replace(/^\/+/, '');
+      if (joined && !joined.startsWith('..')) {
+        const direct = otherByRel.get(joined.toLowerCase());
+        if (direct) return direct;
+      }
+
+      // 2. Relative to imported folder root
+      const rootNorm = path.posix
+        .normalize(decoded.replace(/^\.?\//, ''))
+        .replace(/^\/+/, '');
+      if (rootNorm && !rootNorm.startsWith('..')) {
+        const fromRoot = otherByRel.get(rootNorm.toLowerCase());
+        if (fromRoot) return fromRoot;
+      }
+
+      // 3. Unique basename match (Obsidian shortest-path asset embed)
+      const baseName = path.posix.basename(decoded).toLowerCase();
+      const byBase = otherByBase.get(baseName);
+      if (byBase && byBase.length === 1) {
+        return byBase[0];
+      }
+
+      return null;
+    };
+
+    const mapTargetDir = (relDirInFolder: string): string => {
+      if (!relDirInFolder) return destFolderRel;
+      const safeSegments = relDirInFolder
+        .split('/')
+        .filter(Boolean)
+        .map((seg) => sanitizeFileName(seg).slice(0, 120) || 'Folder');
+      return `${destFolderRel}/${safeSegments.join('/')}`;
+    };
+
+    // 1. Import Markdown / plain text notes (with smart local asset link rewriting)
+    for (const mdFile of mdFiles) {
+      let content = await fs.readFile(mdFile.absPath, 'utf8');
+      if (otherFiles.length > 0) {
+        // Rewrite Obsidian asset embeds: ![[image.png]] or ![[sub/doc.pdf|alias]]
+        const wikiEmbedRe = /!\[\[([^\]|#\r\n]+)(?:#[^\]|\r\n]*)?(?:\|([^\]\r\n]*))?\]\]/g;
+        const wikiMatches = Array.from(content.matchAll(wikiEmbedRe));
+        if (wikiMatches.length > 0) {
+          const replacements = new Map<string, string>();
+          for (const m of wikiMatches) {
+            const full = m[0];
+            if (replacements.has(full)) continue;
+            const target = (m[1] || '').trim();
+            const match = resolveOtherFileMatch(target, mdFile.relDirInFolder);
+            if (!match) continue;
+            const saved = await ensureOtherAssetSaved(match);
+            replacements.set(
+              full,
+              buildAttachmentEmbedMarkdown(saved.relativePath, match.name)
+            );
+          }
+          if (replacements.size > 0) {
+            content = content.replace(
+              wikiEmbedRe,
+              (full) => replacements.get(full) ?? full
+            );
+          }
+        }
+
+        // Rewrite Markdown images & links: ![alt](path) and [label](path)
+        const mdLinkRe = /(!?\[[^\]]*\]\()([^)\r\n]+)(\))/g;
+        const mdMatches = Array.from(content.matchAll(mdLinkRe));
+        if (mdMatches.length > 0) {
+          const replacements = new Map<string, string>();
+          for (const m of mdMatches) {
+            const full = m[0];
+            if (replacements.has(full)) continue;
+            const prefix = m[1];
+            const inner = m[2];
+            const suffix = m[3];
+            // Separate optional title: path "title"
+            const titleMatch = inner.match(/^(\S+)(\s+["'].*["'])$/);
+            const rawUrl = titleMatch ? titleMatch[1] : inner.trim();
+            const titlePart = titleMatch ? titleMatch[2] : '';
+            const match = resolveOtherFileMatch(rawUrl, mdFile.relDirInFolder);
+            if (!match) continue;
+            const saved = await ensureOtherAssetSaved(match);
+            replacements.set(
+              full,
+              `${prefix}${saved.relativePath}${titlePart}${suffix}`
+            );
+          }
+          if (replacements.size > 0) {
+            content = content.replace(
+              mdLinkRe,
+              (full) => replacements.get(full) ?? full
+            );
+          }
+        }
+      }
+
+      const stem =
+        path.basename(mdFile.name, path.extname(mdFile.name)) || mdFile.name;
+      const noteRel = await allocateUniqueVaultRelPath(
+        vaultPath,
+        mapTargetDir(mdFile.relDirInFolder),
+        stem,
+        '.md',
+        reserved
+      );
+      await atomicWriteFile(ensureInsideVault(vaultPath, noteRel), content);
+      result.importedNotes.push(noteRel);
+    }
+
+    // 2. Import Canvas files
+    for (const cFile of canvasFiles) {
+      const raw = await fs.readFile(cFile.absPath, 'utf8');
+      let output = raw;
+      try {
+        output = JSON.stringify(normalizeCanvasData(JSON.parse(raw)), null, 2);
+      } catch {
+        // keep raw
+      }
+      const stem =
+        path.basename(cFile.name, path.extname(cFile.name)) || cFile.name;
+      const canvasRel = await allocateUniqueVaultRelPath(
+        vaultPath,
+        mapTargetDir(cFile.relDirInFolder),
+        stem,
+        '.canvas',
+        reserved
+      );
+      await atomicWriteFile(ensureInsideVault(vaultPath, canvasRel), output);
+      result.importedCanvases.push(canvasRel);
+    }
+
+    // 3. Import .base files
+    for (const bFile of baseFiles) {
+      const raw = await fs.readFile(bFile.absPath, 'utf8');
+      const stem =
+        path.basename(bFile.name, path.extname(bFile.name)) || bFile.name;
+      const baseRel = await allocateUniqueVaultRelPath(
+        vaultPath,
+        mapTargetDir(bFile.relDirInFolder),
+        stem,
+        '.base',
+        reserved
+      );
+      await atomicWriteFile(ensureInsideVault(vaultPath, baseRel), raw);
+      result.importedBases.push(baseRel);
+    }
+
+    // 4. Preserve legacy folder-based Base configs (.kalem-base.json etc.)
+    for (const cfgFile of legacyBaseConfigs) {
+      const raw = await fs.readFile(cfgFile.absPath, 'utf8');
+      const targetDir = mapTargetDir(cfgFile.relDirInFolder);
+      const cfgRel = `${targetDir}/${cfgFile.name}`;
+      await atomicWriteFile(ensureInsideVault(vaultPath, cfgRel), raw);
+    }
+
+    // 5. Import unreferenced non-markdown files (skipping raw files inside an imported _assets/ folder)
+    for (const otherFile of otherFiles) {
+      const key = otherFile.relInFolder.toLowerCase();
+      if (referencedOtherRels.has(key)) continue;
+      const firstSeg = otherFile.relInFolder.split('/')[0]?.toLowerCase() || '';
+      if (firstSeg === '_assets') {
+        // Copy orphan asset into vault _assets/ without creating noisy wrapper notes
+        const buf = await fs.readFile(otherFile.absPath);
+        const saved = await saveImportedAssetBuffer(
+          vaultPath,
+          otherFile.name,
+          buf,
+          reserved
+        );
+        result.importedAssets.push(saved.relativePath);
+        continue;
+      }
+      const buf = await fs.readFile(otherFile.absPath);
+      const saved = await saveImportedAssetBuffer(
+        vaultPath,
+        otherFile.name,
+        buf,
+        reserved
+      );
+      result.importedAssets.push(saved.relativePath);
+      const stem =
+        path.basename(otherFile.name, path.extname(otherFile.name)) ||
+        otherFile.name;
+      const noteRel = await allocateUniqueVaultRelPath(
+        vaultPath,
+        mapTargetDir(otherFile.relDirInFolder),
+        stem,
+        '.md',
+        reserved
+      );
+      const mdBody = `${buildAttachmentEmbedMarkdown(saved.relativePath, otherFile.name)}\n`;
+      await atomicWriteFile(ensureInsideVault(vaultPath, noteRel), mdBody);
+      result.importedNotes.push(noteRel);
+    }
+
+    // 6. Create genuinely empty subdirectories so empty folders are preserved
+    for (const emptyRel of emptySubDirs) {
+      const targetDir = mapTargetDir(emptyRel);
+      await fs.mkdir(ensureInsideVault(vaultPath, targetDir), { recursive: true });
+    }
+  };
+
+  for (const srcAbs of topSources) {
+    let stat;
+    try {
+      stat = await fs.lstat(srcAbs);
+    } catch {
+      result.skippedCount += 1;
+      continue;
+    }
+
+    if (stat.isSymbolicLink()) {
+      try {
+        stat = await fs.stat(srcAbs);
+      } catch {
+        result.skippedCount += 1;
+        continue;
+      }
+    }
+
+    if (stat.isDirectory()) {
+      await importFolder(srcAbs, cleanTarget);
+    } else if (stat.isFile()) {
+      await importStandaloneFile(srcAbs, cleanTarget);
+    } else {
+      result.skippedCount += 1;
+    }
+  }
+
+  const totalImported =
+    result.importedNotes.length +
+    result.importedCanvases.length +
+    result.importedBases.length +
+    result.importedFolders.length +
+    result.importedAssets.length;
+
+  if (totalImported > 0) {
+    clearVaultCache(vaultPath);
+  }
+
+  // Auto-open target when a single standalone file was imported
+  if (
+    result.importedFolders.length === 0 &&
+    result.importedNotes.length +
+      result.importedCanvases.length +
+      result.importedBases.length ===
+      1
+  ) {
+    if (result.importedNotes.length === 1) {
+      result.firstOpenedTarget = {
+        kind: 'note',
+        id: result.importedNotes[0],
+      };
+    } else if (result.importedCanvases.length === 1) {
+      result.firstOpenedTarget = {
+        kind: 'canvas',
+        id: result.importedCanvases[0],
+      };
+    } else if (result.importedBases.length === 1) {
+      result.firstOpenedTarget = {
+        kind: 'base',
+        id: result.importedBases[0],
+      };
+    }
+  }
+
+  return result;
 }
 
 // ============================================================================

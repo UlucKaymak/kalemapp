@@ -86,6 +86,7 @@ import {
   deleteCanvas,
   deleteDatabase,
   ensureStarterVault,
+  importExternalPaths,
   moveCanvas,
   moveDatabase,
   moveFolder,
@@ -2684,6 +2685,106 @@ describe('Base & Property Option Rename Propagation', () => {
     } finally {
       clearVaultCache(tmp);
       await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('imports external files and folders recursively, rewrites local asset links, creates wrapper notes for standalone attachments, and guards against self-import', async () => {
+    const vaultDir = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-import-vault-'));
+    const extDir = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-import-src-'));
+    try {
+      // 1. Standalone files: .md, .txt, .canvas, .pdf, .png
+      const mdFile = path.join(extDir, 'Guide.md');
+      const txtFile = path.join(extDir, 'Meeting Notes.txt');
+      const canvasFile = path.join(extDir, 'Flow.canvas');
+      const pdfFile = path.join(extDir, 'Brochure.pdf');
+      const pngFile = path.join(extDir, 'Logo.png');
+
+      await fs.writeFile(mdFile, '# Welcome\n\nHello from outside.\n', 'utf8');
+      await fs.writeFile(txtFile, 'Action item 1\nAction item 2\n', 'utf8');
+      await fs.writeFile(canvasFile, JSON.stringify({ nodes: [], edges: [] }), 'utf8');
+      await fs.writeFile(pdfFile, Buffer.from('%PDF-1.4 fake pdf'));
+      await fs.writeFile(pngFile, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+
+      // Single standalone markdown file sets firstOpenedTarget
+      const singleRes = await importExternalPaths(vaultDir, [mdFile], '');
+      expect(singleRes.importedNotes).toEqual(['Guide.md']);
+      expect(singleRes.firstOpenedTarget).toEqual({ kind: 'note', id: 'Guide.md' });
+
+      // Collision-safe re-import of same file -> Guide 2.md
+      const dupRes = await importExternalPaths(vaultDir, [mdFile], '');
+      expect(dupRes.importedNotes).toEqual(['Guide 2.md']);
+
+      // Standalone .txt, .canvas, .pdf, .png imported into target subfolder "Inbox"
+      const multiRes = await importExternalPaths(
+        vaultDir,
+        [txtFile, canvasFile, pdfFile, pngFile],
+        'Inbox'
+      );
+      expect(multiRes.importedNotes).toContain('Inbox/Meeting Notes.md');
+      expect(multiRes.importedCanvases).toEqual(['Inbox/Flow.canvas']);
+      expect(multiRes.importedAssets.length).toBe(2);
+      expect(multiRes.importedNotes).toContain('Inbox/Brochure.md');
+      expect(multiRes.importedNotes).toContain('Inbox/Logo.md');
+
+      const pdfWrapper = await fs.readFile(path.join(vaultDir, 'Inbox/Brochure.md'), 'utf8');
+      expect(pdfWrapper).toMatch(/^\[pdf: Brochure\.pdf\]\(_assets\/.+\.pdf\)\n$/);
+      const pngWrapper = await fs.readFile(path.join(vaultDir, 'Inbox/Logo.md'), 'utf8');
+      expect(pngWrapper).toMatch(/^!\[Logo\]\(_assets\/.+\.png\)\n$/);
+
+      // 2. Recursive folder import with referenced images (Markdown + Obsidian embed), unreferenced PDF, empty subfolder, and .DS_Store
+      const folderRoot = path.join(extDir, 'KnowledgeBase');
+      await fs.mkdir(path.join(folderRoot, 'Chapters'), { recursive: true });
+      await fs.mkdir(path.join(folderRoot, 'images'), { recursive: true });
+      await fs.mkdir(path.join(folderRoot, 'EmptyDir'), { recursive: true });
+      await fs.mkdir(path.join(folderRoot, '.git'), { recursive: true });
+      await fs.writeFile(path.join(folderRoot, '.DS_Store'), 'junk');
+      await fs.writeFile(path.join(folderRoot, '.git/HEAD'), 'ref: refs/heads/main');
+      await fs.writeFile(path.join(folderRoot, 'images/diagram.png'), Buffer.from([1, 2, 3, 4]));
+      await fs.writeFile(path.join(folderRoot, 'images/hero.jpg'), Buffer.from([5, 6, 7, 8]));
+      await fs.writeFile(path.join(folderRoot, 'Chapters/Handout.pdf'), Buffer.from('%PDF-1.4'));
+      await fs.writeFile(
+        path.join(folderRoot, 'Chapters/Ch1.md'),
+        '# Chapter 1\n\n![Arch](../images/diagram.png)\n\n![[hero.jpg]]\n',
+        'utf8'
+      );
+
+      const folderRes = await importExternalPaths(vaultDir, [folderRoot], 'Archive');
+      expect(folderRes.importedFolders).toEqual(['Archive/KnowledgeBase']);
+      expect(folderRes.importedNotes).toContain('Archive/KnowledgeBase/Chapters/Ch1.md');
+      expect(folderRes.importedNotes).toContain('Archive/KnowledgeBase/Chapters/Handout.md');
+      // Referenced images must NOT generate noisy wrapper notes
+      expect(folderRes.importedNotes.some((n) => n.includes('diagram'))).toBe(false);
+      expect(folderRes.importedNotes.some((n) => n.includes('hero'))).toBe(false);
+      // 3 assets: diagram.png, hero.jpg, Handout.pdf
+      expect(folderRes.importedAssets.length).toBe(3);
+
+      // Verify both Markdown image link and Obsidian ![[hero.jpg]] were rewritten to _assets/...
+      const ch1Content = await fs.readFile(
+        path.join(vaultDir, 'Archive/KnowledgeBase/Chapters/Ch1.md'),
+        'utf8'
+      );
+      expect(ch1Content).toMatch(/!\[Arch\]\(_assets\/.*diagram\.png\)/);
+      expect(ch1Content).toMatch(/!\[hero\]\(_assets\/.*hero\.jpg\)/);
+
+      // Empty subfolder preserved and .DS_Store / .git skipped
+      const emptyStat = await fs.stat(path.join(vaultDir, 'Archive/KnowledgeBase/EmptyDir'));
+      expect(emptyStat.isDirectory()).toBe(true);
+      expect(folderRes.skippedCount).toBeGreaterThanOrEqual(2);
+
+      // 3. Vault scan sees all imported items cleanly
+      const scanned = await scanVault(vaultDir, 'en');
+      expect(scanned.notes.some((n) => n.id === 'Archive/KnowledgeBase/Chapters/Ch1.md')).toBe(true);
+      expect(scanned.canvases.some((c) => c.id === 'Inbox/Flow.canvas')).toBe(true);
+
+      // 4. Self-containment guard: dropping vaultDir itself into vaultDir must be safely skipped
+      const selfRes = await importExternalPaths(vaultDir, [vaultDir], '');
+      expect(selfRes.importedFolders).toEqual([]);
+      expect(selfRes.importedNotes).toEqual([]);
+      expect(selfRes.skippedCount).toBe(1);
+    } finally {
+      clearVaultCache(vaultDir);
+      await fs.rm(vaultDir, { recursive: true, force: true });
+      await fs.rm(extDir, { recursive: true, force: true });
     }
   });
 });

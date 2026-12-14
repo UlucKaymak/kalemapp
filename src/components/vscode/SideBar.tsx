@@ -11,7 +11,8 @@ import type {
   VaultProfile,
   VaultTreeNode,
 } from '@shared/types';
-import { PRIVATE_FOLDER_NAME } from '@shared/teamspace';
+import { PRIVATE_FOLDER_NAME, isPrivateVaultPath } from '@shared/teamspace';
+import { isExternalFileDrag } from '@/lib/externalDrop';
 import type { ActivityPanel } from './ActivityBar';
 import { useDismissable } from '@/hooks/useDismissable';
 import { useI18n } from '@/lib/i18n';
@@ -104,6 +105,10 @@ interface SideBarProps {
   onMoveDatabase?: (baseId: string, targetFolder: string) => Promise<void>;
   onMoveCanvas?: (canvasId: string, targetFolder: string) => Promise<void>;
   onMoveFolder?: (folderPath: string, targetFolder: string) => Promise<void>;
+  onImportExternalDrop?: (
+    dataTransfer: DataTransfer,
+    targetFolder: string
+  ) => Promise<void>;
   onDuplicateNote: (noteId: string) => Promise<void>;
   onDeleteNote: (noteId: string) => Promise<void>;
   onDeleteCanvas?: (canvasId: string) => Promise<void>;
@@ -173,6 +178,7 @@ export const SideBar: React.FC<SideBarProps> = ({
   onMoveDatabase,
   onMoveCanvas,
   onMoveFolder,
+  onImportExternalDrop,
   onDuplicateNote,
   onDeleteNote,
   onDeleteCanvas,
@@ -238,9 +244,22 @@ export const SideBar: React.FC<SideBarProps> = ({
     path: string;
   } | null>(null);
   const [dropTargetFolder, setDropTargetFolder] = useState<string | null>(null);
+  const [externalDragOverTarget, setExternalDragOverTarget] = useState<string | null>(null);
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
 
   const TREE_DRAG_MIME = 'application/x-kalem-tree-item';
+
+  const canImportExternalInto = (
+    e: React.DragEvent,
+    targetFolder: string
+  ): boolean => {
+    if (!onImportExternalDrop) return false;
+    if (!isExternalFileDrag(e.dataTransfer)) return false;
+    if (vaultKind === 'team' && !canEditContent) {
+      return isPrivateVaultPath(targetFolder);
+    }
+    return true;
+  };
 
   const canDropDraggedItemInto = (targetFolder: string): boolean => {
     if (!draggedItem) return false;
@@ -284,8 +303,18 @@ export const SideBar: React.FC<SideBarProps> = ({
   ) => {
     e.preventDefault();
     e.stopPropagation();
+    if (isExternalFileDrag(e.dataTransfer)) {
+      setDropTargetFolder(null);
+      setExternalDragOverTarget(null);
+      setDraggedItem(null);
+      if (!canImportExternalInto(e, targetFolder)) return;
+      onDropped?.();
+      await onImportExternalDrop?.(e.dataTransfer, targetFolder);
+      return;
+    }
     const item = resolveDroppedItem(e);
     setDropTargetFolder(null);
+    setExternalDragOverTarget(null);
     setDraggedItem(null);
     if (!item) return;
 
@@ -414,20 +443,26 @@ export const SideBar: React.FC<SideBarProps> = ({
         <div
           key={node.id}
           onDragOver={(e) => {
-            if (!canDropDraggedItemInto(node.path)) return;
+            const isExt = canImportExternalInto(e, node.path);
+            if (!isExt && !canDropDraggedItemInto(node.path)) return;
             e.preventDefault();
             e.stopPropagation();
-            e.dataTransfer.dropEffect = 'move';
+            e.dataTransfer.dropEffect = isExt ? 'copy' : 'move';
             if (dropTargetFolder !== node.path) {
               setDropTargetFolder(node.path);
+            }
+            if (isExt && externalDragOverTarget !== node.path) {
+              setExternalDragOverTarget(node.path);
             }
           }}
           onDragLeave={(e) => {
             if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
             setDropTargetFolder((curr) => (curr === node.path ? null : curr));
+            setExternalDragOverTarget((curr) => (curr === node.path ? null : curr));
           }}
           onDrop={async (e) => {
-            if (!canDropDraggedItemInto(node.path)) return;
+            const isExt = canImportExternalInto(e, node.path);
+            if (!isExt && !canDropDraggedItemInto(node.path)) return;
             await handleDropIntoFolder(e, node.path, () => {
               setExpandedFolders((prev) => ({ ...prev, [node.id]: true }));
             });
@@ -1017,7 +1052,10 @@ export const SideBar: React.FC<SideBarProps> = ({
           )}
 
           {/* Section 2: VAULT FILE TREE (Flex-1 primary section) */}
-          <div className="border-t border-[var(--vsc-border)] flex-1 flex flex-col min-h-0">
+          <div
+            data-explorer-drop-zone="true"
+            className="border-t border-[var(--vsc-border)] flex-1 flex flex-col min-h-0"
+          >
             <button
               type="button"
               onClick={() => setSecVault((v) => !v)}
@@ -1027,16 +1065,21 @@ export const SideBar: React.FC<SideBarProps> = ({
                 setContextMenu({ x: e.clientX, y: e.clientY, node: null });
               }}
               onDragOver={(e) => {
-                if (!canDropDraggedItemInto('')) return;
+                const isExt = canImportExternalInto(e, '');
+                if (!isExt && !canDropDraggedItemInto('')) return;
                 e.preventDefault();
-                e.dataTransfer.dropEffect = 'move';
+                e.stopPropagation();
+                e.dataTransfer.dropEffect = isExt ? 'copy' : 'move';
                 setDropTargetFolder('__ROOT__');
+                if (isExt) setExternalDragOverTarget('__ROOT__');
               }}
               onDragLeave={() => {
                 setDropTargetFolder((curr) => (curr === '__ROOT__' ? null : curr));
+                setExternalDragOverTarget((curr) => (curr === '__ROOT__' ? null : curr));
               }}
               onDrop={async (e) => {
-                if (!canDropDraggedItemInto('')) return;
+                const isExt = canImportExternalInto(e, '');
+                if (!isExt && !canDropDraggedItemInto('')) return;
                 await handleDropIntoFolder(e, '');
               }}
               className={`w-full h-[22px] px-1.5 flex items-center gap-1 text-[11px] font-bold tracking-wider uppercase cursor-pointer shrink-0 transition-colors ${
@@ -1046,8 +1089,8 @@ export const SideBar: React.FC<SideBarProps> = ({
               }`}
               title={
                 isEn
-                  ? 'Drag an item here to move to root folder'
-                  : 'Kök klasöre taşımak için öğeyi buraya sürükle'
+                  ? 'Drag a Vault item or external file/folder here to move or import to root'
+                  : 'Kök klasöre taşımak veya dışarıdan içe aktarmak için öğeyi buraya sürükle'
               }
             >
               <ChevronRight
@@ -1064,20 +1107,29 @@ export const SideBar: React.FC<SideBarProps> = ({
                   setContextMenu({ x: e.clientX, y: e.clientY, node: null });
                 }}
                 onDragOver={(e) => {
-                  if (!canDropDraggedItemInto('')) return;
+                  const isExt = canImportExternalInto(e, '');
+                  if (!isExt && !canDropDraggedItemInto('')) return;
                   e.preventDefault();
-                  e.dataTransfer.dropEffect = 'move';
+                  e.stopPropagation();
+                  e.dataTransfer.dropEffect = isExt ? 'copy' : 'move';
                   setDropTargetFolder('__ROOT__');
+                  if (isExt) setExternalDragOverTarget('__ROOT__');
                 }}
                 onDragLeave={(e) => {
                   if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
                   setDropTargetFolder((curr) => (curr === '__ROOT__' ? null : curr));
+                  setExternalDragOverTarget((curr) => (curr === '__ROOT__' ? null : curr));
                 }}
                 onDrop={async (e) => {
-                  if (!canDropDraggedItemInto('')) return;
+                  const isExt = canImportExternalInto(e, '');
+                  if (!isExt && !canDropDraggedItemInto('')) return;
                   await handleDropIntoFolder(e, '');
                 }}
-                className="flex-1 overflow-y-auto py-1"
+                className={`flex-1 overflow-y-auto py-1 transition-colors ${
+                  externalDragOverTarget === '__ROOT__'
+                    ? 'bg-[var(--accent-soft)]/30 ring-1 ring-inset ring-[var(--accent)]'
+                    : ''
+                }`}
               >
                 {(vaultKind === 'team'
                   ? tree.filter(
@@ -1103,26 +1155,40 @@ export const SideBar: React.FC<SideBarProps> = ({
               ) || null;
             const privateChildren = privateFolderNode?.children || [];
             return (
-              <div className="border-t border-[var(--vsc-border)] shrink-0">
+              <div
+                data-explorer-drop-zone="true"
+                onDragOver={(e) => {
+                  const isExt = canImportExternalInto(e, PRIVATE_FOLDER_NAME);
+                  if (!isExt && !canDropDraggedItemInto(PRIVATE_FOLDER_NAME)) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.dataTransfer.dropEffect = isExt ? 'copy' : 'move';
+                  setDropTargetFolder(PRIVATE_FOLDER_NAME);
+                  if (isExt) setExternalDragOverTarget(PRIVATE_FOLDER_NAME);
+                }}
+                onDragLeave={(e) => {
+                  if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                  setDropTargetFolder((curr) =>
+                    curr === PRIVATE_FOLDER_NAME ? null : curr
+                  );
+                  setExternalDragOverTarget((curr) =>
+                    curr === PRIVATE_FOLDER_NAME ? null : curr
+                  );
+                }}
+                onDrop={async (e) => {
+                  const isExt = canImportExternalInto(e, PRIVATE_FOLDER_NAME);
+                  if (!isExt && !canDropDraggedItemInto(PRIVATE_FOLDER_NAME)) return;
+                  await handleDropIntoFolder(e, PRIVATE_FOLDER_NAME, () => {
+                    setSecPrivate(true);
+                  });
+                }}
+                className={`border-t border-[var(--vsc-border)] shrink-0 transition-colors ${
+                  externalDragOverTarget === PRIVATE_FOLDER_NAME
+                    ? 'bg-[var(--accent-soft)]/30 ring-1 ring-inset ring-[var(--accent)]'
+                    : ''
+                }`}
+              >
                 <div
-                  onDragOver={(e) => {
-                    if (!canDropDraggedItemInto(PRIVATE_FOLDER_NAME)) return;
-                    e.preventDefault();
-                    e.dataTransfer.dropEffect = 'move';
-                    setDropTargetFolder(PRIVATE_FOLDER_NAME);
-                  }}
-                  onDragLeave={(e) => {
-                    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-                    setDropTargetFolder((curr) =>
-                      curr === PRIVATE_FOLDER_NAME ? null : curr
-                    );
-                  }}
-                  onDrop={async (e) => {
-                    if (!canDropDraggedItemInto(PRIVATE_FOLDER_NAME)) return;
-                    await handleDropIntoFolder(e, PRIVATE_FOLDER_NAME, () => {
-                      setSecPrivate(true);
-                    });
-                  }}
                   className={`w-full h-[24px] px-1.5 flex items-center gap-1 text-[11px] font-bold tracking-wider uppercase transition-colors ${
                     dropTargetFolder === PRIVATE_FOLDER_NAME
                       ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] ring-1 ring-inset ring-[var(--accent)]'
@@ -1130,8 +1196,8 @@ export const SideBar: React.FC<SideBarProps> = ({
                   }`}
                   title={
                     isEn
-                      ? 'Local-only Private folder (never synced with teammates). Drag a note here to make it private.'
-                      : 'Sadece bu cihazda kalan Özel klasör (ekiple senkronize edilmez). Notu gizli yapmak için buraya sürükle.'
+                      ? 'Local-only Private folder (never synced with teammates). Drag a note or external file/folder here to keep it private.'
+                      : 'Sadece bu cihazda kalan Özel klasör (ekiple senkronize edilmez). Notu veya dışarıdan dosya/klasörü gizli olarak buraya sürükle.'
                   }
                 >
                   <button
