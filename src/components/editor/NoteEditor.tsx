@@ -115,6 +115,7 @@ import {
   TeamspaceYjsProvider,
 } from '@/lib/yjsCollabProvider';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { extractClipboardFiles, uploadImageFileToAsset } from '@/lib/clipboardImage';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
   AlignCenter,
@@ -1498,18 +1499,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         return false;
       },
       handlePaste: (view, event) => {
-        const files = event.clipboardData?.files;
-        if (files && files.length > 0) {
+        const files = extractClipboardFiles(event.clipboardData);
+        if (files.length > 0) {
           event.preventDefault();
-          Array.from(files).forEach((file) => {
-            const reader = new FileReader();
-            reader.onload = async () => {
+          files.forEach((file) => {
+            void (async () => {
               const currentEditor = editorRef.current;
-              if (typeof reader.result !== 'string' || !currentEditor || currentEditor.isDestroyed) return;
-              const saved = await saveAsset({
-                fileName: file.name || `pasted-${Date.now()}.png`,
-                base64Data: reader.result,
-              });
+              if (!currentEditor || currentEditor.isDestroyed) return;
+              const saved = await uploadImageFileToAsset(file, saveAsset, 'pasted');
               const kind = classifyMediaKind(saved.fileName || saved.relativePath, file.type);
               if (kind === 'image') {
                 currentEditor.chain().focus().insertImageBlock({ src: saved.relativePath, alt: saved.fileName }).run();
@@ -1520,8 +1517,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               } else {
                 currentEditor.chain().focus().insertFileAttachment({ src: saved.relativePath, name: saved.fileName }).run();
               }
-            };
-            reader.readAsDataURL(file);
+            })();
           });
           return true;
         }
@@ -2191,6 +2187,55 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setSelectedInlineRecords([]);
     setCopiedInlineLinks(false);
   }, [note.id, mode]);
+
+  // Fallback Note-level image paste (works even if cursor isn't focused inside ProseMirror yet)
+  useEffect(() => {
+    if (mode !== 'rich' || readOnly || showCoverPicker || showEmojiPicker) return;
+    const onWindowPaste = (e: ClipboardEvent) => {
+      if (e.defaultPrevented) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable ||
+          target.closest('[role="dialog"], [role="menu"], [data-inline-base-card="true"]'))
+      ) {
+        return;
+      }
+      // Only handle when this NoteEditor instance is visible/mounted and active
+      const rootEl = editorRootRef.current;
+      if (!rootEl || rootEl.offsetParent === null) return;
+      if (
+        target &&
+        target !== document.body &&
+        target !== document.documentElement &&
+        !rootEl.contains(target)
+      ) {
+        return;
+      }
+      const images = extractClipboardFiles(e.clipboardData, { imagesOnly: true });
+      if (images.length === 0) return;
+      const currentEditor = editorRef.current;
+      if (!currentEditor || currentEditor.isDestroyed) return;
+      e.preventDefault();
+      images.forEach((file) => {
+        void (async () => {
+          const saved = await uploadImageFileToAsset(file, saveAsset, 'pasted');
+          if (!currentEditor.isDestroyed) {
+            currentEditor
+              .chain()
+              .focus('end')
+              .insertImageBlock({ src: saved.relativePath, alt: saved.fileName })
+              .run();
+          }
+        })();
+      });
+    };
+    window.addEventListener('paste', onWindowPaste);
+    return () => window.removeEventListener('paste', onWindowPaste);
+  }, [mode, readOnly, showCoverPicker, showEmojiPicker, saveAsset]);
 
   const handleOpenSelectedInlineRecords = useCallback(() => {
     const recs = selectedInlineRecordsRef.current;

@@ -19,9 +19,14 @@ import {
 } from '@/lib/memberUtils';
 import { useI18n } from '@/lib/i18n';
 import {
+  extractClipboardFiles,
+  readImageFromClipboard,
+} from '@/lib/clipboardImage';
+import {
   AlertCircle,
   Camera,
   Check,
+  ClipboardPaste,
   Copy,
   Fingerprint,
   FolderOpen,
@@ -181,10 +186,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
     }
   };
 
-  const handleBrowserFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
+  const handleApplyAvatarFile = async (file: File) => {
     const dataUrl = await resizeImageFileToDataUrl(file);
     if (!dataUrl) return;
     setAvatar(dataUrl);
@@ -194,6 +196,21 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
       color,
       avatar: dataUrl,
     });
+    setSavedNotice(true);
+    window.setTimeout(() => setSavedNotice(false), 1500);
+  };
+
+  const handleBrowserFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await handleApplyAvatarFile(file);
+  };
+
+  const handlePasteAvatar = async () => {
+    const img = await readImageFromClipboard('avatar');
+    if (!img) return;
+    await handleApplyAvatarFile(img);
   };
 
   const handleRemoveAvatar = async () => {
@@ -302,7 +319,15 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
       </div>
 
       {/* Profile Preview + Avatar Upload Card */}
-      <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-4 flex items-center justify-between gap-3 flex-wrap">
+      <div
+        onPaste={(e) => {
+          const images = extractClipboardFiles(e.clipboardData, { imagesOnly: true });
+          if (images.length === 0) return;
+          e.preventDefault();
+          void handleApplyAvatarFile(images[0]);
+        }}
+        className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-4 flex items-center justify-between gap-3 flex-wrap"
+      >
         <div className="flex items-center gap-3.5 min-w-0">
           <button
             type="button"
@@ -342,8 +367,17 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
                 @{username || userProfile?.username || 'user'}
               </span>
             </div>
-            {avatar && (
-              <div className="mt-1">
+            <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => void handlePasteAvatar()}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border)] hover:border-[var(--accent)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                title={isEn ? 'Paste profile photo from clipboard' : 'Panodan profil fotoğrafı yapıştır'}
+              >
+                <ClipboardPaste size={10.5} className="text-[var(--accent)]" />
+                <span>{isEn ? 'Paste Photo' : 'Panodan Yapıştır'}</span>
+              </button>
+              {avatar && (
                 <button
                   type="button"
                   onClick={() => void handleRemoveAvatar()}
@@ -352,8 +386,8 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
                   <Trash2 size={10.5} />
                   <span>{isEn ? 'Remove Photo' : 'Fotoğrafı Kaldır'}</span>
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
       </div>

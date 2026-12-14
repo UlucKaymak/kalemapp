@@ -42,6 +42,7 @@ import {
   type SmartGuide,
 } from '@/lib/canvasLayout';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { extractClipboardFiles } from '@/lib/clipboardImage';
 import { useI18n } from '@/lib/i18n';
 import {
   AlignCenterHorizontal,
@@ -1044,16 +1045,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       ) {
         return;
       }
-      const items = e.clipboardData?.items;
-      if (!items) return;
-      const imageFiles: File[] = [];
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        if (item.kind === 'file' && item.type.startsWith('image/')) {
-          const f = item.getAsFile();
-          if (f) imageFiles.push(f);
-        }
-      }
+      const imageFiles = extractClipboardFiles(e.clipboardData, { imagesOnly: true });
       if (imageFiles.length === 0) return;
       e.preventDefault();
       imageFiles.forEach((file, idx) => {

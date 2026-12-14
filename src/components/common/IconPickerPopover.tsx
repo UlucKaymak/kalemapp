@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppIcon,
   extractFirstGrapheme,
@@ -17,7 +17,22 @@ import {
 } from '@/components/editor/extensions/ColorSystem';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
-import { Link2, RotateCcw, Search, Smile, Sparkles, Upload, X } from 'lucide-react';
+import {
+  extractClipboardFiles,
+  isImageFile,
+  readImageFromClipboard,
+  uploadImageFileToAsset,
+} from '@/lib/clipboardImage';
+import {
+  ClipboardPaste,
+  Link2,
+  RotateCcw,
+  Search,
+  Smile,
+  Sparkles,
+  Upload,
+  X,
+} from 'lucide-react';
 
 const ICON_CATEGORY_LABELS_EN: Record<MaterialIconDef['category'], string> = {
   general: 'General & Notes',
@@ -69,6 +84,7 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
   );
   const [dragOver, setDragOver] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [pasteHint, setPasteHint] = useState<string | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const emojiInputRef = useRef<HTMLInputElement | null>(null);
@@ -139,28 +155,47 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
     onSelect(formatMaterialIconValue(symbolName, selectedColor));
   };
 
-  const handleUploadFile = async (file: File) => {
-    if (!file.type.startsWith('image/')) return;
-    setUploading(true);
-    try {
-      const base64Data = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () =>
-          typeof reader.result === 'string'
-            ? resolve(reader.result)
-            : reject(new Error('Read failed'));
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(file);
-      });
-      const saved = await saveAsset({
-        fileName: file.name || `icon-${Date.now()}.png`,
-        base64Data,
-      });
-      onSelect(saved.relativePath);
-    } finally {
-      setUploading(false);
+  const handleUploadFile = useCallback(
+    async (file: File) => {
+      if (!isImageFile(file)) return;
+      setUploading(true);
+      setPasteHint(null);
+      try {
+        const saved = await uploadImageFileToAsset(file, saveAsset, 'icon');
+        onSelect(saved.relativePath);
+      } finally {
+        setUploading(false);
+      }
+    },
+    [saveAsset, onSelect]
+  );
+
+  const handlePasteFromClipboardButton = async () => {
+    setPasteHint(null);
+    const file = await readImageFromClipboard('icon');
+    if (!file) {
+      setPasteHint(
+        isEn
+          ? 'No image found in clipboard. Copy an image first.'
+          : 'Panoda görsel bulunamadı. Önce bir görsel kopyala.'
+      );
+      return;
     }
+    await handleUploadFile(file);
   };
+
+  // Support Cmd/Ctrl+V image paste while IconPickerPopover is open
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const images = extractClipboardFiles(e.clipboardData, { imagesOnly: true });
+      if (images.length === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void handleUploadFile(images[0]);
+    };
+    window.addEventListener('paste', onPaste, true);
+    return () => window.removeEventListener('paste', onPaste, true);
+  }, [handleUploadFile]);
 
   const activeColorVar = useMemo(() => {
     if (selectedColor === 'default') return undefined;
@@ -490,8 +525,8 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
                   ? 'Uploading...'
                   : 'Yükleniyor...'
                 : isEn
-                  ? 'Choose File or Drag & Drop'
-                  : 'Dosya Seç veya Sürükle-Bırak'}
+                  ? 'Choose, Drag & Drop, or Paste (⌘V)'
+                  : 'Seç, Sürükle-Bırak veya Yapıştır (⌘V)'}
             </div>
             <div className="text-[10.5px] text-[var(--text-muted)]">
               {isEn
@@ -499,6 +534,23 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
                 : 'PNG, JPG, SVG, WebP · Vault _assets klasörüne kaydedilir'}
             </div>
           </div>
+
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={() => void handlePasteFromClipboardButton()}
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] hover:border-[var(--accent)] text-xs font-medium text-[var(--text-primary)] cursor-pointer transition disabled:opacity-50"
+          >
+            <ClipboardPaste size={12.5} className="text-[var(--accent)]" />
+            <span>
+              {isEn ? 'Paste Image from Clipboard (⌘V)' : 'Panodan Görsel Yapıştır (⌘V)'}
+            </span>
+          </button>
+          {pasteHint && (
+            <div className="text-[11px] text-[var(--text-muted)] text-center">
+              {pasteHint}
+            </div>
+          )}
 
           {/* Direct Image URL */}
           <form

@@ -27,6 +27,11 @@ import {
   normalizeTagToken,
 } from '@shared/frontmatter';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import {
+  extractClipboardFiles,
+  readImageFromClipboard,
+  uploadImageFileToAsset,
+} from '@/lib/clipboardImage';
 import { useI18n } from '@/lib/i18n';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
@@ -57,6 +62,7 @@ import {
   CheckSquare,
   ChevronDownCircle,
   CircleUser,
+  ClipboardPaste,
   Clock,
   ExternalLink,
   Flag,
@@ -798,6 +804,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     bases,
     members,
     pickAssetFile,
+    saveAsset,
     openAsset,
     resolveAssetUrl,
     onOpenMembers,
@@ -2893,8 +2900,25 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
 
     return (
       <div
-        className="flex items-center flex-wrap gap-1"
+        className="flex items-center flex-wrap gap-1 outline-none"
+        tabIndex={0}
         onClick={(e) => e.stopPropagation()}
+        onPaste={(e) => {
+          const pasted = extractClipboardFiles(e.clipboardData, { imagesOnly: true });
+          if (pasted.length === 0) return;
+          e.preventDefault();
+          e.stopPropagation();
+          void (async () => {
+            const uploaded: string[] = [];
+            for (const file of pasted) {
+              const saved = await uploadImageFileToAsset(file, saveAsset, 'file');
+              uploaded.push(saved.relativePath);
+            }
+            if (uploaded.length > 0) {
+              onUpdate({ [prop.key]: [...files, ...uploaded] });
+            }
+          })();
+        }}
       >
         {files.map((f) => (
           <span
@@ -2935,6 +2959,19 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
           title={isEn ? 'Attach local file (_assets/)' : 'Yerel dosya ekle (_assets/)'}
         >
           {isEn ? '+ File' : '+ Dosya'}
+        </button>
+        <button
+          type="button"
+          onClick={async () => {
+            const img = await readImageFromClipboard('file');
+            if (!img) return;
+            const saved = await uploadImageFileToAsset(img, saveAsset, 'file');
+            onUpdate({ [prop.key]: [...files, saved.relativePath] });
+          }}
+          className="inline-flex items-center p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--accent)] hover:bg-[var(--notion-hover)] cursor-pointer outline-none transition"
+          title={isEn ? 'Paste image from clipboard (⌘V)' : 'Panodan görsel yapıştır (⌘V)'}
+        >
+          <ClipboardPaste size={11} />
         </button>
       </div>
     );

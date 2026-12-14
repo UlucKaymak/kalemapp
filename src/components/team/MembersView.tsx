@@ -38,6 +38,11 @@ import {
 import { getVaultClient } from '@/lib/vaultClient';
 import { useI18n } from '@/lib/i18n';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import {
+  extractClipboardFiles,
+  readImageFromClipboard,
+  uploadImageFileToAsset,
+} from '@/lib/clipboardImage';
 import { BaseView } from '@/components/database/BaseView';
 import { MemberAvatar } from '@/components/common/MemberAvatar';
 import {
@@ -50,6 +55,7 @@ import {
   Archive,
   ArchiveRestore,
   Check,
+  ClipboardPaste,
   Clock,
   Copy,
   Fingerprint,
@@ -161,6 +167,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
   const isEn = locale === 'en';
   const {
     pickAssetFile,
+    saveAsset,
     resolveAssetUrl,
     onPeekNote,
     onOpenNote: workspaceOpenNote,
@@ -457,6 +464,32 @@ export const MembersView: React.FC<MembersViewProps> = ({
       setForm((prev) => ({ ...prev, avatar: picked.relativePath }));
     }
   };
+
+  const handlePasteAvatarFile = async (file: File) => {
+    if (!canEditModalTarget) return;
+    const saved = await uploadImageFileToAsset(file, saveAsset, 'avatar');
+    setForm((prev) => ({ ...prev, avatar: saved.relativePath }));
+  };
+
+  const handlePasteAvatarButton = async () => {
+    if (!canEditModalTarget) return;
+    const img = await readImageFromClipboard('avatar');
+    if (!img) return;
+    await handlePasteAvatarFile(img);
+  };
+
+  useEffect(() => {
+    if (modalMode !== 'edit' || !canEditModalTarget) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const images = extractClipboardFiles(e.clipboardData, { imagesOnly: true });
+      if (images.length === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void handlePasteAvatarFile(images[0]);
+    };
+    window.addEventListener('paste', onPaste, true);
+    return () => window.removeEventListener('paste', onPaste, true);
+  }, [modalMode, canEditModalTarget, saveAsset]);
 
   const handleSubmitInvite = async (e: React.FormEvent, openMailClient: boolean) => {
     e.preventDefault();
@@ -1490,6 +1523,15 @@ export const MembersView: React.FC<MembersViewProps> = ({
                         >
                           <ImagePlus size={12} />
                           <span>{isEn ? 'Avatar' : 'Avatar'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handlePasteAvatarButton()}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] hover:border-[var(--accent)] text-xs cursor-pointer transition"
+                          title={isEn ? 'Paste avatar image from clipboard (⌘V)' : 'Panodan avatar yapıştır (⌘V)'}
+                        >
+                          <ClipboardPaste size={12} className="text-[var(--accent)]" />
+                          <span>{isEn ? 'Paste' : 'Yapıştır'}</span>
                         </button>
                         {form.avatar && (
                           <button

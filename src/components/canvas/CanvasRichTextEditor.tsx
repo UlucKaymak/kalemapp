@@ -55,6 +55,7 @@ import {
 } from '@/components/editor/MentionPopup';
 import { TagPopup, getTagChoices } from '@/components/editor/TagPopup';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { extractClipboardFiles, uploadImageFileToAsset } from '@/lib/clipboardImage';
 import { useI18n } from '@/lib/i18n';
 import { resolveBaseByTarget, resolveNoteByTarget } from '@shared/frontmatter';
 import { markdownToHtml, tiptapDocToMarkdown } from '@/lib/markdown';
@@ -304,26 +305,19 @@ const CanvasActiveRichEditor: React.FC<{
         }`,
       },
       handlePaste: (_view, event) => {
-        const files = event.clipboardData?.files;
-        if (!files || files.length === 0) return false;
-        const imgs = Array.from(files).filter((f) => f.type.startsWith('image/'));
+        const imgs = extractClipboardFiles(event.clipboardData, { imagesOnly: true });
         if (imgs.length === 0) return false;
         event.preventDefault();
         imgs.forEach((file) => {
-          const reader = new FileReader();
-          reader.onload = async () => {
-            if (typeof reader.result !== 'string' || !editor) return;
-            const saved = await saveAsset({
-              fileName: file.name || `pasted-${Date.now()}.png`,
-              base64Data: reader.result,
-            });
+          void (async () => {
+            if (!editor || editor.isDestroyed) return;
+            const saved = await uploadImageFileToAsset(file, saveAsset, 'pasted');
             editor
               .chain()
               .focus()
               .insertImageBlock({ src: saved.relativePath, alt: saved.fileName })
               .run();
-          };
-          reader.readAsDataURL(file);
+          })();
         });
         return true;
       },

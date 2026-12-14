@@ -25,6 +25,15 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Tüm Görsel Yükleme Alanlarında Kopyala-Yapıştır (`⌘V` / Clipboard) Desteği
+- **`src/lib/clipboardImage.ts` (Yeni Ortak Yardımcı):**
+  - `extractClipboardFiles`, `readImageFromClipboard` (`navigator.clipboard.read()`), `fileToDataUrl` ve `uploadImageFileToAsset` eklendi. macOS/Windows Electron ortamında `clipboardData.files` boş kalıp görselin yalnızca `clipboardData.items` içinde geldiği durumları da (ekran görüntüsü, tarayıcıdan "Resmi Kopyala" vb.) çift yükleme yapmadan güvenilir biçimde yakalar.
+- **Kapak & İkon Seçiciler (`CoverPickerPopover.tsx`, `IconPickerPopover.tsx`):**
+  - Kapak veya İkon penceresi açıkken herhangi bir sekmede `⌘V` basıldığında panodaki görsel doğrudan Vault `_assets/` klasörüne yüklenip anında uygulanır; ayrıca **Yükle** sekmesine tek tıkla **Panodan Görsel Yapıştır (`⌘V`)** düğmesi eklendi.
+- **Not Editörü, Canvas, Base Dosya Hücresi ve Avatarlar (`NoteEditor.tsx`, `CanvasRichTextEditor.tsx`, `CanvasView.tsx`, `BasePropertyCell.tsx`, `ProfileSettingsSection.tsx`, `MembersView.tsx`):**
+  - Not editöründe hem TipTap `handlePaste` hem de imleç editörde değilken sayfa düzeyi fallback `⌘V` görsel yapıştırma eklendi.
+  - Canvas, Base `Files` sütunu (hücrede `⌘V` + yapıştır düğmesi), Kullanıcı Profili avatarı ve Üye Düzenle avatarı alanlarının tamamına panodan doğrudan görsel yapıştırma eklendi.
+
 ### 2026-12-14 — Inline Base Dikdörtgen (Marquee) Seçimi: Üst Bar ile Base Seçimi, İçerikte Öğe Seçimi
 - **`NoteEditor.tsx`, `InlineBaseNode.tsx`, `BaseTableView.tsx`, `BaseListView.tsx`, `terracotta.css`, `WorkspaceContext.tsx`, `App.tsx`:**
   - Dikdörtgen (marquee) seçim yaparken bir **Inline Base** bloğu artık yalnızca **üst başlık çubuğu (`[data-inline-base-header]`)** dikdörtgenle kesişirse bütün blok olarak seçiliyor.
