@@ -32,6 +32,7 @@ import {
 import {
   isValidUsername,
   normalizeNoteMatchKey,
+  resolveMemberNote,
   sanitizeUsernameInput,
   slugifyHandle,
 } from '@shared/frontmatter';
@@ -231,8 +232,8 @@ export const MembersView: React.FC<MembersViewProps> = ({
   );
 
   const virtualNotes = useMemo(
-    () => members.map((m) => memberToVirtualNote(m)),
-    [members]
+    () => members.map((m) => memberToVirtualNote(m, resolveMemberNote(notes, m))),
+    [members, notes]
   );
 
   const pendingRequests = useMemo(

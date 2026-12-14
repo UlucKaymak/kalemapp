@@ -27,9 +27,18 @@ import { BasePropertiesTrigger } from '@/components/database/BasePropertiesMenu'
 import { BaseSubItemsTrigger } from '@/components/database/BaseSubItemsMenu';
 import { BaseTableView } from '@/components/database/BaseTableView';
 import { BaseListView } from '@/components/database/BaseListView';
+import {
+  isMembersBaseSource,
+  MEMBERS_BASE_ID,
+  memberToVirtualNote,
+} from '@shared/membersBase';
 import { AppIcon } from '@/components/common/AppIcon';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
-import { stripInlineLinksToPlainText } from '@shared/frontmatter';
+import { resolveHdCoverUrl } from '@/components/editor/metMuseumCovers';
+import {
+  resolveMemberNote,
+  stripInlineLinksToPlainText,
+} from '@shared/frontmatter';
 import {
   ChevronLeft,
   ChevronRight,
@@ -77,11 +86,17 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
 }) => {
   const {
     bases,
+    membersBase,
+    members,
     notes,
     onOpenNote,
     onPeekNote,
     onOpenBase,
+    onOpenMembers,
+    onOpenMemberPage,
     onUpdateNoteFrontmatter,
+    onUpdateMemberFrontmatter,
+    onSaveMembersBase,
     onCreateRecord,
     onUpdateBaseConfig,
     onCreateBase,
@@ -107,15 +122,41 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
   const [calYear, setCalYear] = useState(now.getFullYear());
   const [calMonth, setCalMonth] = useState(now.getMonth());
 
+  const isMembersBase = useMemo(
+    () => Boolean(membersBase && isMembersBaseSource(source, membersBase)),
+    [membersBase, source]
+  );
+
   const openRecord = (noteId: string, e?: React.MouseEvent) => {
-    if (e && (e.metaKey || e.ctrlKey)) {
+    const openInFullTab = Boolean(e && (e.metaKey || e.ctrlKey));
+    if (isMembersBase) {
+      if (onOpenMemberPage) {
+        void onOpenMemberPage(noteId, { peek: !openInFullTab });
+      } else {
+        onOpenMembers?.(noteId);
+      }
+      return;
+    }
+    if (openInFullTab) {
       onOpenNote(noteId);
     } else {
       onPeekNote(noteId);
     }
   };
 
+  const handleUpdateRecord = async (
+    recordId: string,
+    patch: Partial<NoteFrontmatter>
+  ) => {
+    if (isMembersBase) {
+      await onUpdateMemberFrontmatter?.(recordId, patch);
+      return;
+    }
+    await onUpdateNoteFrontmatter(recordId, patch);
+  };
+
   const base = useMemo(() => {
+    if (isMembersBase && membersBase) return membersBase;
     const q = source.trim().toLowerCase();
     if (!q) return null;
     const qNoExt = q.replace(/\.base$/i, '');
@@ -132,7 +173,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
         );
       }) || null
     );
-  }, [bases, source]);
+  }, [bases, isMembersBase, membersBase, source]);
 
   // Per-instance independent views (100% isolated from the source Base & other linked views!)
   const localViews = useMemo<BaseViewConfig[]>(() => {
@@ -196,8 +237,11 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
 
   const baseNotes = useMemo(() => {
     if (!base) return [];
+    if (isMembersBase) {
+      return members.map((m) => memberToVirtualNote(m, resolveMemberNote(notes, m)));
+    }
     return notes.filter((n) => noteMatchesBase(n, base));
-  }, [base, notes]);
+  }, [base, isMembersBase, members, notes]);
 
   const records = useMemo(() => {
     if (!base || !activeView) return [];
@@ -226,14 +270,21 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     });
   };
 
-  // Separates shared schema edits (properties -> .terracota-base.json) from local view edits (views -> this block only)
+  // Separates shared schema edits (properties -> .base / members.base) from local view edits (views -> this block only)
   const handleInlineBaseUpdate = (nextConfig: BaseConfig) => {
     if (!base) return;
     if (nextConfig.properties !== base.properties) {
-      void onUpdateBaseConfig({
-        ...base,
-        properties: nextConfig.properties,
-      });
+      if (isMembersBase) {
+        void onSaveMembersBase?.({
+          ...base,
+          properties: nextConfig.properties,
+        });
+      } else {
+        void onUpdateBaseConfig({
+          ...base,
+          properties: nextConfig.properties,
+        });
+      }
     }
     const viewsChanged = nextConfig.views !== localViews;
     const activeChanged =
@@ -261,7 +312,11 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
       if (existing.some((o) => o.value === option.value)) return p;
       return { ...p, options: [...existing, option] };
     });
-    onUpdateBaseConfig({ ...base, properties: nextProps });
+    if (isMembersBase) {
+      void onSaveMembersBase?.({ ...base, properties: nextProps });
+    } else {
+      onUpdateBaseConfig({ ...base, properties: nextProps });
+    }
   };
 
   const handleQuickAdd = async (
@@ -269,6 +324,10 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     customTitle?: string
   ) => {
     if (!base) return;
+    if (isMembersBase) {
+      onOpenMembers?.();
+      return;
+    }
     const defaults: NoteFrontmatter = {};
     for (const prop of base.properties) {
       if (prop.type === 'status') {
@@ -319,6 +378,67 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {membersBase && (
+              <button
+                key={MEMBERS_BASE_ID}
+                type="button"
+                onClick={() => {
+                  const firstView =
+                    membersBase.views.find((v) => v.id === membersBase.activeViewId) ||
+                    membersBase.views[0];
+                  const initialViews: BaseViewConfig[] = firstView
+                    ? [
+                        {
+                          ...firstView,
+                          id: `lv-${Date.now()}`,
+                          filters: firstView.filters.map((f) => ({ ...f })),
+                          sorts: firstView.sorts.map((s) => ({ ...s })),
+                          hiddenProperties: [...firstView.hiddenProperties],
+                          calculations: { ...(firstView.calculations || {}) },
+                        },
+                      ]
+                    : [
+                        {
+                          id: `lv-${Date.now()}`,
+                          name: isEn ? 'Table' : 'Tablo',
+                          type: 'table',
+                          filters: [],
+                          sorts: [],
+                          hiddenProperties: [],
+                          calculations: {},
+                        },
+                      ];
+                  updateAttributes({
+                    source: MEMBERS_BASE_ID,
+                    viewId: initialViews[0].id,
+                    viewsJson: JSON.stringify(initialViews),
+                  });
+                }}
+                className="flex items-center gap-2.5 p-2.5 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] text-left transition cursor-pointer"
+              >
+                <AppIcon
+                  icon={membersBase.icon || 'ms:group'}
+                  fallback="users"
+                  size={16}
+                  className="text-[var(--accent)]"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                      {isEn ? 'Members' : 'Üyeler'}
+                    </span>
+                    <span className="text-[9px] font-mono-code uppercase px-1 py-0.2 rounded bg-[var(--accent-soft)] text-[var(--accent)] shrink-0">
+                      {isEn ? 'Team' : 'Ekip'}
+                    </span>
+                  </div>
+                  <div className="text-[10.5px] text-[var(--text-muted)]">
+                    {isEn
+                      ? `${members.length} ${members.length === 1 ? 'member' : 'members'} · ${membersBase.views.length} ${membersBase.views.length === 1 ? 'view' : 'views'}`
+                      : `${members.length} üye · ${membersBase.views.length} görünüm`}
+                  </div>
+                </div>
+              </button>
+            )}
             {bases.map((b) => (
               <button
                 key={b.id}
@@ -442,9 +562,17 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
           <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
             <button
               type="button"
-              onClick={() => onOpenBase(base.id)}
+              onClick={() => (isMembersBase ? onOpenMembers?.() : onOpenBase(base.id))}
               className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] transition cursor-pointer shrink-0"
-              title={isEn ? 'Open Base in full tab' : "Base'i tam sekmede aç"}
+              title={
+                isMembersBase
+                  ? isEn
+                    ? 'Open Members in full tab'
+                    : 'Üyeleri tam sekmede aç'
+                  : isEn
+                    ? 'Open Base in full tab'
+                    : "Base'i tam sekmede aç"
+              }
             >
               <AppIcon
                 icon={base.icon}
@@ -637,7 +765,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                   >
                     {isImgCover ? (
                       <img
-                        src={resolveAssetUrl(coverVal)}
+                        src={resolveHdCoverUrl(resolveAssetUrl(coverVal))}
                         alt={stripInlineLinksToPlainText(rec.title)}
                         draggable={false}
                         style={{ objectPosition: `center ${coverPos}%` }}
@@ -672,7 +800,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                           prop={p}
                           allNotes={notes}
                           compact
-                          onUpdate={(patch) => onUpdateNoteFrontmatter(rec.id, patch)}
+                          onUpdate={(patch) => handleUpdateRecord(rec.id, patch)}
                         />
                       ))}
                     </div>
@@ -692,7 +820,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               records={records}
               visibleProps={visibleProps}
               onOpenRecord={openRecord}
-              onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
+              onUpdateNoteFrontmatter={handleUpdateRecord}
               onCreateRecord={(overrides, customTitle) =>
                 handleQuickAdd(overrides, customTitle)
               }
@@ -760,7 +888,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                         setDragOverCol(null);
                         if (!gProp || !draggedNoteId) return;
                         const nextVal = col.value === unassignedLabel ? '' : col.value;
-                        await onUpdateNoteFrontmatter(draggedNoteId, {
+                        await handleUpdateRecord(draggedNoteId, {
                           [gProp.key]:
                             gProp.type === 'multi_select'
                               ? nextVal
@@ -822,7 +950,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                                     allNotes={notes}
                                     compact
                                     onUpdate={(patch) =>
-                                      onUpdateNoteFrontmatter(item.id, patch)
+                                      handleUpdateRecord(item.id, patch)
                                     }
                                     onAddOption={handleAddOptionToProperty}
                                     onOpenNote={(id) => openRecord(id)}
@@ -1003,7 +1131,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               visibleProps={visibleProps}
               inline
               onOpenRecord={openRecord}
-              onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
+              onUpdateNoteFrontmatter={handleUpdateRecord}
               onCreateRecord={(overrides, customTitle) =>
                 handleQuickAdd(overrides, customTitle)
               }

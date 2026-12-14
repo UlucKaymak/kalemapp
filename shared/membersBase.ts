@@ -16,6 +16,29 @@ import { sanitizeUsernameInput } from './frontmatter';
 export const MEMBERS_BASE_ID = '.kalem/members.base';
 export const MEMBERS_BASE_SOURCE_FOLDER = '__kalem_members__';
 
+export function isMembersBaseSource(
+  source: string | null | undefined,
+  membersBase?: BaseConfig | null
+): boolean {
+  const q = (source || '').trim().toLowerCase();
+  if (!q) return false;
+  const qNoExt = q.replace(/\.base$/i, '');
+  if (
+    q === MEMBERS_BASE_ID.toLowerCase() ||
+    qNoExt === MEMBERS_BASE_ID.replace(/\.base$/i, '').toLowerCase() ||
+    q === MEMBERS_BASE_SOURCE_FOLDER.toLowerCase() ||
+    q === 'members' ||
+    q === 'üyeler' ||
+    q === 'uyeler'
+  ) {
+    return true;
+  }
+  if (membersBase && membersBase.name.trim().toLowerCase() === q) {
+    return true;
+  }
+  return false;
+}
+
 const CORE_MEMBER_FRONTMATTER_KEYS = new Set([
   'title',
   'handle',
@@ -179,13 +202,27 @@ export function createDefaultMembersBaseConfig(
   };
 }
 
-export function memberToVirtualNote(member: MemberProfile): NoteSummary {
+export function memberToVirtualNote(
+  member: MemberProfile,
+  linkedNote?: NoteSummary
+): NoteSummary {
   const joinedIso = new Date(member.joinedAt || Date.now())
     .toISOString()
     .slice(0, 10);
 
+  const resolvedCover =
+    (linkedNote?.cover ? String(linkedNote.cover) : '') ||
+    (linkedNote?.frontmatter?.cover ? String(linkedNote.frontmatter.cover) : '') ||
+    (member.avatar ? String(member.avatar) : '');
+  const resolvedCoverPos =
+    typeof linkedNote?.frontmatter?.coverPosition === 'number'
+      ? linkedNote.frontmatter.coverPosition
+      : undefined;
+
   const frontmatter: NoteFrontmatter = {
     ...(member.customFields || {}),
+    ...(resolvedCover ? { cover: resolvedCover } : {}),
+    ...(resolvedCoverPos !== undefined ? { coverPosition: resolvedCoverPos } : {}),
     title: member.name,
     handle: member.handle,
     permission: member.permission,
@@ -198,19 +235,20 @@ export function memberToVirtualNote(member: MemberProfile): NoteSummary {
 
   return {
     id: member.id,
-    path: `${MEMBERS_BASE_SOURCE_FOLDER}/${member.handle}`,
+    path: linkedNote?.path || `${MEMBERS_BASE_SOURCE_FOLDER}/${member.handle}`,
     folder: MEMBERS_BASE_SOURCE_FOLDER,
     name: member.name,
     title: member.name,
-    icon: member.icon || 'ms:person',
+    icon: linkedNote?.icon || member.icon || 'ms:person',
+    ...(resolvedCover ? { cover: resolvedCover } : {}),
     frontmatter,
     tags: [member.permission, member.status],
-    outgoingLinks: [],
-    headings: [],
+    outgoingLinks: linkedNote?.outgoingLinks || [],
+    headings: linkedNote?.headings || [],
     excerpt: `@${member.handle}${member.email ? ` · ${member.email}` : ''}`,
-    wordCount: 0,
-    updatedAt: member.joinedAt || Date.now(),
-    createdAt: member.joinedAt || Date.now(),
+    wordCount: linkedNote?.wordCount || 0,
+    updatedAt: linkedNote?.updatedAt || member.joinedAt || Date.now(),
+    createdAt: linkedNote?.createdAt || member.joinedAt || Date.now(),
   };
 }
 

@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Members Veritabanı Inline / Linked Base Olarak Sayfalara Gömülebilir Oldu
+- **`InlineBaseNode.tsx`, `shared/membersBase.ts`, `MembersView.tsx`, `WorkspaceContext.tsx`, `App.tsx`:**
+  - `/base` ile açılan **"Choose Inline / Linked Base View"** seçicisine **Members (Üyeler)** veritabanı kartı eklendi (Team Vault veya üyesi bulunan Vault'larda doğrudan seçilebilir).
+  - Gömülen Members bloğu tüm görünümleri (**Table, Gallery, Board, List, Calendar**), canlı satır içi üye düzenlemeyi (`onUpdateMemberFrontmatter`), üye şeması kaydetmeyi (`onSaveMembersBase`), tam sekmede Members açmayı ve üye kartına tıklayınca üyenin gerçek Markdown sayfasını (`onOpenMemberPage`) açmayı destekler.
+  - `memberToVirtualNote(member, linkedNote)` üyenin bağlı Markdown sayfasındaki kapak görselini (`cover`, `coverPosition`) ve ikonunu (yoksa avatarını) otomatik devralır; böylece hem Members ana sayfası hem de Inline Members **Gallery (16:9)** kartlarında üye sayfalarının kapakları tam HD olarak görünür.
+
 ### 2026-12-14 — Sekme Pinleme (Pinned Tabs — Sadece İkon & Solda Gruplama)
 - **`TabBar.tsx`, `SideBar.tsx`, `App.tsx`:**
   - `EditorTab` modeline `pinned?: boolean` eklendi (oturum kaydı `localStorage` üzerinden kalıcı olarak korunur).

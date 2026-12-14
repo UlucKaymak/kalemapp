@@ -19,6 +19,7 @@ export interface TeamspaceCollabContext {
 
 export interface WorkspaceContextValue {
   bases: BaseConfig[];
+  membersBase?: BaseConfig;
   notes: NoteSummary[];
   members: MemberProfile[];
   currentUserHandle: string;
@@ -39,6 +40,11 @@ export interface WorkspaceContextValue {
     noteId: string,
     patch: Partial<NoteFrontmatter>
   ) => Promise<void>;
+  onUpdateMemberFrontmatter?: (
+    memberId: string,
+    patch: Partial<NoteFrontmatter>
+  ) => Promise<void>;
+  onSaveMembersBase?: (config: BaseConfig) => Promise<void>;
   onCreateRecord: (
     folder: string,
     title: string,

@@ -43,7 +43,11 @@ import {
   getPermissionMeta,
 } from '@/lib/memberUtils';
 import { resolveVaultIdentity } from '@shared/permissions';
-import { buildInviteEmailContent } from '@shared/membersBase';
+import {
+  buildInviteEmailContent,
+  createDefaultMembersBaseConfig,
+  frontmatterPatchToMemberUpdate,
+} from '@shared/membersBase';
 import {
   decodeHtmlEntities,
   getBaseMatchKeys,
@@ -3303,6 +3307,15 @@ export const App: React.FC = () => {
     [client]
   );
 
+  const effectiveMembersBase = useMemo(() => {
+    if (!vault) return undefined;
+    if (vault.membersBase) return vault.membersBase;
+    if (vaultKind === 'team' || vault.members.length > 0) {
+      return createDefaultMembersBaseConfig(locale, vault.teamConfig?.teamName);
+    }
+    return undefined;
+  }, [vault, vaultKind, locale]);
+
   const handleSaveTeamConfig = useCallback(
     async (patch: Partial<TeamConfig>) => {
       if (!client.saveTeamConfig) return;
@@ -3344,6 +3357,17 @@ export const App: React.FC = () => {
       return updated;
     },
     [client]
+  );
+
+  const handleUpdateMemberFrontmatter = useCallback(
+    async (memberId: string, patch: Partial<NoteFrontmatter>) => {
+      const target = vaultRef.current?.members.find((m) => m.id === memberId);
+      if (!target) return;
+      const payload = frontmatterPatchToMemberUpdate(target, patch);
+      if (Object.keys(payload).length <= 1) return;
+      await handleUpdateMember(payload);
+    },
+    [handleUpdateMember]
   );
 
   const handleDeleteMember = useCallback(
@@ -3952,6 +3976,7 @@ export const App: React.FC = () => {
   const workspaceCtxValue = useMemo(
     () => ({
       bases: vault?.bases || [],
+      membersBase: effectiveMembersBase,
       notes: vault?.notes || [],
       members: vault?.members || [],
       currentUserHandle: effectiveAuthorHandle,
@@ -3966,6 +3991,8 @@ export const App: React.FC = () => {
       onOpenMembers: (highlightId?: string) => openMembersTab(highlightId),
       onOpenMemberPage: handleOpenMemberPage,
       onUpdateNoteFrontmatter: handleUpdateRecordFrontmatter,
+      onUpdateMemberFrontmatter: handleUpdateMemberFrontmatter,
+      onSaveMembersBase: handleSaveMembersBase,
       onCreateRecord: handleCreateDatabaseRecord,
       onUpdateBaseConfig: handleUpdateDatabaseConfig,
       onCreateBase: handleCreateBaseInline,
@@ -3987,6 +4014,7 @@ export const App: React.FC = () => {
     }),
     [
       vault,
+      effectiveMembersBase,
       effectiveAuthorHandle,
       vaultIdentity,
       teamspaceCollab,
@@ -3998,6 +4026,8 @@ export const App: React.FC = () => {
       openMembersTab,
       handleOpenMemberPage,
       handleUpdateRecordFrontmatter,
+      handleUpdateMemberFrontmatter,
+      handleSaveMembersBase,
       handleCreateDatabaseRecord,
       handleUpdateDatabaseConfig,
       handleCreateBaseInline,
