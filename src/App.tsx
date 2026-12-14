@@ -3986,6 +3986,9 @@ export const App: React.FC = () => {
                     )}
                     cmdNAction={interfacePrefs.cmdNAction}
                     compact={isSplitOpen}
+                    shortcutsEnabled={
+                      !searchOpen && !modal && !peekNote && (!isSplitOpen || focusedGroup === 'primary')
+                    }
                     onNewNote={() =>
                       void handleCreateNote('', t('empty.untitled'), undefined, 'primary')
                     }
@@ -4299,6 +4302,9 @@ export const App: React.FC = () => {
                           )}
                           cmdNAction={interfacePrefs.cmdNAction}
                           compact
+                          shortcutsEnabled={
+                            !searchOpen && !modal && !peekNote && focusedGroup === 'split'
+                          }
                           onNewNote={() =>
                             void handleCreateNote('', t('empty.untitled'), undefined, 'split')
                           }

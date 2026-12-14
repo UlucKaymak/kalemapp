@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import type { NoteSummary } from '@shared/types';
 import type { CmdNAction } from '@/lib/interfacePrefs';
 import type { NoteTemplate } from '@/lib/noteTemplates';
@@ -22,6 +22,7 @@ interface StartPageViewProps {
   quickTemplates: NoteTemplate[];
   cmdNAction: CmdNAction;
   compact?: boolean;
+  shortcutsEnabled?: boolean;
   onNewNote: () => void;
   onNewBase: () => void;
   onNewCanvas: () => void;
@@ -54,6 +55,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
   quickTemplates,
   cmdNAction,
   compact = false,
+  shortcutsEnabled = true,
   onNewNote,
   onNewBase,
   onNewCanvas,
@@ -66,6 +68,49 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
 }) => {
   const { t, locale } = useI18n();
   const isEn = locale === 'en';
+
+  // Quick-launch shortcuts on Start Screen: 1 = New Page, 2 = New Canvas, 3 = New Base
+  useEffect(() => {
+    if (!shortcutsEnabled) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.defaultPrevented ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.shiftKey ||
+        e.repeat ||
+        e.isComposing
+      ) {
+        return;
+      }
+      const target = (e.target as HTMLElement | null) || (document.activeElement as HTMLElement | null);
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable ||
+          target.closest('[role="dialog"], [role="menu"], .ProseMirror'))
+      ) {
+        return;
+      }
+
+      if (e.key === '1' || e.code === 'Digit1' || e.code === 'Numpad1') {
+        e.preventDefault();
+        onNewNote();
+      } else if (e.key === '2' || e.code === 'Digit2' || e.code === 'Numpad2') {
+        e.preventDefault();
+        onNewCanvas();
+      } else if (e.key === '3' || e.code === 'Digit3' || e.code === 'Numpad3') {
+        e.preventDefault();
+        onNewBase();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [shortcutsEnabled, onNewNote, onNewCanvas, onNewBase]);
 
   const recentNotes = useMemo(() => {
     return [...notes]
@@ -126,8 +171,8 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
               <span className="w-9 h-9 rounded-lg flex items-center justify-center bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]/50 group-hover:scale-[1.03] transition-transform">
                 <SquarePen size={17} strokeWidth={1.8} />
               </span>
-              <kbd className="text-[10.5px] font-mono-code px-1.5 py-0.5 rounded-md bg-[var(--vsc-subtle)] text-[var(--text-secondary)] border border-[var(--vsc-border)]">
-                ⌘ N
+              <kbd className="text-[10.5px] font-mono-code min-w-[22px] text-center px-1.5 py-0.5 rounded-md bg-[var(--vsc-subtle)] text-[var(--text-secondary)] border border-[var(--vsc-border)] group-hover:border-[var(--accent)]/40 group-hover:text-[var(--accent)] transition-colors">
+                1
               </kbd>
             </div>
             <div>
@@ -148,20 +193,23 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
           <button
             type="button"
             onClick={onNewCanvas}
-            className="group relative flex flex-col justify-between p-4 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/75 hover:bg-[var(--vsc-elevated)] hover:border-[var(--vsc-border-strong)] transition-all cursor-pointer text-left"
+            className="group relative flex flex-col justify-between p-4 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/75 hover:bg-[var(--vsc-elevated)] hover:border-[var(--accent)]/45 transition-all cursor-pointer text-left"
           >
             <div className="flex items-start justify-between gap-2 mb-3">
               <span className="w-9 h-9 rounded-lg flex items-center justify-center bg-[var(--vsc-subtle)]/90 text-[var(--text-secondary)] group-hover:text-[var(--accent)] group-hover:bg-[var(--accent-soft)] border border-[var(--vsc-border)] transition-colors">
                 <LayoutDashboard size={17} strokeWidth={1.8} />
               </span>
-              <ArrowUpRight
-                size={13}
-                className="text-[var(--text-muted)] opacity-0 -translate-x-0.5 group-hover:opacity-100 group-hover:translate-x-0 transition-all mt-1"
-              />
+              <kbd className="text-[10.5px] font-mono-code min-w-[22px] text-center px-1.5 py-0.5 rounded-md bg-[var(--vsc-subtle)] text-[var(--text-secondary)] border border-[var(--vsc-border)] group-hover:border-[var(--accent)]/40 group-hover:text-[var(--accent)] transition-colors">
+                2
+              </kbd>
             </div>
             <div>
-              <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">
-                {t('empty.newCanvas')}
+              <div className="text-[13.5px] font-semibold text-[var(--text-primary)] flex items-center justify-between gap-1">
+                <span>{t('empty.newCanvas')}</span>
+                <ArrowUpRight
+                  size={13}
+                  className="text-[var(--text-muted)] opacity-0 -translate-x-0.5 group-hover:opacity-100 group-hover:translate-x-0 transition-all"
+                />
               </div>
               <div className="text-[11.5px] text-[var(--text-muted)] mt-0.5 line-clamp-1">
                 {isEn ? 'Infinite visual board' : 'Sonsuz görsel pano'}
@@ -173,20 +221,23 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
           <button
             type="button"
             onClick={onNewBase}
-            className="group relative flex flex-col justify-between p-4 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/75 hover:bg-[var(--vsc-elevated)] hover:border-[var(--vsc-border-strong)] transition-all cursor-pointer text-left"
+            className="group relative flex flex-col justify-between p-4 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/75 hover:bg-[var(--vsc-elevated)] hover:border-[var(--accent)]/45 transition-all cursor-pointer text-left"
           >
             <div className="flex items-start justify-between gap-2 mb-3">
               <span className="w-9 h-9 rounded-lg flex items-center justify-center bg-[var(--vsc-subtle)]/90 text-[var(--text-secondary)] group-hover:text-[var(--accent)] group-hover:bg-[var(--accent-soft)] border border-[var(--vsc-border)] transition-colors">
                 <TableProperties size={17} strokeWidth={1.8} />
               </span>
-              <ArrowUpRight
-                size={13}
-                className="text-[var(--text-muted)] opacity-0 -translate-x-0.5 group-hover:opacity-100 group-hover:translate-x-0 transition-all mt-1"
-              />
+              <kbd className="text-[10.5px] font-mono-code min-w-[22px] text-center px-1.5 py-0.5 rounded-md bg-[var(--vsc-subtle)] text-[var(--text-secondary)] border border-[var(--vsc-border)] group-hover:border-[var(--accent)]/40 group-hover:text-[var(--accent)] transition-colors">
+                3
+              </kbd>
             </div>
             <div>
-              <div className="text-[13.5px] font-semibold text-[var(--text-primary)]">
-                {t('empty.newBase')}
+              <div className="text-[13.5px] font-semibold text-[var(--text-primary)] flex items-center justify-between gap-1">
+                <span>{t('empty.newBase')}</span>
+                <ArrowUpRight
+                  size={13}
+                  className="text-[var(--text-muted)] opacity-0 -translate-x-0.5 group-hover:opacity-100 group-hover:translate-x-0 transition-all"
+                />
               </div>
               <div className="text-[11.5px] text-[var(--text-muted)] mt-0.5 line-clamp-1">
                 {isEn ? 'Table, board & views' : 'Tablo, pano ve görünümler'}

@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Başlangıç Ekranı Hızlı Oluşturma Kısayolları (`1`, `2`, `3`)
+- **Başlangıç Ekranı (`src/components/vscode/StartPageView.tsx`, `src/App.tsx`, `src/components/vscode/SettingsView.tsx`):**
+  - Başlangıç ekranındayken klavyeden `1` (Yeni Sayfa), `2` (Yeni Canvas) ve `3` (Yeni Base) tuşlarıyla doğrudan oluşturma kısayolları ve kart köşelerinde `1` / `2` / `3` tuş rozetleri eklendi.
+  - Kısayollar yalnızca odaklanmış Başlangıç ekranında aktiftir; arama paleti, modal pencere, Side Peek veya metin giriş alanları açıkken devre dışı kalır.
+
 ### 2026-12-14 — Notion Tarzı Bağımsız Liste Blokları, Otomatik Parantez/Tırnak Kapatma & Tam Yazım Kısayolları
 - **Bağımsız Düz Liste Blokları (`src/components/editor/extensions/NotionListBlocks.ts`, `src/lib/markdown.ts`, `src/styles/terracotta.css`):**
   - Madde işaretli (`bulletItem`), numaralı (`orderedItem`) ve yapılacaklar (`todoItem`) listelerinin her bir maddesi artık tek bir `<ul>`/`<ol>` sarmalayıcısı yerine bağımsız üst düzey ProseMirror bloğu olarak çalışır; her madde kendi `+`/`⋮⋮` tutamacına, sürükle-bırak sırasına, marquee çoklu seçimine, blok rengine ve *Dönüştür (Turn into)* desteğine sahiptir.
