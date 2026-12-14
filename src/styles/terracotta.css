@@ -893,30 +893,84 @@ body,
 }
 
 /* Pure Notion Simple Table (strictly Markdown tables, not Inline Base tables) */
+.terracota-editor .ProseMirror .tableWrapper {
+  overflow-x: auto;
+  max-width: 100%;
+  margin: 0.9rem 0 1.4rem;
+  padding: 0;
+  border-radius: 6px;
+}
+
 .terracota-editor .ProseMirror table:not(.terracota-base-table) {
   border-collapse: collapse;
   table-layout: fixed;
   width: 100%;
-  margin: 0.75rem 0;
-  overflow: hidden;
+  margin: 0;
+  overflow: visible;
   border: 1px solid var(--vsc-border);
 }
 
 .terracota-editor .ProseMirror table:not(.terracota-base-table) td,
 .terracota-editor .ProseMirror table:not(.terracota-base-table) th {
-  min-width: 1em;
+  min-width: 96px;
   border: 1px solid var(--vsc-border);
-  padding: 0.45rem 0.65rem;
+  padding: 0.48rem 0.68rem;
   vertical-align: top;
   position: relative;
+  box-sizing: border-box;
   font-size: 0.92rem;
+  line-height: 1.5;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.terracota-editor .ProseMirror table:not(.terracota-base-table) td > p,
+.terracota-editor .ProseMirror table:not(.terracota-base-table) th > p {
+  margin: 0;
+  min-height: 1.45em;
+}
+
+.terracota-editor .ProseMirror table:not(.terracota-base-table) td > p + p,
+.terracota-editor .ProseMirror table:not(.terracota-base-table) th > p + p {
+  margin-top: 0.35em;
+}
+
+.terracota-editor .ProseMirror table:not(.terracota-base-table) td p.is-empty::before,
+.terracota-editor .ProseMirror table:not(.terracota-base-table) th p.is-empty::before {
+  content: none !important;
+  display: none !important;
 }
 
 .terracota-editor .ProseMirror table:not(.terracota-base-table) th {
-  font-weight: 500;
+  font-weight: 600;
   text-align: left;
   background-color: var(--notion-callout-bg);
   color: var(--text-primary);
+}
+
+.terracota-editor .ProseMirror table:not(.terracota-base-table) .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--accent-soft);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.terracota-editor .ProseMirror table:not(.terracota-base-table) .column-resize-handle {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  bottom: -1px;
+  width: 4px;
+  background-color: var(--accent);
+  pointer-events: none;
+  z-index: 10;
+  border-radius: 2px;
+}
+
+.terracota-editor .ProseMirror.resize-cursor {
+  cursor: col-resize;
 }
 
 /* Full-width breakout container for Inline Bases inside Notion pages */

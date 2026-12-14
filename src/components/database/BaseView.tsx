@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDismissable } from '@/hooks/useDismissable';
 import type {
   BaseConfig,
@@ -91,8 +91,28 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const [descDraft, setDescDraft] = useState(base.description || '');
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const iconPickerRef = useRef<HTMLDivElement | null>(null);
+  const baseTitleRef = useRef<HTMLTextAreaElement | null>(null);
   const closeIconPicker = useCallback(() => setIconPickerOpen(false), []);
   useDismissable(iconPickerOpen, closeIconPicker, iconPickerRef);
+
+  const syncBaseTitleHeight = useCallback(() => {
+    const el = baseTitleRef.current;
+    if (!el) return;
+    el.style.height = '0px';
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }, []);
+
+  useLayoutEffect(() => {
+    syncBaseTitleHeight();
+  }, [nameDraft, syncBaseTitleHeight]);
+
+  useEffect(() => {
+    const el = baseTitleRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => syncBaseTitleHeight());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [syncBaseTitleHeight]);
 
   useEffect(() => {
     setNameDraft(base.name);
@@ -336,23 +356,27 @@ export const BaseView: React.FC<BaseViewProps> = ({
             </div>
 
             <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
+              <div className="flex items-start gap-2">
+                <textarea
+                  ref={baseTitleRef}
+                  rows={1}
                   value={nameDraft}
-                  onChange={(e) => setNameDraft(e.target.value)}
+                  onChange={(e) => setNameDraft(e.target.value.replace(/\r?\n/g, ' '))}
                   onBlur={commitName}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') e.currentTarget.blur();
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                    }
                     if (e.key === 'Escape') {
                       setNameDraft(base.name);
                       e.currentTarget.blur();
                     }
                   }}
                   placeholder="Base adı..."
-                  className="flex-1 min-w-0 bg-transparent border-none outline-none text-3xl font-bold tracking-[-0.025em] leading-tight text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                  className="block flex-1 min-w-0 bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words text-3xl font-bold tracking-[-0.025em] leading-[1.28] pt-[0.04em] pb-[0.12em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
                 />
-                <span className="text-[10px] font-mono-code uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold shrink-0">
+                <span className="mt-2.5 text-[10px] font-mono-code uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold shrink-0">
                   Base
                 </span>
               </div>

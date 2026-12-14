@@ -79,7 +79,12 @@ import {
   renderNoteTemplate,
   sanitizeNoteTemplateSettings,
 } from '../src/lib/noteTemplates';
-import { markdownToHtml } from '../src/lib/markdown';
+import {
+  containsMarkdownTable,
+  markdownToHtml,
+  parseMarkdownTableHeaderPair,
+  tiptapDocToMarkdown,
+} from '../src/lib/markdown';
 import {
   buildNoteSearchIndex,
   queryNoteSearchIndex,
@@ -1058,5 +1063,103 @@ describe('Notion Pro Base Column Calculations', () => {
     } finally {
       await fs.rm(vaultTmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('Markdown Table Parsing, Detection, and Serialization', () => {
+  it('detects GFM markdown tables while ignoring code fences and horizontal rules', () => {
+    expect(
+      containsMarkdownTable('| Özellik | Durum |\n| --- | --- |\n| Tablo | Hazır |')
+    ).toBe(true);
+    expect(
+      containsMarkdownTable('Sol | Orta | Sağ\n:--- | :---: | ---:\n1 | 2 | 3')
+    ).toBe(true);
+    expect(containsMarkdownTable('Bir başlık\n\n---\n\nParagraf')).toBe(false);
+    expect(
+      containsMarkdownTable('```md\n| A | B |\n| --- | --- |\n| 1 | 2 |\n```')
+    ).toBe(false);
+  });
+
+  it('parses GFM header + separator pairs with alignments and escaped pipes', () => {
+    const parsed = parseMarkdownTableHeaderPair(
+      '| A \\| B | Orta | Sağ |',
+      '| :--- | :---: | ---: |'
+    );
+    expect(parsed).toEqual({
+      headers: ['A | B', 'Orta', 'Sağ'],
+      alignments: ['left', 'center', 'right'],
+    });
+
+    // Rejects mismatched column counts or non-table rules
+    expect(parseMarkdownTableHeaderPair('| A | B |', '| --- |')).toBeNull();
+    expect(parseMarkdownTableHeaderPair('Başlık', '---')).toBeNull();
+  });
+
+  it('renders GFM tables with alignment, <br> line breaks, wikilinks, and highlights', () => {
+    const md = [
+      '| Not | Açıklama | Puan |',
+      '| :--- | :---: | ---: |',
+      '| [[Hedef Not\\|Takma Ad]] | satır 1<br>satır 2 | ==95== |',
+    ].join('\n');
+    const html = markdownToHtml(md);
+    expect(html).toContain('<th align="left">Not</th>');
+    expect(html).toContain('<th align="center">Açıklama</th>');
+    expect(html).toContain('<th align="right">Puan</th>');
+    expect(html).toContain('data-type="wikilink"');
+    expect(html).toContain('data-target="Hedef Not"');
+    expect(html).toContain('data-label="Takma Ad"');
+    expect(html).toContain('satır 1<br>satır 2');
+    expect(html).toContain('<mark>95</mark>');
+  });
+
+  it('serializes ProseMirror table nodes preserving column alignment, <br> line breaks, and escaped pipes', () => {
+    type FakeNode = {
+      type: { name: string };
+      attrs: Record<string, unknown>;
+      text?: string;
+      marks: Array<{ type: { name: string }; attrs: Record<string, unknown> }>;
+      forEach: (cb: (child: FakeNode) => void) => void;
+    };
+    const makeNode = (
+      name: string,
+      attrs: Record<string, unknown> = {},
+      children: FakeNode[] = [],
+      text?: string
+    ): FakeNode => ({
+      type: { name },
+      attrs,
+      text,
+      marks: [],
+      forEach: (cb) => children.forEach(cb),
+    });
+
+    const textNode = (text: string) => makeNode('text', {}, [], text);
+    const para = (...children: FakeNode[]) => makeNode('paragraph', {}, children);
+
+    const doc = makeNode('doc', {}, [
+      makeNode('table', {}, [
+        makeNode('tableRow', {}, [
+          makeNode('tableHeader', { textAlign: 'left' }, [para(textNode('Özellik'))]),
+          makeNode('tableHeader', { textAlign: 'center' }, [para(textNode('Notlar'))]),
+          makeNode('tableHeader', { textAlign: 'right' }, [para(textNode('Skor'))]),
+        ]),
+        makeNode('tableRow', {}, [
+          makeNode('tableCell', { textAlign: 'left' }, [para(textNode('A | B'))]),
+          makeNode('tableCell', { textAlign: 'center' }, [
+            para(textNode('satır 1'), makeNode('hardBreak'), textNode('satır 2')),
+          ]),
+          makeNode('tableCell', { textAlign: 'right' }, [para(textNode('100'))]),
+        ]),
+      ]),
+    ]);
+
+    const md = tiptapDocToMarkdown(doc as unknown as Parameters<typeof tiptapDocToMarkdown>[0]);
+    expect(md).toBe(
+      [
+        '| Özellik | Notlar | Skor |',
+        '| :--- | :---: | ---: |',
+        '| A \\| B | satır 1<br>satır 2 | 100 |',
+      ].join('\n')
+    );
   });
 });

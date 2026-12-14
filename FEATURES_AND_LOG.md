@@ -25,6 +25,19 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Sayfa Başlığı Kırpılma Düzeltmesi ve Markdown Tablo İyileştirmeleri
+- **Sayfa Başlığı Kırpılma Düzeltmesi (`src/components/editor/NoteEditor.tsx`, `src/components/database/BaseView.tsx`):**
+  - Tek satırlık `<input>` yerine otomatik satır saran ve yüksekliğini dinamik hesaplayan `<textarea rows={1}>` bileşenine geçildi; uzun başlıkların yatayda kırpılması ve `leading-[1.2]` kaynaklı Türkçe karakter (`İ, Ş, Ğ, Ç, g, y, p`) dikey kesilmeleri (`leading-[1.28]`, güvenli üst/alt boşluk, `ResizeObserver` ve `document.fonts.ready` senkronizasyonu) tamamen giderildi.
+  - SidePeek (`compact`) görünümünde başlık boyutu (`30px`) optimize edildi; çok satırlı başlıklarda `ArrowDown` ve `Enter` klavye geçişleri korundu.
+- **Markdown Tablo Motoru ve Etkileşimleri (`src/components/editor/extensions/TableExtensions.ts`, `src/components/editor/NoteEditor.tsx`, `src/lib/markdown.ts`, `src/styles/terracotta.css`):**
+  - Özel `KalemTable`, `KalemTableHeader` ve `KalemTableCell` eklentileri eklendi: minimum `96px` sütun genişliği, sütun hizalama (`left` / `center` / `right`), `Cmd/Ctrl+Enter` ve son satırda `ArrowDown` ile tablodan güvenle çıkma.
+  - Aktif tablonun üzerinde Notion tarzı yüzer **Tablo Araç Çubuğu** (üste/alta satır ekle, satır sil, sola/sağa sütun ekle, sütun sil, sütun hizalama, başlık satırı aç/kapat, hücre birleştir/böl, tabloyu sil) ile tablo altı/sağında hızlı **`+` satır ve sütun ekleme şeritleri** eklendi.
+  - Boş tablo hücrelerinde taşan placeholder metinleri kaldırıldı, marquee çoklu blok seçiminin tablo içi tıklama/hücre seçimi/sütun yeniden boyutlandırmayı ele geçirmesi önlendi ve tablo hücrelerinde yanlışlıkla `/` blok menüsünün tetiklenmesi engellendi.
+  - Pano üzerinden yapıştırılan GFM Markdown tablolarının (`handlePaste`) ve zengin editörde canlı yazılan `| Başlık |` + `| --- |` satırlarının otomatik gerçek tabloya dönüşmesi sağlandı.
+  - `serializeTable` güncellenerek çok satırlı hücreler (`<br>`), sütun hizalamaları (`:---`, `:---:`, `---:`), kaçışlı `\|` karakterleri ve `colspan` yapıları kayıpsız Markdown dönüşümüyle korundu.
+  - `.tableWrapper` yatay kaydırma, `.selectedCell` vurgulama ve `.column-resize-handle` görsel tutamacı stilleri eklendi.
+- **Doğrulama (`tests/core.test.ts`):** Markdown tablo algılama, başlık/hizalama ayrıştırma, HTML render ve ProseMirror → GFM tablo serileştirme testleri eklendi.
+
 ### 2026-12-14 — Ink Mode: MacBook Force Touch Trackpad Basınç Algılama (Stylus / Apple Pencil Desteği)
 - **Yerel macOS Force Touch Köprüsü (`electron/native/macos_force_touch.mm`, `scripts/build-electron.mjs`, `electron/main.ts`, `electron/preload.ts`, `package.json`):**
   - Chromium/Electron üzerinde standart `PointerEvent.pressure` MacBook Force Touch trackpad basıncını iletmediği için saf N-API v8 (`<node_api.h>` + AppKit) tabanlı, harici npm bağımlılığı olmayan ve `arm64 + x86_64` Universal Binary olarak derlenen `macos-force-touch.node` eklentisi geliştirildi.

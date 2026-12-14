@@ -571,31 +571,138 @@ function serializeListItem(li: PMNode, prefix: string, nestedIndent: string): st
   return parts.join('\n');
 }
 
+function splitGfmTableRow(line: string): string[] {
+  let trimmed = line.trim();
+  if (trimmed.startsWith('|')) {
+    trimmed = trimmed.slice(1);
+  }
+  if (trimmed.endsWith('|') && !trimmed.endsWith('\\|')) {
+    trimmed = trimmed.slice(0, -1);
+  }
+  const cells: string[] = [];
+  let current = '';
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i];
+    if (ch === '\\' && trimmed[i + 1] === '|') {
+      current += '|';
+      i += 1;
+      continue;
+    }
+    if (ch === '|') {
+      cells.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+export type MarkdownTableAlign = 'left' | 'center' | 'right' | null;
+
+function parseGfmSeparatorLine(line: string): MarkdownTableAlign[] | null {
+  const trimmed = line.trim();
+  if (!trimmed || !trimmed.includes('|')) return null;
+  const cells = splitGfmTableRow(trimmed);
+  if (cells.length === 0) return null;
+  const alignments: MarkdownTableAlign[] = [];
+  for (const cell of cells) {
+    if (!/^:?-{3,}:?$/.test(cell)) return null;
+    const startsColon = cell.startsWith(':');
+    const endsColon = cell.endsWith(':');
+    if (startsColon && endsColon) alignments.push('center');
+    else if (startsColon) alignments.push('left');
+    else if (endsColon) alignments.push('right');
+    else alignments.push(null);
+  }
+  return alignments;
+}
+
+export function parseMarkdownTableHeaderPair(
+  headerLine: string,
+  separatorLine: string
+): { headers: string[]; alignments: MarkdownTableAlign[] } | null {
+  if (!headerLine.includes('|') || !separatorLine.includes('|')) return null;
+  const alignments = parseGfmSeparatorLine(separatorLine);
+  if (!alignments) return null;
+  const headers = splitGfmTableRow(headerLine);
+  if (headers.length === 0 || headers.length !== alignments.length) return null;
+  return { headers, alignments };
+}
+
+export function containsMarkdownTable(text: string): boolean {
+  if (!text || !text.includes('|')) return false;
+  const lines = text.split(/\r?\n/);
+  let inCodeFence = false;
+  for (let i = 0; i < lines.length - 1; i += 1) {
+    if (lines[i].trim().startsWith('```')) {
+      inCodeFence = !inCodeFence;
+      continue;
+    }
+    if (inCodeFence) continue;
+    if (lines[i + 1].trim().startsWith('```')) continue;
+    if (parseMarkdownTableHeaderPair(lines[i], lines[i + 1])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function serializeTableCell(cell: PMNode): string {
+  const raw = serializeBlocks(cell, '').trim();
+  if (!raw) return '';
+  return raw
+    .replace(/ {2,}\n/g, '<br>')
+    .replace(/\n{2,}/g, '<br>')
+    .replace(/\n/g, '<br>')
+    .replace(/\|/g, '\\|')
+    .trim();
+}
+
 function serializeTable(table: PMNode): string {
   const rows: string[][] = [];
+  const colAligns: MarkdownTableAlign[] = [];
+
   table.forEach((row) => {
     if (row.type.name !== 'tableRow') return;
     const cells: string[] = [];
+    let colIdx = 0;
     row.forEach((cell) => {
-      const cellText = serializeBlocks(cell, '')
-        .replace(/\n+/g, ' ')
-        .replace(/\|/g, '\\|')
-        .trim();
-      cells.push(cellText);
+      const colspan = Math.max(1, Number(cell.attrs?.colspan) || 1);
+      const cellAlign = cell.attrs?.textAlign as MarkdownTableAlign | undefined;
+      if (cellAlign && !colAligns[colIdx]) {
+        colAligns[colIdx] = cellAlign;
+      }
+      cells.push(serializeTableCell(cell));
+      for (let span = 1; span < colspan; span += 1) {
+        cells.push('');
+      }
+      colIdx += colspan;
     });
     rows.push(cells);
   });
 
   if (rows.length === 0) return '';
   const colCount = Math.max(...rows.map((r) => r.length));
+  if (colCount === 0) return '';
+
   const normalize = (row: string[]) => {
     const padded = [...row];
     while (padded.length < colCount) padded.push('');
     return `| ${padded.join(' | ')} |`;
   };
 
+  const sepCells = Array.from({ length: colCount }, (_, idx) => {
+    const align = colAligns[idx] || null;
+    if (align === 'center') return ':---:';
+    if (align === 'left') return ':---';
+    if (align === 'right') return '---:';
+    return '---';
+  });
+
   const header = normalize(rows[0]);
-  const separator = `| ${Array(colCount).fill('---').join(' | ')} |`;
+  const separator = `| ${sepCells.join(' | ')} |`;
   const body = rows.slice(1).map(normalize);
   return [header, separator, ...body].join('\n');
 }

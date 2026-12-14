@@ -1,19 +1,32 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import { TextSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
-import Table from '@tiptap/extension-table';
-import TableRow from '@tiptap/extension-table-row';
-import TableCell from '@tiptap/extension-table-cell';
-import TableHeader from '@tiptap/extension-table-header';
 import Link from '@tiptap/extension-link';
 import Highlight from '@tiptap/extension-highlight';
 import type { NoteDocument, NoteFrontmatter, NoteSummary } from '@shared/types';
 import { parseFrontmatter, serializeFrontmatter } from '@shared/frontmatter';
-import { markdownToHtml, tiptapDocToMarkdown } from '@/lib/markdown';
+import {
+  containsMarkdownTable,
+  markdownToHtml,
+  parseMarkdownTableHeaderPair,
+  tiptapDocToMarkdown,
+} from '@/lib/markdown';
+import {
+  KalemTable,
+  KalemTableCell,
+  KalemTableHeader,
+  KalemTableRow,
+  appendTableColumnAtEnd,
+  appendTableRowAtEnd,
+  getActiveColumnAlignment,
+  isTableHeaderRowActive,
+  setActiveColumnAlignment,
+  type TableColumnAlign,
+} from './extensions/TableExtensions';
 import { WikilinkNode } from './extensions/WikilinkNode';
 import { CalloutNode } from './extensions/CalloutNode';
 import { ToggleNode } from './extensions/ToggleNode';
@@ -52,13 +65,21 @@ import { InkLayer } from '@/components/common/InkLayer';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
   ArrowDown,
   ArrowUp,
+  BetweenHorizontalEnd,
+  BetweenHorizontalStart,
+  BetweenVerticalEnd,
+  BetweenVerticalStart,
   Bold,
   Check,
   CheckSquare,
   ChevronRight,
   Code,
+  Columns3,
   Copy,
   FilePlus2,
   GripVertical,
@@ -73,11 +94,15 @@ import {
   MoreHorizontal,
   MoveVertical,
   Palette,
+  PanelTop,
   Plus,
   Quote,
+  Rows3,
   Shuffle,
   Smile,
   Strikethrough,
+  TableCellsMerge,
+  TableCellsSplit,
   Trash2,
   Type,
   Unlink,
@@ -131,6 +156,17 @@ interface SelectionBubble {
   left: number;
 }
 
+interface ActiveTableOverlay {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+  align: TableColumnAlign;
+  hasHeaderRow: boolean;
+  canMerge: boolean;
+  canSplit: boolean;
+}
+
 export const NoteEditor: React.FC<NoteEditorProps> = ({
   note,
   allNotes,
@@ -168,7 +204,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [coverHeightDraft, setCoverHeightDraft] = useState<number | null>(null);
   const [showPageMenu, setShowPageMenu] = useState(false);
   const [forcePropertyMenu, setForcePropertyMenu] = useState(false);
-  const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const titleInputRef = useRef<HTMLTextAreaElement | null>(null);
   const pageMenuRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLDivElement | null>(null);
   const blockMenuRef = useRef<HTMLDivElement | null>(null);
@@ -226,6 +262,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   // Notion Floating Selection Bubble Toolbar
   const [bubble, setBubble] = useState<SelectionBubble | null>(null);
+  const [activeTable, setActiveTable] = useState<ActiveTableOverlay | null>(null);
   const [bubbleColorOpen, setBubbleColorOpen] = useState(false);
   const [linkInputOpen, setLinkInputOpen] = useState(false);
   const [linkUrlInput, setLinkUrlInput] = useState('');
@@ -410,6 +447,37 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     []
   );
 
+  const syncActiveTableOverlay = useCallback((ed: ReturnType<typeof useEditor>) => {
+    if (!ed || !ed.isActive('table') || !editorContainerRef.current) {
+      setActiveTable(null);
+      return;
+    }
+    try {
+      const domNode = ed.view.domAtPos(ed.state.selection.from).node;
+      const domEl = domNode instanceof HTMLElement ? domNode : domNode.parentElement;
+      const wrapper = (domEl?.closest('.tableWrapper') ||
+        domEl?.closest('table:not(.terracota-base-table)')) as HTMLElement | null;
+      if (!wrapper || wrapper.classList.contains('terracota-base-table')) {
+        setActiveTable(null);
+        return;
+      }
+      const containerRect = editorContainerRef.current.getBoundingClientRect();
+      const rect = wrapper.getBoundingClientRect();
+      setActiveTable({
+        top: rect.top - containerRect.top,
+        left: rect.left - containerRect.left,
+        width: rect.width,
+        height: rect.height,
+        align: getActiveColumnAlignment(ed),
+        hasHeaderRow: isTableHeaderRowActive(ed),
+        canMerge: ed.can().mergeCells(),
+        canSplit: ed.can().splitCell(),
+      });
+    } catch {
+      setActiveTable(null);
+    }
+  }, []);
+
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -418,11 +486,22 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       }),
       CodeBlockNode,
       Placeholder.configure({
-        placeholder: ({ node, editor: ed }) => {
+        placeholder: ({ node, pos, editor: ed }) => {
           if (node.type.name === 'heading') return 'Başlık';
           if (node.type.name !== 'paragraph') return '';
-          if (ed.isActive('callout') || ed.isActive('toggle')) {
-            return 'Bir şeyler yaz...';
+          try {
+            const $pos = ed.state.doc.resolve(pos);
+            for (let d = $pos.depth; d >= 1; d -= 1) {
+              const ancestorName = $pos.node(d).type.name;
+              if (ancestorName === 'tableCell' || ancestorName === 'tableHeader') {
+                return '';
+              }
+              if (ancestorName === 'callout' || ancestorName === 'toggle') {
+                return 'Bir şeyler yaz...';
+              }
+            }
+          } catch {
+            // fallback to default placeholder
           }
           return "Komutlar için '/' veya not bağlamak için '[[' yaz...";
         },
@@ -430,10 +509,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       }),
       TaskList,
       TaskItem.configure({ nested: true }),
-      Table.configure({ resizable: true }),
-      TableRow,
-      TableHeader,
-      TableCell,
+      KalemTable,
+      KalemTableRow,
+      KalemTableHeader,
+      KalemTableCell,
       Link.configure({ openOnClick: false }),
       Highlight,
       TextColorMark,
@@ -521,7 +600,77 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             }
           }
 
-          // 4. Notion-like keyboard transition: ArrowUp or Backspace at very start of body -> focus Title end
+          // 4. Live Markdown table typing: "| A | B |" + Enter + "| --- | --- |" + Enter -> real table
+          if (
+            event.key === 'Enter' &&
+            !event.shiftKey &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.altKey &&
+            selection.empty &&
+            $from.depth === 1 &&
+            $from.parent.type.name === 'paragraph' &&
+            $from.index(0) > 0
+          ) {
+            const curIdx = $from.index(0);
+            const prevNode = doc.child(curIdx - 1);
+            if (prevNode.type.name === 'paragraph') {
+              const parsedTable = parseMarkdownTableHeaderPair(
+                prevNode.textContent,
+                $from.parent.textContent
+              );
+              if (parsedTable && editor) {
+                event.preventDefault();
+                const fromPos = $from.before(1) - prevNode.nodeSize;
+                const toPos = $from.after(1);
+                const escapeCellHtml = (text: string) =>
+                  text
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;');
+                const headerRowHtml = parsedTable.headers
+                  .map((cell, idx) => {
+                    const align = parsedTable.alignments[idx];
+                    const alignAttr = align ? ` align="${align}"` : '';
+                    return `<th${alignAttr}><p>${escapeCellHtml(cell)}</p></th>`;
+                  })
+                  .join('');
+                const bodyRowHtml = parsedTable.headers
+                  .map((_, idx) => {
+                    const align = parsedTable.alignments[idx];
+                    const alignAttr = align ? ` align="${align}"` : '';
+                    return `<td${alignAttr}><p></p></td>`;
+                  })
+                  .join('');
+                const tableHtml = `<table><tbody><tr>${headerRowHtml}</tr><tr>${bodyRowHtml}</tr></tbody></table>`;
+                editor
+                  .chain()
+                  .focus()
+                  .deleteRange({ from: fromPos, to: toPos })
+                  .insertContentAt(fromPos, tableHtml)
+                  .run();
+                try {
+                  const inserted = editor.state.doc.nodeAt(fromPos);
+                  if (inserted && inserted.type.name === 'table' && inserted.childCount >= 2) {
+                    const row0Size = inserted.child(0).nodeSize;
+                    const targetPos = Math.min(
+                      fromPos + 1 + row0Size + 2,
+                      editor.state.doc.content.size
+                    );
+                    const tr = editor.state.tr.setSelection(
+                      TextSelection.near(editor.state.doc.resolve(targetPos), 1)
+                    );
+                    editor.view.dispatch(tr.scrollIntoView());
+                  }
+                } catch {
+                  // ignore selection placement edge cases
+                }
+                return true;
+              }
+            }
+          }
+
+          // 5. Notion-like keyboard transition: ArrowUp or Backspace at very start of body -> focus Title end
           if (event.key === 'ArrowUp' || event.key === 'Backspace') {
             if (selection.empty && selection.from <= 1) {
               const firstChild = doc.firstChild;
@@ -640,25 +789,45 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       },
       handlePaste: (_view, event) => {
         const files = event.clipboardData?.files;
-        if (!files || files.length === 0) return false;
-        event.preventDefault();
-        Array.from(files).forEach((file) => {
-          const reader = new FileReader();
-          reader.onload = async () => {
-            if (typeof reader.result !== 'string' || !editor) return;
-            const saved = await saveAsset({
-              fileName: file.name || `pasted-${Date.now()}.png`,
-              base64Data: reader.result,
-            });
-            if (file.type.startsWith('image/')) {
-              editor.chain().focus().insertImageBlock({ src: saved.relativePath, alt: saved.fileName }).run();
-            } else {
-              editor.chain().focus().insertFileAttachment({ src: saved.relativePath, name: saved.fileName }).run();
-            }
-          };
-          reader.readAsDataURL(file);
-        });
-        return true;
+        if (files && files.length > 0) {
+          event.preventDefault();
+          Array.from(files).forEach((file) => {
+            const reader = new FileReader();
+            reader.onload = async () => {
+              if (typeof reader.result !== 'string' || !editor) return;
+              const saved = await saveAsset({
+                fileName: file.name || `pasted-${Date.now()}.png`,
+                base64Data: reader.result,
+              });
+              if (file.type.startsWith('image/')) {
+                editor.chain().focus().insertImageBlock({ src: saved.relativePath, alt: saved.fileName }).run();
+              } else {
+                editor.chain().focus().insertFileAttachment({ src: saved.relativePath, name: saved.fileName }).run();
+              }
+            };
+            reader.readAsDataURL(file);
+          });
+          return true;
+        }
+
+        // Convert pasted GFM Markdown tables (e.g. from ChatGPT, GitHub, Obsidian, .md files) into live TipTap tables
+        const plainText = event.clipboardData?.getData('text/plain') || '';
+        const htmlText = event.clipboardData?.getData('text/html') || '';
+        if (
+          editor &&
+          plainText &&
+          !htmlText.includes('<table') &&
+          !editor.isActive('codeBlock') &&
+          !editor.isActive('table') &&
+          containsMarkdownTable(plainText)
+        ) {
+          event.preventDefault();
+          const html = markdownToHtml(plainText);
+          editor.chain().focus().insertContent(html).run();
+          return true;
+        }
+
+        return false;
       },
       handleDrop: (_view, event) => {
         const files = event.dataTransfer?.files;
@@ -686,8 +855,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     onBlur: () => {
       if (linkInputOpenRef.current) return;
       setBubble(null);
+      setActiveTable(null);
     },
     onSelectionUpdate: ({ editor: ed }) => {
+      if (ed.isActive('table') && ed.view.hasFocus()) {
+        syncActiveTableOverlay(ed);
+      } else {
+        setActiveTable(null);
+      }
       if (linkInputOpenRef.current) return;
       if (
         !isMarqueeDraggingRef.current &&
@@ -773,7 +948,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             position: { top: coords.bottom, left: coords.left },
           });
           setSelectedIndex(0);
-        } else if (slashMatch) {
+        } else if (slashMatch && !ed.isActive('table')) {
           const query = slashMatch[1];
           const rangeFrom = selection.from - query.length - 1;
           const coords = ed.view.coordsAtPos(selection.from);
@@ -807,6 +982,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       const md = tiptapDocToMarkdown(ed.state.doc);
       setRawText(serializeFrontmatter(frontmatterRef.current, md));
       scheduleRichSave(md, frontmatterRef.current);
+      if (ed.isActive('table') && ed.view.hasFocus()) {
+        window.requestAnimationFrame(() => syncActiveTableOverlay(ed));
+      } else {
+        setActiveTable(null);
+      }
     },
   });
 
@@ -822,6 +1002,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setTrigger(null);
     clearBlockSelection();
     setBubble(null);
+    setActiveTable(null);
     setHoveredBlock(null);
     setBlockMenuOpen(false);
     setShowEmojiPicker(false);
@@ -875,6 +1056,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     }
   }, [note.updatedAt, note.frontmatter, note.title, note.content, note.raw, editor]);
 
+  useEffect(() => {
+    if (!editor || !editor.isActive('table')) return;
+    const onResize = () => syncActiveTableOverlay(editor);
+    onResize();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [editor, fullWidth, compact, smallText, notionFont, syncActiveTableOverlay]);
+
   // Handle Rich <-> Source mode transitions driven by VS Code TabBar
   useEffect(() => {
     if (prevModeRef.current === mode) return;
@@ -900,6 +1089,32 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setRawText(serializeFrontmatter(nextFm, md));
     scheduleRichSave(md, nextFm);
   };
+
+  const syncTitleHeight = useCallback(() => {
+    const el = titleInputRef.current;
+    if (!el) return;
+    el.style.height = '0px';
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }, []);
+
+  useLayoutEffect(() => {
+    syncTitleHeight();
+  }, [titleInput, notionFont, fullWidth, compact, smallText, mode, syncTitleHeight]);
+
+  useEffect(() => {
+    const el = titleInputRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => syncTitleHeight());
+    ro.observe(el);
+    let cancelled = false;
+    document.fonts?.ready.then(() => {
+      if (!cancelled) syncTitleHeight();
+    });
+    return () => {
+      cancelled = true;
+      ro.disconnect();
+    };
+  }, [mode, syncTitleHeight]);
 
   const commitTitleRename = async () => {
     const trimmed = titleInput.trim();
@@ -960,7 +1175,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           : matchedChild.querySelector('.terracota-inline-base-breakout > div')
       ) as HTMLElement | null;
       const markdownTable = matchedChild.classList.contains('tableWrapper')
-        ? (matchedChild.querySelector('table') as HTMLElement | null)
+        ? matchedChild
         : null;
       const calloutBox =
         node.type.name === 'callout'
@@ -1255,7 +1470,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     // Never hijack interactive controls, popovers, header inputs, properties, tables, or code blocks
     if (
       target.closest(
-        'button, input, textarea, select, a, [data-block-handle], [data-multi-toolbar], [data-type="inline-base"], .terracota-base-table, pre, code, [role="menu"], [role="dialog"]'
+        'button, input, textarea, select, a, [data-block-handle], [data-multi-toolbar], [data-table-toolbar], [data-table-quick-add], [data-type="inline-base"], .terracota-base-table, .tableWrapper, table, .column-resize-handle, pre, code, [role="menu"], [role="dialog"]'
       ) ||
       (headerRef.current && headerRef.current.contains(target)) ||
       (pageMenuRef.current && pageMenuRef.current.contains(target))
@@ -2098,22 +2313,39 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 </div>
               )}
 
-              {/* Pure Notion Large Bold Page Title */}
-              <input
+              {/* Pure Notion Large Bold Page Title (auto-wrapping, never clips horizontally or vertically) */}
+              <textarea
                 ref={titleInputRef}
-                type="text"
+                rows={1}
                 value={titleInput}
-                onChange={(e) => setTitleInput(e.target.value)}
+                onChange={(e) => setTitleInput(e.target.value.replace(/\r?\n/g, ' '))}
                 onBlur={commitTitleRename}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === 'ArrowDown') {
+                  if (e.key === 'Enter') {
                     e.preventDefault();
                     e.currentTarget.blur();
                     editor?.commands.focus('start');
+                    return;
+                  }
+                  if (e.key === 'ArrowDown') {
+                    const el = e.currentTarget;
+                    const atEnd =
+                      el.selectionStart === el.selectionEnd &&
+                      el.selectionStart === el.value.length;
+                    const computed = window.getComputedStyle(el);
+                    const lineHeight = parseFloat(computed.lineHeight) || 51;
+                    const isSingleLine = el.scrollHeight <= lineHeight * 1.65;
+                    if (atEnd || isSingleLine) {
+                      e.preventDefault();
+                      el.blur();
+                      editor?.commands.focus('start');
+                    }
                   }
                 }}
                 placeholder="Adsız"
-                className="w-full bg-transparent border-none outline-none text-[40px] font-bold leading-[1.2] tracking-[-0.025em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] mb-4"
+                className={`block w-full bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words font-bold leading-[1.28] pt-[0.06em] pb-[0.14em] tracking-[-0.025em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] mb-3 ${
+                  compact ? 'text-[30px]' : 'text-[40px]'
+                }`}
               />
             </div>
 
@@ -2415,6 +2647,258 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   <span className="h-[2px] flex-1 bg-[var(--text-primary)] rounded-full" />
                   <span className="w-2 h-2 rounded-full bg-[var(--text-primary)] -mr-1 shrink-0" />
                 </div>
+              )}
+
+              {/* Floating Markdown Table Controls + Notion Quick-Add Row/Column Strips */}
+              {activeTable && editor && !dragState && (
+                <>
+                  {!bubble && (
+                    <div
+                      data-table-toolbar="true"
+                      onMouseDown={(e) => e.preventDefault()}
+                      style={{
+                        top: Math.max(-42, activeTable.top - 38),
+                        left: activeTable.left,
+                        boxShadow: 'var(--shadow-md)',
+                      }}
+                      className="absolute z-30 flex items-center gap-0.5 px-1.5 py-1 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-[var(--text-secondary)] select-none max-w-full overflow-x-auto"
+                    >
+                      {/* Row Actions */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          editor.chain().focus().addRowBefore().run();
+                          window.requestAnimationFrame(() => syncActiveTableOverlay(editor));
+                        }}
+                        title="Üste satır ekle"
+                        className="p-1 rounded hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                      >
+                        <BetweenHorizontalEnd size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          editor.chain().focus().addRowAfter().run();
+                          window.requestAnimationFrame(() => syncActiveTableOverlay(editor));
+                        }}
+                        title="Alta satır ekle"
+                        className="p-1 rounded hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                      >
+                        <BetweenHorizontalStart size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          editor.chain().focus().deleteRow().run();
+                          window.requestAnimationFrame(() => syncActiveTableOverlay(editor));
+                        }}
+                        title="Satırı sil"
+                        className="p-1 rounded hover:bg-[var(--crimson-soft)] hover:text-[var(--crimson)] cursor-pointer transition flex items-center gap-0.5"
+                      >
+                        <Rows3 size={12} />
+                        <X size={9} />
+                      </button>
+
+                      <div className="w-px h-3.5 bg-[var(--vsc-border-strong)] mx-1 shrink-0" />
+
+                      {/* Column Actions */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          editor.chain().focus().addColumnBefore().run();
+                          window.requestAnimationFrame(() => syncActiveTableOverlay(editor));
+                        }}
+                        title="Sola sütun ekle"
+                        className="p-1 rounded hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                      >
+                        <BetweenVerticalEnd size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          editor.chain().focus().addColumnAfter().run();
+                          window.requestAnimationFrame(() => syncActiveTableOverlay(editor));
+                        }}
+                        title="Sağa sütun ekle"
+                        className="p-1 rounded hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                      >
+                        <BetweenVerticalStart size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          editor.chain().focus().deleteColumn().run();
+                          window.requestAnimationFrame(() => syncActiveTableOverlay(editor));
+                        }}
+                        title="Sütunu sil"
+                        className="p-1 rounded hover:bg-[var(--crimson-soft)] hover:text-[var(--crimson)] cursor-pointer transition flex items-center gap-0.5"
+                      >
+                        <Columns3 size={12} />
+                        <X size={9} />
+                      </button>
+
+                      <div className="w-px h-3.5 bg-[var(--vsc-border-strong)] mx-1 shrink-0" />
+
+                      {/* Column Alignment (persisted as GFM :--- / :---: / ---:) */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveColumnAlignment(
+                            editor,
+                            activeTable.align === 'left' ? null : 'left'
+                          );
+                          window.requestAnimationFrame(() => syncActiveTableOverlay(editor));
+                        }}
+                        title="Sütunu sola hizala"
+                        className={`p-1 rounded cursor-pointer transition ${
+                          activeTable.align === 'left'
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <AlignLeft size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveColumnAlignment(
+                            editor,
+                            activeTable.align === 'center' ? null : 'center'
+                          );
+                          window.requestAnimationFrame(() => syncActiveTableOverlay(editor));
+                        }}
+                        title="Sütunu ortala"
+                        className={`p-1 rounded cursor-pointer transition ${
+                          activeTable.align === 'center'
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <AlignCenter size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveColumnAlignment(
+                            editor,
+                            activeTable.align === 'right' ? null : 'right'
+                          );
+                          window.requestAnimationFrame(() => syncActiveTableOverlay(editor));
+                        }}
+                        title="Sütunu sağa hizala"
+                        className={`p-1 rounded cursor-pointer transition ${
+                          activeTable.align === 'right'
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <AlignRight size={13} />
+                      </button>
+
+                      <div className="w-px h-3.5 bg-[var(--vsc-border-strong)] mx-1 shrink-0" />
+
+                      {/* Header Row Toggle */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          editor.chain().focus().toggleHeaderRow().run();
+                          window.requestAnimationFrame(() => syncActiveTableOverlay(editor));
+                        }}
+                        title="Başlık satırını aç/kapat"
+                        className={`p-1 rounded cursor-pointer transition ${
+                          activeTable.hasHeaderRow
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <PanelTop size={13} />
+                      </button>
+
+                      {/* Merge / Split Cells when applicable */}
+                      {activeTable.canMerge && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            editor.chain().focus().mergeCells().run();
+                            window.requestAnimationFrame(() => syncActiveTableOverlay(editor));
+                          }}
+                          title="Seçili hücreleri birleştir"
+                          className="p-1 rounded hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                        >
+                          <TableCellsMerge size={13} />
+                        </button>
+                      )}
+                      {activeTable.canSplit && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            editor.chain().focus().splitCell().run();
+                            window.requestAnimationFrame(() => syncActiveTableOverlay(editor));
+                          }}
+                          title="Hücreyi böl"
+                          className="p-1 rounded hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                        >
+                          <TableCellsSplit size={13} />
+                        </button>
+                      )}
+
+                      <div className="w-px h-3.5 bg-[var(--vsc-border-strong)] mx-1 shrink-0" />
+
+                      {/* Delete Table */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          editor.chain().focus().deleteTable().run();
+                          setActiveTable(null);
+                        }}
+                        title="Tabloyu sil"
+                        className="p-1 rounded hover:bg-[var(--crimson-soft)] hover:text-[var(--crimson)] cursor-pointer transition"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Notion-style Quick Add Row Strip (Bottom) */}
+                  <button
+                    type="button"
+                    data-table-quick-add="row"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      appendTableRowAtEnd(editor);
+                      window.requestAnimationFrame(() => syncActiveTableOverlay(editor));
+                    }}
+                    style={{
+                      top: activeTable.top + activeTable.height + 3,
+                      left: activeTable.left,
+                      width: activeTable.width,
+                    }}
+                    title="Yeni satır ekle"
+                    className="absolute z-20 h-4 rounded-md border border-transparent bg-[var(--notion-hover)]/60 hover:bg-[var(--vsc-hover)] hover:border-[var(--vsc-border)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors"
+                  >
+                    <Plus size={11} />
+                  </button>
+
+                  {/* Notion-style Quick Add Column Strip (Right) */}
+                  <button
+                    type="button"
+                    data-table-quick-add="col"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      appendTableColumnAtEnd(editor);
+                      window.requestAnimationFrame(() => syncActiveTableOverlay(editor));
+                    }}
+                    style={{
+                      top: activeTable.top,
+                      left: activeTable.left + activeTable.width + 4,
+                      height: activeTable.height,
+                    }}
+                    title="Yeni sütun ekle"
+                    className="absolute z-20 w-4 rounded-md border border-transparent bg-[var(--notion-hover)]/60 hover:bg-[var(--vsc-hover)] hover:border-[var(--vsc-border)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors"
+                  >
+                    <Plus size={11} />
+                  </button>
+                </>
               )}
 
               <EditorContent editor={editor} />
