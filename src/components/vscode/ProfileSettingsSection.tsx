@@ -299,22 +299,6 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
           <UserCircle2 size={15} className="text-[var(--accent)]" />
           <span>{isEn ? 'Global User Profile' : 'Global Kullanıcı Profilim'}</span>
         </h2>
-        {effectiveUserId && (
-          <button
-            type="button"
-            onClick={() => void handleCopyUserId()}
-            title={isEn ? 'Copy immutable User ID' : 'Sabit User ID kopyala'}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] font-mono-code text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
-          >
-            <Fingerprint size={11.5} className="text-[var(--accent)]" />
-            <span>{effectiveUserId}</span>
-            {copiedId ? (
-              <Check size={11} className="text-[var(--sage)]" />
-            ) : (
-              <Copy size={11} className="opacity-70" />
-            )}
-          </button>
-        )}
       </div>
 
       {/* Profile Preview + Avatar Upload Card */}
@@ -395,9 +379,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
 
           <div className="space-y-1">
             <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-              {isEn
-                ? 'Username (English letters, no spaces)'
-                : 'Kullanıcı Adı (İngilizce karakter, boşluksuz)'}
+              {isEn ? 'Username' : 'Kullanıcı Adı'}
             </label>
             <div className="relative">
               <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--text-muted)] select-none">
@@ -529,13 +511,13 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
         </div>
       </form>
 
-      {/* Ed25519 Device Key & Homeserver Card */}
+      {/* Unified Identity & Recovery Card */}
       <div className="rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/45 p-4 space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
             <ShieldCheck size={14} className="text-[var(--sage)]" />
             <span>
-              {isEn ? 'Cryptographic Device ID (Ed25519)' : 'Kriptografik Cihaz Kimliği (Ed25519)'}
+              {isEn ? 'Identity & Recovery' : 'Kimlik ve Kurtarma'}
             </span>
           </div>
           {onSetDefaultHomeserver && (
@@ -549,6 +531,40 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
             </button>
           )}
         </div>
+
+        {effectiveUserId && (
+          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]">
+            <div className="flex items-center gap-2 min-w-0">
+              <Fingerprint size={13} className="text-[var(--accent)] shrink-0" />
+              <span className="text-[11px] text-[var(--text-muted)] shrink-0">
+                User ID
+              </span>
+              <span className="font-mono-code text-xs text-[var(--text-primary)] truncate">
+                {effectiveUserId}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleCopyUserId()}
+              title={isEn ? 'Copy User ID' : 'User ID kopyala'}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--vsc-border)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition shrink-0"
+            >
+              {copiedId ? (
+                <>
+                  <Check size={11} className="text-[var(--sage)]" />
+                  <span className="text-[var(--sage)]">
+                    {isEn ? 'Copied' : 'Kopyalandı'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Copy size={11} className="opacity-70" />
+                  <span>{isEn ? 'Copy' : 'Kopyala'}</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
 
         <div className="flex items-center gap-2 flex-wrap">
           {onExportRecoveryKey && (
