@@ -1,7 +1,7 @@
 {
   "name": "kalemlique",
   "productName": "Kalemlique",
-  "version": "0.1.0",
+  "version": "0.5.1-beta",
   "description": "Kalemlique — Local-first Markdown workspace uniting Obsidian wikilinks & Graph View, Notion blocks & Bases, and Miro infinite Canvas.",
   "author": "UlucKaymak <uluckaymak@users.noreply.github.com>",
   "homepage": "https://github.com/UlucKaymak/kalemapp",
