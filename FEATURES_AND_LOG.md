@@ -25,6 +25,10 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — "About Kalemlique" Ayarlar Sayfasının Kaldırılması
+- `src/components/vscode/AboutSettingsSection.tsx` silindi; `src/components/vscode/SettingsView.tsx` içinden `'about'` (`About Kalemlique` / `Kalemlique Hakkında`) ayarlar kategorisi ve görünümü kaldırıldı.
+- `src/components/vscode/StartPageView.tsx` içindeki üst marka başlığının kaldırılan `about` ayar sayfasına yönlendiren tıklama aksiyonu temizlendi.
+
 ### 2026-12-14 — Klasör Yeniden Adlandırma (Folder Rename) Desteği
 - `electron/vaultService.ts` (`renameFolder`), `electron/main.ts` (`folder:rename`), `electron/preload.ts`, `shared/types.ts`, `src/lib/vaultClient.ts`, `src/App.tsx` ve `src/components/vscode/SideBar.tsx` güncellendi:
   - Sol Gezgin'deki klasörlere sağ tıklayınca **Yeniden Adlandır (Rename)** seçeneği eklendi; satır içi düzenleme (inline input) ile `Enter`/`Blur` onay ve `Esc` iptal desteklenir.

@@ -37,7 +37,6 @@ import {
   type NewPageButtonSlot,
 } from '@/lib/interfacePrefs';
 import type { NoteTemplateSettings } from '@/lib/noteTemplates';
-import { AboutSettingsSection } from './AboutSettingsSection';
 import { ProfileSettingsSection } from './ProfileSettingsSection';
 import { TeamSettingsSection } from './TeamSettingsSection';
 import { TemplateSettingsSection } from './TemplateSettingsSection';
@@ -60,7 +59,6 @@ import {
   FolderOpen,
   Globe,
   HardDrive,
-  Info,
   Keyboard,
   Link2,
   Monitor,
@@ -86,8 +84,7 @@ export type SettingsCategory =
   | 'interface'
   | 'templates'
   | 'shortcuts'
-  | 'updates'
-  | 'about';
+  | 'updates';
 
 interface SettingsViewProps {
   initialCategory?: SettingsCategory;
@@ -521,11 +518,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     },
     { id: 'shortcuts', label: t('settings.cat.shortcuts'), icon: Keyboard },
     { id: 'updates', label: t('settings.cat.updates'), icon: RefreshCw },
-    {
-      id: 'about',
-      label: locale === 'en' ? 'About Kalemlique' : 'Kalemlique Hakkında',
-      icon: Info,
-    },
   ];
 
   const hasAvailableUpdate =
@@ -1891,19 +1883,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onApplyUpdate={(opts) => onApplyUpdate?.(opts)}
               onRelaunchApp={() => onRelaunchApp?.()}
               onOpenExternalUrl={(url) => onOpenExternalUrl?.(url)}
-            />
-          )}
-
-          {category === 'about' && (
-            <AboutSettingsSection
-              locale={locale}
-              buildInfo={buildInfo}
-              vaultName={vaultName}
-              vaultKind={vaultKind}
-              secretStorageAvailable={secretStorageAvailable}
-              deviceIdentity={deviceIdentity}
-              onOpenUpdates={() => setCategory('updates')}
-              onOpenExternalUrl={onOpenExternalUrl}
             />
           )}
         </div>

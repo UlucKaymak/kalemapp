@@ -170,15 +170,10 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
       >
         {/* Corporate Brand & Active Workspace Header */}
         <div className="flex items-center justify-between gap-3 mb-5 flex-wrap">
-          <button
-            type="button"
-            onClick={() => onOpenSettings('about')}
-            title={isEn ? 'About Kalemlique' : 'Kalemlique Hakkında'}
-            className="group flex items-center gap-2.5 text-left cursor-pointer focus:outline-none"
-          >
+          <div className="flex items-center gap-2.5 text-left">
             <KalemLogo size={compact ? 26 : 30} />
             <div className="min-w-0">
-              <div className="text-[14.5px] font-semibold tracking-[-0.02em] text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors leading-tight">
+              <div className="text-[14.5px] font-semibold tracking-[-0.02em] text-[var(--text-primary)] leading-tight">
                 Kalemlique
               </div>
               <div className="text-[11px] text-[var(--text-muted)] leading-tight mt-0.5">
@@ -187,7 +182,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                   : 'Local-First Collaborative Workspace'}
               </div>
             </div>
-          </button>
+          </div>
 
           {vaultName && (
             <button
