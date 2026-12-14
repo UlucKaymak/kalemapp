@@ -22,6 +22,11 @@ import { pathToFileURL } from 'node:url';
 import { slugifyHandle } from '../shared/frontmatter';
 import { buildApplicationMenu } from './appMenu';
 import {
+  loadCachedAppIcon,
+  persistAndApplyOsAppIcon,
+  resetOsAppIcon,
+} from './osAppIcon';
+import {
   acceptCloudInviteRemote,
   AUTH_SESSION_TOKEN_SECRET_KEY,
   checkAuthUsernameRemote,
@@ -1881,7 +1886,7 @@ function installProductionCSP() {
   });
 }
 
-function resolveAppIcon() {
+function resolveDefaultAppIcon() {
   const candidates = [
     path.join(__dirname, '../public/icon.png'),
     path.join(__dirname, '../dist/icon.png'),
@@ -1899,6 +1904,16 @@ function resolveAppIcon() {
     }
   }
   return undefined;
+}
+
+function resolveAppIcon() {
+  try {
+    const cached = loadCachedAppIcon(app.getPath('userData'));
+    if (cached) return cached;
+  } catch {
+    // fallback to bundled static icon
+  }
+  return resolveDefaultAppIcon();
 }
 
 function createWindow() {
@@ -4074,22 +4089,61 @@ function resetTeamspaceSessionForVaultSwitch(): void {
     }
   );
 
-  // Sync live OS Taskbar / Dock app icon to active accent color
-  ipcMain.handle('app:set-icon', (_event, pngDataUrl: string): boolean => {
-    if (
-      typeof pngDataUrl !== 'string' ||
-      !pngDataUrl.startsWith('data:image/png;base64,') ||
-      pngDataUrl.length > 512 * 1024
-    ) {
-      return false;
+  // Sync live OS Taskbar / Dock app icon + persistent macOS bundle / Windows shortcut icon
+  ipcMain.handle(
+    'app:set-icon',
+    async (
+      _event,
+      pngDataUrl: string,
+      options?: { syncOsBundle?: boolean }
+    ): Promise<boolean> => {
+      if (
+        typeof pngDataUrl !== 'string' ||
+        !pngDataUrl.startsWith('data:image/png;base64,') ||
+        pngDataUrl.length > 2 * 1024 * 1024
+      ) {
+        return false;
+      }
+      try {
+        const base64 = pngDataUrl.slice('data:image/png;base64,'.length);
+        const pngBuf = Buffer.from(base64, 'base64');
+        const img = nativeImage.createFromBuffer(pngBuf);
+        if (img.isEmpty()) return false;
+        const syncOsBundle = options?.syncOsBundle !== false;
+
+        // 1. Persist cached icon for instant boot + schedule OS bundle/shortcut sync
+        const saved = await persistAndApplyOsAppIcon(app.getPath('userData'), pngBuf, {
+          syncOsBundle,
+        }).catch(() => null);
+
+        // 2. Immediately update runtime Dock / Taskbar / Window icon
+        if (process.platform === 'darwin') {
+          app.dock?.setIcon(img);
+        } else if (mainWindow && !mainWindow.isDestroyed()) {
+          const winImg =
+            process.platform === 'win32' && saved?.icoPath
+              ? nativeImage.createFromPath(saved.icoPath)
+              : img;
+          mainWindow.setIcon(winImg.isEmpty() ? img : winImg);
+        }
+        return true;
+      } catch {
+        return false;
+      }
     }
+  );
+
+  // Reset cached + persistent macOS/Windows OS icon back to the bundled default icon
+  ipcMain.handle('app:reset-os-icon', async (): Promise<boolean> => {
     try {
-      const img = nativeImage.createFromDataURL(pngDataUrl);
-      if (img.isEmpty()) return false;
-      if (process.platform === 'darwin') {
-        app.dock?.setIcon(img);
-      } else if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.setIcon(img);
+      await resetOsAppIcon(app.getPath('userData'));
+      const defImg = resolveDefaultAppIcon();
+      if (defImg) {
+        if (process.platform === 'darwin') {
+          app.dock?.setIcon(defImg);
+        } else if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.setIcon(defImg);
+        }
       }
       return true;
     } catch {

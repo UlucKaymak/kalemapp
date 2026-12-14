@@ -41,6 +41,10 @@ import {
   serializeBaseFileContent,
 } from '../shared/baseEngine';
 import {
+  buildIcoBuffer,
+  resolveMacAppBundlePath,
+} from '../shared/icoEncoder';
+import {
   classifyHrefKind,
   normalizeLinkInputHref,
   slugifyHeading,
@@ -2424,5 +2428,47 @@ describe('Base & Property Option Rename Propagation', () => {
     expect(html).toContain('href="#table-of-contents" data-link-type="toc"');
     expect(html).toContain('data-type="wikilink" data-target="" data-heading="Kurulum"');
     expect(html).toContain('data-type="wikilink" data-target="Roadmap" data-heading="Milestones"');
+  });
+
+  it('encodes multi-size Windows ICO headers cleanly and resolves packaged macOS .app bundles safely', () => {
+    const png16 = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+    const png256 = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 5, 6, 7, 8, 9, 10]);
+    const ico = buildIcoBuffer([
+      { size: 16, png: png16 },
+      { size: 256, png: png256 },
+    ]);
+    const view = new DataView(ico.buffer, ico.byteOffset, ico.byteLength);
+
+    // ICONDIR header: reserved=0, type=1 (.ico), count=2
+    expect(view.getUint16(0, true)).toBe(0);
+    expect(view.getUint16(2, true)).toBe(1);
+    expect(view.getUint16(4, true)).toBe(2);
+
+    // Entry 0 (16x16)
+    expect(ico[6]).toBe(16);
+    expect(ico[7]).toBe(16);
+    expect(view.getUint32(6 + 8, true)).toBe(png16.byteLength);
+    expect(view.getUint32(6 + 12, true)).toBe(6 + 32);
+
+    // Entry 1 (256x256 encoded as 0 per Microsoft ICO spec)
+    expect(ico[22]).toBe(0);
+    expect(ico[23]).toBe(0);
+    expect(view.getUint32(22 + 8, true)).toBe(png256.byteLength);
+    expect(view.getUint32(22 + 12, true)).toBe(6 + 32 + png16.byteLength);
+
+    // Payload bytes preserved intact
+    expect(Array.from(ico.slice(38, 38 + png16.byteLength))).toEqual(Array.from(png16));
+    expect(
+      Array.from(ico.slice(38 + png16.byteLength, 38 + png16.byteLength + png256.byteLength))
+    ).toEqual(Array.from(png256));
+
+    // macOS bundle path detection skips Electron.app dev binaries
+    expect(
+      resolveMacAppBundlePath('/Applications/Kalemlique.app/Contents/MacOS/Kalemlique')
+    ).toBe('/Applications/Kalemlique.app');
+    expect(
+      resolveMacAppBundlePath('/Users/dev/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron')
+    ).toBeNull();
+    expect(resolveMacAppBundlePath('C:\\Program Files\\Kalemlique\\Kalemlique.exe')).toBeNull();
   });
 });

@@ -25,6 +25,14 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Kalıcı macOS & Windows Dinamik OS Uygulama İkonu Senkronizasyonu
+- **Saf Çok Boyutlu `.ico` Kodlayıcı & OS İkon Motoru (`shared/icoEncoder.ts`, `electron/osAppIcon.ts`):**
+  - **Açılış Önbelleği:** Seçilen tema/vurgu renginden üretilen 512×512 PNG (ve Windows'ta 16/32/48/256px çok boyutlu `.ico`) `userData/app-icon/` altına kaydedilir; uygulama açılırken pencere çizilmeden hemen `resolveAppIcon()` tarafından yüklenir.
+  - **macOS Kalıcı Paket İkonu:** Paketli `.app` sürümünde Apple'ın resmi `NSWorkspace.setIcon(_:forFile:)` API'si (JXA/AppKit bridge) ile Dock, Finder ve Spotlight ikonu **kod imzasını (`codesign` / Gatekeeper) bozmadan** güncellenir ve sıfırlanabilir (dev moddaki `Electron.app` korunur).
+  - **Windows Kalıcı Kısayol İkonu:** Benzersiz hash'li çok boyutlu `.ico` üretilip Electron `shell.writeShortcutLink` ile Başlat Menüsü, Masaüstü ve sabitlenmiş Görev Çubuğu `.lnk` kısayollarının ikonu güncellenir ve `SHChangeNotify` ile kabuk önbelleği yenilenir.
+- **IPC, Ayarlar & Testler (`shared/types.ts`, `electron/preload.ts`, `electron/main.ts`, `src/App.tsx`, `SettingsView.tsx`, `vaultClient.ts`, `tests/core.test.ts`):**
+  - `app:set-icon` ve `app:reset-os-icon` IPC kanalları bağlandı; **Ayarlar → Çalışma Alanı (Görünüm)** altına **"OS Uygulama İkonunu Temayla Eşitle"** anahtarı ve **"Sıfırla"** düğmesi eklendi.
+
 ### 2026-12-14 — Members Veritabanı Inline / Linked Base Olarak Sayfalara Gömülebilir Oldu
 - **`InlineBaseNode.tsx`, `shared/membersBase.ts`, `MembersView.tsx`, `WorkspaceContext.tsx`, `App.tsx`:**
   - `/base` ile açılan **"Choose Inline / Linked Base View"** seçicisine **Members (Üyeler)** veritabanı kartı eklendi (Team Vault veya üyesi bulunan Vault'larda doğrudan seçilebilir).

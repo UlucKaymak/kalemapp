@@ -863,7 +863,11 @@ export interface KalemAPI {
   platform: string;
   hasTitleBarOverlay?: boolean;
   setTitleBarOverlay?: (options: TitleBarOverlayConfig) => Promise<void>;
-  setAppIcon?: (pngDataUrl: string) => Promise<boolean>;
+  setAppIcon?: (
+    pngDataUrl: string,
+    options?: { syncOsBundle?: boolean }
+  ) => Promise<boolean>;
+  resetOsAppIcon?: () => Promise<boolean>;
   runWindowMenuCommand?: (command: WindowMenuCommand) => Promise<boolean>;
   getVaultInfo: () => Promise<{ vaultPath: string; vaultName: string; vaultKind: VaultKind }>;
   getVaultProfiles: () => Promise<VaultProfile[]>;

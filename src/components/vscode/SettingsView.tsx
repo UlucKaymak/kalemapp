@@ -97,6 +97,9 @@ interface SettingsViewProps {
   accentPreset: AccentColorPreset;
   customAccentHex: string;
   systemAccentHex: string | null;
+  syncOsAppIcon?: boolean;
+  onToggleSyncOsAppIcon?: () => void;
+  onResetOsAppIcon?: () => void;
   vaultName: string;
   vaultPath: string;
   vaultKind: VaultKind;
@@ -219,6 +222,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   accentPreset,
   customAccentHex,
   systemAccentHex,
+  syncOsAppIcon = true,
+  onToggleSyncOsAppIcon,
+  onResetOsAppIcon,
   vaultName,
   vaultPath,
   vaultKind,
@@ -991,6 +997,45 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     );
                   })}
                 </div>
+                {onToggleSyncOsAppIcon && (
+                  <div className="pt-1">
+                    <SettingToggleRow
+                      title={
+                        isEn
+                          ? 'Sync OS App Icon with Accent Color'
+                          : 'OS Uygulama İkonunu Temayla Eşitle'
+                      }
+                      description={
+                        isEn
+                          ? 'Applies the active accent color to the macOS Dock/Finder bundle icon and Windows Taskbar/Start Menu shortcuts (persists across restarts without breaking app signatures).'
+                          : 'Seçilen vurgu rengini macOS Dock/Finder paket ikonuna ve Windows Görev Çubuğu/Başlat Menüsü kısayollarına uygular (uygulama kapandığında da kalıcıdır).'
+                      }
+                      control={
+                        <div className="flex items-center gap-2">
+                          {onResetOsAppIcon && (
+                            <button
+                              type="button"
+                              onClick={onResetOsAppIcon}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                              title={
+                                isEn
+                                  ? 'Restore default bundled icon'
+                                  : 'Varsayılan uygulama ikonuna sıfırla'
+                              }
+                            >
+                              <RotateCcw size={11} />
+                              <span>{isEn ? 'Reset' : 'Sıfırla'}</span>
+                            </button>
+                          )}
+                          <ToggleSwitch
+                            checked={syncOsAppIcon}
+                            onChange={onToggleSyncOsAppIcon}
+                          />
+                        </div>
+                      }
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Workbench Panels */}

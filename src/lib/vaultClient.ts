@@ -663,6 +663,7 @@ function createBrowserFallbackAPI(): KalemAPI {
     hasTitleBarOverlay: false,
     setTitleBarOverlay: async () => {},
     setAppIcon: async () => false,
+    resetOsAppIcon: async () => false,
     runWindowMenuCommand: async () => false,
     getVaultInfo: async () => {
       const tc = getBrowserTeamConfig();

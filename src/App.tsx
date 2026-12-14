@@ -210,6 +210,11 @@ export const App: React.FC = () => {
     return localStorage.getItem('terracota_custom_accent') || '#d96b43';
   });
 
+  const [syncOsAppIcon, setSyncOsAppIcon] = useState<boolean>(() => {
+    const saved = localStorage.getItem('kalem_sync_os_app_icon');
+    return saved === null ? true : saved === 'true';
+  });
+
   const [localeSetting, setLocaleSetting] = useState<LocaleSetting>(() => {
     const saved = localStorage.getItem('terracota_locale');
     return saved === 'auto' || saved === 'tr' || saved === 'en' ? saved : 'auto';
@@ -770,15 +775,17 @@ export const App: React.FC = () => {
       customAccentHex
     );
     syncDocumentFavicon(iconPalette);
-    if (client.setAppIcon) {
+    if (syncOsAppIcon && client.setAppIcon) {
       const paddingRatio = client.platform === 'darwin' ? 0.085 : 0.02;
-      void renderKalemIconPngDataUrl(iconPalette, { size: 256, paddingRatio }).then(
+      void renderKalemIconPngDataUrl(iconPalette, { size: 512, paddingRatio }).then(
         (pngDataUrl) => {
           if (!cancelled && pngDataUrl) {
-            void client.setAppIcon?.(pngDataUrl);
+            void client.setAppIcon?.(pngDataUrl, { syncOsBundle: true });
           }
         }
       );
+    } else if (!syncOsAppIcon && client.resetOsAppIcon) {
+      void client.resetOsAppIcon();
     }
     if (client.hasTitleBarOverlay && client.setTitleBarOverlay) {
       const overlayColors = getTitleBarOverlayColors(
@@ -793,10 +800,20 @@ export const App: React.FC = () => {
     localStorage.setItem('terracota_theme', theme);
     localStorage.setItem('terracota_accent_preset', accentPreset);
     localStorage.setItem('terracota_custom_accent', customAccentHex);
+    localStorage.setItem('kalem_sync_os_app_icon', String(syncOsAppIcon));
     return () => {
       cancelled = true;
     };
-  }, [client, appearanceMode, themeStyle, theme, accentPreset, systemAccentHex, customAccentHex]);
+  }, [
+    client,
+    appearanceMode,
+    themeStyle,
+    theme,
+    accentPreset,
+    systemAccentHex,
+    customAccentHex,
+    syncOsAppIcon,
+  ]);
 
   // Resizable VS Code Sidebar Sash handlers
   const handleStartResize = useCallback((e: React.MouseEvent) => {
@@ -4666,6 +4683,12 @@ export const App: React.FC = () => {
                     accentPreset={accentPreset}
                     customAccentHex={customAccentHex}
                     systemAccentHex={systemAccentHex}
+                    syncOsAppIcon={syncOsAppIcon}
+                    onToggleSyncOsAppIcon={() => setSyncOsAppIcon((v) => !v)}
+                    onResetOsAppIcon={() => {
+                      setSyncOsAppIcon(false);
+                      void client.resetOsAppIcon?.();
+                    }}
                     vaultName={vault.vaultName}
                     vaultPath={vault.vaultPath}
                     vaultKind={vaultKind}
@@ -4990,6 +5013,12 @@ export const App: React.FC = () => {
                           accentPreset={accentPreset}
                           customAccentHex={customAccentHex}
                           systemAccentHex={systemAccentHex}
+                          syncOsAppIcon={syncOsAppIcon}
+                          onToggleSyncOsAppIcon={() => setSyncOsAppIcon((v) => !v)}
+                          onResetOsAppIcon={() => {
+                            setSyncOsAppIcon(false);
+                            void client.resetOsAppIcon?.();
+                          }}
                           vaultName={vault.vaultName}
                           vaultPath={vault.vaultPath}
                           vaultKind={vaultKind}
