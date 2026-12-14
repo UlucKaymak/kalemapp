@@ -21,7 +21,11 @@ import type {
   NoteFrontmatter,
 } from '@shared/types';
 import { BasePropertyCell, getOptionColors } from '@/components/database/BasePropertyCell';
-import { FilterSortTriggers } from '@/components/database/BaseFilterSortBar';
+import {
+  FilterSortPillBar,
+  FilterSortTriggers,
+  type FilterSortBarRequest,
+} from '@/components/database/BaseFilterSortBar';
 import { BaseViewsBar } from '@/components/database/BaseViewsBar';
 import { BasePropertiesTrigger } from '@/components/database/BasePropertiesMenu';
 import { BaseSubItemsTrigger } from '@/components/database/BaseSubItemsMenu';
@@ -226,9 +230,24 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
       return [
         {
           ...matched,
-          filters: matched.filters.map((f) => ({ ...f })),
+          filters: matched.filters.map((f) => ({
+            ...f,
+            ...(f.values ? { values: [...f.values] } : {}),
+          })),
+          ...(matched.advancedFilters
+            ? {
+                advancedFilters: {
+                  combinator: matched.advancedFilters.combinator,
+                  rules: matched.advancedFilters.rules.map((f) => ({
+                    ...f,
+                    ...(f.values ? { values: [...f.values] } : {}),
+                  })),
+                },
+              }
+            : {}),
           sorts: matched.sorts.map((s) => ({ ...s })),
           hiddenProperties: [...matched.hiddenProperties],
+          ...(matched.columnOrder ? { columnOrder: [...matched.columnOrder] } : {}),
           calculations: { ...(matched.calculations || {}) },
         },
       ];
@@ -278,6 +297,9 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     [activeView?.filters, filterStr]
   );
 
+  const [filterBarHidden, setFilterBarHidden] = useState(false);
+  const [filterBarRequest, setFilterBarRequest] = useState<FilterSortBarRequest | null>(null);
+
   const records = useMemo(() => {
     if (!base || !activeView) return [];
     return applyBaseFiltersAndSorts(
@@ -285,7 +307,8 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
       base.properties,
       mergedFilters,
       activeView.sorts,
-      search
+      search,
+      activeView.advancedFilters
     );
   }, [base, activeView, baseNotes, mergedFilters, search]);
 
@@ -385,7 +408,9 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
       base.properties,
       mergedFilters,
       effectiveOverrides,
-      customTitle
+      customTitle,
+      'New Page',
+      activeView?.advancedFilters
     );
 
     const created = await onCreateRecord(
@@ -665,6 +690,20 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                   <FilterSortTriggers
                     base={inlineBaseConfig}
                     view={activeView}
+                    barOpen={!filterBarHidden}
+                    onToggleBar={() => setFilterBarHidden((v) => !v)}
+                    onOpenBarForRule={(ruleId) => {
+                      setFilterBarHidden(false);
+                      setFilterBarRequest({ type: 'rule', ruleId, nonce: Date.now() });
+                    }}
+                    onOpenBarForAdvanced={() => {
+                      setFilterBarHidden(false);
+                      setFilterBarRequest({ type: 'advanced', nonce: Date.now() });
+                    }}
+                    onOpenBarForSort={() => {
+                      setFilterBarHidden(false);
+                      setFilterBarRequest({ type: 'sort', nonce: Date.now() });
+                    }}
                     onChangeView={patchActiveView}
                   />
                 )}
@@ -768,6 +807,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               {toolsCollapsed &&
                 activeView &&
                 (activeView.filters.length > 0 ||
+                  Boolean(activeView.advancedFilters?.rules.length) ||
                   activeView.sorts.length > 0 ||
                   Boolean(activeView.tableGroupBy) ||
                   Boolean(search.trim())) && (
@@ -784,6 +824,25 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Notion-Style Inline Filter & Sort Pill Bar */}
+        {activeView &&
+          inlineBaseConfig &&
+          !filterBarHidden &&
+          (activeView.filters.length > 0 ||
+            Boolean(activeView.advancedFilters?.rules.length) ||
+            activeView.sorts.length > 0) && (
+            <div className="px-2.5 border-b border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]">
+              <FilterSortPillBar
+                base={inlineBaseConfig}
+                view={activeView}
+                visible={!filterBarHidden}
+                openRequest={filterBarRequest}
+                onChangeView={patchActiveView}
+                onHideBar={() => setFilterBarHidden(false)}
+              />
+            </div>
+          )}
 
         {/* Inline View Body */}
         <div className={activeView?.type === 'table' || !activeView ? 'p-0' : 'p-3'}>

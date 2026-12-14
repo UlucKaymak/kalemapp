@@ -3,6 +3,7 @@ import { normalizeNoteMatchKey } from './frontmatter';
 import type {
   BaseCalculationType,
   BaseConfig,
+  BaseFilterGroup,
   BaseFilterRule,
   BaseNumberFormat,
   BaseOption,
@@ -157,6 +158,48 @@ export function normalizeBaseConfig(
             };
           })
         : [],
+      ...(v.advancedFilters &&
+      Array.isArray(v.advancedFilters.rules) &&
+      v.advancedFilters.rules.length > 0
+        ? {
+            advancedFilters: {
+              combinator:
+                v.advancedFilters.combinator === 'or' ? 'or' : ('and' as const),
+              rules: v.advancedFilters.rules.map((f) => {
+                const cleanValues = Array.isArray(f.values)
+                  ? Array.from(
+                      new Set(
+                        f.values
+                          .map((item) => String(item ?? '').trim())
+                          .filter(Boolean)
+                      )
+                    )
+                  : undefined;
+                return {
+                  ...f,
+                  value:
+                    typeof f.value === 'string'
+                      ? f.value
+                      : cleanValues?.[0] || '',
+                  ...(cleanValues && cleanValues.length > 0
+                    ? { values: cleanValues }
+                    : { values: undefined }),
+                };
+              }),
+            },
+          }
+        : {}),
+      ...(Array.isArray(v.columnOrder) && v.columnOrder.length > 0
+        ? {
+            columnOrder: Array.from(
+              new Set(
+                v.columnOrder
+                  .map((k) => String(k ?? '').trim())
+                  .filter(Boolean)
+              )
+            ),
+          }
+        : {}),
       sorts: Array.isArray(v.sorts) ? v.sorts : [],
       hiddenProperties: Array.isArray(v.hiddenProperties) ? v.hiddenProperties : [],
       calculations: v.calculations || {},
@@ -488,6 +531,54 @@ export function getFilterRuleValues(rule: BaseFilterRule): string[] {
   return single ? [single] : [];
 }
 
+function toLocalIsoDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function extractIsoDatePrefix(val: unknown): string {
+  const str = String(val ?? '').trim();
+  const match = str.match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : '';
+}
+
+function resolveDateFilterRange(
+  rawTarget: string,
+  now: Date = new Date()
+): { start: string; end: string } | null {
+  const t = rawTarget.trim().toLowerCase();
+  if (!t) return null;
+  const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const addDays = (delta: number) => {
+    const d = new Date(base);
+    d.setDate(d.getDate() + delta);
+    return toLocalIsoDate(d);
+  };
+  if (t === '@today') {
+    const iso = addDays(0);
+    return { start: iso, end: iso };
+  }
+  if (t === '@yesterday') {
+    const iso = addDays(-1);
+    return { start: iso, end: iso };
+  }
+  if (t === '@tomorrow') {
+    const iso = addDays(1);
+    return { start: iso, end: iso };
+  }
+  if (t === '@past_week') {
+    return { start: addDays(-7), end: addDays(0) };
+  }
+  if (t === '@next_week') {
+    return { start: addDays(0), end: addDays(7) };
+  }
+  const iso = extractIsoDatePrefix(t);
+  if (iso) return { start: iso, end: iso };
+  return null;
+}
+
 export function matchesFilterRule(
   note: NoteSummary,
   rule: BaseFilterRule,
@@ -510,18 +601,44 @@ export function matchesFilterRule(
     raw === '' ||
     (Array.isArray(raw) && raw.length === 0);
 
+  if (rule.operator === 'is_empty') return isEmpty;
+  if (rule.operator === 'is_not_empty') return !isEmpty;
+
+  // Notion behavior: an unconfigured filter pill (no value selected/typed yet)
+  // does not hide records until the user chooses at least one value.
+  if (ruleValues.length === 0 && propDef?.type !== 'checkbox') {
+    return true;
+  }
+
+  const isDateProp =
+    propDef?.type === 'date' || propDef?.type === 'created_time';
+
   switch (rule.operator) {
-    case 'is_empty':
-      return isEmpty;
-    case 'is_not_empty':
-      return !isEmpty;
     case 'equals': {
+      if (isDateProp) {
+        const rawIso = extractIsoDatePrefix(raw);
+        if (!rawIso) return targets.includes('');
+        return targets.some((t) => {
+          const range = resolveDateFilterRange(t);
+          if (!range) return rawIso === t;
+          return rawIso >= range.start && rawIso <= range.end;
+        });
+      }
       if (Array.isArray(raw)) {
         return raw.some((v) => targets.includes(String(v).toLowerCase()));
       }
       return targets.includes(String(raw ?? '').toLowerCase());
     }
     case 'not_equals': {
+      if (isDateProp) {
+        const rawIso = extractIsoDatePrefix(raw);
+        if (!rawIso) return !targets.includes('');
+        return !targets.some((t) => {
+          const range = resolveDateFilterRange(t);
+          if (!range) return rawIso === t;
+          return rawIso >= range.start && rawIso <= range.end;
+        });
+      }
       if (Array.isArray(raw)) {
         return !raw.some((v) => targets.includes(String(v).toLowerCase()));
       }
@@ -547,19 +664,55 @@ export function matchesFilterRule(
       const str = String(raw ?? '').toLowerCase();
       return !targets.some((t) => str.includes(t));
     }
-    case 'gt': {
+    case 'gt':
+    case 'lt':
+    case 'gte':
+    case 'lte': {
+      if (isDateProp) {
+        const rawIso = extractIsoDatePrefix(raw);
+        const range = resolveDateFilterRange(rule.value);
+        if (!rawIso || !range) return false;
+        if (rule.operator === 'gt') return rawIso > range.end;
+        if (rule.operator === 'gte') return rawIso >= range.start;
+        if (rule.operator === 'lt') return rawIso < range.start;
+        return rawIso <= range.end;
+      }
+      if (isEmpty) return false;
       const a = Number(raw);
       const b = Number(rule.value);
-      return Number.isFinite(a) && Number.isFinite(b) && a > b;
-    }
-    case 'lt': {
-      const a = Number(raw);
-      const b = Number(rule.value);
-      return Number.isFinite(a) && Number.isFinite(b) && a < b;
+      if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+      if (rule.operator === 'gt') return a > b;
+      if (rule.operator === 'gte') return a >= b;
+      if (rule.operator === 'lt') return a < b;
+      return a <= b;
     }
     default:
       return true;
   }
+}
+
+export function matchesAdvancedFilterGroup(
+  note: NoteSummary,
+  group: BaseFilterGroup | undefined,
+  propMap: Map<string, BasePropertyDef>
+): boolean {
+  if (!group || !Array.isArray(group.rules) || group.rules.length === 0) {
+    return true;
+  }
+  if (group.combinator === 'or') {
+    return group.rules.some((rule) =>
+      matchesFilterRule(note, rule, propMap.get(rule.property))
+    );
+  }
+  return group.rules.every((rule) =>
+    matchesFilterRule(note, rule, propMap.get(rule.property))
+  );
+}
+
+function isSortValueEmpty(val: unknown): boolean {
+  if (val === undefined || val === null || val === '') return true;
+  if (Array.isArray(val) && val.length === 0) return true;
+  return false;
 }
 
 export function applyBaseFiltersAndSorts(
@@ -567,7 +720,8 @@ export function applyBaseFiltersAndSorts(
   properties: BasePropertyDef[],
   filters: BaseFilterRule[],
   sorts: BaseSortRule[],
-  searchQuery: string
+  searchQuery: string,
+  advancedFilters?: BaseFilterGroup
 ): NoteSummary[] {
   const propMap = new Map(properties.map((p) => [p.key, p]));
   const q = searchQuery.trim().toLowerCase();
@@ -592,6 +746,9 @@ export function applyBaseFiltersAndSorts(
         return false;
       }
     }
+    if (!matchesAdvancedFilterGroup(note, advancedFilters, propMap)) {
+      return false;
+    }
     return true;
   });
 
@@ -603,17 +760,55 @@ export function applyBaseFiltersAndSorts(
       const va = getRawPropertyValue(a, sort.property, prop);
       const vb = getRawPropertyValue(b, sort.property, prop);
 
+      // Notion behavior: empty values always sink to the bottom in both asc & desc
+      if (prop?.type !== 'checkbox') {
+        const aEmpty = isSortValueEmpty(va);
+        const bEmpty = isSortValueEmpty(vb);
+        if (aEmpty && bEmpty) continue;
+        if (aEmpty) return 1;
+        if (bEmpty) return -1;
+      }
+
       let cmp = 0;
-      if (
+      if (prop?.type === 'checkbox') {
+        const ba = va === true || va === 'true' ? 1 : 0;
+        const bb = vb === true || vb === 'true' ? 1 : 0;
+        cmp = ba - bb;
+      } else if (
         (prop?.type === 'number' || prop?.type === 'formula') &&
         Number.isFinite(Number(va)) &&
         Number.isFinite(Number(vb))
       ) {
         cmp = Number(va) - Number(vb);
+      } else if (prop?.type === 'date' || prop?.type === 'created_time') {
+        const da = extractIsoDatePrefix(va) || String(va ?? '');
+        const db = extractIsoDatePrefix(vb) || String(vb ?? '');
+        cmp = da.localeCompare(db);
+      } else if (
+        (prop?.type === 'status' ||
+          prop?.type === 'select' ||
+          prop?.type === 'priority') &&
+        prop.options &&
+        prop.options.length > 0
+      ) {
+        // Notion behavior: sort status/select/priority by defined option order
+        const sa = String(va ?? '').toLowerCase();
+        const sb = String(vb ?? '').toLowerCase();
+        const idxA = prop.options.findIndex((o) => o.value.toLowerCase() === sa);
+        const idxB = prop.options.findIndex((o) => o.value.toLowerCase() === sb);
+        if (idxA !== -1 && idxB !== -1) {
+          cmp = idxA - idxB;
+        } else if (idxA !== -1) {
+          cmp = -1;
+        } else if (idxB !== -1) {
+          cmp = 1;
+        } else {
+          cmp = sa.localeCompare(sb, 'tr', { numeric: true, sensitivity: 'base' });
+        }
       } else {
         const sa = Array.isArray(va) ? va.join(', ') : String(va ?? '');
         const sb = Array.isArray(vb) ? vb.join(', ') : String(vb ?? '');
-        cmp = sa.localeCompare(sb, 'tr');
+        cmp = sa.localeCompare(sb, 'tr', { numeric: true, sensitivity: 'base' });
       }
 
       if (cmp !== 0) {
@@ -622,6 +817,103 @@ export function applyBaseFiltersAndSorts(
     }
     return 0;
   });
+}
+
+export type TableColumnItem =
+  | { kind: 'title'; key: 'title' }
+  | { kind: 'prop'; key: string; prop: BasePropertyDef };
+
+/**
+ * Returns the full unified column key order (including 'title' and all properties,
+ * hidden or visible) so properties can be placed freely to the left or right of Title.
+ */
+export function resolveAllColumnOrderKeys(
+  properties: BasePropertyDef[],
+  columnOrder?: string[]
+): string[] {
+  const validPropKeys = new Set(properties.map((p) => p.key));
+  const out: string[] = [];
+  const seen = new Set<string>();
+
+  if (Array.isArray(columnOrder) && columnOrder.length > 0) {
+    for (const rawKey of columnOrder) {
+      const k = String(rawKey || '').trim();
+      if (!k || seen.has(k)) continue;
+      if (k === 'title' || validPropKeys.has(k)) {
+        seen.add(k);
+        out.push(k);
+      }
+    }
+  }
+
+  if (!seen.has('title')) {
+    out.unshift('title');
+    seen.add('title');
+  }
+
+  for (const p of properties) {
+    if (!seen.has(p.key)) {
+      seen.add(p.key);
+      out.push(p.key);
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Resolves the ordered list of visible table columns (Title + visible properties)
+ * honoring `view.columnOrder` so properties can appear to the left of Title.
+ */
+export function resolveTableColumnOrder(
+  properties: BasePropertyDef[],
+  hiddenProperties: string[],
+  columnOrder?: string[]
+): TableColumnItem[] {
+  const hiddenSet = new Set(hiddenProperties);
+  const propMap = new Map(properties.map((p) => [p.key, p]));
+  const orderedKeys = resolveAllColumnOrderKeys(properties, columnOrder);
+  const items: TableColumnItem[] = [];
+
+  for (const key of orderedKeys) {
+    if (key === 'title') {
+      items.push({ kind: 'title', key: 'title' });
+      continue;
+    }
+    if (hiddenSet.has(key)) continue;
+    const prop = propMap.get(key);
+    if (prop) {
+      items.push({ kind: 'prop', key: prop.key, prop });
+    }
+  }
+
+  return items;
+}
+
+/**
+ * Moves `fromKey` (either 'title' or any property key) before or after `toKey`
+ * inside the unified column order list.
+ */
+export function reorderTableColumnOrder(
+  properties: BasePropertyDef[],
+  columnOrder: string[] | undefined,
+  fromKey: string,
+  toKey: string,
+  placeAfter = false
+): string[] {
+  const keys = resolveAllColumnOrderKeys(properties, columnOrder);
+  if (!fromKey || !toKey || fromKey === toKey) return keys;
+  const fromIdx = keys.indexOf(fromKey);
+  const toIdx = keys.indexOf(toKey);
+  if (fromIdx === -1 || toIdx === -1) return keys;
+
+  const next = [...keys];
+  const [moved] = next.splice(fromIdx, 1);
+  let insertIdx = next.indexOf(toKey);
+  if (insertIdx === -1) return keys;
+  if (placeAfter) insertIdx += 1;
+  next.splice(insertIdx, 0, moved);
+  return next;
 }
 
 function isRawValueEmpty(v: unknown): boolean {
@@ -1681,7 +1973,7 @@ export function renameOptionInBaseConfig(
       p.key === propKey ? { ...p, options: nextOptions } : p
     ),
     views: base.views.map((view) => {
-      const nextFilters = view.filters.map((f) => {
+      const remapFilter = (f: BaseFilterRule): BaseFilterRule => {
         if (f.property !== propKey) return f;
         const nextSingle = f.value === oldValue ? newValue : f.value;
         const hasValues = Array.isArray(f.values) && f.values.length > 0;
@@ -1696,10 +1988,18 @@ export function renameOptionInBaseConfig(
           value: mappedValues[0] || '',
           values: mappedValues,
         };
-      });
+      };
       return {
         ...view,
-        filters: nextFilters,
+        filters: view.filters.map(remapFilter),
+        ...(view.advancedFilters
+          ? {
+              advancedFilters: {
+                ...view.advancedFilters,
+                rules: view.advancedFilters.rules.map(remapFilter),
+              },
+            }
+          : {}),
       };
     }),
   };
@@ -1810,7 +2110,8 @@ export function buildNewRecordFromFilters(
   filters: BaseFilterRule[],
   overrides: Partial<NoteFrontmatter> = {},
   customTitle?: string,
-  fallbackTitle = 'New Page'
+  fallbackTitle = 'New Page',
+  advancedFilters?: BaseFilterGroup
 ): NewRecordFromFiltersResult {
   const propMap = new Map(properties.map((p) => [p.key, p]));
   const frontmatter: NoteFrontmatter = {};
@@ -1825,9 +2126,19 @@ export function buildNewRecordFromFilters(
     }
   }
 
-  // Group rules by property key while preserving order
+  // Group rules by property key while preserving order.
+  // For an advanced filter group: include all rules if combinator === 'and', or the first rule if 'or'.
+  const effectiveRules: BaseFilterRule[] = [...filters];
+  if (advancedFilters && advancedFilters.rules.length > 0) {
+    if (advancedFilters.combinator === 'or') {
+      effectiveRules.push(advancedFilters.rules[0]);
+    } else {
+      effectiveRules.push(...advancedFilters.rules);
+    }
+  }
+
   const rulesByProp = new Map<string, BaseFilterRule[]>();
-  for (const rule of filters) {
+  for (const rule of effectiveRules) {
     if (!rule.property) continue;
     const list = rulesByProp.get(rule.property) || [];
     list.push(rule);
@@ -2055,13 +2366,17 @@ export function buildNewRecordFromFilters(
         .reverse()
         .find(
           (r) =>
-            (r.operator === 'equals' || r.operator === 'contains') &&
+            (r.operator === 'equals' ||
+              r.operator === 'contains' ||
+              r.operator === 'gte' ||
+              r.operator === 'lte') &&
             r.value.trim() !== ''
         );
       if (posRule) {
-        frontmatter[targetKey] = posRule.value.trim();
+        const resolved = resolveDateFilterRange(posRule.value);
+        frontmatter[targetKey] = resolved ? resolved.start : posRule.value.trim();
       } else if (hasIsNotEmpty) {
-        frontmatter[targetKey] = new Date().toISOString().slice(0, 10);
+        frontmatter[targetKey] = toLocalIsoDate(new Date());
       }
       continue;
     }

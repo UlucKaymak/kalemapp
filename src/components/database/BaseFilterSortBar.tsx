@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import type {
   BaseConfig,
+  BaseFilterGroup,
   BaseFilterOperator,
   BaseFilterRule,
   BaseOption,
@@ -30,8 +31,10 @@ import {
   ChevronDown,
   Filter,
   GripVertical,
+  MoreHorizontal,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -44,8 +47,24 @@ const ALL_OPERATORS: { value: BaseFilterOperator; label: string; enLabel: string
   { value: 'is_empty', label: 'boş', enLabel: 'is empty' },
   { value: 'is_not_empty', label: 'boş değil', enLabel: 'is not empty' },
   { value: 'gt', label: 'büyüktür (>)', enLabel: 'greater than (>)' },
+  { value: 'gte', label: 'büyük eşittir (≥)', enLabel: 'at least (≥)' },
   { value: 'lt', label: 'küçüktür (<)', enLabel: 'less than (<)' },
+  { value: 'lte', label: 'küçük eşittir (≤)', enLabel: 'at most (≤)' },
 ];
+
+const RELATIVE_DATE_PRESETS: { value: string; label: string; enLabel: string }[] = [
+  { value: '@today', label: 'Bugün', enLabel: 'Today' },
+  { value: '@yesterday', label: 'Dün', enLabel: 'Yesterday' },
+  { value: '@tomorrow', label: 'Yarın', enLabel: 'Tomorrow' },
+  { value: '@past_week', label: 'Son 7 gün', enLabel: 'Past week' },
+  { value: '@next_week', label: 'Gelecek 7 gün', enLabel: 'Next week' },
+];
+
+function formatDateTokenLabel(val: string, isEn: boolean): string {
+  const found = RELATIVE_DATE_PRESETS.find((p) => p.value === val.trim().toLowerCase());
+  if (found) return isEn ? found.enLabel : found.label;
+  return val;
+}
 
 function operatorsForProperty(
   prop: BasePropertyDef | undefined,
@@ -74,20 +93,35 @@ function operatorsForProperty(
       );
     case 'multi_select':
     case 'tags':
+    case 'relation':
       return localize(
         ALL_OPERATORS.filter((o) =>
-          ['contains', 'not_contains', 'is_empty', 'is_not_empty'].includes(o.value)
+          ['contains', 'not_contains', 'equals', 'not_equals', 'is_empty', 'is_not_empty'].includes(
+            o.value
+          )
         )
       );
     case 'number':
     case 'formula':
-    case 'date':
-    case 'created_time':
       return localize(
         ALL_OPERATORS.filter((o) =>
-          ['equals', 'not_equals', 'gt', 'lt', 'is_empty', 'is_not_empty'].includes(o.value)
+          ['equals', 'not_equals', 'gt', 'gte', 'lt', 'lte', 'is_empty', 'is_not_empty'].includes(
+            o.value
+          )
         )
       );
+    case 'date':
+    case 'created_time':
+      return [
+        { value: 'equals', label: isEn ? 'is' : 'tarihi' },
+        { value: 'not_equals', label: isEn ? 'is not' : 'tarihi değil' },
+        { value: 'lt', label: isEn ? 'is before' : 'öncesinde' },
+        { value: 'lte', label: isEn ? 'on or before' : 've öncesinde' },
+        { value: 'gt', label: isEn ? 'is after' : 'sonrasında' },
+        { value: 'gte', label: isEn ? 'on or after' : 've sonrasında' },
+        { value: 'is_empty', label: isEn ? 'is empty' : 'boş' },
+        { value: 'is_not_empty', label: isEn ? 'is not empty' : 'boş değil' },
+      ];
     case 'checkbox':
       return [{ value: 'equals', label: isEn ? 'is' : 'durumu' }];
     default:
@@ -109,89 +143,111 @@ function defaultOperatorForProperty(prop?: BasePropertyDef): BaseFilterOperator 
     prop.type === 'priority' ||
     prop.type === 'person' ||
     prop.type === 'checkbox' ||
-    prop.type === 'date'
+    prop.type === 'date' ||
+    prop.type === 'created_time'
   ) {
     return 'equals';
   }
   return 'contains';
 }
 
-function opLabel(op: BaseFilterOperator, isEn: boolean): string {
+function opLabel(op: BaseFilterOperator, isEn: boolean, prop?: BasePropertyDef): string {
+  const list = operatorsForProperty(prop, isEn);
+  const matched = list.find((o) => o.value === op);
+  if (matched) return matched.label;
   const found = ALL_OPERATORS.find((o) => o.value === op);
   if (!found) return op;
   return isEn ? found.enLabel : found.label;
 }
 
-function opSymbol(op: BaseFilterOperator, isEn: boolean): string {
+function opShortBadge(op: BaseFilterOperator, isEn: boolean): string {
   switch (op) {
     case 'equals':
-      return '=';
+      return ':';
     case 'not_equals':
       return '≠';
     case 'contains':
-      return isEn ? 'contains' : 'içerir';
+      return ':';
     case 'not_contains':
-      return isEn ? 'does not contain' : 'içermez';
+      return isEn ? 'not' : 'içermez';
     case 'is_empty':
-      return isEn ? 'empty' : 'boş';
+      return isEn ? 'is empty' : 'boş';
     case 'is_not_empty':
-      return isEn ? 'not empty' : 'dolu';
+      return isEn ? 'is not empty' : 'dolu';
     case 'gt':
       return '>';
+    case 'gte':
+      return '≥';
     case 'lt':
       return '<';
+    case 'lte':
+      return '≤';
   }
+}
+
+function isRuleConfigured(rule: BaseFilterRule, prop?: BasePropertyDef): boolean {
+  if (rule.operator === 'is_empty' || rule.operator === 'is_not_empty') return true;
+  if (prop?.type === 'checkbox') return true;
+  return getFilterRuleValues(rule).length > 0;
 }
 
 const DEFAULT_STATUS_OPTIONS: BaseOption[] = [
   { value: 'Not started', color: 'slate', group: 'not_started' },
-  { value: 'In progress', color: 'blue', group: 'in_progress' },
-  { value: 'Finished', color: 'sage', group: 'finished' },
+  { value: 'In progress', color: 'amber', group: 'in_progress' },
+  { value: 'Done', color: 'sage', group: 'finished' },
 ];
 
-interface FloatingPanelProps {
+// ============================================================================
+// Reusable Portaled Popover anchored to any trigger / pill element
+// ============================================================================
+const FloatingPanel: React.FC<{
   anchorEl: HTMLElement | null;
   width: number;
+  align?: 'left' | 'right';
   onClose: () => void;
   children: React.ReactNode;
-}
-
-const FloatingPanel: React.FC<FloatingPanelProps> = ({
-  anchorEl,
-  width,
-  onClose,
-  children,
-}) => {
-  const ref = useRef<HTMLDivElement | null>(null);
+}> = ({ anchorEl, width, align = 'left', onClose, children }) => {
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
-
-  useDismissable(true, onClose, ref);
 
   useEffect(() => {
     if (!anchorEl) return;
     const update = () => {
       const rect = anchorEl.getBoundingClientRect();
-      const left = Math.min(
-        Math.max(10, rect.right - width),
-        window.innerWidth - width - 10
-      );
-      const top = Math.min(rect.bottom + 6, window.innerHeight - 360);
-      setCoords({ top: Math.max(10, top), left });
+      const rawLeft = align === 'right' ? rect.right - width : rect.left;
+      const left = Math.min(Math.max(10, rawLeft), window.innerWidth - width - 10);
+      const top = Math.min(rect.bottom + 6, window.innerHeight - 160);
+      setCoords({ top, left });
     };
     update();
-    window.addEventListener('scroll', update, true);
     window.addEventListener('resize', update);
+    window.addEventListener('scroll', update, true);
     return () => {
-      window.removeEventListener('scroll', update, true);
       window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update, true);
     };
-  }, [anchorEl, width]);
+  }, [anchorEl, width, align]);
+
+  useDismissable(Boolean(anchorEl), onClose);
+
+  useEffect(() => {
+    if (!anchorEl) return;
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (panelRef.current?.contains(target)) return;
+      if (anchorEl.contains(target)) return;
+      onClose();
+    };
+    window.addEventListener('mousedown', onDown);
+    return () => window.removeEventListener('mousedown', onDown);
+  }, [anchorEl, onClose]);
 
   if (!coords) return null;
 
   return createPortal(
     <div
-      ref={ref}
+      ref={panelRef}
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       style={{
@@ -200,7 +256,7 @@ const FloatingPanel: React.FC<FloatingPanelProps> = ({
         width,
         boxShadow: 'var(--shadow-lg)',
       }}
-      className="fixed z-[130] rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none overflow-hidden"
+      className="fixed z-[140] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none notion-font-sans"
     >
       {children}
     </div>,
@@ -208,97 +264,968 @@ const FloatingPanel: React.FC<FloatingPanelProps> = ({
   );
 };
 
+// ============================================================================
+// Shared Multi-Option / Rich Rule Value Editor (used in both Pill & Advanced Popovers)
+// ============================================================================
+const FilterRuleValueEditor: React.FC<{
+  rule: BaseFilterRule;
+  prop?: BasePropertyDef;
+  base: BaseConfig;
+  allVaultTags: string[];
+  compact?: boolean;
+  onUpdateRule: (patch: Partial<BaseFilterRule>) => void;
+  onDone?: () => void;
+}> = ({ rule, prop, base, allVaultTags, compact = false, onUpdateRule, onDone }) => {
+  const { bases, members, notes } = useWorkspace();
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  const [search, setSearch] = useState('');
+
+  if (rule.operator === 'is_empty' || rule.operator === 'is_not_empty') {
+    return null;
+  }
+
+  const toggleVal = (rawVal: string) => {
+    const trimmed = rawVal.trim();
+    if (!trimmed) return;
+    const current = getFilterRuleValues(rule);
+    const lower = trimmed.toLowerCase();
+    const exists = current.some((v) => v.toLowerCase() === lower);
+    const next = exists
+      ? current.filter((v) => v.toLowerCase() !== lower)
+      : [...current, trimmed];
+    onUpdateRule({
+      value: next[0] || '',
+      values: next.length > 0 ? next : undefined,
+    });
+  };
+
+  const clearVals = () => onUpdateRule({ value: '', values: undefined });
+
+  const renderCheckbox = (checked: boolean) => (
+    <span
+      className={`w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0 transition ${
+        checked
+          ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
+          : 'border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]'
+      }`}
+    >
+      {checked && <Check size={10} strokeWidth={3} />}
+    </span>
+  );
+
+  const renderFooter = (selectedCount: number) => (
+    <div className="mt-1.5 pt-1.5 border-t border-[var(--vsc-border)]/60 flex items-center justify-between text-[11px]">
+      <div className="flex items-center gap-2 text-[var(--text-muted)]">
+        <span>
+          {selectedCount > 0
+            ? isEn
+              ? `${selectedCount} selected`
+              : `${selectedCount} seçili`
+            : isEn
+              ? 'Select one or more'
+              : 'Birden fazla seçilebilir'}
+        </span>
+        {selectedCount > 0 && (
+          <button
+            type="button"
+            onClick={clearVals}
+            className="text-[var(--text-secondary)] hover:text-[var(--crimson)] cursor-pointer outline-none"
+          >
+            {isEn ? 'Clear' : 'Temizle'}
+          </button>
+        )}
+      </div>
+      {onDone && (
+        <button
+          type="button"
+          onClick={onDone}
+          className="px-2 py-0.5 rounded bg-[var(--vsc-hover)] hover:bg-[var(--vsc-subtle)] text-[var(--text-primary)] font-medium cursor-pointer outline-none"
+        >
+          {isEn ? 'Done' : 'Tamam'}
+        </button>
+      )}
+    </div>
+  );
+
+  if (prop?.type === 'checkbox') {
+    const isChecked = rule.value !== 'false';
+    return (
+      <div className="space-y-0.5">
+        {[
+          { val: 'true', label: isEn ? 'Checked' : 'İşaretli' },
+          { val: 'false', label: isEn ? 'Unchecked' : 'İşaretsiz' },
+        ].map((item) => {
+          const active = (item.val === 'true') === isChecked;
+          return (
+            <button
+              key={item.val}
+              type="button"
+              onClick={() => {
+                onUpdateRule({ value: item.val, values: undefined });
+                onDone?.();
+              }}
+              className={`w-full flex items-center justify-between px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none ${
+                active ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium' : 'text-[var(--text-secondary)]'
+              }`}
+            >
+              <span>{item.label}</span>
+              {active && <Check size={12} className="text-[var(--accent)]" />}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
+  if (
+    prop &&
+    (prop.type === 'status' ||
+      prop.type === 'priority' ||
+      prop.type === 'select' ||
+      prop.type === 'multi_select')
+  ) {
+    const options =
+      prop.type === 'status' && (!prop.options || prop.options.length === 0)
+        ? DEFAULT_STATUS_OPTIONS
+        : prop.options || [];
+    const selectedVals = getFilterRuleValues(rule);
+    const selectedSet = new Set(selectedVals.map((v) => v.toLowerCase()));
+    const q = search.trim().toLowerCase();
+    const filtered = q ? options.filter((o) => o.value.toLowerCase().includes(q)) : options;
+
+    return (
+      <div>
+        {options.length > 5 && (
+          <div className="flex items-center gap-1.5 px-2 py-1 mb-1.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]">
+            <Search size={11} className="text-[var(--text-muted)] shrink-0" />
+            <input
+              autoFocus={!compact}
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={isEn ? 'Search options...' : 'Seçenek ara...'}
+              className="w-full bg-transparent text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+            />
+          </div>
+        )}
+        <div className="max-h-48 overflow-y-auto space-y-0.5">
+          {filtered.map((opt) => {
+            const selected = selectedSet.has(opt.value.toLowerCase());
+            const colors = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => toggleVal(opt.value)}
+                className={`w-full flex items-center gap-2 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none ${
+                  selected ? 'bg-[var(--vsc-hover)]/75' : ''
+                }`}
+              >
+                {renderCheckbox(selected)}
+                <TagPill label={opt.value} colors={colors} pill={prop.type === 'status'} />
+              </button>
+            );
+          })}
+          {filtered.length === 0 && (
+            <div className="px-2 py-2 text-[11px] text-[var(--text-muted)] text-center">
+              {isEn ? 'No matching options' : 'Eşleşen seçenek yok'}
+            </div>
+          )}
+        </div>
+        {renderFooter(selectedVals.length)}
+      </div>
+    );
+  }
+
+  if (prop?.type === 'tags') {
+    const selectedVals = getFilterRuleValues(rule).map((t) => t.replace(/^#/, ''));
+    const selectedSet = new Set(selectedVals.map((v) => v.toLowerCase()));
+    const q = search.replace(/^#/, '').trim();
+    const qLower = q.toLowerCase();
+    const candidates = Array.from(new Set([...allVaultTags, ...selectedVals]));
+    const filtered = qLower
+      ? candidates.filter((t) => t.toLowerCase().includes(qLower))
+      : candidates;
+    const canAdd = Boolean(q) && !candidates.some((t) => t.toLowerCase() === qLower);
+
+    return (
+      <div>
+        <div className="flex items-center gap-1.5 px-2 py-1 mb-1.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]">
+          <Search size={11} className="text-[var(--text-muted)] shrink-0" />
+          <input
+            autoFocus={!compact}
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && q) {
+                e.preventDefault();
+                toggleVal(q);
+                setSearch('');
+              }
+            }}
+            placeholder={isEn ? 'Search or add tag...' : 'Etiket ara veya ekle...'}
+            className="w-full bg-transparent text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+          />
+        </div>
+        <div className="max-h-44 overflow-y-auto space-y-0.5">
+          {canAdd && (
+            <button
+              type="button"
+              onClick={() => {
+                toggleVal(q);
+                setSearch('');
+              }}
+              className="w-full flex items-center gap-2 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-xs text-[var(--accent)] cursor-pointer outline-none"
+            >
+              <Plus size={12} />
+              <span>#{q}</span>
+            </button>
+          )}
+          {filtered.map((tag) => {
+            const selected = selectedSet.has(tag.toLowerCase());
+            return (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => toggleVal(tag)}
+                className={`w-full flex items-center gap-2 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none ${
+                  selected ? 'bg-[var(--vsc-hover)]/75' : ''
+                }`}
+              >
+                {renderCheckbox(selected)}
+                <span className="text-xs text-[var(--text-primary)] truncate">#{tag}</span>
+              </button>
+            );
+          })}
+          {filtered.length === 0 && !canAdd && (
+            <div className="px-2 py-2 text-[11px] text-[var(--text-muted)] text-center">
+              {isEn ? 'No tags found' : 'Etiket bulunamadı'}
+            </div>
+          )}
+        </div>
+        {renderFooter(selectedVals.length)}
+      </div>
+    );
+  }
+
+  if (prop?.type === 'person') {
+    const selectedVals = getFilterRuleValues(rule);
+    const selectedSet = new Set(selectedVals.map((v) => v.toLowerCase()));
+    const q = search.trim().toLowerCase();
+    const filtered = q
+      ? members.filter(
+          (m) =>
+            m.name.toLowerCase().includes(q) || m.handle.toLowerCase().includes(q)
+        )
+      : members;
+
+    return (
+      <div>
+        {members.length > 5 && (
+          <div className="flex items-center gap-1.5 px-2 py-1 mb-1.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]">
+            <Search size={11} className="text-[var(--text-muted)] shrink-0" />
+            <input
+              autoFocus={!compact}
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={isEn ? 'Search people...' : 'Kişi ara...'}
+              className="w-full bg-transparent text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+            />
+          </div>
+        )}
+        <div className="max-h-44 overflow-y-auto space-y-0.5">
+          {filtered.map((m) => {
+            const selected =
+              selectedSet.has(m.name.toLowerCase()) ||
+              selectedSet.has(m.handle.toLowerCase());
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => toggleVal(m.name)}
+                className={`w-full flex items-center gap-2 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none ${
+                  selected ? 'bg-[var(--vsc-hover)]/75' : ''
+                }`}
+              >
+                {renderCheckbox(selected)}
+                <span className="w-5 h-5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-primary)] text-[10px] font-bold flex items-center justify-center shrink-0">
+                  {m.icon || m.name.slice(0, 2).toUpperCase()}
+                </span>
+                <span className="text-xs text-[var(--text-primary)] truncate">{m.name}</span>
+              </button>
+            );
+          })}
+          {filtered.length === 0 && (
+            <div className="px-2 py-2 text-[11px] text-[var(--text-muted)] text-center">
+              {isEn ? 'No members found' : 'Üye bulunamadı'}
+            </div>
+          )}
+        </div>
+        {renderFooter(selectedVals.length)}
+      </div>
+    );
+  }
+
+  if (prop?.type === 'relation') {
+    const targetFolder = prop.relationTarget
+      ? resolveRelationFolder(prop.relationTarget, bases)
+      : '';
+    const candidates = prop.relationTarget
+      ? notes.filter(
+          (n) =>
+            !targetFolder ||
+            n.folder === targetFolder ||
+            n.folder.startsWith(`${targetFolder}/`)
+        )
+      : notes;
+    const selectedVals = getFilterRuleValues(rule);
+    const selectedSet = new Set(selectedVals.map((v) => v.toLowerCase()));
+    const q = search.trim().toLowerCase();
+    const filtered = q
+      ? candidates.filter(
+          (c) => c.title.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)
+        )
+      : candidates;
+
+    return (
+      <div>
+        {candidates.length > 5 && (
+          <div className="flex items-center gap-1.5 px-2 py-1 mb-1.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]">
+            <Search size={11} className="text-[var(--text-muted)] shrink-0" />
+            <input
+              autoFocus={!compact}
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={isEn ? 'Search pages...' : 'Sayfa ara...'}
+              className="w-full bg-transparent text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+            />
+          </div>
+        )}
+        <div className="max-h-44 overflow-y-auto space-y-0.5">
+          {filtered.slice(0, 50).map((cand) => {
+            const selected =
+              selectedSet.has(cand.name.toLowerCase()) ||
+              selectedSet.has(cand.title.toLowerCase());
+            return (
+              <button
+                key={cand.id}
+                type="button"
+                onClick={() => toggleVal(cand.name)}
+                className={`w-full flex items-center gap-2 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none ${
+                  selected ? 'bg-[var(--vsc-hover)]/75' : ''
+                }`}
+              >
+                {renderCheckbox(selected)}
+                <AppIcon
+                  icon={cand.icon}
+                  fallback="file-text"
+                  size={12}
+                  className="text-[var(--text-muted)] shrink-0"
+                />
+                <span className="text-xs text-[var(--text-primary)] truncate">{cand.title}</span>
+              </button>
+            );
+          })}
+          {filtered.length === 0 && (
+            <div className="px-2 py-2 text-[11px] text-[var(--text-muted)] text-center">
+              {isEn ? 'No pages found' : 'Sayfa bulunamadı'}
+            </div>
+          )}
+        </div>
+        {renderFooter(selectedVals.length)}
+      </div>
+    );
+  }
+
+  if (prop?.type === 'date' || prop?.type === 'created_time') {
+    const currentLower = rule.value.trim().toLowerCase();
+    return (
+      <div className="space-y-2">
+        <div className="flex flex-wrap gap-1">
+          {RELATIVE_DATE_PRESETS.map((preset) => {
+            const active = currentLower === preset.value;
+            return (
+              <button
+                key={preset.value}
+                type="button"
+                onClick={() => {
+                  onUpdateRule({ value: active ? '' : preset.value, values: undefined });
+                }}
+                className={`px-2 py-0.5 rounded-md border text-[11px] transition cursor-pointer outline-none ${
+                  active
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                    : 'border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                }`}
+              >
+                {isEn ? preset.enLabel : preset.label}
+              </button>
+            );
+          })}
+        </div>
+        <div className="pt-1 border-t border-[var(--vsc-border)]/60">
+          <DatePickerCalendar
+            value={rule.value.startsWith('@') ? '' : rule.value}
+            onSelect={(iso) => {
+              onUpdateRule({ value: iso || '', values: undefined });
+              onDone?.();
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Generic Text / Number / URL / Email / Title input
+  return (
+    <div className="flex items-center gap-1.5">
+      <input
+        autoFocus={!compact}
+        type={prop?.type === 'number' || prop?.type === 'formula' ? 'number' : 'text'}
+        value={rule.value}
+        onChange={(e) => onUpdateRule({ value: e.target.value, values: undefined })}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            onDone?.();
+          }
+        }}
+        placeholder={isEn ? 'Type a value...' : 'Değer yazın...'}
+        className="w-full bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] rounded-md px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+      />
+      {rule.value && (
+        <button
+          type="button"
+          onClick={clearVals}
+          title={isEn ? 'Clear' : 'Temizle'}
+          className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0"
+        >
+          <X size={12} />
+        </button>
+      )}
+    </div>
+  );
+};
+
+// ============================================================================
+// Notion Sort Popover (shared between Toolbar Sort trigger and Sort Pill)
+// ============================================================================
+const NotionSortPopover: React.FC<{
+  anchorEl: HTMLElement | null;
+  align?: 'left' | 'right';
+  base: BaseConfig;
+  view: BaseViewConfig;
+  onChangeView: (patch: Partial<BaseViewConfig>) => void;
+  onClose: () => void;
+}> = ({ anchorEl, align = 'left', base, view, onChangeView, onClose }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  const [pickingProp, setPickingProp] = useState(view.sorts.length === 0);
+  const [propQuery, setPropQuery] = useState('');
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [overIdx, setOverIdx] = useState<number | null>(null);
+
+  const allProps = useMemo(
+    () => [
+      { key: 'title', label: base.titleLabel || (isEn ? 'Note' : 'Not'), type: 'title' as const },
+      ...base.properties.map((p) => ({ key: p.key, label: p.label, type: p.type })),
+    ],
+    [base.properties, base.titleLabel, isEn]
+  );
+
+  const filteredProps = allProps.filter(
+    (p) => !propQuery.trim() || p.label.toLowerCase().includes(propQuery.trim().toLowerCase())
+  );
+
+  const addSort = (propKey: string) => {
+    const nextSort: BaseSortRule = { property: propKey, direction: 'asc' };
+    onChangeView({ sorts: [...view.sorts, nextSort] });
+    setPickingProp(false);
+    setPropQuery('');
+  };
+
+  const reorderSort = (fromIdx: number, toIdx: number) => {
+    if (fromIdx === toIdx) return;
+    const next = [...view.sorts];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    onChangeView({ sorts: next });
+  };
+
+  return (
+    <FloatingPanel
+      anchorEl={anchorEl}
+      width={pickingProp || view.sorts.length === 0 ? 248 : 352}
+      align={align}
+      onClose={onClose}
+    >
+      {pickingProp || view.sorts.length === 0 ? (
+        <div className="p-1.5">
+          <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-[var(--vsc-border)] mb-1">
+            <Search size={12} className="text-[var(--text-muted)] shrink-0" />
+            <input
+              autoFocus
+              type="text"
+              value={propQuery}
+              onChange={(e) => setPropQuery(e.target.value)}
+              placeholder={isEn ? 'Sort by...' : 'Sıralama ölçütü...'}
+              className="w-full bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+            />
+            {view.sorts.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPickingProp(false);
+                  setPropQuery('');
+                }}
+                className="text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0"
+              >
+                {isEn ? 'Back' : 'Geri'}
+              </button>
+            )}
+          </div>
+          <div className="max-h-64 overflow-y-auto space-y-0.5">
+            {filteredProps.map((p) => (
+              <button
+                key={p.key}
+                type="button"
+                onClick={() => addSort(p.key)}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] text-left cursor-pointer outline-none transition"
+              >
+                <PropertyTypeIcon type={p.type} size={13} />
+                <span className="truncate">{p.label}</span>
+              </button>
+            ))}
+            {filteredProps.length === 0 && (
+              <div className="px-2.5 py-3 text-[11px] text-[var(--text-muted)] text-center">
+                {isEn ? 'No properties found' : 'Özellik bulunamadı'}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="p-2 space-y-1.5">
+          <div className="space-y-1 max-h-64 overflow-y-auto">
+            {view.sorts.map((sort, idx) => {
+              const isOver = overIdx === idx && dragIdx !== null && dragIdx !== idx;
+              return (
+                <div
+                  key={`${sort.property}-${idx}`}
+                  draggable
+                  onDragStart={(e) => {
+                    setDragIdx(idx);
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', String(idx));
+                  }}
+                  onDragOver={(e) => {
+                    if (dragIdx === null || dragIdx === idx) return;
+                    e.preventDefault();
+                    setOverIdx(idx);
+                  }}
+                  onDragLeave={() => setOverIdx((curr) => (curr === idx ? null : curr))}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragIdx !== null && dragIdx !== idx) {
+                      reorderSort(dragIdx, idx);
+                    }
+                    setDragIdx(null);
+                    setOverIdx(null);
+                  }}
+                  onDragEnd={() => {
+                    setDragIdx(null);
+                    setOverIdx(null);
+                  }}
+                  className={`flex items-center gap-1.5 px-1.5 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 transition ${
+                    dragIdx === idx ? 'opacity-45' : ''
+                  } ${isOver ? 'border-t-2 border-t-[var(--accent)]' : ''}`}
+                >
+                  <span
+                    className="text-[var(--text-muted)] cursor-grab active:cursor-grabbing shrink-0"
+                    title={isEn ? 'Drag to change priority' : 'Önceliği değiştirmek için sürükle'}
+                  >
+                    <GripVertical size={12} />
+                  </span>
+
+                  <select
+                    value={sort.property}
+                    onChange={(e) =>
+                      onChangeView({
+                        sorts: view.sorts.map((s, i) =>
+                          i === idx ? { ...s, property: e.target.value } : s
+                        ),
+                      })
+                    }
+                    className="flex-1 min-w-0 bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] rounded px-1.5 py-1 text-[11.5px] text-[var(--text-primary)] outline-none cursor-pointer"
+                  >
+                    {allProps.map((p) => (
+                      <option key={p.key} value={p.key}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={sort.direction}
+                    onChange={(e) =>
+                      onChangeView({
+                        sorts: view.sorts.map((s, i) =>
+                          i === idx
+                            ? { ...s, direction: e.target.value as 'asc' | 'desc' }
+                            : s
+                        ),
+                      })
+                    }
+                    className="bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] rounded px-1.5 py-1 text-[11.5px] text-[var(--text-primary)] outline-none cursor-pointer shrink-0"
+                  >
+                    <option value="asc">{isEn ? 'Ascending' : 'Artan'}</option>
+                    <option value="desc">{isEn ? 'Descending' : 'Azalan'}</option>
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangeView({
+                        sorts: view.sorts.filter((_, i) => i !== idx),
+                      })
+                    }
+                    title={isEn ? 'Remove sort' : 'Sıralamayı kaldır'}
+                    className="p-1 rounded hover:bg-[var(--crimson-soft)] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer outline-none shrink-0"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="pt-1.5 border-t border-[var(--vsc-border)] flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setPickingProp(true)}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+            >
+              <Plus size={12} /> {isEn ? 'Add sort' : 'Sıralama ekle'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onChangeView({ sorts: [] });
+                onClose();
+              }}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--crimson-soft)] text-[11.5px] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer outline-none"
+            >
+              <Trash2 size={11} /> {isEn ? 'Delete sort' : 'Sıralamayı sil'}
+            </button>
+          </div>
+        </div>
+      )}
+    </FloatingPanel>
+  );
+};
+
+// ============================================================================
+// Notion "Add Filter" Property Picker Popover (with "+ Add advanced filter")
+// ============================================================================
+const AddFilterPropertyPopover: React.FC<{
+  anchorEl: HTMLElement | null;
+  align?: 'left' | 'right';
+  base: BaseConfig;
+  hasAdvancedFilter: boolean;
+  onSelectProperty: (propKey: string) => void;
+  onAddAdvancedFilter: () => void;
+  onClose: () => void;
+}> = ({
+  anchorEl,
+  align = 'left',
+  base,
+  hasAdvancedFilter,
+  onSelectProperty,
+  onAddAdvancedFilter,
+  onClose,
+}) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  const [query, setQuery] = useState('');
+
+  const allProps = useMemo(
+    () => [
+      { key: 'title', label: base.titleLabel || (isEn ? 'Note' : 'Not'), type: 'title' as const },
+      ...base.properties.map((p) => ({ key: p.key, label: p.label, type: p.type })),
+    ],
+    [base.properties, base.titleLabel, isEn]
+  );
+
+  const filtered = allProps.filter(
+    (p) => !query.trim() || p.label.toLowerCase().includes(query.trim().toLowerCase())
+  );
+
+  return (
+    <FloatingPanel anchorEl={anchorEl} width={256} align={align} onClose={onClose}>
+      <div className="p-1.5">
+        <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-[var(--vsc-border)] mb-1">
+          <Search size={12} className="text-[var(--text-muted)] shrink-0" />
+          <input
+            autoFocus
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={isEn ? 'Filter by...' : 'Filtreleme ölçütü...'}
+            className="w-full bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+          />
+        </div>
+        <div className="max-h-60 overflow-y-auto space-y-0.5">
+          {filtered.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              onClick={() => onSelectProperty(p.key)}
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] text-left cursor-pointer outline-none transition"
+            >
+              <PropertyTypeIcon type={p.type} size={13} />
+              <span className="truncate">{p.label}</span>
+            </button>
+          ))}
+          {filtered.length === 0 && (
+            <div className="px-2.5 py-3 text-[11px] text-[var(--text-muted)] text-center">
+              {isEn ? 'No properties found' : 'Özellik bulunamadı'}
+            </div>
+          )}
+        </div>
+        <div className="mt-1 pt-1 border-t border-[var(--vsc-border)]">
+          <button
+            type="button"
+            onClick={onAddAdvancedFilter}
+            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-left cursor-pointer outline-none transition"
+          >
+            <Sparkles size={12} className="text-[var(--accent)] shrink-0" />
+            <span>
+              {hasAdvancedFilter
+                ? isEn
+                  ? 'Edit advanced filter (AND / OR)'
+                  : 'Gelişmiş filtreyi düzenle (VE / VEYA)'
+                : isEn
+                  ? 'Add advanced filter (AND / OR)'
+                  : 'Gelişmiş filtre ekle (VE / VEYA)'}
+            </span>
+          </button>
+        </div>
+      </div>
+    </FloatingPanel>
+  );
+};
+
+// ============================================================================
+// 1. Right-Toolbar Triggers: Filter & Sort Buttons (Notion-style)
+// ============================================================================
 interface FilterSortTriggersProps {
   base: BaseConfig;
   view: BaseViewConfig;
+  barOpen?: boolean;
+  onToggleBar?: () => void;
+  onOpenBarForRule?: (ruleId: string) => void;
+  onOpenBarForAdvanced?: () => void;
+  onOpenBarForSort?: () => void;
   onChangeView: (patch: Partial<BaseViewConfig>) => void;
 }
 
 export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
   base,
   view,
+  barOpen,
+  onToggleBar,
+  onOpenBarForRule,
+  onOpenBarForAdvanced,
+  onOpenBarForSort,
   onChangeView,
 }) => {
-  const { bases, members, notes } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
-  const [openMenu, setOpenMenu] = useState<null | 'filter' | 'sort'>(null);
-
-  // Filter sub-UI states
-  const [pickingFilterProp, setPickingFilterProp] = useState(false);
-  const [propQuery, setPropQuery] = useState('');
-  const [expandedRuleId, setExpandedRuleId] = useState<string | null>(null);
-  const [valueSearchQuery, setValueSearchQuery] = useState('');
-  const [openOpMenu, setOpenOpMenu] = useState<{
-    ruleId: string;
-    anchorEl: HTMLElement;
-  } | null>(null);
-  const [opCoords, setOpCoords] = useState<{ top: number; left: number } | null>(null);
-
-  // Sort sub-UI states
-  const [pickingSortProp, setPickingSortProp] = useState(false);
-  const [sortPropQuery, setSortPropQuery] = useState('');
-  const [dragSortIdx, setDragSortIdx] = useState<number | null>(null);
-  const [overSortIdx, setOverSortIdx] = useState<number | null>(null);
-
+  const [openMenu, setOpenMenu] = useState<'add-filter' | 'sort' | null>(null);
   const filterBtnRef = useRef<HTMLButtonElement | null>(null);
   const sortBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  const closeMenu = useCallback(() => {
+  const propByKey = (key: string) => base.properties.find((p) => p.key === key);
+
+  const totalFilterCount =
+    view.filters.length + (view.advancedFilters?.rules.length ? 1 : 0);
+  const hasFilters = totalFilterCount > 0;
+  const hasSorts = view.sorts.length > 0;
+
+  const handleAddSimpleFilter = (propKey: string) => {
+    const prop = propByKey(propKey);
+    const id = `f-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const nextRule: BaseFilterRule = {
+      id,
+      property: propKey,
+      operator: defaultOperatorForProperty(prop),
+      value: prop?.type === 'checkbox' ? 'true' : '',
+    };
+    onChangeView({ filters: [...view.filters, nextRule] });
     setOpenMenu(null);
-    setPickingFilterProp(false);
-    setPickingSortProp(false);
-    setExpandedRuleId(null);
-    setValueSearchQuery('');
-    setOpenOpMenu(null);
-    setOpCoords(null);
-    setPropQuery('');
-    setSortPropQuery('');
-  }, []);
-
-  // Position the portaled operator dropdown cleanly outside FloatingPanel's overflow clip
-  useEffect(() => {
-    if (!openOpMenu) {
-      setOpCoords(null);
-      return;
-    }
-    const menuWidth = 152;
-    const estHeight = 200;
-    const update = () => {
-      const rect = openOpMenu.anchorEl.getBoundingClientRect();
-      const left = Math.min(
-        Math.max(10, rect.left),
-        window.innerWidth - menuWidth - 10
-      );
-      const fitsBelow = rect.bottom + 4 + estHeight <= window.innerHeight - 10;
-      const top = fitsBelow
-        ? rect.bottom + 4
-        : Math.max(10, rect.top - estHeight - 4);
-      setOpCoords({ top, left });
-    };
-    update();
-    window.addEventListener('scroll', update, true);
-    window.addEventListener('resize', update);
-    return () => {
-      window.removeEventListener('scroll', update, true);
-      window.removeEventListener('resize', update);
-    };
-  }, [openOpMenu]);
-
-  const propByKey = (key: string): BasePropertyDef | undefined =>
-    base.properties.find((p) => p.key === key);
-
-  const getPropLabel = (key: string) => {
-    if (key === 'title') return isEn ? 'Note' : 'Not';
-    return propByKey(key)?.label || key;
+    onOpenBarForRule?.(id);
   };
 
-  const allFilterableProps = useMemo(
-    () => [
-      { key: 'title', label: isEn ? 'Note' : 'Not', type: 'title' as const },
-      ...base.properties.map((p) => ({ key: p.key, label: p.label, type: p.type })),
-    ],
-    [base.properties, isEn]
+  const handleAddAdvanced = () => {
+    setOpenMenu(null);
+    if (!view.advancedFilters || view.advancedFilters.rules.length === 0) {
+      const firstProp = base.properties[0];
+      const defaultKey = firstProp ? firstProp.key : 'title';
+      onChangeView({
+        advancedFilters: {
+          combinator: 'and',
+          rules: [
+            {
+              id: `af-${Date.now()}`,
+              property: defaultKey,
+              operator: defaultOperatorForProperty(firstProp),
+              value: firstProp?.type === 'checkbox' ? 'true' : '',
+            },
+          ],
+        },
+      });
+    }
+    onOpenBarForAdvanced?.();
+  };
+
+  return (
+    <>
+      <button
+        ref={filterBtnRef}
+        type="button"
+        onClick={() => {
+          if (hasFilters && onToggleBar) {
+            setOpenMenu(null);
+            onToggleBar();
+          } else {
+            setOpenMenu((curr) => (curr === 'add-filter' ? null : 'add-filter'));
+          }
+        }}
+        title={isEn ? 'Filter' : 'Filtrele'}
+        className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs cursor-pointer transition outline-none ${
+          hasFilters
+            ? 'text-[var(--accent)] bg-[var(--accent-soft)]/70 hover:bg-[var(--accent-soft)] font-medium'
+            : barOpen
+              ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)]'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)]'
+        }`}
+      >
+        <Filter size={12} />
+        <span>{isEn ? 'Filter' : 'Filtrele'}</span>
+        {hasFilters && (
+          <span className="font-mono-code text-[10px]">{totalFilterCount}</span>
+        )}
+      </button>
+
+      <button
+        ref={sortBtnRef}
+        type="button"
+        onClick={() => {
+          if (hasSorts && onOpenBarForSort) {
+            setOpenMenu(null);
+            onOpenBarForSort();
+          } else {
+            setOpenMenu((curr) => (curr === 'sort' ? null : 'sort'));
+          }
+        }}
+        title={isEn ? 'Sort' : 'Sırala'}
+        className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs cursor-pointer transition outline-none ${
+          hasSorts
+            ? 'text-[var(--accent)] bg-[var(--accent-soft)]/70 hover:bg-[var(--accent-soft)] font-medium'
+            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)]'
+        }`}
+      >
+        <ArrowUpDown size={12} />
+        <span>{isEn ? 'Sort' : 'Sırala'}</span>
+        {hasSorts && (
+          <span className="font-mono-code text-[10px]">{view.sorts.length}</span>
+        )}
+      </button>
+
+      {openMenu === 'add-filter' && (
+        <AddFilterPropertyPopover
+          anchorEl={filterBtnRef.current}
+          align="right"
+          base={base}
+          hasAdvancedFilter={Boolean(view.advancedFilters?.rules.length)}
+          onSelectProperty={handleAddSimpleFilter}
+          onAddAdvancedFilter={handleAddAdvanced}
+          onClose={() => setOpenMenu(null)}
+        />
+      )}
+
+      {openMenu === 'sort' && (
+        <NotionSortPopover
+          anchorEl={sortBtnRef.current}
+          align="right"
+          base={base}
+          view={view}
+          onChangeView={onChangeView}
+          onClose={() => setOpenMenu(null)}
+        />
+      )}
+    </>
+  );
+};
+
+// ============================================================================
+// 2. Inline Notion-Style Filter & Sort Pill Bar (below view tabs)
+// ============================================================================
+export interface FilterSortBarRequest {
+  type: 'rule' | 'advanced' | 'sort';
+  ruleId?: string;
+  nonce: number;
+}
+
+interface FilterSortPillBarProps {
+  base: BaseConfig;
+  view: BaseViewConfig;
+  visible: boolean;
+  openRequest?: FilterSortBarRequest | null;
+  onChangeView: (patch: Partial<BaseViewConfig>) => void;
+  onHideBar?: () => void;
+}
+
+export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
+  base,
+  view,
+  visible,
+  openRequest,
+  onChangeView,
+  onHideBar,
+}) => {
+  const { notes, members } = useWorkspace();
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+
+  const [activePopover, setActivePopover] = useState<
+    | { kind: 'sort' }
+    | { kind: 'rule'; ruleId: string }
+    | { kind: 'advanced' }
+    | { kind: 'add-filter' }
+    | null
+  >(null);
+  const [ruleMoreOpen, setRuleMoreOpen] = useState(false);
+  const [expandedAdvRuleId, setExpandedAdvRuleId] = useState<string | null>(null);
+
+  const sortPillRef = useRef<HTMLButtonElement | null>(null);
+  const advPillRef = useRef<HTMLButtonElement | null>(null);
+  const addFilterBtnRef = useRef<HTMLButtonElement | null>(null);
+  const rulePillRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+
+  const propByKey = useCallback(
+    (key: string) => base.properties.find((p) => p.key === key),
+    [base.properties]
+  );
+
+  const getPropLabel = useCallback(
+    (key: string) => {
+      if (key === 'title') return base.titleLabel || (isEn ? 'Note' : 'Not');
+      return propByKey(key)?.label || key;
+    },
+    [base.titleLabel, isEn, propByKey]
   );
 
   const allVaultTags = useMemo(() => {
@@ -314,75 +1241,58 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
     return Array.from(seen.values()).sort((a, b) => a.localeCompare(b, locale));
   }, [notes, locale]);
 
-  const filterTooltip =
-    view.filters.length > 0
-      ? view.filters
-          .map((r) => {
-            const vals = getFilterRuleValues(r);
-            return `${getPropLabel(r.property)} ${opSymbol(r.operator, isEn)}${
-              r.operator !== 'is_empty' &&
-              r.operator !== 'is_not_empty' &&
-              vals.length > 0
-                ? ` ${vals.join(', ')}`
-                : ''
-            }`;
-          })
-          .join(' · ')
-      : isEn
-        ? 'Filter'
-        : 'Filtrele';
+  // Honor external open requests from toolbar buttons (e.g., auto-open newly added pill!)
+  useEffect(() => {
+    if (!openRequest) return;
+    if (openRequest.type === 'rule' && openRequest.ruleId) {
+      setActivePopover({ kind: 'rule', ruleId: openRequest.ruleId });
+      setRuleMoreOpen(false);
+    } else if (openRequest.type === 'advanced') {
+      setActivePopover({ kind: 'advanced' });
+    } else if (openRequest.type === 'sort') {
+      setActivePopover({ kind: 'sort' });
+    }
+  }, [openRequest]);
 
-  const sortTooltip =
-    view.sorts.length > 0
-      ? view.sorts
-          .map((s) => `${getPropLabel(s.property)} ${s.direction === 'asc' ? '↑' : '↓'}`)
-          .join(' · ')
-      : isEn
-        ? 'Sort'
-        : 'Sırala';
+  const hasSorts = view.sorts.length > 0;
+  const hasSimpleFilters = view.filters.length > 0;
+  const advGroup = view.advancedFilters;
+  const hasAdvanced = Boolean(advGroup && advGroup.rules.length > 0);
+  const hasAnything = hasSorts || hasSimpleFilters || hasAdvanced;
 
-  const updateRule = (ruleId: string, patch: Partial<BaseFilterRule>) => {
+  if (!visible || !hasAnything) return null;
+
+  const updateSimpleRule = (ruleId: string, patch: Partial<BaseFilterRule>) => {
     onChangeView({
       filters: view.filters.map((r) => (r.id === ruleId ? { ...r, ...patch } : r)),
     });
   };
 
-  const toggleRuleValue = (rule: BaseFilterRule, optionValue: string) => {
-    const trimmed = optionValue.trim();
-    if (!trimmed) return;
-    const current = getFilterRuleValues(rule);
-    const lower = trimmed.toLowerCase();
-    const exists = current.some((v) => v.toLowerCase() === lower);
-    const next = exists
-      ? current.filter((v) => v.toLowerCase() !== lower)
-      : [...current, trimmed];
-    updateRule(rule.id, {
-      value: next[0] || '',
-      values: next.length > 0 ? next : undefined,
-    });
-  };
-
-  const clearRuleValues = (rule: BaseFilterRule) => {
-    updateRule(rule.id, { value: '', values: undefined });
-  };
-
-  const toggleExpandedRule = (ruleId: string) => {
-    setOpenOpMenu(null);
-    setValueSearchQuery('');
-    setExpandedRuleId((curr) => (curr === ruleId ? null : ruleId));
-  };
-
-  const removeRule = (ruleId: string) => {
+  const removeSimpleRule = (ruleId: string) => {
     onChangeView({
       filters: view.filters.filter((r) => r.id !== ruleId),
     });
-    if (expandedRuleId === ruleId) setExpandedRuleId(null);
-    if (openOpMenu?.ruleId === ruleId) setOpenOpMenu(null);
+    if (activePopover?.kind === 'rule' && activePopover.ruleId === ruleId) {
+      setActivePopover(null);
+    }
   };
 
-  const addFilterForProperty = (propKey: string) => {
+  const moveSimpleRuleToAdvanced = (rule: BaseFilterRule) => {
+    const nextAdv: BaseFilterGroup = {
+      combinator: advGroup?.combinator || 'and',
+      rules: [...(advGroup?.rules || []), rule],
+    };
+    onChangeView({
+      filters: view.filters.filter((r) => r.id !== rule.id),
+      advancedFilters: nextAdv,
+    });
+    setRuleMoreOpen(false);
+    setActivePopover({ kind: 'advanced' });
+  };
+
+  const addSimpleFilter = (propKey: string) => {
     const prop = propByKey(propKey);
-    const id = `f-${Date.now()}`;
+    const id = `f-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const nextRule: BaseFilterRule = {
       id,
       property: propKey,
@@ -390,1007 +1300,642 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
       value: prop?.type === 'checkbox' ? 'true' : '',
     };
     onChangeView({ filters: [...view.filters, nextRule] });
-    setPickingFilterProp(false);
-    setPropQuery('');
-    setExpandedRuleId(id);
-    setOpenOpMenu(null);
+    setRuleMoreOpen(false);
+    setActivePopover({ kind: 'rule', ruleId: id });
   };
 
-  const addSortForProperty = (propKey: string) => {
-    const nextSort: BaseSortRule = {
-      property: propKey,
-      direction: 'asc',
-    };
-    onChangeView({ sorts: [...view.sorts, nextSort] });
-    setPickingSortProp(false);
-    setSortPropQuery('');
-  };
-
-  const reorderSort = (fromIdx: number, toIdx: number) => {
-    if (fromIdx === toIdx) return;
-    const next = [...view.sorts];
-    const [moved] = next.splice(fromIdx, 1);
-    next.splice(toIdx, 0, moved);
-    onChangeView({ sorts: next });
-  };
-
-  const renderValueSummary = (rule: BaseFilterRule, prop?: BasePropertyDef) => {
-    if (rule.operator === 'is_empty' || rule.operator === 'is_not_empty') {
-      return null;
-    }
-
-    if (prop?.type === 'checkbox') {
-      const checked = rule.value !== 'false';
-      return (
-        <button
-          type="button"
-          onClick={() => updateRule(rule.id, { value: checked ? 'false' : 'true' })}
-          className="px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
-        >
-          {checked ? (isEn ? 'Checked' : 'İşaretli') : isEn ? 'Unchecked' : 'İşaretsiz'}
-        </button>
-      );
-    }
-
-    const isChoiceProp =
-      prop &&
-      (prop.type === 'status' ||
-        prop.type === 'priority' ||
-        prop.type === 'select' ||
-        prop.type === 'multi_select');
-
-    if (isChoiceProp) {
-      const options =
-        prop.type === 'status' && (!prop.options || prop.options.length === 0)
-          ? DEFAULT_STATUS_OPTIONS
-          : prop.options || [];
-      const selectedVals = getFilterRuleValues(rule);
-      const visibleVals = selectedVals.slice(0, 2);
-      const overflow = selectedVals.length - visibleVals.length;
-      return (
-        <button
-          type="button"
-          onClick={() => toggleExpandedRule(rule.id)}
-          title={selectedVals.length > 0 ? selectedVals.join(', ') : undefined}
-          className="inline-flex items-center flex-wrap gap-1 px-1.5 py-0.5 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none min-h-[24px] max-w-full"
-        >
-          {visibleVals.length > 0 ? (
-            <>
-              {visibleVals.map((val) => (
-                <TagPill
-                  key={val}
-                  label={val}
-                  colors={getOptionColors(options, val)}
-                  pill={prop.type === 'status'}
-                />
-              ))}
-              {overflow > 0 && (
-                <span className="text-[10.5px] font-mono-code px-1 py-0.5 rounded bg-[var(--vsc-subtle)] text-[var(--text-secondary)]">
-                  +{overflow}
-                </span>
-              )}
-            </>
-          ) : (
-            <span className="text-[11.5px] text-[var(--text-muted)] px-1">
-              {isEn ? 'Select options…' : 'Seçenek seç…'}
-            </span>
-          )}
-          <ChevronDown size={11} className="text-[var(--text-muted)] shrink-0" />
-        </button>
-      );
-    }
-
-    if (prop?.type === 'tags') {
-      const selectedVals = getFilterRuleValues(rule);
-      const visibleVals = selectedVals.slice(0, 2);
-      const overflow = selectedVals.length - visibleVals.length;
-      return (
-        <button
-          type="button"
-          onClick={() => toggleExpandedRule(rule.id)}
-          title={selectedVals.length > 0 ? selectedVals.map((t) => `#${t.replace(/^#/, '')}`).join(', ') : undefined}
-          className="inline-flex items-center flex-wrap gap-1 px-1.5 py-0.5 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none min-h-[24px] max-w-full"
-        >
-          {visibleVals.length > 0 ? (
-            <>
-              {visibleVals.map((tag) => {
-                const clean = tag.replace(/^#/, '');
-                return (
-                  <span
-                    key={clean}
-                    className="inline-flex items-center px-1.5 py-0.5 rounded bg-[var(--vsc-subtle)] text-[11px] font-medium text-[var(--text-primary)]"
-                  >
-                    #{clean}
-                  </span>
-                );
-              })}
-              {overflow > 0 && (
-                <span className="text-[10.5px] font-mono-code px-1 py-0.5 rounded bg-[var(--vsc-subtle)] text-[var(--text-secondary)]">
-                  +{overflow}
-                </span>
-              )}
-            </>
-          ) : (
-            <span className="text-[11.5px] text-[var(--text-muted)] px-1">
-              {isEn ? 'Select tags…' : 'Etiket seç…'}
-            </span>
-          )}
-          <ChevronDown size={11} className="text-[var(--text-muted)] shrink-0" />
-        </button>
-      );
-    }
-
-    if (prop?.type === 'person') {
-      const selectedVals = getFilterRuleValues(rule);
-      const resolvedPeople = selectedVals.map((val) => {
-        const matched = members.find(
-          (m) =>
-            m.name.toLowerCase() === val.toLowerCase() ||
-            m.handle.toLowerCase() === val.toLowerCase()
-        );
-        return {
-          key: val,
-          label: matched?.name || val,
-          badge: matched?.icon || val.slice(0, 2).toUpperCase(),
-        };
+  const openOrCreateAdvanced = () => {
+    if (!advGroup || advGroup.rules.length === 0) {
+      const firstProp = base.properties[0];
+      const defaultKey = firstProp ? firstProp.key : 'title';
+      onChangeView({
+        advancedFilters: {
+          combinator: 'and',
+          rules: [
+            {
+              id: `af-${Date.now()}`,
+              property: defaultKey,
+              operator: defaultOperatorForProperty(firstProp),
+              value: firstProp?.type === 'checkbox' ? 'true' : '',
+            },
+          ],
+        },
       });
-      return (
+    }
+    setActivePopover({ kind: 'advanced' });
+  };
+
+  const updateAdvGroup = (patch: Partial<BaseFilterGroup>) => {
+    const current: BaseFilterGroup = advGroup || { combinator: 'and', rules: [] };
+    const next: BaseFilterGroup = { ...current, ...patch };
+    onChangeView({
+      advancedFilters: next.rules.length > 0 ? next : undefined,
+    });
+    if (next.rules.length === 0 && activePopover?.kind === 'advanced') {
+      setActivePopover(null);
+    }
+  };
+
+  const formatRulePillValue = (rule: BaseFilterRule, prop?: BasePropertyDef): string => {
+    if (rule.operator === 'is_empty') return isEn ? 'Is empty' : 'Boş';
+    if (rule.operator === 'is_not_empty') return isEn ? 'Is not empty' : 'Dolu';
+    if (prop?.type === 'checkbox') {
+      return rule.value === 'false'
+        ? isEn
+          ? 'Unchecked'
+          : 'İşaretsiz'
+        : isEn
+          ? 'Checked'
+          : 'İşaretli';
+    }
+    const vals = getFilterRuleValues(rule);
+    if (vals.length === 0) return '';
+    if (prop?.type === 'date' || prop?.type === 'created_time') {
+      return vals.map((v) => formatDateTokenLabel(v, isEn)).join(', ');
+    }
+    if (prop?.type === 'tags') {
+      const formatted = vals.map((t) => `#${t.replace(/^#/, '')}`);
+      return formatted.length <= 2
+        ? formatted.join(', ')
+        : `${formatted.slice(0, 2).join(', ')} +${formatted.length - 2}`;
+    }
+    if (prop?.type === 'person') {
+      const names = vals.map((v) => {
+        const m = members.find(
+          (mem) =>
+            mem.name.toLowerCase() === v.toLowerCase() ||
+            mem.handle.toLowerCase() === v.toLowerCase()
+        );
+        return m?.name || v;
+      });
+      return names.length <= 2
+        ? names.join(', ')
+        : `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
+    }
+    return vals.length <= 2
+      ? vals.join(', ')
+      : `${vals.slice(0, 2).join(', ')} +${vals.length - 2}`;
+  };
+
+  const activeSimpleRule =
+    activePopover?.kind === 'rule'
+      ? view.filters.find((r) => r.id === activePopover.ruleId) || null
+      : null;
+
+  const allProps = [
+    { key: 'title', label: base.titleLabel || (isEn ? 'Note' : 'Not'), type: 'title' as const },
+    ...base.properties.map((p) => ({ key: p.key, label: p.label, type: p.type })),
+  ];
+
+  return (
+    <div className="flex items-center gap-1.5 flex-wrap py-1.5 px-0.5 text-xs select-none">
+      {/* 1. Notion Sort Pill */}
+      {hasSorts && (
         <button
+          ref={sortPillRef}
           type="button"
-          onClick={() => toggleExpandedRule(rule.id)}
-          title={resolvedPeople.length > 0 ? resolvedPeople.map((p) => p.label).join(', ') : undefined}
-          className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none min-h-[24px] max-w-full"
+          onClick={() =>
+            setActivePopover((curr) => (curr?.kind === 'sort' ? null : { kind: 'sort' }))
+          }
+          className={`inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-full border text-[11.5px] transition cursor-pointer outline-none ${
+            activePopover?.kind === 'sort'
+              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+              : 'border-[var(--accent)]/40 bg-[var(--accent-soft)]/55 text-[var(--accent)] hover:bg-[var(--accent-soft)] font-medium'
+          }`}
         >
-          {resolvedPeople.length > 0 ? (
+          {view.sorts.length === 1 ? (
             <>
-              <span className="flex items-center -space-x-1 shrink-0">
-                {resolvedPeople.slice(0, 2).map((p) => (
-                  <span
-                    key={p.key}
-                    className="w-4 h-4 rounded-full bg-[var(--vsc-subtle)] ring-1 ring-[var(--vsc-elevated)] text-[9px] font-bold text-[var(--text-primary)] flex items-center justify-center"
-                  >
-                    {p.badge}
-                  </span>
-                ))}
-              </span>
-              <span className="text-[11.5px] text-[var(--text-primary)] font-medium truncate">
-                {resolvedPeople[0].label}
-                {resolvedPeople.length > 1 ? ` +${resolvedPeople.length - 1}` : ''}
+              {view.sorts[0].direction === 'asc' ? (
+                <ArrowUp size={11} />
+              ) : (
+                <ArrowDown size={11} />
+              )}
+              <span className="truncate max-w-[140px]">
+                {getPropLabel(view.sorts[0].property)}
               </span>
             </>
           ) : (
-            <span className="text-[11.5px] text-[var(--text-muted)]">
-              {isEn ? 'Select people…' : 'Kişi seç…'}
+            <>
+              <ArrowUpDown size={11} />
+              <span>
+                {view.sorts.length} {isEn ? 'sorts' : 'sıralama'}
+              </span>
+            </>
+          )}
+          <ChevronDown size={11} className="opacity-75 shrink-0" />
+        </button>
+      )}
+
+      {hasSorts && (hasSimpleFilters || hasAdvanced) && (
+        <span className="h-4 w-px bg-[var(--vsc-border-strong)] mx-0.5" />
+      )}
+
+      {/* 2. Individual Notion Simple Filter Pills */}
+      {view.filters.map((rule) => {
+        const prop = propByKey(rule.property);
+        const configured = isRuleConfigured(rule, prop);
+        const isOpen =
+          activePopover?.kind === 'rule' && activePopover.ruleId === rule.id;
+        const valDisplay = formatRulePillValue(rule, prop);
+        const showOp =
+          configured &&
+          rule.operator !== 'is_empty' &&
+          rule.operator !== 'is_not_empty';
+        const opSym = opShortBadge(rule.operator, isEn);
+
+        return (
+          <button
+            key={rule.id}
+            ref={(el) => {
+              if (el) rulePillRefs.current.set(rule.id, el);
+              else rulePillRefs.current.delete(rule.id);
+            }}
+            type="button"
+            onClick={() => {
+              setRuleMoreOpen(false);
+              setActivePopover((curr) =>
+                curr?.kind === 'rule' && curr.ruleId === rule.id
+                  ? null
+                  : { kind: 'rule', ruleId: rule.id }
+              );
+            }}
+            className={`inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-full border text-[11.5px] transition cursor-pointer outline-none max-w-[260px] ${
+              configured
+                ? isOpen
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                  : 'border-[var(--accent)]/40 bg-[var(--accent-soft)]/55 text-[var(--accent)] hover:bg-[var(--accent-soft)] font-medium'
+                : isOpen
+                  ? 'border-[var(--vsc-border-strong)] bg-[var(--vsc-hover)] text-[var(--text-primary)]'
+                  : 'border-dashed border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)]/60 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+            }`}
+          >
+            <PropertyTypeIcon type={prop?.type || 'title'} size={11} />
+            <span className="truncate">
+              {getPropLabel(rule.property)}
+              {configured && (
+                <>
+                  {showOp ? (opSym === ':' ? ': ' : ` ${opSym} `) : ': '}
+                  <span className="font-normal opacity-95">{valDisplay}</span>
+                </>
+              )}
             </span>
-          )}
-          <ChevronDown size={11} className="text-[var(--text-muted)] shrink-0" />
-        </button>
-      );
-    }
+            <ChevronDown size={11} className="opacity-75 shrink-0" />
+          </button>
+        );
+      })}
 
-    if (prop?.type === 'date' || prop?.type === 'created_time') {
-      return (
+      {/* 3. Notion Advanced Filter Pill (AND / OR Group) */}
+      {hasAdvanced && advGroup && (
         <button
+          ref={advPillRef}
           type="button"
-          onClick={() => toggleExpandedRule(rule.id)}
-          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] hover:border-[var(--vsc-border-strong)] cursor-pointer outline-none min-h-[24px]"
+          onClick={() =>
+            setActivePopover((curr) =>
+              curr?.kind === 'advanced' ? null : { kind: 'advanced' }
+            )
+          }
+          className={`inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-full border text-[11.5px] transition cursor-pointer outline-none ${
+            activePopover?.kind === 'advanced'
+              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+              : 'border-[var(--accent)]/40 bg-[var(--accent-soft)]/55 text-[var(--accent)] hover:bg-[var(--accent-soft)] font-medium'
+          }`}
         >
-          <Calendar size={11} className="text-[var(--text-muted)]" />
-          <span className="text-[11.5px] text-[var(--text-primary)] font-mono-code">
-            {rule.value || (isEn ? 'Select date…' : 'Tarih seç…')}
-          </span>
-        </button>
-      );
-    }
-
-    if (prop?.type === 'relation') {
-      const selectedVals = getFilterRuleValues(rule);
-      return (
-        <button
-          type="button"
-          onClick={() => toggleExpandedRule(rule.id)}
-          title={selectedVals.length > 0 ? selectedVals.join(', ') : undefined}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] hover:border-[var(--vsc-border-strong)] cursor-pointer outline-none min-h-[24px] max-w-[165px]"
-        >
-          <span className="text-[11.5px] text-[var(--text-primary)] truncate">
-            {selectedVals.length > 0
-              ? selectedVals.length === 1
-                ? selectedVals[0]
-                : `${selectedVals[0]} +${selectedVals.length - 1}`
-              : isEn
-                ? 'Select pages…'
-                : 'Sayfa seç…'}
-          </span>
-          <ChevronDown size={11} className="text-[var(--text-muted)] shrink-0" />
-        </button>
-      );
-    }
-
-    // Text / Number / URL / Tags inline input
-    return (
-      <input
-        type={prop?.type === 'number' ? 'number' : 'text'}
-        value={rule.value}
-        onChange={(e) => updateRule(rule.id, { value: e.target.value })}
-        placeholder={isEn ? 'Type value...' : 'Değer yaz...'}
-        className="flex-1 min-w-[90px] bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] rounded-md px-2 py-0.5 text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
-      />
-    );
-  };
-
-  const renderExpandedValuePicker = (rule: BaseFilterRule, prop?: BasePropertyDef) => {
-    if (
-      expandedRuleId !== rule.id ||
-      rule.operator === 'is_empty' ||
-      rule.operator === 'is_not_empty'
-    ) {
-      return null;
-    }
-
-    const renderMultiPickerFooter = (selectedCount: number) => (
-      <div className="mt-1.5 pt-1.5 border-t border-[var(--vsc-border)]/60 flex items-center justify-between text-[11px]">
-        <div className="flex items-center gap-2 text-[var(--text-muted)]">
+          <Sparkles size={11} />
           <span>
-            {selectedCount > 0
+            {advGroup.rules.length}{' '}
+            {advGroup.rules.length === 1
               ? isEn
-                ? `${selectedCount} selected`
-                : `${selectedCount} seçili`
+                ? 'rule'
+                : 'kural'
               : isEn
-                ? 'Select multiple options'
-                : 'Birden fazla seçenek seçebilirsiniz'}
+                ? 'rules'
+                : 'kural'}
+            {advGroup.rules.length > 1 && (
+              <span className="ml-1 uppercase text-[10px] opacity-85">
+                ({advGroup.combinator === 'or' ? (isEn ? 'OR' : 'VEYA') : isEn ? 'AND' : 'VE'})
+              </span>
+            )}
           </span>
-          {selectedCount > 0 && (
-            <button
-              type="button"
-              onClick={() => clearRuleValues(rule)}
-              className="text-[var(--text-secondary)] hover:text-[var(--crimson)] cursor-pointer outline-none"
-            >
-              {isEn ? 'Clear' : 'Temizle'}
-            </button>
-          )}
-        </div>
+          <ChevronDown size={11} className="opacity-75 shrink-0" />
+        </button>
+      )}
+
+      {/* 4. "+ Filter" Button at the end of the pill bar */}
+      <button
+        ref={addFilterBtnRef}
+        type="button"
+        onClick={() =>
+          setActivePopover((curr) =>
+            curr?.kind === 'add-filter' ? null : { kind: 'add-filter' }
+          )
+        }
+        className="inline-flex items-center gap-1 h-[26px] px-2 rounded-full text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] transition cursor-pointer outline-none"
+      >
+        <Plus size={12} />
+        <span>{isEn ? 'Filter' : 'Filtre'}</span>
+      </button>
+
+      {/* Quick Clear All when multiple rules exist */}
+      {(view.filters.length + view.sorts.length + (advGroup?.rules.length || 0)) > 0 && (
         <button
           type="button"
           onClick={() => {
-            setExpandedRuleId(null);
-            setValueSearchQuery('');
+            onChangeView({ filters: [], advancedFilters: undefined, sorts: [] });
+            setActivePopover(null);
+            onHideBar?.();
           }}
-          className="px-2 py-0.5 rounded bg-[var(--vsc-hover)] hover:bg-[var(--vsc-subtle)] text-[var(--text-primary)] font-medium cursor-pointer outline-none"
+          className="ml-auto inline-flex items-center gap-1 h-[24px] px-2 rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-soft)]/50 transition cursor-pointer outline-none"
+          title={isEn ? 'Clear all filters & sorts' : 'Tüm filtre ve sıralamaları temizle'}
         >
-          {isEn ? 'Done' : 'Tamam'}
+          <X size={11} />
+          <span>{isEn ? 'Reset' : 'Temizle'}</span>
         </button>
-      </div>
-    );
-
-    const renderCheckboxIcon = (checked: boolean) => (
-      <span
-        className={`w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0 transition ${
-          checked
-            ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
-            : 'border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]'
-        }`}
-      >
-        {checked && <Check size={10} strokeWidth={3} />}
-      </span>
-    );
-
-    if (
-      prop &&
-      (prop.type === 'status' ||
-        prop.type === 'priority' ||
-        prop.type === 'select' ||
-        prop.type === 'multi_select')
-    ) {
-      const options =
-        prop.type === 'status' && (!prop.options || prop.options.length === 0)
-          ? DEFAULT_STATUS_OPTIONS
-          : prop.options || [];
-      const selectedVals = getFilterRuleValues(rule);
-      const selectedSet = new Set(selectedVals.map((v) => v.toLowerCase()));
-      const q = valueSearchQuery.trim().toLowerCase();
-      const filteredOpts = q
-        ? options.filter((o) => o.value.toLowerCase().includes(q))
-        : options;
-      return (
-        <div className="mt-1.5 pt-1.5 border-t border-[var(--vsc-border)]/70">
-          {options.length > 6 && (
-            <div className="flex items-center gap-1.5 px-2 py-1 mb-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]">
-              <Search size={11} className="text-[var(--text-muted)] shrink-0" />
-              <input
-                type="text"
-                value={valueSearchQuery}
-                onChange={(e) => setValueSearchQuery(e.target.value)}
-                placeholder={isEn ? 'Filter options...' : 'Seçenek ara...'}
-                className="w-full bg-transparent text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
-              />
-            </div>
-          )}
-          <div className="max-h-48 overflow-y-auto space-y-0.5">
-            {filteredOpts.map((opt) => {
-              const selected = selectedSet.has(opt.value.toLowerCase());
-              const c = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => toggleRuleValue(rule, opt.value)}
-                  className={`w-full flex items-center gap-2 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none ${
-                    selected ? 'bg-[var(--vsc-hover)]/75' : ''
-                  }`}
-                >
-                  {renderCheckboxIcon(selected)}
-                  <TagPill label={opt.value} colors={c} pill={prop.type === 'status'} />
-                </button>
-              );
-            })}
-            {filteredOpts.length === 0 && (
-              <div className="px-2 py-2 text-[11px] text-[var(--text-muted)] text-center">
-                {isEn ? 'No options' : 'Seçenek yok'}
-              </div>
-            )}
-          </div>
-          {renderMultiPickerFooter(selectedVals.length)}
-        </div>
-      );
-    }
-
-    if (prop?.type === 'tags') {
-      const selectedVals = getFilterRuleValues(rule).map((t) => t.replace(/^#/, ''));
-      const selectedSet = new Set(selectedVals.map((v) => v.toLowerCase()));
-      const q = valueSearchQuery.replace(/^#/, '').trim();
-      const qLower = q.toLowerCase();
-      const candidateTags = Array.from(new Set([...allVaultTags, ...selectedVals]));
-      const filteredTags = qLower
-        ? candidateTags.filter((t) => t.toLowerCase().includes(qLower))
-        : candidateTags;
-      const canAddCustom = Boolean(q) && !candidateTags.some((t) => t.toLowerCase() === qLower);
-      return (
-        <div className="mt-1.5 pt-1.5 border-t border-[var(--vsc-border)]/70">
-          <div className="flex items-center gap-1.5 px-2 py-1 mb-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]">
-            <Search size={11} className="text-[var(--text-muted)] shrink-0" />
-            <input
-              autoFocus
-              type="text"
-              value={valueSearchQuery}
-              onChange={(e) => setValueSearchQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && q) {
-                  e.preventDefault();
-                  toggleRuleValue(rule, q);
-                  setValueSearchQuery('');
-                }
-              }}
-              placeholder={isEn ? 'Search or add tag...' : 'Etiket ara veya ekle...'}
-              className="w-full bg-transparent text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
-            />
-          </div>
-          <div className="max-h-44 overflow-y-auto space-y-0.5">
-            {canAddCustom && (
-              <button
-                type="button"
-                onClick={() => {
-                  toggleRuleValue(rule, q);
-                  setValueSearchQuery('');
-                }}
-                className="w-full flex items-center gap-2 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-xs text-[var(--accent)] cursor-pointer outline-none"
-              >
-                <Plus size={12} />
-                <span>#{q}</span>
-              </button>
-            )}
-            {filteredTags.map((tag) => {
-              const selected = selectedSet.has(tag.toLowerCase());
-              return (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => toggleRuleValue(rule, tag)}
-                  className={`w-full flex items-center gap-2 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none ${
-                    selected ? 'bg-[var(--vsc-hover)]/75' : ''
-                  }`}
-                >
-                  {renderCheckboxIcon(selected)}
-                  <span className="text-xs text-[var(--text-primary)] truncate">#{tag}</span>
-                </button>
-              );
-            })}
-            {filteredTags.length === 0 && !canAddCustom && (
-              <div className="px-2 py-2 text-[11px] text-[var(--text-muted)] text-center">
-                {isEn ? 'No tags found' : 'Etiket bulunamadı'}
-              </div>
-            )}
-          </div>
-          {renderMultiPickerFooter(selectedVals.length)}
-        </div>
-      );
-    }
-
-    if (prop?.type === 'person') {
-      const selectedVals = getFilterRuleValues(rule);
-      const selectedSet = new Set(selectedVals.map((v) => v.toLowerCase()));
-      return (
-        <div className="mt-1.5 pt-1.5 border-t border-[var(--vsc-border)]/70">
-          <div className="max-h-44 overflow-y-auto space-y-0.5">
-            {members.map((m) => {
-              const selected =
-                selectedSet.has(m.name.toLowerCase()) ||
-                selectedSet.has(m.handle.toLowerCase());
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => toggleRuleValue(rule, m.name)}
-                  className={`w-full flex items-center gap-2 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none ${
-                    selected ? 'bg-[var(--vsc-hover)]/75' : ''
-                  }`}
-                >
-                  {renderCheckboxIcon(selected)}
-                  <span className="flex items-center gap-2 min-w-0">
-                    <span className="w-5 h-5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-primary)] text-[10px] font-bold flex items-center justify-center shrink-0">
-                      {m.icon || m.name.slice(0, 2).toUpperCase()}
-                    </span>
-                    <span className="text-xs text-[var(--text-primary)] truncate">{m.name}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          {renderMultiPickerFooter(selectedVals.length)}
-        </div>
-      );
-    }
-
-    if (prop?.type === 'date' || prop?.type === 'created_time') {
-      return (
-        <div className="mt-1.5 pt-1 border-t border-[var(--vsc-border)]/70">
-          <DatePickerCalendar
-            value={rule.value}
-            onSelect={(iso) => {
-              updateRule(rule.id, { value: iso || '', values: undefined });
-              setExpandedRuleId(null);
-            }}
-          />
-        </div>
-      );
-    }
-
-    if (prop?.type === 'relation') {
-      const targetFolder = prop.relationTarget
-        ? resolveRelationFolder(prop.relationTarget, bases)
-        : '';
-      const candidates = prop.relationTarget
-        ? notes.filter(
-            (n) =>
-              !targetFolder ||
-              n.folder === targetFolder ||
-              n.folder.startsWith(`${targetFolder}/`)
-          )
-        : notes;
-      const selectedVals = getFilterRuleValues(rule);
-      const selectedSet = new Set(selectedVals.map((v) => v.toLowerCase()));
-      const q = valueSearchQuery.trim().toLowerCase();
-      const filteredCands = q
-        ? candidates.filter(
-            (c) =>
-              c.title.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)
-          )
-        : candidates;
-      return (
-        <div className="mt-1.5 pt-1.5 border-t border-[var(--vsc-border)]/70">
-          {candidates.length > 6 && (
-            <div className="flex items-center gap-1.5 px-2 py-1 mb-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]">
-              <Search size={11} className="text-[var(--text-muted)] shrink-0" />
-              <input
-                type="text"
-                value={valueSearchQuery}
-                onChange={(e) => setValueSearchQuery(e.target.value)}
-                placeholder={isEn ? 'Search pages...' : 'Sayfa ara...'}
-                className="w-full bg-transparent text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
-              />
-            </div>
-          )}
-          <div className="max-h-44 overflow-y-auto space-y-0.5">
-            {filteredCands.slice(0, 40).map((cand) => {
-              const selected =
-                selectedSet.has(cand.name.toLowerCase()) ||
-                selectedSet.has(cand.title.toLowerCase());
-              return (
-                <button
-                  key={cand.id}
-                  type="button"
-                  onClick={() => toggleRuleValue(rule, cand.name)}
-                  className={`w-full flex items-center gap-2 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] cursor-pointer outline-none ${
-                    selected ? 'bg-[var(--vsc-hover)]/75' : ''
-                  }`}
-                >
-                  {renderCheckboxIcon(selected)}
-                  <span className="flex items-center gap-1.5 min-w-0">
-                    <AppIcon
-                      icon={cand.icon}
-                      fallback="file-text"
-                      size={12}
-                      className="text-[var(--text-muted)] shrink-0"
-                    />
-                    <span className="text-xs text-[var(--text-primary)] truncate">
-                      {cand.title}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-            {filteredCands.length === 0 && (
-              <div className="px-2 py-2 text-[11px] text-[var(--text-muted)] text-center">
-                {isEn ? 'No pages found' : 'Sayfa bulunamadı'}
-              </div>
-            )}
-          </div>
-          {renderMultiPickerFooter(selectedVals.length)}
-        </div>
-      );
-    }
-
-    return null;
-  };
-
-  const showFilterPropertyPicker =
-    pickingFilterProp || view.filters.length === 0;
-  const filteredFilterProps = allFilterableProps.filter(
-    (p) => !propQuery.trim() || p.label.toLowerCase().includes(propQuery.trim().toLowerCase())
-  );
-
-  const showSortPropertyPicker =
-    pickingSortProp || view.sorts.length === 0;
-  const filteredSortProps = allFilterableProps.filter(
-    (p) =>
-      !sortPropQuery.trim() ||
-      p.label.toLowerCase().includes(sortPropQuery.trim().toLowerCase())
-  );
-
-  return (
-    <>
-      <button
-        ref={filterBtnRef}
-        type="button"
-        onClick={() => {
-          if (openMenu === 'filter') {
-            closeMenu();
-          } else {
-            setOpenMenu('filter');
-            setPickingFilterProp(view.filters.length === 0);
-            setExpandedRuleId(null);
-            setOpenOpMenu(null);
-          }
-        }}
-        title={filterTooltip}
-        className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs cursor-pointer transition outline-none ${
-          view.filters.length > 0
-            ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
-            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)]'
-        }`}
-      >
-        <Filter size={12} />
-        <span>{isEn ? 'Filter' : 'Filtrele'}</span>
-        {view.filters.length > 0 && (
-          <span className="font-mono-code text-[10px] opacity-75">
-            {view.filters.length}
-          </span>
-        )}
-      </button>
-
-      <button
-        ref={sortBtnRef}
-        type="button"
-        onClick={() => {
-          if (openMenu === 'sort') {
-            closeMenu();
-          } else {
-            setOpenMenu('sort');
-            setPickingSortProp(view.sorts.length === 0);
-          }
-        }}
-        title={sortTooltip}
-        className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs cursor-pointer transition outline-none ${
-          view.sorts.length > 0
-            ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
-            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)]'
-        }`}
-      >
-        <ArrowUpDown size={12} />
-        <span>{isEn ? 'Sort' : 'Sırala'}</span>
-        {view.sorts.length > 0 && (
-          <span className="font-mono-code text-[10px] opacity-75">
-            {view.sorts.length}
-          </span>
-        )}
-      </button>
-
-      {/* ==================== NOTION-STYLE FILTER POPOVER ==================== */}
-      {openMenu === 'filter' && (
-        <FloatingPanel
-          anchorEl={filterBtnRef.current}
-          width={showFilterPropertyPicker ? 248 : 396}
-          onClose={closeMenu}
-        >
-          {showFilterPropertyPicker ? (
-            <div className="p-1.5">
-              <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-[var(--vsc-border)] mb-1">
-                <Search size={12} className="text-[var(--text-muted)] shrink-0" />
-                <input
-                  autoFocus
-                  type="text"
-                  value={propQuery}
-                  onChange={(e) => setPropQuery(e.target.value)}
-                  placeholder={isEn ? 'Add filter...' : 'Filtre ekle...'}
-                  className="w-full bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
-                />
-                {view.filters.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPickingFilterProp(false);
-                      setPropQuery('');
-                    }}
-                    className="text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0"
-                  >
-                    {isEn ? 'Back' : 'Geri'}
-                  </button>
-                )}
-              </div>
-
-              <div className="max-h-64 overflow-y-auto space-y-0.5">
-                {filteredFilterProps.map((p) => (
-                  <button
-                    key={p.key}
-                    type="button"
-                    onClick={() => addFilterForProperty(p.key)}
-                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] text-left cursor-pointer outline-none transition"
-                  >
-                    <PropertyTypeIcon type={p.type} size={13} />
-                    <span className="truncate">{p.label}</span>
-                  </button>
-                ))}
-                {filteredFilterProps.length === 0 && (
-                  <div className="px-2.5 py-3 text-[11px] text-[var(--text-muted)] text-center">
-                    {isEn ? 'No properties found' : 'Özellik bulunamadı'}
-                  </div>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div
-              className="p-2 space-y-2"
-              onClick={() => {
-                if (openOpMenu) setOpenOpMenu(null);
-              }}
-            >
-              <div className="space-y-1.5 max-h-[380px] overflow-y-auto">
-                {view.filters.map((rule, idx) => {
-                  const prop = propByKey(rule.property);
-                  const isOpOpen = openOpMenu?.ruleId === rule.id;
-
-                  return (
-                    <div
-                      key={rule.id}
-                      className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-2"
-                    >
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        {idx > 0 && (
-                          <span className="text-[10px] font-mono-code uppercase text-[var(--text-muted)] mr-0.5">
-                            {isEn ? 'AND' : 'VE'}
-                          </span>
-                        )}
-
-                        {/* Property Badge */}
-                        <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[var(--text-primary)] px-1.5 py-0.5 rounded bg-[var(--vsc-elevated)] border border-[var(--vsc-border)] shrink-0">
-                          <PropertyTypeIcon
-                            type={prop?.type || 'title'}
-                            size={11}
-                          />
-                          <span>{getPropLabel(rule.property)}</span>
-                        </span>
-
-                        {/* Custom Operator Selector (portaled above overflow container) */}
-                        <div className="relative">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setExpandedRuleId(null);
-                              const anchorEl = e.currentTarget;
-                              setOpenOpMenu((curr) =>
-                                curr?.ruleId === rule.id ? null : { ruleId: rule.id, anchorEl }
-                              );
-                            }}
-                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11.5px] cursor-pointer outline-none transition ${
-                              isOpOpen
-                                ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)]'
-                                : 'hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                            }`}
-                          >
-                            <span>{opLabel(rule.operator, isEn)}</span>
-                            <ChevronDown size={10} className="opacity-70" />
-                          </button>
-                        </div>
-
-                        {/* Value Summary / Trigger */}
-                        <div className="flex-1 min-w-0 flex items-center">
-                          {renderValueSummary(rule, prop)}
-                        </div>
-
-                        {/* Remove Rule */}
-                        <button
-                          type="button"
-                          onClick={() => removeRule(rule.id)}
-                          title={isEn ? 'Remove filter' : 'Filtreyi kaldır'}
-                          className="p-1 rounded-md hover:bg-[var(--crimson-soft)] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer outline-none shrink-0"
-                        >
-                          <Trash2 size={12} />
-                        </button>
-                      </div>
-
-                      {/* Expanded Rich Picker (Pills / Members / Calendar / Relations) */}
-                      {renderExpandedValuePicker(rule, prop)}
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="pt-1.5 border-t border-[var(--vsc-border)] flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setExpandedRuleId(null);
-                    setOpenOpMenu(null);
-                    setPickingFilterProp(true);
-                  }}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                >
-                  <Plus size={12} /> {isEn ? 'Add filter' : 'Filtre ekle'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    onChangeView({ filters: [] });
-                    closeMenu();
-                  }}
-                  className="px-2 py-1 rounded-md hover:bg-[var(--crimson-soft)] text-[11px] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer outline-none"
-                >
-                  {isEn ? 'Clear all' : 'Tümünü temizle'}
-                </button>
-              </div>
-            </div>
-          )}
-        </FloatingPanel>
       )}
 
-      {/* Portaled Filter Operator Dropdown (never clipped by scroll container or FloatingPanel) */}
-      {openMenu === 'filter' &&
-        openOpMenu &&
-        opCoords &&
-        (() => {
-          const activeRule = view.filters.find((r) => r.id === openOpMenu.ruleId);
-          if (!activeRule) return null;
-          const activeProp = propByKey(activeRule.property);
-          const ops = operatorsForProperty(activeProp, isEn);
-          return createPortal(
-            <div
-              onMouseDown={(e) => e.stopPropagation()}
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                top: opCoords.top,
-                left: opCoords.left,
-                width: 152,
-                boxShadow: 'var(--shadow-lg)',
-              }}
-              className="fixed z-[160] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 space-y-0.5 text-xs select-none notion-font-sans"
-            >
-              {ops.map((op) => (
-                <button
-                  key={op.value}
-                  type="button"
-                  onClick={() => {
-                    updateRule(activeRule.id, { operator: op.value });
-                    setOpenOpMenu(null);
-                  }}
-                  className={`w-full text-left px-2 py-1.5 rounded-md text-[11.5px] hover:bg-[var(--vsc-hover)] flex items-center justify-between cursor-pointer outline-none ${
-                    activeRule.operator === op.value
-                      ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
-                      : 'text-[var(--text-secondary)]'
-                  }`}
-                >
-                  <span>{op.label}</span>
-                  {activeRule.operator === op.value && (
-                    <Check size={11} className="text-[var(--accent)]" />
-                  )}
-                </button>
-              ))}
-            </div>,
-            document.body
-          );
-        })()}
+      {/* ==================== POPOVER: SORT ==================== */}
+      {activePopover?.kind === 'sort' && (
+        <NotionSortPopover
+          anchorEl={sortPillRef.current}
+          align="left"
+          base={base}
+          view={view}
+          onChangeView={onChangeView}
+          onClose={() => setActivePopover(null)}
+        />
+      )}
 
-      {/* ==================== NOTION-STYLE SORT POPOVER ==================== */}
-      {openMenu === 'sort' && (
-        <FloatingPanel
-          anchorEl={sortBtnRef.current}
-          width={showSortPropertyPicker ? 248 : 304}
-          onClose={closeMenu}
-        >
-          {showSortPropertyPicker ? (
-            <div className="p-1.5">
-              <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-[var(--vsc-border)] mb-1">
-                <Search size={12} className="text-[var(--text-muted)] shrink-0" />
-                <input
-                  autoFocus
-                  type="text"
-                  value={sortPropQuery}
-                  onChange={(e) => setSortPropQuery(e.target.value)}
-                  placeholder={isEn ? 'Add sort...' : 'Sıralama ekle...'}
-                  className="w-full bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
-                />
-                {view.sorts.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPickingSortProp(false);
-                      setSortPropQuery('');
+      {/* ==================== POPOVER: SINGLE SIMPLE FILTER PILL ==================== */}
+      {activeSimpleRule && (() => {
+        const prop = propByKey(activeSimpleRule.property);
+        const ops = operatorsForProperty(prop, isEn);
+        const anchor =
+          rulePillRefs.current.get(activeSimpleRule.id) || addFilterBtnRef.current;
+        return (
+          <FloatingPanel
+            anchorEl={anchor}
+            width={prop?.type === 'date' || prop?.type === 'created_time' ? 276 : 268}
+            align="left"
+            onClose={() => {
+              setRuleMoreOpen(false);
+              setActivePopover(null);
+            }}
+          >
+            <div className="p-2.5 space-y-2">
+              {/* Notion Pill Popover Header: Property + Operator dropdown + ··· actions */}
+              <div className="flex items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                  <span className="text-[11.5px] font-medium text-[var(--text-secondary)] truncate">
+                    {getPropLabel(activeSimpleRule.property)}
+                  </span>
+                  <select
+                    value={activeSimpleRule.operator}
+                    onChange={(e) => {
+                      const nextOp = e.target.value as BaseFilterOperator;
+                      updateSimpleRule(activeSimpleRule.id, {
+                        operator: nextOp,
+                        ...(nextOp === 'is_empty' || nextOp === 'is_not_empty'
+                          ? { value: '', values: undefined }
+                          : {}),
+                      });
                     }}
-                    className="text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0"
+                    className="bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] border border-[var(--vsc-border)] rounded px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-primary)] outline-none cursor-pointer max-w-[130px]"
                   >
-                    {isEn ? 'Back' : 'Geri'}
-                  </button>
-                )}
-              </div>
+                    {ops.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-              <div className="max-h-64 overflow-y-auto space-y-0.5">
-                {filteredSortProps.map((p) => (
+                <div className="relative shrink-0">
                   <button
-                    key={p.key}
                     type="button"
-                    onClick={() => addSortForProperty(p.key)}
-                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] text-left cursor-pointer outline-none transition"
+                    onClick={() => setRuleMoreOpen((v) => !v)}
+                    className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                    title={isEn ? 'Filter options' : 'Filtre seçenekleri'}
                   >
-                    <PropertyTypeIcon type={p.type} size={13} />
-                    <span className="truncate">{p.label}</span>
+                    <MoreHorizontal size={13} />
                   </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div
-              className="p-2 space-y-2"
-              onClick={() => {
-                if (openOpMenu) setOpenOpMenu(null);
-              }}
-            >
-              <div className="space-y-1">
-                {view.sorts.map((sort, idx) => {
-                  const prop = propByKey(sort.property);
-                  const isOver =
-                    overSortIdx === idx && dragSortIdx !== null && dragSortIdx !== idx;
-                  return (
+                  {ruleMoreOpen && (
                     <div
-                      key={`${sort.property}-${idx}`}
-                      draggable
-                      onDragStart={() => setDragSortIdx(idx)}
-                      onDragOver={(e) => {
-                        if (dragSortIdx === null || dragSortIdx === idx) return;
-                        e.preventDefault();
-                        setOverSortIdx(idx);
-                      }}
-                      onDragLeave={() => {
-                        setOverSortIdx((curr) => (curr === idx ? null : curr));
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        if (dragSortIdx !== null && dragSortIdx !== idx) {
-                          reorderSort(dragSortIdx, idx);
-                        }
-                        setDragSortIdx(null);
-                        setOverSortIdx(null);
-                      }}
-                      onDragEnd={() => {
-                        setDragSortIdx(null);
-                        setOverSortIdx(null);
-                      }}
-                      className={`flex items-center gap-1.5 px-1.5 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 ${
-                        dragSortIdx === idx ? 'opacity-45' : ''
-                      } ${isOver ? 'border-t-2 border-t-[var(--text-primary)]' : ''}`}
+                      style={{ boxShadow: 'var(--shadow-lg)' }}
+                      className="absolute right-0 top-full mt-1 w-48 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 z-20"
                     >
-                      <span
-                        className="text-[var(--text-muted)] cursor-grab active:cursor-grabbing shrink-0"
-                        title={isEn ? 'Change priority order' : 'Öncelik sırasını değiştir'}
-                      >
-                        <GripVertical size={12} />
-                      </span>
-
-                      <span className="flex-1 min-w-0 inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--text-primary)] truncate">
-                        <PropertyTypeIcon type={prop?.type || 'title'} size={12} />
-                        <span className="truncate">{getPropLabel(sort.property)}</span>
-                      </span>
-
                       <button
                         type="button"
-                        onClick={() => {
-                          const next = [...view.sorts];
-                          next[idx] = {
-                            ...sort,
-                            direction: sort.direction === 'asc' ? 'desc' : 'asc',
-                          };
-                          onChangeView({ sorts: next });
-                        }}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer outline-none shrink-0"
-                        title={isEn ? 'Toggle direction' : 'Yönü değiştir'}
+                        onClick={() => moveSimpleRuleToAdvanced(activeSimpleRule)}
+                        className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-primary)] text-left cursor-pointer outline-none"
                       >
-                        {sort.direction === 'asc' ? (
-                          <>
-                            <ArrowUp size={10} />
-                            <span>{isEn ? 'Ascending' : 'Artan'}</span>
-                          </>
-                        ) : (
-                          <>
-                            <ArrowDown size={10} />
-                            <span>{isEn ? 'Descending' : 'Azalan'}</span>
-                          </>
-                        )}
+                        <Sparkles size={12} className="text-[var(--accent)]" />
+                        <span>
+                          {isEn ? 'Add to advanced filter' : 'Gelişmiş filtreye taşı'}
+                        </span>
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => removeSimpleRule(activeSimpleRule.id)}
+                        className="w-full flex items-center gap-2 px-2 py-1.5 rounded hover:bg-[var(--crimson-soft)] text-[11.5px] text-[var(--crimson)] text-left cursor-pointer outline-none"
+                      >
+                        <Trash2 size={12} />
+                        <span>{isEn ? 'Delete filter' : 'Filtreyi sil'}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Value Editor */}
+              <FilterRuleValueEditor
+                rule={activeSimpleRule}
+                prop={prop}
+                base={base}
+                allVaultTags={allVaultTags}
+                onUpdateRule={(patch) => updateSimpleRule(activeSimpleRule.id, patch)}
+                onDone={() => setActivePopover(null)}
+              />
+            </div>
+          </FloatingPanel>
+        );
+      })()}
+
+      {/* ==================== POPOVER: ADVANCED FILTER (AND / OR) ==================== */}
+      {activePopover?.kind === 'advanced' && advGroup && (
+        <FloatingPanel
+          anchorEl={advPillRef.current || addFilterBtnRef.current}
+          width={484}
+          align="left"
+          onClose={() => {
+            setExpandedAdvRuleId(null);
+            setActivePopover(null);
+          }}
+        >
+          <div className="p-2.5 space-y-2">
+            <div className="flex items-center justify-between px-0.5">
+              <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                <Sparkles size={12} className="text-[var(--accent)]" />
+                <span>{isEn ? 'Advanced Filter' : 'Gelişmiş Filtre'}</span>
+              </div>
+              <span className="text-[10.5px] text-[var(--text-muted)]">
+                {advGroup.combinator === 'or'
+                  ? isEn
+                    ? 'Matches ANY rule below'
+                    : 'Aşağıdaki kurallardan HERHANGİ biri'
+                  : isEn
+                    ? 'Matches ALL rules below'
+                    : 'Aşağıdaki kuralların TAMAMI'}
+              </span>
+            </div>
+
+            <div className="space-y-1.5 max-h-[340px] overflow-y-auto">
+              {advGroup.rules.map((rule, idx) => {
+                const prop = propByKey(rule.property);
+                const ops = operatorsForProperty(prop, isEn);
+                const needsValue =
+                  rule.operator !== 'is_empty' && rule.operator !== 'is_not_empty';
+                const isRichPickerProp =
+                  prop &&
+                  (prop.type === 'status' ||
+                    prop.type === 'priority' ||
+                    prop.type === 'select' ||
+                    prop.type === 'multi_select' ||
+                    prop.type === 'tags' ||
+                    prop.type === 'person' ||
+                    prop.type === 'relation' ||
+                    prop.type === 'date' ||
+                    prop.type === 'created_time');
+                const isExpanded = expandedAdvRuleId === rule.id;
+
+                const updateThisAdvRule = (patch: Partial<BaseFilterRule>) => {
+                  updateAdvGroup({
+                    rules: advGroup.rules.map((r) =>
+                      r.id === rule.id ? { ...r, ...patch } : r
+                    ),
+                  });
+                };
+
+                return (
+                  <div
+                    key={rule.id}
+                    className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-1.5"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      {/* Notion Where / AND / OR Prefix Column */}
+                      <div className="w-[56px] shrink-0 text-right pr-0.5">
+                        {idx === 0 ? (
+                          <span className="text-[11px] text-[var(--text-muted)]">
+                            {isEn ? 'Where' : 'Koşul'}
+                          </span>
+                        ) : idx === 1 ? (
+                          <select
+                            value={advGroup.combinator}
+                            onChange={(e) =>
+                              updateAdvGroup({
+                                combinator: e.target.value as 'and' | 'or',
+                              })
+                            }
+                            className="w-full bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] rounded px-1 py-0.5 text-[11px] font-semibold text-[var(--accent)] outline-none cursor-pointer"
+                          >
+                            <option value="and">{isEn ? 'And' : 'Ve'}</option>
+                            <option value="or">{isEn ? 'Or' : 'Veya'}</option>
+                          </select>
+                        ) : (
+                          <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                            {advGroup.combinator === 'or'
+                              ? isEn
+                                ? 'Or'
+                                : 'Veya'
+                              : isEn
+                                ? 'And'
+                                : 'Ve'}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Property Selector */}
+                      <select
+                        value={rule.property}
+                        onChange={(e) => {
+                          const nextProp = propByKey(e.target.value);
+                          updateThisAdvRule({
+                            property: e.target.value,
+                            operator: defaultOperatorForProperty(nextProp),
+                            value: nextProp?.type === 'checkbox' ? 'true' : '',
+                            values: undefined,
+                          });
+                        }}
+                        className="w-[112px] shrink-0 bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] rounded px-1.5 py-1 text-[11.5px] text-[var(--text-primary)] outline-none cursor-pointer"
+                      >
+                        {allProps.map((p) => (
+                          <option key={p.key} value={p.key}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
+
+                      {/* Operator Selector */}
+                      <select
+                        value={rule.operator}
+                        onChange={(e) => {
+                          const nextOp = e.target.value as BaseFilterOperator;
+                          updateThisAdvRule({
+                            operator: nextOp,
+                            ...(nextOp === 'is_empty' || nextOp === 'is_not_empty'
+                              ? { value: '', values: undefined }
+                              : {}),
+                          });
+                        }}
+                        className="w-[106px] shrink-0 bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] rounded px-1.5 py-1 text-[11.5px] text-[var(--text-secondary)] outline-none cursor-pointer"
+                      >
+                        {ops.map((o) => (
+                          <option key={o.value} value={o.value}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+
+                      {/* Value Trigger or Inline Input */}
+                      <div className="flex-1 min-w-0">
+                        {!needsValue ? (
+                          <span className="text-[11px] text-[var(--text-muted)] px-1">—</span>
+                        ) : prop?.type === 'checkbox' ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateThisAdvRule({
+                                value: rule.value === 'false' ? 'true' : 'false',
+                                values: undefined,
+                              })
+                            }
+                            className="w-full px-2 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)] text-left cursor-pointer outline-none"
+                          >
+                            {rule.value === 'false'
+                              ? isEn
+                                ? 'Unchecked'
+                                : 'İşaretsiz'
+                              : isEn
+                                ? 'Checked'
+                                : 'İşaretli'}
+                          </button>
+                        ) : isRichPickerProp ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedAdvRuleId((curr) =>
+                                curr === rule.id ? null : rule.id
+                              )
+                            }
+                            className="w-full flex items-center justify-between gap-1 px-2 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] hover:border-[var(--vsc-border-strong)] text-[11.5px] text-[var(--text-primary)] cursor-pointer outline-none"
+                          >
+                            <span className="truncate">
+                              {formatRulePillValue(rule, prop) ||
+                                (isEn ? 'Select...' : 'Seç...')}
+                            </span>
+                            <ChevronDown size={11} className="text-[var(--text-muted)] shrink-0" />
+                          </button>
+                        ) : (
+                          <input
+                            type={
+                              prop?.type === 'number' || prop?.type === 'formula'
+                                ? 'number'
+                                : 'text'
+                            }
+                            value={rule.value}
+                            onChange={(e) =>
+                              updateThisAdvRule({
+                                value: e.target.value,
+                                values: undefined,
+                              })
+                            }
+                            placeholder={isEn ? 'Value...' : 'Değer...'}
+                            className="w-full bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] rounded px-2 py-1 text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                          />
+                        )}
+                      </div>
 
                       <button
                         type="button"
                         onClick={() =>
-                          onChangeView({
-                            sorts: view.sorts.filter((_, i) => i !== idx),
+                          updateAdvGroup({
+                            rules: advGroup.rules.filter((r) => r.id !== rule.id),
                           })
                         }
+                        title={isEn ? 'Remove rule' : 'Kuralı kaldır'}
                         className="p-1 rounded hover:bg-[var(--crimson-soft)] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer outline-none shrink-0"
-                        title={isEn ? 'Remove sort' : 'Sıralamayı kaldır'}
                       >
                         <X size={12} />
                       </button>
                     </div>
-                  );
-                })}
-              </div>
 
-              <div className="pt-1.5 border-t border-[var(--vsc-border)] flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => setPickingSortProp(true)}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                >
-                  <Plus size={12} /> {isEn ? 'Add sort' : 'Sıralama ekle'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    onChangeView({ sorts: [] });
-                    closeMenu();
-                  }}
-                  className="px-2 py-1 rounded-md hover:bg-[var(--crimson-soft)] text-[11px] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer outline-none"
-                >
-                  {isEn ? 'Clear' : 'Temizle'}
-                </button>
-              </div>
+                    {isExpanded && needsValue && isRichPickerProp && (
+                      <div className="mt-2 pt-2 border-t border-[var(--vsc-border)]/70 pl-[62px]">
+                        <FilterRuleValueEditor
+                          rule={rule}
+                          prop={prop}
+                          base={base}
+                          allVaultTags={allVaultTags}
+                          compact
+                          onUpdateRule={updateThisAdvRule}
+                          onDone={() => setExpandedAdvRuleId(null)}
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-          )}
+
+            <div className="pt-1.5 border-t border-[var(--vsc-border)] flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => {
+                  const firstProp = base.properties[0];
+                  const nextId = `af-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+                  updateAdvGroup({
+                    rules: [
+                      ...advGroup.rules,
+                      {
+                        id: nextId,
+                        property: firstProp ? firstProp.key : 'title',
+                        operator: defaultOperatorForProperty(firstProp),
+                        value: firstProp?.type === 'checkbox' ? 'true' : '',
+                      },
+                    ],
+                  });
+                }}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+              >
+                <Plus size={12} /> {isEn ? 'Add filter rule' : 'Kural ekle'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onChangeView({ advancedFilters: undefined });
+                  setExpandedAdvRuleId(null);
+                  setActivePopover(null);
+                }}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--crimson-soft)] text-[11.5px] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer outline-none"
+              >
+                <Trash2 size={11} /> {isEn ? 'Delete filter' : 'Filtreyi sil'}
+              </button>
+            </div>
+          </div>
         </FloatingPanel>
       )}
-    </>
+
+      {/* ==================== POPOVER: ADD FILTER FROM PILL BAR ==================== */}
+      {activePopover?.kind === 'add-filter' && (
+        <AddFilterPropertyPopover
+          anchorEl={addFilterBtnRef.current}
+          align="left"
+          base={base}
+          hasAdvancedFilter={hasAdvanced}
+          onSelectProperty={addSimpleFilter}
+          onAddAdvancedFilter={openOrCreateAdvanced}
+          onClose={() => setActivePopover(null)}
+        />
+      )}
+    </div>
   );
 };
-
-export function toggleColumnSort(
-  currentSorts: BaseSortRule[],
-  property: string
-): BaseSortRule[] {
-  const existing = currentSorts.find((s) => s.property === property);
-  if (!existing) {
-    return [{ property, direction: 'asc' }];
-  }
-  if (existing.direction === 'asc') {
-    return [{ property, direction: 'desc' }];
-  }
-  return [];
-}

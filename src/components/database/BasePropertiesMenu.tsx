@@ -14,6 +14,8 @@ import {
   computeOptionRenameNotePatches,
   noteMatchesBase,
   renameOptionInBaseConfig,
+  reorderTableColumnOrder,
+  resolveAllColumnOrderKeys,
 } from '@shared/baseEngine';
 import { PropertyEditPopover } from './PropertyEditPopover';
 import { slugifyPropertyKey } from './AddPropertyPopover';
@@ -241,40 +243,47 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
                   {isEn ? 'Properties' : 'Özellikler'} ({base.properties.length})
                 </div>
                 <div className="max-h-56 overflow-y-auto space-y-0.5">
-                  {base.properties.map((p) => {
-                    const hidden = view.hiddenProperties.includes(p.key);
-                    const isOver = overKey === p.key && dragKey && dragKey !== p.key;
+                  {resolveAllColumnOrderKeys(base.properties, view.columnOrder).map((colKey) => {
+                    const isTitle = colKey === 'title';
+                    const p = isTitle
+                      ? null
+                      : base.properties.find((prop) => prop.key === colKey) || null;
+                    if (!isTitle && !p) return null;
+                    const hidden = !isTitle && view.hiddenProperties.includes(colKey);
+                    const isOver = overKey === colKey && dragKey && dragKey !== colKey;
                     return (
                       <div
-                        key={p.key}
+                        key={colKey}
                         draggable
                         onDragStart={(e) => {
-                          setDragKey(p.key);
-                          e.dataTransfer.setData('text/plain', p.key);
+                          setDragKey(colKey);
+                          e.dataTransfer.setData('text/plain', colKey);
                           e.dataTransfer.effectAllowed = 'move';
                         }}
                         onDragOver={(e) => {
-                          if (!dragKey || dragKey === p.key) return;
+                          if (!dragKey || dragKey === colKey) return;
                           e.preventDefault();
-                          setOverKey(p.key);
+                          setOverKey(colKey);
                         }}
                         onDragLeave={() => {
-                          setOverKey((curr) => (curr === p.key ? null : curr));
+                          setOverKey((curr) => (curr === colKey ? null : curr));
                         }}
                         onDrop={(e) => {
                           e.preventDefault();
                           const fromKey = dragKey || e.dataTransfer.getData('text/plain');
                           setDragKey(null);
                           setOverKey(null);
-                          if (fromKey && fromKey !== p.key) {
-                            onUpdateBase({
-                              ...base,
-                              properties: reorderBaseProperties(
-                                base.properties,
-                                fromKey,
-                                p.key
-                              ),
-                            });
+                          if (fromKey && fromKey !== colKey) {
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            const placeAfter = e.clientY >= rect.top + rect.height / 2;
+                            const nextOrder = reorderTableColumnOrder(
+                              base.properties,
+                              view.columnOrder,
+                              fromKey,
+                              colKey,
+                              placeAfter
+                            );
+                            onChangeView({ columnOrder: nextOrder });
                           }
                         }}
                         onDragEnd={() => {
@@ -282,8 +291,8 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
                           setOverKey(null);
                         }}
                         className={`flex items-center justify-between gap-1.5 px-1.5 py-1 rounded-md hover:bg-[var(--vsc-hover)] transition ${
-                          dragKey === p.key ? 'opacity-45' : ''
-                        } ${isOver ? 'border-t-2 border-[var(--text-primary)]' : 'border-t-2 border-transparent'}`}
+                          dragKey === colKey ? 'opacity-45' : ''
+                        } ${isOver ? 'border-t-2 border-[var(--accent)]' : 'border-t-2 border-transparent'}`}
                       >
                         <span
                           className="text-[var(--text-muted)] cursor-grab active:cursor-grabbing shrink-0"
@@ -291,56 +300,74 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
                         >
                           <GripVertical size={12} />
                         </span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditingProp({ key: p.key, anchorEl: e.currentTarget });
-                            setPanel(null);
-                          }}
-                          className="min-w-0 flex-1 text-left cursor-pointer outline-none"
-                          title={isEn ? 'Edit property' : 'Özelliği düzenle'}
-                        >
-                          <div className="truncate text-[var(--text-primary)]">
-                            {p.label}
-                          </div>
-                          <div className="text-[10px] text-[var(--text-muted)]">
-                            {p.type}
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditingProp({ key: p.key, anchorEl: e.currentTarget });
-                            setPanel(null);
-                          }}
-                          className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                          title={isEn ? 'Edit property' : 'Özelliği düzenle'}
-                        >
-                          <SlidersHorizontal size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const nextHidden = hidden
-                              ? view.hiddenProperties.filter((k) => k !== p.key)
-                              : [...view.hiddenProperties, p.key];
-                            onChangeView({ hiddenProperties: nextHidden });
-                          }}
-                          className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                          title={hidden ? (isEn ? 'Show' : 'Göster') : isEn ? 'Hide' : 'Gizle'}
-                        >
-                          {hidden ? <EyeOff size={13} /> : <Eye size={13} />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteProperty(p.key)}
-                          className="p-1 text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer outline-none"
-                          title={isEn ? 'Delete property' : 'Özelliği sil'}
-                        >
-                          <Trash2 size={12} />
-                        </button>
+                        {isTitle ? (
+                          <>
+                            <div className="min-w-0 flex-1 text-left">
+                              <div className="truncate text-[var(--text-primary)] font-medium">
+                                {base.titleLabel || (isEn ? 'Note' : 'Not')}
+                              </div>
+                              <div className="text-[10px] text-[var(--text-muted)]">
+                                {isEn ? 'title · always visible' : 'başlık · her zaman görünür'}
+                              </div>
+                            </div>
+                            <span className="p-1 text-[var(--text-muted)]/50">
+                              <Eye size={13} />
+                            </span>
+                          </>
+                        ) : p ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingProp({ key: p.key, anchorEl: e.currentTarget });
+                                setPanel(null);
+                              }}
+                              className="min-w-0 flex-1 text-left cursor-pointer outline-none"
+                              title={isEn ? 'Edit property' : 'Özelliği düzenle'}
+                            >
+                              <div className="truncate text-[var(--text-primary)]">
+                                {p.label}
+                              </div>
+                              <div className="text-[10px] text-[var(--text-muted)]">
+                                {p.type}
+                              </div>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingProp({ key: p.key, anchorEl: e.currentTarget });
+                                setPanel(null);
+                              }}
+                              className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                              title={isEn ? 'Edit property' : 'Özelliği düzenle'}
+                            >
+                              <SlidersHorizontal size={12} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextHidden = hidden
+                                  ? view.hiddenProperties.filter((k) => k !== p.key)
+                                  : [...view.hiddenProperties, p.key];
+                                onChangeView({ hiddenProperties: nextHidden });
+                              }}
+                              className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                              title={hidden ? (isEn ? 'Show' : 'Göster') : isEn ? 'Hide' : 'Gizle'}
+                            >
+                              {hidden ? <EyeOff size={13} /> : <Eye size={13} />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteProperty(p.key)}
+                              className="p-1 text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer outline-none"
+                              title={isEn ? 'Delete property' : 'Özelliği sil'}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </>
+                        ) : null}
                       </div>
                     );
                   })}

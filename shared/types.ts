@@ -73,7 +73,9 @@ export type BaseFilterOperator =
   | 'is_empty'
   | 'is_not_empty'
   | 'gt'
-  | 'lt';
+  | 'lt'
+  | 'gte'
+  | 'lte';
 
 export type BaseNumberDisplay = 'number' | 'bar' | 'ring';
 
@@ -159,6 +161,11 @@ export interface BaseFilterRule {
   values?: string[];
 }
 
+export interface BaseFilterGroup {
+  combinator: 'and' | 'or';
+  rules: BaseFilterRule[];
+}
+
 export interface BaseSortRule {
   property: string;
   direction: 'asc' | 'desc';
@@ -172,8 +179,12 @@ export interface BaseViewConfig {
   tableGroupBy?: string;
   dateProperty?: string;
   filters: BaseFilterRule[];
+  /** Optional Notion-style Advanced Filter group supporting AND / OR combinator */
+  advancedFilters?: BaseFilterGroup;
   sorts: BaseSortRule[];
   hiddenProperties: string[];
+  /** Unified column order including 'title' and property keys (allows placing properties left of Title) */
+  columnOrder?: string[];
   calculations: Record<string, BaseCalculationType>;
   subItemProperty?: string;
   showPageIcon?: boolean;

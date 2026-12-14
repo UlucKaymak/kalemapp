@@ -22,7 +22,11 @@ import {
   BasePropertyCell,
   getOptionColors,
 } from './BasePropertyCell';
-import { FilterSortTriggers } from './BaseFilterSortBar';
+import {
+  FilterSortPillBar,
+  FilterSortTriggers,
+  type FilterSortBarRequest,
+} from './BaseFilterSortBar';
 import { BaseViewsBar } from './BaseViewsBar';
 import { BasePropertiesTrigger } from './BasePropertiesMenu';
 import { BaseSubItemsTrigger } from './BaseSubItemsMenu';
@@ -253,6 +257,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const now = new Date();
   const [calYear, setCalYear] = useState(now.getFullYear());
   const [calMonth, setCalMonth] = useState(now.getMonth());
+  const [filterBarHidden, setFilterBarHidden] = useState(false);
+  const [filterBarRequest, setFilterBarRequest] = useState<FilterSortBarRequest | null>(null);
 
   const activeView: BaseViewConfig = useMemo(() => {
     return (
@@ -281,9 +287,17 @@ export const BaseView: React.FC<BaseViewProps> = ({
         base.properties,
         activeView.filters,
         activeView.sorts,
-        search
+        search,
+        activeView.advancedFilters
       ),
-    [baseNotes, base.properties, activeView.filters, activeView.sorts, search]
+    [
+      baseNotes,
+      base.properties,
+      activeView.filters,
+      activeView.sorts,
+      search,
+      activeView.advancedFilters,
+    ]
   );
 
   const visibleProps = useMemo(
@@ -344,7 +358,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
       base.properties,
       activeView.filters,
       effectiveOverrides,
-      customTitle
+      customTitle,
+      'New Page',
+      activeView.advancedFilters
     );
 
     const created = await onCreateRecord(
@@ -1000,6 +1016,20 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 <FilterSortTriggers
                   base={base}
                   view={activeView}
+                  barOpen={!filterBarHidden}
+                  onToggleBar={() => setFilterBarHidden((v) => !v)}
+                  onOpenBarForRule={(ruleId) => {
+                    setFilterBarHidden(false);
+                    setFilterBarRequest({ type: 'rule', ruleId, nonce: Date.now() });
+                  }}
+                  onOpenBarForAdvanced={() => {
+                    setFilterBarHidden(false);
+                    setFilterBarRequest({ type: 'advanced', nonce: Date.now() });
+                  }}
+                  onOpenBarForSort={() => {
+                    setFilterBarHidden(false);
+                    setFilterBarRequest({ type: 'sort', nonce: Date.now() });
+                  }}
                   onChangeView={patchActiveView}
                 />
 
@@ -1105,6 +1135,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
               {toolsCollapsed ? <ChevronLeft size={14} /> : <ChevronRight size={14} />}
               {toolsCollapsed &&
                 (activeView.filters.length > 0 ||
+                  Boolean(activeView.advancedFilters?.rules.length) ||
                   activeView.sorts.length > 0 ||
                   Boolean(activeView.tableGroupBy) ||
                   Boolean(search.trim())) && (
@@ -1113,6 +1144,16 @@ export const BaseView: React.FC<BaseViewProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Notion-Style Inline Filter & Sort Pill Bar */}
+        <FilterSortPillBar
+          base={base}
+          view={activeView}
+          visible={!filterBarHidden}
+          openRequest={filterBarRequest}
+          onChangeView={patchActiveView}
+          onHideBar={() => setFilterBarHidden(false)}
+        />
       </div>
 
       {/* ================= ACTIVE BASE VIEW CONTENT ================= */}

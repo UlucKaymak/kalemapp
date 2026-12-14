@@ -263,7 +263,21 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
     const nextViews = base.views.map((v) => ({
       ...v,
       hiddenProperties: v.hiddenProperties.filter((k) => k !== prop.key),
+      ...(v.columnOrder
+        ? { columnOrder: v.columnOrder.filter((k) => k !== prop.key) }
+        : {}),
       filters: v.filters.filter((f) => f.property !== prop.key),
+      ...(v.advancedFilters
+        ? {
+            advancedFilters:
+              v.advancedFilters.rules.filter((f) => f.property !== prop.key).length > 0
+                ? {
+                    ...v.advancedFilters,
+                    rules: v.advancedFilters.rules.filter((f) => f.property !== prop.key),
+                  }
+                : undefined,
+          }
+        : {}),
       sorts: v.sorts.filter((s) => s.property !== prop.key),
       tableGroupBy: v.tableGroupBy === prop.key ? undefined : v.tableGroupBy,
       subItemProperty: v.subItemProperty === prop.key ? undefined : v.subItemProperty,
@@ -276,14 +290,25 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
   const handleAddQuickFilter = () => {
     const existing = view.filters.some((f) => f.property === target.propKey);
     if (!existing) {
+      const defaultOp =
+        prop &&
+        (prop.type === 'status' ||
+          prop.type === 'select' ||
+          prop.type === 'priority' ||
+          prop.type === 'person' ||
+          prop.type === 'checkbox' ||
+          prop.type === 'date' ||
+          prop.type === 'created_time')
+          ? 'equals'
+          : 'contains';
       onChangeView({
         filters: [
           ...view.filters,
           {
             id: `f-${Date.now()}`,
             property: target.propKey,
-            operator: 'is_not_empty',
-            value: '',
+            operator: defaultOp,
+            value: prop?.type === 'checkbox' ? 'true' : '',
           },
         ],
       });

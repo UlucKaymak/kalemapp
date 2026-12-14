@@ -17,7 +17,9 @@ import {
   computeSubItemProgress,
   noteMatchesBase,
   renameOptionInBaseConfig,
+  reorderTableColumnOrder,
   resolveSubItemConfig,
+  resolveTableColumnOrder,
   toStringList,
 } from '@shared/baseEngine';
 import {
@@ -26,7 +28,6 @@ import {
   TagPill,
   getOptionColors,
 } from './BasePropertyCell';
-import { reorderBaseProperties } from './BasePropertiesMenu';
 import { AddPropertyPopover, slugifyPropertyKey } from './AddPropertyPopover';
 import { PropertyEditPopover } from './PropertyEditPopover';
 import { BaseInlineTitleEditor } from './BaseInlineTitleEditor';
@@ -159,8 +160,11 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [addingGroup, setAddingGroup] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
-  const [dragPropKey, setDragPropKey] = useState<string | null>(null);
-  const [overPropKey, setOverPropKey] = useState<string | null>(null);
+  const [dragColKey, setDragColKey] = useState<string | null>(null);
+  const [overColTarget, setOverColTarget] = useState<{
+    key: string;
+    placeAfter: boolean;
+  } | null>(null);
   const [dragRowId, setDragRowId] = useState<string | null>(null);
   const [dropTargetRowId, setDropTargetRowId] = useState<string | null>(null);
   const [dropOnRootActive, setDropOnRootActive] = useState(false);
@@ -361,24 +365,69 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   const getColWidth = (prop: BasePropertyDef) =>
     liveColWidths[prop.key] ?? defaultColumnWidth(prop);
 
-  // Notion Pro Frozen Columns sticky left offset calculation
+  // Unified ordered visible columns (Title + visible properties — supports properties left of Title!)
+  const orderedColumns = useMemo(
+    () =>
+      resolveTableColumnOrder(
+        base.properties,
+        view.hiddenProperties,
+        view.columnOrder
+      ),
+    [base.properties, view.hiddenProperties, view.columnOrder]
+  );
+
+  const titleColumnIndex = useMemo(() => {
+    const idx = orderedColumns.findIndex((c) => c.kind === 'title');
+    return idx >= 0 ? idx : 0;
+  }, [orderedColumns]);
+
+  const handleColumnDrop = (
+    e: React.DragEvent,
+    targetKey: string,
+    placeAfter: boolean
+  ) => {
+    e.preventDefault();
+    const fromKey =
+      dragColKey || e.dataTransfer.getData('text/kalem-col-key') || e.dataTransfer.getData('text/plain');
+    setDragColKey(null);
+    setOverColTarget(null);
+    if (!fromKey || fromKey === targetKey) return;
+    const nextOrder = reorderTableColumnOrder(
+      base.properties,
+      view.columnOrder,
+      fromKey,
+      targetKey,
+      placeAfter
+    );
+    onChangeView({ columnOrder: nextOrder });
+  };
+
+  // Notion Pro Frozen Columns sticky left offset calculation (works with arbitrary column order!)
   const frozenMeta = useMemo(() => {
     const offsets = new Map<string, number>();
-    let lastFrozenKey: string | null = view.frozenColumnKey === 'title' ? 'title' : null;
-    if (view.frozenColumnKey && view.frozenColumnKey !== 'title') {
-      const targetIdx = visibleProps.findIndex((p) => p.key === view.frozenColumnKey);
+    let lastFrozenKey: string | null = null;
+    if (view.frozenColumnKey) {
+      const targetIdx = orderedColumns.findIndex(
+        (c) => c.key === view.frozenColumnKey
+      );
       if (targetIdx !== -1) {
-        let acc = titleWidth;
+        let acc = 0;
         for (let i = 0; i <= targetIdx; i++) {
-          const p = visibleProps[i];
-          offsets.set(p.key, acc);
-          acc += liveColWidths[p.key] ?? defaultColumnWidth(p);
+          const col = orderedColumns[i];
+          offsets.set(col.key, acc);
+          acc +=
+            col.kind === 'title'
+              ? titleWidth
+              : (liveColWidths[col.prop.key] ?? defaultColumnWidth(col.prop));
         }
         lastFrozenKey = view.frozenColumnKey;
       }
+    } else if (orderedColumns[0]?.kind === 'title') {
+      // Default behavior when Title is leftmost column: keep Title softly sticky at left-0
+      offsets.set('title', 0);
     }
     return { offsets, lastFrozenKey };
-  }, [view.frozenColumnKey, visibleProps, titleWidth, liveColWidths]);
+  }, [view.frozenColumnKey, orderedColumns, titleWidth, liveColWidths]);
 
   const showPageIcon = view.showPageIcon !== false;
   const wrapTitle = Boolean(view.wrapTitle);
@@ -509,237 +558,251 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
             isDimmed ? 'opacity-55 hover:opacity-90' : ''
           }`}
         >
-          {/* Sticky Title Cell with Multi-level Hierarchy Indentation, Drag Handle & Hover "AÇ" Button */}
-          <td
-            style={{ width: titleWidth, minWidth: titleWidth, maxWidth: titleWidth }}
-            className={`sticky left-0 z-10 border-r border-[var(--vsc-border)]/75 py-1.5 px-2.5 align-middle transition-colors relative ${
-              isValidDropTarget
-                ? 'bg-[var(--accent-soft)]'
-                : 'bg-[var(--vsc-editor-bg)] group-hover/row:bg-[var(--vsc-sidebar-bg)]'
-            } ${
-              frozenMeta.lastFrozenKey === 'title'
-                ? 'border-r-[var(--accent)]/45 shadow-[2px_0_6px_rgba(0,0,0,0.12)]'
-                : ''
-            }`}
-          >
-            {/* Subtle vertical hierarchy guide lines for nested depths */}
-            {depth > 0 &&
-              Array.from({ length: depth }).map((_, levelIdx) => (
-                <span
-                  key={levelIdx}
-                  aria-hidden="true"
-                  style={{ left: 10 + levelIdx * 22 + 7 }}
-                  className="pointer-events-none absolute top-0 bottom-0 w-px bg-[var(--vsc-border)]/70"
-                />
-              ))}
-
-            <div
-              className="flex items-center gap-1 min-w-0 relative"
-              style={{ paddingLeft: indentPx }}
-            >
-              {canDragReparent && (
-                <span
-                  draggable
-                  onDragStart={(e) => {
-                    e.stopPropagation();
-                    setDragRowId(rec.id);
-                    e.dataTransfer.setData('text/kalem-row-id', rec.id);
-                    e.dataTransfer.effectAllowed = 'move';
+          {/* Ordered Columns (Title + Property Cells — supports properties left of Title!) */}
+          {orderedColumns.map((col) => {
+            if (col.kind === 'title') {
+              const titleFrozenLeft = frozenMeta.offsets.get('title');
+              const isTitleFrozen = titleFrozenLeft !== undefined;
+              return (
+                <td
+                  key="__title__"
+                  style={{
+                    width: titleWidth,
+                    minWidth: titleWidth,
+                    maxWidth: titleWidth,
+                    ...(isTitleFrozen ? { left: titleFrozenLeft } : {}),
                   }}
-                  onDragEnd={() => {
-                    setDragRowId(null);
-                    setDropTargetRowId(null);
-                    setDropOnRootActive(false);
-                  }}
-                  title={
-                    isEn
-                      ? 'Drag onto a row to nest as sub-item'
-                      : 'Alt öğe yapmak için başka bir satırın üzerine sürükle'
-                  }
-                  className="opacity-0 group-hover/row:opacity-65 hover:!opacity-100 -ml-1.5 w-3.5 h-4 flex items-center justify-center text-[var(--text-muted)] cursor-grab active:cursor-grabbing shrink-0"
-                >
-                  <GripVertical size={11} />
-                </span>
-              )}
-
-              {subConfig.enabled && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (hasChildren) {
-                      setExpandedParents((prev) => ({
-                        ...prev,
-                        [rec.id]: !prev[rec.id],
-                      }));
-                    }
-                  }}
-                  className={`w-4 h-4 flex items-center justify-center rounded text-[var(--text-muted)] shrink-0 outline-none ${
-                    hasChildren
-                      ? 'hover:bg-[var(--vsc-subtle)] hover:text-[var(--text-primary)] cursor-pointer'
-                      : 'opacity-0 pointer-events-none'
+                  className={`border-r border-[var(--vsc-border)]/75 py-1.5 px-2.5 align-middle transition-colors relative ${
+                    isTitleFrozen
+                      ? isValidDropTarget
+                        ? 'sticky z-10 bg-[var(--accent-soft)]'
+                        : 'sticky z-10 bg-[var(--vsc-editor-bg)] group-hover/row:bg-[var(--vsc-sidebar-bg)]'
+                      : ''
+                  } ${
+                    frozenMeta.lastFrozenKey === 'title'
+                      ? 'border-r-[var(--accent)]/45 shadow-[2px_0_6px_rgba(0,0,0,0.12)]'
+                      : ''
                   }`}
-                  title={
-                    hasChildren
-                      ? isEn
-                        ? totalDescendants > children.length
-                          ? `${children.length} direct (${totalDescendants} total) sub-items`
-                          : `${children.length} sub-item${children.length === 1 ? '' : 's'}`
-                        : totalDescendants > children.length
-                          ? `${children.length} doğrudan (toplam ${totalDescendants}) alt öğe`
-                          : `${children.length} alt öğe`
-                      : undefined
-                  }
                 >
-                  <ChevronRight
-                    size={12}
-                    className="transition-transform"
-                    style={{ transform: isExpanded ? 'rotate(90deg)' : 'rotate(0deg)' }}
-                  />
-                </button>
-              )}
-
-              {onRenameRecord && activeEditingId === rec.id ? (
-                <div
-                  className="flex items-center gap-1.5 min-w-0 flex-1"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {showPageIcon && (
-                    <AppIcon
-                      icon={rec.icon}
-                      fallback="file-text"
-                      size={13}
-                      className="text-[var(--text-muted)] shrink-0"
-                    />
-                  )}
-                  <BaseInlineTitleEditor
-                    initialTitle={rec.title}
-                    placeholder={isEn ? 'Page title...' : 'Sayfa başlığı...'}
-                    onCommit={async (nextTitle) => {
-                      setEditingRecordId(null);
-                      await onRenameRecord(rec.id, nextTitle);
-                    }}
-                    onCancel={() => setEditingRecordId(null)}
-                  />
-                </div>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      if (onRenameRecord && !e.metaKey && !e.ctrlKey) {
-                        e.stopPropagation();
-                        setEditingRecordId(rec.id);
-                        return;
-                      }
-                      onOpenRecord(rec.id, e);
-                    }}
-                    className={`flex items-center gap-1.5 text-left min-w-0 flex-1 outline-none ${
-                      onRenameRecord ? 'cursor-text' : 'cursor-pointer'
-                    }`}
-                    title={
-                      onRenameRecord
-                        ? `${stripInlineLinksToPlainText(rec.title)} (${
-                            isEn
-                              ? 'Click to rename · ⌘+Click to open'
-                              : 'Adını düzenlemek için tıkla · Açmak için ⌘+Tık'
-                          })`
-                        : stripInlineLinksToPlainText(rec.title)
-                    }
-                  >
-                    {showPageIcon && (
-                      <AppIcon
-                        icon={rec.icon}
-                        fallback="file-text"
-                        size={13}
-                        className="text-[var(--text-muted)]"
-                      />
-                    )}
-                    <span
-                      className={`font-medium text-[12.5px] text-[var(--text-primary)] ${
-                        wrapTitle ? 'whitespace-normal break-words leading-snug' : 'truncate'
-                      }`}
-                    >
-                      <InlineLinkedText text={rec.title} iconSize={12} />
-                    </span>
-                    {hasChildren && progress && (
+                  {/* Subtle vertical hierarchy guide lines for nested depths */}
+                  {depth > 0 &&
+                    Array.from({ length: depth }).map((_, levelIdx) => (
                       <span
-                        className={`text-[10px] font-mono-code px-1 py-0.2 rounded shrink-0 ${
-                          progress.hasCompletionProp &&
-                          progress.done === progress.total &&
-                          progress.total > 0
-                            ? 'bg-[var(--pill-green-bg)] text-[var(--pill-green-fg)]'
-                            : 'bg-[var(--vsc-subtle)] text-[var(--text-muted)]'
-                        }`}
+                        key={levelIdx}
+                        aria-hidden="true"
+                        style={{ left: 10 + levelIdx * 22 + 7 }}
+                        className="pointer-events-none absolute top-0 bottom-0 w-px bg-[var(--vsc-border)]/70"
+                      />
+                    ))}
+
+                  <div
+                    className="flex items-center gap-1 min-w-0 relative"
+                    style={{ paddingLeft: indentPx }}
+                  >
+                    {canDragReparent && (
+                      <span
+                        draggable
+                        onDragStart={(e) => {
+                          e.stopPropagation();
+                          setDragRowId(rec.id);
+                          e.dataTransfer.setData('text/kalem-row-id', rec.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        onDragEnd={() => {
+                          setDragRowId(null);
+                          setDropTargetRowId(null);
+                          setDropOnRootActive(false);
+                        }}
                         title={
-                          progress.hasCompletionProp
-                            ? isEn
-                              ? `${progress.done}/${progress.total} completed (${totalDescendants} total)`
-                              : `${progress.done}/${progress.total} tamamlandı (toplam ${totalDescendants})`
-                            : isEn
-                              ? `${totalDescendants} sub-item${totalDescendants === 1 ? '' : 's'}`
-                              : `${totalDescendants} alt öğe`
+                          isEn
+                            ? 'Drag onto a row to nest as sub-item'
+                            : 'Alt öğe yapmak için başka bir satırın üzerine sürükle'
                         }
+                        className="opacity-0 group-hover/row:opacity-65 hover:!opacity-100 -ml-1.5 w-3.5 h-4 flex items-center justify-center text-[var(--text-muted)] cursor-grab active:cursor-grabbing shrink-0"
                       >
-                        {progress.hasCompletionProp
-                          ? `${progress.done}/${progress.total}`
-                          : children.length}
+                        <GripVertical size={11} />
                       </span>
                     )}
-                  </button>
 
-                  {/* Signature Notion Row-Hover Promote, "+ Alt" & "AÇ" (Side Peek) Pills */}
-                  <div className="opacity-0 group-hover/row:opacity-100 flex items-center gap-1 shrink-0 transition-opacity">
-                    {subConfig.enabled && subConfig.parentKey && depth > 0 && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void handleReparentRow(rec.id, null);
-                        }}
-                        className="p-0.5 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                        title={isEn ? 'Move to top level' : 'Üst düzeye çıkar'}
-                      >
-                        <CornerLeftUp size={10} />
-                      </button>
-                    )}
                     {subConfig.enabled && (
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          startInlineSubItem(rec);
+                          if (hasChildren) {
+                            setExpandedParents((prev) => ({
+                              ...prev,
+                              [rec.id]: !prev[rec.id],
+                            }));
+                          }
                         }}
-                        className="px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                        title={isEn ? 'Add sub-item' : 'Alt öğe ekle'}
+                        className={`w-4 h-4 flex items-center justify-center rounded text-[var(--text-muted)] shrink-0 outline-none ${
+                          hasChildren
+                            ? 'hover:bg-[var(--vsc-subtle)] hover:text-[var(--text-primary)] cursor-pointer'
+                            : 'opacity-0 pointer-events-none'
+                        }`}
+                        title={
+                          hasChildren
+                            ? isEn
+                              ? totalDescendants > children.length
+                                ? `${children.length} direct (${totalDescendants} total) sub-items`
+                                : `${children.length} sub-item${children.length === 1 ? '' : 's'}`
+                              : totalDescendants > children.length
+                                ? `${children.length} doğrudan (toplam ${totalDescendants}) alt öğe`
+                                : `${children.length} alt öğe`
+                            : undefined
+                        }
                       >
-                        {isEn ? '+ Sub' : '+ Alt'}
+                        <ChevronRight
+                          size={12}
+                          className="transition-transform"
+                          style={{ transform: isExpanded ? 'rotate(90deg)' : 'rotate(0deg)' }}
+                        />
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenRecord(rec.id, e);
-                      }}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/90 bg-[var(--vsc-elevated)] text-[10px] font-medium uppercase tracking-wide text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer outline-none"
-                      title={
-                        isEn
-                          ? 'Open in side peek (⌘+Click: full page)'
-                          : 'Yan panelde aç (⌘+Tık: tam sayfa)'
-                      }
-                    >
-                      <PanelRightOpen size={10} />
-                      <span>{isEn ? 'Open' : 'Aç'}</span>
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          </td>
 
-          {/* Property Cells with Crisp Vertical Hairline Dividers + Freeze + Wrap */}
-          {visibleProps.map((prop) => {
+                    {onRenameRecord && activeEditingId === rec.id ? (
+                      <div
+                        className="flex items-center gap-1.5 min-w-0 flex-1"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {showPageIcon && (
+                          <AppIcon
+                            icon={rec.icon}
+                            fallback="file-text"
+                            size={13}
+                            className="text-[var(--text-muted)] shrink-0"
+                          />
+                        )}
+                        <BaseInlineTitleEditor
+                          initialTitle={rec.title}
+                          placeholder={isEn ? 'Page title...' : 'Sayfa başlığı...'}
+                          onCommit={async (nextTitle) => {
+                            setEditingRecordId(null);
+                            await onRenameRecord(rec.id, nextTitle);
+                          }}
+                          onCancel={() => setEditingRecordId(null)}
+                        />
+                      </div>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            if (onRenameRecord && !e.metaKey && !e.ctrlKey) {
+                              e.stopPropagation();
+                              setEditingRecordId(rec.id);
+                              return;
+                            }
+                            onOpenRecord(rec.id, e);
+                          }}
+                          className={`flex items-center gap-1.5 text-left min-w-0 flex-1 outline-none ${
+                            onRenameRecord ? 'cursor-text' : 'cursor-pointer'
+                          }`}
+                          title={
+                            onRenameRecord
+                              ? `${stripInlineLinksToPlainText(rec.title)} (${
+                                  isEn
+                                    ? 'Click to rename · ⌘+Click to open'
+                                    : 'Adını düzenlemek için tıkla · Açmak için ⌘+Tık'
+                                })`
+                              : stripInlineLinksToPlainText(rec.title)
+                          }
+                        >
+                          {showPageIcon && (
+                            <AppIcon
+                              icon={rec.icon}
+                              fallback="file-text"
+                              size={13}
+                              className="text-[var(--text-muted)]"
+                            />
+                          )}
+                          <span
+                            className={`font-medium text-[12.5px] text-[var(--text-primary)] ${
+                              wrapTitle ? 'whitespace-normal break-words leading-snug' : 'truncate'
+                            }`}
+                          >
+                            <InlineLinkedText text={rec.title} iconSize={12} />
+                          </span>
+                          {hasChildren && progress && (
+                            <span
+                              className={`text-[10px] font-mono-code px-1 py-0.2 rounded shrink-0 ${
+                                progress.hasCompletionProp &&
+                                progress.done === progress.total &&
+                                progress.total > 0
+                                  ? 'bg-[var(--pill-green-bg)] text-[var(--pill-green-fg)]'
+                                  : 'bg-[var(--vsc-subtle)] text-[var(--text-muted)]'
+                              }`}
+                              title={
+                                progress.hasCompletionProp
+                                  ? isEn
+                                    ? `${progress.done}/${progress.total} completed (${totalDescendants} total)`
+                                    : `${progress.done}/${progress.total} tamamlandı (toplam ${totalDescendants})`
+                                  : isEn
+                                    ? `${totalDescendants} sub-item${totalDescendants === 1 ? '' : 's'}`
+                                    : `${totalDescendants} alt öğe`
+                              }
+                            >
+                              {progress.hasCompletionProp
+                                ? `${progress.done}/${progress.total}`
+                                : children.length}
+                            </span>
+                          )}
+                        </button>
+
+                        {/* Signature Notion Row-Hover Promote, "+ Alt" & "AÇ" (Side Peek) Pills */}
+                        <div className="opacity-0 group-hover/row:opacity-100 flex items-center gap-1 shrink-0 transition-opacity">
+                          {subConfig.enabled && subConfig.parentKey && depth > 0 && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleReparentRow(rec.id, null);
+                              }}
+                              className="p-0.5 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                              title={isEn ? 'Move to top level' : 'Üst düzeye çıkar'}
+                            >
+                              <CornerLeftUp size={10} />
+                            </button>
+                          )}
+                          {subConfig.enabled && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                startInlineSubItem(rec);
+                              }}
+                              className="px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                              title={isEn ? 'Add sub-item' : 'Alt öğe ekle'}
+                            >
+                              {isEn ? '+ Sub' : '+ Alt'}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenRecord(rec.id, e);
+                            }}
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/90 bg-[var(--vsc-elevated)] text-[10px] font-medium uppercase tracking-wide text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer outline-none"
+                            title={
+                              isEn
+                                ? 'Open in side peek (⌘+Click: full page)'
+                                : 'Yan panelde aç (⌘+Tık: tam sayfa)'
+                            }
+                          >
+                            <PanelRightOpen size={10} />
+                            <span>{isEn ? 'Open' : 'Aç'}</span>
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </td>
+              );
+            }
+
+            const prop = col.prop;
             const w = getColWidth(prop);
             const frozenLeft = frozenMeta.offsets.get(prop.key);
             const isFrozen = frozenLeft !== undefined;
@@ -828,11 +891,23 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
         {((isExpanded && hasChildren) || isAddingSubHere) && (
           <>
             {isExpanded && children.map((child) => renderRow(child, depth + 1, nextAncestors))}
-            {/* Notion-style inline "+ New sub-item" row (or active inline title input) aligned at child depth */}
+            {/* Notion-style inline "+ New sub-item" row aligned directly under the Title column */}
             <tr className="border-b border-[var(--vsc-border)]/55 hover:bg-[var(--notion-hover)]/60 transition-colors">
+              {titleColumnIndex > 0 && <td colSpan={titleColumnIndex} />}
               <td
-                style={{ width: titleWidth, minWidth: titleWidth, maxWidth: titleWidth }}
-                className="sticky left-0 z-10 bg-[var(--vsc-editor-bg)] py-1 px-2.5 relative"
+                style={{
+                  width: titleWidth,
+                  minWidth: titleWidth,
+                  maxWidth: titleWidth,
+                  ...(frozenMeta.offsets.get('title') !== undefined
+                    ? { left: frozenMeta.offsets.get('title') }
+                    : {}),
+                }}
+                className={`${
+                  frozenMeta.offsets.get('title') !== undefined
+                    ? 'sticky z-10 bg-[var(--vsc-editor-bg)]'
+                    : ''
+                } py-1 px-2.5 relative`}
               >
                 {Array.from({ length: depth + 1 }).map((_, levelIdx) => (
                   <span
@@ -890,7 +965,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                   )}
                 </div>
               </td>
-              <td colSpan={visibleProps.length + 1} />
+              <td colSpan={orderedColumns.length - titleColumnIndex} />
             </tr>
           </>
         )}
@@ -901,123 +976,66 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   const renderTableHeader = () => (
     <thead>
       <tr className="border-b border-[var(--vsc-border)]/80 text-[var(--text-muted)] text-[12px]">
-        {/* Sticky Left Name Column Header (Click or Right-Click -> Notion Column Menu) */}
-        <th
-          style={{ width: titleWidth, minWidth: titleWidth, maxWidth: titleWidth }}
-          onContextMenu={(e) => openColumnMenu(e, true, 'title')}
-          className={`sticky left-0 z-20 bg-[var(--vsc-editor-bg)] border-r border-[var(--vsc-border)]/60 py-1.5 px-2.5 font-normal whitespace-nowrap select-none relative hover:bg-[var(--notion-hover)] transition-colors ${
-            frozenMeta.lastFrozenKey === 'title'
-              ? 'border-r-[var(--accent)]/45 shadow-[2px_0_6px_rgba(0,0,0,0.12)]'
-              : ''
-          }`}
-        >
-          <div className="flex items-center gap-1 min-w-0">
-            <button
-              type="button"
-              onClick={(e) => openColumnMenu(e, true, 'title')}
-              title={
-                base.titleDescription ||
-                (isEn
-                  ? 'Click or right-click for column settings'
-                  : 'Sütun ayarları için tıkla veya sağ tıkla')
-              }
-              className="flex-1 min-w-0 inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] cursor-pointer outline-none text-left"
-            >
-              <PropertyTypeIcon type="title" />
-              <span className="truncate">{base.titleLabel || (isEn ? 'Note' : 'Not')}</span>
-              {view.frozenColumnKey === 'title' && (
-                <Pin size={10} className="text-[var(--accent)] shrink-0" />
-              )}
-              {view.sorts.find((s) => s.property === 'title')?.direction === 'asc' && (
-                <ArrowUp size={11} className="text-[var(--text-primary)] shrink-0" />
-              )}
-              {view.sorts.find((s) => s.property === 'title')?.direction === 'desc' && (
-                <ArrowDown size={11} className="text-[var(--text-primary)] shrink-0" />
-              )}
-            </button>
-            {hasAnyHierarchy && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleAllParents();
-                }}
-                title={
-                  allParentsExpanded
-                    ? isEn
-                      ? 'Collapse all sub-items'
-                      : 'Tüm alt öğeleri daralt'
-                    : isEn
-                      ? 'Expand all sub-items'
-                      : 'Tüm alt öğeleri genişlet'
-                }
-                className="p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0"
-              >
-                {allParentsExpanded ? (
-                  <ChevronsDownUp size={12} />
-                ) : (
-                  <ChevronsUpDown size={12} />
-                )}
-              </button>
-            )}
-          </div>
-
-          {/* Column Resize Handle */}
-          <div
-            onMouseDown={(e) => startColumnResize(e, '__title__', titleWidth)}
-            onClick={(e) => e.stopPropagation()}
-            title={isEn ? 'Resize width' : 'Genişliği ayarla'}
-            className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-[var(--accent)]/50 transition-colors"
-          />
-        </th>
-
-        {/* Property Column Headers (Click/Right-Click Menu + Drag Reorder + Drag Resize) */}
-        {visibleProps.map((prop) => {
-          const w = getColWidth(prop);
-          const colSort = view.sorts.find((s) => s.property === prop.key);
-          const isDropTarget =
-            overPropKey === prop.key && dragPropKey && dragPropKey !== prop.key;
-          const frozenLeft = frozenMeta.offsets.get(prop.key);
+        {/* Unified Draggable Column Headers (Title + Properties — any property can be dragged left of Title!) */}
+        {orderedColumns.map((col) => {
+          const isTitle = col.kind === 'title';
+          const colKey = col.key;
+          const w = isTitle ? titleWidth : getColWidth(col.prop);
+          const colSort = view.sorts.find((s) => s.property === colKey);
+          const isDropLeft =
+            overColTarget?.key === colKey &&
+            !overColTarget.placeAfter &&
+            dragColKey &&
+            dragColKey !== colKey;
+          const isDropRight =
+            overColTarget?.key === colKey &&
+            overColTarget.placeAfter &&
+            dragColKey &&
+            dragColKey !== colKey;
+          const frozenLeft = frozenMeta.offsets.get(colKey);
           const isFrozen = frozenLeft !== undefined;
-          const isLastFrozen = frozenMeta.lastFrozenKey === prop.key;
+          const isLastFrozen = frozenMeta.lastFrozenKey === colKey;
 
           return (
             <th
-              key={prop.key}
+              key={colKey}
               draggable
-              onContextMenu={(e) => openColumnMenu(e, false, prop.key)}
+              onContextMenu={(e) => openColumnMenu(e, isTitle, colKey)}
               onDragStart={(e) => {
                 if (resizingRef.current) {
                   e.preventDefault();
                   return;
                 }
-                setDragPropKey(prop.key);
-                e.dataTransfer.setData('text/plain', prop.key);
+                setDragColKey(colKey);
+                e.dataTransfer.setData('text/kalem-col-key', colKey);
+                e.dataTransfer.setData('text/plain', colKey);
                 e.dataTransfer.effectAllowed = 'move';
               }}
               onDragOver={(e) => {
-                if (!dragPropKey || dragPropKey === prop.key) return;
+                if (!dragColKey || dragColKey === colKey) return;
                 e.preventDefault();
-                setOverPropKey(prop.key);
-              }}
-              onDragLeave={() => {
-                setOverPropKey((curr) => (curr === prop.key ? null : curr));
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                const fromKey = dragPropKey || e.dataTransfer.getData('text/plain');
-                setDragPropKey(null);
-                setOverPropKey(null);
-                if (fromKey && fromKey !== prop.key) {
-                  onUpdateBase({
-                    ...base,
-                    properties: reorderBaseProperties(base.properties, fromKey, prop.key),
-                  });
+                e.dataTransfer.dropEffect = 'move';
+                const rect = e.currentTarget.getBoundingClientRect();
+                const placeAfter = e.clientX >= rect.left + rect.width / 2;
+                if (
+                  overColTarget?.key !== colKey ||
+                  overColTarget.placeAfter !== placeAfter
+                ) {
+                  setOverColTarget({ key: colKey, placeAfter });
                 }
               }}
+              onDragLeave={(e) => {
+                if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                setOverColTarget((curr) => (curr?.key === colKey ? null : curr));
+              }}
+              onDrop={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const placeAfter = e.clientX >= rect.left + rect.width / 2;
+                handleColumnDrop(e, colKey, placeAfter);
+              }}
               onDragEnd={() => {
-                setDragPropKey(null);
-                setOverPropKey(null);
+                setDragColKey(null);
+                setOverColTarget(null);
               }}
               style={{
                 width: w,
@@ -1026,14 +1044,21 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                 ...(isFrozen ? { left: frozenLeft } : {}),
               }}
               title={
-                prop.description ||
-                (isEn
-                  ? 'Click or right-click to edit / calculate · Drag to reorder'
-                  : 'Düzenlemek / Hesaplamak için tıkla veya sağ tıkla · Sıralamak için sürükle')
+                isTitle
+                  ? base.titleDescription ||
+                    (isEn
+                      ? 'Click or right-click for column settings · Drag to reorder'
+                      : 'Sütun ayarları için tıkla veya sağ tıkla · Sıralamak için sürükle')
+                  : col.prop.description ||
+                    (isEn
+                      ? 'Click or right-click to edit / calculate · Drag to reorder (even left of Title)'
+                      : 'Düzenlemek / Hesaplamak için tıkla veya sağ tıkla · Sıralamak için sürükle (Başlık soluna da taşınabilir)')
               }
               className={`py-1.5 px-2.5 font-normal whitespace-nowrap select-none border-r border-[var(--vsc-border)]/55 relative cursor-grab active:cursor-grabbing transition-colors hover:bg-[var(--notion-hover)] ${
-                dragPropKey === prop.key ? 'opacity-40' : ''
-              } ${isDropTarget ? 'border-l-2 border-l-[var(--text-primary)]' : ''} ${
+                dragColKey === colKey ? 'opacity-40' : ''
+              } ${isDropLeft ? 'border-l-2 border-l-[var(--accent)]' : ''} ${
+                isDropRight ? 'border-r-2 border-r-[var(--accent)]' : ''
+              } ${
                 isFrozen ? 'sticky z-20 bg-[var(--vsc-editor-bg)]' : ''
               } ${
                 isLastFrozen
@@ -1041,27 +1066,76 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                   : ''
               }`}
             >
-              <button
-                type="button"
-                onClick={(e) => openColumnMenu(e, false, prop.key)}
-                className="w-full inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] cursor-pointer outline-none max-w-full text-left"
-              >
-                <PropertyTypeIcon type={prop.type} />
-                <span className="truncate">{prop.label}</span>
-                {view.frozenColumnKey === prop.key && (
-                  <Pin size={10} className="text-[var(--accent)] shrink-0" />
-                )}
-                {colSort?.direction === 'asc' && (
-                  <ArrowUp size={11} className="text-[var(--text-primary)] shrink-0" />
-                )}
-                {colSort?.direction === 'desc' && (
-                  <ArrowDown size={11} className="text-[var(--text-primary)] shrink-0" />
-                )}
-              </button>
+              {isTitle ? (
+                <div className="flex items-center gap-1 min-w-0">
+                  <button
+                    type="button"
+                    onClick={(e) => openColumnMenu(e, true, 'title')}
+                    className="flex-1 min-w-0 inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] cursor-pointer outline-none text-left"
+                  >
+                    <PropertyTypeIcon type="title" />
+                    <span className="truncate">{base.titleLabel || (isEn ? 'Note' : 'Not')}</span>
+                    {view.frozenColumnKey === 'title' && (
+                      <Pin size={10} className="text-[var(--accent)] shrink-0" />
+                    )}
+                    {colSort?.direction === 'asc' && (
+                      <ArrowUp size={11} className="text-[var(--text-primary)] shrink-0" />
+                    )}
+                    {colSort?.direction === 'desc' && (
+                      <ArrowDown size={11} className="text-[var(--text-primary)] shrink-0" />
+                    )}
+                  </button>
+                  {hasAnyHierarchy && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleAllParents();
+                      }}
+                      title={
+                        allParentsExpanded
+                          ? isEn
+                            ? 'Collapse all sub-items'
+                            : 'Tüm alt öğeleri daralt'
+                          : isEn
+                            ? 'Expand all sub-items'
+                            : 'Tüm alt öğeleri genişlet'
+                      }
+                      className="p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0"
+                    >
+                      {allParentsExpanded ? (
+                        <ChevronsDownUp size={12} />
+                      ) : (
+                        <ChevronsUpDown size={12} />
+                      )}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={(e) => openColumnMenu(e, false, col.prop.key)}
+                  className="w-full inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] cursor-pointer outline-none max-w-full text-left"
+                >
+                  <PropertyTypeIcon type={col.prop.type} />
+                  <span className="truncate">{col.prop.label}</span>
+                  {view.frozenColumnKey === col.prop.key && (
+                    <Pin size={10} className="text-[var(--accent)] shrink-0" />
+                  )}
+                  {colSort?.direction === 'asc' && (
+                    <ArrowUp size={11} className="text-[var(--text-primary)] shrink-0" />
+                  )}
+                  {colSort?.direction === 'desc' && (
+                    <ArrowDown size={11} className="text-[var(--text-primary)] shrink-0" />
+                  )}
+                </button>
+              )}
 
               {/* Column Resize Handle */}
               <div
-                onMouseDown={(e) => startColumnResize(e, prop.key, w)}
+                onMouseDown={(e) =>
+                  startColumnResize(e, isTitle ? '__title__' : col.prop.key, w)
+                }
                 onClick={(e) => e.stopPropagation()}
                 title={isEn ? 'Resize column width' : 'Sütun genişliğini ayarla'}
                 className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-[var(--accent)]/50 transition-colors"
@@ -1104,26 +1178,37 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     return (
       <tfoot>
         <tr className="text-[11px] text-[var(--text-muted)]">
-          <td className="group/calc sticky left-0 z-10 bg-[var(--vsc-editor-bg)] py-1.5 px-2.5 border-r border-[var(--vsc-border)]/40">
-            <BaseCalcPopoverButton
-              propType="title"
-              calcType={titleCalcType}
-              result={titleCalcResult}
-              onChange={(next) =>
-                onChangeView({
-                  calculations: {
-                    ...(view.calculations || {}),
-                    title: next,
-                  },
-                })
-              }
-            />
-          </td>
-          {visibleProps.map((prop) => {
+          {orderedColumns.map((col) => {
+            const frozenLeft = frozenMeta.offsets.get(col.key);
+            const isFrozen = frozenLeft !== undefined;
+            if (col.kind === 'title') {
+              return (
+                <td
+                  key="__title__"
+                  style={isFrozen ? { left: frozenLeft } : undefined}
+                  className={`group/calc py-1.5 px-2.5 border-r border-[var(--vsc-border)]/40 ${
+                    isFrozen ? 'sticky z-10 bg-[var(--vsc-editor-bg)]' : ''
+                  }`}
+                >
+                  <BaseCalcPopoverButton
+                    propType="title"
+                    calcType={titleCalcType}
+                    result={titleCalcResult}
+                    onChange={(next) =>
+                      onChangeView({
+                        calculations: {
+                          ...(view.calculations || {}),
+                          title: next,
+                        },
+                      })
+                    }
+                  />
+                </td>
+              );
+            }
+            const prop = col.prop;
             const calcType = view.calculations?.[prop.key] || 'none';
             const result = computeColumnCalculation(rowSubset, prop, calcType);
-            const frozenLeft = frozenMeta.offsets.get(prop.key);
-            const isFrozen = frozenLeft !== undefined;
             return (
               <td
                 key={prop.key}

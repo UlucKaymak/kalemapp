@@ -39,6 +39,9 @@ import {
   pickDefaultStatusValue,
   renameOptionInBaseConfig,
   renameOptionInList,
+  reorderTableColumnOrder,
+  resolveAllColumnOrderKeys,
+  resolveTableColumnOrder,
   computeOptionRenameNotePatches,
   resolveRelationFolder,
   resolveSubItemConfig,
@@ -2931,5 +2934,179 @@ describe('Base & Property Option Rename Propagation', () => {
     const yaml = serializeBaseFileContent(renamed);
     const reparsed = normalizeBaseConfig(parseBaseFileContent(yaml), 'Tasks.base', 'Tasks', props);
     expect(reparsed.views[0].filters[0].values).toEqual(['Not started', 'QA Review']);
+  });
+
+  it('supports Notion-style column reordering left of Title, AND/OR advanced filters, date comparisons, and option-order sorting with empties at bottom', () => {
+    const props: BasePropertyDef[] = [
+      {
+        key: 'status',
+        label: 'Status',
+        type: 'status',
+        options: [
+          { value: 'Backlog', color: 'slate', group: 'not_started' },
+          { value: 'Active', color: 'amber', group: 'in_progress' },
+          { value: 'Complete', color: 'sage', group: 'finished' },
+        ],
+      },
+      { key: 'due', label: 'Due', type: 'date' },
+      { key: 'score', label: 'Score', type: 'number' },
+      { key: 'done', label: 'Done', type: 'checkbox' },
+    ];
+
+    // 1. Dragging properties to the left of Title & dragging Title itself
+    expect(resolveAllColumnOrderKeys(props)).toEqual([
+      'title',
+      'status',
+      'due',
+      'score',
+      'done',
+    ]);
+    // Drag 'status' to the LEFT of 'title'
+    const order1 = reorderTableColumnOrder(props, undefined, 'status', 'title', false);
+    expect(order1).toEqual(['status', 'title', 'due', 'score', 'done']);
+    // Drag 'done' to the LEFT of 'status'
+    const order2 = reorderTableColumnOrder(props, order1, 'done', 'status', false);
+    expect(order2).toEqual(['done', 'status', 'title', 'due', 'score']);
+    // Drag 'title' to the RIGHT of 'due'
+    const order3 = reorderTableColumnOrder(props, order2, 'title', 'due', true);
+    expect(order3).toEqual(['done', 'status', 'due', 'title', 'score']);
+
+    // Visible resolution skips hidden properties while keeping Title in its custom slot
+    const visibleCols = resolveTableColumnOrder(props, ['due'], order3);
+    expect(visibleCols.map((c) => c.key)).toEqual(['done', 'status', 'title', 'score']);
+
+    // 2. Notion Advanced Filter (OR combinator), unconfigured rule no-op, date >= / <=, and option-order sorting
+    const mk = (
+      id: string,
+      status: string | undefined,
+      due: string | undefined,
+      score: number | undefined,
+      done: boolean
+    ): NoteSummary => ({
+      id,
+      name: id.replace(/\.md$/, ''),
+      path: id,
+      folder: 'Tasks',
+      title: id.replace(/\.md$/, ''),
+      excerpt: '',
+      tags: [],
+      frontmatter: {
+        ...(status !== undefined ? { status } : {}),
+        ...(due !== undefined ? { due } : {}),
+        ...(score !== undefined ? { score } : {}),
+        done,
+      },
+      links: [],
+      wordCount: 5,
+      updatedAt: 1000,
+      createdAt: 1000,
+    });
+
+    const records = [
+      mk('1.md', 'Complete', '2026-12-20', 30, true),
+      mk('2.md', 'Backlog', '2026-12-10', 10, false),
+      mk('3.md', undefined, undefined, undefined, false),
+      mk('4.md', 'Active', '2026-12-15', 20, false),
+    ];
+
+    // Unconfigured pill (equals "") does NOT hide records
+    expect(
+      applyBaseFiltersAndSorts(
+        records,
+        props,
+        [{ id: 'empty-pill', property: 'status', operator: 'equals', value: '' }],
+        [],
+        ''
+      )
+    ).toHaveLength(4);
+
+    // Advanced OR filter: status === Backlog OR score >= 25
+    const orFiltered = applyBaseFiltersAndSorts(
+      records,
+      props,
+      [],
+      [],
+      '',
+      {
+        combinator: 'or',
+        rules: [
+          { id: 'r1', property: 'status', operator: 'equals', value: 'Backlog' },
+          { id: 'r2', property: 'score', operator: 'gte', value: '25' },
+        ],
+      }
+    );
+    expect(orFiltered.map((n) => n.id)).toEqual(['1.md', '2.md']);
+
+    // Date comparison (gte & lte)
+    const dateFiltered = applyBaseFiltersAndSorts(
+      records,
+      props,
+      [
+        { id: 'd1', property: 'due', operator: 'gte', value: '2026-12-12' },
+        { id: 'd2', property: 'due', operator: 'lte', value: '2026-12-20' },
+      ],
+      [],
+      ''
+    );
+    expect(dateFiltered.map((n) => n.id)).toEqual(['1.md', '4.md']);
+
+    // Notion option-order sort (Backlog -> Active -> Complete, NOT alphabetical Active -> Backlog -> Complete)
+    // AND empty value (3.md) always sinks to the bottom in BOTH asc and desc!
+    const sortedAsc = applyBaseFiltersAndSorts(
+      records,
+      props,
+      [],
+      [{ property: 'status', direction: 'asc' }],
+      ''
+    );
+    expect(sortedAsc.map((n) => n.id)).toEqual(['2.md', '4.md', '1.md', '3.md']);
+
+    const sortedDesc = applyBaseFiltersAndSorts(
+      records,
+      props,
+      [],
+      [{ property: 'status', direction: 'desc' }],
+      ''
+    );
+    expect(sortedDesc.map((n) => n.id)).toEqual(['1.md', '4.md', '2.md', '3.md']);
+
+    // YAML round-trip preserves columnOrder and advancedFilters
+    const cfg = normalizeBaseConfig(
+      {
+        name: 'Board',
+        sourceFolder: 'Tasks',
+        properties: props,
+        views: [
+          {
+            id: 'v1',
+            name: 'All',
+            type: 'table',
+            filters: [],
+            advancedFilters: {
+              combinator: 'or',
+              rules: [{ id: 'r1', property: 'status', operator: 'equals', value: 'Active' }],
+            },
+            sorts: [{ property: 'status', direction: 'asc' }],
+            hiddenProperties: [],
+            columnOrder: order2,
+            calculations: {},
+          },
+        ],
+      },
+      'Board.base',
+      'Board',
+      props
+    );
+    const roundTripped = normalizeBaseConfig(
+      parseBaseFileContent(serializeBaseFileContent(cfg)),
+      'Board.base',
+      'Board',
+      props
+    );
+    expect(roundTripped.views[0].columnOrder).toEqual(order2);
+    expect(roundTripped.views[0].advancedFilters).toEqual({
+      combinator: 'or',
+      rules: [{ id: 'r1', property: 'status', operator: 'equals', value: 'Active' }],
+    });
   });
 });

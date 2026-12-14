@@ -25,6 +25,15 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Notion Tarzı Base Filtre/Sıralama Çubuğu (AND/OR + Pill Bar) ve Başlık (`Title`) Soluna Sütun Sürükleme
+- **Başlık Soluna Özellik Sürükleme (`shared/types.ts`, `shared/baseEngine.ts`, `BaseTableView.tsx`, `BasePropertiesMenu.tsx`):**
+  - `BaseViewConfig.columnOrder?: string[]` ile `resolveTableColumnOrder` / `reorderTableColumnOrder` motorları eklendi (`.base` YAML ile tam kalıcı).
+  - Tablo görünümünde artık herhangi bir özellik sütunu **Başlık (`Title`) sütununun soluna veya sağına** sürüklenebilir; Başlık sütunu da serbestçe taşınabilir (sol/sağ yarım düşürme göstergesi, alt öğe satır hizalaması, alt toplam `<tfoot>` ve sabitlenmiş sütunlar `frozenColumnKey` tam hizalı). `Özellikler` menüsünde de Başlık satırı sürüklenebilir sırada yer alır.
+- **Notion Tarzı Filtreleme & Sıralama (`BaseFilterSortBar.tsx`, `BaseView.tsx`, `InlineBaseNode.tsx`, `BaseColumnHeaderMenu.tsx`, `shared/baseEngine.ts`):**
+  - Hem tam sayfa Base'lerde hem gömülü Inline Base'lerde görünüm sekmelerinin hemen altında **satır içi Notion Pill Bar** (`FilterSortPillBar`) eklendi: aktif sıralama tek bir sıralama çipi (`↑↓ Status ▾` / `↑↓ 2 sıralama ▾`), her basit filtre kendi çipi (`Durum: Yapılacak, Devam Ediyor ▾`), gelişmiş filtreler ise ayrı `AND / OR (VE / VEYA)` çipi olarak gösterilir.
+  - Her filtre çipine tıklanınca doğrudan o çipin altında operatör seçici (`eşittir`, `eşit değildir`, `içerir`, `içermez`, `boş`, `dolu`, `>`, `≥`, `<`, `≤`), çoklu seçenek onay kutusu listesi, tarihler için göreceli kısayollar (`Bugün`, `Dün`, `Yarın`, `Son 7 gün`, `Gelecek 7 gün`) + takvim ve `···` menüsü (`Gelişmiş filtreye taşı`, `Filtreyi sil`) açılır; değer seçilmemiş yeni filtre çipi kayıtları boş yere gizlemez.
+  - Sıralama motoru Notion davranışına geçirildi: `status` / `select` / `priority` özellikleri tanımlı seçenek sırasına göre sıralanır, boş değerler hem artan hem azalan sıralamada daima en alta yerleşir (`164/164` test geçti).
+
 ### 2026-12-14 — Base Filtrelerinde Çoklu Seçenek Desteği (Multi-Option Filters)
 - **`shared/types.ts`, `shared/baseEngine.ts`, `InlineBaseNode.tsx`, `tests/core.test.ts`:**
   - `BaseFilterRule` şemasına geriye dönük tam uyumlu `values?: string[]` alanı ve `getFilterRuleValues` yardımcısı eklendi (`.base` YAML okuma/yazma ve seçenek yeniden adlandırma `renameOptionInBaseConfig` tam destekli).
