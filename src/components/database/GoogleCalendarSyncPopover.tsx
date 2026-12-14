@@ -277,7 +277,7 @@ export const GoogleCalendarSyncPopover: React.FC<
                 !clientIdInput.trim())
             }
             onClick={handleSaveClientAndConnect}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded bg-[var(--accent)] text-white hover:opacity-90 font-medium transition cursor-pointer disabled:opacity-50"
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 font-medium transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
           >
             {connecting ? (
               <Loader2 size={13} className="animate-spin" />
@@ -380,7 +380,7 @@ export const GoogleCalendarSyncPopover: React.FC<
               type="button"
               disabled={syncing || !selectedCalendarId || readOnly}
               onClick={handleSyncNow}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded bg-[var(--accent)] text-white hover:opacity-90 font-medium transition cursor-pointer disabled:opacity-50"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 font-medium transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <RefreshCw size={13} className={syncing ? 'animate-spin' : ''} />
               <span>

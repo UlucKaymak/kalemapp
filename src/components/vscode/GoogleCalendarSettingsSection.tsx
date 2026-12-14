@@ -45,7 +45,16 @@ export const GoogleCalendarSettingsSection: React.FC<
         setShowSetup(true);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('No handler registered')) {
+        setError(
+          isEn
+            ? 'Electron main process needs a restart to activate Google Calendar IPC. Please quit and reopen Kalemlique (or restart `npm run dev`).'
+            : 'Google Calendar modülünün aktif olması için uygulamanın yeniden başlatılması gerekiyor. Lütfen Kalemlique uygulamasını kapatıp yeniden açın.'
+        );
+      } else {
+        setError(msg);
+      }
     } finally {
       setLoading(false);
     }
@@ -70,7 +79,16 @@ export const GoogleCalendarSettingsSection: React.FC<
       setSavedBanner(true);
       setTimeout(() => setSavedBanner(false), 2500);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('No handler registered')) {
+        setError(
+          isEn
+            ? 'Electron main process needs a restart to activate Google Calendar IPC. Please quit and reopen Kalemlique (or restart `npm run dev`).'
+            : 'Google Calendar modülünün aktif olması için uygulamanın yeniden başlatılması gerekiyor. Lütfen Kalemlique uygulamasını kapatıp yeniden açın.'
+        );
+      } else {
+        setError(msg);
+      }
     } finally {
       setBusy(false);
     }
@@ -85,7 +103,16 @@ export const GoogleCalendarSettingsSection: React.FC<
       const next = await api.connect();
       setStatus(next);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('No handler registered')) {
+        setError(
+          isEn
+            ? 'Electron main process needs a restart to activate Google Calendar IPC. Please quit and reopen Kalemlique (or restart `npm run dev`).'
+            : 'Google Calendar modülünün aktif olması için uygulamanın yeniden başlatılması gerekiyor. Lütfen Kalemlique uygulamasını kapatıp yeniden açın.'
+        );
+      } else {
+        setError(msg);
+      }
     } finally {
       setBusy(false);
     }
@@ -100,7 +127,16 @@ export const GoogleCalendarSettingsSection: React.FC<
       const next = await api.disconnect();
       setStatus(next);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('No handler registered')) {
+        setError(
+          isEn
+            ? 'Electron main process needs a restart to activate Google Calendar IPC. Please quit and reopen Kalemlique (or restart `npm run dev`).'
+            : 'Google Calendar modülünün aktif olması için uygulamanın yeniden başlatılması gerekiyor. Lütfen Kalemlique uygulamasını kapatıp yeniden açın.'
+        );
+      } else {
+        setError(msg);
+      }
     } finally {
       setBusy(false);
     }
@@ -195,7 +231,7 @@ export const GoogleCalendarSettingsSection: React.FC<
                   type="button"
                   disabled={busy || !canConnect}
                   onClick={handleConnect}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[var(--accent)] text-white hover:opacity-90 text-xs font-medium transition cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90 text-xs font-medium transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   {busy ? <Loader2 size={13} className="animate-spin" /> : <Link2 size={13} />}
                   <span>{isEn ? 'Connect Google Calendar' : 'Google Calendar Bağla'}</span>
