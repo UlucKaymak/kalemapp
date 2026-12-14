@@ -32,7 +32,6 @@ import {
   ExternalLink,
   FilePlus,
   FileText,
-  FolderOpen,
   FolderPlus,
   HardDrive,
   Hash,
@@ -1488,23 +1487,6 @@ export const SideBar: React.FC<SideBarProps> = ({
             </div>
 
             <div className="my-1.5 border-t border-[var(--vsc-border)]" />
-
-            {onSwitchVault && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setVaultMenuOpen(false);
-                  onSwitchVault();
-                }}
-                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
-              >
-                <FolderOpen size={13} className="text-[var(--text-secondary)] shrink-0" />
-                <span className="truncate">
-                  {locale === 'en' ? 'Open Another Folder…' : 'Başka Klasör Aç…'}
-                </span>
-              </button>
-            )}
 
             <button
               type="button"
