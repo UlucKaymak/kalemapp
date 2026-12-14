@@ -105,8 +105,9 @@ export function invalidateCachedNote(vaultPath: string, relPosixPath: string): v
 /**
  * Atomic file write: writes to a sibling temporary file and atomically renames
  * over the target path so a crash or power cut can never corrupt a note/config.
+ * Retries transient Windows EPERM/EBUSY/EACCES rename locks (e.g. Defender/OneDrive).
  */
-async function atomicWriteFile(
+export async function atomicWriteFile(
   absPath: string,
   data: string | Buffer
 ): Promise<void> {
@@ -114,20 +115,40 @@ async function atomicWriteFile(
   await fs.mkdir(dir, { recursive: true });
   const tmpName = `.${path.basename(absPath)}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   const tmpPath = path.join(dir, tmpName);
+  const writeData = (target: string) =>
+    typeof data === 'string' ? fs.writeFile(target, data, 'utf8') : fs.writeFile(target, data);
+
   try {
-    if (typeof data === 'string') {
-      await fs.writeFile(tmpPath, data, 'utf8');
-    } else {
-      await fs.writeFile(tmpPath, data);
+    await writeData(tmpPath);
+    const retryDelays = [40, 80, 140];
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await fs.rename(tmpPath, absPath);
+        return;
+      } catch (renameErr) {
+        const code = (renameErr as NodeJS.ErrnoException)?.code;
+        const isTransientWinLock =
+          code === 'EPERM' || code === 'EBUSY' || code === 'EACCES';
+        if (!isTransientWinLock) {
+          throw renameErr;
+        }
+        if (attempt < retryDelays.length) {
+          await new Promise((r) => setTimeout(r, retryDelays[attempt]));
+          continue;
+        }
+        if (process.platform === 'win32') {
+          await writeData(absPath);
+          return;
+        }
+        throw renameErr;
+      }
     }
-    await fs.rename(tmpPath, absPath);
-  } catch (err) {
+  } finally {
     try {
       await fs.unlink(tmpPath);
     } catch {
-      // ignore cleanup error
+      // ignore cleanup error (already renamed or failed before creation)
     }
-    throw err;
   }
 }
 

@@ -15,6 +15,7 @@ import {
   parseFrontmatter,
   serializeFrontmatter,
 } from '../shared/frontmatter';
+import { atomicWriteFile } from './vaultService';
 
 export const EXTERNAL_FILE_PREFIX = 'ext::';
 
@@ -141,19 +142,6 @@ export function resolveContainingVault(
     return { ...best, isActive: false };
   }
   return null;
-}
-
-async function atomicWriteFile(absPath: string, content: string): Promise<void> {
-  const dir = path.dirname(absPath);
-  await fs.mkdir(dir, { recursive: true });
-  const tmpPath = path.join(
-    dir,
-    `.${path.basename(absPath)}.kalem-tmp-${process.pid}-${Date.now()}-${Math.random()
-      .toString(36)
-      .slice(2, 8)}`
-  );
-  await fs.writeFile(tmpPath, content, 'utf8');
-  await fs.rename(tmpPath, absPath);
 }
 
 function stripMarkdownExt(fileName: string): string {

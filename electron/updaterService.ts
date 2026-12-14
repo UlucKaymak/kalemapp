@@ -1629,24 +1629,42 @@ async function prepareAsarInPlaceUpdate(params: {
   params.emit('installing', 'Verifying app.asar integrity…', 82);
   await verifyAsarBundleFile(tempExtractedAsar);
 
-  let resourcesWritable = true;
+  let resourcesWritable = false;
+  const writeProbePath = path.join(
+    resourcesDir,
+    `.kalem-write-probe-${process.pid}-${Date.now()}`
+  );
   try {
     await fs.access(resourcesDir, fsConstants.W_OK);
+    await fs.writeFile(writeProbePath, '', 'utf8');
+    await fs.unlink(writeProbePath).catch(() => {});
+    resourcesWritable = true;
   } catch {
+    await fs.unlink(writeProbePath).catch(() => {});
     resourcesWritable = false;
   }
 
   if (process.platform === 'win32') {
     // Stage next to resources/app.asar if writable (instant same-volume atomic Move-Item),
     // otherwise stage in temp and elevate ONLY the tiny file swap script if installed in Program Files.
-    const stagedAsarPath = resourcesWritable
-      ? path.join(resourcesDir, `.app-update-${stamp}.stage`)
-      : tempExtractedAsar;
-    const backupAsarPath = path.join(resourcesDir, `.app-backup-${stamp}.bak`);
+    let stagedAsarPath = tempExtractedAsar;
     if (resourcesWritable) {
+      const candidateStage = path.join(resourcesDir, `.app-update-${stamp}.stage`);
       params.emit('installing', 'Staging updated app files in place…', 90);
-      await fs.copyFile(tempExtractedAsar, stagedAsarPath);
+      try {
+        await fs.copyFile(tempExtractedAsar, candidateStage);
+        stagedAsarPath = candidateStage;
+      } catch (copyErr) {
+        const code = (copyErr as NodeJS.ErrnoException)?.code;
+        if (code === 'EPERM' || code === 'EACCES') {
+          resourcesWritable = false;
+          stagedAsarPath = tempExtractedAsar;
+        } else {
+          throw copyErr;
+        }
+      }
     }
+    const backupAsarPath = path.join(resourcesDir, `.app-backup-${stamp}.bak`);
 
     const swapScriptPath = path.join(params.stageDir, 'apply-asar-update.ps1');
     const swapScript = buildWindowsAsarSwapScript({

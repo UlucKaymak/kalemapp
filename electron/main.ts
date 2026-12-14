@@ -15,6 +15,7 @@ import {
 import chokidar, { type FSWatcher } from 'chokidar';
 import WsClient from 'ws';
 import crypto from 'node:crypto';
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -1895,22 +1896,66 @@ async function syncAuthUserIntoLocalProfile(authUser: AuthUser): Promise<LocalUs
   return next;
 }
 
+function appendMainLog(
+  level: 'info' | 'warn' | 'error',
+  scope: string,
+  message: string,
+  err?: unknown
+): void {
+  const detail =
+    err instanceof Error
+      ? `${err.name}: ${err.message}${err.stack ? `\n${err.stack}` : ''}`
+      : err !== undefined
+        ? String(err)
+        : '';
+  const line = `[${new Date().toISOString()}] [${level.toUpperCase()}] [${scope}] ${message}${detail ? ` — ${detail}` : ''}\n`;
+  if (level === 'error') {
+    console.error(line.trimEnd());
+  } else if (level === 'warn') {
+    console.warn(line.trimEnd());
+  }
+  try {
+    const logDir = path.join(app.getPath('userData'), 'logs');
+    fsSync.mkdirSync(logDir, { recursive: true });
+    const logFile = path.join(logDir, 'main.log');
+    try {
+      const stat = fsSync.statSync(logFile);
+      if (stat.size > 512 * 1024) {
+        fsSync.renameSync(logFile, path.join(logDir, 'main.prev.log'));
+      }
+    } catch {
+      // file does not exist yet
+    }
+    fsSync.appendFileSync(logFile, line, 'utf8');
+  } catch {
+    // never throw from logger
+  }
+}
+
 function suppressWatchBriefly(ms = 350) {
   suppressWatcherUntil = Date.now() + ms;
 }
 
 async function startWatcher(vaultPath: string) {
   if (vaultWatcher) {
-    await vaultWatcher.close();
+    await vaultWatcher.close().catch((err) => {
+      appendMainLog('warn', 'vaultWatcher', 'Failed to close previous watcher', err);
+    });
     vaultWatcher = null;
   }
 
-  vaultWatcher = chokidar.watch(vaultPath, {
-    ignored: /(^|[\/\\])\.(?!(kalem-base|terracota-(base|db))\.json)|node_modules/,
-    ignoreInitial: true,
-    persistent: true,
-    depth: 10,
-  });
+  try {
+    vaultWatcher = chokidar.watch(vaultPath, {
+      ignored: /(^|[\/\\])\.(?!(kalem-base|terracota-(base|db))\.json)|node_modules/,
+      ignoreInitial: true,
+      persistent: true,
+      depth: 10,
+    });
+  } catch (err) {
+    appendMainLog('error', 'vaultWatcher', `Failed to start watcher for ${vaultPath}`, err);
+    vaultWatcher = null;
+    return;
+  }
 
   const emitChange = () => {
     if (Date.now() < suppressWatcherUntil) return;
@@ -1925,7 +1970,10 @@ async function startWatcher(vaultPath: string) {
     .on('change', emitChange)
     .on('unlink', emitChange)
     .on('addDir', emitChange)
-    .on('unlinkDir', emitChange);
+    .on('unlinkDir', emitChange)
+    .on('error', (err) => {
+      appendMainLog('error', 'vaultWatcher', 'Watcher emitted error', err);
+    });
 }
 
 async function initVault() {
@@ -1936,7 +1984,23 @@ async function initVault() {
   const teamCfg = await readTeamConfig(activeVaultPath, activeLocale);
   activeVaultKind = teamCfg.enabled ? 'team' : cfg.vaultKind || 'personal';
 
-  await ensureStarterVault(activeVaultPath, activeLocale);
+  try {
+    await ensureStarterVault(activeVaultPath, activeLocale);
+  } catch (err) {
+    if (!cfg.vaultPath) {
+      const fallbackVault = path.join(app.getPath('userData'), 'Kalemlique Vault');
+      appendMainLog(
+        'warn',
+        'initVault',
+        `Failed to initialize default vault at ${activeVaultPath}; falling back to ${fallbackVault}`,
+        err
+      );
+      activeVaultPath = fallbackVault;
+      await ensureStarterVault(activeVaultPath, activeLocale);
+    } else {
+      throw err;
+    }
+  }
   await recordVaultProfile(activeVaultPath, activeVaultKind);
   await startWatcher(activeVaultPath);
 }
@@ -2091,6 +2155,14 @@ function createWindow() {
   } else {
     mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
   }
+
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    appendMainLog(
+      'error',
+      'renderer',
+      `Renderer process gone: reason=${details.reason} exitCode=${details.exitCode}`
+    );
+  });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -4687,6 +4759,22 @@ function subscribeSystemAccentChanges() {
 
 app.setName('Kalemlique');
 
+process.on('uncaughtException', (err) => {
+  appendMainLog('error', 'uncaughtException', 'Unhandled main-process exception', err);
+});
+
+process.on('unhandledRejection', (reason) => {
+  appendMainLog('error', 'unhandledRejection', 'Unhandled main-process promise rejection', reason);
+});
+
+app.on('child-process-gone', (_event, details) => {
+  appendMainLog(
+    'error',
+    'child-process-gone',
+    `Child process gone: type=${details.type} reason=${details.reason} exitCode=${details.exitCode} name=${details.name || ''}`
+  );
+});
+
 // Register custom `kalemlique://` URL protocol so invite links launch/focus Kalemlique
 try {
   if (process.defaultApp && process.argv.length >= 2) {
@@ -4792,6 +4880,15 @@ if (!gotSingleInstanceLock) {
         createWindow();
       }
     });
+  })
+  .catch((err) => {
+    appendMainLog('error', 'startup', 'Fatal error during app.whenReady()', err);
+    const detail = err instanceof Error ? err.stack || err.message : String(err);
+    dialog.showErrorBox(
+      'Kalemlique Startup Error',
+      `Kalemlique failed to start.\n\n${detail}\n\nLog: ${path.join(app.getPath('userData'), 'logs', 'main.log')}`
+    );
+    app.exit(1);
   });
 }
 
@@ -4802,7 +4899,7 @@ app.on('window-all-closed', async () => {
     teamspaceSyncTimer = null;
   }
   if (vaultWatcher) {
-    await vaultWatcher.close();
+    await vaultWatcher.close().catch(() => {});
   }
   if (process.platform !== 'darwin') {
     app.quit();
