@@ -10,6 +10,7 @@ import {
   TeamspaceYjsProvider,
 } from '../src/lib/yjsCollabProvider';
 import { formatEditedAgo, formatEditedTooltip } from '../src/lib/timeFormat';
+import { isSafeTrashableVaultPath } from '../electron/teamspaceService';
 
 function createMockCollabClient() {
   const sent: TeamspaceYjsOutgoingMessage[] = [];
@@ -257,5 +258,23 @@ describe('Free-Tier Realtime Yjs Collaboration Provider', () => {
     expect(formatEditedTooltip(now, 'en', 'uluc')).toContain('@uluc');
     expect(formatEditedTooltip(now, 'tr', '@uluc')).toContain('Son düzenleme:');
     expect(formatEditedTooltip(now, 'tr', '@uluc')).toContain('@uluc');
+  });
+
+  it('guards protected directories in isSafeTrashableVaultPath', () => {
+    const protectedDirs = [
+      '/Users/alice',
+      '/Users/alice/Documents',
+      '/Users/alice/Desktop',
+      '/Users/alice/Downloads',
+      '/Users/alice/Documents/ActiveVault',
+    ];
+    expect(isSafeTrashableVaultPath('/', protectedDirs)).toBe(false);
+    expect(isSafeTrashableVaultPath('/Users', protectedDirs)).toBe(false);
+    expect(isSafeTrashableVaultPath('/Users/alice', protectedDirs)).toBe(false);
+    expect(isSafeTrashableVaultPath('/Users/alice/Documents', protectedDirs)).toBe(false);
+    expect(isSafeTrashableVaultPath('/Users/alice/Desktop', protectedDirs)).toBe(false);
+    expect(isSafeTrashableVaultPath('/Users/alice/Documents/ActiveVault', protectedDirs)).toBe(false);
+    expect(isSafeTrashableVaultPath('/Users/alice/Documents/OldVault', protectedDirs)).toBe(true);
+    expect(isSafeTrashableVaultPath('/Users/alice/Desktop/Acme', protectedDirs)).toBe(true);
   });
 });

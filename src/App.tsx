@@ -2135,9 +2135,9 @@ export const App: React.FC = () => {
   );
 
   const handleRemoveVaultProfile = useCallback(
-    async (targetPath: string) => {
+    async (targetPath: string, options?: { deleteFromDisk?: boolean }) => {
       if (!client.removeVaultProfile) return;
-      const updated = await client.removeVaultProfile(targetPath);
+      const updated = await client.removeVaultProfile(targetPath, options);
       setVaultProfiles(updated);
     },
     [client]
@@ -2293,6 +2293,26 @@ export const App: React.FC = () => {
     }
     return res;
   }, [client]);
+
+  const handleDeleteTeamspace = useCallback(
+    async (options?: { deleteLocalFolder?: boolean }) => {
+      if (!client.deleteTeamspace) {
+        return { ok: false, error: 'Unavailable' };
+      }
+      const res = await client.deleteTeamspace(options);
+      if (res.ok) {
+        setTeamspaceStatus(null);
+        if (res.switchedVault) {
+          await applySwitchedVault(res.switchedVault);
+        } else {
+          const index = await client.scanVault();
+          setVault(index);
+        }
+      }
+      return res;
+    },
+    [client, applySwitchedVault]
+  );
 
   // Subscribe to live WebSocket sync status & presence updates from Electron main
   useEffect(() => {
@@ -3852,6 +3872,7 @@ export const App: React.FC = () => {
                     onSelectCurrentUser={handleSelectCurrentUser}
                     onSaveTeamConfig={handleSaveTeamConfig}
                     onLeaveTeamspace={handleLeaveTeamspace}
+                    onDeleteTeamspace={handleDeleteTeamspace}
                     onOpenMembers={(id) => openMembersTab(id, 'primary')}
                   />
                 )}
@@ -4166,6 +4187,7 @@ export const App: React.FC = () => {
                           onSelectCurrentUser={handleSelectCurrentUser}
                           onSaveTeamConfig={handleSaveTeamConfig}
                           onLeaveTeamspace={handleLeaveTeamspace}
+                          onDeleteTeamspace={handleDeleteTeamspace}
                           onOpenMembers={(id) => openMembersTab(id, 'split')}
                         />
                       )}

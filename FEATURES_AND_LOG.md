@@ -25,6 +25,17 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Vault Listeden Kaldırma / Çöp Kutusuna Taşıma ve Owner Kalıcı Teamspace Silme
+- **Cloudflare Durable Object & D1 Kalıcı Silme (`workers/auth-api/src/teamspaceRoom.ts`, `workers/auth-api/src/router.ts`):**
+  - `DELETE /v1/spaces/:spaceId` (yalnızca Owner) artık D1'deki davet, üye ve Teamspace kayıtlarıyla birlikte Durable Object'teki tüm `files`, `assets`, `yjs_docs` ve `meta` tablolarını tamamen siler (`destroySpace`) ve bağlı tüm WebSocket istemcilerine `space:deleted` bildirimi gönderip bağlantıyı kapatır.
+- **Güvenli Çöp Kutusu Koruması & İstemci İşleyicileri (`electron/teamspaceService.ts`, `electron/main.ts`, `electron/preload.ts`, `shared/types.ts`):**
+  - `isSafeTrashableVaultPath` ile kök dizin, Home, Desktop, Documents, Downloads ve aktif Vault klasörlerinin asla yanlışlıkla Çöp Kutusuna atılmaması güvence altına alındı.
+  - `vault:remove-profile` isteğe bağlı `{ deleteFromDisk: true }` desteğiyle klasörü sistem Çöp Kutusuna (`shell.trashItem`) taşıyabilir; `teamspace:delete-remote` ise sunucudan kalıcı silip isteğe bağlı yerel klasörü de temizleyerek başka bir Vault'a geçer.
+  - Başka bir üyenin açık oturumuna `space:deleted` geldiğinde WebSocket bağlantısı kesilir, yerel dosyalar çevrimdışı korunur.
+- **Onay Arayüzleri & Testler (`src/components/vscode/SettingsView.tsx`, `src/components/vscode/TeamSettingsSection.tsx`, `src/App.tsx`, `tests/realtime.test.ts`):**
+  - Kayıtlı Vault'lar listesinde silme butonuna **"Listeden Kaldır"** (varsayılan) ve **"Yerel klasörü Çöp Kutusuna taşı"** seçenekli onay penceresi eklendi.
+  - Ekip ayarlarına Owner'lara özel **"Teamspace'i Sunucudan Kalıcı Sil"** akışı (isteğe bağlı yerel klasörü çöpe atma kutucuğuyla) eklendi.
+
 ### 2026-12-14 — Electron 34 WebSocket (`ws`) & Yjs State-Vector Senkron Düzeltmesi ve `main` Birleştirmesi
 - **Electron 34 Node 20 WebSocket Düzeltmesi (`electron/main.ts`, `package.json`):**
   - Electron 34 ana sürecindeki gömülü Node `v20.19.1` çalışma zamanında global `WebSocket` tanımsız olduğu için WebSocket bağlantısı sessizce atlanıyordu; MIT lisanslı `ws` paketi eklenerek canlı Cloudflare Durable Object WebSocket bağlantısı ve eşzamanlı `CONNECTING` koruması düzeltildi.

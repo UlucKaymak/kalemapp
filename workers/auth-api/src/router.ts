@@ -26,6 +26,7 @@ export interface TeamspaceRoomStub {
     actorUserId: string,
     options?: { updatedUserId?: string; permission?: string; removedUserId?: string }
   ): Promise<void>;
+  destroySpace?(actorUserId: string): Promise<void>;
   listAssets?(): Promise<SyncAssetManifest[]>;
   getAsset?(assetPath: string): Promise<SyncAssetRecord | null>;
   putAsset?(
@@ -1259,11 +1260,20 @@ export async function handleServerlessRequest(
         });
       }
 
-      // DELETE /v1/spaces/:spaceId — Owner deletes the Teamspace
+      // DELETE /v1/spaces/:spaceId — Owner permanently deletes the Teamspace (D1 + Durable Object wipe)
       if (method === 'DELETE' && subPath === '') {
         if (myMembership.permission !== 'owner') {
           return errorJson('Only an Owner can delete a Teamspace.', 403, 'FORBIDDEN');
         }
+        await env.TEAMSPACE_ROOM?.getByName(spaceId).destroySpace?.(
+          auth.identity.user_id
+        );
+        await env.DB.prepare('DELETE FROM teamspace_invites WHERE space_id = ?')
+          .bind(spaceId)
+          .run();
+        await env.DB.prepare('DELETE FROM teamspace_members WHERE space_id = ?')
+          .bind(spaceId)
+          .run();
         await env.DB.prepare('DELETE FROM teamspaces WHERE space_id = ?')
           .bind(spaceId)
           .run();

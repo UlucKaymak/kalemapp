@@ -9,10 +9,12 @@ import { useWorkspace } from '@/context/WorkspaceContext';
 import { MemberAvatar } from '@/components/common/MemberAvatar';
 import { getPermissionMeta } from '@/lib/memberUtils';
 import {
+  AlertTriangle,
   ArrowUpRight,
   Check,
   LogOut,
   Sparkles,
+  Trash2,
   UserCheck,
   Users,
 } from 'lucide-react';
@@ -27,6 +29,9 @@ interface TeamSettingsSectionProps {
   onSelectCurrentUser: (handle: string) => void;
   onSaveTeamConfig: (patch: Partial<TeamConfig>) => Promise<void> | void;
   onLeaveTeamspace?: () => Promise<{ ok: boolean; error?: string }>;
+  onDeleteTeamspace?: (options?: {
+    deleteLocalFolder?: boolean;
+  }) => Promise<{ ok: boolean; error?: string }>;
   onOpenMembers?: (highlightMemberId?: string) => void;
 }
 
@@ -40,15 +45,20 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
   onSelectCurrentUser,
   onSaveTeamConfig,
   onLeaveTeamspace,
+  onDeleteTeamspace,
   onOpenMembers,
 }) => {
   const isEn = locale === 'en';
-  const { resolveAssetUrl } = useWorkspace();
+  const { resolveAssetUrl, vaultIdentity } = useWorkspace();
   const [teamNameDraft, setTeamNameDraft] = useState(teamConfig.teamName || '');
   const [configSavedNotice, setConfigSavedNotice] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteLocalToo, setDeleteLocalToo] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const activeMembers = useMemo(
     () => members.filter((m) => m.status !== 'archived'),
@@ -62,6 +72,10 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
       ) || null,
     [activeMembers, currentUserHandle]
   );
+
+  const isOwner =
+    vaultIdentity?.actualPermission === 'owner' ||
+    activeMember?.permission === 'owner';
 
   const handleSaveTeamName = async () => {
     await onSaveTeamConfig({ teamName: teamNameDraft.trim() });
@@ -255,6 +269,122 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
                     <LogOut size={12} />
                     <span>{isEn ? 'Leave Teamspace' : 'Teamspace’den Ayrıl'}</span>
                   </button>
+                )}
+              </div>
+            )}
+
+            {teamConfig.spaceId && onDeleteTeamspace && isOwner && (
+              <div className="pt-3 border-t border-[var(--vsc-border)] space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium text-[var(--crimson)] flex items-center gap-1.5">
+                      <AlertTriangle size={12.5} />
+                      <span>
+                        {isEn
+                          ? 'Permanently Delete Teamspace from Server'
+                          : 'Teamspace’i Sunucudan Kalıcı Sil'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                      {isEn
+                        ? 'Wipes all synced notes, invites, and members from Cloudflare for everyone. Teammates keep their local offline copies.'
+                        : 'Tüm senkronize notları, davetleri ve üyeleri Cloudflare sunucusundan herkes için siler. Ekip üyelerinin yerel kopyaları disklerinde kalır.'}
+                    </div>
+                    {deleteError && (
+                      <div className="text-[11px] text-[var(--crimson)] mt-1">
+                        {deleteError}
+                      </div>
+                    )}
+                  </div>
+
+                  {!confirmDelete && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmDelete(true);
+                        setDeleteLocalToo(false);
+                        setDeleteError(null);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[var(--crimson)]/60 bg-[var(--crimson-soft)]/50 hover:bg-[var(--crimson)] hover:text-white text-xs font-medium text-[var(--crimson)] cursor-pointer transition shrink-0"
+                    >
+                      <Trash2 size={12} />
+                      <span>{isEn ? 'Delete Teamspace' : 'Teamspace’i Sil'}</span>
+                    </button>
+                  )}
+                </div>
+
+                {confirmDelete && (
+                  <div className="rounded-lg border border-[var(--crimson)]/50 bg-[var(--crimson-soft)]/30 p-3 space-y-2.5">
+                    <label className="flex items-start gap-2 text-[11.5px] text-[var(--text-primary)] cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={deleteLocalToo}
+                        onChange={(e) => setDeleteLocalToo(e.target.checked)}
+                        className="mt-0.5 accent-[var(--crimson)] cursor-pointer"
+                      />
+                      <span>
+                        {isEn
+                          ? 'Also move this device’s local vault folder to Trash (recoverable from OS Trash)'
+                          : 'Bu cihazdaki yerel Vault klasörünü de Çöp Kutusuna taşı (sistem Çöp Kutusundan geri alınabilir)'}
+                      </span>
+                    </label>
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={deleting}
+                        onClick={() => {
+                          setConfirmDelete(false);
+                          setDeleteLocalToo(false);
+                          setDeleteError(null);
+                        }}
+                        className="px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-secondary)] cursor-pointer transition"
+                      >
+                        {isEn ? 'Cancel' : 'İptal'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deleting}
+                        onClick={async () => {
+                          setDeleting(true);
+                          setDeleteError(null);
+                          try {
+                            const res = await onDeleteTeamspace({
+                              deleteLocalFolder: deleteLocalToo,
+                            });
+                            if (!res.ok) {
+                              setDeleteError(
+                                res.error ||
+                                  (isEn
+                                    ? 'Could not delete Teamspace.'
+                                    : 'Teamspace silinemedi.')
+                              );
+                            } else {
+                              setConfirmDelete(false);
+                              setDeleteLocalToo(false);
+                            }
+                          } finally {
+                            setDeleting(false);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[var(--crimson)] hover:opacity-90 text-white text-xs font-medium cursor-pointer transition disabled:opacity-55"
+                      >
+                        <Trash2 size={12} />
+                        <span>
+                          {deleting
+                            ? isEn
+                              ? 'Deleting…'
+                              : 'Siliniyor…'
+                            : deleteLocalToo
+                              ? isEn
+                                ? 'Delete from Server & Trash Local'
+                                : 'Sunucudan Sil ve Yereli Çöpe At'
+                              : isEn
+                                ? 'Confirm Permanent Delete'
+                                : 'Sunucudan Kalıcı Sil'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
                 )}
               </div>
             )}

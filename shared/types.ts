@@ -839,7 +839,10 @@ export interface KalemAPI {
     name?: string;
     kind?: VaultKind;
   }) => Promise<VaultProfile[]>;
-  removeVaultProfile?: (vaultPath: string) => Promise<VaultProfile[]>;
+  removeVaultProfile?: (
+    vaultPath: string,
+    options?: { deleteFromDisk?: boolean }
+  ) => Promise<VaultProfile[]>;
   pickFolderPath?: () => Promise<string | null>;
   selectVaultFolder: () => Promise<VaultIndex | null>;
   scanVault: () => Promise<VaultIndex>;
@@ -934,6 +937,9 @@ export interface KalemAPI {
     error?: string;
   }>;
   leaveTeamspace?: () => Promise<{ ok: boolean; error?: string }>;
+  deleteTeamspace?: (options?: {
+    deleteLocalFolder?: boolean;
+  }) => Promise<{ ok: boolean; switchedVault?: VaultIndex | null; error?: string }>;
   addTeamspaceMemberById?: (
     userId: string,
     permission?: MemberPermissionRole

@@ -127,7 +127,10 @@ interface SettingsViewProps {
     name?: string;
     kind?: VaultKind;
   }) => void;
-  onRemoveVaultProfile?: (path: string) => void;
+  onRemoveVaultProfile?: (
+    path: string,
+    options?: { deleteFromDisk?: boolean }
+  ) => void;
   onPickFolderPath?: () => Promise<string | null>;
   buildInfo?: AppBuildInfo | null;
   updateChannel?: UpdateChannel;
@@ -195,6 +198,9 @@ interface SettingsViewProps {
   onSelectCurrentUser?: (handle: string) => void;
   onSaveTeamConfig?: (patch: Partial<TeamConfig>) => Promise<void> | void;
   onLeaveTeamspace?: () => Promise<{ ok: boolean; error?: string }>;
+  onDeleteTeamspace?: (options?: {
+    deleteLocalFolder?: boolean;
+  }) => Promise<{ ok: boolean; error?: string }>;
   onOpenMembers?: (highlightMemberId?: string) => void;
 }
 
@@ -276,6 +282,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSelectCurrentUser,
   onSaveTeamConfig,
   onLeaveTeamspace,
+  onDeleteTeamspace,
   onOpenMembers,
 }) => {
   const { t, locale, localeSetting, setLocaleSetting } = useI18n();
@@ -285,6 +292,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [query, setQuery] = useState('');
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [editingProfilePath, setEditingProfilePath] = useState<string | null>(null);
+  const [pendingRemoveProfile, setPendingRemoveProfile] =
+    useState<VaultProfile | null>(null);
+  const [removeDeleteFromDisk, setRemoveDeleteFromDisk] = useState(false);
   const [editingProfileName, setEditingProfileName] = useState('');
   const [editingProfileNewPath, setEditingProfileNewPath] = useState('');
   const [editingProfileKind, setEditingProfileKind] = useState<VaultKind>('personal');
@@ -1694,7 +1704,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               {!isCurrent && (
                                 <button
                                   type="button"
-                                  onClick={() => onRemoveVaultProfile?.(prof.path)}
+                                  onClick={() => {
+                                    setPendingRemoveProfile(prof);
+                                    setRemoveDeleteFromDisk(false);
+                                  }}
                                   title={t('common.delete')}
                                   className="p-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer transition"
                                 >
@@ -1732,6 +1745,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     onSelectCurrentUser={(h) => onSelectCurrentUser?.(h)}
                     onSaveTeamConfig={(patch) => onSaveTeamConfig?.(patch)}
                     onLeaveTeamspace={onLeaveTeamspace}
+                    onDeleteTeamspace={onDeleteTeamspace}
                     onOpenMembers={onOpenMembers}
                   />
                 </div>
@@ -1837,6 +1851,110 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           }
         }}
       />
+
+      {pendingRemoveProfile &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[180] flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-4"
+            onClick={() => {
+              setPendingRemoveProfile(null);
+              setRemoveDeleteFromDisk(false);
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => e.stopPropagation()}
+              style={{ boxShadow: 'var(--shadow-lg)' }}
+              className="w-full max-w-md rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-5 space-y-4"
+            >
+              <div className="space-y-1">
+                <h3 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                  <Trash2 size={15} className="text-[var(--crimson)] shrink-0" />
+                  <span>
+                    {isEn
+                      ? `Remove "${pendingRemoveProfile.name}"`
+                      : `"${pendingRemoveProfile.name}" Kasasını Kaldır`}
+                  </span>
+                </h3>
+                <p className="text-[11px] font-mono-code text-[var(--text-muted)] break-all">
+                  {pendingRemoveProfile.path}
+                </p>
+              </div>
+
+              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                {pendingRemoveProfile.kind === 'team'
+                  ? isEn
+                    ? 'Removing this Vault hides it from Saved Vaults on this device. Server data and teammates are NOT affected. To permanently wipe a Teamspace from the server, open it and use "Delete Teamspace" in Team settings.'
+                    : 'Bu işlem kasayı yalnızca bu cihazdaki Kayıtlı Vault listesinden çıkarır. Sunucu ve ekip arkadaşları etkilenmez. Bir Teamspace’i sunucudan kalıcı silmek için o kasayı açıp Ekip ayarlarındaki "Teamspace’i Sil" seçeneğini kullanın.'
+                  : isEn
+                    ? 'By default, this only removes the Vault from Kalemlique’s Saved Vaults list — your folder and Markdown files stay untouched on disk.'
+                    : 'Varsayılan olarak kasa yalnızca Kalemlique’deki Kayıtlı Vault listesinden kaldırılır — klasörünüz ve Markdown dosyalarınız diskte güvende kalır.'}
+              </p>
+
+              <label className="flex items-start gap-2.5 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)]/60 p-3 text-xs text-[var(--text-primary)] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={removeDeleteFromDisk}
+                  onChange={(e) => setRemoveDeleteFromDisk(e.target.checked)}
+                  className="mt-0.5 accent-[var(--crimson)] cursor-pointer"
+                />
+                <span className="space-y-0.5">
+                  <span className="block font-medium text-[var(--crimson)]">
+                    {isEn
+                      ? 'Also move local folder to OS Trash'
+                      : 'Yerel klasörü diskten de sil (Çöp Kutusuna taşı)'}
+                  </span>
+                  <span className="block text-[11px] text-[var(--text-muted)]">
+                    {isEn
+                      ? 'Moves the folder to Trash/Recycle Bin so it can still be recovered if needed.'
+                      : 'Klasör kalıcı yok edilmez, sistem Çöp Kutusuna taşınır.'}
+                  </span>
+                </span>
+              </label>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingRemoveProfile(null);
+                    setRemoveDeleteFromDisk(false);
+                  }}
+                  className="px-3 py-1.5 rounded-md border border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-secondary)] cursor-pointer transition"
+                >
+                  {isEn ? 'Cancel' : 'İptal'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = pendingRemoveProfile.path;
+                    const deleteFromDisk = removeDeleteFromDisk;
+                    setPendingRemoveProfile(null);
+                    setRemoveDeleteFromDisk(false);
+                    onRemoveVaultProfile?.(target, { deleteFromDisk });
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer transition ${
+                    removeDeleteFromDisk
+                      ? 'bg-[var(--crimson)] text-white hover:opacity-90'
+                      : 'bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]'
+                  }`}
+                >
+                  <Trash2 size={12} />
+                  <span>
+                    {removeDeleteFromDisk
+                      ? isEn
+                        ? 'Remove & Move to Trash'
+                        : 'Kaldır ve Çöp Kutusuna Taşı'
+                      : isEn
+                        ? 'Remove from List'
+                        : 'Listeden Kaldır'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

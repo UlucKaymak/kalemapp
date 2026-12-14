@@ -459,6 +459,36 @@ export class TeamspaceRoom extends DurableObject {
     });
   }
 
+  /**
+   * Permanently wipes all synced files, assets, Yjs docs, and metadata from this Durable Object
+   * and notifies + disconnects all active WebSocket peers.
+   */
+  async destroySpace(actorUserId: string): Promise<void> {
+    const notice = JSON.stringify({
+      type: 'space:deleted',
+      actorUserId,
+      at: Date.now(),
+    });
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        ws.send(notice);
+      } catch {
+        // ignore
+      }
+      try {
+        ws.close(4010, 'Teamspace deleted');
+      } catch {
+        // ignore
+      }
+    }
+    this.ctx.storage.sql.exec(`
+      DELETE FROM files;
+      DELETE FROM assets;
+      DELETE FROM yjs_docs;
+      DELETE FROM meta;
+    `);
+  }
+
   private mapAssetManifest(row: StoredAssetManifestRow): SyncAssetManifest {
     return {
       path: row.path,

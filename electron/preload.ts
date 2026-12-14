@@ -20,7 +20,8 @@ const api: KalemAPI = {
   getVaultProfiles: () => ipcRenderer.invoke('vault:get-profiles'),
   openVaultProfile: (vaultPath) => ipcRenderer.invoke('vault:open-profile', vaultPath),
   updateVaultProfile: (payload) => ipcRenderer.invoke('vault:update-profile', payload),
-  removeVaultProfile: (vaultPath) => ipcRenderer.invoke('vault:remove-profile', vaultPath),
+  removeVaultProfile: (vaultPath, options) =>
+    ipcRenderer.invoke('vault:remove-profile', vaultPath, options),
   pickFolderPath: () => ipcRenderer.invoke('vault:pick-folder-path'),
   selectVaultFolder: () => ipcRenderer.invoke('vault:select-folder'),
   scanVault: () => ipcRenderer.invoke('vault:scan'),
@@ -69,6 +70,8 @@ const api: KalemAPI = {
   updateTeamspaceSettings: (patch) =>
     ipcRenderer.invoke('teamspace:update-settings', patch),
   leaveTeamspace: () => ipcRenderer.invoke('teamspace:leave'),
+  deleteTeamspace: (options) =>
+    ipcRenderer.invoke('teamspace:delete-remote', options),
   addTeamspaceMemberById: (userId, permission) =>
     ipcRenderer.invoke('teamspace:add-member-by-id', userId, permission),
   syncTeamspaceNow: () => ipcRenderer.invoke('teamspace:sync-now'),

@@ -416,6 +416,42 @@ export async function deleteRemoteSpaceMember(
   return { ok: res.ok, error: res.error };
 }
 
+export async function deleteRemoteTeamspace(
+  apiUrl: string,
+  token: string,
+  spaceId: string
+): Promise<{ ok: boolean; error?: string }> {
+  const res = await hsFetchJson<{ ok?: boolean; deleted?: boolean }>(
+    `${apiUrl}/v1/spaces/${encodeURIComponent(spaceId)}`,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+  return { ok: res.ok, error: res.error };
+}
+
+/**
+ * Guards against ever sending a root, home, Desktop, Documents, Downloads, or ancestor directory to OS Trash.
+ */
+export function isSafeTrashableVaultPath(
+  targetPath: string,
+  protectedPaths: string[]
+): boolean {
+  if (!targetPath || !targetPath.trim()) return false;
+  const resolved = path.resolve(targetPath);
+  const root = path.parse(resolved).root;
+  if (resolved === root) return false;
+  for (const p of protectedPaths) {
+    if (!p) continue;
+    const prot = path.resolve(p);
+    if (resolved === prot || prot.startsWith(resolved + path.sep)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export async function listRemoteTeamspaceInvites(
   apiUrl: string,
   token: string,

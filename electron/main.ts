@@ -43,6 +43,7 @@ import {
   createRemoteTeamspaceInvite,
   decodeRecoveryKey,
   deleteRemoteSpaceMember,
+  deleteRemoteTeamspace,
   deriveEd25519FromSeed,
   ED25519_SEED_SECRET_KEY,
   encodeRecoveryKey,
@@ -51,6 +52,7 @@ import {
   fetchRemoteSpaceDetails,
   generateEd25519Seed,
   HOMESERVER_TOKENS_SECRET_KEY,
+  isSafeTrashableVaultPath,
   joinRemoteTeamspace,
   listRemoteTeamspaceInvites,
   listRemoteTeamspaces,
@@ -1079,6 +1081,44 @@ async function connectTeamspaceWebSocket(): Promise<void> {
 
       if (msg.type === 'asset:changed') {
         void syncActiveTeamspace({ includeMembers: false, includeAssets: true });
+        return;
+      }
+
+      if (msg.type === 'space:deleted') {
+        const deletedVault = activeVaultPath;
+        disconnectTeamspaceWebSocket();
+        pendingSyncPushes.clear();
+        if (deletedVault) {
+          suppressWatchBriefly(800);
+          void writeTeamConfig(
+            deletedVault,
+            {
+              spaceId: undefined,
+              homeserverUrl: undefined,
+              lastSyncedRev: undefined,
+              lastSyncedAt: undefined,
+            },
+            activeLocale
+          )
+            .then(() => {
+              if (mainWindow && !mainWindow.isDestroyed()) {
+                clearVaultCache(deletedVault);
+                mainWindow.webContents.send('vault:changed');
+              }
+            })
+            .catch(() => {});
+        }
+        emitTeamspaceStatus({
+          connected: false,
+          wsConnected: false,
+          rev: 0,
+          syncing: false,
+          peers: [],
+          error:
+            activeLocale === 'en'
+              ? 'This Teamspace was permanently deleted by an Owner. Your local files were kept offline.'
+              : 'Bu Teamspace sahip (Owner) tarafından sunucudan kalıcı olarak silindi. Yerel dosyalarınız çevrimdışı korundu.',
+        });
         return;
       }
 
@@ -2158,24 +2198,51 @@ function resetTeamspaceSessionForVaultSwitch(): void {
     return result.filePaths[0];
   });
 
-  ipcMain.handle('vault:remove-profile', async (_event, targetPath: string) => {
-    const cfg = await loadConfig();
-    const list = Array.isArray(cfg.recentVaults) ? cfg.recentVaults : [];
-    const next = list.filter((p) => p.path !== targetPath);
-    const dismissed = new Set(cfg.dismissedSpaceIds || []);
-    try {
-      const tc = await readTeamConfig(targetPath, activeLocale);
-      if (tc.spaceId) dismissed.add(tc.spaceId);
-    } catch {
-      // ignore
+  ipcMain.handle(
+    'vault:remove-profile',
+    async (_event, targetPath: string, options?: { deleteFromDisk?: boolean }) => {
+      const cfg = await loadConfig();
+      const list = Array.isArray(cfg.recentVaults) ? cfg.recentVaults : [];
+      const isKnownProfile = list.some((p) => p.path === targetPath);
+      const next = list.filter((p) => p.path !== targetPath);
+      const dismissed = new Set(cfg.dismissedSpaceIds || []);
+      try {
+        const tc = await readTeamConfig(targetPath, activeLocale);
+        if (tc.spaceId) dismissed.add(tc.spaceId);
+      } catch {
+        // ignore
+      }
+
+      if (
+        options?.deleteFromDisk &&
+        isKnownProfile &&
+        path.resolve(targetPath) !== path.resolve(activeVaultPath)
+      ) {
+        const protectedDirs = [
+          os.homedir(),
+          app.getPath('documents'),
+          app.getPath('desktop'),
+          app.getPath('downloads'),
+          app.getPath('userData'),
+          activeVaultPath,
+        ];
+        if (isSafeTrashableVaultPath(targetPath, protectedDirs)) {
+          try {
+            await shell.trashItem(path.resolve(targetPath));
+          } catch {
+            // ignore if folder was already removed from disk
+          }
+        }
+      }
+
+      await saveConfig({
+        ...cfg,
+        recentVaults: next,
+        dismissedSpaceIds: Array.from(dismissed),
+      });
+      return next;
     }
-    await saveConfig({
-      ...cfg,
-      recentVaults: next,
-      dismissedSpaceIds: Array.from(dismissed),
-    });
-    return next;
-  });
+  );
 
   ipcMain.handle('vault:select-folder', async () => {
     if (!mainWindow) return null;
@@ -2975,6 +3042,98 @@ function resetTeamspaceSessionForVaultSwitch(): void {
     emitTeamspaceStatus({ connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] });
     return { ok: true };
   });
+
+  ipcMain.handle(
+    'teamspace:delete-remote',
+    async (
+      _event,
+      options?: { deleteLocalFolder?: boolean }
+    ): Promise<{ ok: boolean; switchedVault?: import('../shared/types').VaultIndex | null; error?: string }> => {
+      const ctx = await getActiveSpaceContext();
+      if (!ctx) return { ok: false, error: 'Not connected to a Teamspace.' };
+      const tokenRes = await ensureHomeserverToken(ctx.apiUrl);
+      if (!tokenRes.ok || !tokenRes.token) {
+        return { ok: false, error: tokenRes.error };
+      }
+
+      const res = await deleteRemoteTeamspace(ctx.apiUrl, tokenRes.token, ctx.spaceId);
+      if (!res.ok) return res;
+
+      const deletedVaultPath = activeVaultPath;
+      resetTeamspaceSessionForVaultSwitch();
+
+      if (options?.deleteLocalFolder) {
+        const cfg = await loadConfig();
+        const remaining = (cfg.recentVaults || []).filter(
+          (p) => path.resolve(p.path) !== path.resolve(deletedVaultPath)
+        );
+        const dismissed = Array.from(new Set([...(cfg.dismissedSpaceIds || []), ctx.spaceId]));
+
+        let fallbackPath = remaining[0]?.path || path.join(app.getPath('documents'), 'Kalemlique Vault');
+        await fs.mkdir(fallbackPath, { recursive: true });
+
+        if (vaultWatcher) {
+          await vaultWatcher.close().catch(() => {});
+          vaultWatcher = null;
+        }
+        clearVaultCache(deletedVaultPath);
+
+        activeVaultPath = fallbackPath;
+        const nextTeamCfg = await readTeamConfig(activeVaultPath, activeLocale);
+        activeVaultKind = nextTeamCfg.enabled
+          ? 'team'
+          : remaining[0]?.kind || 'personal';
+        await ensureStarterVault(activeVaultPath, activeLocale);
+        await saveConfig({
+          ...cfg,
+          vaultPath: activeVaultPath,
+          vaultKind: activeVaultKind,
+          recentVaults: remaining,
+          dismissedSpaceIds: dismissed,
+        });
+        await recordVaultProfile(activeVaultPath, activeVaultKind);
+        await startWatcher(activeVaultPath);
+
+        const protectedDirs = [
+          os.homedir(),
+          app.getPath('documents'),
+          app.getPath('desktop'),
+          app.getPath('downloads'),
+          app.getPath('userData'),
+          activeVaultPath,
+        ];
+        if (isSafeTrashableVaultPath(deletedVaultPath, protectedDirs)) {
+          try {
+            await shell.trashItem(path.resolve(deletedVaultPath));
+          } catch {
+            // non-fatal if OS could not trash folder
+          }
+        }
+
+        if (activeVaultKind === 'team' && nextTeamCfg.spaceId) {
+          void syncActiveTeamspace({ includeMembers: true, includeAssets: true });
+        } else {
+          emitTeamspaceStatus({ connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] });
+        }
+        const switchedVault = await scanVault(activeVaultPath);
+        return { ok: true, switchedVault };
+      }
+
+      suppressWatchBriefly(800);
+      await writeTeamConfig(
+        deletedVaultPath,
+        {
+          spaceId: undefined,
+          homeserverUrl: undefined,
+          lastSyncedRev: undefined,
+          lastSyncedAt: undefined,
+        },
+        activeLocale
+      );
+      emitTeamspaceStatus({ connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] });
+      return { ok: true, switchedVault: null };
+    }
+  );
 
   ipcMain.handle('teamspace:set-presence', async (_event, activeNoteId?: string) => {
     teamspaceActiveNoteId = activeNoteId;
