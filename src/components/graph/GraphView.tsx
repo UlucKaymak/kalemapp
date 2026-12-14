@@ -31,6 +31,8 @@ import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
 import {
   ArrowUpRight,
+  ChevronDown,
+  ChevronRight,
   Crosshair,
   Database,
   Hash,
@@ -229,6 +231,16 @@ export const GraphView: React.FC<GraphViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [openSections, setOpenSections] = useState<{
+    filters: boolean;
+    bases: boolean;
+    forces: boolean;
+  }>({
+    filters: false,
+    bases: false,
+    forces: false,
+  });
+  const [openBaseCards, setOpenBaseCards] = useState<Record<string, boolean>>({});
   const [zoomPercent, setZoomPercent] = useState(100);
 
   const simNodesRef = useRef<SimNode[]>([]);
@@ -1097,9 +1109,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
           {settingsOpen && (
             <div
               style={{ boxShadow: 'var(--shadow-lg)' }}
-              className="w-72 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-3 text-xs space-y-3.5 max-h-[calc(100vh-140px)] overflow-y-auto"
+              className="w-72 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2.5 text-xs space-y-1.5 max-h-[calc(100vh-140px)] overflow-y-auto"
             >
-              <div className="flex items-center justify-between border-b border-[var(--vsc-border)] pb-2">
+              <div className="flex items-center justify-between border-b border-[var(--vsc-border)] px-1 pb-2 mb-1">
                 <span className="text-[11.5px] font-semibold text-[var(--text-primary)]">
                   {isEn ? 'Graph Settings' : 'Grafik Ayarları'}
                 </span>
@@ -1115,42 +1127,52 @@ export const GraphView: React.FC<GraphViewProps> = ({
               </div>
 
               {/* Section 1: Filters */}
-              <div className="space-y-2">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  {isEn ? 'Filters' : 'Filtreler'}
+              <GraphSettingsSection
+                title={isEn ? 'Filters' : 'Filtreler'}
+                meta={`${[showTags, showUnresolved, showOrphans].filter(Boolean).length}/3`}
+                open={openSections.filters}
+                onToggle={() =>
+                  setOpenSections((prev) => ({ ...prev, filters: !prev.filters }))
+                }
+              >
+                <div className="space-y-2 pt-1.5 pb-1 px-1">
+                  <GraphToggleRow
+                    label={isEn ? 'Tags (#tag)' : 'Etiketler (#tag)'}
+                    checked={showTags}
+                    onChange={() => setShowTags((v) => !v)}
+                  />
+                  <GraphToggleRow
+                    label={isEn ? 'Unresolved links' : 'Bekleyen bağlantılar'}
+                    checked={showUnresolved}
+                    onChange={() => setShowUnresolved((v) => !v)}
+                  />
+                  <GraphToggleRow
+                    label={isEn ? 'Orphan notes' : 'Bağlantısız notlar'}
+                    checked={showOrphans}
+                    onChange={() => setShowOrphans((v) => !v)}
+                  />
                 </div>
-                <GraphToggleRow
-                  label={isEn ? 'Tags (#tag)' : 'Etiketler (#tag)'}
-                  checked={showTags}
-                  onChange={() => setShowTags((v) => !v)}
-                />
-                <GraphToggleRow
-                  label={isEn ? 'Unresolved links' : 'Bekleyen bağlantılar'}
-                  checked={showUnresolved}
-                  onChange={() => setShowUnresolved((v) => !v)}
-                />
-                <GraphToggleRow
-                  label={isEn ? 'Orphan notes' : 'Bağlantısız notlar'}
-                  checked={showOrphans}
-                  onChange={() => setShowOrphans((v) => !v)}
-                />
-              </div>
+              </GraphSettingsSection>
 
-              {/* Section 1.5: Bases — Connect & Color by Base Property */}
+              {/* Section 2: Bases — Connect & Color by Base Property */}
               {bases.length > 0 && (
-                <div className="space-y-2 pt-2 border-t border-[var(--vsc-border)]">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                      {isEn ? 'Bases (Links & Colors)' : 'Base Bağlantı & Renk'}
-                    </span>
-                  </div>
-                  <div className="space-y-2">
+                <GraphSettingsSection
+                  title={isEn ? 'Bases (Links & Colors)' : 'Base Bağlantı & Renk'}
+                  meta={`${bases.length}`}
+                  open={openSections.bases}
+                  onToggle={() =>
+                    setOpenSections((prev) => ({ ...prev, bases: !prev.bases }))
+                  }
+                  divider
+                >
+                  <div className="space-y-1.5 pt-1.5 pb-1">
                     {bases.map((b) => {
                       const rule = baseRules[b.id] ?? getDefaultRuleForBase(b);
                       const recCount = notes.filter((n) => noteMatchesBase(n, b)).length;
                       const connectableProps = getConnectableBaseProps(b);
                       const colorableProps = getColorableBaseProps(b);
                       const hasRelations = b.properties.some((p) => p.type === 'relation');
+                      const isCardOpen = Boolean(openBaseCards[b.id]);
 
                       const connectOptions = [
                         {
@@ -1198,10 +1220,25 @@ export const GraphView: React.FC<GraphViewProps> = ({
                       return (
                         <div
                           key={b.id}
-                          className="rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-2 space-y-1.5"
+                          className="rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 overflow-hidden"
                         >
-                          <div className="flex items-center justify-between gap-1.5 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOpenBaseCards((prev) => ({
+                                ...prev,
+                                [b.id]: !prev[b.id],
+                              }))
+                            }
+                            aria-expanded={isCardOpen}
+                            className="w-full flex items-center justify-between gap-1.5 px-2 py-1.5 text-left hover:bg-[var(--vsc-hover)]/60 transition cursor-pointer outline-none"
+                          >
                             <span className="inline-flex items-center gap-1.5 min-w-0 font-medium text-[11.5px] text-[var(--text-primary)]">
+                              {isCardOpen ? (
+                                <ChevronDown size={11} className="text-[var(--text-muted)] shrink-0" />
+                              ) : (
+                                <ChevronRight size={11} className="text-[var(--text-muted)] shrink-0" />
+                              )}
                               <AppIcon
                                 icon={b.icon}
                                 fallback="database"
@@ -1213,87 +1250,97 @@ export const GraphView: React.FC<GraphViewProps> = ({
                             <span className="text-[10px] font-mono-code text-[var(--text-muted)] shrink-0">
                               {recCount}
                             </span>
-                          </div>
+                          </button>
 
-                          <div className="grid grid-cols-[54px_1fr] items-center gap-1.5">
-                            <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--text-muted)]">
-                              <Link2 size={10} />
-                              <span>{isEn ? 'Link' : 'Bağla'}</span>
-                            </span>
-                            <BaseDropdownSelect
-                              value={rule.connectBy}
-                              options={connectOptions}
-                              align="right"
-                              menuWidth={186}
-                              active={rule.connectBy !== 'none'}
-                              onChange={(val) =>
-                                updateBaseRule(b.id, {
-                                  connectBy: val as GraphBaseConnectMode,
-                                })
-                              }
-                              triggerClassName="w-full justify-between px-1.5 py-0.5 border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] text-[11px]"
-                            />
-                          </div>
+                          {isCardOpen && (
+                            <div className="px-2 pb-2 pt-1.5 space-y-1.5 border-t border-[var(--vsc-border)]/70">
+                              <div className="grid grid-cols-[54px_1fr] items-center gap-1.5">
+                                <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--text-muted)]">
+                                  <Link2 size={10} />
+                                  <span>{isEn ? 'Link' : 'Bağla'}</span>
+                                </span>
+                                <BaseDropdownSelect
+                                  value={rule.connectBy}
+                                  options={connectOptions}
+                                  align="right"
+                                  menuWidth={186}
+                                  active={rule.connectBy !== 'none'}
+                                  onChange={(val) =>
+                                    updateBaseRule(b.id, {
+                                      connectBy: val as GraphBaseConnectMode,
+                                    })
+                                  }
+                                  triggerClassName="w-full justify-between px-1.5 py-0.5 border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] text-[11px]"
+                                />
+                              </div>
 
-                          <div className="grid grid-cols-[54px_1fr] items-center gap-1.5">
-                            <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--text-muted)]">
-                              <Palette size={10} />
-                              <span>{isEn ? 'Color' : 'Renk'}</span>
-                            </span>
-                            <BaseDropdownSelect
-                              value={rule.colorBy}
-                              options={colorOptions}
-                              align="right"
-                              menuWidth={186}
-                              active={rule.colorBy !== 'none'}
-                              onChange={(val) =>
-                                updateBaseRule(b.id, {
-                                  colorBy: val as GraphBaseColorMode,
-                                })
-                              }
-                              triggerClassName="w-full justify-between px-1.5 py-0.5 border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] text-[11px]"
-                            />
-                          </div>
+                              <div className="grid grid-cols-[54px_1fr] items-center gap-1.5">
+                                <span className="inline-flex items-center gap-1 text-[10.5px] text-[var(--text-muted)]">
+                                  <Palette size={10} />
+                                  <span>{isEn ? 'Color' : 'Renk'}</span>
+                                </span>
+                                <BaseDropdownSelect
+                                  value={rule.colorBy}
+                                  options={colorOptions}
+                                  align="right"
+                                  menuWidth={186}
+                                  active={rule.colorBy !== 'none'}
+                                  onChange={(val) =>
+                                    updateBaseRule(b.id, {
+                                      colorBy: val as GraphBaseColorMode,
+                                    })
+                                  }
+                                  triggerClassName="w-full justify-between px-1.5 py-0.5 border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] text-[11px]"
+                                />
+                              </div>
+                            </div>
+                          )}
                         </div>
                       );
                     })}
                   </div>
-                </div>
+                </GraphSettingsSection>
               )}
 
-              {/* Section 2: Forces */}
-              <div className="space-y-2.5 pt-2 border-t border-[var(--vsc-border)]">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  {isEn ? 'Forces' : 'Fizik Kuvvetleri'}
+              {/* Section 3: Forces */}
+              <GraphSettingsSection
+                title={isEn ? 'Forces' : 'Fizik Kuvvetleri'}
+                open={openSections.forces}
+                onToggle={() =>
+                  setOpenSections((prev) => ({ ...prev, forces: !prev.forces }))
+                }
+                divider
+              >
+                <div className="space-y-2.5 pt-1.5 pb-1 px-1">
+                  <GraphSliderRow
+                    label={isEn ? 'Repel force' : 'İtme kuvveti'}
+                    value={repulsion}
+                    min={1000}
+                    max={7000}
+                    step={200}
+                    display={`${Math.round(repulsion / 100)}`}
+                    onChange={setRepulsion}
+                  />
+                  <GraphSliderRow
+                    label={isEn ? 'Link distance' : 'Bağ uzunluğu'}
+                    value={linkDistance}
+                    min={55}
+                    max={220}
+                    step={5}
+                    display={`${linkDistance}px`}
+                    onChange={setLinkDistance}
+                  />
+                  <GraphSliderRow
+                    label={isEn ? 'Center force' : 'Merkez çekimi'}
+                    value={centerGravity}
+                    min={0.002}
+                    max={0.03}
+                    step={0.002}
+                    display={`${Math.round(centerGravity * 1000)}`}
+                    onChange={setCenterGravity}
+                  />
                 </div>
-                <GraphSliderRow
-                  label={isEn ? 'Repel force' : 'İtme kuvveti'}
-                  value={repulsion}
-                  min={1000}
-                  max={7000}
-                  step={200}
-                  display={`${Math.round(repulsion / 100)}`}
-                  onChange={setRepulsion}
-                />
-                <GraphSliderRow
-                  label={isEn ? 'Link distance' : 'Bağ uzunluğu'}
-                  value={linkDistance}
-                  min={55}
-                  max={220}
-                  step={5}
-                  display={`${linkDistance}px`}
-                  onChange={setLinkDistance}
-                />
-                <GraphSliderRow
-                  label={isEn ? 'Center force' : 'Merkez çekimi'}
-                  value={centerGravity}
-                  min={0.002}
-                  max={0.03}
-                  step={0.002}
-                  display={`${Math.round(centerGravity * 1000)}`}
-                  onChange={setCenterGravity}
-                />
-              </div>
+              </GraphSettingsSection>
             </div>
           )}
         </div>
@@ -1488,6 +1535,47 @@ export const GraphView: React.FC<GraphViewProps> = ({
   );
 };
 
+const GraphSettingsSection: React.FC<{
+  title: string;
+  meta?: string;
+  open: boolean;
+  divider?: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}> = ({ title, meta, open, divider = false, onToggle, children }) => (
+  <div className={divider ? 'pt-1.5 border-t border-[var(--vsc-border)]' : ''}>
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className="w-full flex items-center justify-between gap-2 px-1 py-1 rounded hover:bg-[var(--vsc-hover)]/70 transition cursor-pointer outline-none group"
+    >
+      <span className="inline-flex items-center gap-1.5 min-w-0">
+        {open ? (
+          <ChevronDown
+            size={12}
+            className="text-[var(--text-muted)] group-hover:text-[var(--text-primary)] shrink-0"
+          />
+        ) : (
+          <ChevronRight
+            size={12}
+            className="text-[var(--text-muted)] group-hover:text-[var(--text-primary)] shrink-0"
+          />
+        )}
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] group-hover:text-[var(--text-primary)] truncate transition">
+          {title}
+        </span>
+      </span>
+      {meta && (
+        <span className="text-[10px] font-mono-code text-[var(--text-muted)] shrink-0">
+          {meta}
+        </span>
+      )}
+    </button>
+    {open && children}
+  </div>
+);
+
 const GraphToggleRow: React.FC<{
   label: string;
   checked: boolean;
@@ -1529,22 +1617,37 @@ const GraphSliderRow: React.FC<{
   step: number;
   display: string;
   onChange: (next: number) => void;
-}> = ({ label, value, min, max, step, display, onChange }) => (
-  <div className="space-y-1">
-    <div className="flex items-center justify-between text-[11.5px]">
-      <span className="text-[var(--text-secondary)]">{label}</span>
-      <span className="font-mono-code text-[10.5px] text-[var(--text-muted)]">
-        {display}
-      </span>
+}> = ({ label, value, min, max, step, display, onChange }) => {
+  const pct = Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between text-[11.5px]">
+        <span className="text-[var(--text-secondary)]">{label}</span>
+        <span className="font-mono-code text-[10.5px] text-[var(--text-muted)]">
+          {display}
+        </span>
+      </div>
+      <div className="relative h-4 flex items-center select-none group">
+        <div className="w-full h-1 rounded-full bg-[var(--vsc-subtle)] border border-[var(--vsc-border)]/70 overflow-hidden">
+          <div
+            className="h-full rounded-full bg-[var(--accent)]"
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+        <div
+          className="absolute w-3 h-3 rounded-full bg-[var(--accent)] border border-[var(--vsc-elevated)] shadow-xs pointer-events-none transition-transform group-hover:scale-110"
+          style={{ left: `calc(${pct}% - 6px)` }}
+        />
+        <input
+          type="range"
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          onChange={(e) => onChange(Number(e.target.value))}
+          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+        />
+      </div>
     </div>
-    <input
-      type="range"
-      min={min}
-      max={max}
-      step={step}
-      value={value}
-      onChange={(e) => onChange(Number(e.target.value))}
-      className="w-full h-1 accent-[var(--accent)] cursor-pointer"
-    />
-  </div>
-);
+  );
+};

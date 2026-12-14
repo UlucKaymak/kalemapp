@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Graph Settings Bölümleri ve Base Kartları Kapanıp Açılabilir (Accordion) Yapıldı
+- **`src/components/graph/GraphView.tsx`:**
+  - Sağdaki Grafik Ayarları panelindeki **Filtreler**, **Base Bağlantı & Renk** ve **Fizik Kuvvetleri** bölümleri varsayılan olarak kapalı açılan, tek tıkla açılıp kapanabilen akordeon gruplarına dönüştürüldü; her Base kartı da kendi başlığına tıklanarak açılıp kapanabilir hale getirildi.
+  - Fizik kuvvet slider'ları ham tarayıcı `range` görünümünden çıkarılıp temaya tam uyumlu ince özel slider bileşeniyle yenilendi.
+
 ### 2026-12-15 — Graph View Görünüm Ayarları Sabit Varsayılanlara Alındı
 - **`src/components/graph/GraphView.tsx`:**
   - Sağdaki Grafik Ayarları panelindeki **Görünüm (Display)** bölümü kaldırıldı; yön okları kapalı (`false`), düğüm boyutu `120%` (`1.2`) ve etiket görünürlük eşiği `100%` (`1.0`) sabit varsayılan değerler olarak ayarlandı.
