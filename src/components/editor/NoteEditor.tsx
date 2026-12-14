@@ -2539,6 +2539,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
             return (
               <div
+                data-cover-hero="true"
                 style={resolvedHeightStyle}
                 onPointerDown={(e) => {
                   if (!repositioningCover || !isImgCover) return;
@@ -2598,7 +2599,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   onPointerDown={(e) => e.stopPropagation()}
                   onMouseDown={(e) => e.stopPropagation()}
                   className={`absolute bottom-3 right-5 flex flex-col items-end gap-1.5 max-w-[min(85%,560px)] transition ${
-                    repositioningCover
+                    repositioningCover || coverHeightDraft !== null
                       ? 'opacity-100'
                       : 'opacity-0 group-hover/cover:opacity-100'
                   }`}
@@ -2697,6 +2698,66 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       </button>
                       <button
                         type="button"
+                        role="separator"
+                        aria-orientation="horizontal"
+                        title={
+                          isEn
+                            ? 'Drag up or down to resize cover height (double-click to reset)'
+                            : 'Kapak yüksekliğini ayarlamak için yukarı/aşağı sürükle (çift tıkla sıfırla)'
+                        }
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          const coverEl = e.currentTarget.closest(
+                            '[data-cover-hero="true"]'
+                          ) as HTMLElement | null;
+                          const startY = e.clientY;
+                          const startH = coverEl
+                            ? coverEl.getBoundingClientRect().height
+                            : 280;
+                          let latestH = Math.round(startH);
+                          setCoverHeightDraft(latestH);
+
+                          const onMove = (ev: PointerEvent) => {
+                            latestH = Math.round(
+                              Math.min(680, Math.max(180, startH + (ev.clientY - startY)))
+                            );
+                            setCoverHeightDraft(latestH);
+                          };
+                          const onUp = () => {
+                            window.removeEventListener('pointermove', onMove);
+                            window.removeEventListener('pointerup', onUp);
+                            setCoverHeightDraft(null);
+                            handleFrontmatterChange({
+                              ...frontmatter,
+                              coverHeight: latestH,
+                            });
+                          };
+                          window.addEventListener('pointermove', onMove);
+                          window.addEventListener('pointerup', onUp);
+                        }}
+                        onDoubleClick={(e) => {
+                          e.stopPropagation();
+                          const next = { ...frontmatter };
+                          delete next.coverHeight;
+                          handleFrontmatterChange(next);
+                          setCoverHeightDraft(null);
+                        }}
+                        className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-xs cursor-ns-resize transition select-none ${
+                          coverHeightDraft !== null
+                            ? 'bg-white/25 text-white'
+                            : 'text-white/85 hover:bg-white/15 hover:text-white'
+                        }`}
+                      >
+                        <GripVertical size={13} />
+                        {coverHeightDraft !== null && (
+                          <span className="font-mono-code text-[10.5px] tabular-nums">
+                            {coverHeightDraft}px
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => {
                           const next = { ...frontmatter };
                           delete next.cover;
@@ -2714,60 +2775,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   )}
                   </div>
                 </div>
-
-                {/* Bottom-edge vertical resize handle for Hero Cover */}
-                {!repositioningCover && (
-                  <div
-                    role="separator"
-                    aria-orientation="horizontal"
-                    title={
-                      isEn
-                        ? 'Drag to resize cover height (double-click to reset)'
-                        : 'Kapak yüksekliğini sürükleyerek ayarla (çift tıkla sıfırla)'
-                    }
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      const coverEl = e.currentTarget.parentElement;
-                      const startY = e.clientY;
-                      const startH = coverEl ? coverEl.getBoundingClientRect().height : 340;
-                      let latestH = Math.round(startH);
-                      setCoverHeightDraft(latestH);
-
-                      const onMove = (ev: PointerEvent) => {
-                        latestH = Math.round(
-                          Math.min(680, Math.max(180, startH + (ev.clientY - startY)))
-                        );
-                        setCoverHeightDraft(latestH);
-                      };
-                      const onUp = () => {
-                        window.removeEventListener('pointermove', onMove);
-                        window.removeEventListener('pointerup', onUp);
-                        setCoverHeightDraft(null);
-                        handleFrontmatterChange({
-                          ...frontmatter,
-                          coverHeight: latestH,
-                        });
-                      };
-                      window.addEventListener('pointermove', onMove);
-                      window.addEventListener('pointerup', onUp);
-                    }}
-                    onDoubleClick={(e) => {
-                      e.stopPropagation();
-                      const next = { ...frontmatter };
-                      delete next.coverHeight;
-                      handleFrontmatterChange(next);
-                      setCoverHeightDraft(null);
-                    }}
-                    className={`absolute bottom-0 inset-x-0 h-3 cursor-ns-resize flex items-center justify-center group/resize z-10 ${
-                      coverHeightDraft !== null
-                        ? 'opacity-100'
-                        : 'opacity-0 group-hover/cover:opacity-100'
-                    } transition-opacity`}
-                  >
-                    <span className="w-12 h-1 rounded-full bg-white/75 shadow-sm group-hover/resize:bg-white transition" />
-                  </div>
-                )}
               </div>
             );
           })()}
