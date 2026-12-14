@@ -31,9 +31,11 @@ import {
 } from '@shared/membersBase';
 import {
   isValidUsername,
+  normalizeNoteMatchKey,
   sanitizeUsernameInput,
   slugifyHandle,
 } from '@shared/frontmatter';
+import { getVaultClient } from '@/lib/vaultClient';
 import { useI18n } from '@/lib/i18n';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { BaseView } from '@/components/database/BaseView';
@@ -152,6 +154,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
   rolePreview,
   onChangeRolePreview,
   members,
+  notes,
   currentUserHandle,
   highlightedMemberId,
   onSelectCurrentUser,
@@ -169,10 +172,16 @@ export const MembersView: React.FC<MembersViewProps> = ({
   onOpenExternalUrl,
   onOpenProfileSettings,
   onOpenTeamSettings,
+  onOpenNote,
 }) => {
   const { locale } = useI18n();
   const isEn = locale === 'en';
-  const { pickAssetFile, resolveAssetUrl } = useWorkspace();
+  const {
+    pickAssetFile,
+    resolveAssetUrl,
+    onPeekNote,
+    onOpenNote: workspaceOpenNote,
+  } = useWorkspace();
 
   const [modalMode, setModalMode] = useState<'invite' | 'invite-sent' | 'edit' | null>(null);
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
@@ -313,6 +322,80 @@ export const MembersView: React.FC<MembersViewProps> = ({
     setLastInvited(null);
     setCopiedInvitePart(null);
     setForm(EMPTY_FORM);
+  };
+
+  // Open (or auto-create & link) the Member's dedicated Markdown Page (Side Peek on click, Full Tab on ⌘+Click)
+  const handleOpenMemberPage = async (
+    member: MemberProfile,
+    e?: React.MouseEvent
+  ) => {
+    setActionError(null);
+    const openTarget = (noteId: string) => {
+      if (e?.metaKey || e?.ctrlKey) {
+        if (onOpenNote) onOpenNote(noteId);
+        else workspaceOpenNote(noteId);
+      } else {
+        onPeekNote(noteId);
+      }
+    };
+
+    // 1. Existing linked noteId still present in vault
+    if (member.noteId && notes.some((n) => n.id === member.noteId)) {
+      openTarget(member.noteId);
+      return;
+    }
+
+    // 2. Existing page in Members/ folder matching this member's name or handle
+    const targetNameKey = normalizeNoteMatchKey(member.name);
+    const targetHandleKey = normalizeNoteMatchKey(member.handle);
+    const existingInMembers = notes.find(
+      (n) =>
+        n.folder.toLowerCase() === 'members' &&
+        (normalizeNoteMatchKey(n.title) === targetNameKey ||
+          normalizeNoteMatchKey(n.name) === targetNameKey ||
+          normalizeNoteMatchKey(n.name) === targetHandleKey)
+    );
+    if (existingInMembers) {
+      if (canManage && member.noteId !== existingInMembers.id) {
+        void onUpdateMember({ id: member.id, noteId: existingInMembers.id });
+      }
+      openTarget(existingInMembers.id);
+      return;
+    }
+
+    // 3. Create a fresh Markdown profile page under Members/ and bind it to member.noteId
+    try {
+      const client = getVaultClient();
+      const created = await client.createNote({
+        folder: 'Members',
+        title: member.name || member.handle || 'New Page',
+        frontmatter: {
+          handle: member.handle,
+          permission: member.permission,
+          status: member.status,
+          ...(member.email ? { email: member.email } : {}),
+          ...(member.color ? { color: member.color } : {}),
+          ...(member.avatar || member.icon
+            ? { icon: member.avatar || member.icon }
+            : {}),
+        },
+        content: '',
+      });
+      if (created?.id) {
+        if (canManage) {
+          void onUpdateMember({ id: member.id, noteId: created.id });
+        }
+        openTarget(created.id);
+      }
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Could not open member page.'
+            : 'Üye sayfası açılamadı.'
+      );
+    }
   };
 
   // BaseView cell / Kanban drag-and-drop -> .kalem/members.json
@@ -933,10 +1016,18 @@ export const MembersView: React.FC<MembersViewProps> = ({
           allNotes={virtualNotes}
           readOnlyOverride={!canManage}
           onQuickAddOverride={() => openInviteModal()}
-          onOpenNote={(memberId) => {
+          onOpenNote={(memberId, e) => {
             const found = members.find((m) => m.id === memberId);
-            if (found) openMemberModal(found);
+            if (found) void handleOpenMemberPage(found, e);
           }}
+          onEditRecordMeta={
+            canManage
+              ? (memberId) => {
+                  const found = members.find((m) => m.id === memberId);
+                  if (found) openMemberModal(found);
+                }
+              : undefined
+          }
           onUpdateNoteFrontmatter={handleBaseUpdateMember}
           onCreateRecord={handleBaseCreateRecord}
           onUpdateBaseConfig={handleBaseUpdateConfig}

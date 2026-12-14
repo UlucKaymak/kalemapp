@@ -26,7 +26,7 @@ import { slugifyPropertyKey } from './AddPropertyPopover';
 import { AppIcon } from '@/components/common/AppIcon';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import { useI18n } from '@/lib/i18n';
-import { ChevronRight, Plus } from 'lucide-react';
+import { ChevronRight, Pencil, Plus } from 'lucide-react';
 
 const EMPTY_GROUP_KEY = '__empty__';
 
@@ -40,6 +40,7 @@ interface BaseListViewProps {
   records: NoteSummary[];
   visibleProps: BasePropertyDef[];
   onOpenRecord: (noteId: string, e?: React.MouseEvent) => void;
+  onEditRecordMeta?: (noteId: string) => void;
   onUpdateNoteFrontmatter: (
     noteId: string,
     patch: Partial<NoteFrontmatter>
@@ -62,6 +63,7 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
   records,
   visibleProps,
   onOpenRecord,
+  onEditRecordMeta,
   onUpdateNoteFrontmatter,
   onCreateRecord,
   onAddOption,
@@ -289,6 +291,19 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
                   ? `${progress.done}/${progress.total}`
                   : children.length}
               </span>
+            )}
+            {onEditRecordMeta && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEditRecordMeta(rec.id);
+                }}
+                className="opacity-0 group-hover/row:opacity-100 ml-1 p-1 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0 transition-opacity"
+                title={isEn ? 'Edit member' : 'Üyeyi düzenle'}
+              >
+                <Pencil size={10} />
+              </button>
             )}
             {subConfig.enabled && (
               <button
