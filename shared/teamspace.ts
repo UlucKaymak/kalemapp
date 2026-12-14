@@ -60,6 +60,7 @@ export function hostToWsUrl(host: string): string {
  * Parses any of:
  * - "!spc_9f3a8c21b40e:kalemlique-auth-api.uluckaymak.workers.dev"
  * - "kalemlique://join/!spc_9f3a8c21b40e:kalemlique-auth-api.uluckaymak.workers.dev?code=inv_abc123"
+ * - "https://kalemlique-auth-api.uluckaymak.workers.dev/join/!spc_9f3a8c21b40e:kalemlique-auth-api.uluckaymak.workers.dev?code=inv_abc123"
  * - "!spc_9f3a8c21b40e:host inv_abc123"
  */
 export function parseTeamspaceAddress(raw: string): ParsedTeamspaceAddress | null {
@@ -69,11 +70,28 @@ export function parseTeamspaceAddress(raw: string): ParsedTeamspaceAddress | nul
   let candidate = input;
   let inviteCode: string | undefined;
 
-  if (/^kalemlique:\/\/join\//i.test(input)) {
+  if (/^kalemlique:\/\/join(?:\/|\?|$)/i.test(input)) {
     try {
       const url = new URL(input);
       const pathPart = decodeURIComponent(url.pathname).replace(/^\/+/, '');
-      candidate = pathPart;
+      const spaceParam = url.searchParams.get('space') || url.searchParams.get('spaceId');
+      candidate = pathPart || (spaceParam ? spaceParam.trim() : '');
+      const codeParam = url.searchParams.get('code') || url.searchParams.get('invite');
+      if (codeParam?.trim()) {
+        inviteCode = codeParam.trim();
+      }
+    } catch {
+      return null;
+    }
+  } else if (/^https?:\/\/[^/\s]+\/join(?:\/|\?|$)/i.test(input)) {
+    try {
+      const url = new URL(input);
+      const pathPart = decodeURIComponent(url.pathname.replace(/^\/join\/?/i, '')).replace(
+        /^\/+/,
+        ''
+      );
+      const spaceParam = url.searchParams.get('space') || url.searchParams.get('spaceId');
+      candidate = pathPart || (spaceParam ? spaceParam.trim() : '');
       const codeParam = url.searchParams.get('code') || url.searchParams.get('invite');
       if (codeParam?.trim()) {
         inviteCode = codeParam.trim();
@@ -111,6 +129,19 @@ export function formatTeamspaceJoinLink(
   inviteCode?: string
 ): string {
   const base = `kalemlique://join/${encodeURIComponent(spaceId)}`;
+  return inviteCode?.trim()
+    ? `${base}?code=${encodeURIComponent(inviteCode.trim())}`
+    : base;
+}
+
+export function formatTeamspaceWebJoinLink(
+  spaceId: string,
+  inviteCode?: string
+): string {
+  const parsed = parseTeamspaceAddress(spaceId);
+  const apiUrl = parsed ? parsed.apiUrl : DEFAULT_HOMESERVER_URL;
+  const normalizedSpaceId = parsed ? parsed.spaceId : spaceId;
+  const base = `${apiUrl}/join/${encodeURIComponent(normalizedSpaceId)}`;
   return inviteCode?.trim()
     ? `${base}?code=${encodeURIComponent(inviteCode.trim())}`
     : base;

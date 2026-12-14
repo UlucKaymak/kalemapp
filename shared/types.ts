@@ -503,6 +503,7 @@ export interface TeamspaceInviteCodeResult {
   maxUses?: number;
   expiresAt?: number;
   joinLink?: string;
+  appJoinLink?: string;
   error?: string;
 }
 
@@ -592,10 +593,13 @@ export interface VaultIndex {
 }
 
 export interface ExternalOpenTarget {
-  kind: 'note' | 'canvas' | 'base' | 'vault';
+  kind: 'note' | 'canvas' | 'base' | 'vault' | 'teamspace-join';
   id: string;
   vaultSwitched?: boolean;
   externalPath?: string;
+  joinUrl?: string;
+  spaceId?: string;
+  inviteCode?: string;
 }
 
 export interface EmbeddedBuildMeta {

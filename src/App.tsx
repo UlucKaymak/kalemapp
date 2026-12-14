@@ -83,6 +83,7 @@ import {
 } from '@/lib/noteTemplates';
 import { NewPageQuickMenu } from '@/components/common/NewPageQuickMenu';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
+import { JoinTeamspaceModal } from '@/components/common/JoinTeamspaceModal';
 import { ActivityBar, type ActivityPanel } from '@/components/vscode/ActivityBar';
 import { SideBar, type EditorTab } from '@/components/vscode/SideBar';
 import { TitleBar } from '@/components/vscode/TitleBar';
@@ -546,6 +547,10 @@ export const App: React.FC = () => {
     setSearchOpen(true);
   }, []);
   const [modal, setModal] = useState<PromptModalState | null>(null);
+  const [deepLinkJoinPrompt, setDeepLinkJoinPrompt] = useState<{
+    spaceInput: string;
+    inviteCode?: string;
+  } | null>(null);
   const [modalInput, setModalInput] = useState('');
   const [modalIcon, setModalIcon] = useState('ms:database');
   const [modalIconPickerOpen, setModalIconPickerOpen] = useState(false);
@@ -1945,6 +1950,12 @@ export const App: React.FC = () => {
         const baseMeta = currentIndex?.bases.find((b) => b.id === target.id);
         openDatabase(target.id, baseMeta);
         appendLog(`Base açıldı: ${target.id}`);
+      } else if (target.kind === 'teamspace-join') {
+        setDeepLinkJoinPrompt({
+          spaceInput: target.spaceId || target.joinUrl || target.id,
+          inviteCode: target.inviteCode,
+        });
+        appendLog(`Teamspace davet linki açıldı: ${target.spaceId || target.id}`);
       }
     },
     [
@@ -4127,6 +4138,15 @@ export const App: React.FC = () => {
           </form>
         </div>
       )}
+
+      <JoinTeamspaceModal
+        open={Boolean(deepLinkJoinPrompt)}
+        locale={locale}
+        initialSpaceInput={deepLinkJoinPrompt?.spaceInput}
+        initialInviteCode={deepLinkJoinPrompt?.inviteCode}
+        onClose={() => setDeepLinkJoinPrompt(null)}
+        onJoinTeamspaceById={handleJoinTeamspaceById}
+      />
     </div>
     </WorkspaceProvider>
     </I18nProvider>

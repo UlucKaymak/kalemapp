@@ -13,8 +13,10 @@ import {
 import {
   buildEd25519AuthMessage,
   formatTeamspaceJoinLink,
+  formatTeamspaceWebJoinLink,
   parseTeamspaceAddress,
 } from '../shared/teamspace';
+import { extractDeepLinksFromArgv } from '../electron/openWith';
 import {
   handleServerlessRequest,
   type ServerlessEnv,
@@ -200,7 +202,10 @@ function createMockTeamspaceEnv(): {
             const id = identities.find((i) => i.user_id === sess.user_id);
             return (id ? { ...id, session_id: sess.id } : null) as T | null;
           }
-          if (s === 'SELECT * FROM teamspaces WHERE space_id = ? LIMIT 1') {
+          if (
+            s === 'SELECT * FROM teamspaces WHERE space_id = ? LIMIT 1' ||
+            s === 'SELECT name FROM teamspaces WHERE space_id = ? LIMIT 1'
+          ) {
             const row = spaces.find((x) => x.space_id === String(p[0]));
             return (row ? { ...row } : null) as T | null;
           }
@@ -516,6 +521,21 @@ describe('Ed25519 Recovery Key & Matrix-Style Teamspace ID Parsing', () => {
     expect(parsedLink?.spaceId).toBe(direct!.spaceId);
     expect(parsedLink?.inviteCode).toBe('inv_abc12345');
 
+    const webLink = formatTeamspaceWebJoinLink(direct!.spaceId, 'inv_abc12345');
+    expect(webLink).toBe(
+      `https://kalemlique-auth-api.uluckaymak.workers.dev/join/${encodeURIComponent(direct!.spaceId)}?code=inv_abc12345`
+    );
+    const parsedWebLink = parseTeamspaceAddress(webLink);
+    expect(parsedWebLink?.spaceId).toBe(direct!.spaceId);
+    expect(parsedWebLink?.inviteCode).toBe('inv_abc12345');
+
+    expect(
+      extractDeepLinksFromArgv(['/Applications/Kalemlique.app/Contents/MacOS/Kalemlique', link], true)
+    ).toEqual([link]);
+    expect(
+      extractDeepLinksFromArgv(['electron', '.', '--flag', link], false)
+    ).toEqual([link]);
+
     const local = parseTeamspaceAddress('!spc_1234567890ab:127.0.0.1:8787');
     expect(local?.apiUrl).toBe('http://127.0.0.1:8787');
     expect(local?.wsUrl).toBe('ws://127.0.0.1:8787');
@@ -590,9 +610,25 @@ describe('Serverless Ed25519 + Matrix-Style Teamspace Sync API', () => {
     );
     expect(invRes.status).toBe(200);
     const { invite } = (await invRes.json()) as {
-      invite: { code: string; joinLink: string };
+      invite: { code: string; joinLink: string; appJoinLink: string };
     };
     expect(invite.code).toMatch(/^inv_/);
+    expect(invite.joinLink).toMatch(
+      /^https:\/\/kalemlique-auth-api\.uluckaymak\.workers\.dev\/join\//
+    );
+    expect(invite.appJoinLink).toMatch(/^kalemlique:\/\/join\//);
+
+    // 4b. Browser-friendly HTTPS /join landing page renders cleanly without invalid-address error
+    const landingRes = await handleServerlessRequest(
+      new Request(invite.joinLink, { method: 'GET' }),
+      env
+    );
+    expect(landingRes.status).toBe(200);
+    expect(landingRes.headers.get('Content-Type')).toContain('text/html');
+    const landingHtml = await landingRes.text();
+    expect(landingHtml).toContain('Product HQ');
+    expect(landingHtml).toContain(invite.appJoinLink);
+    expect(landingHtml).toContain(invite.code);
 
     // 5. Viewer joins by Teamspace ID + invite code
     const viewerAuth = await signInWithSeed(env, viewerSeed, {

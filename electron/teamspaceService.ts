@@ -291,6 +291,7 @@ export async function createRemoteTeamspaceInvite(
       maxUses: number;
       expiresAt: number;
       joinLink: string;
+      appJoinLink?: string;
     };
   }>(`${apiUrl}/v1/spaces/${encodeURIComponent(spaceId)}/invites`, {
     method: 'POST',

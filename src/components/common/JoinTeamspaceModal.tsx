@@ -16,6 +16,8 @@ import {
 interface JoinTeamspaceModalProps {
   open: boolean;
   locale: ResolvedLocale;
+  initialSpaceInput?: string;
+  initialInviteCode?: string;
   onClose: () => void;
   onJoinTeamspaceById: (
     input: string,
@@ -26,12 +28,14 @@ interface JoinTeamspaceModalProps {
 export const JoinTeamspaceModal: React.FC<JoinTeamspaceModalProps> = ({
   open,
   locale,
+  initialSpaceInput,
+  initialInviteCode,
   onClose,
   onJoinTeamspaceById,
 }) => {
   const isEn = locale === 'en';
-  const [spaceInput, setSpaceInput] = useState('');
-  const [inviteCode, setInviteCode] = useState('');
+  const [spaceInput, setSpaceInput] = useState(initialSpaceInput || '');
+  const [inviteCode, setInviteCode] = useState(initialInviteCode || '');
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingSpaceName, setPendingSpaceName] = useState<string | null>(null);
@@ -40,11 +44,11 @@ export const JoinTeamspaceModal: React.FC<JoinTeamspaceModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
-    setSpaceInput('');
-    setInviteCode('');
+    setSpaceInput(initialSpaceInput || '');
+    setInviteCode(initialInviteCode || '');
     setError(null);
     setPendingSpaceName(null);
-  }, [open]);
+  }, [open, initialSpaceInput, initialInviteCode]);
 
   useEffect(() => {
     if (parsed?.inviteCode && !inviteCode.trim()) {

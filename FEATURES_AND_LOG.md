@@ -25,6 +25,16 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — `kalemlique://` Özel URL Protokolü Kaydı & Tarayıcı Dostu HTTPS Davet Sayfası (`feat/team-collaboration`)
+- **OS & Electron Özel Protokol Kaydı (`package.json`, `scripts/patch-macos-dev-bundle.mjs`, `electron/openWith.ts`, `electron/main.ts`):**
+  - `package.json` (`build.protocols`) ve macOS geliştirme paketi yaması (`scripts/patch-macos-dev-bundle.mjs` → `CFBundleURLTypes` + `lsregister -f`) üzerinden `kalemlique://` URL şeması macOS Launch Services, Windows ve Linux için kaydedildi.
+  - Electron ana sürecinde `app.setAsDefaultProtocolClient('kalemlique')`, soğuk/sıcak açılış için `app.on('open-url')`, Windows/Linux için `second-instance` / `argv` deep-link çıkarıcı (`extractDeepLinksFromArgv`) ve `pendingDeepLinks` kuyruğu eklendi.
+- **Ön-Doldurulmuş Global Katılım Penceresi (`shared/teamspace.ts`, `shared/types.ts`, `src/components/common/JoinTeamspaceModal.tsx`, `src/App.tsx`):**
+  - `parseTeamspaceAddress` hem `kalemlique://join/...` hem de `https://<host>/join/...` davet linklerini ayrıştıracak şekilde genişletildi (`formatTeamspaceWebJoinLink` eklendi).
+  - Gelen `teamspace-join` hedefleri `App.tsx` üzerinden global `JoinTeamspaceModal` penceresini Teamspace ID ve davet kodu otomatik dolu olarak açar.
+- **Cloudflare Worker HTTPS Davet Karşılama Sayfası (`workers/auth-api/src/router.ts`, `tests/auth.test.ts`):**
+  - `GET /join/:spaceId?code=inv_...` tarayıcı karşılama sayfası eklendi ("Kalemlique'de Aç" `kalemlique://` düğmesi + tek tıkla kopyalanabilir Teamspace ID ve Davet Kodu); `POST /v1/spaces/:spaceId/invites` artık tarayıcı/mesajlaşma uygulamalarında tıklanabilir HTTPS `joinLink` ve doğrudan uygulama açan `appJoinLink` döndürür.
+
 ### 2026-12-14 — Matrix Tarzı Serverless Teamspace (`!spc_<id>:<host>`), Mailsiz Ed25519 Kimlik & Profil Fotoğrafı (`feat/team-collaboration`)
 - **Serverless Teamspace Sunucusu (Cloudflare Workers + D1 + SQLite Durable Objects Free Tier — `$0`):**
   - E-posta/OTP yerine tamamen mailsiz **Ed25519 kriptografik kimlik doğrulama** (`/v1/auth/challenge`, `/v1/auth/verify`, `identities`, `auth_challenges`, `identity_sessions`) ve Matrix tarzı **`!spc_<12hex>:<host>`** Teamspace modeli (`teamspaces`, `teamspace_members`, `teamspace_invites`) eklendi (`workers/auth-api/src/router.ts`, `migrations/0002_teamspaces_ed25519.sql`).

@@ -91,6 +91,7 @@ import type {
 } from '../shared/types';
 import {
   classifyOpenTargetPath,
+  extractDeepLinksFromArgv,
   extractOpenPathsFromArgv,
   fromExternalId,
   isExternalId,
@@ -177,6 +178,7 @@ let teamspaceLastError: string | undefined;
 const pendingSyncPushes = new Map<string, { deleted: boolean }>();
 let rendererReadyForOpenTargets = false;
 const pendingOsPaths: string[] = [];
+const pendingDeepLinks: string[] = [];
 const authorizedExternalFiles = new Set<string>();
 
 interface AppConfig {
@@ -1028,6 +1030,38 @@ async function handleIncomingOsPath(rawPath: string): Promise<void> {
   if (target && mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('app:open-target', target);
   }
+}
+
+function resolveDeepLinkTarget(rawUrl: string): ExternalOpenTarget | null {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return null;
+  const parsed = parseTeamspaceAddress(trimmed);
+  if (!parsed) return null;
+  return {
+    kind: 'teamspace-join',
+    id: parsed.spaceId,
+    joinUrl: trimmed,
+    spaceId: parsed.spaceId,
+    inviteCode: parsed.inviteCode,
+  };
+}
+
+function handleIncomingDeepLink(rawUrl: string): void {
+  const target = resolveDeepLinkTarget(rawUrl);
+  if (!target) return;
+
+  if (!app.isReady() || !rendererReadyForOpenTargets || !mainWindow || mainWindow.isDestroyed()) {
+    if (!pendingDeepLinks.includes(rawUrl)) {
+      pendingDeepLinks.push(rawUrl);
+    }
+    if (app.isReady() && (!mainWindow || mainWindow.isDestroyed())) {
+      createWindow();
+    }
+    return;
+  }
+
+  focusMainWindow();
+  mainWindow.webContents.send('app:open-target', target);
 }
 
 function registerIpcHandlers() {
@@ -2329,6 +2363,12 @@ function registerIpcHandlers() {
       const target = await resolveAndOpenOsPath(nextPath);
       if (target) targets.push(target);
     }
+    while (pendingDeepLinks.length > 0) {
+      const nextUrl = pendingDeepLinks.shift();
+      if (!nextUrl) continue;
+      const target = resolveDeepLinkTarget(nextUrl);
+      if (target) targets.push(target);
+    }
     return targets;
   });
 
@@ -2506,17 +2546,40 @@ function subscribeSystemAccentChanges() {
 
 app.setName('Kalemlique');
 
-// Register macOS "Open With" / Dock drop listener BEFORE app.whenReady()
-// so cold-launch file open events are never missed.
+// Register custom `kalemlique://` URL protocol so invite links launch/focus Kalemlique
+try {
+  if (process.defaultApp && process.argv.length >= 2) {
+    app.setAsDefaultProtocolClient('kalemlique', process.execPath, [
+      path.resolve(process.argv[1]),
+    ]);
+  } else {
+    app.setAsDefaultProtocolClient('kalemlique');
+  }
+} catch {
+  // Best-effort protocol registration
+}
+
+// Register macOS "Open With" / Dock drop & custom URL scheme listeners BEFORE app.whenReady()
+// so cold-launch file/link open events are never missed.
 app.on('open-file', (event, filePath) => {
   event.preventDefault();
   void handleIncomingOsPath(filePath);
 });
 
-// Queue any CLI / Windows / Linux "Open With" file paths passed at launch
+app.on('open-url', (event, url) => {
+  event.preventDefault();
+  handleIncomingDeepLink(url);
+});
+
+// Queue any CLI / Windows / Linux "Open With" file paths or deep links passed at launch
 for (const p of extractOpenPathsFromArgv(process.argv, app.isPackaged)) {
   if (!pendingOsPaths.includes(p)) {
     pendingOsPaths.push(p);
+  }
+}
+for (const link of extractDeepLinksFromArgv(process.argv, app.isPackaged)) {
+  if (!pendingDeepLinks.includes(link)) {
+    pendingDeepLinks.push(link);
   }
 }
 
@@ -2529,6 +2592,10 @@ if (!gotSingleInstanceLock) {
     const paths = extractOpenPathsFromArgv(commandLine, app.isPackaged);
     for (const p of paths) {
       void handleIncomingOsPath(p);
+    }
+    const links = extractDeepLinksFromArgv(commandLine, app.isPackaged);
+    for (const link of links) {
+      handleIncomingDeepLink(link);
     }
   });
 

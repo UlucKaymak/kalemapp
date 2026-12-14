@@ -35,6 +35,14 @@
       "dist-electron/**/*",
       "build/icon.*"
     ],
+    "protocols": [
+      {
+        "name": "Kalemlique Deep Link",
+        "schemes": [
+          "kalemlique"
+        ]
+      }
+    ],
     "fileAssociations": [
       {
         "ext": [

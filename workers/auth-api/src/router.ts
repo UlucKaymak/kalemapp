@@ -270,6 +270,238 @@ function resolvePublicHost(request: Request, env: ServerlessEnv): string {
   return new URL(request.url).host.toLowerCase();
 }
 
+function resolvePublicOrigin(request: Request, env: ServerlessEnv): string {
+  const host = resolvePublicHost(request, env);
+  const isLocal = /^(127\.0\.0\.1|localhost|\[?::1\]?)(:\d+)?$/i.test(host);
+  return `${isLocal ? 'http' : 'https'}://${host}`;
+}
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function renderTeamspaceJoinPage(params: {
+  appName: string;
+  spaceId: string;
+  spaceName: string | null;
+  inviteCode: string | null;
+  deepLink: string;
+  valid: boolean;
+}): Response {
+  const title = params.spaceName
+    ? `${params.spaceName} — ${params.appName}`
+    : `Teamspace Invite — ${params.appName}`;
+  const safeAppName = escapeHtml(params.appName);
+  const safeSpaceName = params.spaceName ? escapeHtml(params.spaceName) : null;
+  const safeSpaceId = escapeHtml(params.spaceId);
+  const safeInviteCode = params.inviteCode ? escapeHtml(params.inviteCode) : null;
+  const safeDeepLink = escapeHtml(params.deepLink);
+
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${escapeHtml(title)}</title>
+  <style>
+    :root {
+      --bg: #181615;
+      --card: #221f1d;
+      --border: #3a3330;
+      --text: #f3ece7;
+      --muted: #b0a39b;
+      --accent: #c96a4b;
+      --accent-hover: #d87a5b;
+      --code-bg: #151312;
+      --sage: #6fb288;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: radial-gradient(circle at top, #2a221e 0%, var(--bg) 65%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    }
+    .card {
+      width: 100%;
+      max-width: 500px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+      background: rgba(201, 106, 75, 0.14);
+      border: 1px solid rgba(201, 106, 75, 0.32);
+      border-radius: 999px;
+      padding: 4px 10px;
+      margin-bottom: 14px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 22px;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+    p.sub {
+      margin: 0 0 20px;
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+    .cta {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      font-size: 14px;
+      text-decoration: none;
+      transition: background 150ms ease;
+      margin-bottom: 18px;
+    }
+    .cta:hover { background: var(--accent-hover); }
+    .field {
+      margin-bottom: 12px;
+    }
+    .label {
+      display: block;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .copy-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .copy-row code {
+      flex: 1;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+      font-size: 12px;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .copy-btn {
+      border: 1px solid var(--border);
+      background: #2b2724;
+      color: var(--text);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .copy-btn:hover { border-color: var(--accent); }
+    .copy-btn.copied { color: var(--sage); border-color: var(--sage); }
+    .hint {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="badge">${safeAppName} Teamspace</div>
+    ${
+      params.valid
+        ? `<h1>${safeSpaceName || 'Join Teamspace'}</h1>
+    <p class="sub">
+      Bu Teamspace davetine katılmak için ${safeAppName} masaüstü uygulamasını açın veya aşağıdaki bilgileri kopyalayın.
+    </p>
+    <a class="cta" href="${safeDeepLink}">${safeAppName}'de Aç / Open in ${safeAppName}</a>
+    <div class="field">
+      <span class="label">Teamspace ID</span>
+      <div class="copy-row">
+        <code>${safeSpaceId}</code>
+        <button type="button" class="copy-btn" data-copy="${safeSpaceId}">Copy</button>
+      </div>
+    </div>
+    ${
+      safeInviteCode
+        ? `<div class="field">
+      <span class="label">Invite Code / Davet Kodu</span>
+      <div class="copy-row">
+        <code>${safeInviteCode}</code>
+        <button type="button" class="copy-btn" data-copy="${safeInviteCode}">Copy</button>
+      </div>
+    </div>`
+        : ''
+    }
+    <div class="hint">
+      Uygulama otomatik açılmazsa <strong>${safeAppName} → Ayarlar → Vaultlar → Teamspace ID ile Katıl</strong> penceresine bu linki veya Teamspace ID + Davet Kodunu yapıştırabilirsiniz.
+    </div>`
+        : `<h1>Invalid Invite Link</h1>
+    <p class="sub">
+      Bu davet linki geçerli bir Teamspace ID içermiyor. Lütfen Teamspace yöneticisinden yeni bir davet linki isteyin.
+    </p>`
+    }
+  </main>
+  <script>
+    document.querySelectorAll('[data-copy]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var text = btn.getAttribute('data-copy') || '';
+        if (!text || !navigator.clipboard) return;
+        navigator.clipboard.writeText(text).then(function () {
+          var prev = btn.textContent;
+          btn.textContent = 'Copied!';
+          btn.classList.add('copied');
+          setTimeout(function () {
+            btn.textContent = prev;
+            btn.classList.remove('copied');
+          }, 1600);
+        });
+      });
+    });
+  </script>
+</body>
+</html>`;
+
+  return new Response(html, {
+    status: params.valid ? 200 : 400,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+    },
+  });
+}
+
 export async function handleServerlessRequest(
   request: Request,
   env: ServerlessEnv
@@ -302,6 +534,54 @@ export async function handleServerlessRequest(
         protocol: 'kalemlique-v1',
         auth: ['ed25519'],
         sync: env.TEAMSPACE_ROOM ? ['durable-object-ws', 'http-delta'] : ['http-metadata'],
+      });
+    }
+
+    // Browser-friendly Teamspace Invite Landing Page: GET /join/:spaceId?code=inv_...
+    if (method === 'GET' && (path === '/join' || path.startsWith('/join/'))) {
+      const rawSpaceSegment = path.startsWith('/join/') ? path.slice('/join/'.length) : '';
+      let decodedSpaceId = '';
+      try {
+        decodedSpaceId = decodeURIComponent(
+          rawSpaceSegment || url.searchParams.get('space') || url.searchParams.get('spaceId') || ''
+        ).trim();
+      } catch {
+        decodedSpaceId = '';
+      }
+      const rawCode = (
+        url.searchParams.get('code') ||
+        url.searchParams.get('invite') ||
+        ''
+      ).trim();
+      const validSpace = /^!spc_[a-z0-9_-]{6,32}:[a-z0-9.:\[\]-]+$/i.test(decodedSpaceId);
+      const validCode = /^inv_[a-z0-9_-]{4,64}$/i.test(rawCode) ? rawCode : null;
+
+      let spaceName: string | null = null;
+      if (validSpace) {
+        const spaceRow = await env.DB.prepare(
+          'SELECT name FROM teamspaces WHERE space_id = ? LIMIT 1'
+        )
+          .bind(decodedSpaceId)
+          .first<{ name: string }>()
+          .catch(() => null);
+        if (spaceRow?.name) {
+          spaceName = spaceRow.name;
+        }
+      }
+
+      const deepLink = validSpace
+        ? `kalemlique://join/${encodeURIComponent(decodedSpaceId)}${
+            validCode ? `?code=${encodeURIComponent(validCode)}` : ''
+          }`
+        : 'kalemlique://';
+
+      return renderTeamspaceJoinPage({
+        appName: env.APP_NAME?.trim() || 'Kalemlique',
+        spaceId: decodedSpaceId,
+        spaceName,
+        inviteCode: validCode,
+        deepLink,
+        valid: validSpace,
       });
     }
 
@@ -969,6 +1249,9 @@ export async function handleServerlessRequest(
           )
           .run();
 
+        const appJoinLink = `kalemlique://join/${encodeURIComponent(spaceId)}?code=${encodeURIComponent(code)}`;
+        const webJoinLink = `${resolvePublicOrigin(request, env)}/join/${encodeURIComponent(spaceId)}?code=${encodeURIComponent(code)}`;
+
         return json({
           ok: true,
           invite: {
@@ -979,7 +1262,8 @@ export async function handleServerlessRequest(
             uses: 0,
             expiresAt,
             createdAt: now,
-            joinLink: `kalemlique://join/${encodeURIComponent(spaceId)}?code=${encodeURIComponent(code)}`,
+            joinLink: webJoinLink,
+            appJoinLink,
           },
         });
       }
