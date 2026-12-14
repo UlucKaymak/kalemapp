@@ -41,7 +41,7 @@ import {
   type NewPageButtonSlot,
 } from '@/lib/interfacePrefs';
 import type { NoteTemplateSettings } from '@/lib/noteTemplates';
-import { GoogleCalendarSettingsSection } from './GoogleCalendarSettingsSection';
+import { ConnectionsSettingsSection } from './ConnectionsSettingsSection';
 import { ProfileSettingsSection } from './ProfileSettingsSection';
 import { TeamSettingsSection } from './TeamSettingsSection';
 import { TemplateSettingsSection } from './TemplateSettingsSection';
@@ -82,6 +82,7 @@ import {
   Moon,
   Palette,
   Pencil,
+  Plug,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -559,8 +560,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     },
     {
       id: 'integrations',
-      label: 'Google Calendar',
-      icon: Calendar,
+      label: 'Connections',
+      icon: Plug,
     },
     { id: 'shortcuts', label: t('settings.cat.shortcuts'), icon: Keyboard },
     { id: 'updates', label: t('settings.cat.updates'), icon: RefreshCw },
@@ -1627,7 +1628,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
 
           {category === 'integrations' && (
-            <GoogleCalendarSettingsSection locale={locale} />
+            <ConnectionsSettingsSection locale={locale} />
           )}
 
           {category === 'profile' && vaultIdentity && (

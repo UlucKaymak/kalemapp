@@ -15,11 +15,12 @@ import { getVaultClient, openExternalHref } from '@/lib/vaultClient';
 
 interface GoogleCalendarSettingsSectionProps {
   locale: ResolvedLocale;
+  embedded?: boolean;
 }
 
 export const GoogleCalendarSettingsSection: React.FC<
   GoogleCalendarSettingsSectionProps
-> = ({ locale }) => {
+> = ({ locale, embedded = false }) => {
   const isEn = locale === 'en';
   const [status, setStatus] = useState<GoogleCalendarConnectionStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -110,20 +111,22 @@ export const GoogleCalendarSettingsSection: React.FC<
   );
 
   return (
-    <div className="space-y-6">
-      <div className="border-b border-[var(--vsc-border)] pb-3">
-        <div className="flex items-center gap-2">
-          <Calendar size={18} className="text-[var(--accent)]" />
-          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-            {isEn ? 'Google Calendar Sync' : 'Google Calendar Senkronizasyonu'}
-          </h2>
+    <div className="space-y-4">
+      {!embedded && (
+        <div className="border-b border-[var(--vsc-border)] pb-3">
+          <div className="flex items-center gap-2">
+            <Calendar size={18} className="text-[var(--accent)]" />
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              {isEn ? 'Google Calendar Sync' : 'Google Calendar Senkronizasyonu'}
+            </h2>
+          </div>
+          <p className="text-xs text-[var(--text-muted)] mt-1">
+            {isEn
+              ? 'Connect your own Google account for free two-way sync with any Base Calendar view (works in personal vaults and teamspaces).'
+              : 'Herhangi bir Base Takvim görünümüyle ücretsiz iki yönlü senkronizasyon için kendi Google hesabınızı bağlayın (kişisel kasalarda ve takım alanlarında çalışır).'}
+          </p>
         </div>
-        <p className="text-xs text-[var(--text-muted)] mt-1">
-          {isEn
-            ? 'Connect your own Google account for free two-way sync with any Base Calendar view (works in personal vaults and teamspaces).'
-            : 'Herhangi bir Base Takvim görünümüyle ücretsiz iki yönlü senkronizasyon için kendi Google hesabınızı bağlayın (kişisel kasalarda ve takım alanlarında çalışır).'}
-        </p>
-      </div>
+      )}
 
       {loading ? (
         <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] py-4">
@@ -132,6 +135,23 @@ export const GoogleCalendarSettingsSection: React.FC<
         </div>
       ) : (
         <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-4 space-y-4">
+          {embedded && (
+            <div className="flex items-start gap-2.5 border-b border-[var(--vsc-border)] pb-3">
+              <div className="mt-0.5 p-1.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)]">
+                <Calendar size={16} />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-xs font-semibold text-[var(--text-primary)]">
+                  Google Calendar
+                </h3>
+                <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                  {isEn
+                    ? 'Free two-way sync with any Base Calendar view (personal vaults & teamspaces).'
+                    : 'Base Takvim görünümleriyle ücretsiz iki yönlü senkronizasyon (kişisel kasalar ve takım alanları).'}
+                </p>
+              </div>
+            </div>
+          )}
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="space-y-0.5">
               <div className="flex items-center gap-2">

@@ -4,6 +4,7 @@ export type SearchableSettingsCategory =
   | 'vaults'
   | 'interface'
   | 'templates'
+  | 'integrations'
   | 'shortcuts'
   | 'updates';
 
@@ -295,6 +296,18 @@ export function buildSettingsSearchEntries(options: {
         'template templates sablon sablonlar toplanti meeting anlik quick reminder hatirlatma gunluk daily saatlik hourly haftalik weekly created etiket tag trigger',
     },
 
+    // Connections
+    {
+      id: 'connections.googleCalendar',
+      category: 'integrations',
+      title: 'Connections · Google Calendar',
+      description: isEn
+        ? 'Connect your Google account and configure free OAuth Client ID for two-way Base Calendar sync.'
+        : 'İki yönlü Base Takvim senkronizasyonu için Google hesabınızı bağlayın ve ücretsiz OAuth Client ID ayarlayın.',
+      keywords:
+        'connections baglantilar integration integrations entegrasyon google calendar takvim sync senkronizasyon oauth client id',
+    },
+
     // Updates
     {
       id: 'updates.manage',
@@ -323,6 +336,7 @@ export function runSettingsSearch(
     vaults: 0,
     interface: 0,
     templates: 0,
+    integrations: 0,
     shortcuts: 0,
     updates: 0,
   };
