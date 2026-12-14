@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import {
   buildLinuxAppImageSwapScript,
   buildMacSwapScript,
+  buildPosixAsarSwapScript,
+  buildWindowsAsarSwapScript,
   buildWindowsSilentUpdateScript,
   canSelfUpdateInPlace,
   compareSemver,
   getAppBuildInfo,
   inferDefaultChannel,
+  isAsarUpdateAsset,
   isPrereleaseTag,
   isTrustedGitHubDownloadUrl,
   parseGitHubRepoUrl,
@@ -15,9 +20,11 @@ import {
   parseReleasesAtomFeed,
   pickRecommendedReleaseAsset,
   resolveEffectiveChannel,
+  resolveInstalledAsarPath,
   resolveMacAppBundlePath,
   selectReleaseForChannel,
   shouldRunNpmInstall,
+  verifyAsarBundleFile,
   type GitHubReleaseApiItem,
 } from '../electron/updaterService';
 
@@ -390,5 +397,141 @@ describe('GitHub Release Channel & Self-Updater Service', () => {
     expect(linuxScript).toContain('OLD_PID=9001');
     expect(linuxScript).toContain('mv -f "$STAGED" "$TARGET"');
     expect(linuxScript).toContain('"$TARGET" >/dev/null 2>&1 &');
+  });
+
+  it('prefers lightweight app.asar.gz over full setup installers on macOS/Windows/unpacked Linux and keeps AppImage on Linux AppImage', () => {
+    const assets = [
+      { name: 'Kalemlique-0.6.3-app.asar.gz', downloadUrl: 'https://github.com/asar', size: 4_200_000 },
+      { name: 'Kalemlique-0.6.3-mac-arm64.zip', downloadUrl: 'https://github.com/zip', size: 120_000_000 },
+      { name: 'Kalemlique-0.6.3-win-x64.exe', downloadUrl: 'https://github.com/exe', size: 95_000_000 },
+      { name: 'Kalemlique-0.6.3-linux-x86_64.AppImage', downloadUrl: 'https://github.com/appimage', size: 110_000_000 },
+    ];
+
+    expect(isAsarUpdateAsset('Kalemlique-0.6.3-app.asar.gz')).toBe(true);
+    expect(isAsarUpdateAsset('Kalemlique-0.6.3-win-x64.exe')).toBe(false);
+
+    expect(pickRecommendedReleaseAsset(assets, 'darwin', 'arm64')?.name).toBe(
+      'Kalemlique-0.6.3-app.asar.gz'
+    );
+    expect(pickRecommendedReleaseAsset(assets, 'win32', 'x64')?.name).toBe(
+      'Kalemlique-0.6.3-app.asar.gz'
+    );
+    expect(pickRecommendedReleaseAsset(assets, 'linux', 'x64', { isAppImage: false })?.name).toBe(
+      'Kalemlique-0.6.3-app.asar.gz'
+    );
+    expect(pickRecommendedReleaseAsset(assets, 'linux', 'x64', { isAppImage: true })?.name).toBe(
+      'Kalemlique-0.6.3-linux-x86_64.AppImage'
+    );
+  });
+
+  it('resolves installed app.asar paths and generates direct file-swap scripts (no setup installer)', async () => {
+    expect(
+      resolveInstalledAsarPath({
+        platform: 'darwin',
+        execPath: '/Applications/Kalemlique.app/Contents/MacOS/Kalemlique',
+      })
+    ).toBe('/Applications/Kalemlique.app/Contents/Resources/app.asar');
+
+    expect(
+      resolveInstalledAsarPath({
+        platform: 'win32',
+        execPath: 'C:\\Users\\uluc\\AppData\\Local\\Programs\\kalemlique\\Kalemlique.exe',
+      })
+    ).toBe('C:\\Users\\uluc\\AppData\\Local\\Programs\\kalemlique\\resources\\app.asar');
+
+    expect(
+      resolveInstalledAsarPath({
+        platform: 'linux',
+        execPath: '/tmp/.mount/kalemlique',
+        appImagePath: '/home/uluc/Kalemlique.AppImage',
+      })
+    ).toBeNull();
+
+    expect(
+      canSelfUpdateInPlace({
+        isPackaged: true,
+        platform: 'win32',
+        execPath: 'C:\\Users\\uluc\\AppData\\Local\\Programs\\kalemlique\\Kalemlique.exe',
+        assetName: 'Kalemlique-0.6.3-app.asar.gz',
+      })
+    ).toBe(true);
+
+    const winAsarScript = buildWindowsAsarSwapScript({
+      pid: 7777,
+      targetAsarPath: 'C:\\Users\\uluc\\AppData\\Local\\Programs\\kalemlique\\resources\\app.asar',
+      stagedAsarPath: 'C:\\Users\\uluc\\AppData\\Local\\Programs\\kalemlique\\resources\\.app-update.asar',
+      backupAsarPath: 'C:\\Users\\uluc\\AppData\\Local\\Programs\\kalemlique\\resources\\.app-backup.asar',
+      execPath: 'C:\\Users\\uluc\\AppData\\Local\\Programs\\kalemlique\\Kalemlique.exe',
+      stageDir: 'C:\\Temp\\upd-asar',
+    });
+    expect(winAsarScript).toContain('$oldPid = 7777');
+    expect(winAsarScript).toContain('Move-Item -LiteralPath $stagedAsar -Destination $targetAsar -Force');
+    expect(winAsarScript).not.toContain('/S /D=');
+
+    const macAsarScript = buildPosixAsarSwapScript({
+      pid: 8888,
+      targetAsarPath: '/Applications/Kalemlique.app/Contents/Resources/app.asar',
+      stagedAsarPath: '/Applications/Kalemlique.app/Contents/Resources/.app-update.asar',
+      backupAsarPath: '/Applications/Kalemlique.app/Contents/Resources/.app-backup.asar',
+      stageDir: '/tmp/upd-asar',
+      appBundlePath: '/Applications/Kalemlique.app',
+      targetVersion: 'v0.6.3',
+    });
+    expect(macAsarScript).toContain('mv -f "$STAGED_ASAR" "$TARGET_ASAR"');
+    expect(macAsarScript).toContain('CFBundleShortVersionString 0.6.3');
+    expect(macAsarScript).toContain('open -n "$APP_BUNDLE"');
+
+    // Verify ASAR binary header integrity checker accepts valid Kalemlique ASAR and rejects corrupt files
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-asar-test-'));
+    try {
+      const jsonStr = JSON.stringify({
+        files: {
+          'package.json': { size: 10, offset: '0' },
+          'dist-electron': { files: {} },
+          dist: { files: {} },
+        },
+      });
+      const jsonBuf = Buffer.from(jsonStr, 'utf8');
+      const alignedLen = Math.ceil(jsonBuf.length / 4) * 4;
+      const prefix = Buffer.alloc(16);
+      prefix.writeUInt32LE(4, 0);
+      prefix.writeUInt32LE(alignedLen + 8, 4);
+      prefix.writeUInt32LE(alignedLen + 4, 8);
+      prefix.writeUInt32LE(jsonBuf.length, 12);
+      const validAsar = path.join(tmpDir, 'valid.asar');
+      await fs.writeFile(
+        validAsar,
+        Buffer.concat([prefix, jsonBuf, Buffer.alloc(alignedLen - jsonBuf.length + 2048)])
+      );
+      await expect(verifyAsarBundleFile(validAsar)).resolves.toBeUndefined();
+
+      const badAsar = path.join(tmpDir, 'corrupt.asar');
+      await fs.writeFile(badAsar, Buffer.alloc(2048, 0xff));
+      await expect(verifyAsarBundleFile(badAsar)).rejects.toThrow();
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('prefers newer embedded app.asar version over older Info.plist appVersion in packaged builds', async () => {
+    const info = await getAppBuildInfo({
+      appRoot: path.resolve(__dirname, '..'),
+      isPackaged: true,
+      appVersion: '0.6.0',
+      embedded: {
+        version: '0.6.3',
+        commitHash: 'abcdef1234567890abcdef1234567890abcdef12',
+        shortHash: 'abcdef1',
+        branch: 'main',
+        commitDate: '2026-12-14T16:00:00Z',
+        commitMessage: 'asar update',
+        dirty: false,
+        repoOwner: 'UlucKaymak',
+        repoName: 'kalemapp',
+        repoUrl: 'https://github.com/UlucKaymak/kalemapp',
+        buildTime: '2026-12-14T16:00:00Z',
+      },
+    });
+    expect(info.version).toBe('0.6.3');
   });
 });

@@ -25,6 +25,15 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Kurulumsuz Yerinde `app.asar.gz` Otomatik Güncelleyici & Doğrudan Ayarlar Butonu
+- **Doğrudan Yerinde Dosya Güncelleme (`electron/updaterService.ts`, `electron/main.ts`, `.github/workflows/release.yml`, `package.json`):**
+  - Yeni bir setup kurulum dosyası (`.exe` / `.dmg`) indirip çalıştırmak yerine doğrudan mevcut `resources/app.asar` dosyasını güvenli biçimde değiştiren **Obsidian tarzı yerinde `app.asar.gz` güncelleyici** eklendi.
+  - `package.json` `build.files` yapılandırmasında Vite/esbuild tarafından zaten paketlenmiş renderer bağımlılıkları hariç tutulup yalnızca saf JS çalışma zamanı (`chokidar`, `readdirp`) bırakılarak `app.asar` **76 MB → 13 MB** (`~9.2 MB` gzip) boyutuna indirildi ve platformdan bağımsız hale getirildi.
+  - `.github/workflows/release.yml` artık her sürümde evrensel `Kalemlique-<version>-app.asar.gz` dosyasını GitHub Release'e ekler; `updaterService` bu paketi indirip Chromium Pickle + JSON başlık bütünlüğünü (`verifyAsarBundleFile`) doğruladıktan sonra `.bak` geri alma korumasıyla `resources/app.asar` dosyasını atomik olarak değiştirir (macOS'ta `Info.plist` sürümü + `xattr -cr`, Windows'ta dosya kilidi yeniden deneme döngüsü ve gerekirse yalnızca dosya değişimi için UAC yükseltme) ve uygulamayı otomatik yeniden başlatır.
+  - `fetchPublicReleasesFallback` artık CI derlemesi henüz tamamlanmamış asset'siz ham Git tag'lerini filtreleyerek erken `"Open Release on GitHub"` durumunu önler; `getAppBuildInfo` macOS'ta `app.asar` içindeki güncel `embedded.version` sürümünü esas alır.
+- **Doğrudan Ayarlar Butonu (`src/components/vscode/ActivityBar.tsx`):** Sol alttaki Ayarlar (dişli) ikonundaki küçük açılır menü kaldırılarak doğrudan Ayarlar sayfasının açılması sağlandı.
+- **Doğrulama (`tests/updater.test.ts`):** `app.asar.gz` önceliği, Windows/macOS yerinde dosya değişim betikleri, ASAR ikili başlık doğrulaması ve gerçek `electron-builder --dir` paket doğrulaması tamamlandı (`107/107` test, `tsc --noEmit`, `npm run build` geçti).
+
 ### 2026-12-14 — Teamspace Sayfa Giriş/Çıkışında Metin İki Katına Çıkma & Sayfa Çoğalma (Duplicate) Düzeltmesi
 - **Yjs CRDT İçerik Çiftlenmesi Kök Neden Düzeltmesi (`src/components/editor/NoteEditor.tsx`, `src/lib/yjsCollabProvider.ts`, `workers/auth-api/src/teamspaceRoom.ts`):**
   - `NoteEditor` açılır açılmaz `yjs:sync` cevabı gelmeden önce yerel disk Markdown'ını `runExternalReplace` ile `Y.Doc` içine basıyordu; ardından gelen `yjs:sync` farklı `clientID` ile birleşince tüm metin 2× oluyordu ve `needsVectorCatchup` + geç set edilen `isRemoteYjsUpdateRef` yüzünden sayfa çıkışında hem sunucuya hem diske 2× olarak yazılıyordu.

@@ -224,10 +224,10 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
       stashing: { tr: 'Yerel değişiklikler saklanıyor…', en: 'Stashing local changes…' },
       fetching: { tr: "GitHub origin/main commit'leri alınıyor…", en: 'Fetching origin/main from GitHub…' },
       pulling: { tr: 'origin/main değişiklikleri çekiliyor…', en: 'Pulling origin/main…' },
-      installing: { tr: 'Güncelleme uygulanıyor…', en: 'Installing update…' },
-      extracting: { tr: 'Güncelleme paketi açılıyor…', en: 'Extracting update package…' },
+      installing: { tr: 'Uygulama dosyaları yerinde güncelleniyor…', en: 'Updating app files in place…' },
+      extracting: { tr: 'Uygulama paketi doğrulanıyor ve açılıyor…', en: 'Extracting & verifying app bundle…' },
       building: { tr: 'Kalemlique yeniden derleniyor…', en: 'Rebuilding Kalemlique…' },
-      downloading: { tr: 'Güncelleme paketi indiriliyor…', en: 'Downloading update package…' },
+      downloading: { tr: 'Güncelleme dosyaları indiriliyor…', en: 'Downloading update files…' },
       restarting: {
         tr: 'Güncelleme kuruldu — Kalemlique yeniden başlatılıyor…',
         en: 'Update installed — restarting Kalemlique…',
@@ -583,11 +583,11 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
                         {recommendedAsset
                           ? effectiveInfo?.isPackaged
                             ? isEn
-                              ? `Update & Restart (${latestRelease.tagName})`
-                              : `${latestRelease.tagName} Güncelle ve Yeniden Başlat`
+                              ? `Update & Restart (${latestRelease.tagName}${recommendedAsset.size > 0 ? ` · ${formatBytes(recommendedAsset.size)}` : ''})`
+                              : `${latestRelease.tagName} Güncelle ve Yeniden Başlat${recommendedAsset.size > 0 ? ` (${formatBytes(recommendedAsset.size)})` : ''}`
                             : isEn
-                              ? `Download ${latestRelease.tagName} (${formatBytes(recommendedAsset.size)})`
-                              : `${latestRelease.tagName} İndir (${formatBytes(recommendedAsset.size)})`
+                              ? `Download ${latestRelease.tagName}${recommendedAsset.size > 0 ? ` (${formatBytes(recommendedAsset.size)})` : ''}`
+                              : `${latestRelease.tagName} İndir${recommendedAsset.size > 0 ? ` (${formatBytes(recommendedAsset.size)})` : ''}`
                           : isEn
                             ? 'Open Release on GitHub'
                             : "Sürümü GitHub'da Aç"}

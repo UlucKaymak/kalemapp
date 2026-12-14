@@ -1,9 +1,11 @@
 import { execFile, spawn } from 'node:child_process';
-import { constants as fsConstants, createWriteStream } from 'node:fs';
+import { constants as fsConstants, createReadStream, createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
+import { createGunzip } from 'node:zlib';
 import type {
   AppBuildInfo,
   EmbeddedBuildMeta,
@@ -144,13 +146,20 @@ export function resolveEffectiveChannel(
   return info.defaultChannel;
 }
 
+export function isAsarUpdateAsset(assetName: string): boolean {
+  const lower = (assetName || '').toLowerCase();
+  return lower.endsWith('.asar.gz') || lower.endsWith('.asar');
+}
+
 export function pickRecommendedReleaseAsset(
   assets: GitHubReleaseAsset[],
   platform: NodeJS.Platform = process.platform,
-  arch: string = process.arch
+  arch: string = process.arch,
+  options?: { isAppImage?: boolean }
 ): GitHubReleaseAsset | null {
   if (!assets.length) return null;
 
+  const allowAsar = !(platform === 'linux' && Boolean(options?.isAppImage));
   const lower = assets.map((asset) => ({
     asset,
     name: asset.name.toLowerCase(),
@@ -162,6 +171,15 @@ export function pickRecommendedReleaseAsset(
       : ['x64', 'amd64', 'x86_64', 'intel'];
 
   const scoreAsset = (name: string): number => {
+    if (name.endsWith('.blockmap') || name.endsWith('.sha256') || name.endsWith('.yml')) {
+      return -1;
+    }
+
+    // Top priority: lightweight pure-JS app.asar.gz in-place file update (no setup installer!)
+    if (allowAsar && isAsarUpdateAsset(name)) {
+      return name.endsWith('.asar.gz') ? 210 : 200;
+    }
+
     let score = 0;
     if (platform === 'darwin') {
       // Prefer macOS .zip archive for silent, zero-UI in-place self-updates (ditto -xk),
@@ -187,9 +205,6 @@ export function pickRecommendedReleaseAsset(
 
     if (archHints.some((hint) => name.includes(hint))) score += 25;
     if (name.includes('universal')) score += 15;
-    if (name.endsWith('.blockmap') || name.endsWith('.sha256') || name.endsWith('.yml')) {
-      return -1;
-    }
     return score;
   };
 
@@ -224,7 +239,8 @@ export function selectReleaseForChannel(
   releases: GitHubReleaseApiItem[],
   channel: 'stable' | 'beta',
   platform: NodeJS.Platform = process.platform,
-  arch: string = process.arch
+  arch: string = process.arch,
+  options?: { isAppImage?: boolean }
 ): GitHubReleaseInfo | null {
   const eligible = releases.filter((rel) => {
     if (!rel || rel.draft) return false;
@@ -260,7 +276,7 @@ export function selectReleaseForChannel(
     htmlUrl: best.html_url,
     notes: best.body || '',
     assets,
-    recommendedAsset: pickRecommendedReleaseAsset(assets, platform, arch),
+    recommendedAsset: pickRecommendedReleaseAsset(assets, platform, arch, options),
   };
 }
 
@@ -465,7 +481,17 @@ export async function getAppBuildInfo(options: {
     buildTime: new Date().toISOString(),
   };
 
-  const version = options.appVersion || embedded.version || '0.1.0';
+  // When running a packaged app updated via in-place app.asar swap, embedded.version
+  // inside dist-electron/main.cjs is always the true running version (even if macOS Info.plist lags).
+  const rawAppVer = options.appVersion || '';
+  const rawEmbVer = embedded.version || '';
+  const version =
+    options.isPackaged &&
+    rawEmbVer &&
+    parseSemver(rawEmbVer) &&
+    (!rawAppVer || compareSemver(rawEmbVer, rawAppVer) > 0)
+      ? rawEmbVer
+      : rawAppVer || rawEmbVer || '0.1.0';
   const defaultChannel = inferDefaultChannel(version);
   const gitRoot = await detectGitRepoRoot(options.appRoot, options.isPackaged);
   if (!gitRoot) {
@@ -572,9 +598,9 @@ async function fetchPublicReleasesFallback(
     const releases = parseReleasesAtomFeed(xml, repoUrl);
     if (releases.length === 0) return [];
 
-    // Populate downloadable assets for the top 3 releases via GitHub's public expanded_assets HTML fragment
+    // Populate downloadable assets for the top 5 releases via GitHub's public expanded_assets HTML fragment
     await Promise.all(
-      releases.slice(0, 3).map(async (rel) => {
+      releases.slice(0, 5).map(async (rel) => {
         try {
           const assetsRes = await fetch(
             `${repoUrl}/releases/expanded_assets/${encodeURIComponent(rel.tag_name)}`,
@@ -605,7 +631,9 @@ async function fetchPublicReleasesFallback(
       })
     );
 
-    return releases;
+    // Filter out raw git tags that don't have published Release assets yet (e.g. CI build still running)
+    const withAssets = releases.filter((r) => (r.assets?.length || 0) > 0);
+    return withAssets.length > 0 ? withAssets : releases;
   } catch {
     return null;
   } finally {
@@ -787,7 +815,13 @@ export async function checkForGitHubUpdates(options: {
         throw new Error(reason);
       }
 
-      const latestRelease = selectReleaseForChannel(releaseList, channel);
+      const latestRelease = selectReleaseForChannel(
+        releaseList,
+        channel,
+        process.platform,
+        process.arch,
+        { isAppImage: Boolean(process.env.APPIMAGE) }
+      );
       if (!latestRelease) {
         return {
           status: 'no-release',
@@ -971,10 +1005,45 @@ export function resolveMacAppBundlePath(execPath: string): string | null {
   return bundle;
 }
 
+/**
+ * Resolves the installed `resources/app.asar` path for lightweight, zero-installer in-place updates.
+ * Returns null for Linux AppImages (whose internal SquashFS is read-only).
+ */
+export function resolveInstalledAsarPath(options: {
+  platform?: NodeJS.Platform;
+  execPath?: string;
+  resourcesPath?: string;
+  appImagePath?: string;
+}): string | null {
+  const platform = options.platform ?? process.platform;
+  if (platform === 'linux' && options.appImagePath) {
+    return null;
+  }
+  if (options.resourcesPath) {
+    return platform === 'win32'
+      ? path.win32.join(options.resourcesPath, 'app.asar')
+      : path.posix.join(options.resourcesPath.replace(/\\/g, '/'), 'app.asar');
+  }
+  if (!options.execPath) return null;
+  if (platform === 'darwin') {
+    const bundle = resolveMacAppBundlePath(options.execPath);
+    return bundle ? path.posix.join(bundle, 'Contents', 'Resources', 'app.asar') : null;
+  }
+  if (platform === 'win32') {
+    return path.win32.join(path.win32.dirname(options.execPath), 'resources', 'app.asar');
+  }
+  return path.posix.join(
+    path.posix.dirname(options.execPath.replace(/\\/g, '/')),
+    'resources',
+    'app.asar'
+  );
+}
+
 export function canSelfUpdateInPlace(options: {
   isPackaged: boolean;
   platform?: NodeJS.Platform;
   execPath?: string;
+  resourcesPath?: string;
   appImagePath?: string;
   assetName: string;
   manualDownloadOnly?: boolean;
@@ -982,6 +1051,18 @@ export function canSelfUpdateInPlace(options: {
   if (!options.isPackaged || options.manualDownloadOnly) return false;
   const platform = options.platform ?? process.platform;
   const lower = (options.assetName || '').toLowerCase();
+
+  // Lightweight pure-JS app.asar / app.asar.gz in-place file replacement (no setup installer!)
+  if (isAsarUpdateAsset(lower)) {
+    return Boolean(
+      resolveInstalledAsarPath({
+        platform,
+        execPath: options.execPath,
+        resourcesPath: options.resourcesPath,
+        appImagePath: options.appImagePath,
+      })
+    );
+  }
 
   if (platform === 'darwin') {
     if (!resolveMacAppBundlePath(options.execPath || '')) return false;
@@ -994,6 +1075,212 @@ export function canSelfUpdateInPlace(options: {
     return Boolean(options.appImagePath) && lower.endsWith('.appimage');
   }
   return false;
+}
+
+/**
+ * Verifies that a decompressed file is a genuine, uncorrupted Kalemlique Electron ASAR archive
+ * containing package.json, dist-electron, and dist before swapping the installed app.asar.
+ */
+export async function verifyAsarBundleFile(asarPath: string): Promise<void> {
+  const stat = await fs.stat(asarPath);
+  if (stat.size < 1024) {
+    throw new Error('Downloaded app.asar update is too small or truncated.');
+  }
+  const fh = await fs.open(asarPath, 'r');
+  try {
+    const prefix = Buffer.alloc(16);
+    const { bytesRead } = await fh.read(prefix, 0, 16, 0);
+    if (bytesRead < 16) {
+      throw new Error('Downloaded app.asar update has an incomplete header.');
+    }
+    const sizePicklePayload = prefix.readUInt32LE(0);
+    const headerSize = prefix.readUInt32LE(4);
+    const jsonSize = prefix.readUInt32LE(12);
+    if (
+      sizePicklePayload !== 4 ||
+      headerSize < 8 ||
+      headerSize >= stat.size ||
+      jsonSize < 2 ||
+      jsonSize > headerSize ||
+      jsonSize > 32 * 1024 * 1024
+    ) {
+      throw new Error('Downloaded update file is not a valid Electron ASAR archive.');
+    }
+    const headerBuf = Buffer.alloc(jsonSize);
+    const headerRead = await fh.read(headerBuf, 0, jsonSize, 16);
+    if (headerRead.bytesRead < jsonSize) {
+      throw new Error('Downloaded app.asar header could not be read completely.');
+    }
+    let parsed: { files?: Record<string, unknown> };
+    try {
+      parsed = JSON.parse(headerBuf.toString('utf8')) as {
+        files?: Record<string, unknown>;
+      };
+    } catch {
+      throw new Error('Downloaded app.asar contains invalid JSON metadata.');
+    }
+    if (
+      !parsed ||
+      typeof parsed.files !== 'object' ||
+      !parsed.files ||
+      !parsed.files['package.json'] ||
+      !parsed.files['dist-electron'] ||
+      !parsed.files['dist']
+    ) {
+      throw new Error(
+        'Downloaded app.asar is missing required Kalemlique files (package.json, dist-electron, dist).'
+      );
+    }
+  } finally {
+    await fh.close();
+  }
+}
+
+export function buildPosixAsarSwapScript(params: {
+  pid: number;
+  targetAsarPath: string;
+  stagedAsarPath: string;
+  backupAsarPath: string;
+  stageDir: string;
+  appBundlePath?: string | null;
+  execPath?: string;
+  targetVersion?: string;
+}): string {
+  const {
+    pid,
+    targetAsarPath,
+    stagedAsarPath,
+    backupAsarPath,
+    stageDir,
+    appBundlePath,
+    execPath,
+    targetVersion,
+  } = params;
+  const cleanVer = (targetVersion || '').trim().replace(/^v/i, '');
+  const lines = [
+    '#!/bin/sh',
+    'set -u',
+    `OLD_PID=${Math.max(0, Math.floor(pid))}`,
+    `TARGET_ASAR=${shellQuotePosix(targetAsarPath)}`,
+    `STAGED_ASAR=${shellQuotePosix(stagedAsarPath)}`,
+    `BACKUP_ASAR=${shellQuotePosix(backupAsarPath)}`,
+    `STAGE_DIR=${shellQuotePosix(stageDir)}`,
+    '',
+    '# Wait up to 25 seconds for the running app process to exit cleanly',
+    'i=0',
+    'while [ "$OLD_PID" -gt 0 ] && kill -0 "$OLD_PID" 2>/dev/null; do',
+    '  i=$((i + 1))',
+    '  if [ "$i" -ge 125 ]; then',
+    '    break',
+    '  fi',
+    '  sleep 0.2',
+    'done',
+    'sleep 0.25',
+    '',
+    'rm -f "$BACKUP_ASAR" 2>/dev/null || true',
+    'if mv -f "$TARGET_ASAR" "$BACKUP_ASAR"; then',
+    '  if mv -f "$STAGED_ASAR" "$TARGET_ASAR"; then',
+  ];
+
+  if (appBundlePath) {
+    lines.push(`    APP_BUNDLE=${shellQuotePosix(appBundlePath)}`);
+    if (cleanVer && /^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/.test(cleanVer)) {
+      lines.push(
+        `    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${cleanVer}" "$APP_BUNDLE/Contents/Info.plist" >/dev/null 2>&1 || true`,
+        `    /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${cleanVer}" "$APP_BUNDLE/Contents/Info.plist" >/dev/null 2>&1 || true`
+      );
+    }
+    lines.push(
+      '    xattr -cr "$APP_BUNDLE" 2>/dev/null || true',
+      '    rm -f "$BACKUP_ASAR" 2>/dev/null || true',
+      '    rm -rf "$STAGE_DIR" 2>/dev/null || true',
+      '    open -n "$APP_BUNDLE" >/dev/null 2>&1 || open "$APP_BUNDLE" >/dev/null 2>&1 || true'
+    );
+  } else {
+    lines.push(
+      '    rm -f "$BACKUP_ASAR" 2>/dev/null || true',
+      '    rm -rf "$STAGE_DIR" 2>/dev/null || true'
+    );
+    if (execPath) {
+      lines.push(`    ${shellQuotePosix(execPath)} >/dev/null 2>&1 &`);
+    }
+  }
+
+  lines.push(
+    '    exit 0',
+    '  else',
+    '    mv -f "$BACKUP_ASAR" "$TARGET_ASAR" 2>/dev/null || true',
+    '    rm -f "$STAGED_ASAR" 2>/dev/null || true',
+    '    rm -rf "$STAGE_DIR" 2>/dev/null || true',
+    '    exit 1',
+    '  fi',
+    'else',
+    '  rm -f "$STAGED_ASAR" 2>/dev/null || true',
+    '  rm -rf "$STAGE_DIR" 2>/dev/null || true',
+    '  exit 1',
+    'fi',
+    ''
+  );
+  return lines.join('\n');
+}
+
+export function buildWindowsAsarSwapScript(params: {
+  pid: number;
+  targetAsarPath: string;
+  stagedAsarPath: string;
+  backupAsarPath: string;
+  execPath: string;
+  stageDir: string;
+}): string {
+  const { pid, targetAsarPath, stagedAsarPath, backupAsarPath, execPath, stageDir } = params;
+  return [
+    `$oldPid = ${Math.max(0, Math.floor(pid))}`,
+    `$targetAsar = ${psQuoteSingle(targetAsarPath)}`,
+    `$stagedAsar = ${psQuoteSingle(stagedAsarPath)}`,
+    `$backupAsar = ${psQuoteSingle(backupAsarPath)}`,
+    `$execPath = ${psQuoteSingle(execPath)}`,
+    `$stageDir = ${psQuoteSingle(stageDir)}`,
+    '',
+    'if ($oldPid -gt 0) {',
+    '  try { Wait-Process -Id $oldPid -Timeout 30 -ErrorAction SilentlyContinue } catch {}',
+    '}',
+    'Start-Sleep -Milliseconds 350',
+    '',
+    '# Direct in-place app.asar file swap (no setup installer!) with retry for Windows file locks',
+    '$swapped = $false',
+    'for ($attempt = 0; $attempt -lt 25; $attempt++) {',
+    '  try {',
+    '    if (Test-Path -LiteralPath $backupAsar) {',
+    '      Remove-Item -LiteralPath $backupAsar -Force -ErrorAction SilentlyContinue',
+    '    }',
+    '    if (Test-Path -LiteralPath $targetAsar) {',
+    '      Move-Item -LiteralPath $targetAsar -Destination $backupAsar -Force',
+    '    }',
+    '    Move-Item -LiteralPath $stagedAsar -Destination $targetAsar -Force',
+    '    $swapped = $true',
+    '    break',
+    '  } catch {',
+    '    if ((Test-Path -LiteralPath $backupAsar) -and -not (Test-Path -LiteralPath $targetAsar)) {',
+    '      try { Move-Item -LiteralPath $backupAsar -Destination $targetAsar -Force } catch {}',
+    '    }',
+    '    Start-Sleep -Milliseconds 250',
+    '  }',
+    '}',
+    '',
+    'if ($swapped) {',
+    '  Remove-Item -LiteralPath $backupAsar -Force -ErrorAction SilentlyContinue',
+    '} else {',
+    '  if ((Test-Path -LiteralPath $backupAsar) -and -not (Test-Path -LiteralPath $targetAsar)) {',
+    '    try { Move-Item -LiteralPath $backupAsar -Destination $targetAsar -Force } catch {}',
+    '  }',
+    '}',
+    '',
+    'if (Test-Path -LiteralPath $execPath) {',
+    '  Start-Process -FilePath $execPath',
+    '}',
+    'try { Remove-Item -LiteralPath $stageDir -Recurse -Force -ErrorAction SilentlyContinue } catch {}',
+    '',
+  ].join('\r\n');
 }
 
 export function buildMacSwapScript(params: {
@@ -1301,6 +1588,154 @@ async function prepareLinuxAppImageInPlaceUpdate(params: {
   };
 }
 
+async function prepareAsarInPlaceUpdate(params: {
+  downloadedPath: string;
+  stageDir: string;
+  execPath: string;
+  resourcesPath?: string;
+  appImagePath?: string;
+  targetVersion?: string;
+  emit: (stage: UpdateProgressEvent['stage'], message: string, percent?: number) => void;
+}): Promise<PreparedInPlaceUpdate> {
+  const targetAsarPath = resolveInstalledAsarPath({
+    platform: process.platform,
+    execPath: params.execPath,
+    resourcesPath: params.resourcesPath,
+    appImagePath: params.appImagePath,
+  });
+  if (!targetAsarPath) {
+    throw new Error('Could not resolve installed resources/app.asar path for in-place update.');
+  }
+
+  const resourcesDir = path.dirname(targetAsarPath);
+  const stamp = Date.now();
+  const tempExtractedAsar = path.join(params.stageDir, 'app.asar');
+
+  if (params.downloadedPath.toLowerCase().endsWith('.asar.gz')) {
+    params.emit('extracting', 'Extracting app bundle (app.asar)…', 72);
+    await pipeline(
+      createReadStream(params.downloadedPath),
+      createGunzip(),
+      createWriteStream(tempExtractedAsar)
+    );
+  } else {
+    params.emit('extracting', 'Preparing app bundle (app.asar)…', 72);
+    await fs.copyFile(params.downloadedPath, tempExtractedAsar);
+  }
+
+  params.emit('installing', 'Verifying app.asar integrity…', 82);
+  await verifyAsarBundleFile(tempExtractedAsar);
+
+  let resourcesWritable = true;
+  try {
+    await fs.access(resourcesDir, fsConstants.W_OK);
+  } catch {
+    resourcesWritable = false;
+  }
+
+  if (process.platform === 'win32') {
+    // Stage next to resources/app.asar if writable (instant same-volume atomic Move-Item),
+    // otherwise stage in temp and elevate ONLY the tiny file swap script if installed in Program Files.
+    const stagedAsarPath = resourcesWritable
+      ? path.join(resourcesDir, `.app-update-${stamp}.asar`)
+      : tempExtractedAsar;
+    const backupAsarPath = path.join(resourcesDir, `.app-backup-${stamp}.asar`);
+    if (resourcesWritable) {
+      params.emit('installing', 'Staging updated app files in place…', 90);
+      await fs.copyFile(tempExtractedAsar, stagedAsarPath);
+    }
+
+    const swapScriptPath = path.join(params.stageDir, 'apply-asar-update.ps1');
+    const swapScript = buildWindowsAsarSwapScript({
+      pid: process.pid,
+      targetAsarPath,
+      stagedAsarPath,
+      backupAsarPath,
+      execPath: params.execPath,
+      stageDir: params.stageDir,
+    });
+    await fs.writeFile(swapScriptPath, swapScript, 'utf8');
+
+    if (!resourcesWritable) {
+      const elevateScriptPath = path.join(params.stageDir, 'elevate-asar-update.ps1');
+      const elevateScript = [
+        `$swapScript = ${psQuoteSingle(swapScriptPath)}`,
+        'Start-Process -FilePath "powershell.exe" -Verb RunAs -WindowStyle Hidden -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", $swapScript)',
+        '',
+      ].join('\r\n');
+      await fs.writeFile(elevateScriptPath, elevateScript, 'utf8');
+      return {
+        platform: 'win32',
+        command: 'powershell.exe',
+        args: [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-WindowStyle',
+          'Hidden',
+          '-File',
+          elevateScriptPath,
+        ],
+        scriptPath: elevateScriptPath,
+        stageDir: params.stageDir,
+        targetPath: targetAsarPath,
+      };
+    }
+
+    return {
+      platform: 'win32',
+      command: 'powershell.exe',
+      args: [
+        '-NoProfile',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-WindowStyle',
+        'Hidden',
+        '-File',
+        swapScriptPath,
+      ],
+      scriptPath: swapScriptPath,
+      stageDir: params.stageDir,
+      targetPath: targetAsarPath,
+    };
+  }
+
+  if (!resourcesWritable) {
+    throw new Error(
+      `No write permission to ${resourcesDir}. Move Kalemlique to a writable folder or update manually.`
+    );
+  }
+
+  params.emit('installing', 'Staging updated app files in place…', 90);
+  const stagedAsarPath = path.join(resourcesDir, `.app-update-${stamp}.asar`);
+  const backupAsarPath = path.join(resourcesDir, `.app-backup-${stamp}.asar`);
+  await fs.copyFile(tempExtractedAsar, stagedAsarPath);
+
+  const appBundlePath =
+    process.platform === 'darwin' ? resolveMacAppBundlePath(params.execPath) : null;
+  const scriptPath = path.join(params.stageDir, 'apply-asar-update.sh');
+  const scriptContent = buildPosixAsarSwapScript({
+    pid: process.pid,
+    targetAsarPath,
+    stagedAsarPath,
+    backupAsarPath,
+    stageDir: params.stageDir,
+    appBundlePath,
+    execPath: params.execPath,
+    targetVersion: params.targetVersion,
+  });
+  await fs.writeFile(scriptPath, scriptContent, { encoding: 'utf8', mode: 0o755 });
+
+  return {
+    platform: process.platform,
+    command: '/bin/sh',
+    args: [scriptPath],
+    scriptPath,
+    stageDir: params.stageDir,
+    targetPath: targetAsarPath,
+  };
+}
+
 export function launchPreparedInPlaceUpdate(prepared: PreparedInPlaceUpdate): void {
   const child = spawn(prepared.command, prepared.args, {
     detached: true,
@@ -1317,6 +1752,7 @@ export async function applyGitHubUpdate(options: {
   downloadsDir: string;
   tempDir?: string;
   execPath?: string;
+  resourcesPath?: string;
   appImagePath?: string;
   githubToken?: string | null;
   embedded?: EmbeddedBuildMeta;
@@ -1488,6 +1924,7 @@ export async function applyGitHubUpdate(options: {
       isPackaged: options.isPackaged,
       platform: process.platform,
       execPath: options.execPath ?? process.execPath,
+      resourcesPath: options.resourcesPath ?? process.resourcesPath,
       appImagePath: options.appImagePath ?? process.env.APPIMAGE,
       assetName: safeName,
       manualDownloadOnly: options.applyOptions?.manualDownloadOnly,
@@ -1541,7 +1978,17 @@ export async function applyGitHubUpdate(options: {
     if (inPlaceEligible) {
       try {
         let prepared: PreparedInPlaceUpdate;
-        if (process.platform === 'darwin') {
+        if (isAsarUpdateAsset(safeName)) {
+          prepared = await prepareAsarInPlaceUpdate({
+            downloadedPath: targetPath,
+            stageDir,
+            execPath: options.execPath ?? process.execPath,
+            resourcesPath: options.resourcesPath ?? process.resourcesPath,
+            appImagePath: options.appImagePath ?? process.env.APPIMAGE,
+            targetVersion: options.applyOptions?.targetVersion,
+            emit,
+          });
+        } else if (process.platform === 'darwin') {
           prepared = await prepareMacInPlaceUpdate({
             archivePath: targetPath,
             stageDir,

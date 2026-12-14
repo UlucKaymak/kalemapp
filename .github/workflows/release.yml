@@ -127,6 +127,10 @@ jobs:
             -name '*.AppImage' -o \
             -name '*.deb' \
           \) ! -name '*.blockmap' -exec cp {} artifacts/ \;
+          # Publish universal lightweight in-place app.asar.gz bundle (pure JS, no installer needed!)
+          if [ "${{ matrix.platform }}" = "linux" ] && [ -f "release/linux-unpacked/resources/app.asar" ]; then
+            gzip -9 -c "release/linux-unpacked/resources/app.asar" > "artifacts/Kalemlique-${{ needs.prepare.outputs.version }}-app.asar.gz"
+          fi
           ls -lh artifacts
 
       - name: Upload platform artifacts

@@ -3969,6 +3969,7 @@ function resetTeamspaceSessionForVaultSwitch(): void {
         downloadsDir: path.join(app.getPath('downloads'), 'Kalemlique Updates'),
         tempDir: app.getPath('temp'),
         execPath: process.execPath,
+        resourcesPath: process.resourcesPath,
         appImagePath: process.env.APPIMAGE,
         githubToken: await readSavedGitHubToken(),
         embedded: getEmbeddedMeta(),

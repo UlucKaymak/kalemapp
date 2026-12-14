@@ -33,7 +33,10 @@
     "files": [
       "dist/**/*",
       "dist-electron/**/*",
-      "build/icon.*"
+      "build/icon.*",
+      "!node_modules/**/*",
+      "node_modules/chokidar/**/*",
+      "node_modules/readdirp/**/*"
     ],
     "protocols": [
       {
