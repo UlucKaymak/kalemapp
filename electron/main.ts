@@ -1924,6 +1924,31 @@ async function initVault() {
   await startWatcher(activeVaultPath);
 }
 
+function installEmbedRefererSupport() {
+  // Packaged Electron apps load from `file://`, which omits the HTTP `Referer` header on
+  // third-party iframe subFrames and triggers YouTube Error 153 ("Video player configuration error").
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    {
+      urls: [
+        'https://www.youtube.com/embed/*',
+        'https://www.youtube-nocookie.com/embed/*',
+        'https://youtube.com/embed/*',
+        'https://youtube-nocookie.com/embed/*',
+      ],
+    },
+    (details, callback) => {
+      const headers = { ...details.requestHeaders };
+      const hasReferer = Object.keys(headers).some(
+        (k) => k.toLowerCase() === 'referer' && Boolean(headers[k])
+      );
+      if (!hasReferer) {
+        headers.Referer = 'https://kalemlique.app/';
+      }
+      callback({ requestHeaders: headers });
+    }
+  );
+}
+
 function installProductionCSP() {
   if (process.env.VITE_DEV_SERVER_URL) return;
   const csp = [
@@ -4644,6 +4669,7 @@ if (!gotSingleInstanceLock) {
   app.whenReady().then(async () => {
     await initVault();
     installProductionCSP();
+    installEmbedRefererSupport();
 
     if (process.platform === 'darwin' && app.dock) {
       const dockIcon = resolveAppIcon();

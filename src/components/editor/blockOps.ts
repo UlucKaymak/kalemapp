@@ -1,4 +1,10 @@
 import { Selection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
+import type { Node as PMNode } from '@tiptap/pm/model';
+import {
+  parseKalemBaseContent,
+  parseKalemBookmarkContent,
+  parseKalemEmbedContent,
+} from '@/lib/markdown';
 
 /**
  * Returns the top-level doc child index offsets `{ index, pos, size }[]`.
@@ -231,4 +237,152 @@ export function createFocusBodyStartTransaction(
 
   const tr = state.tr.setSelection(TextSelection.create(doc, 1));
   return tr.scrollIntoView();
+}
+
+const BLOCK_UPGRADE_PARENT_TYPES = new Set(['doc', 'callout', 'toggle', 'column']);
+
+/**
+ * Self-healing ProseMirror repair pass for Kalemlique rich blocks that arrived as raw
+ * `codeBlock` nodes (e.g. `kalem-bookmark`, `kalem-base`, `kalem-embed` seeded by older
+ * Teamspace Yjs clients or raw copy-paste) or standalone `[embed: ...]` / `[bookmark: ...]`
+ * paragraphs/links. Returns a single atomic transaction or `null` if nothing needs repair.
+ */
+export function createRepairLegacyBlocksTransaction(
+  state: EditorState
+): Transaction | null {
+  const { doc, schema } = state;
+  const bookmarkType = schema.nodes.bookmarkBlock;
+  const embedType = schema.nodes.embedBlock;
+  const inlineBaseType = schema.nodes.inlineBase;
+  if (!bookmarkType && !embedType && !inlineBaseType) return null;
+
+  const replacements: { pos: number; size: number; node: PMNode }[] = [];
+
+  doc.descendants((node, pos, parent) => {
+    if (node.type.name === 'codeBlock') {
+      const lang = String(node.attrs.language || '').trim().toLowerCase();
+      if (
+        (lang === 'kalem-bookmark' || lang === 'terracota-bookmark') &&
+        bookmarkType
+      ) {
+        const parsed = parseKalemBookmarkContent(node.textContent);
+        if (parsed.url) {
+          replacements.push({
+            pos,
+            size: node.nodeSize,
+            node: bookmarkType.create(parsed),
+          });
+        }
+        return false;
+      }
+      if ((lang === 'kalem-base' || lang === 'terracota-base') && inlineBaseType) {
+        const parsed = parseKalemBaseContent(node.textContent);
+        if (parsed.source || parsed.viewId || parsed.filter || parsed.viewsJson) {
+          replacements.push({
+            pos,
+            size: node.nodeSize,
+            node: inlineBaseType.create(parsed),
+          });
+        }
+        return false;
+      }
+      if ((lang === 'kalem-embed' || lang === 'terracota-embed') && embedType) {
+        const parsed = parseKalemEmbedContent(node.textContent);
+        if (parsed.url) {
+          replacements.push({
+            pos,
+            size: node.nodeSize,
+            node: embedType.create(parsed),
+          });
+        }
+        return false;
+      }
+      return false;
+    }
+
+    if (
+      node.type.name === 'paragraph' &&
+      parent &&
+      BLOCK_UPGRADE_PARENT_TYPES.has(parent.type.name) &&
+      node.childCount === 1 &&
+      node.firstChild?.isText
+    ) {
+      const textNode = node.firstChild;
+      const text = (textNode.text || '').trim();
+      const linkMark = textNode.marks.find((m) => m.type.name === 'link');
+      const href = String(linkMark?.attrs?.href || '').trim();
+
+      if (linkMark && /^https?:\/\//i.test(href)) {
+        const embedLabel = text.match(/^embed:\s*(.*)$/i);
+        if (embedLabel && embedType) {
+          const titleAttr = String(linkMark.attrs?.title || '');
+          const hMatch = titleAttr.match(/\bh=(\d+)\b/i);
+          replacements.push({
+            pos,
+            size: node.nodeSize,
+            node: embedType.create({
+              url: href,
+              caption: embedLabel[1].trim(),
+              height: hMatch ? Number(hMatch[1]) || 0 : 0,
+            }),
+          });
+          return false;
+        }
+        const bookmarkLabel = text.match(/^bookmark:\s*(.*)$/i);
+        if (bookmarkLabel && bookmarkType) {
+          replacements.push({
+            pos,
+            size: node.nodeSize,
+            node: bookmarkType.create({
+              url: href,
+              title: bookmarkLabel[1].trim(),
+            }),
+          });
+          return false;
+        }
+      } else if (textNode.marks.length === 0) {
+        const rawEmbed = text.match(
+          /^\[embed:\s*([^\]]*)\]\((https?:\/\/[^\s]+?)(?:\s+"h=(\d+)")?\)$/i
+        );
+        if (rawEmbed && embedType) {
+          replacements.push({
+            pos,
+            size: node.nodeSize,
+            node: embedType.create({
+              url: rawEmbed[2].trim(),
+              caption: rawEmbed[1].trim(),
+              height: rawEmbed[3] ? Number(rawEmbed[3]) || 0 : 0,
+            }),
+          });
+          return false;
+        }
+        const rawBookmark = text.match(
+          /^\[bookmark:\s*([^\]]*)\]\((https?:\/\/[^\s]+?)\)$/i
+        );
+        if (rawBookmark && bookmarkType) {
+          replacements.push({
+            pos,
+            size: node.nodeSize,
+            node: bookmarkType.create({
+              url: rawBookmark[2].trim(),
+              title: rawBookmark[1].trim(),
+            }),
+          });
+          return false;
+        }
+      }
+    }
+
+    return true;
+  });
+
+  if (replacements.length === 0) return null;
+
+  const tr = state.tr;
+  for (let i = replacements.length - 1; i >= 0; i--) {
+    const r = replacements[i];
+    tr.replaceWith(r.pos, r.pos + r.size, r.node);
+  }
+  tr.setMeta('addToHistory', false);
+  return tr;
 }

@@ -3,6 +3,7 @@ import { useEditor, EditorContent } from '@tiptap/react';
 import { TextSelection } from '@tiptap/pm/state';
 import {
   createFocusBodyStartTransaction,
+  createRepairLegacyBlocksTransaction,
   deleteTopLevelBlocks,
   moveTopLevelBlocks,
 } from './blockOps';
@@ -610,6 +611,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         window.setTimeout(() => {
           isRemoteYjsUpdateRef.current = false;
         }, 0);
+        // Self-heal legacy `kalem-bookmark` / `kalem-base` / `kalem-embed` codeBlocks or raw embed links synced via Yjs
+        window.setTimeout(() => {
+          const ed = editorRef.current;
+          if (!ed || ed.isDestroyed || editorBoundProviderRef.current !== provider) {
+            return;
+          }
+          const repairTr = createRepairLegacyBlocksTransaction(ed.state);
+          if (repairTr) {
+            ed.view.dispatch(repairTr);
+          }
+        }, 30);
       },
     });
     setCollabBundle({ key: collabKey, provider });
@@ -1806,6 +1818,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       });
     }
   }, [editor, activeCollabProvider]);
+
+  // Self-heal legacy bookmark/embed/base codeBlocks whenever editor mounts or switches note
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const timer = window.setTimeout(() => {
+      if (!editor || editor.isDestroyed) return;
+      const repairTr = createRepairLegacyBlocksTransaction(editor.state);
+      if (repairTr) {
+        editor.view.dispatch(repairTr);
+      }
+    }, 40);
+    return () => window.clearTimeout(timer);
+  }, [editor, note.id, activeCollabProvider]);
 
   useEffect(() => {
     if (editor && editor.isEditable !== !readOnly) {

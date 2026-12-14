@@ -25,6 +25,14 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Bookmark & Embed Bloklarının Sağlamlaştırılması ve Yjs Otomatik İyileştirme (Self-Healing)
+- **`src/lib/markdown.ts`, `tests/embeds.test.ts`:**
+  - `kalem-bookmark`, `kalem-base` ve `kalem-embed` (ayrıca `terracota-*` ve 3+ backtick / `~~~`) çit ayrıştırıcıları sağlamlaştırıldı ve üretilen özel blok HTML'leri boş satırla izole edildi; **Callout** (`> [!note]`) ve **Toggle** (`<details>`) içindeki bookmark/embed/medya/dosya/base blokları da artık canlı düğüm olarak ayrıştırılıyor.
+  - `convertPastedKalemMarkdownToHtml` artık panodan yapıştırılan `kalem-bookmark`, `kalem-base`, `kalem-embed`, `[embed: ...]`, `[bookmark: ...]`, `[video/audio/file/pdf: ...]` bloklarını da doğrudan canlı TipTap düğümlerine dönüştürüyor.
+- **`src/components/editor/blockOps.ts`, `NoteEditor.tsx`, `electron/main.ts`:**
+  - `createRepairLegacyBlocksTransaction` eklendi: Teamspace Yjs odasından veya eski sürümlerden ham `codeBlock` (`language="kalem-bookmark"` / `kalem-base` / `kalem-embed`) ya da düz `[embed: ...]` / `[bookmark: ...]` bağlantısı olarak kalan mevcut bloklar sayfa açıldığında/senkronize olduğunda otomatik olarak gerçek canlı **Bookmark / Embed / Inline Base** kartlarına yükseltilir ve Teamspace'e temiz hâliyle senkronize edilir.
+  - Paketli Electron (`file://`) sürümlerinde YouTube gömülü videolarında görülebilen Error 153'ü önlemek için `installEmbedRefererSupport()` eklendi (`159/159` test geçti).
+
 ### 2026-12-14 — Explorer'da Base, Canvas ve Klasörleri Sürükle-Bırak ile Taşıma
 - **`electron/vaultService.ts`, `electron/main.ts`, `electron/preload.ts`, `shared/types.ts`, `src/lib/vaultClient.ts`:**
   - `moveDatabase`, `moveCanvas` ve `moveFolder` motorları, IPC kanalları (`db:move`, `canvas:move`, `folder:move`) ve Teamspace senkronizasyon desteği eklendi.

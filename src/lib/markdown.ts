@@ -55,86 +55,192 @@ function replaceInlineTokensOutsideCode(line: string): string {
     .join('');
 }
 
+export function parseKalemBaseContent(raw: string): {
+  source: string;
+  viewId: string;
+  filter: string;
+  viewsJson: string;
+} {
+  let source = '';
+  let viewId = '';
+  let filter = '';
+  let viewsJson = '';
+  for (const l of raw.split(/\r?\n/)) {
+    const m = l.match(/^\s*(source|view|filter|views)\s*:\s*(.*)$/i);
+    if (!m) continue;
+    const k = m[1].toLowerCase();
+    const v = m[2].trim();
+    if (k === 'source') source = v;
+    else if (k === 'view') viewId = v;
+    else if (k === 'filter') filter = v;
+    else if (k === 'views') viewsJson = v;
+  }
+  return { source, viewId, filter, viewsJson };
+}
+
+export function parseKalemBookmarkContent(raw: string): {
+  url: string;
+  title: string;
+  description: string;
+  image: string;
+  favicon: string;
+  siteName: string;
+} {
+  let url = '';
+  let title = '';
+  let description = '';
+  let image = '';
+  let favicon = '';
+  let siteName = '';
+  for (const l of raw.split(/\r?\n/)) {
+    const m = l.match(
+      /^\s*(url|title|description|image|favicon|site|siteName)\s*:\s*(.*)$/i
+    );
+    if (!m) continue;
+    const k = m[1].toLowerCase();
+    const v = m[2].trim();
+    if (k === 'url') url = v;
+    else if (k === 'title') title = v;
+    else if (k === 'description') description = v;
+    else if (k === 'image') image = v;
+    else if (k === 'favicon') favicon = v;
+    else if (k === 'site' || k === 'sitename') siteName = v;
+  }
+  return { url, title, description, image, favicon, siteName };
+}
+
+export function parseKalemEmbedContent(raw: string): {
+  url: string;
+  caption: string;
+  height: number;
+} {
+  let url = '';
+  let caption = '';
+  let height = 0;
+  for (const l of raw.split(/\r?\n/)) {
+    const m = l.match(/^\s*(url|caption|height|h)\s*:\s*(.*)$/i);
+    if (!m) continue;
+    const k = m[1].toLowerCase();
+    const v = m[2].trim();
+    if (k === 'url') url = v;
+    else if (k === 'caption') caption = v;
+    else if (k === 'height' || k === 'h') {
+      const n = Number(v);
+      if (Number.isFinite(n) && n > 0) height = Math.round(n);
+    }
+  }
+  return { url, caption, height };
+}
+
+function isClosingFenceLine(line: string, fenceChar: string, fenceLen: number): boolean {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith(fenceChar.repeat(fenceLen))) return false;
+  return new RegExp(`^\\${fenceChar}{${fenceLen},}\\s*$`).test(trimmed);
+}
+
 function preprocessObsidianSyntax(markdown: string): string {
   const lines = markdown.split(/\r?\n/);
   const output: string[] = [];
   let i = 0;
   let inCodeFence = false;
+  let activeFenceChar = '`';
+  let activeFenceLen = 3;
+
+  const pushBlockHtml = (html: string) => {
+    if (output.length > 0 && output[output.length - 1] !== '') {
+      output.push('');
+    }
+    output.push(html);
+    output.push('');
+  };
 
   while (i < lines.length) {
     const line = lines[i];
+    const trimmedLine = line.trim();
 
-    // Embedded Inline/Linked Base: ```kalem-base (or legacy ```terracota-base)\nsource: Projeler\nview: proj-gallery\n```
-    if (/^```(?:kalem|terracota)-base\s*$/i.test(line.trim())) {
+    if (inCodeFence) {
+      if (isClosingFenceLine(trimmedLine, activeFenceChar, activeFenceLen)) {
+        inCodeFence = false;
+      }
+      output.push(line);
+      i += 1;
+      continue;
+    }
+
+    // Embedded Inline/Linked Base: ```kalem-base (or legacy ```terracota-base)
+    const baseFenceMatch = trimmedLine.match(/^(`{3,}|~{3,})(?:kalem|terracota)-base\s*$/i);
+    if (baseFenceMatch) {
+      const fenceChar = baseFenceMatch[1][0];
+      const fenceLen = baseFenceMatch[1].length;
       const cfgLines: string[] = [];
       i += 1;
-      while (i < lines.length && !lines[i].trim().startsWith('```')) {
+      while (i < lines.length && !isClosingFenceLine(lines[i], fenceChar, fenceLen)) {
         cfgLines.push(lines[i]);
         i += 1;
       }
-      if (i < lines.length) i += 1; // skip closing ```
-      let source = '';
-      let viewId = '';
-      let filter = '';
-      let viewsJson = '';
-      for (const l of cfgLines) {
-        const m = l.match(/^\s*(source|view|filter|views)\s*:\s*(.*)$/i);
-        if (!m) continue;
-        const k = m[1].toLowerCase();
-        const v = m[2].trim();
-        if (k === 'source') source = v;
-        else if (k === 'view') viewId = v;
-        else if (k === 'filter') filter = v;
-        else if (k === 'views') viewsJson = v;
-      }
-      output.push(
+      if (i < lines.length) i += 1; // skip closing fence
+      const { source, viewId, filter, viewsJson } = parseKalemBaseContent(
+        cfgLines.join('\n')
+      );
+      pushBlockHtml(
         `<div data-type="inline-base" data-source="${escapeAttr(source)}" data-view-id="${escapeAttr(viewId)}" data-filter="${escapeAttr(filter)}" data-views="${escapeAttr(viewsJson)}"></div>`
       );
       continue;
     }
 
     // Embedded Bookmark card: ```kalem-bookmark\nurl: ...\ntitle: ...\n```
-    if (/^```kalem-bookmark\s*$/i.test(line.trim())) {
+    const bookmarkFenceMatch = trimmedLine.match(
+      /^(`{3,}|~{3,})(?:kalem|terracota)-bookmark\s*$/i
+    );
+    if (bookmarkFenceMatch) {
+      const fenceChar = bookmarkFenceMatch[1][0];
+      const fenceLen = bookmarkFenceMatch[1].length;
       const cfgLines: string[] = [];
       i += 1;
-      while (i < lines.length && !lines[i].trim().startsWith('```')) {
+      while (i < lines.length && !isClosingFenceLine(lines[i], fenceChar, fenceLen)) {
         cfgLines.push(lines[i]);
         i += 1;
       }
-      if (i < lines.length) i += 1; // skip closing ```
-      let url = '';
-      let title = '';
-      let description = '';
-      let image = '';
-      let favicon = '';
-      let siteName = '';
-      for (const l of cfgLines) {
-        const m = l.match(/^\s*(url|title|description|image|favicon|site)\s*:\s*(.*)$/i);
-        if (!m) continue;
-        const k = m[1].toLowerCase();
-        const v = m[2].trim();
-        if (k === 'url') url = v;
-        else if (k === 'title') title = v;
-        else if (k === 'description') description = v;
-        else if (k === 'image') image = v;
-        else if (k === 'favicon') favicon = v;
-        else if (k === 'site') siteName = v;
-      }
-      output.push(
+      if (i < lines.length) i += 1; // skip closing fence
+      const { url, title, description, image, favicon, siteName } =
+        parseKalemBookmarkContent(cfgLines.join('\n'));
+      pushBlockHtml(
         `<div data-type="bookmark-block" data-url="${escapeAttr(url)}" data-title="${escapeAttr(title)}" data-description="${escapeAttr(description)}" data-image="${escapeAttr(image)}" data-favicon="${escapeAttr(favicon)}" data-site-name="${escapeAttr(siteName)}"></div>`
       );
       continue;
     }
 
+    // Embedded Fenced Embed block: ```kalem-embed\nurl: ...\ncaption: ...\nheight: 420\n```
+    const embedFenceMatch = trimmedLine.match(
+      /^(`{3,}|~{3,})(?:kalem|terracota)-embed\s*$/i
+    );
+    if (embedFenceMatch) {
+      const fenceChar = embedFenceMatch[1][0];
+      const fenceLen = embedFenceMatch[1].length;
+      const cfgLines: string[] = [];
+      i += 1;
+      while (i < lines.length && !isClosingFenceLine(lines[i], fenceChar, fenceLen)) {
+        cfgLines.push(lines[i]);
+        i += 1;
+      }
+      if (i < lines.length) i += 1; // skip closing fence
+      const { url, caption, height } = parseKalemEmbedContent(cfgLines.join('\n'));
+      const heightAttr = height > 0 ? ` data-height="${escapeAttr(String(height))}"` : '';
+      pushBlockHtml(
+        `<div data-type="embed-block" data-url="${escapeAttr(url)}" data-caption="${escapeAttr(caption)}"${heightAttr}></div>`
+      );
+      continue;
+    }
+
     // Standalone image line: ![alt](src) or ![alt](src "crop=x,y,w,h")
-    const imgMatch = line
-      .trim()
-      .match(/^!\[([^\]]*)\]\(([^\s)]+)(?:\s+"crop=([^"]+)")?\)$/);
+    const imgMatch = trimmedLine.match(
+      /^!\[([^\]]*)\]\(([^\s)]+)(?:\s+"crop=([^"]+)")?\)$/
+    );
     if (imgMatch) {
       const cropAttr = imgMatch[3]
         ? ` data-crop="${escapeAttr(imgMatch[3].trim())}"`
         : '';
-      output.push(
+      pushBlockHtml(
         `<div data-type="image-block" data-alt="${escapeAttr(imgMatch[1])}" data-src="${escapeAttr(imgMatch[2])}"${cropAttr}></div>`
       );
       i += 1;
@@ -142,14 +248,12 @@ function preprocessObsidianSyntax(markdown: string): string {
     }
 
     // Standalone video/audio line: [video: Caption](src) or [audio: Caption](src)
-    const mediaMatch = line
-      .trim()
-      .match(/^\[(video|audio):\s*([^\]]*)\]\(([^)]+)\)$/i);
+    const mediaMatch = trimmedLine.match(/^\[(video|audio):\s*([^\]]*)\]\(([^)]+)\)$/i);
     if (mediaMatch) {
       const mType = mediaMatch[1].toLowerCase();
       const caption = mediaMatch[2].trim();
       const src = mediaMatch[3].trim();
-      output.push(
+      pushBlockHtml(
         `<div data-type="media-block" data-media-type="${escapeAttr(mType)}" data-caption="${escapeAttr(caption)}" data-src="${escapeAttr(src)}"></div>`
       );
       i += 1;
@@ -157,14 +261,14 @@ function preprocessObsidianSyntax(markdown: string): string {
     }
 
     // Standalone embed line: [embed: Caption](url) or [embed: Caption](url "h=480")
-    const embedMatch = line
-      .trim()
-      .match(/^\[embed:\s*([^\]]*)\]\(([^\s)]+)(?:\s+"h=(\d+)")?\)$/i);
+    const embedMatch = trimmedLine.match(
+      /^\[embed:\s*([^\]]*)\]\(([^\s]+?)(?:\s+"h=(\d+)")?\)$/i
+    );
     if (embedMatch) {
       const caption = embedMatch[1].trim();
       const url = embedMatch[2].trim();
       const heightAttr = embedMatch[3] ? ` data-height="${escapeAttr(embedMatch[3])}"` : '';
-      output.push(
+      pushBlockHtml(
         `<div data-type="embed-block" data-url="${escapeAttr(url)}" data-caption="${escapeAttr(caption)}"${heightAttr}></div>`
       );
       i += 1;
@@ -172,13 +276,11 @@ function preprocessObsidianSyntax(markdown: string): string {
     }
 
     // Standalone inline bookmark line: [bookmark: Title](url)
-    const bookmarkMatch = line
-      .trim()
-      .match(/^\[bookmark:\s*([^\]]*)\]\(([^\s)]+)\)$/i);
+    const bookmarkMatch = trimmedLine.match(/^\[bookmark:\s*([^\]]*)\]\(([^\s]+?)\)$/i);
     if (bookmarkMatch) {
       const title = bookmarkMatch[1].trim();
       const url = bookmarkMatch[2].trim();
-      output.push(
+      pushBlockHtml(
         `<div data-type="bookmark-block" data-url="${escapeAttr(url)}" data-title="${escapeAttr(title)}"></div>`
       );
       i += 1;
@@ -187,9 +289,9 @@ function preprocessObsidianSyntax(markdown: string): string {
 
     // Standalone file / pdf attachment line:
     // [file: filename](_assets/...) or [pdf: filename](_assets/...) with optional "card" / "embed" / "h=560"
-    const fileMatch = line
-      .trim()
-      .match(/^\[(file|pdf|\u{1F4CE}):?\s*([^\]]+)\]\(([^\s)]+)(?:\s+"([^"]+)")?\)$/u);
+    const fileMatch = trimmedLine.match(
+      /^\[(file|pdf|\u{1F4CE}):?\s*([^\]]+)\]\(([^\s)]+)(?:\s+"([^"]+)")?\)$/u
+    );
     if (fileMatch) {
       const prefix = fileMatch[1].toLowerCase();
       const fileName = fileMatch[2].trim();
@@ -204,21 +306,18 @@ function preprocessObsidianSyntax(markdown: string): string {
         if (hMatch) heightAttr = ` data-height="${escapeAttr(hMatch[1])}"`;
       }
       const displayAttr = display ? ` data-display="${escapeAttr(display)}"` : '';
-      output.push(
+      pushBlockHtml(
         `<div data-type="file-attachment" data-name="${escapeAttr(fileName)}" data-src="${escapeAttr(src)}"${displayAttr}${heightAttr}></div>`
       );
       i += 1;
       continue;
     }
 
-    if (line.trim().startsWith('```')) {
-      inCodeFence = !inCodeFence;
-      output.push(line);
-      i += 1;
-      continue;
-    }
-
-    if (inCodeFence) {
+    const codeFenceOpen = trimmedLine.match(/^(`{3,}|~{3,})/);
+    if (codeFenceOpen) {
+      inCodeFence = true;
+      activeFenceChar = codeFenceOpen[1][0];
+      activeFenceLen = codeFenceOpen[1].length;
       output.push(line);
       i += 1;
       continue;
@@ -277,13 +376,13 @@ function preprocessObsidianSyntax(markdown: string): string {
         bodyLines.push(lines[i].replace(/^>\s?/, ''));
         i += 1;
       }
-      const innerHtml = marked.parse(
-        bodyLines.map(replaceInlineTokensOutsideCode).join('\n') || ' '
-      ) as string;
+      const calloutInnerMd = bodyLines.join('\n').trim();
+      const calloutPre = calloutInnerMd ? preprocessObsidianSyntax(calloutInnerMd) : ' ';
+      const innerHtml = marked.parse(calloutPre) as string;
       const iconAttr = calloutIcon
         ? ` data-callout-icon="${escapeAttr(calloutIcon)}"`
         : '';
-      output.push(
+      pushBlockHtml(
         `<div data-type="callout" data-callout-type="${escapeAttr(calloutType)}"${iconAttr} data-title="${escapeAttr(title)}">${innerHtml}</div>`
       );
       continue;
@@ -309,13 +408,9 @@ function preprocessObsidianSyntax(markdown: string): string {
         .replace(/<\/details>/i, '')
         .replace(/<summary>[\s\S]*?<\/summary>/i, '')
         .trim();
-      const innerHtml = marked.parse(
-        innerMd
-          .split(/\r?\n/)
-          .map(replaceInlineTokensOutsideCode)
-          .join('\n') || ' '
-      ) as string;
-      output.push(
+      const togglePre = innerMd ? preprocessObsidianSyntax(innerMd) : ' ';
+      const innerHtml = marked.parse(togglePre) as string;
+      pushBlockHtml(
         `<div data-type="toggle" data-summary="${escapeAttr(summary)}">${innerHtml}</div>`
       );
       continue;
@@ -708,24 +803,31 @@ export function markdownToNotionHtml(markdown: string): string {
 
 const PASTED_KALEM_TOKEN_RE =
   /!?\[\[[^\]\r\n]+\]\]|@\[[^\]\r\n]+\]\((?:member|date|base):[^)\r\n]+\)/;
+const PASTED_KALEM_BLOCK_RE =
+  /^[\t ]*(?:(?:`{3,}|~{3,})(?:kalem|terracota)-(?:bookmark|base|embed)\s*$|\[(?:embed|bookmark|video|audio|file|pdf):\s*[^\]]*\]\([^\r\n)]+\))/im;
 const STANDALONE_KALEM_LINK_LINE_RE =
   /^\s*(?:!?\[\[[^\]\r\n]+\]\]|@\[[^\]\r\n]+\]\((?:member|date|base):[^)\r\n]+\))\s*$/;
 
 /**
- * Converts pasted plain text containing Kalemlique wikilinks (`[[Page]]`, `![[Base]]`)
- * or mentions (`@[Name](member:handle)`) into live TipTap HTML nodes.
- * Returns null if the pasted text contains no Kalemlique link/mention syntax.
+ * Converts pasted plain text containing Kalemlique wikilinks (`[[Page]]`, `![[Base]]`),
+ * mentions (`@[Name](member:handle)`), or Kalemlique custom blocks (`kalem-bookmark`,
+ * `kalem-base`, `kalem-embed`, `[embed: ...]`, `[bookmark: ...]`, `[video/audio/file/pdf: ...]`)
+ * into live TipTap HTML nodes.
+ * Returns null if the pasted text contains no Kalemlique syntax.
  */
 export function convertPastedKalemMarkdownToHtml(
   plainText: string,
   options?: { flatLists?: boolean }
 ): string | null {
-  if (!plainText || !PASTED_KALEM_TOKEN_RE.test(plainText)) return null;
+  if (!plainText) return null;
+  const hasKalemBlock = PASTED_KALEM_BLOCK_RE.test(plainText);
+  const hasKalemToken = PASTED_KALEM_TOKEN_RE.test(plainText);
+  if (!hasKalemBlock && !hasKalemToken) return null;
   const trimmed = plainText.trim();
   if (!trimmed) return null;
 
-  // Single-line inline paste (not a block embed `![[...]]`) -> keep inline without wrapping in <p>
-  if (!plainText.includes('\n') && !/^\s*!\[\[/.test(plainText)) {
+  // Single-line inline paste (not a block embed `![[...]]` or custom block) -> keep inline without wrapping in <p>
+  if (!hasKalemBlock && !plainText.includes('\n') && !/^\s*!\[\[/.test(plainText)) {
     const escaped = plainText
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')

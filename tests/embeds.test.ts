@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { Schema } from '@tiptap/pm/model';
+import { EditorState } from '@tiptap/pm/state';
 import {
   classifyMediaKind,
   isPdfSource,
@@ -6,7 +8,11 @@ import {
   normalizeWebUrl,
   resolveEmbedUrl,
 } from '../src/lib/embeds';
-import { markdownToNotionHtml } from '../src/lib/markdown';
+import {
+  convertPastedKalemMarkdownToHtml,
+  markdownToNotionHtml,
+} from '../src/lib/markdown';
+import { createRepairLegacyBlocksTransaction } from '../src/components/editor/blockOps';
 import { filterSlashCommands } from '../src/components/editor/SlashMenu';
 
 describe('Media classification & URL normalization', () => {
@@ -234,5 +240,159 @@ describe('Slash menu media/file/pdf/bookmark/embed discovery', () => {
     expect(filterSlashCommands('youtube').some((c) => c.id === 'embed')).toBe(true);
     expect(filterSlashCommands('spotify').some((c) => c.id === 'embed')).toBe(true);
     expect(filterSlashCommands('figma').some((c) => c.id === 'embed')).toBe(true);
+  });
+});
+
+describe('Bookmark & Embed resilience (nested blocks, paste, and Yjs self-healing)', () => {
+  it('parses bookmarks and embeds inside callouts, toggles, adjacent text, and 4-backtick fences', () => {
+    const md = [
+      'Intro text without blank line',
+      '````kalem-bookmark',
+      '',
+      'url: https://elevenlabs.io/voices/uIZsnBL0YK1S5j69bAih',
+      'title: Samantha AI Narrative Story Voice',
+      'site: ElevenLabs',
+      '',
+      '````',
+      '> [!note] Voices',
+      '> ```kalem-bookmark',
+      '> url: https://elevenlabs.io/voices/nia4v8gpciXL8QXq9Q3K',
+      '> title: Alan AI Voice',
+      '> ```',
+      '> [embed: Demo](https://youtu.be/dQw4w9WgXcQ "h=360")',
+      '',
+      '<details>',
+      '<summary>Links</summary>',
+      '[bookmark: Docs](https://kalemlique.app)',
+      '</details>',
+    ].join('\n');
+
+    const html = markdownToNotionHtml(md);
+    expect(html).not.toContain('language-kalem-bookmark');
+    expect(html).toContain('data-url="https://elevenlabs.io/voices/uIZsnBL0YK1S5j69bAih"');
+    expect(html).toContain('data-url="https://elevenlabs.io/voices/nia4v8gpciXL8QXq9Q3K"');
+    expect(html).toContain('data-type="embed-block"');
+    expect(html).toContain('data-height="360"');
+    expect(html).toContain('data-url="https://kalemlique.app"');
+  });
+
+  it('converts pasted kalem-bookmark and [embed: ...] blocks into live HTML nodes', () => {
+    const pastedBookmark = [
+      '```kalem-bookmark',
+      'url: https://elevenlabs.io/voices/FGr8QGkaG37Ub1YI8tEG',
+      'title: Mike Mills AI Voice',
+      'site: ElevenLabs',
+      '```',
+    ].join('\n');
+    const bookmarkHtml = convertPastedKalemMarkdownToHtml(pastedBookmark);
+    expect(bookmarkHtml).toContain('data-type="bookmark-block"');
+    expect(bookmarkHtml).toContain('data-title="Mike Mills AI Voice"');
+
+    const embedHtml = convertPastedKalemMarkdownToHtml(
+      '[embed: Trailer](https://www.youtube.com/watch?v=dQw4w9WgXcQ "h=400")'
+    );
+    expect(embedHtml).toContain('data-type="embed-block"');
+    expect(embedHtml).toContain('data-height="400"');
+  });
+
+  it('self-heals legacy kalem-bookmark/kalem-embed/kalem-base codeBlocks and linked embed paragraphs', () => {
+    const schema = new Schema({
+      nodes: {
+        doc: { content: 'block+' },
+        paragraph: { group: 'block', content: 'inline*' },
+        text: { group: 'inline' },
+        codeBlock: {
+          group: 'block',
+          content: 'text*',
+          attrs: { language: { default: '' } },
+        },
+        bookmarkBlock: {
+          group: 'block',
+          atom: true,
+          attrs: {
+            url: { default: '' },
+            title: { default: '' },
+            description: { default: '' },
+            image: { default: '' },
+            favicon: { default: '' },
+            siteName: { default: '' },
+          },
+        },
+        embedBlock: {
+          group: 'block',
+          atom: true,
+          attrs: {
+            url: { default: '' },
+            caption: { default: '' },
+            height: { default: 0 },
+          },
+        },
+        inlineBase: {
+          group: 'block',
+          atom: true,
+          attrs: {
+            source: { default: '' },
+            viewId: { default: '' },
+            filter: { default: '' },
+            viewsJson: { default: '' },
+          },
+        },
+      },
+      marks: {
+        link: {
+          attrs: { href: { default: '' }, title: { default: null } },
+        },
+      },
+    });
+
+    const doc = schema.nodes.doc.create(null, [
+      schema.nodes.codeBlock.create(
+        { language: 'kalem-bookmark' },
+        schema.text(
+          '\nurl: https://elevenlabs.io/voices/uIZsnBL0YK1S5j69bAih\ntitle: Samantha AI\nsite: ElevenLabs\n'
+        )
+      ),
+      schema.nodes.paragraph.create(null, [
+        schema.text('embed: Demo Video', [
+          schema.marks.link.create({
+            href: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+            title: 'h=420',
+          }),
+        ]),
+      ]),
+      schema.nodes.codeBlock.create(
+        { language: 'kalem-base' },
+        schema.text('source: Projects.base')
+      ),
+      schema.nodes.codeBlock.create(
+        { language: 'typescript' },
+        schema.text('const x = 1;')
+      ),
+    ]);
+
+    const state = EditorState.create({ schema, doc });
+    const tr = createRepairLegacyBlocksTransaction(state);
+    expect(tr).not.toBeNull();
+
+    const next = state.apply(tr!);
+    expect(next.doc.child(0).type.name).toBe('bookmarkBlock');
+    expect(next.doc.child(0).attrs.url).toBe('https://elevenlabs.io/voices/uIZsnBL0YK1S5j69bAih');
+    expect(next.doc.child(0).attrs.title).toBe('Samantha AI');
+    expect(next.doc.child(0).attrs.siteName).toBe('ElevenLabs');
+
+    expect(next.doc.child(1).type.name).toBe('embedBlock');
+    expect(next.doc.child(1).attrs.url).toBe('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+    expect(next.doc.child(1).attrs.caption).toBe('Demo Video');
+    expect(next.doc.child(1).attrs.height).toBe(420);
+
+    expect(next.doc.child(2).type.name).toBe('inlineBase');
+    expect(next.doc.child(2).attrs.source).toBe('Projects.base');
+
+    // Normal code blocks remain untouched
+    expect(next.doc.child(3).type.name).toBe('codeBlock');
+    expect(next.doc.child(3).attrs.language).toBe('typescript');
+
+    // Second pass is a no-op
+    expect(createRepairLegacyBlocksTransaction(next)).toBeNull();
   });
 });
