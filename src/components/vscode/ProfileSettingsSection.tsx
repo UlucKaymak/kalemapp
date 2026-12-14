@@ -256,10 +256,10 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
                   className="-rotate-12"
                 />
                 <span
-                  className="px-1.5 py-0.5 rounded-full text-[10px] font-medium text-white leading-none"
+                  className="px-1.5 py-0.5 rounded-full text-[10px] font-medium text-white leading-none max-w-[120px] truncate"
                   style={{ backgroundColor: activeColorStyle.dot }}
                 >
-                  @{username || userProfile?.username || 'user'}
+                  {displayName.trim() || userProfile?.displayName || 'User'}
                 </span>
               </span>
             </div>
