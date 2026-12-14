@@ -326,7 +326,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     ) {
       setCategory('workbench');
     } else if (
-      'profilim profile hesap account userid username kullanıcı adım eposta email'.includes(
+      'profilim profile hesap account userid username kullanıcı adım user settings kullanıcı ayarlar config appdata yapılandırma avatar fotoğraf cursor imleç'.includes(
         q
       )
     ) {
@@ -339,7 +339,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     ) {
       setCategory('team');
     } else if (
-      'vault kişisel personal klasör folder profil profile user settings kullanıcı ayarlar config appdata yapılandırma'.includes(
+      'vault kişisel personal klasör folder teamspace'.includes(
         q
       )
     ) {
@@ -1364,6 +1364,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               vaultName={vaultName}
               vaultKind={vaultKind}
               vaultIdentity={vaultIdentity}
+              userDataPath={userDataPath}
+              onOpenUserDataFolder={onOpenUserDataFolder}
               resolveAssetUrl={resolveAssetUrl}
               onSaveUserProfile={(p) => onSaveUserProfile?.(p)}
               onPickUserAvatar={onPickUserAvatar}
@@ -1727,32 +1729,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   })}
                 </div>
               )}
-
-              {/* User Settings Folder */}
-              <div className="pt-4 space-y-2.5">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] border-b border-[var(--vsc-border)] pb-1.5">
-                  {t('settings.userData.title')}
-                </h3>
-                <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 px-3.5 py-3 flex items-center justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs text-[var(--text-secondary)]">
-                      {t('settings.userData.desc')}
-                    </div>
-                    <div className="text-[11px] font-mono-code text-[var(--text-muted)] truncate mt-1">
-                      {userDataPath || t('settings.userData.browserUnavailable')}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={!userDataPath || !onOpenUserDataFolder}
-                    onClick={() => onOpenUserDataFolder?.()}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-primary)] disabled:opacity-50 disabled:cursor-not-allowed shrink-0 cursor-pointer transition"
-                  >
-                    <FolderOpen size={12} />
-                    <span>{t('settings.userData.openButton')}</span>
-                  </button>
-                </div>
-              </div>
             </div>
           )}
 
