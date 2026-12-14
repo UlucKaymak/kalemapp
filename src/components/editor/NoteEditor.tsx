@@ -2696,7 +2696,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   {/* Cover Action Controls (VS Code Toolbar, Resize Grip on Far Left) */}
                   <div
                     style={{ boxShadow: 'var(--shadow-md)' }}
-                    className="inline-flex items-center gap-0.5 p-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 text-[var(--text-secondary)]"
+                    className="inline-flex items-center gap-0 p-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 text-[var(--text-secondary)]"
                   >
                   {repositioningCover ? (
                     <>
@@ -2709,9 +2709,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           });
                           setRepositioningCover(false);
                         }}
-                        className="px-2.5 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
+                        className="px-2 py-0.5 rounded-[3px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer transition"
                       >
-                        {isEn ? 'Save position' : 'Konumu kaydet'}
+                        {isEn ? 'Save' : 'Kaydet'}
                       </button>
                       <button
                         type="button"
@@ -2719,7 +2719,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           setCoverPosDraft(savedPos);
                           setRepositioningCover(false);
                         }}
-                        className="px-2.5 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs cursor-pointer transition"
+                        className="px-1.5 py-0.5 rounded-[3px] hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-[11px] cursor-pointer transition"
                       >
                         {isEn ? 'Cancel' : 'İptal'}
                       </button>
@@ -2773,20 +2773,20 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           handleFrontmatterChange(next);
                           setCoverHeightDraft(null);
                         }}
-                        className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-xs cursor-ns-resize transition select-none ${
+                        className={`inline-flex items-center gap-1 px-1 py-0.5 rounded-[3px] text-[11px] cursor-ns-resize transition select-none ${
                           coverHeightDraft !== null
                             ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                             : 'text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
                         }`}
                       >
-                        <GripVertical size={13} />
+                        <GripVertical size={12} />
                         {coverHeightDraft !== null && (
-                          <span className="font-mono-code text-[10.5px] tabular-nums">
+                          <span className="font-mono-code text-[10px] tabular-nums">
                             {coverHeightDraft}px
                           </span>
                         )}
                       </button>
-                      <span className="w-px h-3.5 bg-[var(--vsc-border)] mx-0.5 shrink-0" />
+                      <span className="w-px h-3 bg-[var(--vsc-border)] mx-0.5 shrink-0" />
                       <button
                         type="button"
                         onClick={() => {
@@ -2800,14 +2800,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                             });
                           }
                         }}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] text-xs cursor-pointer transition"
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] text-[11px] cursor-pointer transition"
                         title={
                           isEn
                             ? 'Random cover from The Met Top 100'
                             : 'The Met Top 100 koleksiyonundan rastgele kapak'
                         }
                       >
-                        <Shuffle size={11} />
+                        <Shuffle size={10.5} />
                         <span>{isEn ? 'Random' : 'Rastgele'}</span>
                       </button>
                       {isImgCover && (
@@ -2818,9 +2818,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                             setRepositioningCover(true);
                             setShowCoverPicker(false);
                           }}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] text-xs cursor-pointer transition"
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] text-[11px] cursor-pointer transition"
                         >
-                          <MoveVertical size={11} />
+                          <MoveVertical size={10.5} />
                           <span>{isEn ? 'Reposition' : 'Konumlandır'}</span>
                         </button>
                       )}
@@ -2830,9 +2830,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           setShowCoverPicker((v) => !v);
                           setShowEmojiPicker(false);
                         }}
-                        className="px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] text-xs cursor-pointer transition"
+                        className="px-1.5 py-0.5 rounded-[3px] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] text-[11px] cursor-pointer transition"
                       >
-                        {isEn ? 'Change cover' : 'Değiştir'}
+                        {isEn ? 'Change' : 'Değiştir'}
                       </button>
                       <button
                         type="button"
@@ -2845,7 +2845,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           setRepositioningCover(false);
                           setCoverHeightDraft(null);
                         }}
-                        className="px-2 py-1 rounded-md text-[var(--text-muted)] hover:bg-[var(--crimson-soft)] hover:text-[var(--crimson)] text-xs cursor-pointer transition"
+                        className="px-1.5 py-0.5 rounded-[3px] text-[var(--text-muted)] hover:bg-[var(--crimson-soft)] hover:text-[var(--crimson)] text-[11px] cursor-pointer transition"
                       >
                         {isEn ? 'Remove' : 'Kaldır'}
                       </button>
