@@ -1573,22 +1573,14 @@ function createBrowserFallbackAPI(): KalemAPI {
         const raw = localStorage.getItem('kalem_local_user_profile');
         if (raw) {
           const parsed = JSON.parse(raw) as LocalUserProfile;
-          if (parsed?.userId && parsed?.displayName) return parsed;
+          if (parsed?.userId && parsed?.displayName?.trim() && parsed?.username?.trim()) {
+            return parsed;
+          }
         }
       } catch {
         // ignore
       }
-      const now = Date.now();
-      const created: LocalUserProfile = {
-        userId: `usr_${Math.random().toString(36).slice(2, 10)}${now.toString(36).slice(-4)}`,
-        username: 'kalemuser',
-        displayName: 'Kalemlique User',
-        color: 'terracotta',
-        createdAt: now,
-        updatedAt: now,
-      };
-      localStorage.setItem('kalem_local_user_profile', JSON.stringify(created));
-      return created;
+      return null;
     },
     saveUserProfile: async (payload: SaveUserProfilePayload) => {
       const raw = localStorage.getItem('kalem_local_user_profile');

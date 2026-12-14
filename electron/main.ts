@@ -305,7 +305,7 @@ function getUserProfilePath(): string {
   return path.join(app.getPath('userData'), 'user-profile.json');
 }
 
-async function getOrCreateLocalUserProfile(): Promise<LocalUserProfile> {
+async function readStoredLocalUserProfile(): Promise<LocalUserProfile | null> {
   const profilePath = getUserProfilePath();
   const legacyProfilePaths = [
     path.join(app.getPath('appData'), 'Kalem', 'user-profile.json'),
@@ -315,7 +315,7 @@ async function getOrCreateLocalUserProfile(): Promise<LocalUserProfile> {
     try {
       const raw = await fs.readFile(candidatePath, 'utf8');
       const parsed = JSON.parse(raw) as Partial<LocalUserProfile>;
-      if (parsed.userId && parsed.displayName && parsed.username) {
+      if (parsed.userId && parsed.displayName?.trim() && parsed.username?.trim()) {
         return {
           userId: parsed.userId,
           username: slugifyHandle(parsed.username) || 'user',
@@ -344,66 +344,55 @@ async function getOrCreateLocalUserProfile(): Promise<LocalUserProfile> {
       // try next
     }
   }
+  return null;
+}
 
-  let osName = 'user';
-  try {
-    osName = os.userInfo().username || 'user';
-  } catch {
-    osName = 'user';
-  }
-  const cleanHandle = slugifyHandle(osName) || 'user';
-  const displayName =
-    osName
-      .replace(/[._-]+/g, ' ')
-      .trim()
-      .replace(/\b\w/g, (ch) => ch.toUpperCase()) || 'Kalemlique User';
+async function getOrCreateLocalUserProfile(): Promise<LocalUserProfile> {
+  const stored = await readStoredLocalUserProfile();
+  if (stored) return stored;
   const now = Date.now();
-  const initial: LocalUserProfile = {
-    userId: `usr_${crypto.randomBytes(6).toString('hex')}`,
-    username: cleanHandle,
-    displayName,
+  return {
+    userId: '',
+    username: '',
+    displayName: '',
     color: 'terracotta',
     createdAt: now,
     updatedAt: now,
   };
-  try {
-    await fs.mkdir(path.dirname(profilePath), { recursive: true });
-    await fs.writeFile(profilePath, JSON.stringify(initial, null, 2), 'utf8');
-  } catch {
-    // non-fatal
-  }
-  return initial;
 }
 
 async function saveLocalUserProfile(
   payload: SaveUserProfilePayload
 ): Promise<LocalUserProfile> {
-  const current = await getOrCreateLocalUserProfile();
-  const displayName = payload.displayName.trim() || current.displayName;
+  const { seed } = await getOrCreateEd25519Seed();
+  const derived = deriveEd25519FromSeed(seed);
+  const current = await readStoredLocalUserProfile();
+  const displayName = payload.displayName.trim() || current?.displayName || '';
   const username =
-    slugifyHandle(payload.username?.trim() || displayName) || current.username;
+    slugifyHandle(payload.username?.trim() || displayName) || current?.username || '';
+  const now = Date.now();
   const next: LocalUserProfile = {
-    userId: current.userId,
+    userId: derived.userId,
     username,
     displayName,
     email:
       payload.email !== undefined
         ? payload.email.trim() || undefined
-        : current.email,
+        : current?.email,
     title:
       payload.title !== undefined
         ? payload.title.trim() || undefined
-        : current.title,
+        : current?.title,
     color:
       payload.color !== undefined && payload.color.trim()
         ? payload.color.trim()
-        : current.color,
+        : current?.color || 'terracotta',
     avatar:
       payload.avatar !== undefined
         ? payload.avatar.trim() || undefined
-        : current.avatar,
-    createdAt: current.createdAt,
-    updatedAt: Date.now(),
+        : current?.avatar,
+    createdAt: current?.createdAt || now,
+    updatedAt: now,
   };
   const profilePath = getUserProfilePath();
   await fs.mkdir(path.dirname(profilePath), { recursive: true });
@@ -669,6 +658,7 @@ async function saveHomeserverTokens(map: Record<string, string>): Promise<void> 
 
 async function ensureEd25519Profile(): Promise<{
   profile: LocalUserProfile;
+  hasStoredProfile: boolean;
   seed: Buffer;
   mnemonic: string;
   wordCount: 12 | 24;
@@ -677,11 +667,30 @@ async function ensureEd25519Profile(): Promise<{
 }> {
   const { seed, mnemonic, wordCount, keychainProtected } = await getOrCreateEd25519Seed();
   const derived = deriveEd25519FromSeed(seed);
-  const current = await getOrCreateLocalUserProfile();
-  if (current.userId !== derived.userId) {
-    const prevId = current.userId;
+  const stored = await readStoredLocalUserProfile();
+  if (!stored) {
+    const now = Date.now();
+    return {
+      profile: {
+        userId: derived.userId,
+        username: '',
+        displayName: '',
+        color: 'terracotta',
+        createdAt: now,
+        updatedAt: now,
+      },
+      hasStoredProfile: false,
+      seed,
+      mnemonic,
+      wordCount,
+      publicKey: derived.publicKey,
+      keychainProtected,
+    };
+  }
+  if (stored.userId !== derived.userId) {
+    const prevId = stored.userId;
     const updated: LocalUserProfile = {
-      ...current,
+      ...stored,
       userId: derived.userId,
       updatedAt: Date.now(),
     };
@@ -698,6 +707,7 @@ async function ensureEd25519Profile(): Promise<{
     }
     return {
       profile: updated,
+      hasStoredProfile: true,
       seed,
       mnemonic,
       wordCount,
@@ -706,7 +716,8 @@ async function ensureEd25519Profile(): Promise<{
     };
   }
   return {
-    profile: current,
+    profile: stored,
+    hasStoredProfile: true,
     seed,
     mnemonic,
     wordCount,
@@ -2842,8 +2853,8 @@ function resetTeamspaceSessionForVaultSwitch(): void {
   };
 
   ipcMain.handle('user:get-profile', async () => {
-    const { profile } = await ensureEd25519Profile();
-    return profile;
+    const { profile, hasStoredProfile } = await ensureEd25519Profile();
+    return hasStoredProfile ? profile : null;
   });
 
   ipcMain.handle('user:pick-avatar', async () => {
@@ -2884,7 +2895,6 @@ function resetTeamspaceSessionForVaultSwitch(): void {
   ipcMain.handle(
     'user:save-profile',
     async (_event, payload: SaveUserProfilePayload) => {
-      await ensureEd25519Profile();
       const saved = await saveLocalUserProfile(payload);
       try {
         suppressWatchBriefly();

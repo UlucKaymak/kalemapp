@@ -154,12 +154,18 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
     }
   }, [deviceIdentity?.defaultHomeserver]);
 
+  const isNewUser =
+    !userProfile ||
+    (!userProfile.displayName?.trim() && !userProfile.username?.trim());
+
   const effectiveUserId = deviceIdentity?.userId || userProfile?.userId;
   const discriminator =
     deviceIdentity?.discriminator ||
     (effectiveUserId ? deriveUserDiscriminator(effectiveUserId) : '0000');
-  const activeUsername = username || userProfile?.username || 'user';
-  const discordTag = formatDiscordUserTag(activeUsername, effectiveUserId);
+  const activeUsername = username || userProfile?.username || '';
+  const discordTag = activeUsername
+    ? formatDiscordUserTag(activeUsername, effectiveUserId)
+    : '';
   const recoveryWordCount = deviceIdentity?.recoveryWordCount || 12;
 
   const handleCopyUserTag = async () => {
@@ -178,14 +184,16 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
       const dataUrl = await onPickUserAvatar();
       if (dataUrl) {
         setAvatar(dataUrl);
-        await onSaveUserProfile({
-          displayName: displayName.trim() || userProfile?.displayName || 'Kalemlique User',
-          username: sanitizeUsernameInput(username) || userProfile?.username || 'user',
-          color,
-          avatar: dataUrl,
-        });
-        setSavedNotice(true);
-        window.setTimeout(() => setSavedNotice(false), 1500);
+        if (!isNewUser) {
+          await onSaveUserProfile({
+            displayName: displayName.trim() || userProfile?.displayName || '',
+            username: sanitizeUsernameInput(username) || userProfile?.username || '',
+            color,
+            avatar: dataUrl,
+          });
+          setSavedNotice(true);
+          window.setTimeout(() => setSavedNotice(false), 1500);
+        }
         return;
       }
     }
@@ -199,14 +207,16 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
     const dataUrl = await resizeImageFileToDataUrl(file);
     if (!dataUrl) return;
     setAvatar(dataUrl);
-    await onSaveUserProfile({
-      displayName: displayName.trim() || userProfile?.displayName || 'Kalemlique User',
-      username: sanitizeUsernameInput(username) || userProfile?.username || 'user',
-      color,
-      avatar: dataUrl,
-    });
-    setSavedNotice(true);
-    window.setTimeout(() => setSavedNotice(false), 1500);
+    if (!isNewUser) {
+      await onSaveUserProfile({
+        displayName: displayName.trim() || userProfile?.displayName || '',
+        username: sanitizeUsernameInput(username) || userProfile?.username || '',
+        color,
+        avatar: dataUrl,
+      });
+      setSavedNotice(true);
+      window.setTimeout(() => setSavedNotice(false), 1500);
+    }
   };
 
   const handleBrowserFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -218,12 +228,14 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
 
   const handleRemoveAvatar = async () => {
     setAvatar('');
-    await onSaveUserProfile({
-      displayName: displayName.trim() || userProfile?.displayName || 'Kalemlique User',
-      username: sanitizeUsernameInput(username) || userProfile?.username || 'user',
-      color,
-      avatar: '',
-    });
+    if (!isNewUser) {
+      await onSaveUserProfile({
+        displayName: displayName.trim() || userProfile?.displayName || '',
+        username: sanitizeUsernameInput(username) || userProfile?.username || '',
+        color,
+        avatar: '',
+      });
+    }
   };
 
   const handleSubmitProfile = async (e: React.FormEvent) => {
@@ -382,23 +394,37 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
 
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
-                {displayName || userProfile?.displayName || 'Kalemlique User'}
-              </span>
-              <button
-                type="button"
-                onClick={() => void handleCopyUserTag()}
-                title={isEn ? 'Copy user tag' : 'Kullanıcı etiketini kopyala'}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] font-mono-code text-xs text-[var(--text-primary)] cursor-pointer transition"
+              <span
+                className={`text-sm font-semibold truncate ${
+                  displayName.trim() || userProfile?.displayName
+                    ? 'text-[var(--text-primary)]'
+                    : 'text-[var(--text-muted)]'
+                }`}
               >
-                <span>{activeUsername}</span>
-                <span className="text-[var(--text-muted)]">#{discriminator}</span>
-                {copiedId ? (
-                  <Check size={11} className="text-[var(--sage)] ml-0.5" />
-                ) : (
-                  <Copy size={10.5} className="text-[var(--text-muted)] ml-0.5" />
-                )}
-              </button>
+                {displayName.trim() ||
+                  userProfile?.displayName ||
+                  (isEn ? 'New User' : 'Yeni Kullanıcı')}
+              </span>
+              {activeUsername ? (
+                <button
+                  type="button"
+                  onClick={() => void handleCopyUserTag()}
+                  title={isEn ? 'Copy user tag' : 'Kullanıcı etiketini kopyala'}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] font-mono-code text-xs text-[var(--text-primary)] cursor-pointer transition"
+                >
+                  <span>{activeUsername}</span>
+                  <span className="text-[var(--text-muted)]">#{discriminator}</span>
+                  {copiedId ? (
+                    <Check size={11} className="text-[var(--sage)] ml-0.5" />
+                  ) : (
+                    <Copy size={10.5} className="text-[var(--text-muted)] ml-0.5" />
+                  )}
+                </button>
+              ) : (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] font-mono-code text-xs text-[var(--text-muted)]">
+                  #{discriminator}
+                </span>
+              )}
             </div>
             {avatar && (
               <div className="mt-1.5">
@@ -557,13 +583,17 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
           >
             <Check size={13} />
             <span>
-              {savedNotice
+              {isNewUser
                 ? isEn
-                  ? 'Profile Saved'
-                  : 'Profil Kaydedildi'
-                : isEn
-                  ? 'Save Profile'
-                  : 'Profili Kaydet'}
+                  ? 'Create User'
+                  : 'Kullanıcı Oluştur'
+                : savedNotice
+                  ? isEn
+                    ? 'Profile Saved'
+                    : 'Profil Kaydedildi'
+                  : isEn
+                    ? 'Save Profile'
+                    : 'Profili Kaydet'}
             </span>
           </button>
         </div>
