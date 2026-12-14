@@ -207,3 +207,28 @@ export function deleteTopLevelBlocks(
   tr.setSelection(Selection.near(tr.doc.resolve(safePos)));
   return tr;
 }
+
+/**
+ * Safely moves focus from the Page Title into the start of the editor body.
+ * If the first top-level block is a non-textblock (e.g. inlineBase Gallery/Table,
+ * imageBlock, mediaBlock, table, callout, etc.), inserts an empty paragraph above it
+ * at position 0 and places a collapsed TextSelection inside that paragraph so typing
+ * NEVER produces an AllSelection/NodeSelection that wipes out the block.
+ */
+export function createFocusBodyStartTransaction(
+  state: EditorState
+): Transaction | null {
+  const { doc, schema } = state;
+  const firstChild = doc.firstChild;
+  const paragraphType = schema.nodes.paragraph;
+
+  if (!firstChild || !firstChild.isTextblock) {
+    if (!paragraphType) return null;
+    const tr = state.tr.insert(0, paragraphType.create());
+    tr.setSelection(TextSelection.create(tr.doc, 1));
+    return tr.scrollIntoView();
+  }
+
+  const tr = state.tr.setSelection(TextSelection.create(doc, 1));
+  return tr.scrollIntoView();
+}

@@ -1,7 +1,10 @@
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import { Schema } from '@tiptap/pm/model';
 import { EditorState } from '@tiptap/pm/state';
-import { deleteTopLevelBlocks } from '../src/components/editor/blockOps';
+import {
+  createFocusBodyStartTransaction,
+  deleteTopLevelBlocks,
+} from '../src/components/editor/blockOps';
 import {
   computeDimSurfaceTokens,
   computeIconPalette,
@@ -2278,5 +2281,42 @@ describe('Base & Property Option Rename Propagation', () => {
       clearVaultCache(tmpDir);
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  it('inserts a safe paragraph above a leading inlineBase atom when focusing body from Page Title', () => {
+    const schema = new Schema({
+      nodes: {
+        doc: { content: 'block+' },
+        paragraph: { content: 'inline*', group: 'block' },
+        inlineBase: {
+          group: 'block',
+          atom: true,
+          selectable: false,
+          attrs: { source: { default: '' } },
+        },
+        text: { group: 'inline' },
+      },
+    });
+
+    const doc = schema.nodes.doc.create(null, [
+      schema.nodes.inlineBase.create({ source: 'Projects' }),
+    ]);
+    const state = EditorState.create({ schema, doc });
+    const tr = createFocusBodyStartTransaction(state);
+    expect(tr).not.toBeNull();
+    const nextState = state.apply(tr!);
+
+    expect(nextState.doc.childCount).toBe(2);
+    expect(nextState.doc.child(0).type.name).toBe('paragraph');
+    expect(nextState.doc.child(1).type.name).toBe('inlineBase');
+    expect(nextState.doc.child(1).attrs.source).toBe('Projects');
+    expect(nextState.selection.empty).toBe(true);
+    expect(nextState.selection.from).toBe(1);
+
+    // Typing after focusing inserts into the new paragraph without deleting the Gallery
+    const typedState = nextState.apply(nextState.tr.insertText('Merhaba'));
+    expect(typedState.doc.childCount).toBe(2);
+    expect(typedState.doc.child(0).textContent).toBe('Merhaba');
+    expect(typedState.doc.child(1).type.name).toBe('inlineBase');
   });
 });

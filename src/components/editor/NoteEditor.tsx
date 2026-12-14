@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { useEditor, EditorContent } from '@tiptap/react';
 import { TextSelection } from '@tiptap/pm/state';
 import {
+  createFocusBodyStartTransaction,
   deleteTopLevelBlocks,
   moveTopLevelBlocks,
 } from './blockOps';
@@ -984,6 +985,31 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             'embedBlock',
             'table',
           ]);
+
+          // 0a. Safety guard: if an atom-only document (e.g. sole inlineBase Gallery/Table) has an
+          // AllSelection covering the entire doc and user types a character, insert a paragraph above
+          // instead of replacing/deleting the Gallery!
+          if (
+            selection.from === 0 &&
+            selection.to === doc.content.size &&
+            doc.childCount === 1 &&
+            doc.firstChild &&
+            !doc.firstChild.isTextblock &&
+            PROTECTED_PREV_BLOCKS.has(doc.firstChild.type.name) &&
+            event.key.length === 1 &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.altKey
+          ) {
+            const pType = schema.nodes.paragraph;
+            if (pType) {
+              event.preventDefault();
+              const tr = view.state.tr.insert(0, pType.create(null, schema.text(event.key)));
+              tr.setSelection(TextSelection.create(tr.doc, 1 + event.key.length));
+              view.dispatch(tr.scrollIntoView());
+              return true;
+            }
+          }
 
           // 0. ArrowUp at the very start of the first block -> jump focus smoothly to the Page Title (Notion UX)
           if (
@@ -3581,10 +3607,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   onKeyDown={(e) => {
                     if (readOnly) return;
                     if (titleAutocomplete.handleKeyDown(e)) return;
+                    const focusBodySafely = () => {
+                      if (!editor || editor.isDestroyed) return;
+                      const tr = createFocusBodyStartTransaction(editor.state);
+                      if (tr) {
+                        editor.view.dispatch(tr);
+                      }
+                      editor.view.focus();
+                    };
                     if (e.key === 'Enter') {
                       e.preventDefault();
                       e.currentTarget.blur();
-                      editor?.commands.focus('start');
+                      focusBodySafely();
                       return;
                     }
                     if (e.key === 'ArrowDown') {
@@ -3598,7 +3632,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       if (atEnd || isSingleLine) {
                         e.preventDefault();
                         el.blur();
-                        editor?.commands.focus('start');
+                        focusBodySafely();
                       }
                     }
                   }}

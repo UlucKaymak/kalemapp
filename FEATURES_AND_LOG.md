@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Sayfa Başlığından Yazarken İlk Gömülü Base / Galeri Bloğunun Silinmesi Düzeltildi
+- `src/components/editor/blockOps.ts` ve `src/components/editor/NoteEditor.tsx` güncellendi:
+  - Sayfanın ilk bloğu metin dışı bir atom blok (`inlineBase` Galeri/Tablo, görsel, medya, dosya vb.) olduğunda başlıktan `Enter` veya `↓` tuşuyla gövdeye geçerken `focus('start')` tüm belgeyi kapsayan bir `AllSelection` oluşturuyor ve yazılan ilk harf gömülü bloğu siliyordu.
+  - `createFocusBodyStartTransaction` eklendi: ilk blok metin bloğu değilse üstüne (`pos: 0`) otomatik boş bir paragraf ekleyip imleci içine yerleştiriyor; ayrıca atom-only belgelerde `AllSelection` üstüne yazma koruması eklendi.
+
 ### 2026-12-14 — Galeri Görünümünde Kapak (Cover) Görseli Düzeltmesi
 - `src/components/database/BaseView.tsx` ve `src/components/editor/extensions/InlineBaseNode.tsx` güncellendi:
   - Galeri (Gallery) kartlarında yalnızca CSS gradyan sınıfları (`cover-*`) uygulanıyor, URL (`https://...`), The Met koleksiyonu, `data:` veya yerel `_assets/...` kapak görselleri için `<img>` etiketi render edilmiyordu.
