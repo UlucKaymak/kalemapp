@@ -12,6 +12,7 @@ import {
 } from '@shared/frontmatter';
 import { AppIcon } from '@/components/common/AppIcon';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { useI18n } from '@/lib/i18n';
 
 export interface WikilinkOptions {
   onNavigate?: (target: string) => void;
@@ -27,6 +28,8 @@ declare module '@tiptap/core' {
 
 const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
   const { notes, bases } = useWorkspace();
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
   const target = decodeHtmlEntities(String(node.attrs.target || ''));
   const label = decodeHtmlEntities(String(node.attrs.label || target));
 
@@ -56,10 +59,14 @@ const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
       onClick={handleClick}
       title={
         resolvedBase
-          ? `Base'i aç: ${resolvedBase.name}`
+          ? isEn
+            ? `Open Base: ${resolvedBase.name}`
+            : `Base'i aç: ${resolvedBase.name}`
           : resolvedNote
             ? resolvedNote.path
-            : `Yeni sayfa oluştur: ${target}`
+            : isEn
+              ? `Create new page: ${target}`
+              : `Yeni sayfa oluştur: ${target}`
       }
       className={`terracota-wikilink ${resolved ? '' : 'terracota-wikilink-unresolved'}`}
       contentEditable={false}

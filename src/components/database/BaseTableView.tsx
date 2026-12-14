@@ -18,6 +18,7 @@ import {
 import { reorderBaseProperties } from './BasePropertiesMenu';
 import { AddPropertyPopover } from './AddPropertyPopover';
 import { AppIcon } from '@/components/common/AppIcon';
+import { useI18n } from '@/lib/i18n';
 import {
   BaseCalcPopoverButton,
   BaseColumnHeaderMenu,
@@ -31,6 +32,8 @@ import {
   Pin,
   Plus,
 } from 'lucide-react';
+
+const EMPTY_GROUP_KEY = '__empty__';
 
 function defaultColumnWidth(prop: BasePropertyDef): number {
   if (prop.width && prop.width >= 90) return prop.width;
@@ -104,6 +107,9 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   onUpdateBase,
   onChangeView,
 }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  const emptyGroupLabel = isEn ? 'Empty' : 'Boş';
   const [expandedParents, setExpandedParents] = useState<Record<string, boolean>>({});
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [addingGroup, setAddingGroup] = useState(false);
@@ -188,8 +194,8 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
         ? toStringList(raw)
         : raw !== undefined && raw !== null && String(raw).trim() !== ''
           ? [String(raw)]
-          : ['Boş'];
-      const primary = vals[0] || 'Boş';
+          : [EMPTY_GROUP_KEY];
+      const primary = vals[0] || EMPTY_GROUP_KEY;
       if (!buckets.has(primary)) {
         bucketOrder.push({ value: primary, color: 'slate' });
         buckets.set(primary, []);
@@ -321,7 +327,13 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                       ? 'hover:bg-[var(--vsc-subtle)] cursor-pointer'
                       : 'opacity-0 pointer-events-none'
                   }`}
-                  title={hasChildren ? `${children.length} alt öğe` : undefined}
+                  title={
+                    hasChildren
+                      ? isEn
+                        ? `${children.length} sub-item${children.length === 1 ? '' : 's'}`
+                        : `${children.length} alt öğe`
+                      : undefined
+                  }
                 >
                   <ChevronRight
                     size={11}
@@ -370,9 +382,9 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                       onCreateRecord({ [view.subItemProperty!]: rec.name });
                     }}
                     className="px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                    title="Alt öğe ekle"
+                    title={isEn ? 'Add sub-item' : 'Alt öğe ekle'}
                   >
-                    + Alt
+                    {isEn ? '+ Sub' : '+ Alt'}
                   </button>
                 )}
                 <button
@@ -382,10 +394,14 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                     onOpenRecord(rec.id, e);
                   }}
                   className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/90 bg-[var(--vsc-elevated)] text-[10px] font-medium uppercase tracking-wide text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer outline-none"
-                  title="Yan panelde aç (⌘+Tık: tam sayfa)"
+                  title={
+                    isEn
+                      ? 'Open in side peek (⌘+Click: full page)'
+                      : 'Yan panelde aç (⌘+Tık: tam sayfa)'
+                  }
                 >
                   <PanelRightOpen size={10} />
-                  <span>Aç</span>
+                  <span>{isEn ? 'Open' : 'Aç'}</span>
                 </button>
               </div>
             </div>
@@ -464,12 +480,14 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
             onClick={(e) => openColumnMenu(e, true, 'title')}
             title={
               base.titleDescription ||
-              'Sütun ayarları için tıkla veya sağ tıkla'
+              (isEn
+                ? 'Click or right-click for column settings'
+                : 'Sütun ayarları için tıkla veya sağ tıkla')
             }
             className="w-full inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] cursor-pointer outline-none text-left"
           >
             <PropertyTypeIcon type="title" />
-            <span className="truncate">{base.titleLabel || 'Not'}</span>
+            <span className="truncate">{base.titleLabel || (isEn ? 'Note' : 'Not')}</span>
             {view.frozenColumnKey === 'title' && (
               <Pin size={10} className="text-[var(--accent)] shrink-0" />
             )}
@@ -485,7 +503,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
           <div
             onMouseDown={(e) => startColumnResize(e, '__title__', titleWidth)}
             onClick={(e) => e.stopPropagation()}
-            title="Genişliği ayarla"
+            title={isEn ? 'Resize width' : 'Genişliği ayarla'}
             className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-[var(--accent)]/50 transition-colors"
           />
         </th>
@@ -546,7 +564,9 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
               }}
               title={
                 prop.description ||
-                'Düzenlemek / Hesaplamak için tıkla veya sağ tıkla · Sıralamak için sürükle'
+                (isEn
+                  ? 'Click or right-click to edit / calculate · Drag to reorder'
+                  : 'Düzenlemek / Hesaplamak için tıkla veya sağ tıkla · Sıralamak için sürükle')
               }
               className={`py-1.5 px-2.5 font-normal whitespace-nowrap select-none border-r border-[var(--vsc-border)]/55 relative cursor-grab active:cursor-grabbing transition-colors hover:bg-[var(--notion-hover)] ${
                 dragPropKey === prop.key ? 'opacity-40' : ''
@@ -580,7 +600,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
               <div
                 onMouseDown={(e) => startColumnResize(e, prop.key, w)}
                 onClick={(e) => e.stopPropagation()}
-                title="Sütun genişliğini ayarla"
+                title={isEn ? 'Resize column width' : 'Sütun genişliğini ayarla'}
                 className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-[var(--accent)]/50 transition-colors"
               />
             </th>
@@ -609,7 +629,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
       view.calculations?.['title'] ?? 'count';
     const titleProp: BasePropertyDef = {
       key: 'title',
-      label: base.titleLabel || 'Not',
+      label: base.titleLabel || (isEn ? 'Note' : 'Not'),
       type: 'text',
     };
     const titleCalcResult = computeColumnCalculation(
@@ -695,11 +715,12 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
       <div className={inline ? 'px-3 py-2.5 space-y-4' : 'space-y-5'}>
         {groupedSections.length === 0 ? (
           <div className="py-8 text-center text-xs text-[var(--text-muted)]">
-            Eşleşen kayıt bulunamadı.
+            {isEn ? 'No matching records found.' : 'Eşleşen kayıt bulunamadı.'}
           </div>
         ) : (
           groupedSections.map((grp) => {
             const isCollapsed = collapsedGroups[grp.value] ?? false;
+            const isEmpty = grp.value === EMPTY_GROUP_KEY;
             const colors = getOptionColors(tableGroupProp.options, grp.value);
             return (
               <div key={grp.value} className="space-y-1">
@@ -721,8 +742,8 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                     />
                   </button>
                   <TagPill
-                    label={grp.value}
-                    colors={grp.value === 'Boş' ? null : colors}
+                    label={isEmpty ? emptyGroupLabel : grp.value}
+                    colors={isEmpty ? null : colors}
                     pill={tableGroupProp.type === 'status'}
                   />
                   <span className="text-[11.5px] font-mono-code text-[var(--text-muted)]">
@@ -745,7 +766,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                               type="button"
                               onClick={() =>
                                 onCreateRecord(
-                                  grp.value === 'Boş'
+                                  isEmpty
                                     ? {}
                                     : {
                                         [tableGroupProp.key]:
@@ -757,7 +778,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                               }
                               className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
                             >
-                              <Plus size={12} /> Yeni kayıt
+                              <Plus size={12} /> {isEn ? 'New record' : 'Yeni kayıt'}
                             </button>
                           </td>
                         </tr>
@@ -806,14 +827,14 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                       setAddingGroup(false);
                     }
                   }}
-                  placeholder="Yeni grup adı..."
+                  placeholder={isEn ? 'New group name...' : 'Yeni grup adı...'}
                   className="px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
                 />
                 <button
                   type="submit"
                   className="px-2.5 py-1 rounded-md bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer"
                 >
-                  Ekle
+                  {isEn ? 'Add' : 'Ekle'}
                 </button>
               </form>
             ) : (
@@ -822,7 +843,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                 onClick={() => setAddingGroup(true)}
                 className="inline-flex items-center gap-1.5 px-1.5 py-1 rounded text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] cursor-pointer outline-none"
               >
-                <Plus size={12} /> Yeni grup
+                <Plus size={12} /> {isEn ? 'New group' : 'Yeni grup'}
               </button>
             )}
           </div>
@@ -844,7 +865,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                 colSpan={visibleProps.length + 2}
                 className="py-6 text-center text-xs text-[var(--text-muted)]"
               >
-                Bu görünümde kayıt yok.
+                {isEn ? 'No records in this view.' : 'Bu görünümde kayıt yok.'}
               </td>
             </tr>
           ) : (
@@ -859,7 +880,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                 onClick={() => onCreateRecord()}
                 className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] py-0.5 cursor-pointer outline-none"
               >
-                <Plus size={12} /> Yeni
+                <Plus size={12} /> {isEn ? 'New' : 'Yeni'}
               </button>
             </td>
           </tr>

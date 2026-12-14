@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import type { NoteSummary } from '@shared/types';
+import { useI18n } from '@/lib/i18n';
 import { Hash, Plus } from 'lucide-react';
 
 export interface TagChoice {
@@ -63,6 +64,8 @@ export const TagPopup: React.FC<TagPopupProps> = ({
   onHoverIndex,
   zIndexClass = 'z-50',
 }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
   const choices = useMemo(() => getTagChoices(notes, query), [notes, query]);
 
   const clampedLeft = Math.min(position.left, window.innerWidth - 260);
@@ -79,13 +82,13 @@ export const TagPopup: React.FC<TagPopupProps> = ({
       onMouseDown={(e) => e.preventDefault()}
     >
       <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)] flex items-center justify-between">
-        <span>Etiket</span>
+        <span>{isEn ? 'Tag' : 'Etiket'}</span>
         <span className="italic text-[var(--accent)]">#{query}</span>
       </div>
 
       {choices.length === 0 ? (
         <div className="px-3 py-3.5 text-center text-xs text-[var(--text-muted)]">
-          Etiket yazmaya devam et...
+          {isEn ? 'Keep typing a tag...' : 'Etiket yazmaya devam et...'}
         </div>
       ) : (
         choices.map((choice, idx) => {
@@ -113,7 +116,7 @@ export const TagPopup: React.FC<TagPopupProps> = ({
                 </span>
               </span>
               <span className="text-[10.5px] font-mono-code text-[var(--text-muted)] shrink-0">
-                {choice.isNew ? 'Yeni' : choice.count}
+                {choice.isNew ? (isEn ? 'New' : 'Yeni') : choice.count}
               </span>
             </button>
           );

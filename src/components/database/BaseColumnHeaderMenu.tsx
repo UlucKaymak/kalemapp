@@ -10,6 +10,7 @@ import type {
   BaseViewConfig,
 } from '@shared/types';
 import { useDismissable } from '@/hooks/useDismissable';
+import { useI18n } from '@/lib/i18n';
 import { AppIcon } from '@/components/common/AppIcon';
 import { getBaseSourceFolder } from '@shared/baseEngine';
 import { PropertyTypeIcon } from './BasePropertyCell';
@@ -39,33 +40,35 @@ import {
 export interface CalcOptionDef {
   value: BaseCalculationType;
   label: string;
+  enLabel: string;
   shortLabel: string;
+  enShortLabel: string;
   group: 'basic' | 'number' | 'checkbox' | 'date';
 }
 
 export const ALL_CALC_OPTIONS: CalcOptionDef[] = [
-  { value: 'none', label: 'Yok', shortLabel: '', group: 'basic' },
-  { value: 'count', label: 'Tümünü say', shortLabel: 'SAYI', group: 'basic' },
-  { value: 'count_values', label: 'Değerleri say', shortLabel: 'DEĞER', group: 'basic' },
-  { value: 'count_unique', label: 'Benzersizleri say', shortLabel: 'BENZERSİZ', group: 'basic' },
-  { value: 'count_empty', label: 'Boşları say', shortLabel: 'BOŞ', group: 'basic' },
-  { value: 'count_not_empty', label: 'Dolu olanları say', shortLabel: 'DOLU', group: 'basic' },
-  { value: 'percent_empty', label: '% Boş', shortLabel: '% BOŞ', group: 'basic' },
-  { value: 'percent_not_empty', label: '% Dolu', shortLabel: '% DOLU', group: 'basic' },
+  { value: 'none', label: 'Yok', enLabel: 'None', shortLabel: '', enShortLabel: '', group: 'basic' },
+  { value: 'count', label: 'Tümünü say', enLabel: 'Count all', shortLabel: 'SAYI', enShortLabel: 'COUNT', group: 'basic' },
+  { value: 'count_values', label: 'Değerleri say', enLabel: 'Count values', shortLabel: 'DEĞER', enShortLabel: 'VALUES', group: 'basic' },
+  { value: 'count_unique', label: 'Benzersizleri say', enLabel: 'Count unique', shortLabel: 'BENZERSİZ', enShortLabel: 'UNIQUE', group: 'basic' },
+  { value: 'count_empty', label: 'Boşları say', enLabel: 'Count empty', shortLabel: 'BOŞ', enShortLabel: 'EMPTY', group: 'basic' },
+  { value: 'count_not_empty', label: 'Dolu olanları say', enLabel: 'Count not empty', shortLabel: 'DOLU', enShortLabel: 'NOT EMPTY', group: 'basic' },
+  { value: 'percent_empty', label: '% Boş', enLabel: '% Empty', shortLabel: '% BOŞ', enShortLabel: '% EMPTY', group: 'basic' },
+  { value: 'percent_not_empty', label: '% Dolu', enLabel: '% Not empty', shortLabel: '% DOLU', enShortLabel: '% FILLED', group: 'basic' },
   // Numeric
-  { value: 'sum', label: 'Toplam (Sum)', shortLabel: 'TOPLAM', group: 'number' },
-  { value: 'avg', label: 'Ortalama (Avg)', shortLabel: 'ORT', group: 'number' },
-  { value: 'median', label: 'Medyan', shortLabel: 'MEDYAN', group: 'number' },
-  { value: 'min', label: 'En küçük (Min)', shortLabel: 'MİN', group: 'number' },
-  { value: 'max', label: 'En büyük (Max)', shortLabel: 'MAKS', group: 'number' },
-  { value: 'range', label: 'Aralık (Range)', shortLabel: 'ARALIK', group: 'number' },
+  { value: 'sum', label: 'Toplam (Sum)', enLabel: 'Sum', shortLabel: 'TOPLAM', enShortLabel: 'SUM', group: 'number' },
+  { value: 'avg', label: 'Ortalama (Avg)', enLabel: 'Average', shortLabel: 'ORT', enShortLabel: 'AVG', group: 'number' },
+  { value: 'median', label: 'Medyan', enLabel: 'Median', shortLabel: 'MEDYAN', enShortLabel: 'MEDIAN', group: 'number' },
+  { value: 'min', label: 'En küçük (Min)', enLabel: 'Min', shortLabel: 'MİN', enShortLabel: 'MIN', group: 'number' },
+  { value: 'max', label: 'En büyük (Max)', enLabel: 'Max', shortLabel: 'MAKS', enShortLabel: 'MAX', group: 'number' },
+  { value: 'range', label: 'Aralık (Range)', enLabel: 'Range', shortLabel: 'ARALIK', enShortLabel: 'RANGE', group: 'number' },
   // Checkbox
-  { value: 'count_checked', label: 'İşaretli sayısı', shortLabel: 'İŞARETLİ', group: 'checkbox' },
-  { value: 'percent_checked', label: '% İşaretli', shortLabel: '% İŞARETLİ', group: 'checkbox' },
+  { value: 'count_checked', label: 'İşaretli sayısı', enLabel: 'Checked', shortLabel: 'İŞARETLİ', enShortLabel: 'CHECKED', group: 'checkbox' },
+  { value: 'percent_checked', label: '% İşaretli', enLabel: '% Checked', shortLabel: '% İŞARETLİ', enShortLabel: '% CHECKED', group: 'checkbox' },
   // Date
-  { value: 'earliest_date', label: 'En erken tarih', shortLabel: 'EN ERKEN', group: 'date' },
-  { value: 'latest_date', label: 'En geç tarih', shortLabel: 'EN GEÇ', group: 'date' },
-  { value: 'date_range', label: 'Tarih aralığı', shortLabel: 'ARALIK', group: 'date' },
+  { value: 'earliest_date', label: 'En erken tarih', enLabel: 'Earliest date', shortLabel: 'EN ERKEN', enShortLabel: 'EARLIEST', group: 'date' },
+  { value: 'latest_date', label: 'En geç tarih', enLabel: 'Latest date', shortLabel: 'EN GEÇ', enShortLabel: 'LATEST', group: 'date' },
+  { value: 'date_range', label: 'Tarih aralığı', enLabel: 'Date range', shortLabel: 'ARALIK', enShortLabel: 'RANGE', group: 'date' },
 ];
 
 export function getCalcOptionsForType(propType: BasePropertyType | 'title'): CalcOptionDef[] {
@@ -82,26 +85,28 @@ export function getCalcOptionsForType(propType: BasePropertyType | 'title'): Cal
   return basic;
 }
 
-export function getCalcShortLabel(calc: BaseCalculationType): string {
-  return ALL_CALC_OPTIONS.find((c) => c.value === calc)?.shortLabel || '';
+export function getCalcShortLabel(calc: BaseCalculationType, isEn = false): string {
+  const found = ALL_CALC_OPTIONS.find((c) => c.value === calc);
+  if (!found) return '';
+  return isEn ? found.enShortLabel : found.shortLabel;
 }
 
-const PROPERTY_TYPE_LIST: { value: BasePropertyType; label: string }[] = [
-  { value: 'text', label: 'Metin' },
-  { value: 'number', label: 'Sayı' },
-  { value: 'select', label: 'Seçim' },
-  { value: 'multi_select', label: 'Çoklu Seçim' },
-  { value: 'status', label: 'Durum' },
-  { value: 'priority', label: 'Öncelik' },
-  { value: 'person', label: 'Kişi' },
-  { value: 'date', label: 'Tarih' },
-  { value: 'checkbox', label: 'Onay Kutusu' },
-  { value: 'url', label: 'URL' },
-  { value: 'files', label: 'Dosya & Medya' },
-  { value: 'relation', label: 'İlişki (Relation)' },
-  { value: 'formula', label: 'Formül' },
-  { value: 'created_time', label: 'Oluşturma Tarihi' },
-  { value: 'tags', label: 'Etiketler' },
+const PROPERTY_TYPE_LIST: { value: BasePropertyType; label: string; enLabel: string }[] = [
+  { value: 'text', label: 'Metin', enLabel: 'Text' },
+  { value: 'number', label: 'Sayı', enLabel: 'Number' },
+  { value: 'select', label: 'Seçim', enLabel: 'Select' },
+  { value: 'multi_select', label: 'Çoklu Seçim', enLabel: 'Multi-select' },
+  { value: 'status', label: 'Durum', enLabel: 'Status' },
+  { value: 'priority', label: 'Öncelik', enLabel: 'Priority' },
+  { value: 'person', label: 'Kişi', enLabel: 'Person' },
+  { value: 'date', label: 'Tarih', enLabel: 'Date' },
+  { value: 'checkbox', label: 'Onay Kutusu', enLabel: 'Checkbox' },
+  { value: 'url', label: 'URL', enLabel: 'URL' },
+  { value: 'files', label: 'Dosya & Medya', enLabel: 'Files & media' },
+  { value: 'relation', label: 'İlişki (Relation)', enLabel: 'Relation' },
+  { value: 'formula', label: 'Formül', enLabel: 'Formula' },
+  { value: 'created_time', label: 'Oluşturma Tarihi', enLabel: 'Created time' },
+  { value: 'tags', label: 'Etiketler', enLabel: 'Tags' },
 ];
 
 export interface ColumnMenuTarget {
@@ -130,6 +135,9 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
   onUpdateBase,
   onChangeView,
 }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  const defaultTitleLabel = isEn ? 'Note' : 'Not';
   const menuRef = useRef<HTMLDivElement | null>(null);
   useDismissable(true, onClose, menuRef);
 
@@ -142,7 +150,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
   );
 
   const [nameInput, setNameInput] = useState(
-    target.isTitle ? base.titleLabel || 'Not' : prop?.label || ''
+    target.isTitle ? base.titleLabel || defaultTitleLabel : prop?.label || ''
   );
   const [showDesc, setShowDesc] = useState(false);
   const [descInput, setDescInput] = useState(
@@ -153,19 +161,19 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
   >(null);
 
   useEffect(() => {
-    setNameInput(target.isTitle ? base.titleLabel || 'Not' : prop?.label || '');
+    setNameInput(target.isTitle ? base.titleLabel || defaultTitleLabel : prop?.label || '');
     setDescInput(
       target.isTitle ? base.titleDescription || '' : prop?.description || ''
     );
     setActiveSubmenu(null);
     setShowDesc(false);
-  }, [target.propKey, target.isTitle, base.titleLabel, base.titleDescription, prop?.label, prop?.description]);
+  }, [target.propKey, target.isTitle, base.titleLabel, base.titleDescription, prop?.label, prop?.description, defaultTitleLabel]);
 
   const commitName = useCallback(() => {
     const trimmed = nameInput.trim();
     if (!trimmed) return;
     if (target.isTitle) {
-      if (trimmed !== (base.titleLabel || 'Not')) {
+      if (trimmed !== (base.titleLabel || defaultTitleLabel)) {
         onUpdateBase({ ...base, titleLabel: trimmed });
       }
     } else if (prop && trimmed !== prop.label) {
@@ -176,7 +184,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
         ),
       });
     }
-  }, [nameInput, target.isTitle, base, prop, onUpdateBase]);
+  }, [nameInput, target.isTitle, base, prop, onUpdateBase, defaultTitleLabel]);
 
   const commitDescription = useCallback(() => {
     const trimmed = descInput.trim();
@@ -206,7 +214,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
     const baseKey = `sutun_${Date.now().toString(36).slice(-4)}`;
     const newProp: BasePropertyDef = {
       key: baseKey,
-      label: 'Yeni Özellik',
+      label: isEn ? 'New Property' : 'Yeni Özellik',
       type: 'text',
     };
     const nextProps = [...base.properties];
@@ -227,7 +235,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
     const copy: BasePropertyDef = {
       ...prop,
       key: copyKey,
-      label: `${prop.label} (Kopya)`,
+      label: isEn ? `${prop.label} (Copy)` : `${prop.label} (Kopya)`,
       options: prop.options ? prop.options.map((o) => ({ ...o })) : undefined,
     };
     const idx = base.properties.findIndex((p) => p.key === prop.key);
@@ -346,7 +354,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
           <button
             type="button"
             onClick={() => setShowDesc((v) => !v)}
-            title={descInput || 'Açıklama ekle'}
+            title={descInput || (isEn ? 'Add description' : 'Açıklama ekle')}
             className={`p-0.5 rounded transition cursor-pointer ${
               showDesc || descInput
                 ? 'text-[var(--accent)]'
@@ -373,7 +381,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                 setShowDesc(false);
               }
             }}
-            placeholder="Özellik açıklaması ekle…"
+            placeholder={isEn ? 'Add property description…' : 'Özellik açıklaması ekle…'}
             className="w-full px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-secondary)] outline-none focus:border-[var(--accent)]"
           />
         </div>
@@ -385,7 +393,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
           <div className="flex items-center justify-between px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] transition">
             <span className="flex items-center gap-2 text-[var(--text-primary)]">
               <Smile size={14} className="text-[var(--text-secondary)]" />
-              <span>Sayfa ikonunu göster</span>
+              <span>{isEn ? 'Show page icon' : 'Sayfa ikonunu göster'}</span>
             </span>
             <button
               type="button"
@@ -430,7 +438,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
             >
               <span className="flex items-center gap-2">
                 <SlidersHorizontal size={13} className="text-[var(--text-secondary)]" />
-                <span>Özelliği düzenle</span>
+                <span>{isEn ? 'Edit property' : 'Özelliği düzenle'}</span>
               </span>
               <ChevronRight size={13} className="text-[var(--text-muted)]" />
             </button>
@@ -445,7 +453,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                 {/* Type Selector */}
                 <div>
                   <label className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
-                    Özellik Tipi
+                    {isEn ? 'Property Type' : 'Özellik Tipi'}
                   </label>
                   <div className="max-h-40 overflow-y-auto space-y-0.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-1">
                     {PROPERTY_TYPE_LIST.map((pt) => {
@@ -463,7 +471,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                         >
                           <span className="flex items-center gap-1.5">
                             <PropertyTypeIcon type={pt.value} />
-                            <span>{pt.label}</span>
+                            <span>{isEn ? pt.enLabel : pt.label}</span>
                           </span>
                           {active && <Check size={11} className="text-[var(--accent)]" />}
                         </button>
@@ -477,7 +485,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                   <div className="space-y-2 border-t border-[var(--vsc-border)] pt-2">
                     <div>
                       <label className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
-                        Sayı Biçimi
+                        {isEn ? 'Number Format' : 'Sayı Biçimi'}
                       </label>
                       <div className="grid grid-cols-4 gap-1">
                         {(
@@ -506,14 +514,14 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
 
                     <div>
                       <label className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
-                        Görünüm (Notion Pro)
+                        {isEn ? 'Display (Notion Pro)' : 'Görünüm (Notion Pro)'}
                       </label>
                       <div className="grid grid-cols-3 gap-1">
                         {(
                           [
-                            { id: 'number', label: 'Sayı' },
-                            { id: 'bar', label: 'Çubuk' },
-                            { id: 'ring', label: 'Halka' },
+                            { id: 'number', label: isEn ? 'Number' : 'Sayı' },
+                            { id: 'bar', label: isEn ? 'Bar' : 'Çubuk' },
+                            { id: 'ring', label: isEn ? 'Ring' : 'Halka' },
                           ] as { id: BaseNumberDisplay; label: string }[]
                         ).map((disp) => (
                           <button
@@ -535,7 +543,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                     {(prop.numberDisplay === 'bar' || prop.numberDisplay === 'ring') && (
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] text-[var(--text-secondary)]">
-                          Bölünme hedefi
+                          {isEn ? 'Divide by' : 'Bölünme hedefi'}
                         </span>
                         <input
                           type="number"
@@ -558,13 +566,13 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                 {prop.type === 'formula' && (
                   <div className="border-t border-[var(--vsc-border)] pt-2">
                     <label className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
-                      Formül İfadesi
+                      {isEn ? 'Formula Expression' : 'Formül İfadesi'}
                     </label>
                     <input
                       type="text"
                       value={prop.formulaExpr || ''}
                       onChange={(e) => updateProp({ formulaExpr: e.target.value })}
-                      placeholder="Örn: adet * fiyat"
+                      placeholder={isEn ? 'e.g. qty * price' : 'Örn: adet * fiyat'}
                       className="w-full px-2 py-1 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] font-mono-code text-[11.5px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
                     />
                   </div>
@@ -575,7 +583,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                   <div className="space-y-2 border-t border-[var(--vsc-border)] pt-2">
                     <div>
                       <label className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
-                        Hedef Base
+                        {isEn ? 'Target Base' : 'Hedef Base'}
                       </label>
                       <div className="max-h-28 overflow-y-auto space-y-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-1">
                         <button
@@ -587,7 +595,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                               : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
                           }`}
                         >
-                          Tüm Vault Notları
+                          {isEn ? 'All Vault Notes' : 'Tüm Vault Notları'}
                         </button>
                         {allBases.map((b) => {
                           const isSelected =
@@ -620,7 +628,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
 
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] text-[var(--text-secondary)]">
-                        Çoklu ilişki (Multi-relation)
+                        {isEn ? 'Multi-relation' : 'Çoklu ilişki (Multi-relation)'}
                       </span>
                       <button
                         type="button"
@@ -660,7 +668,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
         className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition"
       >
         <ListFilter size={13} className="text-[var(--text-secondary)]" />
-        <span>Filtrele</span>
+        <span>{isEn ? 'Filter' : 'Filtrele'}</span>
       </button>
 
       {/* Sort Submenu */}
@@ -676,7 +684,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
         >
           <span className="flex items-center gap-2">
             <ArrowUpDown size={13} className="text-[var(--text-secondary)]" />
-            <span>Sırala</span>
+            <span>{isEn ? 'Sort' : 'Sırala'}</span>
           </span>
           <ChevronRight size={13} className="text-[var(--text-muted)]" />
         </button>
@@ -694,7 +702,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
               className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-xs cursor-pointer"
             >
               <span className="flex items-center gap-2">
-                <ArrowUp size={12} /> Artan (A→Z)
+                <ArrowUp size={12} /> {isEn ? 'Ascending (A→Z)' : 'Artan (A→Z)'}
               </span>
               {currentSort?.direction === 'asc' && (
                 <Check size={12} className="text-[var(--accent)]" />
@@ -706,7 +714,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
               className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-xs cursor-pointer"
             >
               <span className="flex items-center gap-2">
-                <ArrowDown size={12} /> Azalan (Z→A)
+                <ArrowDown size={12} /> {isEn ? 'Descending (Z→A)' : 'Azalan (Z→A)'}
               </span>
               {currentSort?.direction === 'desc' && (
                 <Check size={12} className="text-[var(--accent)]" />
@@ -720,7 +728,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                   onClick={() => handleApplySort(null)}
                   className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-muted)] cursor-pointer"
                 >
-                  <X size={12} /> Sıralamayı kaldır
+                  <X size={12} /> {isEn ? 'Remove sort' : 'Sıralamayı kaldır'}
                 </button>
               </>
             )}
@@ -737,7 +745,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
         >
           <span className="flex items-center gap-2">
             <LayoutGrid size={13} className="text-[var(--text-secondary)]" />
-            <span>Grupla</span>
+            <span>{isEn ? 'Group' : 'Grupla'}</span>
           </span>
           {view.tableGroupBy === target.propKey && (
             <Check size={12} className="text-[var(--accent)]" />
@@ -760,12 +768,12 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
         >
           <span className="flex items-center gap-2">
             <Sigma size={13} className="text-[var(--text-secondary)]" />
-            <span>Hesapla</span>
+            <span>{isEn ? 'Calculate' : 'Hesapla'}</span>
           </span>
           <span className="flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
             {currentCalc !== 'none' && (
               <span className="text-[10px] text-[var(--accent)] font-medium">
-                {getCalcShortLabel(currentCalc)}
+                {getCalcShortLabel(currentCalc, isEn)}
               </span>
             )}
             <ChevronRight size={13} />
@@ -800,7 +808,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                       : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  <span>{opt.label}</span>
+                  <span>{isEn ? opt.enLabel : opt.label}</span>
                   {active && <Check size={12} className="text-[var(--accent)]" />}
                 </button>
               );
@@ -821,7 +829,15 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
           ) : (
             <Pin size={13} className="text-[var(--text-secondary)]" />
           )}
-          <span>{isFrozenTarget ? 'Sabitlemeyi kaldır' : 'Sütunu sabitle'}</span>
+          <span>
+            {isFrozenTarget
+              ? isEn
+                ? 'Unfreeze column'
+                : 'Sabitlemeyi kaldır'
+              : isEn
+                ? 'Freeze up to column'
+                : 'Sütunu sabitle'}
+          </span>
         </span>
       </button>
 
@@ -832,7 +848,15 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
         className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition"
       >
         <WrapText size={13} className="text-[var(--text-secondary)]" />
-        <span>{isWrapped ? 'Tek satır yap' : 'Metni kaydır'}</span>
+        <span>
+          {isWrapped
+            ? isEn
+              ? 'Unwrap text'
+              : 'Tek satır yap'
+            : isEn
+              ? 'Wrap text'
+              : 'Metni kaydır'}
+        </span>
       </button>
 
       <div className="my-1 border-t border-[var(--vsc-border)]" />
@@ -845,7 +869,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
           className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition"
         >
           <ArrowLeftToLine size={13} className="text-[var(--text-secondary)]" />
-          <span>Sola sütun ekle</span>
+          <span>{isEn ? 'Insert left' : 'Sola sütun ekle'}</span>
         </button>
       )}
       <button
@@ -854,7 +878,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
         className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition"
       >
         <ArrowRightToLine size={13} className="text-[var(--text-secondary)]" />
-        <span>Sağa sütun ekle</span>
+        <span>{isEn ? 'Insert right' : 'Sağa sütun ekle'}</span>
       </button>
 
       {/* Hide / Duplicate / Delete (Property columns only) */}
@@ -874,7 +898,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
             className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition"
           >
             <EyeOff size={13} className="text-[var(--text-secondary)]" />
-            <span>Görünümde gizle</span>
+            <span>{isEn ? 'Hide in view' : 'Görünümde gizle'}</span>
           </button>
           <button
             type="button"
@@ -882,7 +906,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
             className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition"
           >
             <Copy size={13} className="text-[var(--text-secondary)]" />
-            <span>Özelliği çoğalt</span>
+            <span>{isEn ? 'Duplicate property' : 'Özelliği çoğalt'}</span>
           </button>
           <button
             type="button"
@@ -890,7 +914,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
             className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer transition"
           >
             <Trash2 size={13} />
-            <span>Özelliği sil</span>
+            <span>{isEn ? 'Delete property' : 'Özelliği sil'}</span>
           </button>
         </>
       )}
@@ -908,6 +932,8 @@ export const BaseCalcPopoverButton: React.FC<{
   result: string;
   onChange: (next: BaseCalculationType) => void;
 }> = ({ propType, calcType, result, onChange }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const btnRef = useRef<HTMLButtonElement | null>(null);
@@ -946,17 +972,17 @@ export const BaseCalcPopoverButton: React.FC<{
             ? 'opacity-0 group-hover/calc:opacity-100 focus:opacity-100'
             : 'opacity-100'
         }`}
-        title="Sütun hesaplamasını değiştir"
+        title={isEn ? 'Change column calculation' : 'Sütun hesaplamasını değiştir'}
       >
         {calcType === 'none' ? (
           <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
             <Sigma size={11} />
-            <span>Hesapla</span>
+            <span>{isEn ? 'Calculate' : 'Hesapla'}</span>
           </span>
         ) : (
           <>
             <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-              {getCalcShortLabel(calcType)}
+              {getCalcShortLabel(calcType, isEn)}
             </span>
             <span className="font-mono-code font-semibold text-[var(--text-primary)]">
               {result}
@@ -988,7 +1014,7 @@ export const BaseCalcPopoverButton: React.FC<{
                       : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  <span>{opt.label}</span>
+                  <span>{isEn ? opt.enLabel : opt.label}</span>
                   {active && <Check size={12} className="text-[var(--accent)]" />}
                 </button>
               );

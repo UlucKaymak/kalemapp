@@ -13,6 +13,7 @@ declare module '@tiptap/core' {
 }
 
 export function formatMentionDateLabel(isoDate: string): string {
+  const isEn = typeof document !== 'undefined' && document.documentElement.lang === 'en';
   const today = new Date();
   const todayStr = today.toISOString().slice(0, 10);
   const tomorrow = new Date(today);
@@ -22,13 +23,13 @@ export function formatMentionDateLabel(isoDate: string): string {
   yesterday.setDate(today.getDate() - 1);
   const yesterdayStr = yesterday.toISOString().slice(0, 10);
 
-  if (isoDate === todayStr) return 'Bugün';
-  if (isoDate === tomorrowStr) return 'Yarın';
-  if (isoDate === yesterdayStr) return 'Dün';
+  if (isoDate === todayStr) return isEn ? 'Today' : 'Bugün';
+  if (isoDate === tomorrowStr) return isEn ? 'Tomorrow' : 'Yarın';
+  if (isoDate === yesterdayStr) return isEn ? 'Yesterday' : 'Dün';
 
   const parsed = new Date(`${isoDate}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return isoDate;
-  return parsed.toLocaleDateString('tr-TR', {
+  return parsed.toLocaleDateString(isEn ? 'en-US' : 'tr-TR', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -70,6 +71,7 @@ export const MentionNode = Node.create({
   },
 
   renderHTML({ node, HTMLAttributes }) {
+    const isEn = typeof document !== 'undefined' && document.documentElement.lang === 'en';
     const kind = String(node.attrs.kind || 'member');
     const id = String(node.attrs.id || '');
     const display =
@@ -89,10 +91,16 @@ export const MentionNode = Node.create({
               : 'terracota-mention terracota-mention-member',
         title:
           kind === 'date'
-            ? `Tarih: ${id}`
+            ? isEn
+              ? `Date: ${id}`
+              : `Tarih: ${id}`
             : kind === 'base'
-              ? `Base'i aç: ${display}`
-              : `Üye profilini aç: @${id}`,
+              ? isEn
+                ? `Open Base: ${display}`
+                : `Base'i aç: ${display}`
+              : isEn
+                ? `Open member profile: @${id}`
+                : `Üye profilini aç: @${id}`,
       }),
       kind === 'base' ? display : `@${display}`,
     ];

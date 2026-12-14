@@ -1,5 +1,23 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw, RefreshCw } from 'lucide-react';
+import type { LocaleSetting, ResolvedLocale } from '@shared/types';
+import { resolveLocale, translate, TR_STRINGS } from '@/lib/i18n';
+
+function getActiveLocale(): ResolvedLocale {
+  try {
+    const saved = localStorage.getItem('terracota_locale');
+    if (saved === 'tr' || saved === 'en' || saved === 'auto') {
+      return resolveLocale(saved as LocaleSetting);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  if (typeof document !== 'undefined') {
+    const lang = document.documentElement.lang;
+    if (lang === 'en' || lang === 'tr') return lang;
+  }
+  return resolveLocale('auto');
+}
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -42,8 +60,20 @@ export class ErrorBoundary extends React.Component<
       return this.props.children;
     }
 
-    const { fallbackTitle = 'Beklenmeyen bir arayüz hatası oluştu', compact = false } =
-      this.props;
+    const locale = getActiveLocale();
+    const { fallbackTitle, compact = false } = this.props;
+    let resolvedTitle = fallbackTitle ?? translate(locale, 'error.defaultTitle');
+    if (locale === 'en') {
+      if (resolvedTitle === TR_STRINGS['error.appTitle']) {
+        resolvedTitle = translate('en', 'error.appTitle');
+      } else if (resolvedTitle === TR_STRINGS['error.defaultTitle']) {
+        resolvedTitle = translate('en', 'error.defaultTitle');
+      } else if (resolvedTitle === TR_STRINGS['error.viewTitle']) {
+        resolvedTitle = translate('en', 'error.viewTitle');
+      } else if (resolvedTitle === TR_STRINGS['error.splitTitle']) {
+        resolvedTitle = translate('en', 'error.splitTitle');
+      }
+    }
 
     return (
       <div
@@ -55,11 +85,10 @@ export class ErrorBoundary extends React.Component<
         <div className="max-w-md w-full rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-5">
           <div className="flex items-center gap-2.5 mb-2">
             <AlertTriangle size={18} className="text-[var(--crimson)] shrink-0" />
-            <h2 className="text-sm font-semibold">{fallbackTitle}</h2>
+            <h2 className="text-sm font-semibold">{resolvedTitle}</h2>
           </div>
           <p className="text-xs text-[var(--text-secondary)] mb-3 leading-relaxed">
-            Yerel Vault dosyalarınız güvendedir. Aşağıdaki seçeneklerle görünümü
-            kurtarabilirsiniz.
+            {translate(locale, 'error.safeNote')}
           </p>
           {this.state.error?.message && (
             <pre className="text-[11px] font-mono-code p-2.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] text-[var(--text-muted)] overflow-x-auto mb-4 whitespace-pre-wrap break-words max-h-28">
@@ -73,7 +102,7 @@ export class ErrorBoundary extends React.Component<
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium transition cursor-pointer"
             >
               <RotateCcw size={13} />
-              <span>Görünümü Kurtar</span>
+              <span>{translate(locale, 'error.recover')}</span>
             </button>
             <button
               type="button"
@@ -81,7 +110,7 @@ export class ErrorBoundary extends React.Component<
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-primary)] transition cursor-pointer"
             >
               <RefreshCw size={13} />
-              <span>Uygulamayı Yenile</span>
+              <span>{translate(locale, 'error.reload')}</span>
             </button>
           </div>
         </div>

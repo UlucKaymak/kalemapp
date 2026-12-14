@@ -205,6 +205,8 @@ export const App: React.FC = () => {
   });
 
   const locale = useMemo(() => resolveLocale(localeSetting), [localeSetting]);
+  const localeRef = useRef<ResolvedLocale>(locale);
+  localeRef.current = locale;
   const t = useCallback(
     (key: TranslationKey, params?: Record<string, string | number>) =>
       translate(locale, key, params),
@@ -456,11 +458,20 @@ export const App: React.FC = () => {
         if (result.status === 'update-available') {
           appendLog(
             result.latestRelease
-              ? `Yeni GitHub sürümü mevcut (${result.channel}): ${result.latestRelease.tagName}`
-              : `GitHub origin/main güncellemesi mevcut: ${result.latestCommit?.shortHash || ''} (+${result.behindBy || 1} commit)`
+              ? localeRef.current === 'en'
+                ? `New GitHub release available (${result.channel}): ${result.latestRelease.tagName}`
+                : `Yeni GitHub sürümü mevcut (${result.channel}): ${result.latestRelease.tagName}`
+              : localeRef.current === 'en'
+                ? `GitHub origin/main update available: ${result.latestCommit?.shortHash || ''} (+${result.behindBy || 1} commits)`
+                : `GitHub origin/main güncellemesi mevcut: ${result.latestCommit?.shortHash || ''} (+${result.behindBy || 1} commit)`
           );
         } else if (result.status === 'error' && result.error) {
-          appendLog(`Güncelleme denetimi başarısız: ${result.error}`, 'warn');
+          appendLog(
+            localeRef.current === 'en'
+              ? `Update check failed: ${result.error}`
+              : `Güncelleme denetimi başarısız: ${result.error}`,
+            'warn'
+          );
         }
         return result;
       } finally {
@@ -488,7 +499,10 @@ export const App: React.FC = () => {
       setUpdateLogs([]);
       setUpdateProgress({
         stage: 'checking',
-        message: 'Starting GitHub update…',
+        message:
+          localeRef.current === 'en'
+            ? 'Starting GitHub update…'
+            : 'GitHub güncellemesi başlatılıyor…',
         percent: 5,
       });
       try {
@@ -503,13 +517,22 @@ export const App: React.FC = () => {
         if (res.ok) {
           appendLog(
             res.newShortHash
-              ? `GitHub güncellemesi tamamlandı (${res.newShortHash}).`
-              : 'GitHub güncellemesi tamamlandı.'
+              ? localeRef.current === 'en'
+                ? `GitHub update completed (${res.newShortHash}).`
+                : `GitHub güncellemesi tamamlandı (${res.newShortHash}).`
+              : localeRef.current === 'en'
+                ? 'GitHub update completed.'
+                : 'GitHub güncellemesi tamamlandı.'
           );
           const refreshedInfo = await client.getAppBuildInfo?.().catch(() => null);
           if (refreshedInfo) setBuildInfo(refreshedInfo);
         } else if (res.error && res.error !== 'DIRTY_WORKTREE') {
-          appendLog(`GitHub güncellemesi başarısız: ${res.error}`, 'warn');
+          appendLog(
+            localeRef.current === 'en'
+              ? `GitHub update failed: ${res.error}`
+              : `GitHub güncellemesi başarısız: ${res.error}`,
+            'warn'
+          );
         }
         return res;
       } finally {
@@ -1181,7 +1204,9 @@ export const App: React.FC = () => {
       }
       setVault(index);
       appendLog(
-        `Vault yüklendi: ${index.vaultName} (${index.notes.length} not, ${index.bases.length} Base)`
+        localeRef.current === 'en'
+          ? `Vault loaded: ${index.vaultName} (${index.notes.length} notes, ${index.bases.length} Bases)`
+          : `Vault yüklendi: ${index.vaultName} (${index.notes.length} not, ${index.bases.length} Base)`
       );
 
       // Attempt to restore previous session tabs for this vault
@@ -1276,7 +1301,11 @@ export const App: React.FC = () => {
       const index = await client.scanVault();
       if (!mounted) return;
       setVault(index);
-      appendLog(`Harici dosya değişikliği senkronlandı (${index.notes.length} not)`);
+      appendLog(
+        localeRef.current === 'en'
+          ? `External file change synced (${index.notes.length} notes)`
+          : `Harici dosya değişikliği senkronlandı (${index.notes.length} not)`
+      );
 
       const changedSet =
         changedPaths && changedPaths.length > 0 ? new Set(changedPaths) : null;
@@ -1408,14 +1437,18 @@ export const App: React.FC = () => {
   const handleCreateNote = useCallback(
     async (
       folder = '',
-      title = 'Adsız',
+      title?: string,
       frontmatter?: NoteFrontmatter,
       group?: 'primary' | 'split'
     ) => {
       if (!canEditContentRef.current) return;
+      const effectiveTitle =
+        title ?? (locale === 'en' ? 'Untitled' : 'Adsız');
       const isGenericBlankRequest =
         !frontmatter &&
-        (!title || title === 'Adsız' || title === 'Untitled');
+        (!effectiveTitle ||
+          effectiveTitle === 'Adsız' ||
+          effectiveTitle === 'Untitled');
       if (isGenericBlankRequest) {
         const defaultTpl =
           templateSettings.templates.find(
@@ -1437,7 +1470,7 @@ export const App: React.FC = () => {
       );
       const created = await client.createNote({
         folder,
-        title,
+        title: effectiveTitle,
         frontmatter: stampedFrontmatter,
         content: '',
       });
@@ -1455,6 +1488,7 @@ export const App: React.FC = () => {
     },
     [
       client,
+      locale,
       openTabInGroup,
       templateSettings,
       handleCreateNoteFromTemplate,
@@ -1464,9 +1498,11 @@ export const App: React.FC = () => {
   );
 
   const handleCreateCanvas = useCallback(
-    async (folder = '', name = 'Yeni Canvas', group?: 'primary' | 'split') => {
+    async (folder = '', name?: string, group?: 'primary' | 'split') => {
       if (!canEditContentRef.current) return;
-      const created = await client.createCanvas({ folder, name });
+      const effectiveName =
+        name ?? (locale === 'en' ? 'New Canvas' : 'Yeni Canvas');
+      const created = await client.createCanvas({ folder, name: effectiveName });
       const index = await client.scanVault();
       setVault(index);
       setLoadedCanvases((prev) => ({ ...prev, [created.id]: created }));
@@ -1479,7 +1515,7 @@ export const App: React.FC = () => {
         group
       );
     },
-    [client, openTabInGroup]
+    [client, locale, openTabInGroup]
   );
 
   // Configurable ⌘N / Ctrl+N behavior (Settings -> Interface Layout / Keyboard Shortcuts)
@@ -1489,11 +1525,11 @@ export const App: React.FC = () => {
         group ?? (isSplitOpenRef.current ? focusedGroupRef.current : 'primary');
       const action = interfacePrefs.cmdNAction;
       if (action === 'canvas') {
-        void handleCreateCanvas('', 'Yeni Canvas', target);
+        void handleCreateCanvas('', undefined, target);
         return;
       }
       if (action === 'note') {
-        void handleCreateNote('', 'Adsız', undefined, target);
+        void handleCreateNote('', undefined, undefined, target);
         return;
       }
       // 'home' (default): open Start Page / New Tab first; if already on Start Page, create a new note
@@ -1505,7 +1541,7 @@ export const App: React.FC = () => {
         ? currentTabs.find((tab) => tab.id === currentActiveId) || currentTabs[0] || null
         : null;
       if (!currentActive || currentActive.kind === 'home') {
-        void handleCreateNote('', 'Adsız', undefined, target);
+        void handleCreateNote('', undefined, undefined, target);
         return;
       }
       openHomeTab(target);
@@ -1519,11 +1555,11 @@ export const App: React.FC = () => {
       if (interfacePrefs.newPageAction === 'picker' && anchorEl) {
         setNewPageMenu({ anchorEl, group: target });
       } else if (interfacePrefs.newPageAction === 'canvas') {
-        void handleCreateCanvas('', 'Yeni Canvas', target);
+        void handleCreateCanvas('', undefined, target);
       } else if (interfacePrefs.newPageAction === 'home') {
         openHomeTab(target);
       } else {
-        void handleCreateNote('', 'Adsız', undefined, target);
+        void handleCreateNote('', undefined, undefined, target);
       }
     },
     [interfacePrefs.newPageAction, handleCreateCanvas, handleCreateNote, openHomeTab]
@@ -1742,10 +1778,14 @@ export const App: React.FC = () => {
     async (noteId: string) => {
       const existing = await client.readNote(noteId);
       if (!existing) return;
+      const copySuffix = locale === 'en' ? '(Copy)' : '(Kopya)';
       const created = await client.createNote({
         folder: existing.folder,
-        title: `${existing.title} (Kopya)`,
-        frontmatter: { ...existing.frontmatter, title: `${existing.title} (Kopya)` },
+        title: `${existing.title} ${copySuffix}`,
+        frontmatter: {
+          ...existing.frontmatter,
+          title: `${existing.title} ${copySuffix}`,
+        },
         content: existing.content,
       });
       const index = await client.scanVault();
@@ -1758,7 +1798,7 @@ export const App: React.FC = () => {
         icon: created.icon,
       });
     },
-    [client, openTabInGroup]
+    [client, locale, openTabInGroup]
   );
 
   const handleDeleteNote = useCallback(
@@ -2027,7 +2067,11 @@ export const App: React.FC = () => {
       ]);
       if (info?.vaultKind) setVaultKind(info.vaultKind);
       setVaultProfiles(profiles);
-      appendLog(`Vault değiştirildi: ${newIndex.vaultName}`);
+      appendLog(
+        localeRef.current === 'en'
+          ? `Vault switched: ${newIndex.vaultName}`
+          : `Vault değiştirildi: ${newIndex.vaultName}`
+      );
       if (!options?.skipDefaultNote && newIndex.notes.length > 0) {
         const first = await client.readNote(newIndex.notes[0].id);
         if (first) {
@@ -2058,26 +2102,42 @@ export const App: React.FC = () => {
         await openNote(target.id);
         appendLog(
           target.externalPath
-            ? `Harici dosya açıldı: ${target.externalPath}`
-            : `Dosya açıldı: ${target.id}`
+            ? localeRef.current === 'en'
+              ? `Opened external file: ${target.externalPath}`
+              : `Harici dosya açıldı: ${target.externalPath}`
+            : localeRef.current === 'en'
+              ? `Opened file: ${target.id}`
+              : `Dosya açıldı: ${target.id}`
         );
       } else if (target.kind === 'canvas') {
         await openCanvas(target.id);
         appendLog(
           target.externalPath
-            ? `Harici Canvas açıldı: ${target.externalPath}`
-            : `Canvas açıldı: ${target.id}`
+            ? localeRef.current === 'en'
+              ? `Opened external Canvas: ${target.externalPath}`
+              : `Harici Canvas açıldı: ${target.externalPath}`
+            : localeRef.current === 'en'
+              ? `Opened Canvas: ${target.id}`
+              : `Canvas açıldı: ${target.id}`
         );
       } else if (target.kind === 'base') {
         const baseMeta = currentIndex?.bases.find((b) => b.id === target.id);
         openDatabase(target.id, baseMeta);
-        appendLog(`Base açıldı: ${target.id}`);
+        appendLog(
+          localeRef.current === 'en'
+            ? `Opened Base: ${target.id}`
+            : `Base açıldı: ${target.id}`
+        );
       } else if (target.kind === 'teamspace-join') {
         setDeepLinkJoinPrompt({
           spaceInput: target.spaceId || target.joinUrl || target.id,
           inviteCode: target.inviteCode,
         });
-        appendLog(`Teamspace davet linki açıldı: ${target.spaceId || target.id}`);
+        appendLog(
+          localeRef.current === 'en'
+            ? `Opened Teamspace invite link: ${target.spaceId || target.id}`
+            : `Teamspace davet linki açıldı: ${target.spaceId || target.id}`
+        );
       }
     },
     [
@@ -3934,7 +3994,7 @@ export const App: React.FC = () => {
                       setModalInput('');
                       setModalIcon('ms:database');
                     }}
-                    onNewCanvas={() => void handleCreateCanvas('', 'Yeni Canvas', 'primary')}
+                    onNewCanvas={() => void handleCreateCanvas('', undefined, 'primary')}
                     onOpenGraph={() => openGraphTab(false, 'primary')}
                     onQuickOpen={openQuickOpen}
                     onOpenFile={() => void handleOpenFileDialog()}
@@ -4247,7 +4307,7 @@ export const App: React.FC = () => {
                             setModalInput('');
                             setModalIcon('ms:database');
                           }}
-                          onNewCanvas={() => void handleCreateCanvas('', 'Yeni Canvas', 'split')}
+                          onNewCanvas={() => void handleCreateCanvas('', undefined, 'split')}
                           onOpenGraph={() => openGraphTab(false, 'split')}
                           onQuickOpen={openQuickOpen}
                           onOpenFile={() => void handleOpenFileDialog()}
@@ -4505,7 +4565,7 @@ export const App: React.FC = () => {
           templates={templateSettings.templates}
           onClose={() => setNewPageMenu(null)}
           onNewNote={() => {
-            void handleCreateNote('', 'Adsız', undefined, newPageMenu.group);
+            void handleCreateNote('', undefined, undefined, newPageMenu.group);
           }}
           onNewNoteFromTemplate={(templateId) => {
             void handleCreateNoteFromTemplate(templateId, {
@@ -4674,12 +4734,16 @@ export const App: React.FC = () => {
                         ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                         : 'border-[var(--vsc-border)] text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
                     }`}
-                    title="Material İkon, Emoji veya Görsel Yükle"
+                    title={
+                      locale === 'en'
+                        ? 'Material Icon, Emoji, or Upload Image'
+                        : 'Material İkon, Emoji veya Görsel Yükle'
+                    }
                   >
                     {!MODAL_BASE_ICON_PRESETS.includes(modalIcon) && (
                       <AppIcon icon={modalIcon} size={14} />
                     )}
-                    <span>Tümü...</span>
+                    <span>{locale === 'en' ? 'More...' : 'Tümü...'}</span>
                   </button>
                 </div>
                 {modalIconPickerOpen && (

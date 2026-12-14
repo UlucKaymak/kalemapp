@@ -14,7 +14,10 @@ import {
   getOptionColors,
 } from './BasePropertyCell';
 import { AppIcon } from '@/components/common/AppIcon';
+import { useI18n } from '@/lib/i18n';
 import { ChevronRight, Plus } from 'lucide-react';
+
+const EMPTY_GROUP_KEY = '__empty__';
 
 interface BaseListViewProps {
   base: BaseConfig;
@@ -44,6 +47,9 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
   onAddOption,
   onUpdateBase,
 }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  const emptyGroupLabel = isEn ? 'Empty' : 'Boş';
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
   const groupProp = useMemo(() => {
@@ -67,8 +73,8 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
         ? toStringList(raw)
         : raw !== undefined && raw !== null && String(raw).trim() !== ''
           ? [String(raw)]
-          : ['Boş'];
-      const primary = vals[0] || 'Boş';
+          : [EMPTY_GROUP_KEY];
+      const primary = vals[0] || EMPTY_GROUP_KEY;
       if (!buckets.has(primary)) {
         order.push({ value: primary, color: 'slate' });
         buckets.set(primary, []);
@@ -150,11 +156,12 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
       <div className="w-full space-y-4">
         {groupedSections.length === 0 ? (
           <div className="py-8 text-center text-xs text-[var(--text-muted)]">
-            Eşleşen kayıt bulunamadı.
+            {isEn ? 'No matching records found.' : 'Eşleşen kayıt bulunamadı.'}
           </div>
         ) : (
           groupedSections.map((grp) => {
             const isCollapsed = collapsedGroups[grp.value] ?? false;
+            const isEmpty = grp.value === EMPTY_GROUP_KEY;
             const colors = getOptionColors(groupProp.options, grp.value);
             return (
               <div key={grp.value} className="space-y-1">
@@ -176,8 +183,8 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
                     />
                   </button>
                   <TagPill
-                    label={grp.value}
-                    colors={grp.value === 'Boş' ? null : colors}
+                    label={isEmpty ? emptyGroupLabel : grp.value}
+                    colors={isEmpty ? null : colors}
                     pill={groupProp.type === 'status'}
                   />
                   <span className="text-[11.5px] font-mono-code text-[var(--text-muted)]">
@@ -192,7 +199,7 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
                       type="button"
                       onClick={() =>
                         onCreateRecord(
-                          grp.value === 'Boş'
+                          isEmpty
                             ? {}
                             : {
                                 [groupProp.key]:
@@ -204,7 +211,7 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
                       }
                       className="w-full text-left px-2.5 py-1.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] flex items-center gap-1.5 cursor-pointer outline-none"
                     >
-                      <Plus size={12} /> Yeni kayıt
+                      <Plus size={12} /> {isEn ? 'New record' : 'Yeni kayıt'}
                     </button>
                   </div>
                 )}
@@ -220,7 +227,7 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
     <div className="w-full">
       {records.length === 0 ? (
         <div className="py-8 text-center text-xs text-[var(--text-muted)]">
-          Bu görünümde kayıt yok.
+          {isEn ? 'No records in this view.' : 'Bu görünümde kayıt yok.'}
         </div>
       ) : (
         <div className="w-full">{records.map(renderRow)}</div>
@@ -231,7 +238,7 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
         onClick={() => onCreateRecord()}
         className="w-full text-left px-2.5 py-1.5 mt-0.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] flex items-center gap-1.5 cursor-pointer outline-none"
       >
-        <Plus size={12} /> Yeni
+        <Plus size={12} /> {isEn ? 'New' : 'Yeni'}
       </button>
     </div>
   );

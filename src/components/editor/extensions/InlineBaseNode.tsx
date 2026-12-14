@@ -6,6 +6,7 @@ import {
 } from '@tiptap/react';
 import React, { useMemo, useState } from 'react';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { useI18n } from '@/lib/i18n';
 import {
   applyBaseFiltersAndSorts,
   getBaseSourceFolder,
@@ -81,6 +82,8 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     onUpdateBaseConfig,
     onCreateBase,
   } = useWorkspace();
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
 
   const source = String(node.attrs.source || '');
   const viewId = String(node.attrs.viewId || '');
@@ -157,7 +160,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     return [
       {
         id: viewId || 'linked-table',
-        name: 'Tablo',
+        name: isEn ? 'Table' : 'Tablo',
         type: 'table',
         filters: [],
         sorts: [],
@@ -165,7 +168,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
         calculations: {},
       },
     ];
-  }, [base, viewsJson, viewId]);
+  }, [base, viewsJson, viewId, isEn]);
 
   const activeView = useMemo(() => {
     if (localViews.length === 0) return null;
@@ -254,7 +257,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
 
   const handleQuickAdd = async (overrides: Partial<NoteFrontmatter> = {}) => {
     if (!base) return;
-    await onCreateRecord(getBaseSourceFolder(base), 'Yeni Kayıt', {
+    await onCreateRecord(getBaseSourceFolder(base), isEn ? 'New Record' : 'Yeni Kayıt', {
       ...(base.properties[0]?.type === 'status' && base.properties[0].options?.[0]
         ? { [base.properties[0].key]: base.properties[0].options[0].value }
         : {}),
@@ -279,13 +282,17 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
           <div className="flex items-center justify-between">
             <div className="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-2">
               <Database size={13} className="text-[var(--accent)]" />
-              <span>Sayfa İçi Base (Inline / Linked View) Seç</span>
+              <span>
+                {isEn
+                  ? 'Choose Inline / Linked Base View'
+                  : 'Sayfa İçi Base (Inline / Linked View) Seç'}
+              </span>
             </div>
             <button
               type="button"
               onClick={deleteNode}
               className="p-1 rounded hover:bg-[var(--crimson-soft)] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer"
-              title="Bloğu kaldır"
+              title={isEn ? 'Remove block' : 'Bloğu kaldır'}
             >
               <Trash2 size={13} />
             </button>
@@ -312,7 +319,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                     : [
                         {
                           id: `lv-${Date.now()}`,
-                          name: 'Tablo',
+                          name: isEn ? 'Table' : 'Tablo',
                           type: 'table',
                           filters: [],
                           sorts: [],
@@ -339,8 +346,9 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                     {b.name}
                   </div>
                   <div className="text-[10.5px] text-[var(--text-muted)]">
-                    {notes.filter((n) => noteMatchesBase(n, b)).length} not ·{' '}
-                    {b.views.length} görünüm
+                    {isEn
+                      ? `${notes.filter((n) => noteMatchesBase(n, b)).length} notes · ${b.views.length} ${b.views.length === 1 ? 'view' : 'views'}`
+                      : `${notes.filter((n) => noteMatchesBase(n, b)).length} not · ${b.views.length} görünüm`}
                   </div>
                 </div>
               </button>
@@ -352,7 +360,11 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               type="text"
               value={newBaseName}
               onChange={(e) => setNewBaseName(e.target.value)}
-              placeholder="Veya yeni Inline Base adı yaz..."
+              placeholder={
+                isEn
+                  ? 'Or enter a new Inline Base name...'
+                  : 'Veya yeni Inline Base adı yaz...'
+              }
               className="flex-1 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
             />
             <button
@@ -372,7 +384,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                     : [
                         {
                           id: `lv-${Date.now()}`,
-                          name: 'Tablo',
+                          name: isEn ? 'Table' : 'Tablo',
                           type: 'table',
                           filters: [],
                           sorts: [],
@@ -391,7 +403,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               }}
               className="px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium disabled:opacity-40 cursor-pointer"
             >
-              + Oluştur & Göm
+              {isEn ? '+ Create & Embed' : '+ Oluştur & Göm'}
             </button>
           </div>
         </div>
@@ -412,7 +424,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               type="button"
               onClick={() => onOpenBase(base.id)}
               className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] transition cursor-pointer shrink-0"
-              title="Base'i tam sekmede aç"
+              title={isEn ? 'Open Base in full tab' : "Base'i tam sekmede aç"}
             >
               <AppIcon
                 icon={base.icon}
@@ -453,14 +465,14 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                     onChange={(e) =>
                       patchActiveView({ tableGroupBy: e.target.value || undefined })
                     }
-                    title="Tablo satırlarını grupla"
+                    title={isEn ? 'Group table rows' : 'Tablo satırlarını grupla'}
                     className={`rounded-md px-1.5 py-1 text-xs outline-none cursor-pointer transition max-w-[116px] ${
                       activeView.tableGroupBy
                         ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
                         : 'bg-transparent hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    <option value="">Grupla</option>
+                    <option value="">{isEn ? 'Group' : 'Grupla'}</option>
                     {groupableProps.map((p) => (
                       <option key={p.key} value={p.key}>
                         {p.label}
@@ -473,7 +485,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                   <select
                     value={activeView.groupBy || groupableProps[0]?.key || ''}
                     onChange={(e) => patchActiveView({ groupBy: e.target.value })}
-                    title="Gruplama özelliği"
+                    title={isEn ? 'Group by property' : 'Gruplama özelliği'}
                     className="bg-transparent hover:bg-[var(--notion-hover)] rounded-md px-1.5 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] outline-none cursor-pointer max-w-[116px]"
                   >
                     {groupableProps.map((p) => (
@@ -503,7 +515,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                     type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Ara..."
+                    placeholder={isEn ? 'Search...' : 'Ara...'}
                     className="pl-6 pr-2 py-0.5 rounded-md bg-transparent hover:bg-[var(--notion-hover)] focus:bg-[var(--vsc-editor-bg)] border border-transparent focus:border-[var(--vsc-border-strong)] text-[11.5px] text-[var(--text-primary)] outline-none w-24 focus:w-36 transition-all"
                   />
                 </div>
@@ -519,7 +531,15 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                   return next;
                 })
               }
-              title={toolsCollapsed ? 'Araçları aç' : 'Araçları gizle'}
+              title={
+                toolsCollapsed
+                  ? isEn
+                    ? 'Show tools'
+                    : 'Araçları aç'
+                  : isEn
+                    ? 'Hide tools'
+                    : 'Araçları gizle'
+              }
               className="relative p-1 rounded-md hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
             >
               {toolsCollapsed ? <ChevronLeft size={13} /> : <ChevronRight size={13} />}
@@ -538,13 +558,17 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               onClick={() => handleQuickAdd()}
               className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer"
             >
-              <Plus size={11} /> Yeni
+              <Plus size={11} /> {isEn ? 'New' : 'Yeni'}
             </button>
             <button
               type="button"
               onClick={deleteNode}
               className="p-1 rounded hover:bg-[var(--crimson-soft)] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer"
-              title="Gömülü görünümü kaldır (Base silinmez)"
+              title={
+                isEn
+                  ? 'Remove embedded view (Base is not deleted)'
+                  : 'Gömülü görünümü kaldır (Base silinmez)'
+              }
             >
               <Trash2 size={12} />
             </button>
@@ -617,6 +641,8 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
           ) : activeView?.type === 'board' ? (
             <div className="flex gap-2.5 overflow-x-auto pb-1">
               {(() => {
+                const unassignedLabel = isEn ? 'Unassigned' : 'Atanmamış';
+                const allLabel = isEn ? 'All' : 'Tümü';
                 const gProp =
                   base.properties.find((p) => p.key === activeView.groupBy) ||
                   groupableProps[0] ||
@@ -630,7 +656,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                       ? raw.map(String)
                       : raw
                         ? [String(raw)]
-                        : ['Atanmamış'];
+                        : [unassignedLabel];
                     for (const v of vals) {
                       if (!seen.has(v)) seen.set(v, { value: v, color: 'slate' });
                     }
@@ -639,13 +665,13 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                 const cols =
                   seen.size > 0
                     ? Array.from(seen.values())
-                    : [{ value: 'Tümü', color: 'slate' }];
+                    : [{ value: allLabel, color: 'slate' }];
 
                 return cols.map((col) => {
                   const colItems = gProp
                     ? records.filter((r) => {
                         const raw = r.frontmatter[gProp.key];
-                        if (col.value === 'Atanmamış') {
+                        if (col.value === unassignedLabel) {
                           return (
                             raw === undefined ||
                             raw === null ||
@@ -672,7 +698,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                         e.preventDefault();
                         setDragOverCol(null);
                         if (!gProp || !draggedNoteId) return;
-                        const nextVal = col.value === 'Atanmamış' ? '' : col.value;
+                        const nextVal = col.value === unassignedLabel ? '' : col.value;
                         await onUpdateNoteFrontmatter(draggedNoteId, {
                           [gProp.key]:
                             gProp.type === 'multi_select'
@@ -749,7 +775,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                             type="button"
                             onClick={() =>
                               handleQuickAdd(
-                                col.value === 'Atanmamış'
+                                col.value === unassignedLabel
                                   ? {}
                                   : {
                                       [gProp.key]:
@@ -761,7 +787,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                             }
                             className="w-full text-left px-2 py-1 rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] flex items-center gap-1 cursor-pointer"
                           >
-                            <Plus size={11} /> Yeni
+                            <Plus size={11} /> {isEn ? 'New' : 'Yeni'}
                           </button>
                         )}
                       </div>
@@ -798,7 +824,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               }
 
               const monthLabel = new Date(calYear, calMonth, 1).toLocaleDateString(
-                'tr-TR',
+                isEn ? 'en-US' : 'tr-TR',
                 { month: 'long', year: 'numeric' }
               );
               const todayIso = new Date().toISOString().slice(0, 10);
@@ -819,7 +845,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                         }}
                         className="px-2 py-0.5 rounded border border-[var(--vsc-border)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                       >
-                        Bugün
+                        {isEn ? 'Today' : 'Bugün'}
                       </button>
                       <button
                         type="button"
@@ -848,7 +874,10 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                     </div>
                   </div>
                   <div className="grid grid-cols-7 border-t border-l border-[var(--vsc-border)] rounded-md overflow-hidden">
-                    {['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'].map((wd) => (
+                    {(isEn
+                      ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+                      : ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz']
+                    ).map((wd) => (
                       <div
                         key={wd}
                         className="px-2 py-1 text-[10.5px] font-medium text-[var(--text-muted)] border-r border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50"

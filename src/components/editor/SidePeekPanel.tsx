@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { NoteDocument, NoteFrontmatter, NoteSummary } from '@shared/types';
 import { NoteEditor } from './NoteEditor';
+import { useI18n } from '@/lib/i18n';
 import { ChevronsRight, Code2, Eye, Maximize2, PenTool } from 'lucide-react';
 
 interface SidePeekPanelProps {
@@ -28,6 +29,8 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
   onNavigateWikilink,
   onSelectTag,
 }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
   const [width, setWidth] = useState<number>(() => {
     const saved = Number(localStorage.getItem('terracota_sidepeek_width'));
     return Number.isFinite(saved) && saved >= 400 && saved <= 900 ? saved : 580;
@@ -91,7 +94,7 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
       {/* Left Resizable Sash */}
       <div
         onMouseDown={handleStartResize}
-        title="Genişliği ayarla"
+        title={isEn ? 'Resize width' : 'Genişliği ayarla'}
         className="absolute left-0 top-0 bottom-0 w-1.5 -ml-0.5 cursor-col-resize hover:bg-[var(--accent)]/40 transition-colors z-40"
       />
 
@@ -101,7 +104,7 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
           <button
             type="button"
             onClick={onClose}
-            title="Yan önizlemeyi kapat (Esc)"
+            title={isEn ? 'Close side peek (Esc)' : 'Yan önizlemeyi kapat (Esc)'}
             className="p-1.5 rounded-md hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition outline-none"
           >
             <ChevronsRight size={15} />
@@ -110,7 +113,7 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
           <button
             type="button"
             onClick={() => onExpandFull(note.id)}
-            title="Tam sayfa olarak aç"
+            title={isEn ? 'Open as full page' : 'Tam sayfa olarak aç'}
             className="p-1.5 rounded-md hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition outline-none"
           >
             <Maximize2 size={13} />
@@ -126,7 +129,15 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
           <button
             type="button"
             onClick={() => setInkActive((v) => !v)}
-            title={inkActive ? 'Kalem Modundan Çık (Esc)' : 'Kalem Modu'}
+            title={
+              inkActive
+                ? isEn
+                  ? 'Exit Pen Mode (Esc)'
+                  : 'Kalem Modundan Çık (Esc)'
+                : isEn
+                  ? 'Pen Mode'
+                  : 'Kalem Modu'
+            }
             className={`p-1.5 rounded-md cursor-pointer transition outline-none ${
               inkActive
                 ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
@@ -139,11 +150,19 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
           <button
             type="button"
             onClick={() => setMode((m) => (m === 'rich' ? 'source' : 'rich'))}
-            title={mode === 'rich' ? 'Markdown kaynağı' : 'Sayfa görünümü'}
+            title={
+              mode === 'rich'
+                ? isEn
+                  ? 'Markdown source'
+                  : 'Markdown kaynağı'
+                : isEn
+                  ? 'Page view'
+                  : 'Sayfa görünümü'
+            }
             className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] cursor-pointer transition outline-none shrink-0"
           >
             {mode === 'rich' ? <Code2 size={12} /> : <Eye size={12} />}
-            <span>{mode === 'rich' ? 'MD' : 'Önizleme'}</span>
+            <span>{mode === 'rich' ? 'MD' : isEn ? 'Preview' : 'Önizleme'}</span>
           </button>
         </div>
       </div>

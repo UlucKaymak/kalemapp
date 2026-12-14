@@ -7,6 +7,7 @@ import {
 } from '@tiptap/react';
 import { common, createLowlight } from 'lowlight';
 import React, { useState } from 'react';
+import { useI18n } from '@/lib/i18n';
 import { Check, Copy } from 'lucide-react';
 
 const lowlight = createLowlight(common);
@@ -37,6 +38,8 @@ const LANGUAGES = [
 ];
 
 const CodeBlockView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
   const [copied, setCopied] = useState(false);
   const language = String(node.attrs.language || '');
 
@@ -65,7 +68,7 @@ const CodeBlockView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
           >
             {LANGUAGES.map((l) => (
               <option key={l.value || 'plain'} value={l.value}>
-                {l.label}
+                {l.value === '' ? (isEn ? 'Plain Text' : 'Düz Metin') : l.label}
               </option>
             ))}
             {language && !LANGUAGES.some((l) => l.value === language) && (
@@ -77,17 +80,17 @@ const CodeBlockView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
             type="button"
             onClick={handleCopy}
             className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-            title="Kodu kopyala"
+            title={isEn ? 'Copy code' : 'Kodu kopyala'}
           >
             {copied ? (
               <>
                 <Check size={11} />
-                <span>Kopyalandı</span>
+                <span>{isEn ? 'Copied' : 'Kopyalandı'}</span>
               </>
             ) : (
               <>
                 <Copy size={11} />
-                <span>Kopyala</span>
+                <span>{isEn ? 'Copy' : 'Kopyala'}</span>
               </>
             )}
           </button>

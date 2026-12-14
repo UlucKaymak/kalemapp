@@ -6,6 +6,7 @@ import {
   type MetMuseumCover,
 } from './metMuseumCovers';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { useI18n } from '@/lib/i18n';
 import {
   Landmark,
   Link2,
@@ -18,11 +19,11 @@ import {
 } from 'lucide-react';
 
 export const COVER_GRADIENT_PRESETS = [
-  { id: 'terracotta', label: 'Kömür' },
-  { id: 'kiln', label: 'Obsidyen' },
-  { id: 'sage', label: 'Grafit' },
-  { id: 'desert', label: 'Gümüş' },
-  { id: 'mediterranean', label: 'Bazalt' },
+  { id: 'terracotta', label: 'Kömür', labelEn: 'Charcoal' },
+  { id: 'kiln', label: 'Obsidyen', labelEn: 'Obsidian' },
+  { id: 'sage', label: 'Grafit', labelEn: 'Graphite' },
+  { id: 'desert', label: 'Gümüş', labelEn: 'Silver' },
+  { id: 'mediterranean', label: 'Bazalt', labelEn: 'Basalt' },
 ];
 
 type CoverTab = 'met' | 'gradients' | 'upload';
@@ -39,6 +40,8 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
   onClear,
 }) => {
   const { pickAssetFile, saveAsset } = useWorkspace();
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
 
   const [tab, setTab] = useState<CoverTab>('met');
   const [category, setCategory] = useState<MetCoverCategory>('all');
@@ -59,7 +62,8 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
       return (
         art.title.toLowerCase().includes(q) ||
         art.artist.toLowerCase().includes(q) ||
-        art.date.toLowerCase().includes(q)
+        art.date.toLowerCase().includes(q) ||
+        (art.dateEn ? art.dateEn.toLowerCase().includes(q) : false)
       );
     });
   }, [category, query]);
@@ -108,8 +112,8 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
           {(
             [
               { id: 'met', label: 'The Met (100)', Icon: Landmark },
-              { id: 'gradients', label: 'Gradyan', Icon: Palette },
-              { id: 'upload', label: 'Yükle / URL', Icon: Upload },
+              { id: 'gradients', label: isEn ? 'Gradients' : 'Gradyan', Icon: Palette },
+              { id: 'upload', label: isEn ? 'Upload / URL' : 'Yükle / URL', Icon: Upload },
             ] as const
           ).map((item) => {
             const active = tab === item.id;
@@ -138,10 +142,10 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
               type="button"
               onClick={pickRandomMet}
               className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] text-[var(--text-secondary)] hover:text-[var(--accent)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-              title="The Met koleksiyonundan rastgele eser seç"
+              title={isEn ? 'Pick a random artwork from The Met collection' : 'The Met koleksiyonundan rastgele eser seç'}
             >
               <Shuffle size={11} />
-              <span>Rastgele</span>
+              <span>{isEn ? 'Random' : 'Rastgele'}</span>
             </button>
           )}
           {onClear && currentCover && (
@@ -149,10 +153,10 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
               type="button"
               onClick={onClear}
               className="inline-flex items-center gap-1 px-1.5 py-1 rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-              title="Kapağı kaldır"
+              title={isEn ? 'Remove cover' : 'Kapağı kaldır'}
             >
               <RotateCcw size={10} />
-              <span>Kaldır</span>
+              <span>{isEn ? 'Remove' : 'Kaldır'}</span>
             </button>
           )}
         </div>
@@ -169,7 +173,11 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Eser, sanatçı veya yıl ara (Van Gogh, Monet, Hokusai...)"
+              placeholder={
+                isEn
+                  ? 'Search artwork, artist, or year (Van Gogh, Monet, Hokusai...)'
+                  : 'Eser, sanatçı veya yıl ara (Van Gogh, Monet, Hokusai...)'
+              }
               className="flex-1 min-w-0 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
             />
             {query && (
@@ -198,7 +206,7 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
                   }`}
                 >
-                  {cat.label}
+                  {isEn ? cat.labelEn : cat.label}
                 </button>
               );
             })}
@@ -208,18 +216,19 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
           <div className="max-h-72 overflow-y-auto pr-0.5">
             {filteredArtworks.length === 0 ? (
               <div className="py-8 text-center text-xs text-[var(--text-muted)]">
-                Eşleşen eser bulunamadı.
+                {isEn ? 'No matching artworks found.' : 'Eşleşen eser bulunamadı.'}
               </div>
             ) : (
               <div className="grid grid-cols-3 gap-1.5">
                 {filteredArtworks.map((art: MetMuseumCover) => {
                   const isActive = currentCover === art.imageUrl;
+                  const displayDate = isEn ? art.dateEn || art.date : art.date;
                   return (
                     <button
                       key={art.id}
                       type="button"
                       onClick={() => onSelect(art.imageUrl)}
-                      title={`${art.title} — ${art.artist}${art.date ? ` (${art.date})` : ''}`}
+                      title={`${art.title} — ${art.artist}${displayDate ? ` (${displayDate})` : ''}`}
                       className={`group relative h-[76px] rounded-lg overflow-hidden border bg-[var(--vsc-sidebar-bg)] text-left cursor-pointer transition outline-none ${
                         isActive
                           ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/60'
@@ -250,7 +259,11 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
 
           <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)] pt-0.5 px-0.5 border-t border-[var(--vsc-border)]">
             <span>The Metropolitan Museum of Art · Open Access (CC0)</span>
-            <span className="font-mono-code">{filteredArtworks.length} eser</span>
+            <span className="font-mono-code">
+              {isEn
+                ? `${filteredArtworks.length} ${filteredArtworks.length === 1 ? 'artwork' : 'artworks'}`
+                : `${filteredArtworks.length} eser`}
+            </span>
           </div>
         </div>
       )}
@@ -272,7 +285,7 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
               >
                 <div className={`h-12 w-full cover-${cov.id}`} />
                 <div className="px-2.5 py-1.5 text-[11px] text-[var(--text-primary)]">
-                  {cov.label}
+                  {isEn ? cov.labelEn : cov.label}
                 </div>
               </button>
             ))}
@@ -311,10 +324,18 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
               <Upload size={14} />
             </div>
             <div className="text-xs font-medium text-[var(--text-primary)]">
-              {uploading ? 'Yükleniyor...' : 'Kapak Görseli Seç veya Sürükle-Bırak'}
+              {uploading
+                ? isEn
+                  ? 'Uploading...'
+                  : 'Yükleniyor...'
+                : isEn
+                  ? 'Choose or Drag & Drop Cover Image'
+                  : 'Kapak Görseli Seç veya Sürükle-Bırak'}
             </div>
             <div className="text-[10.5px] text-[var(--text-muted)]">
-              PNG, JPG, WebP · Vault _assets klasörüne kaydedilir
+              {isEn
+                ? 'PNG, JPG, WebP · Saved to Vault _assets folder'
+                : 'PNG, JPG, WebP · Vault _assets klasörüne kaydedilir'}
             </div>
           </div>
 
@@ -336,7 +357,9 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
                 type="text"
                 value={urlInput}
                 onChange={(e) => setUrlInput(e.target.value)}
-                placeholder="Görsel URL yapıştır (https://...)"
+                placeholder={
+                  isEn ? 'Paste image URL (https://...)' : 'Görsel URL yapıştır (https://...)'
+                }
                 className="flex-1 min-w-0 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
               />
             </div>
@@ -345,7 +368,7 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
               disabled={!urlInput.trim()}
               className="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-medium disabled:opacity-40 cursor-pointer transition outline-none"
             >
-              Uygula
+              {isEn ? 'Apply' : 'Uygula'}
             </button>
           </form>
         </div>

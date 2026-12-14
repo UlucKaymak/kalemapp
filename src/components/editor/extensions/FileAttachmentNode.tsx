@@ -6,6 +6,7 @@ import {
 } from '@tiptap/react';
 import React from 'react';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { useI18n } from '@/lib/i18n';
 import { ExternalLink, Paperclip, Trash2 } from 'lucide-react';
 
 declare module '@tiptap/core' {
@@ -21,8 +22,14 @@ declare module '@tiptap/core' {
 
 const FileAttachmentView: React.FC<NodeViewProps> = ({ node, deleteNode }) => {
   const { openAsset } = useWorkspace();
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
   const src = String(node.attrs.src || '');
-  const name = String(node.attrs.name || src.split('/').pop() || 'Dosya');
+  const rawName = String(node.attrs.name || '');
+  const name =
+    rawName && !(isEn && rawName === 'Dosya' && !src)
+      ? rawName
+      : src.split('/').pop() || (isEn ? 'File' : 'Dosya');
 
   return (
     <NodeViewWrapper className="my-2 select-none" contentEditable={false}>
@@ -46,7 +53,7 @@ const FileAttachmentView: React.FC<NodeViewProps> = ({ node, deleteNode }) => {
         <div className="flex items-center gap-1 shrink-0">
           <span className="text-xs text-[var(--text-muted)] group-hover:text-[var(--accent)] flex items-center gap-1 px-2">
             <ExternalLink size={12} />
-            Aç
+            {isEn ? 'Open' : 'Aç'}
           </span>
           <button
             type="button"
@@ -55,7 +62,7 @@ const FileAttachmentView: React.FC<NodeViewProps> = ({ node, deleteNode }) => {
               deleteNode();
             }}
             className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-[var(--crimson-soft)] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer"
-            title="Eki kaldır"
+            title={isEn ? 'Remove attachment' : 'Eki kaldır'}
           >
             <Trash2 size={13} />
           </button>
@@ -79,8 +86,8 @@ export const FileAttachmentNode = Node.create({
         renderHTML: (attrs) => ({ 'data-src': attrs.src }),
       },
       name: {
-        default: 'Dosya',
-        parseHTML: (el) => el.getAttribute('data-name') || 'Dosya',
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-name') || '',
         renderHTML: (attrs) => ({ 'data-name': attrs.name }),
       },
     };

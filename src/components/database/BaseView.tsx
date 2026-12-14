@@ -27,6 +27,7 @@ import { AppIcon } from '@/components/common/AppIcon';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { InkLayer } from '@/components/common/InkLayer';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { useI18n } from '@/lib/i18n';
 import {
   ChevronLeft,
   ChevronRight,
@@ -70,7 +71,24 @@ const TR_MONTHS = [
   'Aralık',
 ];
 
+const EN_MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
 const TR_WEEKDAYS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+const EN_WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const UNASSIGNED_COL_KEY = '__unassigned__';
 
 export const BaseView: React.FC<BaseViewProps> = ({
   base,
@@ -91,6 +109,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
     reportInkStrokeCount,
     readOnly: workspaceReadOnly = false,
   } = useWorkspace();
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  const months = isEn ? EN_MONTHS : TR_MONTHS;
+  const weekdays = isEn ? EN_WEEKDAYS : TR_WEEKDAYS;
+  const unassignedLabel = isEn ? 'Unassigned' : 'Atanmamış';
   const readOnly = readOnlyOverride ?? workspaceReadOnly;
   const contentScrollerRef = useRef<HTMLDivElement | null>(null);
   const [activeViewId, setActiveViewId] = useState<string>(
@@ -165,7 +188,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
       base.views.find((v) => v.id === activeViewId) ||
       base.views[0] || {
         id: 'default',
-        name: 'Tablo',
+        name: isEn ? 'Table' : 'Tablo',
         type: 'table',
         filters: [],
         sorts: [],
@@ -173,7 +196,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
         calculations: {},
       }
     );
-  }, [base.views, activeViewId]);
+  }, [base.views, activeViewId, isEn]);
 
   const baseNotes = useMemo(
     () => allNotes.filter((n) => noteMatchesBase(n, base)),
@@ -240,7 +263,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
         defaults[prop.key] = false;
       }
     }
-    await onCreateRecord(getBaseSourceFolder(base), 'Yeni Kayıt', {
+    await onCreateRecord(getBaseSourceFolder(base), isEn ? 'New Record' : 'Yeni Kayıt', {
       ...defaults,
       ...overrides,
     });
@@ -279,16 +302,16 @@ export const BaseView: React.FC<BaseViewProps> = ({
         ? toStringList(raw)
         : raw
           ? [String(raw)]
-          : ['Atanmamış'];
+          : [UNASSIGNED_COL_KEY];
       for (const v of vals) {
         if (!seen.has(v)) {
-          seen.set(v, { value: v, color: v === 'Atanmamış' ? 'slate' : 'terracotta' });
+          seen.set(v, { value: v, color: v === UNASSIGNED_COL_KEY ? 'slate' : 'terracotta' });
         }
       }
     }
 
     if (seen.size === 0) {
-      seen.set('Atanmamış', { value: 'Atanmamış', color: 'slate' });
+      seen.set(UNASSIGNED_COL_KEY, { value: UNASSIGNED_COL_KEY, color: 'slate' });
     }
     return Array.from(seen.values());
   }, [activeGroupProp, visibleRecords]);
@@ -350,7 +373,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 type="button"
                 onClick={() => setIconPickerOpen((v) => !v)}
                 className="mt-0.5 p-1.5 -m-1 rounded-lg hover:bg-[var(--notion-hover)] text-[var(--text-primary)] transition cursor-pointer outline-none flex items-center justify-center"
-                title="Base ikonunu değiştir"
+                title={isEn ? 'Change base icon' : 'Base ikonunu değiştir'}
               >
                 <AppIcon icon={base.icon} fallback="database" size={28} strokeWidth={1.6} />
               </button>
@@ -366,7 +389,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                       onUpdateBaseConfig({ ...base, icon: 'ms:database' });
                       setIconPickerOpen(false);
                     }}
-                    clearLabel="Sıfırla"
+                    clearLabel={isEn ? 'Reset' : 'Sıfırla'}
                   />
                 </div>
               )}
@@ -390,7 +413,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                       e.currentTarget.blur();
                     }
                   }}
-                  placeholder="Base adı..."
+                  placeholder={isEn ? 'Base name...' : 'Base adı...'}
                   className="block flex-1 min-w-0 bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words text-3xl font-bold tracking-[-0.025em] leading-[1.28] pt-[0.04em] pb-[0.12em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
                 />
                 <span className="mt-2.5 text-[10px] font-mono-code uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold shrink-0">
@@ -409,7 +432,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     e.currentTarget.blur();
                   }
                 }}
-                placeholder="Açıklama ekle..."
+                placeholder={isEn ? 'Add a description...' : 'Açıklama ekle...'}
                 className="w-full max-w-3xl bg-transparent border-none outline-none text-xs text-[var(--text-muted)] focus:text-[var(--text-secondary)] placeholder:text-[var(--text-muted)]/50 mt-1 transition-colors"
               />
             </div>
@@ -421,7 +444,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-semibold transition cursor-pointer"
           >
             <Plus size={14} />
-            Yeni Not
+            {isEn ? 'New Note' : 'Yeni Not'}
           </button>
         </div>
 
@@ -456,14 +479,14 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     onChange={(e) =>
                       patchActiveView({ tableGroupBy: e.target.value || undefined })
                     }
-                    title="Tablo satırlarını grupla"
+                    title={isEn ? 'Group table rows' : 'Tablo satırlarını grupla'}
                     className={`rounded-md px-2 py-1 text-xs outline-none cursor-pointer transition max-w-[120px] ${
                       activeView.tableGroupBy
                         ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
                         : 'bg-transparent hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    <option value="">Grupla</option>
+                    <option value="">{isEn ? 'Group' : 'Grupla'}</option>
                     {groupableProps.map((p) => (
                       <option key={p.key} value={p.key}>
                         {p.label}
@@ -477,7 +500,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   <select
                     value={activeGroupProp?.key || ''}
                     onChange={(e) => patchActiveView({ groupBy: e.target.value })}
-                    title="Gruplama özelliği"
+                    title={isEn ? 'Group by property' : 'Gruplama özelliği'}
                     className="bg-transparent hover:bg-[var(--notion-hover)] rounded px-2 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] outline-none cursor-pointer max-w-[120px]"
                   >
                     {groupableProps.map((p) => (
@@ -507,7 +530,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Ara..."
+                    placeholder={isEn ? 'Search...' : 'Ara...'}
                     className="pl-6 pr-2 py-1 rounded bg-transparent hover:bg-[var(--notion-hover)] focus:bg-[var(--vsc-sidebar-bg)] border border-transparent focus:border-[var(--vsc-border-strong)] text-xs text-[var(--text-primary)] outline-none w-28 focus:w-44 transition-all"
                   />
                 </div>
@@ -523,7 +546,15 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   return next;
                 })
               }
-              title={toolsCollapsed ? 'Araçları aç' : 'Araçları gizle'}
+              title={
+                toolsCollapsed
+                  ? isEn
+                    ? 'Show tools'
+                    : 'Araçları aç'
+                  : isEn
+                    ? 'Hide tools'
+                    : 'Araçları gizle'
+              }
               className="relative p-1 rounded-md hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
             >
               {toolsCollapsed ? <ChevronLeft size={14} /> : <ChevronRight size={14} />}
@@ -578,15 +609,16 @@ export const BaseView: React.FC<BaseViewProps> = ({
         {activeView.type === 'board' && activeGroupProp && (
           <div className="flex gap-4 items-start overflow-x-auto pb-4 min-h-full">
             {boardColumns.map((col) => {
+              const isUnassigned = col.value === UNASSIGNED_COL_KEY;
               const colCards = visibleRecords.filter((r) => {
                 const raw = r.frontmatter[activeGroupProp.key];
                 if (Array.isArray(raw)) {
                   const list = toStringList(raw);
                   return list.length === 0
-                    ? col.value === 'Atanmamış'
+                    ? isUnassigned
                     : list.includes(col.value);
                 }
-                const val = raw ? String(raw) : 'Atanmamış';
+                const val = raw ? String(raw) : UNASSIGNED_COL_KEY;
                 return val === col.value;
               });
               const colColors = getOptionColors(activeGroupProp.options, col.value);
@@ -609,7 +641,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     setDraggedNoteId(null);
                     if (!noteId) return;
                     const patchValue =
-                      col.value === 'Atanmamış'
+                      isUnassigned
                         ? null
                         : activeGroupProp.type === 'multi_select'
                           ? [col.value]
@@ -617,7 +649,12 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     await onUpdateNoteFrontmatter(noteId, {
                       [activeGroupProp.key]: patchValue,
                       ...(activeGroupProp.type === 'status'
-                        ? { done: col.value === 'Tamamlandı' }
+                        ? {
+                            done:
+                              col.value === 'Tamamlandı' ||
+                              col.value === 'Finished' ||
+                              col.value === 'Done',
+                          }
                         : {}),
                     });
                   }}
@@ -633,7 +670,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         className="w-1.5 h-1.5 rounded-full shrink-0"
                         style={{ backgroundColor: colColors.dot }}
                       />
-                      {col.value}
+                      {isUnassigned ? unassignedLabel : col.value}
                     </span>
                     <span className="text-xs font-mono-code text-[var(--text-muted)]">
                       {colCards.length}
@@ -696,7 +733,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     onClick={() =>
                       handleQuickAdd({
                         [activeGroupProp.key]:
-                          col.value === 'Atanmamış'
+                          isUnassigned
                             ? null
                             : activeGroupProp.type === 'multi_select'
                               ? [col.value]
@@ -705,7 +742,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     }
                     className="mt-2 w-full py-1.5 px-2 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] transition cursor-pointer flex items-center gap-1"
                   >
-                    <Plus size={13} /> Yeni
+                    <Plus size={13} /> {isEn ? 'New' : 'Yeni'}
                   </button>
                 </div>
               );
@@ -783,7 +820,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
               className="min-h-[190px] rounded-xl border border-dashed border-[var(--vsc-border-strong)] hover:border-[var(--accent)] hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex flex-col items-center justify-center gap-1.5 text-xs transition cursor-pointer"
             >
               <Plus size={18} />
-              Yeni Kart
+              {isEn ? 'New Card' : 'Yeni Kart'}
             </button>
           </div>
         )}
@@ -810,7 +847,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
             <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60">
               <div className="flex items-center gap-3">
                 <h3 className="text-lg font-bold text-[var(--text-primary)]">
-                  {TR_MONTHS[calMonth]} {calYear}
+                  {months[calMonth]} {calYear}
                 </h3>
                 <button
                   type="button"
@@ -821,7 +858,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   }}
                   className="text-xs px-2 py-0.5 rounded border border-[var(--vsc-border)] hover:border-[var(--accent)] text-[var(--text-secondary)] cursor-pointer"
                 >
-                  Bugün
+                  {isEn ? 'Today' : 'Bugün'}
                 </button>
                 {dateProps.length > 1 && (
                   <select
@@ -833,7 +870,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   >
                     {dateProps.map((dp) => (
                       <option key={dp.key} value={dp.key}>
-                        Tarih: {dp.label}
+                        {isEn ? `Date: ${dp.label}` : `Tarih: ${dp.label}`}
                       </option>
                     ))}
                   </select>
@@ -868,7 +905,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
             </div>
 
             <div className="grid grid-cols-7 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/35">
-              {TR_WEEKDAYS.map((day) => (
+              {weekdays.map((day) => (
                 <div
                   key={day}
                   className="py-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] text-center"

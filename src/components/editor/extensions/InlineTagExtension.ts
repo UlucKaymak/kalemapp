@@ -58,11 +58,14 @@ function buildTagDecorations(doc: PMNode): DecorationSet {
       const from = pos + match.index + prefix.length;
       const to = from + fullTag.length;
 
+      const isEn = typeof document !== 'undefined' && document.documentElement.lang === 'en';
       decorations.push(
         Decoration.inline(from, to, {
           class: 'terracota-inline-tag',
           'data-tag': tagName.toLowerCase(),
-          title: `Etiket: #${tagName} (⌘+Tık ile etiketleri aç)`,
+          title: isEn
+            ? `Tag: #${tagName} (⌘+Click to open tags)`
+            : `Etiket: #${tagName} (⌘+Tık ile etiketleri aç)`,
         })
       );
     }

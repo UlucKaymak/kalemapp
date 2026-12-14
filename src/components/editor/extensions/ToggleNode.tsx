@@ -6,6 +6,7 @@ import {
   type NodeViewProps,
 } from '@tiptap/react';
 import React, { useState } from 'react';
+import { useI18n } from '@/lib/i18n';
 import { ChevronRight } from 'lucide-react';
 
 declare module '@tiptap/core' {
@@ -17,8 +18,10 @@ declare module '@tiptap/core' {
 }
 
 const ToggleView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
   const [open, setOpen] = useState(true);
-  const summary = String(node.attrs.summary || 'Toggle');
+  const summary = String(node.attrs.summary ?? '');
   const blockColor = node.attrs.blockColor ? String(node.attrs.blockColor) : undefined;
   const blockBg = node.attrs.blockBg ? String(node.attrs.blockBg) : undefined;
 
@@ -33,7 +36,7 @@ const ToggleView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
           type="button"
           onClick={() => setOpen((prev) => !prev)}
           className="w-6 h-6 rounded hover:bg-[var(--notion-hover)] flex items-center justify-center transition cursor-pointer text-[var(--text-primary)] shrink-0"
-          title={open ? 'Daralt' : 'Genişlet'}
+          title={open ? (isEn ? 'Collapse' : 'Daralt') : isEn ? 'Expand' : 'Genişlet'}
         >
           <ChevronRight
             size={14}
@@ -46,7 +49,7 @@ const ToggleView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
           value={summary}
           onChange={(e) => updateAttributes({ summary: e.target.value })}
           className="bg-transparent border-none outline-none font-medium text-[16px] flex-1 text-[var(--text-primary)]"
-          placeholder="Toggle başlığı..."
+          placeholder={isEn ? 'Toggle title...' : 'Toggle başlığı...'}
         />
       </div>
       <div
@@ -68,8 +71,8 @@ export const ToggleNode = Node.create({
   addAttributes() {
     return {
       summary: {
-        default: 'Detaylar',
-        parseHTML: (el) => el.getAttribute('data-summary') || 'Detaylar',
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-summary') || '',
         renderHTML: (attrs) => ({ 'data-summary': attrs.summary }),
       },
     };
@@ -98,7 +101,7 @@ export const ToggleNode = Node.create({
         ({ commands }) => {
           return commands.insertContent({
             type: this.name,
-            attrs: { summary: attrs?.summary || 'Toggle listesi' },
+            attrs: { summary: attrs?.summary ?? '' },
             content: [{ type: 'paragraph' }],
           });
         },

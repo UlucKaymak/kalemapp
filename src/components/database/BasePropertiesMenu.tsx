@@ -8,6 +8,7 @@ import type {
   BaseViewConfig,
 } from '@shared/types';
 import { useDismissable } from '@/hooks/useDismissable';
+import { useI18n } from '@/lib/i18n';
 import { Eye, EyeOff, GripVertical, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react';
 
 export function reorderBaseProperties(
@@ -25,31 +26,31 @@ export function reorderBaseProperties(
   return next;
 }
 
-export const PROPERTY_TYPE_OPTIONS: { type: BasePropertyType; label: string }[] = [
-  { type: 'text', label: 'Metin (Text)' },
-  { type: 'number', label: 'Sayı (Number)' },
-  { type: 'select', label: 'Seçim (Select)' },
-  { type: 'multi_select', label: 'Çoklu seçim (Multi-select)' },
-  { type: 'status', label: 'Durum (Status)' },
-  { type: 'priority', label: 'Öncelik (Priority)' },
-  { type: 'date', label: 'Tarih (Date)' },
-  { type: 'person', label: 'Kişi (Person)' },
-  { type: 'files', label: 'Dosya & medya' },
-  { type: 'checkbox', label: 'Onay kutusu (Checkbox)' },
-  { type: 'url', label: 'URL' },
-  { type: 'email', label: 'E-posta (Email)' },
-  { type: 'phone', label: 'Telefon (Phone)' },
-  { type: 'formula', label: 'Formül (Formula)' },
-  { type: 'relation', label: 'İlişki (Relation)' },
-  { type: 'rollup', label: 'Özet (Rollup)' },
-  { type: 'created_time', label: 'Oluşturulma zamanı' },
-  { type: 'created_by', label: 'Oluşturan' },
-  { type: 'last_edited_time', label: 'Son düzenleme zamanı' },
-  { type: 'last_edited_by', label: 'Son düzenleyen' },
-  { type: 'button', label: 'Düğme (Button)' },
-  { type: 'place', label: 'Konum (Place)' },
-  { type: 'id', label: 'ID' },
-  { type: 'tags', label: 'Etiketler (#tags)' },
+export const PROPERTY_TYPE_OPTIONS: { type: BasePropertyType; label: string; enLabel: string }[] = [
+  { type: 'text', label: 'Metin (Text)', enLabel: 'Text' },
+  { type: 'number', label: 'Sayı (Number)', enLabel: 'Number' },
+  { type: 'select', label: 'Seçim (Select)', enLabel: 'Select' },
+  { type: 'multi_select', label: 'Çoklu seçim (Multi-select)', enLabel: 'Multi-select' },
+  { type: 'status', label: 'Durum (Status)', enLabel: 'Status' },
+  { type: 'priority', label: 'Öncelik (Priority)', enLabel: 'Priority' },
+  { type: 'date', label: 'Tarih (Date)', enLabel: 'Date' },
+  { type: 'person', label: 'Kişi (Person)', enLabel: 'Person' },
+  { type: 'files', label: 'Dosya & medya', enLabel: 'Files & media' },
+  { type: 'checkbox', label: 'Onay kutusu (Checkbox)', enLabel: 'Checkbox' },
+  { type: 'url', label: 'URL', enLabel: 'URL' },
+  { type: 'email', label: 'E-posta (Email)', enLabel: 'Email' },
+  { type: 'phone', label: 'Telefon (Phone)', enLabel: 'Phone' },
+  { type: 'formula', label: 'Formül (Formula)', enLabel: 'Formula' },
+  { type: 'relation', label: 'İlişki (Relation)', enLabel: 'Relation' },
+  { type: 'rollup', label: 'Özet (Rollup)', enLabel: 'Rollup' },
+  { type: 'created_time', label: 'Oluşturulma zamanı', enLabel: 'Created time' },
+  { type: 'created_by', label: 'Oluşturan', enLabel: 'Created by' },
+  { type: 'last_edited_time', label: 'Son düzenleme zamanı', enLabel: 'Last edited time' },
+  { type: 'last_edited_by', label: 'Son düzenleyen', enLabel: 'Last edited by' },
+  { type: 'button', label: 'Düğme (Button)', enLabel: 'Button' },
+  { type: 'place', label: 'Konum (Place)', enLabel: 'Place' },
+  { type: 'id', label: 'ID', enLabel: 'ID' },
+  { type: 'tags', label: 'Etiketler (#tags)', enLabel: 'Tags (#tags)' },
 ];
 
 interface BasePropertiesTriggerProps {
@@ -69,6 +70,8 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
   onUpdateBase,
   onChangeView,
 }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
   const [panel, setPanel] = useState<null | 'list' | 'add'>(null);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
   const btnRef = useRef<HTMLButtonElement | null>(null);
@@ -151,9 +154,9 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
             newPropType === 'priority'
           ? {
               options: [
-                { value: 'Seçenek 1', color: 'slate' },
-                { value: 'Seçenek 2', color: 'blue' },
-                { value: 'Seçenek 3', color: 'sage' },
+                { value: isEn ? 'Option 1' : 'Seçenek 1', color: 'slate' },
+                { value: isEn ? 'Option 2' : 'Seçenek 2', color: 'blue' },
+                { value: isEn ? 'Option 3' : 'Seçenek 3', color: 'sage' },
               ],
             }
           : {}),
@@ -183,7 +186,7 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
           type="button"
           onClick={() => setPanel((curr) => (curr ? null : 'add'))}
           className="p-1 rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-          title="Yeni Özellik (Sütun) Ekle"
+          title={isEn ? 'Add New Property (Column)' : 'Yeni Özellik (Sütun) Ekle'}
         >
           <Plus size={13} />
         </button>
@@ -193,10 +196,14 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
           type="button"
           onClick={() => setPanel((curr) => (curr ? null : 'list'))}
           className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] cursor-pointer transition outline-none"
-          title="Özellikleri yönet / sırayı değiştir / sütun ekle"
+          title={
+            isEn
+              ? 'Manage properties / reorder / add column'
+              : 'Özellikleri yönet / sırayı değiştir / sütun ekle'
+          }
         >
           <SlidersHorizontal size={12} />
-          <span>Özellikler</span>
+          <span>{isEn ? 'Properties' : 'Özellikler'}</span>
         </button>
       )}
 
@@ -218,7 +225,7 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
             {panel === 'list' ? (
               <div className="space-y-2">
                 <div className="font-semibold text-[var(--text-primary)] px-0.5">
-                  Özellikler ({base.properties.length})
+                  {isEn ? 'Properties' : 'Özellikler'} ({base.properties.length})
                 </div>
                 <div className="max-h-56 overflow-y-auto space-y-0.5">
                   {base.properties.map((p) => {
@@ -267,7 +274,7 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
                       >
                         <span
                           className="text-[var(--text-muted)] cursor-grab active:cursor-grabbing shrink-0"
-                          title="Sırayı değiştirmek için sürükle"
+                          title={isEn ? 'Drag to reorder' : 'Sırayı değiştirmek için sürükle'}
                         >
                           <GripVertical size={12} />
                         </span>
@@ -288,7 +295,7 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
                             onChangeView({ hiddenProperties: nextHidden });
                           }}
                           className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                          title={hidden ? 'Göster' : 'Gizle'}
+                          title={hidden ? (isEn ? 'Show' : 'Göster') : isEn ? 'Hide' : 'Gizle'}
                         >
                           {hidden ? <EyeOff size={13} /> : <Eye size={13} />}
                         </button>
@@ -296,7 +303,7 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
                           type="button"
                           onClick={() => handleDeleteProperty(p.key)}
                           className="p-1 text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer outline-none"
-                          title="Özelliği sil"
+                          title={isEn ? 'Delete property' : 'Özelliği sil'}
                         >
                           <Trash2 size={12} />
                         </button>
@@ -309,14 +316,14 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
                   onClick={() => setPanel('add')}
                   className="w-full py-1.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] font-medium transition cursor-pointer flex items-center justify-center gap-1 outline-none"
                 >
-                  <Plus size={13} /> Yeni Özellik Ekle
+                  <Plus size={13} /> {isEn ? 'Add New Property' : 'Yeni Özellik Ekle'}
                 </button>
               </div>
             ) : (
               <form onSubmit={handleAddProperty} className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-[var(--text-primary)]">
-                    Yeni Base Özelliği
+                    {isEn ? 'New Base Property' : 'Yeni Base Özelliği'}
                   </span>
                   <button
                     type="button"
@@ -329,21 +336,23 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
 
                 <div>
                   <label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                    Özellik Adı
+                    {isEn ? 'Property Name' : 'Özellik Adı'}
                   </label>
                   <input
                     autoFocus
                     type="text"
                     value={newPropLabel}
                     onChange={(e) => setNewPropLabel(e.target.value)}
-                    placeholder="Örn: Bütçe, Platform, Proje..."
+                    placeholder={
+                      isEn ? 'e.g. Budget, Platform, Project...' : 'Örn: Bütçe, Platform, Proje...'
+                    }
                     className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
                   />
                 </div>
 
                 <div>
                   <label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                    Tip
+                    {isEn ? 'Type' : 'Tip'}
                   </label>
                   <select
                     value={newPropType}
@@ -352,7 +361,7 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
                   >
                     {PROPERTY_TYPE_OPTIONS.map((opt) => (
                       <option key={opt.type} value={opt.type}>
-                        {opt.label}
+                        {isEn ? opt.enLabel : opt.label}
                       </option>
                     ))}
                   </select>
@@ -361,7 +370,7 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
                 {(newPropType === 'number' || newPropType === 'formula') && (
                   <div>
                     <label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                      Sayı Biçimi
+                      {isEn ? 'Number Format' : 'Sayı Biçimi'}
                     </label>
                     <select
                       value={newPropNumberFmt}
@@ -370,10 +379,14 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
                       }
                       className="w-full px-2 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] outline-none"
                     >
-                      <option value="plain">Sade Sayı</option>
-                      <option value="currency_try">Türk Lirası (₺)</option>
-                      <option value="currency_usd">Dolar ($)</option>
-                      <option value="percent">Yüzde (%)</option>
+                      <option value="plain">{isEn ? 'Plain Number' : 'Sade Sayı'}</option>
+                      <option value="currency_try">
+                        {isEn ? 'Turkish Lira (₺)' : 'Türk Lirası (₺)'}
+                      </option>
+                      <option value="currency_usd">
+                        {isEn ? 'US Dollar ($)' : 'Dolar ($)'}
+                      </option>
+                      <option value="percent">{isEn ? 'Percent (%)' : 'Yüzde (%)'}</option>
                     </select>
                   </div>
                 )}
@@ -381,14 +394,14 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
                 {newPropType === 'relation' && (
                   <div>
                     <label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                      Hedef Base (İlişki)
+                      {isEn ? 'Target Base (Relation)' : 'Hedef Base (İlişki)'}
                     </label>
                     <select
                       value={newPropRelation}
                       onChange={(e) => setNewPropRelation(e.target.value)}
                       className="w-full px-2 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] outline-none"
                     >
-                      <option value="">Tüm Vault Notları</option>
+                      <option value="">{isEn ? 'All Vault Notes' : 'Tüm Vault Notları'}</option>
                       {allBases.map((b) => (
                         <option key={b.id} value={b.id}>
                           {b.icon} {b.name}
@@ -401,13 +414,13 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
                 {newPropType === 'formula' && (
                   <div>
                     <label className="block text-[11px] text-[var(--text-muted)] mb-1">
-                      Formül İfadesi
+                      {isEn ? 'Formula Expression' : 'Formül İfadesi'}
                     </label>
                     <input
                       type="text"
                       value={newPropFormula}
                       onChange={(e) => setNewPropFormula(e.target.value)}
-                      placeholder="Örn: adet * fiyat"
+                      placeholder={isEn ? 'e.g. qty * price' : 'Örn: adet * fiyat'}
                       className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] font-mono-code text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
                     />
                   </div>
@@ -419,13 +432,13 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
                     onClick={() => setPanel('list')}
                     className="px-2.5 py-1 rounded-md text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
                   >
-                    Geri
+                    {isEn ? 'Back' : 'Geri'}
                   </button>
                   <button
                     type="submit"
                     className="px-3 py-1 rounded-md bg-[var(--accent)] text-[var(--accent-fg)] font-medium cursor-pointer outline-none"
                   >
-                    Oluştur
+                    {isEn ? 'Create' : 'Oluştur'}
                   </button>
                 </div>
               </form>

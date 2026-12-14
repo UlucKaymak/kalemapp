@@ -394,7 +394,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                 onCreateNote(node.path);
               }}
               className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-              title="Klasöre yeni sayfa ekle"
+              title={isEn ? 'New page in folder' : 'Klasöre yeni sayfa ekle'}
             >
               <FilePlus size={12} />
             </button>
@@ -570,7 +570,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                   onNewPageAction ? onNewPageAction(e.currentTarget) : onCreateNote('')
                 }
                 className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                title="Yeni Sayfa (⌘N)"
+                title={t('tab.newPage')}
               >
                 <FilePlus size={14} />
               </button>
@@ -580,7 +580,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                 type="button"
                 onClick={() => onCreateFolder('')}
                 className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                title="Yeni Klasör"
+                title={isEn ? 'New Folder' : 'Yeni Klasör'}
               >
                 <FolderPlus size={14} />
               </button>
@@ -590,7 +590,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                 type="button"
                 onClick={() => onCreateDatabase()}
                 className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                title="Yeni Base Oluştur (.base)"
+                title={isEn ? 'Create New Base (.base)' : 'Yeni Base Oluştur (.base)'}
               >
                 <Database size={14} />
               </button>
@@ -600,7 +600,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                 type="button"
                 onClick={() => onCreateCanvas('')}
                 className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                title="Yeni Canvas (Obsidian / Miro)"
+                title={isEn ? 'New Canvas (Obsidian / Miro)' : 'Yeni Canvas (Obsidian / Miro)'}
               >
                 <LayoutDashboard size={14} />
               </button>
@@ -609,7 +609,7 @@ export const SideBar: React.FC<SideBarProps> = ({
               type="button"
               onClick={collapseAllFolders}
               className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-              title="Tüm Klasörleri Daralt"
+              title={isEn ? 'Collapse All Folders' : 'Tüm Klasörleri Daralt'}
             >
               <ChevronsDownUp size={14} />
             </button>
@@ -633,7 +633,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                   className="transition-transform duration-100"
                   style={{ transform: secOpenEditors ? 'rotate(90deg)' : 'rotate(0deg)' }}
                 />
-                <span>AÇIK SEKMELER</span>
+                <span>{isEn ? 'OPEN EDITORS' : 'AÇIK SEKMELER'}</span>
                 <span className="ml-auto mr-2 text-[10px] font-mono-code text-[var(--text-muted)]">
                   {openTabs.length}
                 </span>
@@ -659,7 +659,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                             onCloseTab(tab.id);
                           }}
                           className="opacity-0 group-hover:opacity-100 hover:bg-[var(--vsc-subtle)] rounded p-0.5 text-[var(--text-muted)] cursor-pointer"
-                          title="Sekmeyi kapat"
+                          title={isEn ? 'Close tab' : 'Sekmeyi kapat'}
                         >
                           <X size={11} />
                         </button>
@@ -715,7 +715,11 @@ export const SideBar: React.FC<SideBarProps> = ({
                   ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] ring-1 ring-inset ring-[var(--accent)]'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
               }`}
-              title="Kök klasöre taşımak için notu buraya sürükle"
+              title={
+                isEn
+                  ? 'Drag a note here to move to root folder'
+                  : 'Kök klasöre taşımak için notu buraya sürükle'
+              }
             >
               <ChevronRight
                 size={13}
@@ -917,7 +921,7 @@ export const SideBar: React.FC<SideBarProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tüm notlarda ara..."
+              placeholder={isEn ? 'Search all notes...' : 'Tüm notlarda ara...'}
               className="w-full pl-8 pr-7 py-1.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] outline-none"
             />
             {searchQuery && (
@@ -933,8 +937,12 @@ export const SideBar: React.FC<SideBarProps> = ({
 
           <div className="text-[11px] text-[var(--text-muted)] mb-2">
             {searchQuery
-              ? `${searchResults.length} sonuç bulundu`
-              : 'Aramak için yazmaya başla'}
+              ? isEn
+                ? `${searchResults.length} ${searchResults.length === 1 ? 'result' : 'results'} found`
+                : `${searchResults.length} sonuç bulundu`
+              : isEn
+                ? 'Start typing to search'
+                : 'Aramak için yazmaya başla'}
           </div>
 
           <div className="flex-1 overflow-y-auto space-y-1">
@@ -1293,7 +1301,9 @@ export const SideBar: React.FC<SideBarProps> = ({
         <div className="flex-1 overflow-y-auto py-1">
           {allTags.length === 0 ? (
             <div className="px-4 py-6 text-xs text-[var(--text-muted)] italic">
-              Henüz etiket yok. Notlarda #etiket kullan.
+              {isEn
+                ? 'No tags yet. Use #tag in your notes.'
+                : 'Henüz etiket yok. Notlarda #etiket kullan.'}
             </div>
           ) : (
             allTags.map((item) => {
@@ -1417,7 +1427,9 @@ export const SideBar: React.FC<SideBarProps> = ({
                     )}
                   </div>
                   <div className="text-[11px] text-[var(--text-muted)] mt-1">
-                    {count} not · {db.views?.length || 1} görünüm
+                    {isEn
+                      ? `${count} ${count === 1 ? 'note' : 'notes'} · ${db.views?.length || 1} ${(db.views?.length || 1) === 1 ? 'view' : 'views'}`
+                      : `${count} not · ${db.views?.length || 1} görünüm`}
                   </div>
                 </button>
               );
@@ -1508,7 +1520,7 @@ export const SideBar: React.FC<SideBarProps> = ({
       <div
         onMouseDown={onStartResize}
         className="absolute top-0 right-0 bottom-0 w-[4px] cursor-col-resize hover:bg-[var(--accent)]/60 transition-colors z-30"
-        title="Genişliği ayarla"
+        title={isEn ? 'Resize sidebar' : 'Genişliği ayarla'}
       />
 
       {/* Right-Click Context Menu Portal (Rename / Reveal / Delete) */}
@@ -1549,7 +1561,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                   className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
                 >
                   <Database size={13} className="text-[var(--text-secondary)]" />
-                  <span>Yeni Base (.base)</span>
+                  <span>{isEn ? 'New Base (.base)' : 'Yeni Base (.base)'}</span>
                 </button>
                 {onCreateCanvas && (
                   <button
@@ -1563,7 +1575,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                     className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
                   >
                     <LayoutDashboard size={13} className="text-[var(--text-secondary)]" />
-                    <span>Yeni Canvas</span>
+                    <span>{isEn ? 'New Canvas' : 'Yeni Canvas'}</span>
                   </button>
                 )}
               </>

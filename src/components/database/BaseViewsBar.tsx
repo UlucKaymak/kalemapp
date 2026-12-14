@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { BaseConfig, BaseViewConfig, BaseViewType } from '@shared/types';
 import { useDismissable } from '@/hooks/useDismissable';
+import { useI18n } from '@/lib/i18n';
 import {
   Calendar,
   Columns3,
@@ -16,13 +17,13 @@ import {
 
 export const VIEW_TYPE_META: Record<
   BaseViewType,
-  { label: string; icon: React.ComponentType<{ size?: number }> }
+  { label: string; enLabel: string; icon: React.ComponentType<{ size?: number }> }
 > = {
-  table: { label: 'Tablo', icon: Table2 },
-  board: { label: 'Pano', icon: Columns3 },
-  gallery: { label: 'Galeri', icon: LayoutGrid },
-  list: { label: 'Liste', icon: ListIcon },
-  calendar: { label: 'Takvim', icon: Calendar },
+  table: { label: 'Tablo', enLabel: 'Table', icon: Table2 },
+  board: { label: 'Pano', enLabel: 'Board', icon: Columns3 },
+  gallery: { label: 'Galeri', enLabel: 'Gallery', icon: LayoutGrid },
+  list: { label: 'Liste', enLabel: 'List', icon: ListIcon },
+  calendar: { label: 'Takvim', enLabel: 'Calendar', icon: Calendar },
 };
 
 const VIEW_TYPES: BaseViewType[] = ['table', 'board', 'gallery', 'list', 'calendar'];
@@ -101,6 +102,11 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
   onSelectView,
   onUpdateBase,
 }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  const viewTypeLabel = (t: BaseViewType) =>
+    isEn ? VIEW_TYPE_META[t].enLabel : VIEW_TYPE_META[t].label;
+
   const [addOpen, setAddOpen] = useState(false);
   const [newViewName, setNewViewName] = useState('');
   const [newViewType, setNewViewType] = useState<BaseViewType>('table');
@@ -136,7 +142,7 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
   const handleAddView = (e: React.FormEvent) => {
     e.preventDefault();
     const id = `view-${Date.now()}`;
-    const name = newViewName.trim() || VIEW_TYPE_META[newViewType].label;
+    const name = newViewName.trim() || viewTypeLabel(newViewType);
     const newView: BaseViewConfig = {
       id,
       name,
@@ -179,7 +185,7 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
     const copy: BaseViewConfig = {
       ...view,
       id,
-      name: `${view.name} (Kopya)`,
+      name: isEn ? `${view.name} (Copy)` : `${view.name} (Kopya)`,
       filters: view.filters.map((f) => ({ ...f, id: `f-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` })),
       sorts: view.sorts.map((s) => ({ ...s })),
       hiddenProperties: [...view.hiddenProperties],
@@ -242,8 +248,12 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
             }}
             title={
               isActive
-                ? 'Görünümü düzenlemek için tıkla veya sağ tıkla'
-                : `${v.name} görünümüne geç (sağ tık: seçenekler)`
+                ? isEn
+                  ? 'Click or right-click to edit view'
+                  : 'Görünümü düzenlemek için tıkla veya sağ tıkla'
+                : isEn
+                  ? `Switch to ${v.name} view (right-click: options)`
+                  : `${v.name} görünümüne geç (sağ tık: seçenekler)`
             }
             className={
               isInline
@@ -270,7 +280,7 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
                   handleDeleteView(v.id);
                 }}
                 className="opacity-0 group-hover:opacity-65 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
-                title="Görünümü kaldır"
+                title={isEn ? 'Remove view' : 'Görünümü kaldır'}
               >
                 <X size={isInline ? 9.5 : 10.5} />
               </button>
@@ -294,7 +304,7 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
         className={`rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition shrink-0 outline-none ${
           isInline ? 'p-1 ml-0.5' : 'p-1.5 ml-1'
         }`}
-        title="Yeni görünüm ekle"
+        title={isEn ? 'Add new view' : 'Yeni görünüm ekle'}
       >
         <Plus size={isInline ? 12 : 14} />
       </button>
@@ -308,7 +318,7 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
         >
           <form onSubmit={handleAddView} className="space-y-2.5">
             <div className="font-semibold text-[var(--text-primary)] px-0.5">
-              Yeni Görünüm Ekle
+              {isEn ? 'Add New View' : 'Yeni Görünüm Ekle'}
             </div>
 
             <input
@@ -316,7 +326,7 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
               type="text"
               value={newViewName}
               onChange={(e) => setNewViewName(e.target.value)}
-              placeholder="Görünüm adı (ör. Aktif Sprint)"
+              placeholder={isEn ? 'View name (e.g. Active Sprint)' : 'Görünüm adı (ör. Aktif Sprint)'}
               className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
             />
 
@@ -329,7 +339,7 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
                     key={t}
                     type="button"
                     onClick={() => setNewViewType(t)}
-                    title={VIEW_TYPE_META[t].label}
+                    title={viewTypeLabel(t)}
                     className={`py-2 px-1 rounded-md border flex flex-col items-center gap-1 cursor-pointer transition outline-none ${
                       selected
                         ? 'border-[var(--accent)] bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
@@ -338,7 +348,7 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
                   >
                     <Icon size={13} />
                     <span className="text-[9.5px] leading-none">
-                      {VIEW_TYPE_META[t].label}
+                      {viewTypeLabel(t)}
                     </span>
                   </button>
                 );
@@ -351,13 +361,13 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
                 onClick={closeAdd}
                 className="px-2.5 py-1 rounded-md text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
               >
-                İptal
+                {isEn ? 'Cancel' : 'İptal'}
               </button>
               <button
                 type="submit"
                 className="px-3 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] font-medium cursor-pointer outline-none"
               >
-                Ekle
+                {isEn ? 'Add' : 'Ekle'}
               </button>
             </div>
           </form>
@@ -374,7 +384,7 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
           <div className="space-y-2.5">
             <div>
               <div className="text-[10.5px] text-[var(--text-muted)] mb-1 px-0.5">
-                Görünüm Adı
+                {isEn ? 'View Name' : 'Görünüm Adı'}
               </div>
               <form
                 onSubmit={(e) => {
@@ -396,7 +406,7 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
 
             <div>
               <div className="text-[10.5px] text-[var(--text-muted)] mb-1 px-0.5">
-                Düzen
+                {isEn ? 'Layout' : 'Düzen'}
               </div>
               <div className="grid grid-cols-5 gap-1">
                 {VIEW_TYPES.map((t) => {
@@ -407,7 +417,7 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
                       key={t}
                       type="button"
                       onClick={() => handleChangeViewType(menuView.id, t)}
-                      title={VIEW_TYPE_META[t].label}
+                      title={viewTypeLabel(t)}
                       className={`py-1.5 rounded-md border flex flex-col items-center gap-0.5 cursor-pointer transition outline-none ${
                         active
                           ? 'border-[var(--accent)] bg-[var(--vsc-hover)] text-[var(--text-primary)]'
@@ -416,7 +426,7 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
                     >
                       <Icon size={12} />
                       <span className="text-[9px] leading-none">
-                        {VIEW_TYPE_META[t].label}
+                        {viewTypeLabel(t)}
                       </span>
                     </button>
                   );
@@ -431,7 +441,7 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
                 className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
               >
                 <Copy size={12} className="text-[var(--text-secondary)]" />
-                <span>Görünümü Çoğalt</span>
+                <span>{isEn ? 'Duplicate View' : 'Görünümü Çoğalt'}</span>
               </button>
 
               {base.views.length > 1 && (
@@ -441,7 +451,7 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
                   className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer outline-none"
                 >
                   <Trash2 size={12} />
-                  <span>Görünümü Sil</span>
+                  <span>{isEn ? 'Delete View' : 'Görünümü Sil'}</span>
                 </button>
               )}
             </div>

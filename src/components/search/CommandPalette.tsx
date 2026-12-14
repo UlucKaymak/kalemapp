@@ -171,7 +171,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             id: `canvas:${c.id}`,
             kind: 'database',
             title: c.name,
-            subtitle: `Canvas · ${c.nodeCount} kart · ${c.edgeCount} bağ`,
+            subtitle:
+              locale === 'en'
+                ? `Canvas · ${c.nodeCount} ${c.nodeCount === 1 ? 'card' : 'cards'} · ${c.edgeCount} ${c.edgeCount === 1 ? 'link' : 'links'}`
+                : `Canvas · ${c.nodeCount} kart · ${c.edgeCount} bağ`,
             icon: <LayoutDashboard size={14} className="text-[var(--accent)]" />,
             run: () => {
               onSelectCanvas?.(c.id);

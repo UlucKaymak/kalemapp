@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import type { BasePropertyDef, BasePropertyType } from '@shared/types';
 import { useDismissable } from '@/hooks/useDismissable';
+import { useI18n } from '@/lib/i18n';
 import { PropertyTypeIcon } from './BasePropertyCell';
 import { Plus, Search, X } from 'lucide-react';
 
@@ -58,10 +59,13 @@ export function slugifyPropertyKey(label: string, existingKeys: string[]): strin
 export function buildNewPropertyDef(
   rawLabel: string,
   type: BasePropertyType,
-  existingKeys: string[]
+  existingKeys: string[],
+  isEn = false
 ): BasePropertyDef {
   const meta = NOTION_PROPERTY_TYPES.find((m) => m.type === type);
-  const defaultLabel = meta?.label || 'Özellik';
+  const defaultLabel = isEn
+    ? meta?.enLabel || 'Property'
+    : meta?.label || 'Özellik';
   const label = rawLabel.trim() || defaultLabel;
   const key = slugifyPropertyKey(label, existingKeys);
 
@@ -81,9 +85,9 @@ export function buildNewPropertyDef(
       : type === 'select' || type === 'multi_select' || type === 'priority'
         ? {
             options: [
-              { value: 'Seçenek 1', color: 'slate' },
-              { value: 'Seçenek 2', color: 'blue' },
-              { value: 'Seçenek 3', color: 'sage' },
+              { value: isEn ? 'Option 1' : 'Seçenek 1', color: 'slate' },
+              { value: isEn ? 'Option 2' : 'Seçenek 2', color: 'blue' },
+              { value: isEn ? 'Option 3' : 'Seçenek 3', color: 'sage' },
             ],
           }
         : {}),
@@ -108,9 +112,12 @@ export const AddPropertyPopover: React.FC<AddPropertyPopoverProps> = ({
   forceOpen = false,
   onCloseForceOpen,
   iconOnly = false,
-  buttonLabel = 'Özellik ekle',
+  buttonLabel,
   onCreateProperty,
 }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  const resolvedButtonLabel = buttonLabel ?? (isEn ? 'Add property' : 'Özellik ekle');
   const [open, setOpen] = useState(false);
   const [nameInput, setNameInput] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -200,7 +207,7 @@ export const AddPropertyPopover: React.FC<AddPropertyPopoverProps> = ({
   }, [isOpen]);
 
   const commitType = (type: BasePropertyType) => {
-    const def = buildNewPropertyDef(nameInput, type, existingKeys);
+    const def = buildNewPropertyDef(nameInput, type, existingKeys, isEn);
     onCreateProperty(def);
     close();
   };
@@ -233,7 +240,7 @@ export const AddPropertyPopover: React.FC<AddPropertyPopoverProps> = ({
           type="button"
           onClick={() => (isOpen ? close() : setOpen(true))}
           className="p-1 rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-          title="Yeni Özellik (Sütun) Ekle"
+          title={isEn ? 'Add New Property (Column)' : 'Yeni Özellik (Sütun) Ekle'}
         >
           <Plus size={13} />
         </button>
@@ -249,7 +256,7 @@ export const AddPropertyPopover: React.FC<AddPropertyPopoverProps> = ({
           }`}
         >
           <Plus size={14} className="opacity-80" />
-          <span>{buttonLabel}</span>
+          <span>{resolvedButtonLabel}</span>
         </button>
       )}
 
@@ -274,7 +281,7 @@ export const AddPropertyPopover: React.FC<AddPropertyPopoverProps> = ({
             <div className="p-2.5 pb-1.5 flex items-center gap-2 shrink-0">
               <div
                 className="w-8 h-8 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-bg)]/45 flex items-center justify-center shrink-0 text-[var(--text-primary)]"
-                title={filteredTypes[clampedIndex]?.label}
+                title={isEn ? filteredTypes[clampedIndex]?.enLabel : filteredTypes[clampedIndex]?.label}
               >
                 <PropertyTypeIcon type={highlightedType} size={15} className="opacity-90" />
               </div>
@@ -283,7 +290,7 @@ export const AddPropertyPopover: React.FC<AddPropertyPopoverProps> = ({
                 type="text"
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
-                placeholder="Özellik adı"
+                placeholder={isEn ? 'Property name' : 'Özellik adı'}
                 className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-[var(--accent)] bg-[var(--vsc-bg)]/45 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none ring-1 ring-[var(--accent)]/35"
               />
             </div>
@@ -301,7 +308,7 @@ export const AddPropertyPopover: React.FC<AddPropertyPopoverProps> = ({
                       setTypeQuery(e.target.value);
                       setActiveIndex(0);
                     }}
-                    placeholder="Tür ara..."
+                    placeholder={isEn ? 'Search type...' : 'Tür ara...'}
                     className="flex-1 min-w-0 bg-transparent text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
                   />
                   <button
@@ -312,7 +319,7 @@ export const AddPropertyPopover: React.FC<AddPropertyPopoverProps> = ({
                       nameInputRef.current?.focus();
                     }}
                     className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                    title="Aramayı kapat"
+                    title={isEn ? 'Close search' : 'Aramayı kapat'}
                   >
                     <X size={11} />
                   </button>
@@ -320,7 +327,7 @@ export const AddPropertyPopover: React.FC<AddPropertyPopoverProps> = ({
               ) : (
                 <>
                   <span className="text-[11.5px] font-medium text-[var(--text-muted)]">
-                    Tür
+                    {isEn ? 'Type' : 'Tür'}
                   </span>
                   <button
                     type="button"
@@ -329,7 +336,7 @@ export const AddPropertyPopover: React.FC<AddPropertyPopoverProps> = ({
                       window.setTimeout(() => searchInputRef.current?.focus(), 10);
                     }}
                     className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none transition"
-                    title="Özellik türü ara"
+                    title={isEn ? 'Search property type' : 'Özellik türü ara'}
                   >
                     <Search size={12} />
                   </button>
@@ -341,7 +348,7 @@ export const AddPropertyPopover: React.FC<AddPropertyPopoverProps> = ({
             <div className="flex-1 overflow-y-auto px-1.5 pb-1.5 space-y-0.5">
               {filteredTypes.length === 0 ? (
                 <div className="px-2.5 py-4 text-center text-xs text-[var(--text-muted)]">
-                  Eşleşen tür bulunamadı.
+                  {isEn ? 'No matching type found.' : 'Eşleşen tür bulunamadı.'}
                 </div>
               ) : (
                 filteredTypes.map((item, idx) => {
@@ -363,7 +370,7 @@ export const AddPropertyPopover: React.FC<AddPropertyPopoverProps> = ({
                         size={15}
                         className="shrink-0 text-[var(--text-secondary)]"
                       />
-                      <span className="truncate">{item.label}</span>
+                      <span className="truncate">{isEn ? item.enLabel : item.label}</span>
                     </button>
                   );
                 })

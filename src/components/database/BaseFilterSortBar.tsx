@@ -10,6 +10,7 @@ import type {
   BaseViewConfig,
 } from '@shared/types';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { useI18n } from '@/lib/i18n';
 import { resolveRelationFolder } from '@shared/baseEngine';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
@@ -35,22 +36,29 @@ import {
   X,
 } from 'lucide-react';
 
-const ALL_OPERATORS: { value: BaseFilterOperator; label: string }[] = [
-  { value: 'equals', label: 'eşittir' },
-  { value: 'not_equals', label: 'eşit değildir' },
-  { value: 'contains', label: 'içerir' },
-  { value: 'not_contains', label: 'içermez' },
-  { value: 'is_empty', label: 'boş' },
-  { value: 'is_not_empty', label: 'boş değil' },
-  { value: 'gt', label: 'büyüktür (>)' },
-  { value: 'lt', label: 'küçüktür (<)' },
+const ALL_OPERATORS: { value: BaseFilterOperator; label: string; enLabel: string }[] = [
+  { value: 'equals', label: 'eşittir', enLabel: 'is' },
+  { value: 'not_equals', label: 'eşit değildir', enLabel: 'is not' },
+  { value: 'contains', label: 'içerir', enLabel: 'contains' },
+  { value: 'not_contains', label: 'içermez', enLabel: 'does not contain' },
+  { value: 'is_empty', label: 'boş', enLabel: 'is empty' },
+  { value: 'is_not_empty', label: 'boş değil', enLabel: 'is not empty' },
+  { value: 'gt', label: 'büyüktür (>)', enLabel: 'greater than (>)' },
+  { value: 'lt', label: 'küçüktür (<)', enLabel: 'less than (<)' },
 ];
 
-function operatorsForProperty(prop?: BasePropertyDef): { value: BaseFilterOperator; label: string }[] {
+function operatorsForProperty(
+  prop: BasePropertyDef | undefined,
+  isEn: boolean
+): { value: BaseFilterOperator; label: string }[] {
+  const localize = (ops: typeof ALL_OPERATORS) =>
+    ops.map((o) => ({ value: o.value, label: isEn ? o.enLabel : o.label }));
   if (!prop) {
-    return ALL_OPERATORS.filter((o) =>
-      ['contains', 'not_contains', 'equals', 'not_equals', 'is_empty', 'is_not_empty'].includes(
-        o.value
+    return localize(
+      ALL_OPERATORS.filter((o) =>
+        ['contains', 'not_contains', 'equals', 'not_equals', 'is_empty', 'is_not_empty'].includes(
+          o.value
+        )
       )
     );
   }
@@ -59,27 +67,35 @@ function operatorsForProperty(prop?: BasePropertyDef): { value: BaseFilterOperat
     case 'select':
     case 'priority':
     case 'person':
-      return ALL_OPERATORS.filter((o) =>
-        ['equals', 'not_equals', 'is_empty', 'is_not_empty'].includes(o.value)
+      return localize(
+        ALL_OPERATORS.filter((o) =>
+          ['equals', 'not_equals', 'is_empty', 'is_not_empty'].includes(o.value)
+        )
       );
     case 'multi_select':
     case 'tags':
-      return ALL_OPERATORS.filter((o) =>
-        ['contains', 'not_contains', 'is_empty', 'is_not_empty'].includes(o.value)
+      return localize(
+        ALL_OPERATORS.filter((o) =>
+          ['contains', 'not_contains', 'is_empty', 'is_not_empty'].includes(o.value)
+        )
       );
     case 'number':
     case 'formula':
     case 'date':
     case 'created_time':
-      return ALL_OPERATORS.filter((o) =>
-        ['equals', 'not_equals', 'gt', 'lt', 'is_empty', 'is_not_empty'].includes(o.value)
+      return localize(
+        ALL_OPERATORS.filter((o) =>
+          ['equals', 'not_equals', 'gt', 'lt', 'is_empty', 'is_not_empty'].includes(o.value)
+        )
       );
     case 'checkbox':
-      return [{ value: 'equals', label: 'durumu' }];
+      return [{ value: 'equals', label: isEn ? 'is' : 'durumu' }];
     default:
-      return ALL_OPERATORS.filter((o) =>
-        ['contains', 'not_contains', 'equals', 'not_equals', 'is_empty', 'is_not_empty'].includes(
-          o.value
+      return localize(
+        ALL_OPERATORS.filter((o) =>
+          ['contains', 'not_contains', 'equals', 'not_equals', 'is_empty', 'is_not_empty'].includes(
+            o.value
+          )
         )
       );
   }
@@ -100,24 +116,26 @@ function defaultOperatorForProperty(prop?: BasePropertyDef): BaseFilterOperator 
   return 'contains';
 }
 
-function opLabel(op: BaseFilterOperator): string {
-  return ALL_OPERATORS.find((o) => o.value === op)?.label || op;
+function opLabel(op: BaseFilterOperator, isEn: boolean): string {
+  const found = ALL_OPERATORS.find((o) => o.value === op);
+  if (!found) return op;
+  return isEn ? found.enLabel : found.label;
 }
 
-function opSymbol(op: BaseFilterOperator): string {
+function opSymbol(op: BaseFilterOperator, isEn: boolean): string {
   switch (op) {
     case 'equals':
       return '=';
     case 'not_equals':
       return '≠';
     case 'contains':
-      return 'içerir';
+      return isEn ? 'contains' : 'içerir';
     case 'not_contains':
-      return 'içermez';
+      return isEn ? 'does not contain' : 'içermez';
     case 'is_empty':
-      return 'boş';
+      return isEn ? 'empty' : 'boş';
     case 'is_not_empty':
-      return 'dolu';
+      return isEn ? 'not empty' : 'dolu';
     case 'gt':
       return '>';
     case 'lt':
@@ -202,6 +220,8 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
   onChangeView,
 }) => {
   const { bases, members, notes } = useWorkspace();
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
   const [openMenu, setOpenMenu] = useState<null | 'filter' | 'sort'>(null);
 
   // Filter sub-UI states
@@ -267,16 +287,16 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
     base.properties.find((p) => p.key === key);
 
   const getPropLabel = (key: string) => {
-    if (key === 'title') return 'Not';
+    if (key === 'title') return isEn ? 'Note' : 'Not';
     return propByKey(key)?.label || key;
   };
 
   const allFilterableProps = useMemo(
     () => [
-      { key: 'title', label: 'Not', type: 'title' as const },
+      { key: 'title', label: isEn ? 'Note' : 'Not', type: 'title' as const },
       ...base.properties.map((p) => ({ key: p.key, label: p.label, type: p.type })),
     ],
-    [base.properties]
+    [base.properties, isEn]
   );
 
   const filterTooltip =
@@ -284,21 +304,25 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
       ? view.filters
           .map(
             (r) =>
-              `${getPropLabel(r.property)} ${opSymbol(r.operator)}${
+              `${getPropLabel(r.property)} ${opSymbol(r.operator, isEn)}${
                 r.operator !== 'is_empty' && r.operator !== 'is_not_empty' && r.value
                   ? ` ${r.value}`
                   : ''
               }`
           )
           .join(' · ')
-      : 'Filtrele';
+      : isEn
+        ? 'Filter'
+        : 'Filtrele';
 
   const sortTooltip =
     view.sorts.length > 0
       ? view.sorts
           .map((s) => `${getPropLabel(s.property)} ${s.direction === 'asc' ? '↑' : '↓'}`)
           .join(' · ')
-      : 'Sırala';
+      : isEn
+        ? 'Sort'
+        : 'Sırala';
 
   const updateRule = (ruleId: string, patch: Partial<BaseFilterRule>) => {
     onChangeView({
@@ -361,7 +385,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
           onClick={() => updateRule(rule.id, { value: checked ? 'false' : 'true' })}
           className="px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
         >
-          {checked ? 'İşaretli' : 'İşaretsiz'}
+          {checked ? (isEn ? 'Checked' : 'İşaretli') : isEn ? 'Unchecked' : 'İşaretsiz'}
         </button>
       );
     }
@@ -396,7 +420,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
             />
           ) : (
             <span className="text-[11.5px] text-[var(--text-muted)] px-1">
-              Seçenek seç…
+              {isEn ? 'Select option…' : 'Seçenek seç…'}
             </span>
           )}
           <ChevronDown size={11} className="text-[var(--text-muted)]" />
@@ -429,7 +453,9 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
               </span>
             </>
           ) : (
-            <span className="text-[11.5px] text-[var(--text-muted)]">Kişi seç…</span>
+            <span className="text-[11.5px] text-[var(--text-muted)]">
+              {isEn ? 'Select person…' : 'Kişi seç…'}
+            </span>
           )}
           <ChevronDown size={11} className="text-[var(--text-muted)]" />
         </button>
@@ -448,7 +474,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
         >
           <Calendar size={11} className="text-[var(--text-muted)]" />
           <span className="text-[11.5px] text-[var(--text-primary)] font-mono-code">
-            {rule.value || 'Tarih seç…'}
+            {rule.value || (isEn ? 'Select date…' : 'Tarih seç…')}
           </span>
         </button>
       );
@@ -465,7 +491,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] hover:border-[var(--vsc-border-strong)] cursor-pointer outline-none min-h-[24px] max-w-[140px]"
         >
           <span className="text-[11.5px] text-[var(--text-primary)] truncate">
-            {rule.value || 'Sayfa seç…'}
+            {rule.value || (isEn ? 'Select page…' : 'Sayfa seç…')}
           </span>
           <ChevronDown size={11} className="text-[var(--text-muted)] shrink-0" />
         </button>
@@ -478,7 +504,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
         type={prop?.type === 'number' ? 'number' : 'text'}
         value={rule.value}
         onChange={(e) => updateRule(rule.id, { value: e.target.value })}
-        placeholder="Değer yaz..."
+        placeholder={isEn ? 'Type value...' : 'Değer yaz...'}
         className="flex-1 min-w-[90px] bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] rounded-md px-2 py-0.5 text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
       />
     );
@@ -662,7 +688,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
         }`}
       >
         <Filter size={12} />
-        <span>Filtrele</span>
+        <span>{isEn ? 'Filter' : 'Filtrele'}</span>
         {view.filters.length > 0 && (
           <span className="font-mono-code text-[10px] opacity-75">
             {view.filters.length}
@@ -689,7 +715,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
         }`}
       >
         <ArrowUpDown size={12} />
-        <span>Sırala</span>
+        <span>{isEn ? 'Sort' : 'Sırala'}</span>
         {view.sorts.length > 0 && (
           <span className="font-mono-code text-[10px] opacity-75">
             {view.sorts.length}
@@ -713,7 +739,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
                   type="text"
                   value={propQuery}
                   onChange={(e) => setPropQuery(e.target.value)}
-                  placeholder="Filtre ekle..."
+                  placeholder={isEn ? 'Add filter...' : 'Filtre ekle...'}
                   className="w-full bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
                 />
                 {view.filters.length > 0 && (
@@ -725,7 +751,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
                     }}
                     className="text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0"
                   >
-                    Geri
+                    {isEn ? 'Back' : 'Geri'}
                   </button>
                 )}
               </div>
@@ -744,7 +770,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
                 ))}
                 {filteredFilterProps.length === 0 && (
                   <div className="px-2.5 py-3 text-[11px] text-[var(--text-muted)] text-center">
-                    Özellik bulunamadı
+                    {isEn ? 'No properties found' : 'Özellik bulunamadı'}
                   </div>
                 )}
               </div>
@@ -769,7 +795,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
                       <div className="flex items-center gap-1.5 flex-wrap">
                         {idx > 0 && (
                           <span className="text-[10px] font-mono-code uppercase text-[var(--text-muted)] mr-0.5">
-                            VE
+                            {isEn ? 'AND' : 'VE'}
                           </span>
                         )}
 
@@ -800,7 +826,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
                                 : 'hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                             }`}
                           >
-                            <span>{opLabel(rule.operator)}</span>
+                            <span>{opLabel(rule.operator, isEn)}</span>
                             <ChevronDown size={10} className="opacity-70" />
                           </button>
                         </div>
@@ -814,7 +840,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
                         <button
                           type="button"
                           onClick={() => removeRule(rule.id)}
-                          title="Filtreyi kaldır"
+                          title={isEn ? 'Remove filter' : 'Filtreyi kaldır'}
                           className="p-1 rounded-md hover:bg-[var(--crimson-soft)] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer outline-none shrink-0"
                         >
                           <Trash2 size={12} />
@@ -838,7 +864,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
                   }}
                   className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
                 >
-                  <Plus size={12} /> Filtre ekle
+                  <Plus size={12} /> {isEn ? 'Add filter' : 'Filtre ekle'}
                 </button>
 
                 <button
@@ -849,7 +875,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
                   }}
                   className="px-2 py-1 rounded-md hover:bg-[var(--crimson-soft)] text-[11px] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer outline-none"
                 >
-                  Tümünü temizle
+                  {isEn ? 'Clear all' : 'Tümünü temizle'}
                 </button>
               </div>
             </div>
@@ -865,7 +891,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
           const activeRule = view.filters.find((r) => r.id === openOpMenu.ruleId);
           if (!activeRule) return null;
           const activeProp = propByKey(activeRule.property);
-          const ops = operatorsForProperty(activeProp);
+          const ops = operatorsForProperty(activeProp, isEn);
           return createPortal(
             <div
               onMouseDown={(e) => e.stopPropagation()}
@@ -919,7 +945,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
                   type="text"
                   value={sortPropQuery}
                   onChange={(e) => setSortPropQuery(e.target.value)}
-                  placeholder="Sıralama ekle..."
+                  placeholder={isEn ? 'Add sort...' : 'Sıralama ekle...'}
                   className="w-full bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
                 />
                 {view.sorts.length > 0 && (
@@ -931,7 +957,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
                     }}
                     className="text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0"
                   >
-                    Geri
+                    {isEn ? 'Back' : 'Geri'}
                   </button>
                 )}
               </div>
@@ -993,7 +1019,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
                     >
                       <span
                         className="text-[var(--text-muted)] cursor-grab active:cursor-grabbing shrink-0"
-                        title="Öncelik sırasını değiştir"
+                        title={isEn ? 'Change priority order' : 'Öncelik sırasını değiştir'}
                       >
                         <GripVertical size={12} />
                       </span>
@@ -1014,17 +1040,17 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
                           onChangeView({ sorts: next });
                         }}
                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer outline-none shrink-0"
-                        title="Yönü değiştir"
+                        title={isEn ? 'Toggle direction' : 'Yönü değiştir'}
                       >
                         {sort.direction === 'asc' ? (
                           <>
                             <ArrowUp size={10} />
-                            <span>Artan</span>
+                            <span>{isEn ? 'Ascending' : 'Artan'}</span>
                           </>
                         ) : (
                           <>
                             <ArrowDown size={10} />
-                            <span>Azalan</span>
+                            <span>{isEn ? 'Descending' : 'Azalan'}</span>
                           </>
                         )}
                       </button>
@@ -1037,7 +1063,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
                           })
                         }
                         className="p-1 rounded hover:bg-[var(--crimson-soft)] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer outline-none shrink-0"
-                        title="Sıralamayı kaldır"
+                        title={isEn ? 'Remove sort' : 'Sıralamayı kaldır'}
                       >
                         <X size={12} />
                       </button>
@@ -1052,7 +1078,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
                   onClick={() => setPickingSortProp(true)}
                   className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
                 >
-                  <Plus size={12} /> Sıralama ekle
+                  <Plus size={12} /> {isEn ? 'Add sort' : 'Sıralama ekle'}
                 </button>
 
                 <button
@@ -1063,7 +1089,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
                   }}
                   className="px-2 py-1 rounded-md hover:bg-[var(--crimson-soft)] text-[11px] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer outline-none"
                 >
-                  Temizle
+                  {isEn ? 'Clear' : 'Temizle'}
                 </button>
               </div>
             </div>

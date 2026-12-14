@@ -5,18 +5,19 @@ export interface MetMuseumCover {
   title: string;
   artist: string;
   date: string;
+  dateEn?: string;
   category: Exclude<MetCoverCategory, 'all'>;
   imageUrl: string;
   thumbUrl: string;
   metObjectId?: number;
 }
 
-export const MET_COVER_CATEGORIES: { id: MetCoverCategory; label: string }[] = [
-  { id: 'all', label: 'Tümü (100)' },
-  { id: 'impressionism', label: 'Empresyonizm' },
-  { id: 'european', label: 'Avrupa Klasikleri' },
-  { id: 'american', label: 'Amerikan' },
-  { id: 'world', label: 'Asya & Dünya' },
+export const MET_COVER_CATEGORIES: { id: MetCoverCategory; label: string; labelEn: string }[] = [
+  { id: 'all', label: 'Tümü (100)', labelEn: 'All (100)' },
+  { id: 'impressionism', label: 'Empresyonizm', labelEn: 'Impressionism' },
+  { id: 'european', label: 'Avrupa Klasikleri', labelEn: 'European Classics' },
+  { id: 'american', label: 'Amerikan', labelEn: 'American' },
+  { id: 'world', label: 'Asya & Dünya', labelEn: 'Asia & World' },
 ];
 
 /**
@@ -626,6 +627,7 @@ export const MET_MUSEUM_TOP_100: MetMuseumCover[] = [
     "title": "William the Hippopotamus",
     "artist": "The Met",
     "date": "1920 MÖ",
+    "dateEn": "1920 BCE",
     "category": "european",
     "imageUrl": "https://commons.wikimedia.org/wiki/Special:FilePath/Standing%20Hippopotamus%20MET%20DP248993.jpg?width=1600",
     "thumbUrl": "https://commons.wikimedia.org/wiki/Special:FilePath/Standing%20Hippopotamus%20MET%20DP248993.jpg?width=480",
@@ -656,6 +658,7 @@ export const MET_MUSEUM_TOP_100: MetMuseumCover[] = [
     "title": "Temple of Dendur",
     "artist": "The Met",
     "date": "14 MÖ",
+    "dateEn": "14 BCE",
     "category": "world",
     "imageUrl": "https://commons.wikimedia.org/wiki/Special:FilePath/The%20Temple%20of%20Dendur%20MET%20DP240337.jpg?width=1600",
     "thumbUrl": "https://commons.wikimedia.org/wiki/Special:FilePath/The%20Temple%20of%20Dendur%20MET%20DP240337.jpg?width=480",

@@ -10,20 +10,28 @@ import { createPortal } from 'react-dom';
 import { AppIcon, type AppIconName } from '@/components/common/AppIcon';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { useDismissable } from '@/hooks/useDismissable';
+import { useI18n } from '@/lib/i18n';
+import type { ResolvedLocale } from '@shared/types';
 
 const TR_SHORT_MONTHS = [
   'Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz',
   'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara',
 ];
 
-function formatCalloutTitle(raw: string): string {
+const EN_SHORT_MONTHS = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+function formatCalloutTitle(raw: string, locale: ResolvedLocale = 'tr'): string {
+  const months = locale === 'en' ? EN_SHORT_MONTHS : TR_SHORT_MONTHS;
   return raw.replace(
     /@\[([^\]]+)\]\((date|member|base):([^)]+)\)/g,
     (_m, label: string, kind: string, id: string) => {
       if (kind === 'date') {
         const match = id.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
         if (match) {
-          const month = TR_SHORT_MONTHS[Number(match[2]) - 1] || match[2];
+          const month = months[Number(match[2]) - 1] || match[2];
           return `@${Number(match[3])} ${month} ${match[1]}`;
         }
         return `@${label.trim()}`;
@@ -54,6 +62,8 @@ const DEFAULT_ICON_BY_TYPE: Record<string, AppIconName> = {
 };
 
 const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
   const calloutType = String(node.attrs.calloutType || 'note');
   const iconAttr = String(node.attrs.icon || '');
   const title = String(node.attrs.title || '');
@@ -112,7 +122,7 @@ const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
             e.stopPropagation();
             setPickerOpen((v) => !v);
           }}
-          title="İkon / Emoji değiştir"
+          title={isEn ? 'Change icon / emoji' : 'İkon / Emoji değiştir'}
           className="w-7 h-7 rounded-md hover:bg-[var(--notion-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center shrink-0 cursor-pointer select-none transition outline-none"
         >
           <AppIcon icon={effectiveIcon} fallback="lightbulb" size={16} strokeWidth={1.8} />
@@ -144,7 +154,7 @@ const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
                       }
                     : undefined
                 }
-                clearLabel="Sıfırla"
+                clearLabel={isEn ? 'Reset' : 'Sıfırla'}
               />
             </div>,
             document.body
@@ -165,7 +175,7 @@ const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
                   }
                 }}
                 className="w-full bg-transparent border-none outline-none font-semibold text-[15px] text-[var(--text-primary)] mb-1"
-                placeholder="Başlık..."
+                placeholder={isEn ? 'Title...' : 'Başlık...'}
               />
             ) : (
               <div
@@ -173,7 +183,7 @@ const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
                 onClick={() => setEditingTitle(true)}
                 className="font-semibold text-[15px] text-[var(--text-primary)] mb-1 cursor-text"
               >
-                {formatCalloutTitle(title)}
+                {formatCalloutTitle(title, locale)}
               </div>
             ))}
           <div className="text-[15.5px] leading-[1.55] min-h-[24px]">

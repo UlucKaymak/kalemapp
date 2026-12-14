@@ -16,7 +16,19 @@ import {
   type NotionColorId,
 } from '@/components/editor/extensions/ColorSystem';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { useI18n } from '@/lib/i18n';
 import { Link2, RotateCcw, Search, Smile, Sparkles, Upload, X } from 'lucide-react';
+
+const ICON_CATEGORY_LABELS_EN: Record<MaterialIconDef['category'], string> = {
+  general: 'General & Notes',
+  project: 'Projects & Databases',
+  tech: 'Software & Tech',
+  team: 'Team & Communication',
+  design: 'Design & Media',
+  business: 'Business & Finance',
+  life: 'Nature & Life',
+  status: 'Status & Symbols',
+};
 
 export type IconPickerTab = 'icons' | 'emoji' | 'upload';
 
@@ -33,10 +45,13 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
   currentIcon,
   onSelect,
   onClear,
-  clearLabel = 'Kaldır',
+  clearLabel,
   initialTab = 'icons',
   width = 336,
 }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  const resolvedClearLabel = clearLabel ?? (isEn ? 'Remove' : 'Kaldır');
   const { pickAssetFile, saveAsset, showEmojiPanel } = useWorkspace();
 
   const parsedCurrent = useMemo(
@@ -164,9 +179,9 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
         <div className="flex items-center gap-0.5">
           {(
             [
-              { id: 'icons', label: 'İkonlar', Icon: Sparkles },
+              { id: 'icons', label: isEn ? 'Icons' : 'İkonlar', Icon: Sparkles },
               { id: 'emoji', label: 'Emoji', Icon: Smile },
-              { id: 'upload', label: 'Yükle', Icon: Upload },
+              { id: 'upload', label: isEn ? 'Upload' : 'Yükle', Icon: Upload },
             ] as const
           ).map((item) => {
             const active = tab === item.id;
@@ -194,10 +209,10 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
             type="button"
             onClick={onClear}
             className="inline-flex items-center gap-1 px-1.5 py-1 mb-1 rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-            title={clearLabel}
+            title={resolvedClearLabel}
           >
             <RotateCcw size={10} />
-            <span>{clearLabel}</span>
+            <span>{resolvedClearLabel}</span>
           </button>
         )}
       </div>
@@ -222,7 +237,11 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
                   }
                 }
               }}
-              placeholder="Material ikon ara (roket, kod, takvim...)"
+              placeholder={
+                isEn
+                  ? 'Search Material icons (rocket, code, calendar...)'
+                  : 'Material ikon ara (roket, kod, takvim...)'
+              }
               className="flex-1 min-w-0 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
             />
             {query && (
@@ -239,7 +258,7 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
           {/* Optional Color Tint Row */}
           <div className="flex items-center justify-between gap-1 px-0.5">
             <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
-              Renk
+              {isEn ? 'Color' : 'Renk'}
             </span>
             <div className="flex items-center gap-1">
               {NOTION_COLORS.map((c) => {
@@ -254,7 +273,7 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
                         onSelect(formatMaterialIconValue(parsedCurrent.symbol, c.id));
                       }
                     }}
-                    title={c.labelTr}
+                    title={isEn ? c.labelEn : c.labelTr}
                     className={`w-4 h-4 rounded-full flex items-center justify-center transition cursor-pointer outline-none ${
                       active
                         ? 'ring-2 ring-offset-1 ring-offset-[var(--vsc-elevated)] ring-[var(--accent)] scale-110'
@@ -276,7 +295,7 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
               groupedByCategory.map((group) => (
                 <div key={group.id}>
                   <div className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                    {group.label}
+                    {isEn ? ICON_CATEGORY_LABELS_EN[group.id] || group.label : group.label}
                   </div>
                   <div className="grid grid-cols-8 gap-0.5">
                     {group.items.map((item) => {
@@ -338,7 +357,7 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
             ) : (
               <div className="py-5 text-center space-y-2">
                 <div className="text-xs text-[var(--text-muted)]">
-                  Eşleşen ikon bulunamadı.
+                  {isEn ? 'No matching icons found.' : 'Eşleşen ikon bulunamadı.'}
                 </div>
                 {directSymbolCandidate && (
                   <button
@@ -378,7 +397,11 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
                   onSelect(picked);
                 }
               }}
-              placeholder="Sistem panelinden emoji seç (⌃⌘Space)..."
+              placeholder={
+                isEn
+                  ? 'Pick emoji from system panel (⌃⌘Space)...'
+                  : 'Sistem panelinden emoji seç (⌃⌘Space)...'
+              }
               className="flex-1 min-w-0 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
             />
           </div>
@@ -392,12 +415,26 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
             className="w-full py-2 rounded-lg bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] font-medium text-xs inline-flex items-center justify-center gap-1.5 transition cursor-pointer outline-none"
           >
             <Smile size={13} />
-            <span>Sistem Emoji Panelini Aç</span>
+            <span>
+              {isEn ? 'Open System Emoji Panel' : 'Sistem Emoji Panelini Aç'}
+            </span>
           </button>
 
           <p className="text-[11px] leading-relaxed text-[var(--text-muted)] text-center px-1">
-            macOS (<span className="font-mono-code">⌃⌘Space</span>) veya Windows (
-            <span className="font-mono-code">Win+.</span>) yerel emoji panelinden herhangi bir emoji seçtiğinde anında uygulanır.
+            {isEn ? (
+              <>
+                Pick any emoji from the native macOS (
+                <span className="font-mono-code">⌃⌘Space</span>) or Windows (
+                <span className="font-mono-code">Win+.</span>) emoji panel to apply it
+                immediately.
+              </>
+            ) : (
+              <>
+                macOS (<span className="font-mono-code">⌃⌘Space</span>) veya Windows (
+                <span className="font-mono-code">Win+.</span>) yerel emoji panelinden herhangi
+                bir emoji seçtiğinde anında uygulanır.
+              </>
+            )}
           </p>
         </div>
       )}
@@ -410,7 +447,7 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
               <AppIcon icon={currentIcon} size={28} />
               <div className="min-w-0 flex-1">
                 <div className="text-[11px] font-medium text-[var(--text-primary)]">
-                  Aktif Özel Görsel
+                  {isEn ? 'Active Custom Image' : 'Aktif Özel Görsel'}
                 </div>
                 <div className="text-[10px] font-mono-code text-[var(--text-muted)] truncate">
                   {currentIcon}
@@ -448,10 +485,18 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
               <Upload size={14} />
             </div>
             <div className="text-xs font-medium text-[var(--text-primary)]">
-              {uploading ? 'Yükleniyor...' : 'Dosya Seç veya Sürükle-Bırak'}
+              {uploading
+                ? isEn
+                  ? 'Uploading...'
+                  : 'Yükleniyor...'
+                : isEn
+                  ? 'Choose File or Drag & Drop'
+                  : 'Dosya Seç veya Sürükle-Bırak'}
             </div>
             <div className="text-[10.5px] text-[var(--text-muted)]">
-              PNG, JPG, SVG, WebP · Vault _assets klasörüne kaydedilir
+              {isEn
+                ? 'PNG, JPG, SVG, WebP · Saved to Vault _assets folder'
+                : 'PNG, JPG, SVG, WebP · Vault _assets klasörüne kaydedilir'}
             </div>
           </div>
 
@@ -474,7 +519,11 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
                 type="text"
                 value={urlInput}
                 onChange={(e) => setUrlInput(e.target.value)}
-                placeholder="Görsel URL yapıştır (https://...)"
+                placeholder={
+                  isEn
+                    ? 'Paste image URL (https://...)'
+                    : 'Görsel URL yapıştır (https://...)'
+                }
                 className="flex-1 min-w-0 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
               />
             </div>
@@ -483,7 +532,7 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
               disabled={!urlInput.trim()}
               className="px-2.5 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-medium disabled:opacity-40 cursor-pointer transition outline-none"
             >
-              Uygula
+              {isEn ? 'Apply' : 'Uygula'}
             </button>
           </form>
         </div>

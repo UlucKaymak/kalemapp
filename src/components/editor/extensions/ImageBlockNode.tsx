@@ -6,6 +6,7 @@ import {
 } from '@tiptap/react';
 import React, { useEffect, useRef, useState } from 'react';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { useI18n } from '@/lib/i18n';
 import {
   CroppedImage,
   ImageCropModal,
@@ -32,6 +33,8 @@ const ImageBlockView: React.FC<NodeViewProps> = ({
   deleteNode,
 }) => {
   const { resolveAssetUrl, openAsset } = useWorkspace();
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
   const src = String(node.attrs.src || '');
   const alt = String(node.attrs.alt || '');
   const cropRaw = String(node.attrs.crop || '');
@@ -88,10 +91,10 @@ const ImageBlockView: React.FC<NodeViewProps> = ({
                 ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
                 : 'bg-black/60 hover:bg-black/80 text-white'
             }`}
-            title="Görseli kırp"
+            title={isEn ? 'Crop image' : 'Görseli kırp'}
           >
             <Crop size={12} />
-            <span>Kırp</span>
+            <span>{isEn ? 'Crop' : 'Kırp'}</span>
           </button>
           <button
             type="button"
@@ -100,10 +103,10 @@ const ImageBlockView: React.FC<NodeViewProps> = ({
               startCaptionEdit();
             }}
             className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-black/60 hover:bg-black/80 text-white text-xs backdrop-blur-sm cursor-pointer transition"
-            title="Alt metni düzenle"
+            title={isEn ? 'Edit caption' : 'Alt metni düzenle'}
           >
             <Type size={12} />
-            <span>Alt metin</span>
+            <span>{isEn ? 'Caption' : 'Alt metin'}</span>
           </button>
           {!src.startsWith('http') && (
             <button
@@ -113,7 +116,7 @@ const ImageBlockView: React.FC<NodeViewProps> = ({
                 openAsset(src);
               }}
               className="p-1.5 rounded-md bg-black/60 hover:bg-black/80 text-white backdrop-blur-sm cursor-pointer transition"
-              title="Sistem uygulamasında aç"
+              title={isEn ? 'Open in system app' : 'Sistem uygulamasında aç'}
             >
               <ExternalLink size={13} />
             </button>
@@ -125,7 +128,7 @@ const ImageBlockView: React.FC<NodeViewProps> = ({
               deleteNode();
             }}
             className="p-1.5 rounded-md bg-black/60 hover:bg-[var(--crimson)] text-white backdrop-blur-sm cursor-pointer transition"
-            title="Görseli sil"
+            title={isEn ? 'Delete image' : 'Görseli sil'}
           >
             <Trash2 size={13} />
           </button>
@@ -160,7 +163,7 @@ const ImageBlockView: React.FC<NodeViewProps> = ({
                 setEditingCaption(false);
               }
             }}
-            placeholder="Görsel altı açıklaması yaz..."
+            placeholder={isEn ? 'Write a caption...' : 'Görsel altı açıklaması yaz...'}
             className="w-full max-w-[90%] text-center text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] bg-[var(--vsc-sidebar-bg)]/70 border border-[var(--accent)]/60 rounded-md px-2.5 py-1 outline-none"
           />
         ) : (
@@ -172,9 +175,9 @@ const ImageBlockView: React.FC<NodeViewProps> = ({
                 ? 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
                 : 'text-[var(--text-muted)]/60 opacity-0 group-hover:opacity-100'
             }`}
-            title="Alt metni düzenlemek için tıkla"
+            title={isEn ? 'Click to edit caption' : 'Alt metni düzenlemek için tıkla'}
           >
-            {alt || 'Alt metin ekle...'}
+            {alt || (isEn ? 'Add a caption...' : 'Alt metin ekle...')}
           </button>
         )}
       </div>

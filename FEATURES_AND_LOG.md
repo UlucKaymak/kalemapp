@@ -25,6 +25,16 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Tam İngilizce / Türkçe (i18n) Arayüz Yerelleştirme Denetimi ve Düzeltmesi
+- **Gezgin, Kabuk & Pencereler (`SideBar.tsx`, `CommandPalette.tsx`, `InspectorPanel.tsx`, `TemplateSettingsSection.tsx`, `IconPickerPopover.tsx`, `ImageCropModal.tsx`, `ErrorBoundary.tsx`, `App.tsx`):**
+  - `AÇIK SEKMELER` → `OPEN EDITORS` dahil tüm gezgin başlıkları, ipuçları, arama/etiket boş durumları, sağ tık menüleri, ikon/kırpma pencereleri, hata sınırı ekranı ve aktivite günlükleri `useI18n()` / `locale === 'en'` ile tam uyumlu hale getirildi.
+- **Editör, Açılır Menüler & TipTap Eklentileri (`NoteEditor.tsx`, `SlashMenu.tsx`, `PropertiesBar.tsx`, `CoverPickerPopover.tsx`, `MentionPopup.tsx`, `WikilinkPopup.tsx`, `TagPopup.tsx`, `SidePeekPanel.tsx`, `extensions/*`):**
+  - Dil değişiminde anında güncellenen editör yer tutucuları, blok menüleri, seçim araç çubuğu, tüm 19 `/` Slash komutu (İngilizce arama anahtar kelimeleriyle), özellikler çubuğu, kapak seçici, Callout/Toggle/Code/Image/File/InlineBase/Tag/Mention eklentileri yerelleştirildi.
+- **Veritabanı / Bases Görünümleri (`BaseView.tsx`, `BaseTableView.tsx`, `BaseListView.tsx`, `BaseViewsBar.tsx`, `BaseColumnHeaderMenu.tsx`, `BasePropertiesMenu.tsx`, `BasePropertyCell.tsx`, `BaseFilterSortBar.tsx`, `AddPropertyPopover.tsx`, `DatePickerCalendar.tsx`):**
+  - Tüm özellik tipleri, filtre operatörleri, sıralama/gruplama/hesaplama etiketleri, görünüm adları ve takvim ay/gün adları (`Mon–Sun`, `January–December`, `Today`) yerelleştirildi.
+- **Canvas & Graph View (`CanvasView.tsx`, `CanvasRichTextEditor.tsx`, `GraphView.tsx`):**
+  - Tüm araç çubukları, hizalama/dizi çoğaltma/çerçeve menüleri, zengin metin baloncuğu, Graph filtre/fizik paneli ve istatistikler yerelleştirildi (`107/107` test, `tsc --noEmit` ve `npm run build` geçti).
+
 ### 2026-12-14 — Kurulumsuz Yerinde `app.asar.gz` Otomatik Güncelleyici & Doğrudan Ayarlar Butonu
 - **Doğrudan Yerinde Dosya Güncelleme (`electron/updaterService.ts`, `electron/main.ts`, `.github/workflows/release.yml`, `package.json`):**
   - Yeni bir setup kurulum dosyası (`.exe` / `.dmg`) indirip çalıştırmak yerine doğrudan mevcut `resources/app.asar` dosyasını güvenli biçimde değiştiren **Obsidian tarzı yerinde `app.asar.gz` güncelleyici** eklendi.

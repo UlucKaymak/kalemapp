@@ -44,6 +44,7 @@ import {
 } from '@/components/editor/MentionPopup';
 import { TagPopup, getTagChoices } from '@/components/editor/TagPopup';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { useI18n } from '@/lib/i18n';
 import { resolveBaseByTarget, resolveNoteByTarget } from '@shared/frontmatter';
 import { markdownToHtml, tiptapDocToMarkdown } from '@/lib/markdown';
 import { useDismissable } from '@/hooks/useDismissable';
@@ -95,6 +96,8 @@ const CanvasActiveRichEditor: React.FC<{
     pickAssetFile,
     saveAsset,
   } = useWorkspace();
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
 
   const [bubble, setBubble] = useState<{ top: number; left: number } | null>(null);
   const [colorOpen, setColorOpen] = useState(false);
@@ -652,7 +655,7 @@ const CanvasActiveRichEditor: React.FC<{
                 <button
                   type="submit"
                   className="p-1 rounded text-[var(--accent)] hover:bg-[var(--accent-soft)] cursor-pointer transition"
-                  title="Bağlantıyı uygula"
+                  title={isEn ? 'Apply link' : 'Bağlantıyı uygula'}
                 >
                   <Check size={12} />
                 </button>
@@ -667,7 +670,7 @@ const CanvasActiveRichEditor: React.FC<{
                       closeBubble();
                     }}
                     className="p-1 rounded text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer transition"
-                    title="Bağlantıyı kaldır"
+                    title={isEn ? 'Remove link' : 'Bağlantıyı kaldır'}
                   >
                     <Unlink size={12} />
                   </button>
@@ -680,7 +683,7 @@ const CanvasActiveRichEditor: React.FC<{
                     editor.commands.focus();
                   }}
                   className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition"
-                  title="İptal"
+                  title={isEn ? 'Cancel' : 'İptal'}
                 >
                   <X size={12} />
                 </button>
@@ -695,7 +698,7 @@ const CanvasActiveRichEditor: React.FC<{
                       ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
                   }`}
-                  title="Başlık 1"
+                  title={isEn ? 'Heading 1' : 'Başlık 1'}
                 >
                   H1
                 </button>
@@ -707,7 +710,7 @@ const CanvasActiveRichEditor: React.FC<{
                       ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
                   }`}
-                  title="Başlık 2"
+                  title={isEn ? 'Heading 2' : 'Başlık 2'}
                 >
                   H2
                 </button>
@@ -720,7 +723,7 @@ const CanvasActiveRichEditor: React.FC<{
                       ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
                   }`}
-                  title="Kalın (⌘B)"
+                  title={isEn ? 'Bold (⌘B)' : 'Kalın (⌘B)'}
                 >
                   <Bold size={13} />
                 </button>
@@ -732,7 +735,7 @@ const CanvasActiveRichEditor: React.FC<{
                       ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
                   }`}
-                  title="İtalik (⌘I)"
+                  title={isEn ? 'Italic (⌘I)' : 'İtalik (⌘I)'}
                 >
                   <Italic size={13} />
                 </button>
@@ -744,7 +747,7 @@ const CanvasActiveRichEditor: React.FC<{
                       ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
                   }`}
-                  title="Üstü Çizili"
+                  title={isEn ? 'Strikethrough' : 'Üstü Çizili'}
                 >
                   <Strikethrough size={13} />
                 </button>
@@ -756,7 +759,7 @@ const CanvasActiveRichEditor: React.FC<{
                       ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
                   }`}
-                  title="Satır İçi Kod"
+                  title={isEn ? 'Inline Code' : 'Satır İçi Kod'}
                 >
                   <Code size={13} />
                 </button>
@@ -773,7 +776,7 @@ const CanvasActiveRichEditor: React.FC<{
                         ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)]'
                         : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
                     }`}
-                    title="Yazı ve arka plan rengi"
+                    title={isEn ? 'Text & background color' : 'Yazı ve arka plan rengi'}
                   >
                     <span
                       className="text-[12px] font-bold leading-none px-1 py-0.5 rounded-[3px]"
@@ -803,7 +806,7 @@ const CanvasActiveRichEditor: React.FC<{
                     >
                       <div>
                         <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1.5 px-0.5">
-                          Yazı Rengi
+                          {isEn ? 'Text Color' : 'Yazı Rengi'}
                         </div>
                         <div className="grid grid-cols-5 gap-1">
                           {NOTION_COLORS.map((c) => {
@@ -814,7 +817,7 @@ const CanvasActiveRichEditor: React.FC<{
                               <button
                                 key={`fg-${c.id}`}
                                 type="button"
-                                title={c.labelTr}
+                                title={isEn ? c.labelEn : c.labelTr}
                                 onClick={() => {
                                   editor.chain().focus().setTextColor(c.id as NotionColorId).run();
                                   setColorOpen(false);
@@ -834,7 +837,7 @@ const CanvasActiveRichEditor: React.FC<{
                       </div>
                       <div>
                         <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1.5 px-0.5">
-                          Arka Plan
+                          {isEn ? 'Background' : 'Arka Plan'}
                         </div>
                         <div className="grid grid-cols-5 gap-1">
                           {NOTION_COLORS.map((c) => {
@@ -844,7 +847,7 @@ const CanvasActiveRichEditor: React.FC<{
                               <button
                                 key={`bg-${c.id}`}
                                 type="button"
-                                title={c.labelTr}
+                                title={isEn ? c.labelEn : c.labelTr}
                                 onClick={() => {
                                   editor.chain().focus().setTextBg(c.id as NotionColorId).run();
                                   setColorOpen(false);
@@ -890,7 +893,7 @@ const CanvasActiveRichEditor: React.FC<{
                       ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
                   }`}
-                  title="Link Ekle"
+                  title={isEn ? 'Add Link' : 'Link Ekle'}
                 >
                   <Link2 size={13} />
                 </button>
@@ -916,7 +919,7 @@ const CanvasActiveRichEditor: React.FC<{
                       onTurnIntoPage(selectedText);
                     }}
                     className="p-1.5 rounded text-[var(--accent)] hover:bg-[var(--accent-soft)] cursor-pointer transition"
-                    title="Sayfa Haline Getir"
+                    title={isEn ? 'Turn into Page' : 'Sayfa Haline Getir'}
                   >
                     <FilePlus2 size={13} />
                   </button>
@@ -948,12 +951,15 @@ export const CanvasRichText: React.FC<CanvasRichTextProps> = ({
   value,
   isEditing,
   centered = false,
-  placeholder = 'Metin yaz...',
+  placeholder,
   onChange,
   onExitEdit,
   onTurnIntoPage,
 }) => {
   const { members, onOpenNote, onOpenBase, onOpenMembers } = useWorkspace();
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  const effectivePlaceholder = placeholder ?? (isEn ? 'Write text...' : 'Metin yaz...');
 
   const renderedHtml = useMemo(
     () => (value && value.trim() ? highlightInlineTagsInHtml(markdownToHtml(value)) : ''),
@@ -965,7 +971,7 @@ export const CanvasRichText: React.FC<CanvasRichTextProps> = ({
       <CanvasActiveRichEditor
         value={value}
         centered={centered}
-        placeholder={placeholder}
+        placeholder={effectivePlaceholder}
         onChange={onChange}
         onExitEdit={onExitEdit}
         onTurnIntoPage={onTurnIntoPage}
@@ -980,7 +986,7 @@ export const CanvasRichText: React.FC<CanvasRichTextProps> = ({
           centered ? 'flex items-center justify-center text-center' : ''
         }`}
       >
-        {placeholder}
+        {effectivePlaceholder}
       </div>
     );
   }

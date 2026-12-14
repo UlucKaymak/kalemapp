@@ -42,6 +42,7 @@ import {
   type SmartGuide,
 } from '@/lib/canvasLayout';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { useI18n } from '@/lib/i18n';
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -106,6 +107,7 @@ interface CanvasViewProps {
 const CANVAS_COLORS: {
   code: CanvasColorCode;
   label: string;
+  labelEn: string;
   swatch: string;
   bg: string;
   border: string;
@@ -114,6 +116,7 @@ const CANVAS_COLORS: {
   {
     code: 'default',
     label: 'Varsayılan',
+    labelEn: 'Default',
     swatch: 'var(--vsc-border-strong)',
     bg: 'var(--vsc-elevated)',
     border: 'var(--vsc-border-strong)',
@@ -122,6 +125,7 @@ const CANVAS_COLORS: {
   {
     code: '1',
     label: 'Kırmızı',
+    labelEn: 'Red',
     swatch: 'var(--notion-fg-red)',
     bg: 'var(--notion-bg-red)',
     border: 'var(--notion-fg-red)',
@@ -130,6 +134,7 @@ const CANVAS_COLORS: {
   {
     code: '2',
     label: 'Turuncu',
+    labelEn: 'Orange',
     swatch: 'var(--notion-fg-orange)',
     bg: 'var(--notion-bg-orange)',
     border: 'var(--notion-fg-orange)',
@@ -138,6 +143,7 @@ const CANVAS_COLORS: {
   {
     code: '3',
     label: 'Sarı',
+    labelEn: 'Yellow',
     swatch: 'var(--notion-fg-yellow)',
     bg: 'var(--notion-bg-yellow)',
     border: 'var(--notion-fg-yellow)',
@@ -146,6 +152,7 @@ const CANVAS_COLORS: {
   {
     code: '4',
     label: 'Yeşil',
+    labelEn: 'Green',
     swatch: 'var(--notion-fg-green)',
     bg: 'var(--notion-bg-green)',
     border: 'var(--notion-fg-green)',
@@ -154,6 +161,7 @@ const CANVAS_COLORS: {
   {
     code: '5',
     label: 'Mavi',
+    labelEn: 'Blue',
     swatch: 'var(--notion-fg-blue)',
     bg: 'var(--notion-bg-blue)',
     border: 'var(--notion-fg-blue)',
@@ -162,6 +170,7 @@ const CANVAS_COLORS: {
   {
     code: '6',
     label: 'Mor',
+    labelEn: 'Purple',
     swatch: 'var(--notion-fg-purple)',
     bg: 'var(--notion-bg-purple)',
     border: 'var(--notion-fg-purple)',
@@ -245,12 +254,12 @@ function buildBezierEdgePath(
   return { path, midX, midY };
 }
 
-const SHAPE_OPTIONS: { id: CanvasShapeKind; label: string }[] = [
-  { id: 'rounded', label: 'Kart' },
-  { id: 'rect', label: 'Kare' },
-  { id: 'diamond', label: 'Karar' },
-  { id: 'pill', label: 'Kapsül' },
-  { id: 'circle', label: 'Daire' },
+const SHAPE_OPTIONS: { id: CanvasShapeKind; label: string; labelEn: string }[] = [
+  { id: 'rounded', label: 'Kart', labelEn: 'Card' },
+  { id: 'rect', label: 'Kare', labelEn: 'Square' },
+  { id: 'diamond', label: 'Karar', labelEn: 'Decision' },
+  { id: 'pill', label: 'Kapsül', labelEn: 'Pill' },
+  { id: 'circle', label: 'Daire', labelEn: 'Circle' },
 ];
 
 export const CanvasView: React.FC<CanvasViewProps> = ({
@@ -271,6 +280,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     readOnly = false,
     teamspaceCollab = null,
   } = useWorkspace();
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const lastCursorWorldRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -670,7 +681,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       dataRef.current.nodes,
       selectedNodeIds,
       genId,
-      'Çerçeve'
+      isEn ? 'Frame' : 'Çerçeve'
     );
     if (!wrapped) return;
     commitData((prev) => ({
@@ -680,7 +691,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     setSelectedNodeIds([wrapped.groupNode.id]);
     setEditingNodeId(wrapped.groupNode.id);
     setToolbarPopover(null);
-  }, [readOnly, selectedNodeIds, commitData]);
+  }, [readOnly, selectedNodeIds, commitData, isEn]);
 
   const handleApplyArrayDuplicate = useCallback(
     (override?: { rows: number; cols: number; gap: number }) => {
@@ -855,7 +866,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           width: 180,
           height: 96,
           color: '5',
-          text: 'Adım',
+          text: isEn ? 'Step' : 'Adım',
         };
       } else if (kind === 'group') {
         node = {
@@ -866,7 +877,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           width: 420,
           height: 290,
           color: 'default',
-          label: 'Çerçeve',
+          label: isEn ? 'Frame' : 'Çerçeve',
         };
       } else if (kind === 'link') {
         node = {
@@ -878,7 +889,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           height: 96,
           color: 'default',
           url: 'https://',
-          label: 'Web Bağlantısı',
+          label: isEn ? 'Web Link' : 'Web Bağlantısı',
         };
       } else {
         node = {
@@ -902,7 +913,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       setEditingNodeId(node.id);
       setTool('select');
     },
-    [commitData]
+    [commitData, isEn]
   );
 
   const addVaultNoteCard = useCallback(
@@ -1678,16 +1689,16 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     shortcut: string;
     Icon: React.FC<{ size?: number }>;
   }[] = [
-    { id: 'select', label: 'Seç / Taşı', shortcut: 'V', Icon: MousePointer2 },
-    { id: 'pan', label: 'Kaydır (El)', shortcut: 'H', Icon: Hand },
-    { id: 'text', label: 'Metin Kartı', shortcut: 'T', Icon: Type },
-    { id: 'sticky', label: 'Yapışkan Not', shortcut: 'S', Icon: StickyNote },
-    { id: 'shape', label: 'Diyagram Şekli', shortcut: 'R', Icon: Square },
-    { id: 'group', label: 'Çerçeve / Grup', shortcut: 'G', Icon: Frame },
-    { id: 'note', label: 'Vault Notu Göm', shortcut: 'N', Icon: FileText },
-    { id: 'link', label: 'Web Bağlantısı', shortcut: 'L', Icon: Link2 },
-    { id: 'connect', label: 'Bağlantı Oku', shortcut: 'C', Icon: Spline },
-    { id: 'draw', label: 'Serbest Çizim', shortcut: 'P', Icon: PenTool },
+    { id: 'select', label: isEn ? 'Select / Move' : 'Seç / Taşı', shortcut: 'V', Icon: MousePointer2 },
+    { id: 'pan', label: isEn ? 'Pan (Hand)' : 'Kaydır (El)', shortcut: 'H', Icon: Hand },
+    { id: 'text', label: isEn ? 'Text Card' : 'Metin Kartı', shortcut: 'T', Icon: Type },
+    { id: 'sticky', label: isEn ? 'Sticky Note' : 'Yapışkan Not', shortcut: 'S', Icon: StickyNote },
+    { id: 'shape', label: isEn ? 'Diagram Shape' : 'Diyagram Şekli', shortcut: 'R', Icon: Square },
+    { id: 'group', label: isEn ? 'Frame / Group' : 'Çerçeve / Grup', shortcut: 'G', Icon: Frame },
+    { id: 'note', label: isEn ? 'Embed Vault Note' : 'Vault Notu Göm', shortcut: 'N', Icon: FileText },
+    { id: 'link', label: isEn ? 'Web Link' : 'Web Bağlantısı', shortcut: 'L', Icon: Link2 },
+    { id: 'connect', label: isEn ? 'Connector Arrow' : 'Bağlantı Oku', shortcut: 'C', Icon: Spline },
+    { id: 'draw', label: isEn ? 'Freehand Draw' : 'Serbest Çizim', shortcut: 'P', Icon: PenTool },
   ];
 
   // Keep lint happy on historyVersion used to track Undo/Redo stack updates
@@ -2051,7 +2062,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                       />
                     ) : (
                       <span className="px-2 py-0.5 rounded bg-[var(--vsc-elevated)]/90 border border-[var(--vsc-border)] text-[11.5px] font-semibold text-[var(--text-secondary)]">
-                        {node.label || 'Çerçeve'}
+                        {node.label || (isEn ? 'Frame' : 'Çerçeve')}
                       </span>
                     )}
                   </div>
@@ -2069,7 +2080,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                           className="text-[var(--text-secondary)]"
                         />
                         <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                          {linkedNote?.title || node.file?.replace(/\.md$/i, '') || 'Not'}
+                          {linkedNote?.title || node.file?.replace(/\.md$/i, '') || (isEn ? 'Note' : 'Not')}
                         </span>
                       </div>
                       {linkedNote && (
@@ -2081,7 +2092,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                             onOpenNote(linkedNote.id);
                           }}
                           className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer outline-none shrink-0"
-                          title="Notu aç"
+                          title={isEn ? 'Open note' : 'Notu aç'}
                         >
                           <ExternalLink size={11} />
                         </button>
@@ -2089,11 +2100,25 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                     </div>
                     <div className="flex-1 p-3 overflow-hidden flex flex-col justify-between gap-2">
                       <p className="text-[11.5px] text-[var(--text-secondary)] leading-relaxed line-clamp-4">
-                        {linkedNote?.excerpt || 'Not içeriği boş veya bulunamadı.'}
+                        {linkedNote?.excerpt ||
+                          (isEn
+                            ? 'Note content is empty or not found.'
+                            : 'Not içeriği boş veya bulunamadı.')}
                       </p>
                       <div className="flex items-center justify-between text-[10px] font-mono-code text-[var(--text-muted)]">
-                        <span className="truncate">{linkedNote?.folder || 'Kök Vault'}</span>
-                        {linkedNote && <span>{linkedNote.wordCount} kelime</span>}
+                        <span className="truncate">
+                          {linkedNote?.folder || (isEn ? 'Root Vault' : 'Kök Vault')}
+                        </span>
+                        {linkedNote && (
+                          <span>
+                            {linkedNote.wordCount}{' '}
+                            {isEn
+                              ? linkedNote.wordCount === 1
+                                ? 'word'
+                                : 'words'
+                              : 'kelime'}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -2105,7 +2130,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                     <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
                       <CroppedImage
                         src={resolveAssetUrl(node.src)}
-                        alt={node.caption || node.label || 'Canvas görseli'}
+                        alt={node.caption || node.label || (isEn ? 'Canvas image' : 'Canvas görseli')}
                         crop={node.crop}
                         fillContainer
                         className="pointer-events-none"
@@ -2143,14 +2168,14 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                               }
                             }}
                             onBlur={() => setEditingNodeId(null)}
-                            placeholder="Alt metin yaz..."
+                            placeholder={isEn ? 'Write a caption...' : 'Alt metin yaz...'}
                             className="w-full bg-transparent text-center text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
                           />
                         ) : (
                           <div
                             onClick={() => setEditingNodeId(node.id)}
                             className="text-center text-[11.5px] text-[var(--text-secondary)] truncate cursor-text hover:text-[var(--text-primary)]"
-                            title="Alt metni düzenlemek için tıkla"
+                            title={isEn ? 'Click to edit caption' : 'Alt metni düzenlemek için tıkla'}
                           >
                             {node.caption}
                           </div>
@@ -2166,7 +2191,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                     <div className="flex items-center justify-between gap-1.5">
                       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)] truncate">
                         <Link2 size={12} className="text-[var(--accent)] shrink-0" />
-                        <span className="truncate">{node.label || 'Bağlantı'}</span>
+                        <span className="truncate">{node.label || (isEn ? 'Link' : 'Bağlantı')}</span>
                       </span>
                       {node.url && /^https?:\/\//i.test(node.url) && (
                         <a
@@ -2175,7 +2200,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                           rel="noreferrer"
                           onPointerDown={(e) => e.stopPropagation()}
                           className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--accent)]"
-                          title="Tarayıcıda aç"
+                          title={isEn ? 'Open in browser' : 'Tarayıcıda aç'}
                         >
                           <ExternalLink size={11} />
                         </a>
@@ -2199,7 +2224,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                                       label:
                                         e.target.value
                                           .replace(/^https?:\/\//i, '')
-                                          .split('/')[0] || 'Bağlantı',
+                                          .split('/')[0] || (isEn ? 'Link' : 'Bağlantı'),
                                     }
                                   : n
                               ),
@@ -2216,7 +2241,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                       />
                     ) : (
                       <div className="text-[11px] font-mono-code text-[var(--text-muted)] truncate">
-                        {node.url || 'URL düzenlemek için çift tıkla'}
+                        {node.url || (isEn ? 'Double-click to edit URL' : 'URL düzenlemek için çift tıkla')}
                       </div>
                     )}
                   </div>
@@ -2245,8 +2270,12 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                       centered={isShape}
                       placeholder={
                         node.sticky
-                          ? 'Çift tıkla yaz…'
-                          : 'Metin yazmak için çift tıkla…'
+                          ? isEn
+                            ? 'Double-click to write…'
+                            : 'Çift tıkla yaz…'
+                          : isEn
+                            ? 'Double-click to write text…'
+                            : 'Metin yazmak için çift tıkla…'
                       }
                       onChange={(nextMd) =>
                         commitData(
@@ -2280,7 +2309,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         key={side}
                         type="button"
                         onPointerDown={(e) => startEdgeDrag(e, node, side)}
-                        title="Bağlantı çek"
+                        title={isEn ? 'Drag to connect' : 'Bağlantı çek'}
                         className={`absolute ${cls} w-3 h-3 rounded-full bg-[var(--vsc-elevated)] border-2 border-[var(--accent)] opacity-0 group-hover/node:opacity-100 ${
                           isSelected ? '!opacity-100' : ''
                         } hover:scale-125 transition cursor-crosshair z-20 outline-none`}
@@ -2292,7 +2321,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 {/* Bottom-Right Resize Handle */}
                 <div
                   onPointerDown={(e) => handleResizePointerDown(e, node)}
-                  title="Boyutlandır"
+                  title={isEn ? 'Resize' : 'Boyutlandır'}
                   className={`absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 rounded-sm bg-[var(--vsc-elevated)] border-[1.5px] border-[var(--accent)] cursor-nwse-resize z-20 transition-opacity ${
                     isSelected ? 'opacity-100' : 'opacity-0 group-hover/node:opacity-70'
                   }`}
@@ -2371,8 +2400,12 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   onClick={() => jumpToPeer(peer)}
                   title={
                     canJump
-                      ? `${peer.name} konumuna odaklan`
-                      : `${peer.name} bu canvas'ta çevrimiçi`
+                      ? isEn
+                        ? `Focus on ${peer.name}'s location`
+                        : `${peer.name} konumuna odaklan`
+                      : isEn
+                        ? `${peer.name} is online on this canvas`
+                        : `${peer.name} bu canvas'ta çevrimiçi`
                   }
                   className={`inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-lg transition outline-none ${
                     canJump
@@ -2464,7 +2497,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 {selectedNodes.length >= 2 && (
                   <>
                     <span className="px-1.5 py-0.5 rounded-md bg-[var(--vsc-sidebar-bg)] text-[10.5px] font-mono-code text-[var(--text-secondary)] whitespace-nowrap">
-                      {selectedNodes.length} öğe
+                      {selectedNodes.length} {isEn ? 'items' : 'öğe'}
                     </span>
                     <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
                   </>
@@ -2488,7 +2521,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                             ),
                           }))
                         }
-                        title={c.label}
+                        title={isEn ? c.labelEn : c.label}
                         style={{ backgroundColor: c.swatch }}
                         className={`w-4 h-4 rounded-full cursor-pointer transition ${
                           current === c.code
@@ -2525,7 +2558,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                               : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
                           }`}
                         >
-                          {sh.label}
+                          {isEn ? sh.labelEn : sh.label}
                         </button>
                       ))}
                     </div>
@@ -2544,19 +2577,19 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                           ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
                       }`}
-                      title="Görseli kırp"
+                      title={isEn ? 'Crop image' : 'Görseli kırp'}
                     >
                       <Crop size={12} />
-                      <span>Kırp</span>
+                      <span>{isEn ? 'Crop' : 'Kırp'}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditingNodeId(selectedNodes[0].id)}
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition outline-none"
-                      title="Görsel altı metnini düzenle"
+                      title={isEn ? 'Edit image caption' : 'Görsel altı metnini düzenle'}
                     >
                       <Type size={12} />
-                      <span>Alt metin</span>
+                      <span>{isEn ? 'Caption' : 'Alt metin'}</span>
                     </button>
                   </>
                 )}
@@ -2578,7 +2611,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                             ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                             : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
                         }`}
-                        title="Hizala & Boyut Eşitle"
+                        title={isEn ? 'Align & Match Size' : 'Hizala & Boyut Eşitle'}
                       >
                         <AlignStartVertical size={13} />
                         <ChevronDown size={10} />
@@ -2592,17 +2625,17 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         >
                           <div>
                             <div className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)] px-1 mb-1">
-                              Hizala
+                              {isEn ? 'Align' : 'Hizala'}
                             </div>
                             <div className="grid grid-cols-6 gap-0.5">
                               {(
                                 [
-                                  { id: 'left' as const, label: 'Sola hizala', Icon: AlignStartVertical },
-                                  { id: 'center' as const, label: 'Yatay ortala', Icon: AlignCenterVertical },
-                                  { id: 'right' as const, label: 'Sağa hizala', Icon: AlignEndVertical },
-                                  { id: 'top' as const, label: 'Üste hizala', Icon: AlignStartHorizontal },
-                                  { id: 'middle' as const, label: 'Dikey ortala', Icon: AlignCenterHorizontal },
-                                  { id: 'bottom' as const, label: 'Alta hizala', Icon: AlignEndHorizontal },
+                                  { id: 'left' as const, label: isEn ? 'Align left' : 'Sola hizala', Icon: AlignStartVertical },
+                                  { id: 'center' as const, label: isEn ? 'Align horizontal centers' : 'Yatay ortala', Icon: AlignCenterVertical },
+                                  { id: 'right' as const, label: isEn ? 'Align right' : 'Sağa hizala', Icon: AlignEndVertical },
+                                  { id: 'top' as const, label: isEn ? 'Align top' : 'Üste hizala', Icon: AlignStartHorizontal },
+                                  { id: 'middle' as const, label: isEn ? 'Align vertical centers' : 'Dikey ortala', Icon: AlignCenterHorizontal },
+                                  { id: 'bottom' as const, label: isEn ? 'Align bottom' : 'Alta hizala', Icon: AlignEndHorizontal },
                                 ] as const
                               ).map(({ id, label, Icon }) => (
                                 <button
@@ -2620,26 +2653,34 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
                           <div className="border-t border-[var(--vsc-border)] pt-2">
                             <div className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)] px-1 mb-1">
-                              Boyut Eşitle
+                              {isEn ? 'Match Size' : 'Boyut Eşitle'}
                             </div>
                             <div className="grid grid-cols-2 gap-1">
                               <button
                                 type="button"
                                 onClick={() => handleMatchSizeSelection('width')}
                                 className="inline-flex items-center justify-center gap-1.5 px-2 py-1 rounded-md text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-                                title="Tüm seçili kartları en geniş karta eşitle"
+                                title={
+                                  isEn
+                                    ? 'Match all selected cards to widest'
+                                    : 'Tüm seçili kartları en geniş karta eşitle'
+                                }
                               >
                                 <MoveHorizontal size={12} />
-                                <span>Genişlik</span>
+                                <span>{isEn ? 'Width' : 'Genişlik'}</span>
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleMatchSizeSelection('height')}
                                 className="inline-flex items-center justify-center gap-1.5 px-2 py-1 rounded-md text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-                                title="Tüm seçili kartları en yüksek karta eşitle"
+                                title={
+                                  isEn
+                                    ? 'Match all selected cards to tallest'
+                                    : 'Tüm seçili kartları en yüksek karta eşitle'
+                                }
                               >
                                 <MoveVertical size={12} />
-                                <span>Yükseklik</span>
+                                <span>{isEn ? 'Height' : 'Yükseklik'}</span>
                               </button>
                             </div>
                           </div>
@@ -2659,8 +2700,12 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                       }`}
                       title={
                         selectedNodes.length >= 3
-                          ? 'Yatay eşit dağıt'
-                          : 'Yatay eşit dağıt (en az 3 öğe seçin)'
+                          ? isEn
+                            ? 'Distribute horizontally'
+                            : 'Yatay eşit dağıt'
+                          : isEn
+                            ? 'Distribute horizontally (select at least 3 items)'
+                            : 'Yatay eşit dağıt (en az 3 öğe seçin)'
                       }
                     >
                       <AlignHorizontalSpaceAround size={13} />
@@ -2676,8 +2721,12 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                       }`}
                       title={
                         selectedNodes.length >= 3
-                          ? 'Dikey eşit dağıt'
-                          : 'Dikey eşit dağıt (en az 3 öğe seçin)'
+                          ? isEn
+                            ? 'Distribute vertically'
+                            : 'Dikey eşit dağıt'
+                          : isEn
+                            ? 'Distribute vertically (select at least 3 items)'
+                            : 'Dikey eşit dağıt (en az 3 öğe seçin)'
                       }
                     >
                       <AlignVerticalSpaceAround size={13} />
@@ -2688,7 +2737,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                       type="button"
                       onClick={handleTidyUpSelection}
                       className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-                      title="Izgaraya diz (Tidy Up)"
+                      title={isEn ? 'Tidy up into grid' : 'Izgaraya diz (Tidy Up)'}
                     >
                       <LayoutGrid size={13} />
                     </button>
@@ -2709,7 +2758,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
                     }`}
-                    title="Dizi halinde çoğalt (Array / Izgara)"
+                    title={isEn ? 'Array duplicate (Grid)' : 'Dizi halinde çoğalt (Array / Izgara)'}
                   >
                     <Grid2x2Plus size={13} />
                   </button>
@@ -2729,7 +2778,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                       >
                         <div className="flex items-center justify-between">
                           <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                            Dizi Çoğalt (Array)
+                            {isEn ? 'Array Duplicate' : 'Dizi Çoğalt (Array)'}
                           </span>
                           <button
                             type="button"
@@ -2780,7 +2829,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         {/* Rows / Cols / Gap Numeric Controls */}
                         <div className="grid grid-cols-3 gap-1.5">
                           <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-muted)]">
-                            <span>Satır</span>
+                            <span>{isEn ? 'Rows' : 'Satır'}</span>
                             <input
                               type="number"
                               min={1}
@@ -2799,7 +2848,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                             />
                           </label>
                           <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-muted)]">
-                            <span>Sütun</span>
+                            <span>{isEn ? 'Cols' : 'Sütun'}</span>
                             <input
                               type="number"
                               min={1}
@@ -2818,7 +2867,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                             />
                           </label>
                           <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-muted)]">
-                            <span>Boşluk</span>
+                            <span>{isEn ? 'Gap' : 'Boşluk'}</span>
                             <input
                               type="number"
                               min={0}
@@ -2850,8 +2899,12 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                           }`}
                         >
                           {extraCount > 0
-                            ? `+${extraCount} kopya oluştur`
-                            : 'En az 2 hücre seçin'}
+                            ? isEn
+                              ? `Create +${extraCount} ${extraCount === 1 ? 'copy' : 'copies'}`
+                              : `+${extraCount} kopya oluştur`
+                            : isEn
+                              ? 'Select at least 2 cells'
+                              : 'En az 2 hücre seçin'}
                         </button>
                       </div>
                     );
@@ -2864,7 +2917,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                     type="button"
                     onClick={handleWrapSelectionInGroup}
                     className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-                    title="Seçimi çerçeveye al (Grup)"
+                    title={isEn ? 'Wrap selection in frame (Group)' : 'Seçimi çerçeveye al (Grup)'}
                   >
                     <Group size={13} />
                   </button>
@@ -2874,7 +2927,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   type="button"
                   onClick={duplicateSelection}
                   className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
-                  title="Çoğalt (⌘D / Alt+Sürükle)"
+                  title={isEn ? 'Duplicate (⌘D / Alt+Drag)' : 'Çoğalt (⌘D / Alt+Sürükle)'}
                 >
                   <Copy size={13} />
                 </button>
@@ -2882,7 +2935,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   type="button"
                   onClick={deleteSelection}
                   className="p-1 rounded text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer outline-none"
-                  title="Sil (Backspace)"
+                  title={isEn ? 'Delete (Backspace)' : 'Sil (Backspace)'}
                 >
                   <Trash2 size={13} />
                 </button>
@@ -2905,7 +2958,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                       false
                     )
                   }
-                  placeholder="Bağ etiketi..."
+                  placeholder={isEn ? 'Edge label...' : 'Bağ etiketi...'}
                   className="w-28 px-2 py-0.5 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] outline-none"
                 />
                 <span className="w-px h-4 bg-[var(--vsc-border)]" />
@@ -2921,7 +2974,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         ),
                       }))
                     }
-                    title={c.label}
+                    title={isEn ? c.labelEn : c.label}
                     style={{ backgroundColor: c.swatch }}
                     className={`w-3.5 h-3.5 rounded-full cursor-pointer transition ${
                       (selectedEdge.color || 'default') === c.code
@@ -2946,9 +2999,9 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                       ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
                   }`}
-                  title="Kesikli çizgi"
+                  title={isEn ? 'Dashed line' : 'Kesikli çizgi'}
                 >
-                  Kesikli
+                  {isEn ? 'Dashed' : 'Kesikli'}
                 </button>
                 <button
                   type="button"
@@ -2970,7 +3023,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                       ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
                   }`}
-                  title="Ok ucu"
+                  title={isEn ? 'Arrowhead' : 'Ok ucu'}
                 >
                   <ArrowRight size={12} />
                 </button>
@@ -2978,7 +3031,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   type="button"
                   onClick={deleteSelection}
                   className="p-1 rounded text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer outline-none"
-                  title="Bağlantıyı sil"
+                  title={isEn ? 'Delete connection' : 'Bağlantıyı sil'}
                 >
                   <Trash2 size={13} />
                 </button>
@@ -3013,7 +3066,9 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                     );
                   }
                 }}
-                placeholder="Canvas'a gömülecek notu ara..."
+                placeholder={
+                  isEn ? 'Search note to embed in canvas...' : "Canvas'a gömülecek notu ara..."
+                }
                 className="flex-1 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
               />
               <button
@@ -3030,7 +3085,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
             <div className="max-h-60 overflow-y-auto p-1 space-y-0.5">
               {filteredNotesForPicker.length === 0 ? (
                 <div className="py-5 text-center text-[var(--text-muted)]">
-                  Eşleşen not bulunamadı.
+                  {isEn ? 'No matching notes found.' : 'Eşleşen not bulunamadı.'}
                 </div>
               ) : (
                 filteredNotesForPicker.map((n) => (
@@ -3051,7 +3106,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         {n.title}
                       </div>
                       <div className="text-[10px] font-mono-code text-[var(--text-muted)] truncate">
-                        {n.folder || 'Kök Vault'}
+                        {n.folder || (isEn ? 'Root Vault' : 'Kök Vault')}
                       </div>
                     </div>
                   </button>
@@ -3089,7 +3144,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 boxShadow: 'var(--shadow-sm)',
               }}
               className="relative rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/90 backdrop-blur-md overflow-hidden cursor-pointer"
-              title="Mini haritaya tıklayarak gezin"
+              title={isEn ? 'Click minimap to navigate' : 'Mini haritaya tıklayarak gezin'}
             >
               {data.nodes.map((n) => {
                 const c = getColorMeta(n.color);
@@ -3129,7 +3184,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 setCamera((p) => ({ ...p, zoom: Math.max(0.2, p.zoom * 0.85) }))
               }
               className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-              title="Uzaklaştır"
+              title={isEn ? 'Zoom out' : 'Uzaklaştır'}
             >
               <Minus size={12} />
             </button>
@@ -3142,7 +3197,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 setCamera((p) => ({ ...p, zoom: Math.min(3, p.zoom * 1.18) }))
               }
               className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-              title="Yakınlaştır"
+              title={isEn ? 'Zoom in' : 'Yakınlaştır'}
             >
               <Plus size={12} />
             </button>
@@ -3151,7 +3206,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
               type="button"
               onClick={fitAllToView}
               className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-              title="Tümünü Ekrana Sığdır (Shift+1)"
+              title={isEn ? 'Fit all to screen (Shift+1)' : 'Tümünü Ekrana Sığdır (Shift+1)'}
             >
               <Maximize2 size={11} />
             </button>

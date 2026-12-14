@@ -17,6 +17,7 @@ import {
 } from '@shared/frontmatter';
 import { getBaseSourceFolder } from '@shared/baseEngine';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { useI18n } from '@/lib/i18n';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
   BasePropertyCell,
@@ -49,63 +50,65 @@ interface PropertiesBarProps {
   onSelectTag?: (tag: string) => void;
 }
 
-const STANDALONE_PROP_DEFS: Record<string, BasePropertyDef> = {
-  status: {
-    key: 'status',
-    label: 'Durum',
-    type: 'status',
-    options: [
-      { value: 'Not started', color: 'slate', group: 'not_started' },
-      { value: 'In progress', color: 'blue', group: 'in_progress' },
-      { value: 'Finished', color: 'sage', group: 'finished' },
-    ],
-  },
-  priority: {
-    key: 'priority',
-    label: 'Öncelik',
-    type: 'priority',
-    options: [
-      { value: 'High', color: 'crimson' },
-      { value: 'Medium', color: 'ochre' },
-      { value: 'Low', color: 'sage' },
-      { value: 'OnHold', color: 'plum' },
-    ],
-  },
-  dueDate: {
-    key: 'dueDate',
-    label: 'Hedef Tarih',
-    type: 'date',
-  },
-  assignee: {
-    key: 'assignee',
-    label: 'Sorumlu',
-    type: 'person',
-  },
-  done: {
-    key: 'done',
-    label: 'Tamamlandı',
-    type: 'checkbox',
-  },
-  tags: {
-    key: 'tags',
-    label: 'Etiketler',
-    type: 'tags',
-  },
-};
+function getStandalonePropDefs(isEn: boolean): Record<string, BasePropertyDef> {
+  return {
+    status: {
+      key: 'status',
+      label: isEn ? 'Status' : 'Durum',
+      type: 'status',
+      options: [
+        { value: 'Not started', color: 'slate', group: 'not_started' },
+        { value: 'In progress', color: 'blue', group: 'in_progress' },
+        { value: 'Finished', color: 'sage', group: 'finished' },
+      ],
+    },
+    priority: {
+      key: 'priority',
+      label: isEn ? 'Priority' : 'Öncelik',
+      type: 'priority',
+      options: [
+        { value: 'High', color: 'crimson' },
+        { value: 'Medium', color: 'ochre' },
+        { value: 'Low', color: 'sage' },
+        { value: 'OnHold', color: 'plum' },
+      ],
+    },
+    dueDate: {
+      key: 'dueDate',
+      label: isEn ? 'Due Date' : 'Hedef Tarih',
+      type: 'date',
+    },
+    assignee: {
+      key: 'assignee',
+      label: isEn ? 'Assignee' : 'Sorumlu',
+      type: 'person',
+    },
+    done: {
+      key: 'done',
+      label: isEn ? 'Done' : 'Tamamlandı',
+      type: 'checkbox',
+    },
+    tags: {
+      key: 'tags',
+      label: isEn ? 'Tags' : 'Etiketler',
+      type: 'tags',
+    },
+  };
+}
 
 const STANDALONE_ORDER = ['status', 'priority', 'dueDate', 'assignee', 'done', 'tags'] as const;
 
-const NUMBER_FORMAT_OPTIONS: { value: BaseNumberFormat; label: string }[] = [
-  { value: 'plain', label: 'Düz sayı' },
-  { value: 'percent', label: 'Yüzde (%)' },
-  { value: 'currency_try', label: 'Türk Lirası (₺)' },
-  { value: 'currency_usd', label: 'ABD Doları ($)' },
+const NUMBER_FORMAT_OPTIONS: { value: BaseNumberFormat; label: string; labelEn: string }[] = [
+  { value: 'plain', label: 'Düz sayı', labelEn: 'Plain number' },
+  { value: 'percent', label: 'Yüzde (%)', labelEn: 'Percent (%)' },
+  { value: 'currency_try', label: 'Türk Lirası (₺)', labelEn: 'Turkish Lira (₺)' },
+  { value: 'currency_usd', label: 'ABD Doları ($)', labelEn: 'US Dollar ($)' },
 ];
 
-const NUMBER_DISPLAY_OPTIONS: { value: BaseNumberDisplay; label: string }[] = [
-  { value: 'number', label: 'Sayı' },
-  { value: 'bar', label: 'Çubuk' },
-  { value: 'ring', label: 'Halka' },
+const NUMBER_DISPLAY_OPTIONS: { value: BaseNumberDisplay; label: string; labelEn: string }[] = [
+  { value: 'number', label: 'Sayı', labelEn: 'Number' },
+  { value: 'bar', label: 'Çubuk', labelEn: 'Bar' },
+  { value: 'ring', label: 'Halka', labelEn: 'Ring' },
 ];
 
 interface PropertyEditPopoverProps {
@@ -129,6 +132,8 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
   onDelete,
   onClose,
 }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
   const popRef = useRef<HTMLDivElement | null>(null);
   const [coords, setCoords] = useState<{ top: number; left: number; maxHeight: number } | null>(
     null
@@ -218,9 +223,9 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
       (!nextDef.options || nextDef.options.length === 0)
     ) {
       nextDef.options = [
-        { value: 'Seçenek 1', color: 'slate' },
-        { value: 'Seçenek 2', color: 'blue' },
-        { value: 'Seçenek 3', color: 'sage' },
+        { value: isEn ? 'Option 1' : 'Seçenek 1', color: 'slate' },
+        { value: isEn ? 'Option 2' : 'Seçenek 2', color: 'blue' },
+        { value: isEn ? 'Option 3' : 'Seçenek 3', color: 'sage' },
       ];
     }
     if (nextType === 'number' || nextType === 'formula') {
@@ -248,9 +253,16 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
     );
   }, [typeQuery]);
 
-  const currentTypeLabel =
-    NOTION_PROPERTY_TYPES.find((m) => m.type === prop.type)?.label ||
-    (prop.type === 'tags' ? 'Etiketler' : prop.type);
+  const currentTypeMeta = NOTION_PROPERTY_TYPES.find((m) => m.type === prop.type);
+  const currentTypeLabel = currentTypeMeta
+    ? isEn
+      ? currentTypeMeta.enLabel
+      : currentTypeMeta.label
+    : prop.type === 'tags'
+      ? isEn
+        ? 'Tags'
+        : 'Etiketler'
+      : prop.type;
 
   if (!coords) return null;
 
@@ -283,7 +295,7 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
                   setPickingType(false);
                 }
               }}
-              placeholder="Özellik türü ara..."
+              placeholder={isEn ? 'Search property type...' : 'Özellik türü ara...'}
               className="flex-1 min-w-0 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
             />
             <button
@@ -294,7 +306,7 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
               }}
               className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
             >
-              Geri
+              {isEn ? 'Back' : 'Geri'}
             </button>
           </div>
 
@@ -314,7 +326,7 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
                 >
                   <span className="inline-flex items-center gap-2 min-w-0">
                     <PropertyTypeIcon type={item.type} size={13} />
-                    <span className="truncate">{item.label}</span>
+                    <span className="truncate">{isEn ? item.enLabel : item.label}</span>
                   </span>
                   {active && <Check size={12} className="text-[var(--accent)] shrink-0" />}
                 </button>
@@ -342,7 +354,7 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
                   onClose();
                 }
               }}
-              placeholder="Özellik adı..."
+              placeholder={isEn ? 'Property name...' : 'Özellik adı...'}
               className="flex-1 min-w-0 h-7 px-2 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs font-medium text-[var(--text-primary)] outline-none"
             />
           </div>
@@ -354,7 +366,7 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
               onClick={() => setPickingType(true)}
               className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
             >
-              <span className="text-[11.5px]">Tür</span>
+              <span className="text-[11.5px]">{isEn ? 'Type' : 'Tür'}</span>
               <span className="inline-flex items-center gap-1 text-[11.5px] text-[var(--text-primary)]">
                 <PropertyTypeIcon type={prop.type} size={12} />
                 <span>{currentTypeLabel}</span>
@@ -367,7 +379,7 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
           {(prop.type === 'number' || prop.type === 'formula') && (
             <div className="px-2 py-1 space-y-1.5 border-t border-[var(--vsc-border)]/70">
               <div className="text-[10.5px] font-medium text-[var(--text-muted)]">
-                Sayı biçimi
+                {isEn ? 'Number format' : 'Sayı biçimi'}
               </div>
               <div className="grid grid-cols-2 gap-1">
                 {NUMBER_FORMAT_OPTIONS.map((fmt) => {
@@ -383,13 +395,13 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
                           : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
                       }`}
                     >
-                      {fmt.label}
+                      {isEn ? fmt.labelEn : fmt.label}
                     </button>
                   );
                 })}
               </div>
               <div className="text-[10.5px] font-medium text-[var(--text-muted)] pt-0.5">
-                Görünüm
+                {isEn ? 'Display' : 'Görünüm'}
               </div>
               <div className="grid grid-cols-3 gap-1">
                 {NUMBER_DISPLAY_OPTIONS.map((disp) => {
@@ -405,7 +417,7 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
                           : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
                       }`}
                     >
-                      {disp.label}
+                      {isEn ? disp.labelEn : disp.label}
                     </button>
                   );
                 })}
@@ -416,7 +428,7 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
           {prop.type === 'formula' && (
             <div className="px-2 py-1 space-y-1 border-t border-[var(--vsc-border)]/70">
               <div className="text-[10.5px] font-medium text-[var(--text-muted)]">
-                Formül
+                {isEn ? 'Formula' : 'Formül'}
               </div>
               <input
                 type="text"
@@ -429,7 +441,7 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
                     onUpdate({ ...prop, formulaExpr: formulaDraft.trim() });
                   }
                 }}
-                placeholder="adet * fiyat"
+                placeholder={isEn ? 'qty * price' : 'adet * fiyat'}
                 className="w-full px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] font-mono-code text-[11px] text-[var(--text-primary)] outline-none"
               />
             </div>
@@ -438,7 +450,7 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
           {prop.type === 'relation' && bases.length > 0 && (
             <div className="px-2 py-1 space-y-1 border-t border-[var(--vsc-border)]/70">
               <div className="text-[10.5px] font-medium text-[var(--text-muted)]">
-                Hedef Base
+                {isEn ? 'Target Base' : 'Hedef Base'}
               </div>
               <div className="max-h-28 overflow-y-auto space-y-0.5">
                 {bases.map((b) => {
@@ -469,7 +481,7 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
           {prop.type === 'id' && (
             <div className="px-2 py-1 space-y-1 border-t border-[var(--vsc-border)]/70">
               <div className="text-[10.5px] font-medium text-[var(--text-muted)]">
-                ID Öneki
+                {isEn ? 'ID Prefix' : 'ID Öneki'}
               </div>
               <input
                 type="text"
@@ -487,7 +499,7 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
           {prop.type === 'button' && (
             <div className="px-2 py-1 space-y-1 border-t border-[var(--vsc-border)]/70">
               <div className="text-[10.5px] font-medium text-[var(--text-muted)]">
-                Düğme Etiketi
+                {isEn ? 'Button Label' : 'Düğme Etiketi'}
               </div>
               <input
                 type="text"
@@ -499,7 +511,7 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
                     buttonLabel: buttonLabelDraft.trim() || prop.label,
                   })
                 }
-                placeholder="Tıkla"
+                placeholder={isEn ? 'Click' : 'Tıkla'}
                 className="w-full px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)] outline-none"
               />
             </div>
@@ -508,7 +520,7 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
           {/* Optional Description */}
           <div className="px-2 py-1 space-y-1 border-t border-[var(--vsc-border)]/70">
             <div className="text-[10.5px] font-medium text-[var(--text-muted)]">
-              Açıklama
+              {isEn ? 'Description' : 'Açıklama'}
             </div>
             <input
               type="text"
@@ -521,7 +533,7 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
                   commitDesc();
                 }
               }}
-              placeholder="İsteğe bağlı açıklama..."
+              placeholder={isEn ? 'Optional description...' : 'İsteğe bağlı açıklama...'}
               className="w-full px-2 py-1 rounded-md border border-[var(--vsc-border)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
             />
           </div>
@@ -538,7 +550,7 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
                 className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
               >
                 <Copy size={12} />
-                <span>Özelliği çoğalt</span>
+                <span>{isEn ? 'Duplicate property' : 'Özelliği çoğalt'}</span>
               </button>
             )}
             <button
@@ -550,7 +562,15 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
               className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-[var(--crimson)] hover:bg-[var(--crimson-soft)] transition cursor-pointer outline-none"
             >
               <Trash2 size={12} />
-              <span>{isBaseProperty ? 'Özelliği Base’ten sil' : 'Özelliği sil'}</span>
+              <span>
+                {isBaseProperty
+                  ? isEn
+                    ? 'Delete property from Base'
+                    : 'Özelliği Base’ten sil'
+                  : isEn
+                    ? 'Delete property'
+                    : 'Özelliği sil'}
+              </span>
             </button>
           </div>
         </div>
@@ -576,6 +596,9 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
     onOpenNote,
     onUpdateBaseConfig,
   } = useWorkspace();
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  const standalonePropDefs = useMemo(() => getStandalonePropDefs(isEn), [isEn]);
 
   const [newTag, setNewTag] = useState('');
   const [addingTag, setAddingTag] = useState(false);
@@ -659,7 +682,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
   };
 
   const handleDuplicateStandaloneProperty = (prop: BasePropertyDef, existingKeys: string[]) => {
-    const newLabel = `${prop.label} kopyası`;
+    const newLabel = isEn ? `${prop.label} copy` : `${prop.label} kopyası`;
     const newKey = slugifyPropertyKey(newLabel, existingKeys);
     const copyDef: BasePropertyDef = {
       ...prop,
@@ -678,7 +701,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
   const handleStandaloneAddOption = (propKey: string, option: BaseOption) => {
     const baseDef =
       customPageProps.find((p) => p.key === propKey) ||
-      STANDALONE_PROP_DEFS[propKey];
+      standalonePropDefs[propKey];
     if (!baseDef) return;
     const existing = baseDef.options || [];
     if (existing.some((o) => o.value === option.value)) return;
@@ -699,7 +722,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
   ) => {
     const baseDef =
       customPageProps.find((p) => p.key === propKey) ||
-      STANDALONE_PROP_DEFS[propKey];
+      standalonePropDefs[propKey];
     if (!baseDef) return;
     const updatedDef: BasePropertyDef = { ...baseDef, options: nextOptions };
     const nextCustom = customPageProps.some((p) => p.key === propKey)
@@ -874,8 +897,10 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
                 }`}
                 title={
                   prop.description
-                    ? `${prop.description} · Düzenlemek veya silmek için tıkla`
-                    : 'Özelliği düzenlemek veya silmek için tıkla'
+                    ? `${prop.description} · ${isEn ? 'Click to edit or delete' : 'Düzenlemek veya silmek için tıkla'}`
+                    : isEn
+                      ? 'Click to edit or delete property'
+                      : 'Özelliği düzenlemek veya silmek için tıkla'
                 }
               >
                 <GripVertical
@@ -901,12 +926,13 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
           );
         })}
 
-        {/* Notion-style "+ Özellik ekle" panel directly inside the Base page */}
+        {/* Notion-style "+ Add property" panel directly inside the Base page */}
         <div className="pt-1">
           <AddPropertyPopover
             existingKeys={ownerBase.properties.map((p) => p.key)}
             forceOpen={forceShowAddMenu}
             onCloseForceOpen={onCloseForceAddMenu}
+            buttonLabel={isEn ? 'Add property' : 'Özellik ekle'}
             onCreateProperty={(newProp) => {
               void onUpdateBaseConfig({
                 ...ownerBase,
@@ -932,7 +958,9 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
               });
             }}
             onDuplicate={() => {
-              const newLabel = `${activeEditProp.label} kopyası`;
+              const newLabel = isEn
+                ? `${activeEditProp.label} copy`
+                : `${activeEditProp.label} kopyası`;
               const newKey = slugifyPropertyKey(
                 newLabel,
                 ownerBase.properties.map((p) => p.key)
@@ -970,7 +998,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
   };
 
   const standalonePropMap = new Map<string, BasePropertyDef>();
-  for (const [k, def] of Object.entries(STANDALONE_PROP_DEFS)) {
+  for (const [k, def] of Object.entries(standalonePropDefs)) {
     standalonePropMap.set(k, def);
   }
   for (const def of customPageProps) {
@@ -988,7 +1016,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
   // Preserve frontmatter order for existing standard properties
   for (const k of Object.keys(frontmatter)) {
     if (k === '_props') continue;
-    if (k in STANDALONE_PROP_DEFS && isPropVisible(k)) pushKey(k);
+    if (k in standalonePropDefs && isPropVisible(k)) pushKey(k);
   }
   for (const k of STANDALONE_ORDER) {
     if (isPropVisible(k)) pushKey(k);
@@ -1074,8 +1102,10 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
               }`}
               title={
                 prop.description
-                  ? `${prop.description} · Düzenlemek veya silmek için tıkla`
-                  : 'Özelliği düzenlemek veya silmek için tıkla'
+                  ? `${prop.description} · ${isEn ? 'Click to edit or delete' : 'Düzenlemek veya silmek için tıkla'}`
+                  : isEn
+                    ? 'Click to edit or delete property'
+                    : 'Özelliği düzenlemek veya silmek için tıkla'
               }
             >
               <GripVertical
@@ -1124,7 +1154,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
                         setNewTag('');
                       }
                     }}
-                    placeholder="etiket..."
+                    placeholder={isEn ? 'tag...' : 'etiket...'}
                     className="w-24 px-1.5 py-0.5 rounded bg-[var(--vsc-elevated)] border border-[var(--accent)] outline-none text-xs text-[var(--text-primary)]"
                   />
                 ) : (
@@ -1158,7 +1188,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
                 removeKey(propKey);
               }}
               className="opacity-0 group-hover/row:opacity-60 hover:!opacity-100 p-1 text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer outline-none"
-              title="Özelliği kaldır"
+              title={isEn ? 'Remove property' : 'Özelliği kaldır'}
             >
               <X size={12} />
             </button>
@@ -1166,7 +1196,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
         );
       })}
 
-      {/* Standalone Notion-style "+ Özellik ekle" panel */}
+      {/* Standalone Notion-style "+ Add property" panel */}
       <div className="pt-1">
         <AddPropertyPopover
           existingKeys={[
@@ -1175,6 +1205,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
           ]}
           forceOpen={forceShowAddMenu}
           onCloseForceOpen={onCloseForceAddMenu}
+          buttonLabel={isEn ? 'Add property' : 'Özellik ekle'}
           onCreateProperty={handleCreateStandaloneProperty}
         />
       </div>

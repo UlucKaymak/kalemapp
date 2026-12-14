@@ -15,6 +15,7 @@ import { getNoteMatchKeys, normalizeNoteMatchKey } from '@shared/frontmatter';
 import { AppIcon } from '@/components/common/AppIcon';
 import { InkLayer } from '@/components/common/InkLayer';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { useI18n } from '@/lib/i18n';
 import {
   ArrowUpRight,
   Crosshair,
@@ -115,6 +116,8 @@ export const GraphView: React.FC<GraphViewProps> = ({
   onSelectTagFilter,
 }) => {
   const { inkSettings, updateInkSettings, reportInkStrokeCount } = useWorkspace();
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -817,7 +820,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Düğüm ara..."
+              placeholder={isEn ? 'Search nodes...' : 'Düğüm ara...'}
               className="w-40 pl-7 pr-6 py-1 rounded-md bg-[var(--vsc-sidebar-bg)]/80 border border-transparent focus:border-[var(--accent)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none transition"
             />
             {searchQuery && (
@@ -844,7 +847,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
                   : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
               }`}
             >
-              Tüm Vault
+              {isEn ? 'All Vault' : 'Tüm Vault'}
             </button>
             <button
               type="button"
@@ -855,15 +858,26 @@ export const GraphView: React.FC<GraphViewProps> = ({
                   ? 'bg-[var(--vsc-elevated)] text-[var(--text-primary)] shadow-xs'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
               }`}
-              title={activeNoteId ? 'Aktif notun 1. derece komşuları' : 'Önce bir not açın'}
+              title={
+                activeNoteId
+                  ? isEn
+                    ? '1st-degree neighbors of active note'
+                    : 'Aktif notun 1. derece komşuları'
+                  : isEn
+                    ? 'Open a note first'
+                    : 'Önce bir not açın'
+              }
             >
               <Crosshair size={10} />
-              <span>Yerel</span>
+              <span>{isEn ? 'Local' : 'Yerel'}</span>
             </button>
           </div>
 
           <span className="hidden sm:inline-flex items-center px-2 text-[11px] font-mono-code text-[var(--text-muted)]">
-            {graphNodes.length} düğüm · {graphEdges.length} bağ
+            {graphNodes.length}{' '}
+            {isEn ? (graphNodes.length === 1 ? 'node' : 'nodes') : 'düğüm'} ·{' '}
+            {graphEdges.length}{' '}
+            {isEn ? (graphEdges.length === 1 ? 'link' : 'links') : 'bağ'}
           </span>
         </div>
 
@@ -878,7 +892,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
                 ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                 : 'border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/92 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
             }`}
-            title="Grafik Ayarları"
+            title={isEn ? 'Graph Settings' : 'Grafik Ayarları'}
           >
             <SlidersHorizontal size={14} />
           </button>
@@ -890,36 +904,36 @@ export const GraphView: React.FC<GraphViewProps> = ({
             >
               <div className="flex items-center justify-between border-b border-[var(--vsc-border)] pb-2">
                 <span className="text-[11.5px] font-semibold text-[var(--text-primary)]">
-                  Grafik Ayarları
+                  {isEn ? 'Graph Settings' : 'Grafik Ayarları'}
                 </span>
                 <button
                   type="button"
                   onClick={resetForcesAndDisplay}
                   className="inline-flex items-center gap-1 text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                  title="Varsayılanlara dön"
+                  title={isEn ? 'Reset to defaults' : 'Varsayılanlara dön'}
                 >
                   <RotateCcw size={10} />
-                  <span>Sıfırla</span>
+                  <span>{isEn ? 'Reset' : 'Sıfırla'}</span>
                 </button>
               </div>
 
               {/* Section 1: Filters */}
               <div className="space-y-2">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  Filtreler
+                  {isEn ? 'Filters' : 'Filtreler'}
                 </div>
                 <GraphToggleRow
-                  label="Etiketler (#tag)"
+                  label={isEn ? 'Tags (#tag)' : 'Etiketler (#tag)'}
                   checked={showTags}
                   onChange={() => setShowTags((v) => !v)}
                 />
                 <GraphToggleRow
-                  label="Bekleyen bağlantılar"
+                  label={isEn ? 'Unresolved links' : 'Bekleyen bağlantılar'}
                   checked={showUnresolved}
                   onChange={() => setShowUnresolved((v) => !v)}
                 />
                 <GraphToggleRow
-                  label="Bağlantısız notlar"
+                  label={isEn ? 'Orphan notes' : 'Bağlantısız notlar'}
                   checked={showOrphans}
                   onChange={() => setShowOrphans((v) => !v)}
                 />
@@ -928,15 +942,15 @@ export const GraphView: React.FC<GraphViewProps> = ({
               {/* Section 2: Display */}
               <div className="space-y-2.5 pt-2 border-t border-[var(--vsc-border)]">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  Görünüm
+                  {isEn ? 'Display' : 'Görünüm'}
                 </div>
                 <GraphToggleRow
-                  label="Yön okları"
+                  label={isEn ? 'Arrows' : 'Yön okları'}
                   checked={showArrows}
                   onChange={() => setShowArrows((v) => !v)}
                 />
                 <GraphSliderRow
-                  label="Düğüm boyutu"
+                  label={isEn ? 'Node size' : 'Düğüm boyutu'}
                   value={nodeScale}
                   min={0.6}
                   max={1.8}
@@ -945,7 +959,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
                   onChange={setNodeScale}
                 />
                 <GraphSliderRow
-                  label="Etiket eşiği"
+                  label={isEn ? 'Label fade threshold' : 'Etiket eşiği'}
                   value={labelFadeZoom}
                   min={0.3}
                   max={1.4}
@@ -958,10 +972,10 @@ export const GraphView: React.FC<GraphViewProps> = ({
               {/* Section 3: Forces */}
               <div className="space-y-2.5 pt-2 border-t border-[var(--vsc-border)]">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  Fizik Kuvvetleri
+                  {isEn ? 'Forces' : 'Fizik Kuvvetleri'}
                 </div>
                 <GraphSliderRow
-                  label="İtme kuvveti"
+                  label={isEn ? 'Repel force' : 'İtme kuvveti'}
                   value={repulsion}
                   min={1000}
                   max={7000}
@@ -970,7 +984,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
                   onChange={setRepulsion}
                 />
                 <GraphSliderRow
-                  label="Bağ uzunluğu"
+                  label={isEn ? 'Link distance' : 'Bağ uzunluğu'}
                   value={linkDistance}
                   min={55}
                   max={220}
@@ -979,7 +993,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
                   onChange={setLinkDistance}
                 />
                 <GraphSliderRow
-                  label="Merkez çekimi"
+                  label={isEn ? 'Center force' : 'Merkez çekimi'}
                   value={centerGravity}
                   min={0.002}
                   max={0.03}
@@ -1013,10 +1027,10 @@ export const GraphView: React.FC<GraphViewProps> = ({
                   </div>
                   <div className="text-[10.5px] font-mono-code text-[var(--text-muted)] truncate">
                     {selectedNode.kind === 'note'
-                      ? `${selectedNode.note?.folder || 'Kök Vault'} · ${selectedNode.degree} bağ`
+                      ? `${selectedNode.note?.folder || (isEn ? 'Root Vault' : 'Kök Vault')} · ${selectedNode.degree} ${isEn ? (selectedNode.degree === 1 ? 'link' : 'links') : 'bağ'}`
                       : selectedNode.kind === 'tag'
-                        ? `Etiket · ${selectedNode.degree} not`
-                        : `Bekleyen bağlantı · ${selectedNode.degree} referans`}
+                        ? `${isEn ? 'Tag' : 'Etiket'} · ${selectedNode.degree} ${isEn ? (selectedNode.degree === 1 ? 'note' : 'notes') : 'not'}`
+                        : `${isEn ? 'Unresolved link' : 'Bekleyen bağlantı'} · ${selectedNode.degree} ${isEn ? (selectedNode.degree === 1 ? 'ref' : 'refs') : 'referans'}`}
                   </div>
                 </div>
               </div>
@@ -1038,7 +1052,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
             {selectedNeighbors.length > 0 && (
               <div className="space-y-1">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  Bağlı Düğümler
+                  {isEn ? 'Connected Nodes' : 'Bağlı Düğümler'}
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {selectedNeighbors.map((nb) => (
@@ -1063,7 +1077,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
                 className="w-full py-1.5 px-3 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium transition cursor-pointer flex items-center justify-center gap-1.5 outline-none"
               >
                 <ExternalLink size={12} />
-                <span>Notu Aç</span>
+                <span>{isEn ? 'Open Note' : 'Notu Aç'}</span>
               </button>
             )}
 
@@ -1074,7 +1088,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
                 className="w-full py-1.5 px-3 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium transition cursor-pointer flex items-center justify-center gap-1.5 outline-none"
               >
                 <Hash size={12} />
-                <span>Bu Etiketle Filtrele</span>
+                <span>{isEn ? 'Filter by This Tag' : 'Bu Etiketle Filtrele'}</span>
               </button>
             )}
           </div>
@@ -1084,25 +1098,27 @@ export const GraphView: React.FC<GraphViewProps> = ({
         <div className="absolute bottom-3.5 left-3.5 z-10 flex items-center gap-3 px-2.5 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-elevated)]/85 backdrop-blur-md text-[11px] text-[var(--text-muted)]">
           <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[var(--accent)]" />
-            <span>Aktif</span>
+            <span>{isEn ? 'Active' : 'Aktif'}</span>
           </span>
           <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[var(--text-secondary)]" />
-            <span>Not</span>
+            <span>{isEn ? 'Note' : 'Not'}</span>
           </span>
           {showTags && (
             <span className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-[var(--sage)]" />
-              <span>Etiket</span>
+              <span>{isEn ? 'Tag' : 'Etiket'}</span>
             </span>
           )}
           {showUnresolved && (
             <span className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full border border-dashed border-[var(--text-muted)]" />
-              <span>Bekleyen</span>
+              <span>{isEn ? 'Unresolved' : 'Bekleyen'}</span>
             </span>
           )}
-          <span className="hidden md:inline opacity-70">· Çift tıkla aç</span>
+          <span className="hidden md:inline opacity-70">
+            {isEn ? '· Double-click to open' : '· Çift tıkla aç'}
+          </span>
         </div>
 
         {/* Bottom-Right Compact Zoom & Fit Controls */}
@@ -1114,7 +1130,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
             type="button"
             onClick={() => applyZoomStep(0.84)}
             className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-            title="Uzaklaştır"
+            title={isEn ? 'Zoom out' : 'Uzaklaştır'}
           >
             <Minus size={12} />
           </button>
@@ -1125,7 +1141,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
             type="button"
             onClick={() => applyZoomStep(1.18)}
             className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-            title="Yakınlaştır"
+            title={isEn ? 'Zoom in' : 'Yakınlaştır'}
           >
             <Plus size={12} />
           </button>
@@ -1134,7 +1150,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
             type="button"
             onClick={fitToView}
             className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-            title="Tümünü Ekrana Sığdır"
+            title={isEn ? 'Fit all to screen' : 'Tümünü Ekrana Sığdır'}
           >
             <Maximize2 size={11} />
           </button>

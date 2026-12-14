@@ -15,6 +15,7 @@ import {
   toStringList,
 } from '@shared/baseEngine';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { useI18n } from '@/lib/i18n';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
   getMemberColorStyle,
@@ -136,7 +137,25 @@ const TR_SHORT_MONTHS = [
   'Ara',
 ];
 
-function formatHumanDate(iso: string): { label: string; isOverdue: boolean; isToday: boolean } {
+const EN_SHORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+function formatHumanDate(
+  iso: string,
+  isEn = false
+): { label: string; isOverdue: boolean; isToday: boolean } {
   const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!match) return { label: iso, isOverdue: false, isToday: false };
   const year = Number(match[1]);
@@ -147,13 +166,18 @@ function formatHumanDate(iso: string): { label: string; isOverdue: boolean; isTo
   const targetMid = new Date(year, month, day).getTime();
   const diffDays = Math.round((targetMid - todayMid) / 86400000);
 
-  if (diffDays === 0) return { label: 'Bugün', isOverdue: false, isToday: true };
-  if (diffDays === 1) return { label: 'Yarın', isOverdue: false, isToday: false };
-  if (diffDays === -1) return { label: 'Dün', isOverdue: true, isToday: false };
+  if (diffDays === 0) return { label: isEn ? 'Today' : 'Bugün', isOverdue: false, isToday: true };
+  if (diffDays === 1) return { label: isEn ? 'Tomorrow' : 'Yarın', isOverdue: false, isToday: false };
+  if (diffDays === -1) return { label: isEn ? 'Yesterday' : 'Dün', isOverdue: true, isToday: false };
 
-  const monthStr = TR_SHORT_MONTHS[month] || '';
-  const label =
-    year === now.getFullYear() ? `${day} ${monthStr}` : `${day} ${monthStr} ${year}`;
+  const monthStr = (isEn ? EN_SHORT_MONTHS : TR_SHORT_MONTHS)[month] || '';
+  const label = isEn
+    ? year === now.getFullYear()
+      ? `${monthStr} ${day}`
+      : `${monthStr} ${day}, ${year}`
+    : year === now.getFullYear()
+      ? `${day} ${monthStr}`
+      : `${day} ${monthStr} ${year}`;
   return { label, isOverdue: diffDays < 0, isToday: false };
 }
 
@@ -170,15 +194,15 @@ export const BADGE_STYLES: Record<string, { bg: string; fg: string; dot: string 
 };
 
 const PALETTE_SWATCHES = [
-  { key: 'slate', label: 'Gri' },
-  { key: 'brown', label: 'Kahve' },
-  { key: 'terracotta', label: 'Turuncu' },
-  { key: 'ochre', label: 'Sarı' },
-  { key: 'sage', label: 'Yeşil' },
-  { key: 'blue', label: 'Mavi' },
-  { key: 'plum', label: 'Mor' },
-  { key: 'pink', label: 'Pembe' },
-  { key: 'crimson', label: 'Kırmızı' },
+  { key: 'slate', label: 'Gri', enLabel: 'Gray' },
+  { key: 'brown', label: 'Kahve', enLabel: 'Brown' },
+  { key: 'terracotta', label: 'Turuncu', enLabel: 'Orange' },
+  { key: 'ochre', label: 'Sarı', enLabel: 'Yellow' },
+  { key: 'sage', label: 'Yeşil', enLabel: 'Green' },
+  { key: 'blue', label: 'Mavi', enLabel: 'Blue' },
+  { key: 'plum', label: 'Mor', enLabel: 'Purple' },
+  { key: 'pink', label: 'Pembe', enLabel: 'Pink' },
+  { key: 'crimson', label: 'Kırmızı', enLabel: 'Red' },
 ];
 
 const STATUS_GROUPS: {
@@ -310,43 +334,47 @@ export const TagPill: React.FC<{
   colors?: { bg: string; fg: string; dot: string } | null;
   pill?: boolean;
   onRemove?: () => void;
-}> = ({ label, colors, pill = false, onRemove }) => (
-  <span
-    style={
-      colors
-        ? { backgroundColor: colors.bg, color: colors.fg }
-        : undefined
-    }
-    className={`inline-flex items-center gap-1.5 text-[11.5px] font-medium whitespace-nowrap leading-tight ${
-      pill ? 'px-2.5 py-0.5 rounded-full' : 'px-2 py-0.5 rounded-[5px]'
-    } ${
-      colors
-        ? ''
-        : 'border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-primary)]'
-    }`}
-  >
-    {pill && colors && (
-      <span
-        className="w-1.5 h-1.5 rounded-full shrink-0"
-        style={{ backgroundColor: colors.dot }}
-      />
-    )}
-    <span>{label}</span>
-    {onRemove && (
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          onRemove();
-        }}
-        className="opacity-60 hover:opacity-100 cursor-pointer outline-none -mr-0.5"
-        title="Kaldır"
-      >
-        <X size={10} />
-      </button>
-    )}
-  </span>
-);
+}> = ({ label, colors, pill = false, onRemove }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  return (
+    <span
+      style={
+        colors
+          ? { backgroundColor: colors.bg, color: colors.fg }
+          : undefined
+      }
+      className={`inline-flex items-center gap-1.5 text-[11.5px] font-medium whitespace-nowrap leading-tight ${
+        pill ? 'px-2.5 py-0.5 rounded-full' : 'px-2 py-0.5 rounded-[5px]'
+      } ${
+        colors
+          ? ''
+          : 'border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-primary)]'
+      }`}
+    >
+      {pill && colors && (
+        <span
+          className="w-1.5 h-1.5 rounded-full shrink-0"
+          style={{ backgroundColor: colors.dot }}
+        />
+      )}
+      <span>{label}</span>
+      {onRemove && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove();
+          }}
+          className="opacity-60 hover:opacity-100 cursor-pointer outline-none -mr-0.5"
+          title={isEn ? 'Remove' : 'Kaldır'}
+        >
+          <X size={10} />
+        </button>
+      )}
+    </span>
+  );
+};
 
 interface BasePropertyCellProps {
   note: NoteSummary;
@@ -371,6 +399,8 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
 }) => {
   const { bases, members, pickAssetFile, openAsset, resolveAssetUrl, onOpenMembers } =
     useWorkspace();
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [draftInput, setDraftInput] = useState('');
   const [newStatusGroup, setNewStatusGroup] = useState<BaseStatusGroup>('in_progress');
@@ -499,7 +529,10 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
       const ratio = Math.max(0, Math.min(1, computed / target));
       if (prop.numberDisplay === 'bar') {
         return (
-          <div className="flex items-center gap-2 min-w-0" title={`Formül: ${prop.formulaExpr || ''}`}>
+          <div
+            className="flex items-center gap-2 min-w-0"
+            title={isEn ? `Formula: ${prop.formulaExpr || ''}` : `Formül: ${prop.formulaExpr || ''}`}
+          >
             <span className="font-mono-code text-[11.5px] text-[var(--text-primary)] shrink-0">
               {display}
             </span>
@@ -515,7 +548,10 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
       const r = 6;
       const circ = 2 * Math.PI * r;
       return (
-        <div className="inline-flex items-center gap-1.5" title={`Formül: ${prop.formulaExpr || ''}`}>
+        <div
+          className="inline-flex items-center gap-1.5"
+          title={isEn ? `Formula: ${prop.formulaExpr || ''}` : `Formül: ${prop.formulaExpr || ''}`}
+        >
           <svg width="16" height="16" viewBox="0 0 16 16" className="-rotate-90 shrink-0">
             <circle cx="8" cy="8" r={r} fill="none" stroke="var(--vsc-subtle)" strokeWidth="2.2" />
             <circle
@@ -540,7 +576,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     return (
       <span
         className="inline-flex items-center gap-1 font-mono-code text-[12px] text-[var(--text-primary)]"
-        title={`Formül: ${prop.formulaExpr || ''}`}
+        title={isEn ? `Formula: ${prop.formulaExpr || ''}` : `Formül: ${prop.formulaExpr || ''}`}
       >
         <Sigma size={11} className="text-[var(--text-muted)] shrink-0" />
         <span>{display}</span>
@@ -726,7 +762,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             <TagPill label={val} colors={colors} pill={isStatus} />
           ) : (
             <span className="px-1.5 py-0.5 text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100 rounded-md">
-              Seç…
+              {isEn ? 'Select…' : 'Seç…'}
             </span>
           )}
         </button>
@@ -761,14 +797,14 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                     }
                   }
                 }}
-                placeholder={val ? '' : 'Ara veya oluştur...'}
+                placeholder={val ? '' : isEn ? 'Search or create...' : 'Ara veya oluştur...'}
                 className="flex-1 min-w-[60px] bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none py-0.5"
               />
             </div>
 
             {!isStatus && (
               <div className="px-2.5 pt-2 pb-1 text-[11px] text-[var(--text-muted)]">
-                Bir seçenek seç veya oluştur
+                {isEn ? 'Select an option or create one' : 'Bir seçenek seç veya oluştur'}
               </div>
             )}
 
@@ -872,7 +908,11 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                                 {onUpdateOptions && (
                                   <span
                                     className="text-[var(--text-muted)] opacity-55 group-hover/opt:opacity-100 cursor-grab active:cursor-grabbing shrink-0"
-                                    title="Sırayı veya grubu değiştirmek için sürükle"
+                                    title={
+                                      isEn
+                                        ? 'Drag to reorder or change group'
+                                        : 'Sırayı veya grubu değiştirmek için sürükle'
+                                    }
                                   >
                                     <GripVertical size={12} />
                                   </span>
@@ -901,7 +941,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                                         );
                                       }}
                                       className="opacity-0 group-hover/opt:opacity-70 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] cursor-pointer outline-none"
-                                      title="Renk / Sil"
+                                      title={isEn ? 'Color / Delete' : 'Renk / Sil'}
                                     >
                                       <MoreHorizontal size={12} />
                                     </button>
@@ -916,7 +956,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                                       <button
                                         key={sw.key}
                                         type="button"
-                                        title={sw.label}
+                                        title={isEn ? sw.enLabel : sw.label}
                                         onClick={() =>
                                           recolorOption(effectiveOptions, opt.value, sw.key)
                                         }
@@ -935,7 +975,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                                     type="button"
                                     onClick={() => deleteOption(effectiveOptions, opt.value)}
                                     className="p-1 rounded hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer outline-none"
-                                    title="Seçeneği sil"
+                                    title={isEn ? 'Delete option' : 'Seçeneği sil'}
                                   >
                                     <Trash2 size={11} />
                                   </button>
@@ -991,7 +1031,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                         >
                           <span
                             className="text-[var(--text-muted)] opacity-55 group-hover/opt:opacity-100 cursor-grab active:cursor-grabbing shrink-0"
-                            title="Sırayı değiştirmek için sürükle"
+                            title={isEn ? 'Drag to reorder' : 'Sırayı değiştirmek için sürükle'}
                           >
                             <GripVertical size={12} />
                           </span>
@@ -1019,7 +1059,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                                   );
                                 }}
                                 className="opacity-0 group-hover/opt:opacity-70 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] cursor-pointer outline-none"
-                                title="Renk / Sil"
+                                title={isEn ? 'Color / Delete' : 'Renk / Sil'}
                               >
                                 <MoreHorizontal size={12} />
                               </button>
@@ -1034,7 +1074,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                                 <button
                                   key={sw.key}
                                   type="button"
-                                  title={sw.label}
+                                  title={isEn ? sw.enLabel : sw.label}
                                   onClick={() =>
                                     recolorOption(effectiveOptions, opt.value, sw.key)
                                   }
@@ -1053,7 +1093,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                               type="button"
                               onClick={() => deleteOption(effectiveOptions, opt.value)}
                               className="p-1 rounded hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer outline-none"
-                              title="Seçeneği sil"
+                              title={isEn ? 'Delete option' : 'Seçeneği sil'}
                             >
                               <Trash2 size={11} />
                             </button>
@@ -1091,7 +1131,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                     className="w-full text-left px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] flex items-center gap-1.5 text-xs text-[var(--text-secondary)] cursor-pointer outline-none"
                   >
                     <Plus size={12} />
-                    <span>Oluştur:</span>
+                    <span>{isEn ? 'Create:' : 'Oluştur:'}</span>
                     <TagPill
                       label={draftInput.trim()}
                       colors={BADGE_STYLES[COLOR_CYCLE[effectiveOptions.length % COLOR_CYCLE.length]]}
@@ -1156,7 +1196,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
         >
           {selected.length === 0 ? (
             <span className="text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100 px-1 py-0.5 rounded-md">
-              Seç…
+              {isEn ? 'Select…' : 'Seç…'}
             </span>
           ) : (
             selected.map((item) => {
@@ -1212,13 +1252,19 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                     setDraftInput('');
                   }
                 }}
-                placeholder={selected.length === 0 ? 'Ara veya oluştur...' : ''}
+                placeholder={
+                  selected.length === 0
+                    ? isEn
+                      ? 'Search or create...'
+                      : 'Ara veya oluştur...'
+                    : ''
+                }
                 className="flex-1 min-w-[60px] bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none py-0.5"
               />
             </div>
 
             <div className="px-2.5 pt-2 pb-1 text-[11px] text-[var(--text-muted)]">
-              Bir seçenek seç veya oluştur
+              {isEn ? 'Select an option or create one' : 'Bir seçenek seç veya oluştur'}
             </div>
 
             <div className="max-h-72 overflow-y-auto px-1 pb-1 space-y-0.5">
@@ -1263,7 +1309,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                     >
                       <span
                         className="text-[var(--text-muted)] opacity-55 group-hover/opt:opacity-100 cursor-grab active:cursor-grabbing shrink-0"
-                        title="Sırayı değiştirmek için sürükle"
+                        title={isEn ? 'Drag to reorder' : 'Sırayı değiştirmek için sürükle'}
                       >
                         <GripVertical size={12} />
                       </span>
@@ -1291,7 +1337,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                               );
                             }}
                             className="opacity-0 group-hover/opt:opacity-70 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] cursor-pointer outline-none"
-                            title="Renk / Sil"
+                            title={isEn ? 'Color / Delete' : 'Renk / Sil'}
                           >
                             <MoreHorizontal size={12} />
                           </button>
@@ -1308,7 +1354,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                               <button
                                 key={sw.key}
                                 type="button"
-                                title={sw.label}
+                                title={isEn ? sw.enLabel : sw.label}
                                 onClick={() =>
                                   recolorOption(prop.options!, opt.value, sw.key)
                                 }
@@ -1327,7 +1373,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                             type="button"
                             onClick={() => deleteOption(prop.options!, opt.value)}
                             className="p-1 rounded hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer outline-none"
-                            title="Seçeneği sil"
+                            title={isEn ? 'Delete option' : 'Seçeneği sil'}
                           >
                             <Trash2 size={11} />
                           </button>
@@ -1358,7 +1404,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                   className="w-full text-left px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] flex items-center gap-1.5 text-xs text-[var(--text-secondary)] cursor-pointer outline-none"
                 >
                   <Plus size={12} />
-                  <span>Oluştur:</span>
+                  <span>{isEn ? 'Create:' : 'Oluştur:'}</span>
                   <TagPill
                     label={draftInput.trim()}
                     colors={
@@ -1488,7 +1534,15 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                 type="button"
                 onClick={() => setPopoverOpen((v) => !v)}
                 className="opacity-0 group-hover/row:opacity-60 hover:!opacity-100 p-0.5 rounded text-[var(--text-muted)] hover:bg-[var(--notion-hover)] cursor-pointer outline-none"
-                title={isMulti ? 'İlişki ekle / düzenle' : 'Bağlantıyı değiştir'}
+                title={
+                  isMulti
+                    ? isEn
+                      ? 'Add / edit relation'
+                      : 'İlişki ekle / düzenle'
+                    : isEn
+                      ? 'Change link'
+                      : 'Bağlantıyı değiştir'
+                }
               >
                 <Plus size={11} />
               </button>
@@ -1499,7 +1553,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
               onClick={() => setPopoverOpen((v) => !v)}
               className="w-full text-left text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100 px-1 py-0.5 rounded cursor-pointer outline-none min-h-[24px]"
             >
-              Bağla…
+              {isEn ? 'Link…' : 'Bağla…'}
             </button>
           )}
         </div>
@@ -1512,7 +1566,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                 type="text"
                 value={draftInput}
                 onChange={(e) => setDraftInput(e.target.value)}
-                placeholder="Sayfa ara..."
+                placeholder={isEn ? 'Search pages...' : 'Sayfa ara...'}
                 className="w-full bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
               />
             </div>
@@ -1552,7 +1606,13 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                   }}
                   className="w-full text-left px-2 py-1.5 rounded-md text-[11px] text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer mt-1 outline-none"
                 >
-                  {isMulti ? 'Tüm Bağlantıları Kaldır' : 'Bağlantıyı Kaldır'}
+                  {isMulti
+                    ? isEn
+                      ? 'Remove All Links'
+                      : 'Tüm Bağlantıları Kaldır'
+                    : isEn
+                      ? 'Remove Link'
+                      : 'Bağlantıyı Kaldır'}
                 </button>
               )}
             </div>
@@ -1625,7 +1685,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             </>
           ) : (
             <span className="text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100">
-              @kişi…
+              {isEn ? '@person…' : '@kişi…'}
             </span>
           )}
         </button>
@@ -1644,7 +1704,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                     closePopover();
                   }
                 }}
-                placeholder="Üye ara veya isim yaz..."
+                placeholder={isEn ? 'Search members or type name...' : 'Üye ara veya isim yaz...'}
                 className="w-full bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
               />
             </div>
@@ -1690,7 +1750,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                   }}
                   className="w-full text-left px-2 py-1 rounded-md text-[11px] text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
                 >
-                  Temizle
+                  {isEn ? 'Clear' : 'Temizle'}
                 </button>
               )}
             </div>
@@ -1703,7 +1763,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   // ---------- DATE ----------
   if (prop.type === 'date') {
     const val = String(rawVal || '');
-    const formatted = val ? formatHumanDate(val) : null;
+    const formatted = val ? formatHumanDate(val, isEn) : null;
     const isFinished =
       Boolean(note.frontmatter.done) ||
       String(note.frontmatter.status || '')
@@ -1756,7 +1816,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             </span>
           ) : (
             <span className="text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100">
-              Tarih…
+              {isEn ? 'Date…' : 'Tarih…'}
             </span>
           )}
         </button>
@@ -1809,7 +1869,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             if (e.key === 'Enter') e.currentTarget.blur();
             if (e.key === 'Escape') setEditingUrl(false);
           }}
-          placeholder="isim@ornek.com"
+          placeholder={isEn ? 'name@example.com' : 'isim@ornek.com'}
           className="bg-transparent text-xs text-[var(--text-primary)] outline-none w-full min-w-[110px] min-h-[24px] px-1 rounded focus:bg-[var(--vsc-elevated)] placeholder:text-[var(--text-muted)]"
         />
       );
@@ -1830,7 +1890,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
           type="button"
           onClick={() => setEditingUrl(true)}
           className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0 outline-none"
-          title="Düzenle"
+          title={isEn ? 'Edit' : 'Düzenle'}
         >
           ✎
         </button>
@@ -1871,7 +1931,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             if (e.key === 'Enter') e.currentTarget.blur();
             if (e.key === 'Escape') setEditingUrl(false);
           }}
-          placeholder="+90 5xx xxx xx xx"
+          placeholder={isEn ? '+1 555 000 0000' : '+90 5xx xxx xx xx'}
           className="bg-transparent text-xs text-[var(--text-primary)] outline-none w-full min-w-[110px] min-h-[24px] px-1 rounded focus:bg-[var(--vsc-elevated)] placeholder:text-[var(--text-muted)]"
         />
       );
@@ -1892,7 +1952,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
           type="button"
           onClick={() => setEditingUrl(true)}
           className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0 outline-none"
-          title="Düzenle"
+          title={isEn ? 'Edit' : 'Düzenle'}
         >
           ✎
         </button>
@@ -1924,7 +1984,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
               onUpdate({ [prop.key]: e.target.value.trim() || null });
             }
           }}
-          placeholder="Şehir, adres veya konum..."
+          placeholder={isEn ? 'City, address, or location...' : 'Şehir, adres veya konum...'}
           className="bg-transparent text-xs text-[var(--text-primary)] outline-none flex-1 min-w-[80px] min-h-[24px] px-1 rounded focus:bg-[var(--vsc-elevated)] placeholder:text-[var(--text-muted)]"
         />
         {val && (
@@ -1933,7 +1993,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             target="_blank"
             rel="noreferrer"
             className="text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0 p-0.5"
-            title="Haritada aç"
+            title={isEn ? 'Open in maps' : 'Haritada aç'}
           >
             <ExternalLink size={10} />
           </a>
@@ -1960,7 +2020,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   if (prop.type === 'last_edited_time') {
     const d = new Date(note.updatedAt);
     const label = Number.isFinite(d.getTime())
-      ? d.toLocaleString('tr-TR', {
+      ? d.toLocaleString(isEn ? 'en-US' : 'tr-TR', {
           day: 'numeric',
           month: 'short',
           hour: '2-digit',
@@ -2007,7 +2067,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             else onOpenMembers?.(matchedMember.id);
           }}
           title={`@${matchedMember.handle}${matchedMember.role ? ` · ${matchedMember.role}` : ''}${
-            matchedMember.status === 'archived' ? ' (Arşiv)' : ''
+            matchedMember.status === 'archived' ? (isEn ? ' (Archived)' : ' (Arşiv)') : ''
           }`}
           className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-1 py-0.5 rounded hover:bg-[var(--notion-hover)] transition cursor-pointer max-w-full"
         >
@@ -2047,7 +2107,9 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     const relatedCount = note.outgoingLinks.length;
     const val = rawVal !== undefined && rawVal !== null && rawVal !== ''
       ? String(rawVal)
-      : `${relatedCount} bağlantı`;
+      : isEn
+        ? `${relatedCount} link${relatedCount === 1 ? '' : 's'}`
+        : `${relatedCount} bağlantı`;
     return (
       <span className="inline-flex items-center gap-1 text-[11.5px] font-mono-code text-[var(--text-secondary)] px-1">
         <Search size={11} className="opacity-60 shrink-0" />
@@ -2059,7 +2121,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   // ---------- BUTTON ----------
   if (prop.type === 'button') {
     const count = Number(rawVal || 0);
-    const btnLabel = prop.buttonLabel || prop.label || 'Çalıştır';
+    const btnLabel = prop.buttonLabel || prop.label || (isEn ? 'Run' : 'Çalıştır');
     return (
       <button
         type="button"
@@ -2068,7 +2130,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
           onUpdate({ [prop.key]: count + 1 });
         }}
         className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:bg-[var(--notion-hover)] hover:border-[var(--accent)] text-[11.5px] font-medium text-[var(--text-primary)] cursor-pointer transition outline-none"
-        title="Tıkla (sayacı artırır)"
+        title={isEn ? 'Click (increments counter)' : 'Tıkla (sayacı artırır)'}
       >
         <MousePointerClick size={11} className="text-[var(--accent)]" />
         <span>{btnLabel}</span>
@@ -2145,7 +2207,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
           type="button"
           onClick={() => setEditingUrl(true)}
           className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0 outline-none"
-          title="Düzenle"
+          title={isEn ? 'Edit' : 'Düzenle'}
         >
           ✎
         </button>
@@ -2161,7 +2223,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
       return (
         <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
           <Paperclip size={10} />
-          {files.length} dosya
+          {isEn ? `${files.length} file${files.length === 1 ? '' : 's'}` : `${files.length} dosya`}
         </span>
       );
     }
@@ -2180,7 +2242,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
               type="button"
               onClick={() => openAsset(f)}
               className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer outline-none"
-              title={`Dosyayı aç: ${f}`}
+              title={isEn ? `Open file: ${f}` : `Dosyayı aç: ${f}`}
             >
               <Paperclip size={10} />
               <span className="truncate max-w-[110px]">
@@ -2207,9 +2269,9 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             }
           }}
           className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] px-1 cursor-pointer outline-none"
-          title="Yerel dosya ekle (_assets/)"
+          title={isEn ? 'Attach local file (_assets/)' : 'Yerel dosya ekle (_assets/)'}
         >
-          + Dosya
+          {isEn ? '+ File' : '+ Dosya'}
         </button>
       </div>
     );

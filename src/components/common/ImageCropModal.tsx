@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ImageCropRect } from '@shared/types';
+import { useI18n } from '@/lib/i18n';
 import { Check, Crop, RotateCcw, X } from 'lucide-react';
 
 export function isCropped(crop?: ImageCropRect | null): crop is ImageCropRect {
@@ -158,10 +159,10 @@ export const CroppedImage: React.FC<CroppedImageProps> = ({
   );
 };
 
-type AspectPreset = { id: string; label: string; ratio: number | null };
+type AspectPreset = { id: string; label: string; labelEn?: string; ratio: number | null };
 
 const ASPECT_PRESETS: AspectPreset[] = [
-  { id: 'free', label: 'Serbest', ratio: null },
+  { id: 'free', label: 'Serbest', labelEn: 'Free', ratio: null },
   { id: '16:9', label: '16:9', ratio: 16 / 9 },
   { id: '4:3', label: '4:3', ratio: 4 / 3 },
   { id: '1:1', label: '1:1', ratio: 1 },
@@ -184,6 +185,8 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
   onApply,
   onClose,
 }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
   const [crop, setCrop] = useState<ImageCropRect>(
     initialCrop ? { ...initialCrop } : { x: 0, y: 0, w: 100, h: 100 }
   );
@@ -338,7 +341,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
         <div className="px-4 py-2.5 border-b border-[var(--vsc-border)] flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
             <Crop size={14} className="text-[var(--accent)]" />
-            <span>Görseli Kırp</span>
+            <span>{isEn ? 'Crop Image' : 'Görseli Kırp'}</span>
           </div>
 
           {/* Aspect Ratio Presets */}
@@ -354,7 +357,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
                 }`}
               >
-                {p.label}
+                {isEn && p.labelEn ? p.labelEn : p.label}
               </button>
             ))}
           </div>
@@ -363,7 +366,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
             type="button"
             onClick={onClose}
             className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
-            title="Kapat (Esc)"
+            title={isEn ? 'Close (Esc)' : 'Kapat (Esc)'}
           >
             <X size={14} />
           </button>
@@ -374,7 +377,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
           <div ref={stageRef} className="relative inline-block overflow-hidden rounded-md">
             <img
               src={src}
-              alt="Kırpma önizleme"
+              alt={isEn ? 'Crop preview' : 'Kırpma önizleme'}
               draggable={false}
               onLoad={(e) => {
                 const nw = e.currentTarget.naturalWidth;
@@ -454,7 +457,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
           >
             <RotateCcw size={12} />
-            <span>Sıfırla</span>
+            <span>{isEn ? 'Reset' : 'Sıfırla'}</span>
           </button>
 
           <div className="flex items-center gap-2">
@@ -463,7 +466,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
               onClick={onClose}
               className="px-3 py-1.5 rounded-lg border border-[var(--vsc-border-strong)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
             >
-              İptal
+              {isEn ? 'Cancel' : 'İptal'}
             </button>
             <button
               type="button"
@@ -473,7 +476,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-medium hover:opacity-95 transition cursor-pointer outline-none"
             >
               <Check size={13} />
-              <span>Kırpmayı Uygula</span>
+              <span>{isEn ? 'Apply Crop' : 'Kırpmayı Uygula'}</span>
             </button>
           </div>
         </div>

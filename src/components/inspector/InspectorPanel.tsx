@@ -168,7 +168,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
   return (
     <aside
-      aria-label="Right Inspector Panel"
+      aria-label={isEn ? 'Right Inspector Panel' : 'Sağ Denetçi Paneli'}
       style={{ width }}
       className="relative shrink-0 h-full border-l border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] select-none flex flex-col"
     >

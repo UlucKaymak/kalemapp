@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { useI18n } from '@/lib/i18n';
 
 const TR_MONTHS = [
   'Ocak',
@@ -16,7 +17,23 @@ const TR_MONTHS = [
   'Aralık',
 ];
 
+const EN_MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
 const TR_WEEKDAYS_SHORT = ['Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pa'];
+const EN_WEEKDAYS_SHORT = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 
 function toIsoDate(year: number, month: number, day: number): string {
   return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -47,6 +64,10 @@ export const DatePickerCalendar: React.FC<DatePickerCalendarProps> = ({
   value,
   onSelect,
 }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  const months = isEn ? EN_MONTHS : TR_MONTHS;
+  const weekdaysShort = isEn ? EN_WEEKDAYS_SHORT : TR_WEEKDAYS_SHORT;
   const parsed = parseIso(value);
   const now = new Date();
   const todayIso = toIsoDate(now.getFullYear(), now.getMonth(), now.getDate());
@@ -151,7 +172,7 @@ export const DatePickerCalendar: React.FC<DatePickerCalendarProps> = ({
           type="text"
           value={textDraft}
           onChange={(e) => setTextDraft(e.target.value)}
-          placeholder="GG.AA.YYYY veya YYYY-AA-GG"
+          placeholder={isEn ? 'YYYY-MM-DD or DD.MM.YYYY' : 'GG.AA.YYYY veya YYYY-AA-GG'}
           className="w-full px-2.5 py-1.5 pr-7 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)] font-mono-code"
         />
         {textDraft && (
@@ -162,7 +183,7 @@ export const DatePickerCalendar: React.FC<DatePickerCalendarProps> = ({
               onSelect(null);
             }}
             className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-            title="Tarihi temizle"
+            title={isEn ? 'Clear date' : 'Tarihi temizle'}
           >
             <X size={11} />
           </button>
@@ -172,7 +193,7 @@ export const DatePickerCalendar: React.FC<DatePickerCalendarProps> = ({
       {/* Month Header */}
       <div className="flex items-center justify-between px-0.5">
         <span className="font-semibold text-[12.5px] text-[var(--text-primary)]">
-          {TR_MONTHS[viewMonth]} {viewYear}
+          {months[viewMonth]} {viewYear}
         </span>
         <div className="flex items-center gap-0.5">
           <button
@@ -180,13 +201,13 @@ export const DatePickerCalendar: React.FC<DatePickerCalendarProps> = ({
             onClick={goToday}
             className="px-1.5 py-0.5 rounded hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
           >
-            Bugün
+            {isEn ? 'Today' : 'Bugün'}
           </button>
           <button
             type="button"
             onClick={goPrevMonth}
             className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-            title="Önceki ay"
+            title={isEn ? 'Previous month' : 'Önceki ay'}
           >
             <ChevronLeft size={13} />
           </button>
@@ -194,7 +215,7 @@ export const DatePickerCalendar: React.FC<DatePickerCalendarProps> = ({
             type="button"
             onClick={goNextMonth}
             className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-            title="Sonraki ay"
+            title={isEn ? 'Next month' : 'Sonraki ay'}
           >
             <ChevronRight size={13} />
           </button>
@@ -203,7 +224,7 @@ export const DatePickerCalendar: React.FC<DatePickerCalendarProps> = ({
 
       {/* Weekday Labels */}
       <div className="grid grid-cols-7 gap-0.5 text-center">
-        {TR_WEEKDAYS_SHORT.map((wd) => (
+        {weekdaysShort.map((wd) => (
           <div
             key={wd}
             className="py-1 text-[10.5px] font-medium text-[var(--text-muted)]"
@@ -245,21 +266,21 @@ export const DatePickerCalendar: React.FC<DatePickerCalendarProps> = ({
             onClick={() => onSelect(offsetIso(0))}
             className="px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
           >
-            Bugün
+            {isEn ? 'Today' : 'Bugün'}
           </button>
           <button
             type="button"
             onClick={() => onSelect(offsetIso(1))}
             className="px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
           >
-            Yarın
+            {isEn ? 'Tomorrow' : 'Yarın'}
           </button>
           <button
             type="button"
             onClick={() => onSelect(offsetIso(7))}
             className="px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
           >
-            +1 Hafta
+            {isEn ? '+1 Week' : '+1 Hafta'}
           </button>
         </div>
 
@@ -269,7 +290,7 @@ export const DatePickerCalendar: React.FC<DatePickerCalendarProps> = ({
             onClick={() => onSelect(null)}
             className="px-2 py-1 rounded-md hover:bg-[var(--crimson-soft)] text-[11px] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer outline-none"
           >
-            Temizle
+            {isEn ? 'Clear' : 'Temizle'}
           </button>
         )}
       </div>

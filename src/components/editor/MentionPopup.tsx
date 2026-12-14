@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
-import type { BaseConfig, MemberProfile } from '@shared/types';
+import type { BaseConfig, MemberProfile, ResolvedLocale } from '@shared/types';
 import { AppIcon } from '@/components/common/AppIcon';
+import { useI18n } from '@/lib/i18n';
 import { Calendar } from 'lucide-react';
 
 export interface MentionChoice {
@@ -22,8 +23,10 @@ function offsetIso(days: number): string {
 export function getMentionChoices(
   members: MemberProfile[],
   bases: BaseConfig[],
-  query: string
+  query: string,
+  locale: ResolvedLocale = 'tr'
 ): MentionChoice[] {
+  const isEn = locale === 'en';
   const q = query.trim().toLowerCase();
   const list: MentionChoice[] = [];
 
@@ -42,13 +45,15 @@ export function getMentionChoices(
   }
 
   for (const b of bases) {
-    const hay = `${b.name} ${b.id} base veritabani`.toLowerCase();
+    const hay = `${b.name} ${b.id} base veritabani database`.toLowerCase();
     if (!q || hay.includes(q)) {
       list.push({
         kind: 'base',
         id: b.id,
         label: b.name,
-        subtitle: `Base · ${b.views.length} görünüm`,
+        subtitle: isEn
+          ? `Base · ${b.views.length} ${b.views.length === 1 ? 'view' : 'views'}`
+          : `Base · ${b.views.length} görünüm`,
         icon: b.icon,
       });
     }
@@ -58,9 +63,9 @@ export function getMentionChoices(
   const tomorrow = offsetIso(1);
   const nextWeek = offsetIso(7);
   const dateItems: MentionChoice[] = [
-    { kind: 'date', id: today, label: 'Bugün', subtitle: today },
-    { kind: 'date', id: tomorrow, label: 'Yarın', subtitle: tomorrow },
-    { kind: 'date', id: nextWeek, label: 'Gelecek Hafta', subtitle: nextWeek },
+    { kind: 'date', id: today, label: isEn ? 'Today' : 'Bugün', subtitle: today },
+    { kind: 'date', id: tomorrow, label: isEn ? 'Tomorrow' : 'Yarın', subtitle: tomorrow },
+    { kind: 'date', id: nextWeek, label: isEn ? 'Next Week' : 'Gelecek Hafta', subtitle: nextWeek },
   ];
 
   if (/^\d{4}-\d{2}-\d{2}$/.test(q)) {
@@ -68,7 +73,7 @@ export function getMentionChoices(
       kind: 'date',
       id: q,
       label: q,
-      subtitle: 'Özel Tarih',
+      subtitle: isEn ? 'Custom Date' : 'Özel Tarih',
     });
   } else {
     for (const d of dateItems) {
@@ -76,7 +81,7 @@ export function getMentionChoices(
         !q ||
         d.label.toLowerCase().includes(q) ||
         d.id.includes(q) ||
-        'tarih date bugun yarin'.includes(q)
+        'tarih date bugun yarin today tomorrow next week'.includes(q)
       ) {
         list.push(d);
       }
@@ -105,9 +110,11 @@ export const MentionPopup: React.FC<MentionPopupProps> = ({
   onSelect,
   onHoverIndex,
 }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
   const choices = useMemo(
-    () => getMentionChoices(members, bases, query),
-    [members, bases, query]
+    () => getMentionChoices(members, bases, query, locale),
+    [members, bases, query, locale]
   );
 
   const clampedLeft = Math.min(position.left, window.innerWidth - 300);
@@ -124,13 +131,13 @@ export const MentionPopup: React.FC<MentionPopupProps> = ({
       onMouseDown={(e) => e.preventDefault()}
     >
       <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)] flex items-center justify-between">
-        <span>Üye, Base veya Tarih</span>
+        <span>{isEn ? 'Member, Base, or Date' : 'Üye, Base veya Tarih'}</span>
         <span className="font-mono-code text-[var(--text-secondary)]">@{query}</span>
       </div>
 
       {choices.length === 0 ? (
         <div className="px-3 py-4 text-center text-xs text-[var(--text-muted)]">
-          Eşleşen sonuç bulunamadı.
+          {isEn ? 'No matching results found.' : 'Eşleşen sonuç bulunamadı.'}
         </div>
       ) : (
         choices.map((choice, idx) => {

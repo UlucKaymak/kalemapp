@@ -619,7 +619,9 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
                 type="text"
                 value={selectedTemplate.titlePattern}
                 onChange={(e) => updateSelected({ titlePattern: e.target.value })}
-                placeholder="{{week}} Haftalık Toplantı"
+                placeholder={
+                  isEn ? '{{week}} Weekly Meeting' : '{{week}} Haftalık Toplantı'
+                }
                 className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] font-mono-code text-[12px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
               />
               <div className="flex flex-wrap gap-1 pt-0.5">
@@ -967,7 +969,12 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
                     { label: '{{date}}', insert: '{{date}}' },
                     { label: '{{time}}', insert: '{{time}}' },
                     { label: '{{week}}', insert: '{{week}}' },
-                    { label: 'Callout', insert: '\n> [!note] Başlık\n> İçerik\n' },
+                    {
+                      label: 'Callout',
+                      insert: isEn
+                        ? '\n> [!note] Title\n> Content\n'
+                        : '\n> [!note] Başlık\n> İçerik\n',
+                    },
                     { label: 'Checklist', insert: '\n- [ ] \n' },
                   ].map((snippet) => (
                     <button

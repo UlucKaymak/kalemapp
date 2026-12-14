@@ -1,11 +1,12 @@
 import React, { useMemo } from 'react';
-import type { BaseConfig, NoteSummary } from '@shared/types';
+import type { BaseConfig, NoteSummary, ResolvedLocale } from '@shared/types';
 import {
   normalizeNoteMatchKey,
   resolveBaseByTarget,
   resolveNoteByTarget,
 } from '@shared/frontmatter';
 import { AppIcon } from '@/components/common/AppIcon';
+import { useI18n } from '@/lib/i18n';
 import { PlusCircle } from 'lucide-react';
 
 export interface WikilinkChoice {
@@ -20,8 +21,10 @@ export interface WikilinkChoice {
 export function getWikilinkChoices(
   notes: NoteSummary[],
   bases: BaseConfig[],
-  query: string
+  query: string,
+  locale: ResolvedLocale = 'tr'
 ): WikilinkChoice[] {
+  const isEn = locale === 'en';
   const q = normalizeNoteMatchKey(query);
 
   const matchedBases = bases
@@ -35,7 +38,9 @@ export function getWikilinkChoices(
     .map<WikilinkChoice>((b) => ({
       target: b.id,
       label: b.name,
-      subtitle: `Base · ${b.views.length} görünüm`,
+      subtitle: isEn
+        ? `Base · ${b.views.length} ${b.views.length === 1 ? 'view' : 'views'}`
+        : `Base · ${b.views.length} görünüm`,
       icon: b.icon,
       isBase: true,
     }));
@@ -52,7 +57,7 @@ export function getWikilinkChoices(
     .map<WikilinkChoice>((n) => ({
       target: n.name,
       label: n.title,
-      subtitle: n.folder || 'Kök Vault',
+      subtitle: n.folder || (isEn ? 'Root Vault' : 'Kök Vault'),
       icon: n.icon,
     }));
 
@@ -65,8 +70,12 @@ export function getWikilinkChoices(
   ) {
     matched.push({
       target: query.trim(),
-      label: `"${query.trim()}" bağlantısı oluştur`,
-      subtitle: 'Tıklandığında yeni not oluşturulur',
+      label: isEn
+        ? `Create link "${query.trim()}"`
+        : `"${query.trim()}" bağlantısı oluştur`,
+      subtitle: isEn
+        ? 'Creates a new note when clicked'
+        : 'Tıklandığında yeni not oluşturulur',
       isNew: true,
     });
   }
@@ -93,9 +102,11 @@ export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
   onSelect,
   onHoverIndex,
 }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
   const choices = useMemo(
-    () => getWikilinkChoices(notes, bases, query),
-    [notes, bases, query]
+    () => getWikilinkChoices(notes, bases, query, locale),
+    [notes, bases, query, locale]
   );
 
   const clampedLeft = Math.min(position.left, window.innerWidth - 300);
@@ -112,13 +123,13 @@ export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
       onMouseDown={(e) => e.preventDefault()}
     >
       <div className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] flex items-center justify-between">
-        <span>Not Bağla</span>
+        <span>{isEn ? 'Link Note' : 'Not Bağla'}</span>
         <span className="font-mono-code text-[var(--accent)]">[[{query}]]</span>
       </div>
 
       {choices.length === 0 ? (
         <div className="px-3 py-4 text-center text-xs text-[var(--text-muted)]">
-          Bağlanacak not adı yaz...
+          {isEn ? 'Type a note name to link...' : 'Bağlanacak not adı yaz...'}
         </div>
       ) : (
         choices.map((choice, idx) => {
