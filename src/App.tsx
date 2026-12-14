@@ -2617,10 +2617,7 @@ export const App: React.FC = () => {
                 {/* Redesigned Start Page / New Tab Hub */}
                 {(!activeTab || activeTab.kind === 'home') && (
                   <StartPageView
-                    vaultName={vault.vaultName}
                     notes={vault.notes}
-                    baseCount={vault.bases.length}
-                    canvasCount={(vault.canvases || []).length}
                     quickTemplates={templateSettings.templates.filter(
                       (tpl) => tpl.showInQuickMenu
                     )}
@@ -2873,10 +2870,7 @@ export const App: React.FC = () => {
                       )}
                       {splitTab.kind === 'home' && (
                         <StartPageView
-                          vaultName={vault.vaultName}
                           notes={vault.notes}
-                          baseCount={vault.bases.length}
-                          canvasCount={(vault.canvases || []).length}
                           quickTemplates={templateSettings.templates.filter(
                             (tpl) => tpl.showInQuickMenu
                           )}

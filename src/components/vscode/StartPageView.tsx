@@ -3,7 +3,6 @@ import type { NoteSummary } from '@shared/types';
 import type { CmdNAction } from '@/lib/interfacePrefs';
 import type { NoteTemplate } from '@/lib/noteTemplates';
 import { useI18n } from '@/lib/i18n';
-import { KalemLogo } from '@/components/common/KalemLogo';
 import { AppIcon } from '@/components/common/AppIcon';
 import {
   ArrowUpRight,
@@ -19,10 +18,7 @@ import {
 } from 'lucide-react';
 
 interface StartPageViewProps {
-  vaultName: string;
   notes: NoteSummary[];
-  baseCount: number;
-  canvasCount: number;
   quickTemplates: NoteTemplate[];
   cmdNAction: CmdNAction;
   compact?: boolean;
@@ -54,10 +50,7 @@ function formatRelativeTime(timestamp: number, isEn: boolean): string {
 }
 
 export const StartPageView: React.FC<StartPageViewProps> = ({
-  vaultName,
   notes,
-  baseCount,
-  canvasCount,
   quickTemplates,
   cmdNAction,
   compact = false,
@@ -80,30 +73,6 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
       .slice(0, compact ? 3 : 4);
   }, [notes, compact]);
 
-  const vaultStats = useMemo(() => {
-    const parts: string[] = [];
-    parts.push(
-      isEn
-        ? `${notes.length} ${notes.length === 1 ? 'note' : 'notes'}`
-        : `${notes.length} not`
-    );
-    if (baseCount > 0) {
-      parts.push(
-        isEn
-          ? `${baseCount} ${baseCount === 1 ? 'base' : 'bases'}`
-          : `${baseCount} base`
-      );
-    }
-    if (canvasCount > 0) {
-      parts.push(
-        isEn
-          ? `${canvasCount} ${canvasCount === 1 ? 'canvas' : 'canvases'}`
-          : `${canvasCount} canvas`
-      );
-    }
-    return parts.join(' · ');
-  }, [notes.length, baseCount, canvasCount, isEn]);
-
   const cmdNLabel = useMemo(() => {
     if (cmdNAction === 'home') return isEn ? 'Start Page' : 'Başlangıç';
     if (cmdNAction === 'canvas') return isEn ? 'New Canvas' : 'Yeni Canvas';
@@ -112,45 +81,11 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
 
   return (
     <div className="relative flex-1 h-full min-w-0 overflow-y-auto select-none bg-[var(--vsc-editor-bg)]">
-      {/* Subtle warm ambient radial aura at top */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-[340px]"
-        style={{
-          background:
-            'radial-gradient(ellipse 58% 55% at 50% -6%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 72%)',
-        }}
-      />
-
       <div
         className={`relative min-h-full w-full mx-auto flex flex-col justify-center ${
           compact ? 'max-w-[520px] px-5 py-8' : 'max-w-[660px] px-7 py-10'
         }`}
       >
-        {/* Hero Brand & Vault Identity */}
-        <div className="flex flex-col items-center text-center mb-7">
-          <div className="relative mb-3.5">
-            <div
-              aria-hidden="true"
-              className="absolute -inset-2.5 rounded-[22px] opacity-30 blur-xl"
-              style={{
-                background:
-                  'radial-gradient(circle, #d96b43 0%, transparent 70%)',
-              }}
-            />
-            <div className="relative p-1.5 rounded-[18px] bg-[var(--vsc-sidebar-bg)]/90 border border-[var(--vsc-border-strong)]/60 shadow-sm">
-              <KalemLogo size={46} />
-            </div>
-          </div>
-
-          <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-[var(--text-primary)] leading-tight">
-            {vaultName || 'Kalem'}
-          </h1>
-          <p className="mt-1 text-[12px] text-[var(--text-muted)] tracking-tight">
-            {vaultStats}
-          </p>
-        </div>
-
         {/* Spotlight Quick-Open Bar */}
         <button
           type="button"
