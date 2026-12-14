@@ -51,7 +51,16 @@ import { ToggleNode } from './extensions/ToggleNode';
 import { MentionNode } from './extensions/MentionNode';
 import { InlineBaseNode } from './extensions/InlineBaseNode';
 import { ImageBlockNode } from './extensions/ImageBlockNode';
+import { MediaBlockNode } from './extensions/MediaBlockNode';
 import { FileAttachmentNode } from './extensions/FileAttachmentNode';
+import { BookmarkNode } from './extensions/BookmarkNode';
+import { EmbedBlockNode } from './extensions/EmbedBlockNode';
+import {
+  classifyMediaKind,
+  isPdfSource,
+  isSingleHttpUrl,
+  resolveEmbedUrl,
+} from '@/lib/embeds';
 import { ColumnsNode, ColumnNode } from './extensions/ColumnsNode';
 import { CodeBlockNode } from './extensions/CodeBlockNode';
 import { InlineTagExtension } from './extensions/InlineTagExtension';
@@ -100,6 +109,7 @@ import {
   BetweenVerticalEnd,
   BetweenVerticalStart,
   Bold,
+  Bookmark,
   Check,
   CheckSquare,
   ChevronRight,
@@ -109,6 +119,7 @@ import {
   Copy,
   FilePlus2,
   Flame,
+  Globe,
   GripVertical,
   Heading1,
   Heading2,
@@ -260,6 +271,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   });
   const [fullWidth, setFullWidth] = useState(() => localStorage.getItem('terracota_full_width') === 'true');
   const [smallText, setSmallText] = useState(() => localStorage.getItem('terracota_small_text') === 'true');
+  const [hideProperties, setHideProperties] = useState(
+    () => localStorage.getItem('terracota_hide_properties') === 'true'
+  );
 
   useEffect(() => {
     localStorage.setItem('terracota_notion_font', notionFont);
@@ -272,6 +286,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   useEffect(() => {
     localStorage.setItem('terracota_small_text', String(smallText));
   }, [smallText]);
+
+  useEffect(() => {
+    localStorage.setItem('terracota_hide_properties', String(hideProperties));
+  }, [hideProperties]);
 
   // Slash & Wikilink popups
   const [trigger, setTrigger] = useState<TriggerState | null>(null);
@@ -420,6 +438,27 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   useDismissable(blockMenuOpen, closeBlockMenu, blockMenuRef);
   useDismissable(Boolean(bubble), closeBubble, bubbleRef);
   useDismissable(Boolean(trigger), closeTrigger);
+
+  const [pastedUrlMenu, setPastedUrlMenu] = useState<{
+    url: string;
+    from: number;
+    to: number;
+    top: number;
+    left: number;
+    providerLabel: string;
+    recognizedEmbed: boolean;
+    embedKind: 'iframe' | 'video' | 'audio' | 'pdf' | 'image';
+  } | null>(null);
+  const pastedUrlMenuRef = useRef<HTMLDivElement | null>(null);
+  const suppressPastedUrlDismissRef = useRef(false);
+  const closePastedUrlMenu = useCallback(() => setPastedUrlMenu(null), []);
+  useDismissable(Boolean(pastedUrlMenu), closePastedUrlMenu, pastedUrlMenuRef);
+
+  useEffect(() => {
+    if (!pastedUrlMenu) return;
+    const timer = window.setTimeout(() => setPastedUrlMenu(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [pastedUrlMenu]);
 
   const noteIdRef = useRef(note.id);
   const noteContentRef = useRef(note.content);
@@ -588,17 +627,20 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       setTrigger(null);
       setSelectedIndex(0);
 
-      if (item.id === 'image') {
-        const picked = await pickAssetFile({ kind: 'image' });
-        if (picked) {
-          ed.chain().focus().insertImageBlock({ src: picked.relativePath, alt: picked.fileName }).run();
-        }
-        return;
-      }
       if (item.id === 'file') {
         const picked = await pickAssetFile({ kind: 'any' });
         if (picked) {
-          ed.chain().focus().insertFileAttachment({ src: picked.relativePath, name: picked.fileName }).run();
+          ed
+            .chain()
+            .focus()
+            .insertFileAttachment({
+              src: picked.relativePath,
+              name: picked.fileName,
+              display: isPdfSource(picked.relativePath || picked.fileName)
+                ? 'embed'
+                : '',
+            })
+            .run();
         }
         return;
       }
@@ -904,7 +946,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       MentionNode,
       InlineBaseNode,
       ImageBlockNode,
+      MediaBlockNode,
       FileAttachmentNode,
+      BookmarkNode,
+      EmbedBlockNode,
       ColumnsNode,
       ColumnNode,
     ],
@@ -919,7 +964,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           const PROTECTED_PREV_BLOCKS = new Set([
             'inlineBase',
             'imageBlock',
+            'mediaBlock',
             'fileAttachment',
+            'bookmarkBlock',
+            'embedBlock',
             'table',
           ]);
 
@@ -1230,7 +1278,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         }
         return false;
       },
-      handlePaste: (_view, event) => {
+      handlePaste: (view, event) => {
         const files = event.clipboardData?.files;
         if (files && files.length > 0) {
           event.preventDefault();
@@ -1243,8 +1291,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 fileName: file.name || `pasted-${Date.now()}.png`,
                 base64Data: reader.result,
               });
-              if (file.type.startsWith('image/')) {
+              const kind = classifyMediaKind(saved.fileName || saved.relativePath, file.type);
+              if (kind === 'image') {
                 currentEditor.chain().focus().insertImageBlock({ src: saved.relativePath, alt: saved.fileName }).run();
+              } else if (kind === 'video' || kind === 'audio') {
+                currentEditor.chain().focus().insertMediaBlock({ src: saved.relativePath, mediaType: kind, caption: saved.fileName }).run();
+              } else if (kind === 'pdf') {
+                currentEditor.chain().focus().insertFileAttachment({ src: saved.relativePath, name: saved.fileName, display: 'embed' }).run();
               } else {
                 currentEditor.chain().focus().insertFileAttachment({ src: saved.relativePath, name: saved.fileName }).run();
               }
@@ -1273,6 +1326,48 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           return true;
         }
 
+        // Effortless URL paste: insert clickable link and show floating Bookmark / Embed action pill
+        const pastedUrl = isSingleHttpUrl(plainText);
+        if (
+          pastedUrl &&
+          currentEditor &&
+          !currentEditor.isDestroyed &&
+          !currentEditor.isActive('codeBlock') &&
+          view.state.selection.empty
+        ) {
+          event.preventDefault();
+          const insertFrom = view.state.selection.from;
+          suppressPastedUrlDismissRef.current = true;
+          currentEditor
+            .chain()
+            .focus()
+            .insertContent({
+              type: 'text',
+              text: pastedUrl,
+              marks: [{ type: 'link', attrs: { href: pastedUrl } }],
+            })
+            .run();
+          suppressPastedUrlDismissRef.current = false;
+          const insertTo = currentEditor.state.selection.from;
+          const resolved = resolveEmbedUrl(pastedUrl);
+          try {
+            const coords = currentEditor.view.coordsAtPos(insertTo);
+            setPastedUrlMenu({
+              url: pastedUrl,
+              from: insertFrom,
+              to: insertTo,
+              top: Math.min(coords.bottom + 8, window.innerHeight - 64),
+              left: Math.max(12, Math.min(coords.left, window.innerWidth - 360)),
+              providerLabel: resolved?.label || 'Embed',
+              recognizedEmbed: Boolean(resolved?.recognized),
+              embedKind: resolved?.kind || 'iframe',
+            });
+          } catch {
+            // ignore coords error
+          }
+          return true;
+        }
+
         return false;
       },
       handleDrop: (_view, event) => {
@@ -1288,8 +1383,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               fileName: file.name,
               base64Data: reader.result,
             });
-            if (file.type.startsWith('image/')) {
+            const kind = classifyMediaKind(saved.fileName || saved.relativePath, file.type);
+            if (kind === 'image') {
               currentEditor.chain().focus().insertImageBlock({ src: saved.relativePath, alt: saved.fileName }).run();
+            } else if (kind === 'video' || kind === 'audio') {
+              currentEditor.chain().focus().insertMediaBlock({ src: saved.relativePath, mediaType: kind, caption: saved.fileName }).run();
+            } else if (kind === 'pdf') {
+              currentEditor.chain().focus().insertFileAttachment({ src: saved.relativePath, name: saved.fileName, display: 'embed' }).run();
             } else {
               currentEditor.chain().focus().insertFileAttachment({ src: saved.relativePath, name: saved.fileName }).run();
             }
@@ -1361,6 +1461,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     },
     onUpdate: ({ editor: ed, transaction }) => {
       if (suppressEditorChangeRef.current) return;
+      if (!suppressPastedUrlDismissRef.current && transaction.docChanged) {
+        setPastedUrlMenu((prev) => (prev ? null : prev));
+      }
 
       const { selection } = ed.state;
       if (selection.empty && !ed.isActive('codeBlock') && !ed.isActive('code')) {
@@ -1715,7 +1818,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         !calloutBox &&
         (node.type.name === 'codeBlock' ||
           node.type.name === 'imageBlock' ||
-          node.type.name === 'fileAttachment')
+          node.type.name === 'mediaBlock' ||
+          node.type.name === 'fileAttachment' ||
+          node.type.name === 'bookmarkBlock' ||
+          node.type.name === 'embedBlock')
           ? (matchedChild.querySelector('[data-node-view-wrapper] > div') as HTMLElement | null)
           : null;
       const targetBox =
@@ -2544,11 +2650,23 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 ? isEn
                   ? 'Image'
                   : 'Görsel'
-                : sourceNode.type.name === 'fileAttachment'
+                : sourceNode.type.name === 'mediaBlock'
                   ? isEn
-                    ? 'File Attachment'
-                    : 'Dosya Eki'
-                  : sourceNode.type.name === 'horizontalRule'
+                    ? 'Media'
+                    : 'Medya'
+                  : sourceNode.type.name === 'fileAttachment'
+                    ? isEn
+                      ? 'File / PDF'
+                      : 'Dosya / PDF'
+                    : sourceNode.type.name === 'bookmarkBlock'
+                      ? isEn
+                        ? 'Bookmark'
+                        : 'Yer İmi'
+                      : sourceNode.type.name === 'embedBlock'
+                        ? isEn
+                          ? 'Embed'
+                          : 'Gömülü İçerik'
+                        : sourceNode.type.name === 'horizontalRule'
                     ? isEn
                       ? 'Divider'
                       : 'Ayırıcı Çizgi'
@@ -2904,6 +3022,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         />
                       </span>
                     </button>
+                    <label className="w-full flex items-center justify-between cursor-pointer select-none">
+                      <span className="text-[var(--text-primary)]">
+                        {isEn ? 'Hide properties' : 'Özellikleri gizle'}
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={hideProperties}
+                        onChange={(e) => setHideProperties(e.target.checked)}
+                        className="w-3.5 h-3.5 rounded border-[var(--vsc-border-strong)] accent-[var(--accent)] cursor-pointer"
+                      />
+                    </label>
                   </div>
 
                   <div className="border-t border-[var(--vsc-border)] pt-2">
@@ -3277,6 +3406,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     <button
                       type="button"
                       onClick={() => {
+                        setHideProperties(false);
                         setForcePropertyMenu((v) => !v);
                         setShowEmojiPicker(false);
                         setShowCoverPicker(false);
@@ -3420,15 +3550,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               />
             </div>
 
-            {/* Borderless Properties Table (unified with BasePropertyCell; hidden on clean pages until added) */}
-            <PropertiesBar
-              note={note}
-              frontmatter={frontmatter}
-              forceShowAddMenu={forcePropertyMenu}
-              onCloseForceAddMenu={() => setForcePropertyMenu(false)}
-              onChange={handleFrontmatterChange}
-              onSelectTag={onSelectTag}
-            />
+            {/* Borderless Properties Table (unified with BasePropertyCell; hidden when hideProperties is enabled) */}
+            {!hideProperties && (
+              <PropertiesBar
+                note={note}
+                frontmatter={frontmatter}
+                forceShowAddMenu={forcePropertyMenu}
+                onCloseForceAddMenu={() => setForcePropertyMenu(false)}
+                onChange={handleFrontmatterChange}
+                onSelectTag={onSelectTag}
+              />
+            )}
 
             {/* Pure Notion Block Editor with Left-Gutter (+ and ⋮⋮) Handle */}
             <div
@@ -4592,6 +4724,93 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             title={isEn ? 'Clear selection (Esc)' : 'Seçimi temizle (Esc)'}
           >
             <X size={13} />
+          </button>
+        </div>
+      )}
+
+      {/* Floating Pasted URL Action Bar (Keep Link / Bookmark / Embed) */}
+      {pastedUrlMenu && editor && (
+        <div
+          ref={pastedUrlMenuRef}
+          onMouseDown={(e) => e.preventDefault()}
+          style={{
+            top: Math.max(12, pastedUrlMenu.top),
+            left: pastedUrlMenu.left,
+            boxShadow: 'var(--shadow-lg)',
+          }}
+          className="fixed z-50 inline-flex items-center gap-1 p-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]"
+        >
+          <button
+            type="button"
+            onClick={() => setPastedUrlMenu(null)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] text-xs text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
+          >
+            <Link2 size={12} />
+            <span>{isEn ? 'Link' : 'Bağlantı'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const target = pastedUrlMenu;
+              setPastedUrlMenu(null);
+              editor
+                .chain()
+                .focus()
+                .deleteRange({ from: target.from, to: target.to })
+                .insertBookmarkBlock({ url: target.url })
+                .run();
+            }}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] text-xs text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
+          >
+            <Bookmark size={12} />
+            <span>{isEn ? 'Bookmark' : 'Yer İmi'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const target = pastedUrlMenu;
+              setPastedUrlMenu(null);
+              const chain = editor
+                .chain()
+                .focus()
+                .deleteRange({ from: target.from, to: target.to });
+              if (target.embedKind === 'image') {
+                chain.insertImageBlock({ src: target.url, alt: '' }).run();
+              } else if (target.embedKind === 'pdf') {
+                chain
+                  .insertFileAttachment({
+                    src: target.url,
+                    name: target.url.split('/').pop()?.split('?')[0] || 'document.pdf',
+                    display: 'embed',
+                  })
+                  .run();
+              } else if (target.embedKind === 'video' || target.embedKind === 'audio') {
+                chain
+                  .insertMediaBlock({
+                    src: target.url,
+                    mediaType: target.embedKind,
+                  })
+                  .run();
+              } else {
+                chain.insertEmbedBlock({ url: target.url }).run();
+              }
+            }}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] text-xs font-medium cursor-pointer transition ${
+              pastedUrlMenu.recognizedEmbed
+                ? 'bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-90'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Globe size={12} />
+            <span>
+              {pastedUrlMenu.recognizedEmbed
+                ? isEn
+                  ? `Embed ${pastedUrlMenu.providerLabel}`
+                  : `${pastedUrlMenu.providerLabel} Göm`
+                : isEn
+                  ? 'Embed'
+                  : 'Göm'}
+            </span>
           </button>
         </div>
       )}

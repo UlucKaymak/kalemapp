@@ -25,6 +25,24 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Sayfa Üç Nokta Menüsüne "Hide properties" Onay Kutusu Eklendi
+- `src/components/editor/NoteEditor.tsx` güncellendi:
+  - Sayfa sağ üstündeki `···` menüsüne `Hide properties` / `Özellikleri gizle` onay kutusu eklendi (`localStorage` — `terracota_hide_properties` üzerinde kalıcı saklanır).
+  - İşaretli olduğunda sayfa başlığı altındaki `PropertiesBar` gizlenir; başlık üzerindeki `+ Özellik` düğmesine tıklandığında otomatik tekrar görünür hale gelir.
+
+### 2026-12-14 — Birleşik `/media`, Gömülü PDF, `/file`, `/bookmark` ve Zengin `/embed` Blokları
+- **URL Çözümleyici (`src/lib/embeds.ts`):**
+  - Görsel, Video, Ses ve PDF dosya/URL sınıflandırması (`classifyMediaKind`, `isPdfSource`) ile sıfır yapılandırmalı 20+ servis dönüştürücüsü eklendi: **YouTube** (watch, youtu.be, Shorts, zaman damgası, playlist), **Vimeo**, **Loom**, **Spotify**, **SoundCloud**, **Apple Music**, **Figma & FigJam**, **Miro**, **Excalidraw**, **Canva**, **CodePen**, **CodeSandbox**, **StackBlitz**, **Google Maps**, **Google Docs / Sheets / Slides / Forms**, **Tally**, **Typeform**, **Airtable**, **Twitch**, **Streamable**, **GIPHY** ve genel web iframe.
+- **Yeni TipTap Blok Düğümleri & Slash Menüsü (`SlashMenu.tsx`, `MediaBlockNode.tsx`, `FileAttachmentNode.tsx`, `BookmarkNode.tsx`, `EmbedBlockNode.tsx`, `NoteEditor.tsx`, `CanvasRichTextEditor.tsx`):**
+  - **`/media`:** Görsel, video ve ses için birleşik blok (yerel dosya seçici veya URL yapıştırma; görseller kırpma destekli `ImageBlockNode`'a, video/ses yerel HTML5 oynatıcıya, YouTube/Spotify gibi linkler otomatik `EmbedBlockNode`'a dönüşür).
+  - **`/file` & `/pdf` (Gömülü PDF Okuyucu):** Eklenen veya sürükle-bırak/yapıştırılan `.pdf` dosyaları varsayılan olarak sayfa içinde yüksekliği ayarlanabilir gömülü PDF görüntüleyici olarak açılır; tek tıkla kompakt dosya kartına daraltılabilir veya sistem uygulamasında açılabilir.
+  - **`/bookmark` (Web Yer İmi):** Electron main process üzerinden SSRF korumalı `link:fetch-preview` IPC kanalıyla OpenGraph başlık, açıklama, favicon ve kapak görseli çekilerek zengin yer imi kartı oluşturulur.
+  - **`/embed` & Zahmetsiz Link Yapıştırma:** Editöre herhangi bir `https://...` linki yapıştırıldığında açılan kayan eylem çubuğuyla tek tıkla **Bağlantı · Yer İmi · Göm** seçimi yapılabilir; gömülü bloklarda yükseklik sürükleme tutamacı, yer imine dönüştürme ve alt metin desteği eklendi.
+- **Electron Altyapısı & Markdown Serileştirme (`electron/main.ts`, `index.html`, `src/lib/markdown.ts`):**
+  - `kalem-asset` protokolüne `stream: true` ve `Range` başlık iletimi (video/ses ileri-geri sarma için), `webPreferences.plugins: true` (yerleşik PDF okuyucu), üretim CSP kuralının yalnızca ana pencereye uygulanması ve `media-src`/`frame-src`/`object-src` izinleri eklendi.
+  - `[video: ...]`, `[audio: ...]`, `[embed: ...]`, `[bookmark: ...]`, ` ```kalem-bookmark ` ve `[file: ...]` (`card` / `h=...`) sözdizimleri tam Markdown gidiş-dönüş (round-trip) desteğiyle bağlandı.
+- **Doğrulama:** `tests/embeds.test.ts` (9 yeni test, toplam 136/136 test), `npm run typecheck` ve `npm run build` doğrulandı.
+
 ### 2026-12-14 — Yeni Base'lerin Yalnızca Tablo Görünümüyle Açılması
 - `shared/baseEngine.ts` (`normalizeBaseConfig`) güncellendi:
   - Yeni oluşturulan Base'ler artık varsayılan olarak 5 görünüm yerine yalnızca tek bir **Tablo (Table)** görünümüyle açılır; Pano, Galeri, Liste ve Takvim görünümleri görünüm çubuğundaki `+` düğmesinden istenildiği zaman eklenebilir.
