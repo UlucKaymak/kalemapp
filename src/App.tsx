@@ -3315,7 +3315,6 @@ export const App: React.FC = () => {
                 groupId="primary"
                 tabs={openTabs}
                 activeTabId={activeTabId}
-                breadcrumbSegments={breadcrumbSegments}
                 editorMode={editorMode}
                 isNoteActive={activeTab?.kind === 'note'}
                 canDraw={vaultIdentity.canDrawInk && isDrawableTab(activeTab)}
@@ -3330,7 +3329,6 @@ export const App: React.FC = () => {
                 showNewBaseButton={interfacePrefs.newBaseSlots.includes('tabBar')}
                 showNewFolderButton={interfacePrefs.newFolderSlots.includes('tabBar')}
                 newButtonStyle={interfacePrefs.tabBarNewStyle}
-                showBreadcrumbs={interfacePrefs.breadcrumbs === 'show'}
                 actionsVisibility={interfacePrefs.tabBarActions}
                 compactDensity={interfacePrefs.density === 'compact'}
                 draggingTab={draggingTab}
@@ -3668,7 +3666,6 @@ export const App: React.FC = () => {
                     groupId="split"
                     tabs={splitTabs}
                     activeTabId={splitTab.id}
-                    breadcrumbSegments={splitBreadcrumbSegments}
                     editorMode={splitEditorMode}
                     isNoteActive={splitTab.kind === 'note'}
                     canDraw={isDrawableTab(splitTab)}
@@ -3680,7 +3677,6 @@ export const App: React.FC = () => {
                     showNewBaseButton={interfacePrefs.newBaseSlots.includes('tabBar')}
                     showNewFolderButton={interfacePrefs.newFolderSlots.includes('tabBar')}
                     newButtonStyle={interfacePrefs.tabBarNewStyle}
-                    showBreadcrumbs={interfacePrefs.breadcrumbs === 'show'}
                     actionsVisibility={interfacePrefs.tabBarActions}
                     compactDensity={interfacePrefs.density === 'compact'}
                     draggingTab={draggingTab}
@@ -4156,6 +4152,12 @@ export const App: React.FC = () => {
           noteCount={vault.notes.length}
           baseCount={vault.bases.length}
           brokenLinkCount={brokenLinkCount}
+          breadcrumbSegments={
+            isSplitOpen && focusedGroup === 'split'
+              ? splitBreadcrumbSegments
+              : breadcrumbSegments
+          }
+          showBreadcrumbs={interfacePrefs.breadcrumbs === 'show'}
           activeWordCount={activeTab?.kind === 'note' ? activeNote?.wordCount : undefined}
           activeViewLabel={
             activeTab?.kind === 'note'

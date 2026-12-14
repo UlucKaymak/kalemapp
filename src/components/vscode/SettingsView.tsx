@@ -1258,11 +1258,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
 
                 <SettingToggleRow
-                  title={isEn ? 'Breadcrumbs Path Bar' : 'Üst Yol Çubuğu (Breadcrumbs)'}
+                  title={
+                    isEn ? 'Footer Breadcrumbs Path' : 'Alt Çubuk Yol Göstergesi (Breadcrumbs)'
+                  }
                   description={
                     isEn
-                      ? 'Display folder and file path strip below the editor tabs.'
-                      : 'Sekmelerin altında klasör ve sayfa yolu çubuğunu göster veya gizle.'
+                      ? 'Display folder and document path inside the bottom Status Bar (visible when Status Bar is enabled).'
+                      : 'Alt durum çubuğunda (Status Bar) klasör ve sayfa yolunu göster veya gizle (Status Bar açıkken görünür).'
                   }
                   control={
                     <SettingsDropdown

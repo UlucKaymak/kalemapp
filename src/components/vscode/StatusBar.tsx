@@ -3,6 +3,7 @@ import type { TeamspaceSyncStatus, VaultKind } from '@shared/types';
 import { useI18n } from '@/lib/i18n';
 import {
   AlertTriangle,
+  ChevronRight,
   Cloud,
   CloudOff,
   Database,
@@ -20,6 +21,8 @@ interface StatusBarProps {
   noteCount: number;
   baseCount: number;
   brokenLinkCount: number;
+  breadcrumbSegments?: string[];
+  showBreadcrumbs?: boolean;
   activeWordCount?: number;
   activeViewLabel?: string;
   onSwitchVault: () => void;
@@ -35,6 +38,8 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   noteCount,
   baseCount,
   brokenLinkCount,
+  breadcrumbSegments = [],
+  showBreadcrumbs = true,
   activeWordCount,
   activeViewLabel,
   onSwitchVault,
@@ -53,7 +58,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
       className="h-[22px] shrink-0 w-full flex items-center justify-between px-2 border-t border-[var(--vsc-border)] bg-[var(--vsc-activity-bg)] text-[11px] text-[var(--text-muted)] select-none z-20"
     >
       {/* Left VS Code Status Items */}
-      <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex items-center gap-2.5 shrink-0">
         <button
           type="button"
           onClick={onSwitchVault}
@@ -160,6 +165,30 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           <span>{brokenLinkCount}</span>
         </button>
       </div>
+
+      {/* Center Breadcrumbs Path */}
+      {showBreadcrumbs && breadcrumbSegments.length > 0 && (
+        <div
+          aria-label="Breadcrumbs"
+          title={breadcrumbSegments.join(' › ')}
+          className="flex-1 min-w-0 flex items-center gap-1 pl-2.5 pr-2 mx-1.5 border-l border-[var(--vsc-border)] overflow-hidden text-[11px] text-[var(--text-muted)]"
+        >
+          {breadcrumbSegments.map((seg, i) => (
+            <React.Fragment key={`${seg}-${i}`}>
+              {i > 0 && <ChevronRight size={10} className="opacity-50 shrink-0" />}
+              <span
+                className={
+                  i === breadcrumbSegments.length - 1
+                    ? 'text-[var(--text-secondary)] font-medium truncate'
+                    : 'truncate hover:text-[var(--text-primary)]'
+                }
+              >
+                {seg}
+              </span>
+            </React.Fragment>
+          ))}
+        </div>
+      )}
 
       {/* Right VS Code Status Items */}
       <div className="flex items-center gap-3 shrink-0">

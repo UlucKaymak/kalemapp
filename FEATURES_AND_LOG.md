@@ -25,6 +25,13 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Sekme Çubuğu Sadeleştirme & Breadcrumbs Alt Çubuğa Taşıma
+- **Yalnızca İkon Markdown/Önizleme Butonu (`src/components/vscode/TabBar.tsx`):**
+  - Sağ üst sekme aksiyon çubuğundaki Markdown/Önizleme geçiş butonundaki metin kaldırılarak diğer aksiyon butonlarıyla uyumlu sade ikon (`Code2` / `Eye`) görünümüne dönüştürüldü; tooltip ve erişilebilirlik etiketi korundu.
+- **Breadcrumbs Alt Durum Çubuğuna Taşındı (`src/components/vscode/StatusBar.tsx`, `TabBar.tsx`, `App.tsx`, `SettingsView.tsx`, `i18n.tsx`):**
+  - Sekmelerin altındaki `parent > subparent > document` breadcrumb şeridi kaldırılarak Ayarlar'dan açılıp kapatılabilen alt Status Bar (footer) içerisine taşındı; odaklanan editör grubunun (ana veya bölünmüş) yolunu canlı olarak gösterir.
+  - Arayüz Düzenleme ayarındaki Breadcrumbs açıklaması ve Status Bar açıklamaları yeni konuma göre güncellendi.
+
 ### 2026-12-14 — Vault Değiştirme Sessiz Hata Düzeltmesi ve Eksik Klasör Kurtarma
 - **Eksik Vault Klasörü Kurtarma & Temiz Oturum Sıfırlama (`electron/main.ts`):**
   - Kayıtlı bir Vault klasörü diskte silinmiş/taşınmış olduğunda `vault:open-profile` artık sessizce başarısız olmaz: varsayılan `~/Documents/Kalemlique Vault` otomatik yeniden oluşturulur; diğer eksik klasörlerde kullanıcıya **"Klasörü Yeniden Oluştur / Yeni Konum Seç… / İptal"** diyaloğu sunulur ve yeni konum seçildiğinde profil yolu otomatik güncellenir.

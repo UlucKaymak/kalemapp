@@ -4,7 +4,6 @@ import { useI18n } from '@/lib/i18n';
 import { AppIcon } from '@/components/common/AppIcon';
 import { KalemLogo } from '@/components/common/KalemLogo';
 import {
-  ChevronRight,
   Code2,
   Columns2,
   Database,
@@ -34,7 +33,6 @@ interface TabBarProps {
   groupId: EditorGroupId;
   tabs: EditorTab[];
   activeTabId: string | null;
-  breadcrumbSegments: string[];
   editorMode?: 'rich' | 'source';
   isNoteActive: boolean;
   canDraw?: boolean;
@@ -66,7 +64,6 @@ interface TabBarProps {
   showNewBaseButton?: boolean;
   showNewFolderButton?: boolean;
   newButtonStyle?: TabBarNewButtonStyle;
-  showBreadcrumbs?: boolean;
   actionsVisibility?: TabBarActionsVisibility;
   compactDensity?: boolean;
 }
@@ -93,7 +90,6 @@ export const TabBar: React.FC<TabBarProps> = ({
   groupId,
   tabs,
   activeTabId,
-  breadcrumbSegments,
   editorMode = 'rich',
   isNoteActive,
   canDraw = false,
@@ -120,7 +116,6 @@ export const TabBar: React.FC<TabBarProps> = ({
   showNewBaseButton = false,
   showNewFolderButton = false,
   newButtonStyle = 'rightActions',
-  showBreadcrumbs = true,
   actionsVisibility = 'all',
   compactDensity = false,
 }) => {
@@ -392,20 +387,15 @@ export const TabBar: React.FC<TabBarProps> = ({
               <button
                 type="button"
                 onClick={onToggleEditorMode}
-                className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+                className={`p-1.5 rounded transition cursor-pointer ${
+                  editorMode === 'source'
+                    ? 'text-[var(--accent)] bg-[var(--accent-soft)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                }`}
                 title={editorMode === 'rich' ? t('tab.toSource') : t('tab.toRich')}
+                aria-label={editorMode === 'rich' ? t('tab.toSource') : t('tab.toRich')}
               >
-                {editorMode === 'rich' ? (
-                  <>
-                    <Code2 size={13} />
-                    <span>{t('tab.markdown')}</span>
-                  </>
-                ) : (
-                  <>
-                    <Eye size={13} className="text-[var(--accent)]" />
-                    <span>{t('tab.preview')}</span>
-                  </>
-                )}
+                {editorMode === 'rich' ? <Code2 size={14} /> : <Eye size={14} />}
               </button>
             )}
             {actionsVisibility !== 'minimal' && onToggleSplit && tabs.length > 0 && (
@@ -475,26 +465,6 @@ export const TabBar: React.FC<TabBarProps> = ({
           </div>
         )}
       </div>
-
-      {/* VS Code Breadcrumbs Bar */}
-      {showBreadcrumbs && breadcrumbSegments.length > 0 && (
-        <div className="h-[24px] px-4 flex items-center gap-1 text-[11.5px] text-[var(--text-muted)] bg-[var(--vsc-editor-bg)] border-b border-[var(--vsc-border)]/60 overflow-x-auto">
-          {breadcrumbSegments.map((seg, i) => (
-            <React.Fragment key={`${seg}-${i}`}>
-              {i > 0 && <ChevronRight size={11} className="opacity-50 shrink-0" />}
-              <span
-                className={
-                  i === breadcrumbSegments.length - 1
-                    ? 'text-[var(--text-secondary)] font-medium truncate'
-                    : 'truncate hover:text-[var(--text-primary)]'
-                }
-              >
-                {seg}
-              </span>
-            </React.Fragment>
-          ))}
-        </div>
-      )}
     </div>
   );
 };
