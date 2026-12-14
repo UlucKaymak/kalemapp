@@ -8,7 +8,8 @@ export type QuickCreateSlot =
 /** @deprecated Use QuickCreateSlot */
 export type NewPageButtonSlot = QuickCreateSlot;
 
-export type NewPageDefaultAction = 'note' | 'canvas' | 'picker';
+export type NewPageDefaultAction = 'note' | 'canvas' | 'home' | 'picker';
+export type CmdNAction = 'home' | 'note' | 'canvas';
 export type TabBarNewButtonStyle = 'rightActions' | 'afterTabs' | 'both';
 export type TitleBarSearchStyle = 'full' | 'compact' | 'hidden';
 export type VisibilityOption = 'show' | 'hide';
@@ -22,6 +23,7 @@ export interface InterfacePrefs {
   newBaseSlots: QuickCreateSlot[];
   newFolderSlots: QuickCreateSlot[];
   newPageAction: NewPageDefaultAction;
+  cmdNAction: CmdNAction;
   tabBarNewStyle: TabBarNewButtonStyle;
   titleBarSearch: TitleBarSearchStyle;
   showOpenEditors: VisibilityOption;
@@ -48,6 +50,7 @@ export const DEFAULT_INTERFACE_PREFS: InterfacePrefs = {
   newBaseSlots: ['sidebarHeader'],
   newFolderSlots: ['sidebarHeader'],
   newPageAction: 'note',
+  cmdNAction: 'home',
   tabBarNewStyle: 'rightActions',
   titleBarSearch: 'full',
   showOpenEditors: 'show',
@@ -99,9 +102,17 @@ export function sanitizeInterfacePrefs(raw: unknown): InterfacePrefs {
   const newPageAction: NewPageDefaultAction =
     obj.newPageAction === 'note' ||
     obj.newPageAction === 'canvas' ||
+    obj.newPageAction === 'home' ||
     obj.newPageAction === 'picker'
       ? obj.newPageAction
       : DEFAULT_INTERFACE_PREFS.newPageAction;
+
+  const cmdNAction: CmdNAction =
+    obj.cmdNAction === 'home' ||
+    obj.cmdNAction === 'note' ||
+    obj.cmdNAction === 'canvas'
+      ? obj.cmdNAction
+      : DEFAULT_INTERFACE_PREFS.cmdNAction;
 
   const tabBarNewStyle: TabBarNewButtonStyle =
     obj.tabBarNewStyle === 'rightActions' ||
@@ -150,6 +161,7 @@ export function sanitizeInterfacePrefs(raw: unknown): InterfacePrefs {
     newBaseSlots,
     newFolderSlots,
     newPageAction,
+    cmdNAction,
     tabBarNewStyle,
     titleBarSearch,
     showOpenEditors,

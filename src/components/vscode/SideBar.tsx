@@ -13,6 +13,7 @@ import type { ActivityPanel } from './ActivityBar';
 import { useDismissable } from '@/hooks/useDismissable';
 import { useI18n } from '@/lib/i18n';
 import { AppIcon } from '@/components/common/AppIcon';
+import { KalemLogo } from '@/components/common/KalemLogo';
 import { noteMatchesBase } from '@shared/baseEngine';
 import { buildNoteSearchIndex, queryNoteSearchIndex } from '@/lib/searchEngine';
 import {
@@ -44,7 +45,7 @@ import {
 
 export interface EditorTab {
   id: string;
-  kind: 'note' | 'database' | 'canvas' | 'graph' | 'settings';
+  kind: 'note' | 'database' | 'canvas' | 'graph' | 'settings' | 'home';
   title: string;
   icon?: string;
 }
@@ -632,7 +633,9 @@ export const SideBar: React.FC<SideBarProps> = ({
                           <X size={11} />
                         </button>
                         <span className="leading-none shrink-0 flex items-center">
-                          {tab.kind === 'graph' ? (
+                          {tab.kind === 'home' ? (
+                            <KalemLogo size={12} variant="mark" className="text-[var(--accent)]" />
+                          ) : tab.kind === 'graph' ? (
                             <Network size={12} className="text-[var(--accent)]" />
                           ) : tab.kind === 'canvas' ? (
                             <LayoutDashboard size={12} className="text-[var(--accent)]" />

@@ -74,6 +74,7 @@ import {
   type VaultProblem,
 } from '@/components/vscode/BottomPanel';
 import { SettingsView, type SettingsCategory } from '@/components/vscode/SettingsView';
+import { StartPageView } from '@/components/vscode/StartPageView';
 import { NoteEditor } from '@/components/editor/NoteEditor';
 import { SidePeekPanel } from '@/components/editor/SidePeekPanel';
 import { InspectorPanel } from '@/components/inspector/InspectorPanel';
@@ -85,11 +86,7 @@ import {
   FilePlus,
   FolderPlus,
   LayoutDashboard,
-  Network,
   Database,
-  Search,
-  SquarePen,
-  TableProperties,
   X,
 } from 'lucide-react';
 
@@ -174,12 +171,17 @@ export const App: React.FC = () => {
     localStorage.setItem('terracota_locale', localeSetting);
     document.documentElement.lang = locale;
     void client.setAppLocale?.(locale);
-    // Keep open Settings tab title in sync with active language
-    setOpenTabs((prev) =>
+    // Keep open Settings & New Tab titles in sync with active language
+    const syncLocaleTitles = (prev: EditorTab[]) =>
       prev.map((tab) =>
-        tab.kind === 'settings' ? { ...tab, title: translate(locale, 'settings.title') } : tab
-      )
-    );
+        tab.kind === 'settings'
+          ? { ...tab, title: translate(locale, 'settings.title') }
+          : tab.kind === 'home'
+            ? { ...tab, title: translate(locale, 'empty.newTab') }
+            : tab
+      );
+    setOpenTabs(syncLocaleTitles);
+    setSplitTabs(syncLocaleTitles);
   }, [localeSetting, locale, client]);
 
   const i18nCtxValue = useMemo(
@@ -316,8 +318,16 @@ export const App: React.FC = () => {
   const isSplitOpen = splitTabs.length > 0;
   const focusedGroupRef = useRef<'primary' | 'split'>('primary');
   const isSplitOpenRef = useRef<boolean>(false);
+  const openTabsRef = useRef<EditorTab[]>([]);
+  const activeTabIdRef = useRef<string | null>(null);
+  const splitTabsRef = useRef<EditorTab[]>([]);
+  const splitActiveTabIdRef = useRef<string | null>(null);
   focusedGroupRef.current = focusedGroup;
   isSplitOpenRef.current = isSplitOpen;
+  openTabsRef.current = openTabs;
+  activeTabIdRef.current = activeTabId;
+  splitTabsRef.current = splitTabs;
+  splitActiveTabIdRef.current = splitActiveTabId;
 
   // VS Code Bottom Panel (Problems & Output) + Vault Profiles + Secret Store state
   const [bottomPanelOpen, setBottomPanelOpen] = useState<boolean>(false);
@@ -595,31 +605,49 @@ export const App: React.FC = () => {
     window.addEventListener('mouseup', onUp);
   }, [sidebarWidth]);
 
-  // Upsert & activate a tab inside the target (or currently focused) VS Code editor group
+  // Upsert & activate a tab inside the target (or currently focused) VS Code editor group.
+  // If the currently active tab in that group is a transient Start Page ('home') tab,
+  // replace it in-place (just like a browser / Obsidian New Tab).
   const openTabInGroup = useCallback(
     (tab: EditorTab, group?: 'primary' | 'split') => {
       const target =
         group ?? (isSplitOpenRef.current ? focusedGroupRef.current : 'primary');
-      if (target === 'split') {
-        setSplitTabs((prev) => {
-          if (prev.some((t) => t.id === tab.id)) {
-            return prev.map((t) =>
-              t.id === tab.id ? { ...t, title: tab.title, icon: tab.icon } : t
-            );
+
+      const mergeIntoList = (
+        prev: EditorTab[],
+        currentActiveId: string | null
+      ): EditorTab[] => {
+        const activeHomeIdx =
+          tab.kind !== 'home' && currentActiveId
+            ? prev.findIndex(
+                (item) => item.id === currentActiveId && item.kind === 'home'
+              )
+            : -1;
+
+        if (prev.some((t) => t.id === tab.id)) {
+          const updated = prev.map((t) =>
+            t.id === tab.id ? { ...t, title: tab.title, icon: tab.icon } : t
+          );
+          if (activeHomeIdx !== -1) {
+            return updated.filter((item) => item.id !== currentActiveId);
           }
-          return [...prev, tab];
-        });
+          return updated;
+        }
+
+        if (activeHomeIdx !== -1) {
+          const next = [...prev];
+          next[activeHomeIdx] = tab;
+          return next;
+        }
+        return [...prev, tab];
+      };
+
+      if (target === 'split') {
+        setSplitTabs((prev) => mergeIntoList(prev, splitActiveTabIdRef.current));
         setSplitActiveTabId(tab.id);
         setFocusedGroup('split');
       } else {
-        setOpenTabs((prev) => {
-          if (prev.some((t) => t.id === tab.id)) {
-            return prev.map((t) =>
-              t.id === tab.id ? { ...t, title: tab.title, icon: tab.icon } : t
-            );
-          }
-          return [...prev, tab];
-        });
+        setOpenTabs((prev) => mergeIntoList(prev, activeTabIdRef.current));
         setActiveTabId(tab.id);
         setFocusedGroup('primary');
       }
@@ -685,24 +713,50 @@ export const App: React.FC = () => {
 
   // Open Graph View in a VS Code Tab
   const openGraphTab = useCallback(
-    (local = false) => {
+    (local = false, group?: 'primary' | 'split') => {
       setGraphLocalMode(local);
-      openTabInGroup({ id: 'graph:main', kind: 'graph', title: 'Graph View' });
+      openTabInGroup({ id: 'graph:main', kind: 'graph', title: 'Graph View' }, group);
     },
     [openTabInGroup]
   );
 
   // Open Settings in a VS Code Tab (⌘,)
   const openSettingsTab = useCallback(
-    (section: SettingsCategory = 'workbench') => {
+    (section: SettingsCategory = 'workbench', group?: 'primary' | 'split') => {
       setSettingsCategory(section);
-      openTabInGroup({
-        id: 'settings:main',
-        kind: 'settings',
-        title: t('settings.title'),
-      });
+      openTabInGroup(
+        {
+          id: 'settings:main',
+          kind: 'settings',
+          title: t('settings.title'),
+        },
+        group
+      );
     },
     [t, openTabInGroup]
+  );
+
+  // Open a Start Page / New Tab launcher in the target editor group
+  const openHomeTab = useCallback(
+    (group?: 'primary' | 'split') => {
+      const target =
+        group ?? (isSplitOpenRef.current ? focusedGroupRef.current : 'primary');
+      const tab: EditorTab = {
+        id: `home:${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        kind: 'home',
+        title: t('empty.newTab'),
+      };
+      if (target === 'split') {
+        setSplitTabs((prev) => [...prev, tab]);
+        setSplitActiveTabId(tab.id);
+        setFocusedGroup('split');
+      } else {
+        setOpenTabs((prev) => [...prev, tab]);
+        setActiveTabId(tab.id);
+        setFocusedGroup('primary');
+      }
+    },
+    [t]
   );
 
   const handleDragTabEnd = useCallback(() => {
@@ -979,7 +1033,7 @@ export const App: React.FC = () => {
               if (t.kind === 'note') return noteIdSet.has(t.id.replace(/^note:/, ''));
               if (t.kind === 'database') return baseIdSet.has(t.id.replace(/^db:/, ''));
               if (t.kind === 'canvas') return canvasIdSet.has(t.id.replace(/^canvas:/, ''));
-              return t.kind === 'graph' || t.kind === 'settings';
+              return t.kind === 'graph' || t.kind === 'settings' || t.kind === 'home';
             });
           const validTabs = filterValid(saved.openTabs);
           const validSplitTabs = filterValid(saved.splitTabs);
@@ -1154,6 +1208,71 @@ export const App: React.FC = () => {
     [client, openTabInGroup, templateSettings, handleCreateNoteFromTemplate]
   );
 
+  const handleCreateCanvas = useCallback(
+    async (folder = '', name = 'Yeni Canvas', group?: 'primary' | 'split') => {
+      const created = await client.createCanvas({ folder, name });
+      const index = await client.scanVault();
+      setVault(index);
+      setLoadedCanvases((prev) => ({ ...prev, [created.id]: created }));
+      openTabInGroup(
+        {
+          id: `canvas:${created.id}`,
+          kind: 'canvas',
+          title: created.name,
+        },
+        group
+      );
+    },
+    [client, openTabInGroup]
+  );
+
+  // Configurable ⌘N / Ctrl+N behavior (Settings -> Interface Layout / Keyboard Shortcuts)
+  const handleCmdNAction = useCallback(
+    (group?: 'primary' | 'split') => {
+      const target =
+        group ?? (isSplitOpenRef.current ? focusedGroupRef.current : 'primary');
+      const action = interfacePrefs.cmdNAction;
+      if (action === 'canvas') {
+        void handleCreateCanvas('', 'Yeni Canvas', target);
+        return;
+      }
+      if (action === 'note') {
+        void handleCreateNote('', 'Adsız', undefined, target);
+        return;
+      }
+      // 'home' (default): open Start Page / New Tab first; if already on Start Page, create a new note
+      const currentActiveId =
+        target === 'split' ? splitActiveTabIdRef.current : activeTabIdRef.current;
+      const currentTabs =
+        target === 'split' ? splitTabsRef.current : openTabsRef.current;
+      const currentActive = currentActiveId
+        ? currentTabs.find((tab) => tab.id === currentActiveId) || currentTabs[0] || null
+        : null;
+      if (!currentActive || currentActive.kind === 'home') {
+        void handleCreateNote('', 'Adsız', undefined, target);
+        return;
+      }
+      openHomeTab(target);
+    },
+    [interfacePrefs.cmdNAction, handleCreateCanvas, handleCreateNote, openHomeTab]
+  );
+
+  const handleNewPageButtonAction = useCallback(
+    (anchorEl?: HTMLElement, group?: 'primary' | 'split') => {
+      const target = group ?? focusedGroupRef.current;
+      if (interfacePrefs.newPageAction === 'picker' && anchorEl) {
+        setNewPageMenu({ anchorEl, group: target });
+      } else if (interfacePrefs.newPageAction === 'canvas') {
+        void handleCreateCanvas('', 'Yeni Canvas', target);
+      } else if (interfacePrefs.newPageAction === 'home') {
+        openHomeTab(target);
+      } else {
+        void handleCreateNote('', 'Adsız', undefined, target);
+      }
+    },
+    [interfacePrefs.newPageAction, handleCreateCanvas, handleCreateNote, openHomeTab]
+  );
+
   // Global VS Code Keyboard Shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1207,9 +1326,9 @@ export const App: React.FC = () => {
       } else if (key === 'o' && !e.shiftKey) {
         e.preventDefault();
         void handleOpenFileDialogRef.current?.();
-      } else if (key === 'n') {
+      } else if (key === 'n' && !e.shiftKey) {
         e.preventDefault();
-        handleCreateNote('');
+        handleCmdNAction();
       } else if (key === 'w') {
         if (focusedGroup === 'split' && splitActiveTabId) {
           e.preventDefault();
@@ -1223,7 +1342,7 @@ export const App: React.FC = () => {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
-    handleCreateNote,
+    handleCmdNAction,
     openGraphTab,
     openSettingsTab,
     openQuickOpen,
@@ -1475,21 +1594,6 @@ export const App: React.FC = () => {
       setPeekNoteId(created.id);
     },
     [client]
-  );
-
-  const handleCreateCanvas = useCallback(
-    async (folder = '', name = 'Yeni Canvas') => {
-      const created = await client.createCanvas({ folder, name });
-      const index = await client.scanVault();
-      setVault(index);
-      setLoadedCanvases((prev) => ({ ...prev, [created.id]: created }));
-      openTabInGroup({
-        id: `canvas:${created.id}`,
-        kind: 'canvas',
-        title: created.name,
-      });
-    },
-    [client, openTabInGroup]
   );
 
   const handleSaveCanvas = useCallback(
@@ -1758,7 +1862,7 @@ export const App: React.FC = () => {
     const unsubscribe = client.onMenuAction?.((action) => {
       switch (action) {
         case 'new-note':
-          void handleCreateNote('');
+          handleCmdNAction();
           break;
         case 'new-base':
           setModal({ type: 'database', parentFolder: '' });
@@ -1853,7 +1957,7 @@ export const App: React.FC = () => {
     focusedGroup,
     closeTab,
     closeSplitTab,
-    handleCreateNote,
+    handleCmdNAction,
     handleOpenFileDialog,
     handleSwitchVault,
     handleToggleSplit,
@@ -2158,15 +2262,7 @@ export const App: React.FC = () => {
         showNewFolderButton={interfacePrefs.newFolderSlots.includes('titlebar')}
         searchStyle={interfacePrefs.titleBarSearch}
         showSettingsButton={interfacePrefs.activityBar === 'hidden'}
-        onNewPage={(anchorEl) => {
-          if (interfacePrefs.newPageAction === 'picker') {
-            setNewPageMenu({ anchorEl, group: focusedGroup });
-          } else if (interfacePrefs.newPageAction === 'canvas') {
-            void handleCreateCanvas('');
-          } else {
-            void handleCreateNote('', 'Adsız', undefined, focusedGroup);
-          }
-        }}
+        onNewPage={(anchorEl) => handleNewPageButtonAction(anchorEl, focusedGroup)}
         onNewCanvas={() => void handleCreateCanvas('')}
         onNewBase={() => {
           setModal({ type: 'database', parentFolder: '' });
@@ -2202,15 +2298,7 @@ export const App: React.FC = () => {
             theme={theme}
             onSelectPanel={handleSelectActivityPanel}
             onOpenGraph={() => openGraphTab(false)}
-            onNewPage={(anchorEl) => {
-              if (interfacePrefs.newPageAction === 'picker') {
-                setNewPageMenu({ anchorEl, group: focusedGroup });
-              } else if (interfacePrefs.newPageAction === 'canvas') {
-                void handleCreateCanvas('');
-              } else {
-                void handleCreateNote('', 'Adsız', undefined, focusedGroup);
-              }
-            }}
+            onNewPage={(anchorEl) => handleNewPageButtonAction(anchorEl, focusedGroup)}
             onNewCanvas={() => void handleCreateCanvas('')}
             onNewBase={() => {
               setModal({ type: 'database', parentFolder: '' });
@@ -2253,15 +2341,7 @@ export const App: React.FC = () => {
             showNewFolderButton={interfacePrefs.newFolderSlots.includes('sidebarHeader')}
             showOpenEditors={interfacePrefs.showOpenEditors === 'show'}
             compactDensity={interfacePrefs.density === 'compact'}
-            onNewPageAction={(anchorEl) => {
-              if (interfacePrefs.newPageAction === 'picker') {
-                setNewPageMenu({ anchorEl, group: focusedGroup });
-              } else if (interfacePrefs.newPageAction === 'canvas') {
-                void handleCreateCanvas('');
-              } else {
-                void handleCreateNote('', 'Adsız', undefined, focusedGroup);
-              }
-            }}
+            onNewPageAction={(anchorEl) => handleNewPageButtonAction(anchorEl, focusedGroup)}
             onSelectNote={openNote}
             onSelectDatabase={(dbId) => openDatabase(dbId)}
             onSelectCanvas={(canvasId) => openCanvas(canvasId)}
@@ -2339,15 +2419,7 @@ export const App: React.FC = () => {
                 onCloseTab={closeTab}
                 onToggleDraw={() => setPrimaryInkActive((v) => !v)}
                 onToggleSplit={handleToggleSplit}
-                onNewNote={(anchorEl) => {
-                  if (interfacePrefs.newPageAction === 'picker' && anchorEl) {
-                    setNewPageMenu({ anchorEl, group: 'primary' });
-                  } else if (interfacePrefs.newPageAction === 'canvas') {
-                    void handleCreateCanvas('');
-                  } else {
-                    void handleCreateNote('', 'Adsız', undefined, 'primary');
-                  }
-                }}
+                onNewNote={(anchorEl) => handleNewPageButtonAction(anchorEl, 'primary')}
                 onNewCanvas={() => void handleCreateCanvas('')}
                 onNewBase={() => {
                   setModal({ type: 'database', parentFolder: '' });
@@ -2542,113 +2614,39 @@ export const App: React.FC = () => {
                   />
                 )}
 
-                {/* Minimalist Obsidian-style Empty Tab Actions */}
-                {!activeTab && (
-                  <div className="flex-1 flex flex-col items-center justify-center p-8 select-none">
-                    <div className="flex flex-col items-center gap-2 mb-6">
-                      <KalemLogo size={44} className="drop-shadow-sm" />
-                      <span className="text-[13px] font-medium tracking-tight text-[var(--text-muted)]">
-                        Kalem
-                      </span>
-                    </div>
-                    <div className="flex flex-col gap-2.5 w-[216px]">
-                      <button
-                        type="button"
-                        onClick={() => handleCreateNote('', t('empty.untitled'))}
-                        className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[14px] text-[var(--text-primary)] transition cursor-pointer"
-                      >
-                        <span className="flex items-center gap-3">
-                          <SquarePen size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
-                          <span>{t('empty.newNote')}</span>
-                        </span>
-                        <kbd className="text-[11px] font-mono-code px-2 py-0.5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-secondary)]">
-                          ⌘ N
-                        </kbd>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setModal({ type: 'database', parentFolder: '' });
-                          setModalInput('');
-                          setModalIcon('database');
-                        }}
-                        className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[14px] text-[var(--text-primary)] transition cursor-pointer"
-                      >
-                        <span className="flex items-center gap-3">
-                          <TableProperties size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
-                          <span>{t('empty.newBase')}</span>
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleCreateCanvas('')}
-                        className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[14px] text-[var(--text-primary)] transition cursor-pointer"
-                      >
-                        <span className="flex items-center gap-3">
-                          <LayoutDashboard size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
-                          <span>{locale === 'en' ? 'New canvas' : 'Yeni canvas'}</span>
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => openGraphTab(false)}
-                        className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[14px] text-[var(--text-primary)] transition cursor-pointer"
-                      >
-                        <span className="flex items-center gap-3">
-                          <Network size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
-                          <span>{t('empty.graphView')}</span>
-                        </span>
-                        <kbd className="text-[11px] font-mono-code px-2 py-0.5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-secondary)]">
-                          ⌘ G
-                        </kbd>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={openQuickOpen}
-                        className="w-full flex items-center justify-between gap-3 px-4 py-2.5 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[14px] text-[var(--text-primary)] transition cursor-pointer"
-                      >
-                        <span className="flex items-center gap-3">
-                          <Search size={16} strokeWidth={1.7} className="text-[var(--text-secondary)]" />
-                          <span>{t('empty.goToFile')}</span>
-                        </span>
-                        <kbd className="text-[11px] font-mono-code px-2 py-0.5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-secondary)]">
-                          ⌘ P
-                        </kbd>
-                      </button>
-                    </div>
-
-                    {templateSettings.templates.some((tpl) => tpl.showInQuickMenu) && (
-                      <div className="mt-6 flex flex-wrap items-center justify-center gap-1.5 max-w-md">
-                        {templateSettings.templates
-                          .filter((tpl) => tpl.showInQuickMenu)
-                          .slice(0, 5)
-                          .map((tpl) => (
-                            <button
-                              key={tpl.id}
-                              type="button"
-                              onClick={() =>
-                                void handleCreateNoteFromTemplate(tpl.id, {
-                                  group: 'primary',
-                                })
-                              }
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 hover:border-[var(--accent)] hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
-                            >
-                              <AppIcon
-                                icon={tpl.icon}
-                                fallback="file-text"
-                                size={12}
-                                className="text-[var(--accent)]"
-                              />
-                              <span>{tpl.name}</span>
-                            </button>
-                          ))}
-                      </div>
+                {/* Redesigned Start Page / New Tab Hub */}
+                {(!activeTab || activeTab.kind === 'home') && (
+                  <StartPageView
+                    vaultName={vault.vaultName}
+                    notes={vault.notes}
+                    baseCount={vault.bases.length}
+                    canvasCount={(vault.canvases || []).length}
+                    quickTemplates={templateSettings.templates.filter(
+                      (tpl) => tpl.showInQuickMenu
                     )}
-                  </div>
+                    cmdNAction={interfacePrefs.cmdNAction}
+                    compact={isSplitOpen}
+                    onNewNote={() =>
+                      void handleCreateNote('', t('empty.untitled'), undefined, 'primary')
+                    }
+                    onNewBase={() => {
+                      setFocusedGroup('primary');
+                      setModal({ type: 'database', parentFolder: '' });
+                      setModalInput('');
+                      setModalIcon('ms:database');
+                    }}
+                    onNewCanvas={() => void handleCreateCanvas('', 'Yeni Canvas', 'primary')}
+                    onOpenGraph={() => openGraphTab(false, 'primary')}
+                    onQuickOpen={openQuickOpen}
+                    onOpenFile={() => void handleOpenFileDialog()}
+                    onOpenNote={(noteId) => void openNote(noteId, 'primary')}
+                    onCreateFromTemplate={(tplId) =>
+                      void handleCreateNoteFromTemplate(tplId, { group: 'primary' })
+                    }
+                    onOpenSettings={(section) =>
+                      openSettingsTab(section ?? 'workbench', 'primary')
+                    }
+                  />
                 )}
                 </ErrorBoundary>
 
@@ -2712,15 +2710,7 @@ export const App: React.FC = () => {
                     onCloseTab={closeSplitTab}
                     onToggleDraw={() => setSplitInkActive((v) => !v)}
                     onCloseGroup={closeSplitGroup}
-                    onNewNote={(anchorEl) => {
-                      if (interfacePrefs.newPageAction === 'picker' && anchorEl) {
-                        setNewPageMenu({ anchorEl, group: 'split' });
-                      } else if (interfacePrefs.newPageAction === 'canvas') {
-                        void handleCreateCanvas('');
-                      } else {
-                        void handleCreateNote('', 'Adsız', undefined, 'split');
-                      }
-                    }}
+                    onNewNote={(anchorEl) => handleNewPageButtonAction(anchorEl, 'split')}
                     onNewCanvas={() => void handleCreateCanvas('')}
                     onNewBase={() => {
                       setModal({ type: 'database', parentFolder: '' });
@@ -2881,6 +2871,39 @@ export const App: React.FC = () => {
                           onOpenExternalUrl={handleOpenExternalUrl}
                         />
                       )}
+                      {splitTab.kind === 'home' && (
+                        <StartPageView
+                          vaultName={vault.vaultName}
+                          notes={vault.notes}
+                          baseCount={vault.bases.length}
+                          canvasCount={(vault.canvases || []).length}
+                          quickTemplates={templateSettings.templates.filter(
+                            (tpl) => tpl.showInQuickMenu
+                          )}
+                          cmdNAction={interfacePrefs.cmdNAction}
+                          compact
+                          onNewNote={() =>
+                            void handleCreateNote('', t('empty.untitled'), undefined, 'split')
+                          }
+                          onNewBase={() => {
+                            setFocusedGroup('split');
+                            setModal({ type: 'database', parentFolder: '' });
+                            setModalInput('');
+                            setModalIcon('ms:database');
+                          }}
+                          onNewCanvas={() => void handleCreateCanvas('', 'Yeni Canvas', 'split')}
+                          onOpenGraph={() => openGraphTab(false, 'split')}
+                          onQuickOpen={openQuickOpen}
+                          onOpenFile={() => void handleOpenFileDialog()}
+                          onOpenNote={(noteId) => void openNote(noteId, 'split')}
+                          onCreateFromTemplate={(tplId) =>
+                            void handleCreateNoteFromTemplate(tplId, { group: 'split' })
+                          }
+                          onOpenSettings={(section) =>
+                            openSettingsTab(section ?? 'workbench', 'split')
+                          }
+                        />
+                      )}
                     </ErrorBoundary>
 
                     {/* Split Pane Drop Overlay */}
@@ -2913,15 +2936,7 @@ export const App: React.FC = () => {
                 label: locale === 'en' ? 'New Page' : 'Yeni Sayfa',
                 primary: true,
                 Icon: FilePlus,
-                onClick: (e) => {
-                  if (interfacePrefs.newPageAction === 'picker') {
-                    setNewPageMenu({ anchorEl: e.currentTarget, group: focusedGroup });
-                  } else if (interfacePrefs.newPageAction === 'canvas') {
-                    void handleCreateCanvas('');
-                  } else {
-                    void handleCreateNote('', 'Adsız', undefined, focusedGroup);
-                  }
-                },
+                onClick: (e) => handleNewPageButtonAction(e.currentTarget, focusedGroup),
               });
             }
             if (interfacePrefs.newCanvasSlots.includes('floating')) {
@@ -3112,7 +3127,9 @@ export const App: React.FC = () => {
                   ? 'Graph View'
                   : activeTab?.kind === 'settings'
                     ? t('settings.title')
-                    : undefined
+                    : activeTab?.kind === 'home'
+                      ? t('empty.newTab')
+                      : undefined
           }
           onSwitchVault={handleSwitchVault}
           onOpenProblems={() => {

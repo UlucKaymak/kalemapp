@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { EditorTab } from './SideBar';
 import { useI18n } from '@/lib/i18n';
 import { AppIcon } from '@/components/common/AppIcon';
+import { KalemLogo } from '@/components/common/KalemLogo';
 import {
   ChevronRight,
   Code2,
@@ -274,7 +275,13 @@ export const TabBar: React.FC<TabBarProps> = ({
                 )}
 
                 <span className="leading-none shrink-0 flex items-center">
-                  {tab.kind === 'graph' ? (
+                  {tab.kind === 'home' ? (
+                    <KalemLogo
+                      size={13}
+                      variant="mark"
+                      className="text-[var(--accent)]"
+                    />
+                  ) : tab.kind === 'graph' ? (
                     <AppIcon
                       icon="ms:hub"
                       fallback="network"

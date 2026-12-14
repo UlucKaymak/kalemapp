@@ -695,12 +695,14 @@ describe('Notion Pro Base Column Calculations', () => {
 
   it('sanitizes and preserves Interface Customization preferences safely', () => {
     expect(sanitizeInterfacePrefs(null)).toEqual(DEFAULT_INTERFACE_PREFS);
+    expect(DEFAULT_INTERFACE_PREFS.cmdNAction).toBe('home');
     const custom = sanitizeInterfacePrefs({
       newPageSlots: ['titlebar', 'floating', 'invalid-slot', 'titlebar'],
       newCanvasSlots: ['tabBar', 'floating'],
       newBaseSlots: ['titlebar', 'activityBar'],
       newFolderSlots: [],
-      newPageAction: 'picker',
+      newPageAction: 'home',
+      cmdNAction: 'note',
       tabBarNewStyle: 'afterTabs',
       titleBarSearch: 'compact',
       showOpenEditors: 'hide',
@@ -713,7 +715,8 @@ describe('Notion Pro Base Column Calculations', () => {
     expect(custom.newCanvasSlots).toEqual(['tabBar', 'floating']);
     expect(custom.newBaseSlots).toEqual(['titlebar', 'activityBar']);
     expect(custom.newFolderSlots).toEqual([]);
-    expect(custom.newPageAction).toBe('picker');
+    expect(custom.newPageAction).toBe('home');
+    expect(custom.cmdNAction).toBe('note');
     expect(custom.tabBarNewStyle).toBe('afterTabs');
     expect(custom.titleBarSearch).toBe('compact');
     expect(custom.showOpenEditors).toBe('hide');
@@ -721,6 +724,10 @@ describe('Notion Pro Base Column Calculations', () => {
     expect(custom.tabBarActions).toBe('essential');
     expect(custom.activityBar).toBe('hidden');
     expect(custom.density).toBe('compact');
+
+    // Invalid cmdNAction falls back cleanly to 'home'
+    expect(sanitizeInterfacePrefs({ cmdNAction: 'unknown' }).cmdNAction).toBe('home');
+    expect(sanitizeInterfacePrefs({ cmdNAction: 'canvas' }).cmdNAction).toBe('canvas');
   });
 
   it('seeds a default vault with a single concise Introduction / Giriş markdown file per locale', async () => {

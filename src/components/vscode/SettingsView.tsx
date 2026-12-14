@@ -198,7 +198,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     ) {
       setCategory('templates');
     } else if (
-      'arayüz interface buton button yeni sayfa new page sekme tab breadcrumb yoğunluk density aktivite activity floating yüzer başlık titlebar'.includes(
+      'arayüz interface buton button yeni sayfa new page sekme tab breadcrumb yoğunluk density aktivite activity floating yüzer başlık titlebar başlangıç start cmd+n ⌘n'.includes(
         q
       )
     ) {
@@ -234,14 +234,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   );
 
   const shortcuts = useMemo(
-    () =>
-      locale === 'en'
+    () => {
+      const cmdNLabelEn =
+        interfacePrefs.cmdNAction === 'home'
+          ? 'Open New Tab (Start Screen)'
+          : interfacePrefs.cmdNAction === 'canvas'
+            ? 'New Canvas'
+            : 'New Note';
+      const cmdNLabelTr =
+        interfacePrefs.cmdNAction === 'home'
+          ? 'Yeni Sekme (Başlangıç Ekranı) Aç'
+          : interfacePrefs.cmdNAction === 'canvas'
+            ? 'Yeni Canvas Oluştur'
+            : 'Yeni Not Oluştur';
+      return locale === 'en'
         ? [
             { keys: '⌘P', label: 'Quick Open (Notes & Bases)', scope: 'Navigation' },
             { keys: '⌘⇧P', label: 'Command Palette (All Commands)', scope: 'Navigation' },
             { keys: '⌘⇧F', label: 'Search in Vault', scope: 'Navigation' },
             { keys: '⌘G', label: 'Open Graph View', scope: 'Navigation' },
-            { keys: '⌘N', label: 'New Note', scope: 'Editor' },
+            { keys: '⌘N', label: cmdNLabelEn, scope: 'Editor', configurableCmdN: true },
             { keys: '⌘O', label: 'Open File (Markdown / Canvas / Base)', scope: 'File' },
             { keys: '⌘W', label: 'Close Active Tab', scope: 'Editor' },
             { keys: '⌘\\', label: 'Split Editor Right', scope: 'Editor' },
@@ -256,7 +268,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             { keys: '⌘⇧P', label: 'Komut Paleti (Tüm Komutlar)', scope: 'Gezinme' },
             { keys: '⌘⇧F', label: 'Vault İçi Arama', scope: 'Gezinme' },
             { keys: '⌘G', label: 'Graph View Aç', scope: 'Gezinme' },
-            { keys: '⌘N', label: 'Yeni Not Oluştur', scope: 'Editör' },
+            { keys: '⌘N', label: cmdNLabelTr, scope: 'Editör', configurableCmdN: true },
             { keys: '⌘O', label: 'Dosya Aç (Markdown / Canvas / Base)', scope: 'Dosya' },
             { keys: '⌘W', label: 'Aktif Sekmeyi Kapat', scope: 'Editör' },
             { keys: '⌘\\', label: 'Editörü Sağda Böl (Split View)', scope: 'Editör' },
@@ -265,8 +277,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             { keys: '⌘⇧B', label: 'Status Bar Aç/Kapat', scope: 'Workbench' },
             { keys: '⌘,', label: 'Ayarlar Sekmesini Aç', scope: 'Workbench' },
             { keys: '⌘⇧O', label: 'Vault Klasörü Değiştir', scope: 'Vault' },
-          ],
-    [locale]
+          ];
+    },
+    [locale, interfacePrefs.cmdNAction]
   );
 
   const filteredShortcuts = useMemo(() => {
@@ -908,6 +921,43 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
 
                 <SettingToggleRow
+                  title={isEn ? '⌘N Shortcut Behavior' : '⌘N Kısayol Davranışı'}
+                  description={
+                    isEn
+                      ? 'Choose what opens when you press ⌘N (or Ctrl+N). On the Start Screen, pressing ⌘N again creates a new note.'
+                      : '⌘N (veya Ctrl+N) tuşuna basıldığında ne açılacağını seç. Başlangıç ekranındayken ⌘N tekrar basıldığında yeni not oluşturur.'
+                  }
+                  control={
+                    <SettingsDropdown
+                      value={interfacePrefs.cmdNAction}
+                      options={[
+                        {
+                          value: 'home',
+                          label: isEn
+                            ? 'New Tab (Start Screen)'
+                            : 'Yeni Sekme (Başlangıç Ekranı)',
+                        },
+                        {
+                          value: 'note',
+                          label: isEn
+                            ? 'New Note Directly (.md)'
+                            : 'Doğrudan Yeni Not (.md)',
+                        },
+                        {
+                          value: 'canvas',
+                          label: isEn
+                            ? 'New Canvas Directly (.canvas)'
+                            : 'Doğrudan Yeni Canvas (.canvas)',
+                        },
+                      ]}
+                      onChange={(val) =>
+                        onChangeInterfacePrefs({ cmdNAction: val })
+                      }
+                    />
+                  }
+                />
+
+                <SettingToggleRow
                   title={isEn ? 'New Page Default Action' : 'Yeni Sayfa Butonu Varsayılan Eylemi'}
                   description={
                     isEn
@@ -921,6 +971,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         {
                           value: 'note',
                           label: isEn ? 'New Note (.md)' : 'Yeni Not (.md)',
+                        },
+                        {
+                          value: 'home',
+                          label: isEn
+                            ? 'New Tab (Start Screen)'
+                            : 'Yeni Sekme (Başlangıç Ekranı)',
                         },
                         {
                           value: 'canvas',
@@ -1355,9 +1411,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {filteredShortcuts.map((s) => (
                   <div
                     key={s.keys}
-                    className="flex items-center justify-between px-3.5 py-2.5 border-b last:border-b-0 border-[var(--vsc-border)] text-xs"
+                    className="flex items-center justify-between gap-3 px-3.5 py-2.5 border-b last:border-b-0 border-[var(--vsc-border)] text-xs"
                   >
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-[var(--text-primary)] font-medium">
                         {s.label}
                       </span>
@@ -1365,9 +1421,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         · {s.scope}
                       </span>
                     </div>
-                    <kbd className="px-2 py-0.5 rounded bg-[var(--vsc-subtle)] border border-[var(--vsc-border-strong)] font-mono-code text-[11px] text-[var(--text-secondary)]">
-                      {s.keys}
-                    </kbd>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {'configurableCmdN' in s && s.configurableCmdN && (
+                        <SettingsDropdown
+                          value={interfacePrefs.cmdNAction}
+                          options={[
+                            {
+                              value: 'home',
+                              label: isEn
+                                ? 'New Tab (Start Screen)'
+                                : 'Yeni Sekme (Başlangıç)',
+                            },
+                            {
+                              value: 'note',
+                              label: isEn ? 'New Note (.md)' : 'Yeni Not (.md)',
+                            },
+                            {
+                              value: 'canvas',
+                              label: isEn ? 'New Canvas' : 'Yeni Canvas',
+                            },
+                          ]}
+                          onChange={(val) =>
+                            onChangeInterfacePrefs({ cmdNAction: val })
+                          }
+                        />
+                      )}
+                      <kbd className="px-2 py-0.5 rounded bg-[var(--vsc-subtle)] border border-[var(--vsc-border-strong)] font-mono-code text-[11px] text-[var(--text-secondary)]">
+                        {s.keys}
+                      </kbd>
+                    </div>
                   </div>
                 ))}
               </div>
