@@ -4,10 +4,12 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import { TextSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
-import Link from '@tiptap/extension-link';
 import Highlight from '@tiptap/extension-highlight';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
+import { classifyHrefKind, normalizeLinkInputHref } from '@shared/linkKind';
+import { KalemLink } from '@/components/editor/extensions/KalemLink';
+import { LinkTypeIcon } from '@/components/common/LinkTypeIcon';
 import { openExternalHref } from '@/lib/vaultClient';
 import { WikilinkNode } from '@/components/editor/extensions/WikilinkNode';
 import { CalloutNode } from '@/components/editor/extensions/CalloutNode';
@@ -271,7 +273,7 @@ const CanvasActiveRichEditor: React.FC<{
         isPopupOpen: () => Boolean(triggerRef.current),
       }),
       Placeholder.configure({ placeholder }),
-      Link.configure({
+      KalemLink.configure({
         openOnClick: false,
         autolink: true,
         HTMLAttributes: { class: 'terracota-link' },
@@ -361,7 +363,13 @@ const CanvasActiveRichEditor: React.FC<{
           !event.shiftKey &&
           window.getSelection()?.isCollapsed !== false
         ) {
-          const href = anchorEl.getAttribute('href');
+          const href = (anchorEl.getAttribute('href') || '').trim();
+          const kind = classifyHrefKind(href);
+          if (kind === 'page' || kind === 'base' || (kind === 'toc' && !href.startsWith('#'))) {
+            event.preventDefault();
+            navigateTarget(href);
+            return true;
+          }
           if (openExternalHref(href)) {
             event.preventDefault();
             return true;
@@ -591,7 +599,7 @@ const CanvasActiveRichEditor: React.FC<{
     const raw = linkUrl.trim();
     const range = linkRangeRef.current;
     if (raw) {
-      const href = /^(https?:\/\/|mailto:)/i.test(raw) ? raw : `https://${raw}`;
+      const href = normalizeLinkInputHref(raw);
       const chain = editor.chain().focus();
       if (range) chain.setTextSelection(range);
       chain.extendMarkRange('link').setLink({ href }).run();
@@ -694,7 +702,11 @@ const CanvasActiveRichEditor: React.FC<{
                 }}
                 className="flex items-center gap-1 px-1"
               >
-                <Link2 size={12} className="text-[var(--text-muted)] shrink-0" />
+                <LinkTypeIcon
+                  href={linkUrl.trim() || 'https://'}
+                  size={12}
+                  className="text-[var(--accent)] shrink-0"
+                />
                 <input
                   autoFocus
                   type="text"
@@ -708,7 +720,7 @@ const CanvasActiveRichEditor: React.FC<{
                       editor.commands.focus();
                     }
                   }}
-                  placeholder="https://..."
+                  placeholder={isEn ? 'https://… or #section' : 'https://… veya #başlık'}
                   className="w-44 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none py-0.5"
                 />
                 <button
@@ -1089,7 +1101,17 @@ export const CanvasRichText: React.FC<CanvasRichTextProps> = ({
         }
         const anchorEl = el?.closest?.('a[href]') as HTMLAnchorElement | null;
         if (anchorEl) {
-          const href = anchorEl.getAttribute('href');
+          const href = (anchorEl.getAttribute('href') || '').trim();
+          const kind = classifyHrefKind(href);
+          if (
+            (kind === 'page' || kind === 'base' || (kind === 'toc' && !href.startsWith('#'))) &&
+            onTurnIntoPage
+          ) {
+            e.preventDefault();
+            e.stopPropagation();
+            onTurnIntoPage(href);
+            return;
+          }
           if (openExternalHref(href)) {
             e.preventDefault();
             e.stopPropagation();

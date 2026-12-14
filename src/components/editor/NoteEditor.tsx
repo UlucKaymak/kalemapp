@@ -10,10 +10,16 @@ import StarterKit from '@tiptap/starter-kit';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCursor from '@tiptap/extension-collaboration-cursor';
 import Placeholder from '@tiptap/extension-placeholder';
-import Link from '@tiptap/extension-link';
 import Highlight from '@tiptap/extension-highlight';
 import type { NoteDocument, NoteFrontmatter, NoteSummary } from '@shared/types';
 import { parseFrontmatter, serializeFrontmatter } from '@shared/frontmatter';
+import {
+  classifyHrefKind,
+  findMatchingHeadingElement,
+  normalizeLinkInputHref,
+} from '@shared/linkKind';
+import { KalemLink } from './extensions/KalemLink';
+import { LinkTypeIcon } from '@/components/common/LinkTypeIcon';
 import {
   containsMarkdownTable,
   flattenListsToBlocksHtml,
@@ -343,32 +349,20 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const findRangesRef = useRef<Range[]>([]);
   const findSourceOffsetsRef = useRef<{ start: number; end: number }[]>([]);
 
-  // Smooth scroll to heading when triggered from Right Inspector Outline
-  useEffect(() => {
-    const onScrollToHeading = (ev: Event) => {
-      const detail = (ev as CustomEvent<{
-        noteId: string;
-        headingIndex: number;
-        headingText: string;
-      }>).detail;
-      if (!detail || detail.noteId !== note.id) return;
-
+  const scrollToHeadingInEditor = useCallback(
+    (headingText: string, headingIndex = -1): boolean => {
       if (mode === 'rich') {
         const proseEl = editorContainerRef.current?.querySelector('.ProseMirror');
-        if (!proseEl) return;
+        if (!proseEl) return false;
         const headingEls = Array.from(
-          proseEl.querySelectorAll('h1, h2, h3, h4')
+          proseEl.querySelectorAll('h1, h2, h3, h4, h5, h6')
         ) as HTMLElement[];
-        if (headingEls.length === 0) return;
+        if (headingEls.length === 0) return false;
 
         const targetEl =
-          headingEls[detail.headingIndex] ||
-          headingEls.find(
-            (el) =>
-              (el.textContent || '').trim().toLowerCase() ===
-              detail.headingText.trim().toLowerCase()
-          );
-        if (!targetEl) return;
+          (headingIndex >= 0 ? headingEls[headingIndex] : undefined) ||
+          findMatchingHeadingElement(proseEl, headingText);
+        if (!targetEl) return false;
 
         targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
         const prevBg = targetEl.style.backgroundColor;
@@ -381,30 +375,52 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             targetEl.style.transition = prevTransition;
           }, 260);
         }, 900);
-      } else {
-        const textarea = sourceContainerRef.current?.querySelector('textarea');
-        if (!textarea) return;
-        const lines = textarea.value.split(/\r?\n/);
-        let matchCount = 0;
-        let charOffset = 0;
-        for (const line of lines) {
-          if (/^#{1,4}\s+/.test(line)) {
-            if (matchCount === detail.headingIndex) {
-              textarea.focus();
-              textarea.setSelectionRange(charOffset, charOffset + line.length);
-              break;
-            }
-            matchCount += 1;
-          }
-          charOffset += line.length + 1;
-        }
+        return true;
       }
+
+      const textarea = sourceContainerRef.current?.querySelector('textarea');
+      if (!textarea) return false;
+      const lines = textarea.value.split(/\r?\n/);
+      let matchCount = 0;
+      let charOffset = 0;
+      const needle = headingText.replace(/^#+/, '').trim().toLowerCase();
+      for (const line of lines) {
+        const headingMatch = line.match(/^#{1,6}\s+(.*)$/);
+        if (headingMatch) {
+          const textMatches =
+            headingIndex >= 0
+              ? matchCount === headingIndex
+              : headingMatch[1].trim().toLowerCase() === needle;
+          if (textMatches) {
+            textarea.focus();
+            textarea.setSelectionRange(charOffset, charOffset + line.length);
+            return true;
+          }
+          matchCount += 1;
+        }
+        charOffset += line.length + 1;
+      }
+      return false;
+    },
+    [mode]
+  );
+
+  // Smooth scroll to heading when triggered from Right Inspector Outline or in-page TOC/anchor links
+  useEffect(() => {
+    const onScrollToHeading = (ev: Event) => {
+      const detail = (ev as CustomEvent<{
+        noteId: string;
+        headingIndex: number;
+        headingText: string;
+      }>).detail;
+      if (!detail || detail.noteId !== note.id) return;
+      scrollToHeadingInEditor(detail.headingText, detail.headingIndex);
     };
 
     window.addEventListener('kalem:scroll-to-heading', onScrollToHeading);
     return () =>
       window.removeEventListener('kalem:scroll-to-heading', onScrollToHeading);
-  }, [note.id, mode]);
+  }, [note.id, scrollToHeadingInEditor]);
 
   const clearBlockSelection = useCallback(() => {
     setSelectedBlockIndices([]);
@@ -718,7 +734,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       ed.chain()
         .focus()
         .deleteRange({ from: active.rangeFrom, to: deleteTo })
-        .insertWikilink({ target: choice.target, label: choice.target })
+        .insertWikilink({
+          target: choice.target,
+          heading: choice.heading,
+          label: choice.heading ? choice.heading : choice.target,
+        })
         .run();
       setTrigger(null);
       setSelectedIndex(0);
@@ -955,7 +975,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       KalemTableRow,
       KalemTableHeader,
       KalemTableCell,
-      Link.configure({ openOnClick: false, autolink: true }),
+      KalemLink.configure({ openOnClick: false, autolink: true }),
       Highlight,
       TextColorMark,
       TextBgMark,
@@ -1187,6 +1207,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           return false;
         }
 
+        const getEditorHeadings = () => {
+          const out: { level: number; text: string }[] = [];
+          const ed = editorRef.current;
+          if (!ed || ed.isDestroyed) return out;
+          ed.state.doc.descendants((n) => {
+            if (n.type.name === 'heading') {
+              const text = n.textContent.trim();
+              if (text) out.push({ level: Number(n.attrs.level) || 1, text });
+            }
+          });
+          return out;
+        };
+
         const listLength =
           active.type === 'slash'
             ? filterSlashCommands(active.query).length
@@ -1195,7 +1228,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   allNotesRef.current,
                   basesRef.current,
                   active.query,
-                  localeRef.current
+                  localeRef.current,
+                  getEditorHeadings()
                 ).length
               : active.type === 'tag'
                 ? getTagChoices(allNotesRef.current, active.query).length
@@ -1244,7 +1278,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               allNotesRef.current,
               basesRef.current,
               active.query,
-              localeRef.current
+              localeRef.current,
+              getEditorHeadings()
             );
             const chosen = choices[selectedIndexRef.current] || choices[0];
             if (chosen) applyWikilinkChoice(currentEditor, chosen);
@@ -1277,10 +1312,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         const targetEl = event.target as HTMLElement | null;
         const wikiEl = targetEl?.closest?.('[data-type="wikilink"]') as HTMLElement | null;
         if (wikiEl) {
-          const linkTarget = wikiEl.getAttribute('data-target');
-          if (linkTarget) {
+          const linkTarget = (wikiEl.getAttribute('data-target') || '').trim();
+          const linkHeading = (wikiEl.getAttribute('data-heading') || '').trim();
+          if (!linkTarget && linkHeading) {
             event.preventDefault();
-            onNavigateWikilink(linkTarget);
+            scrollToHeadingInEditor(linkHeading);
+            return true;
+          }
+          const fullTarget = linkHeading ? `${linkTarget}#${linkHeading}` : linkTarget;
+          if (fullTarget) {
+            event.preventDefault();
+            onNavigateWikilink(fullTarget);
             return true;
           }
         }
@@ -1327,7 +1369,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           !event.shiftKey &&
           window.getSelection()?.isCollapsed !== false
         ) {
-          const href = anchorEl.getAttribute('href');
+          const href = (anchorEl.getAttribute('href') || '').trim();
+          if (href.startsWith('#')) {
+            event.preventDefault();
+            scrollToHeadingInEditor(href.slice(1));
+            return true;
+          }
+          const kind = classifyHrefKind(href);
+          if (kind === 'page' || kind === 'base' || (kind === 'toc' && !href.startsWith('#'))) {
+            event.preventDefault();
+            onNavigateWikilink(href);
+            return true;
+          }
           if (openExternalHref(href)) {
             event.preventDefault();
             return true;
@@ -4473,9 +4526,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 const raw = linkUrlInput.trim();
                 const range = linkRangeRef.current;
                 if (raw) {
-                  const href = /^(https?:\/\/|mailto:|tel:|\/|#)/i.test(raw)
-                    ? raw
-                    : `https://${raw}`;
+                  const href = normalizeLinkInputHref(raw);
                   const chain = editor.chain().focus();
                   if (range) chain.setTextSelection(range);
                   chain.extendMarkRange('link').setLink({ href }).run();
@@ -4487,7 +4538,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 closeBubble();
               }}
             >
-              <Link2 size={13} className="text-[var(--accent)] shrink-0 ml-0.5" />
+              <LinkTypeIcon
+                href={linkUrlInput.trim() || 'https://'}
+                size={13}
+                className="text-[var(--accent)] shrink-0 ml-0.5"
+              />
               <input
                 autoFocus
                 type="text"
@@ -4501,7 +4556,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     editor.commands.focus();
                   }
                 }}
-                placeholder="https://…"
+                placeholder={isEn ? 'https://… or #section' : 'https://… veya #başlık'}
                 className="w-48 px-1.5 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] outline-none"
               />
               <button
@@ -4987,6 +5042,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         <WikilinkPopup
           notes={allNotes}
           bases={bases}
+          headings={(() => {
+            const out: { level: number; text: string }[] = [];
+            editor.state.doc.descendants((n) => {
+              if (n.type.name === 'heading') {
+                const text = n.textContent.trim();
+                if (text) out.push({ level: Number(n.attrs.level) || 1, text });
+              }
+            });
+            return out;
+          })()}
           query={trigger.query}
           position={trigger.position}
           selectedIndex={selectedIndex}

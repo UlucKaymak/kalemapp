@@ -10,6 +10,7 @@ import {
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
 import { AppIcon } from './AppIcon';
+import { LinkTypeIcon } from './LinkTypeIcon';
 import { Calendar } from 'lucide-react';
 
 interface InlineLinkedTextProps {
@@ -70,13 +71,34 @@ export const InlineLinkedText: React.FC<InlineLinkedTextProps> = ({
         }
 
         if (seg.type === 'wikilink') {
+          if (!seg.target && seg.heading) {
+            const displayTitle = seg.label || seg.heading;
+            return (
+              <span
+                key={idx}
+                title={
+                  isEn
+                    ? `Section: #${seg.heading}`
+                    : `Bölüm: #${seg.heading}`
+                }
+                className={`terracota-wikilink ${interactive ? '' : 'pointer-events-none'}`}
+              >
+                <span className="terracota-wikilink-icon">
+                  <LinkTypeIcon kind="toc" size={iconSize} />
+                </span>
+                <span className="terracota-wikilink-label">{displayTitle}</span>
+              </span>
+            );
+          }
+
           const resolvedBase = resolveBaseByTarget(bases, seg.target);
           const resolvedNote = resolvedBase
             ? undefined
             : resolveNoteByTarget(notes, seg.target);
-          const matchedMember = resolvedBase
-            ? undefined
-            : findMemberForNote(members, notes, resolvedNote, seg.target);
+          const matchedMember =
+            resolvedBase || seg.heading
+              ? undefined
+              : findMemberForNote(members, notes, resolvedNote, seg.target);
 
           if (matchedMember) {
             const memberLabel =
@@ -113,13 +135,17 @@ export const InlineLinkedText: React.FC<InlineLinkedTextProps> = ({
           }
 
           const resolved = resolvedBase || resolvedNote;
+          const baseTitle =
+            resolvedBase?.name ||
+            (resolvedNote
+              ? stripInlineLinksToPlainText(resolvedNote.title)
+              : seg.target);
           const displayTitle =
             seg.label && seg.label !== seg.target
               ? seg.label
-              : resolvedBase?.name ||
-                (resolvedNote
-                  ? stripInlineLinksToPlainText(resolvedNote.title)
-                  : seg.target);
+              : seg.heading
+                ? `${baseTitle} › ${seg.heading}`
+                : baseTitle;
           const icon = resolvedBase?.icon || resolvedNote?.icon;
 
           const handleClick = (e: React.MouseEvent) => {
@@ -177,11 +203,15 @@ export const InlineLinkedText: React.FC<InlineLinkedTextProps> = ({
               } ${interactive ? '' : 'pointer-events-none'}`}
             >
               <span className="terracota-wikilink-icon">
-                <AppIcon
-                  icon={icon}
-                  fallback={resolvedBase ? 'database' : 'file-text'}
-                  size={iconSize}
-                />
+                {seg.heading ? (
+                  <LinkTypeIcon kind="toc" size={iconSize} />
+                ) : (
+                  <AppIcon
+                    icon={icon}
+                    fallback={resolvedBase ? 'database' : 'file-text'}
+                    size={iconSize}
+                  />
+                )}
               </span>
               <span className="terracota-wikilink-label">{displayTitle}</span>
             </span>

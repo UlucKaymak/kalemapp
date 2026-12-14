@@ -41,8 +41,14 @@ import {
   serializeBaseFileContent,
 } from '../shared/baseEngine';
 import {
+  classifyHrefKind,
+  normalizeLinkInputHref,
+  slugifyHeading,
+} from '../shared/linkKind';
+import {
   decodeHtmlEntities,
   extractLocalAssets,
+  parseWikilinkInner,
   extractTags,
   extractTasks,
   extractWikilinks,
@@ -2364,5 +2370,59 @@ describe('Base & Property Option Rename Propagation', () => {
     expect(choices.filter((c) => c.label.toLowerCase().includes('uluc'))).toEqual([
       expect.objectContaining({ kind: 'member', id: 'uluckaymak10', label: 'Uluckaymak' }),
     ]);
+  });
+
+  it('classifies link hrefs into semantic icon kinds (web, page, toc, base, mail, file) and annotates HTML', () => {
+    expect(classifyHrefKind('https://kalemlique.app/docs')).toBe('web');
+    expect(classifyHrefKind('http://example.com')).toBe('web');
+    expect(classifyHrefKind('www.github.com/inev')).toBe('web');
+    expect(classifyHrefKind('github.com/inev')).toBe('web');
+
+    expect(classifyHrefKind('#table-of-contents')).toBe('toc');
+    expect(classifyHrefKind('#Bölüm 1')).toBe('toc');
+    expect(classifyHrefKind('Roadmap.md#Milestones')).toBe('toc');
+    expect(classifyHrefKind('./Specs/Core#Architecture')).toBe('toc');
+
+    expect(classifyHrefKind('Roadmap.md')).toBe('page');
+    expect(classifyHrefKind('./Projects/Kardiya.md')).toBe('page');
+    expect(classifyHrefKind('note:Projects/Kardiya.md')).toBe('page');
+
+    expect(classifyHrefKind('Tasks.base')).toBe('base');
+    expect(classifyHrefKind('base:Tasks')).toBe('base');
+
+    expect(classifyHrefKind('mailto:team@kalemlique.app')).toBe('mail');
+    expect(classifyHrefKind('_assets/spec.pdf')).toBe('file');
+    expect(classifyHrefKind('file:///tmp/demo.png')).toBe('file');
+
+    expect(normalizeLinkInputHref('#kurulum')).toBe('#kurulum');
+    expect(normalizeLinkInputHref('Roadmap.md')).toBe('Roadmap.md');
+    expect(normalizeLinkInputHref('example.com/guide')).toBe('https://example.com/guide');
+
+    expect(slugifyHeading('Bölüm 1: Başlangıç!')).toBe('bölüm-1-başlangıç');
+    expect(parseWikilinkInner('#Table of Contents')).toEqual({
+      target: '',
+      heading: 'Table of Contents',
+      label: 'Table of Contents',
+    });
+    expect(parseWikilinkInner('#Kurulum|Başlangıç')).toEqual({
+      target: '',
+      heading: 'Kurulum',
+      label: 'Başlangıç',
+    });
+
+    const html = markdownToHtml(
+      [
+        '[Website](https://example.com)',
+        '[Roadmap](Roadmap.md)',
+        '[İçindekiler](#table-of-contents)',
+        '[[#Kurulum]]',
+        '[[Roadmap#Milestones]]',
+      ].join(' · ')
+    );
+    expect(html).toContain('href="https://example.com" data-link-type="web"');
+    expect(html).toContain('href="Roadmap.md" data-link-type="page"');
+    expect(html).toContain('href="#table-of-contents" data-link-type="toc"');
+    expect(html).toContain('data-type="wikilink" data-target="" data-heading="Kurulum"');
+    expect(html).toContain('data-type="wikilink" data-target="Roadmap" data-heading="Milestones"');
   });
 });

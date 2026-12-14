@@ -25,6 +25,19 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Link Tiplerine Göre Semantik İkon Sistemi ve Sayfa İçi Bölüm/TOC Yönlendirmesi
+- **Link Sınıflandırıcı & İkon Bileşeni (`shared/linkKind.ts`, `src/components/common/LinkTypeIcon.tsx`):**
+  - `classifyHrefKind` ile tüm bağlantılar otomatik sınıflandırılır:
+    - **Tarayıcı / Web linkleri** (`https://`, `http://`, `www.`, domain) → **Dünya (`Globe`) ikonu**
+    - **Sayfa linkleri** (`[[Sayfa]]`, `.md`, `note:`) → **Sayfa (`FileText`) ikonu** (veya sayfanın kendi özel ikonu)
+    - **Sayfa içi başlık / Table of Contents / bölüm yönlendirmeleri** (`#başlık`, `[[#Başlık]]`, `[[Sayfa#Başlık]]`, `Sayfa.md#bölüm`) → **İçindekiler (`ListTree`) ikonu**
+    - **Base linkleri** (`.base`, `base:`, `[[Base]]`) → **Database ikonu**
+    - **E-posta** (`mailto:`) → **Mail ikonu**, **Yerel dosya/ek** (`_assets/`, `file://`, `.pdf` vb.) → **Paperclip ikonu**
+- **Editör & Canvas & Property Entegrasyonu (`KalemLink.ts`, `terracotta.css`, `WikilinkNode.tsx`, `WikilinkPopup.tsx`, `InlineLinkedText.tsx`, `NoteEditor.tsx`, `CanvasRichTextEditor.tsx`, `BasePropertyCell.tsx`, `App.tsx`, `markdown.ts`, `frontmatter.ts`, `AutoPairsExtension.ts`):**
+  - `KalemLink` TipTap eklentisi ve `markdownToHtml` her `<a>` etiketine `data-link-type` ekler; tema uyumlu vektör SVG `::before` ikonları ProseMirror imleç/seçim deneyimini hiç bozmadan gösterilir.
+  - `#başlık` ve `[[#Başlık]]` / `[[Sayfa#Başlık]]` linklerine tıklandığında ilgili başlığa yumuşak kaydırma + vurgu animasyonu yapılır (`slugifyHeading` Türkçe karakter uyumludur); `[[#` yazıldığında mevcut sayfanın başlıkları otomatik tamamlamada `ListTree` ikonuyla listelenir.
+  - Base URL hücreleri ve link ekleme baloncuğu canlı olarak hedef tipine göre ikon (`Globe` / `FileText` / `ListTree` vb.) gösterir.
+
 ### 2026-12-14 — Vault Bazlı Ana Sayfa (Homepage) Belirleme
 - **Kalıcı Vault Profili Desteği (`shared/types.ts`, `electron/main.ts`, `src/lib/vaultClient.ts`):**
   - `VaultProfile` modeline `homeNoteId?: string` alanı ve `vault:update-profile` IPC kanalına `homeNoteId?: string | null` güncelleme/sıfırlama desteği eklendi (tarayıcı önizleme modunda `localStorage` üzerinden de kalıcı).

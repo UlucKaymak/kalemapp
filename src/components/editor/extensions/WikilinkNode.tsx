@@ -8,10 +8,12 @@ import React from 'react';
 import {
   decodeHtmlEntities,
   findMemberForNote,
+  parseWikilinkInner,
   resolveBaseByTarget,
   resolveNoteByTarget,
 } from '@shared/frontmatter';
 import { AppIcon } from '@/components/common/AppIcon';
+import { LinkTypeIcon } from '@/components/common/LinkTypeIcon';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
 
@@ -22,7 +24,11 @@ export interface WikilinkOptions {
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     wikilink: {
-      insertWikilink: (attrs: { target: string; label?: string }) => ReturnType;
+      insertWikilink: (attrs: {
+        target: string;
+        heading?: string;
+        label?: string;
+      }) => ReturnType;
     };
   }
 }
@@ -31,14 +37,49 @@ const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
   const { notes, bases, members, onOpenMemberPage } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
-  const target = decodeHtmlEntities(String(node.attrs.target || ''));
-  const label = decodeHtmlEntities(String(node.attrs.label || target));
+  const rawTarget = decodeHtmlEntities(String(node.attrs.target || ''));
+  const rawHeading = decodeHtmlEntities(String(node.attrs.heading || ''));
+  const hashIdx = !rawHeading ? rawTarget.indexOf('#') : -1;
+  const target = (hashIdx >= 0 ? rawTarget.slice(0, hashIdx) : rawTarget).trim();
+  const heading = (
+    rawHeading || (hashIdx >= 0 ? rawTarget.slice(hashIdx + 1) : '')
+  ).trim();
+  const label = decodeHtmlEntities(String(node.attrs.label || '')).trim();
+  const fullTarget = heading ? `${target}#${heading}` : target;
+
+  // Same-page heading / Table of Contents anchor: `[[#Heading]]` or `[[#Heading|Alias]]`
+  if (!target && heading) {
+    const displayTitle = label && label !== fullTarget ? label : heading;
+    return (
+      <NodeViewWrapper
+        as="span"
+        data-type="wikilink"
+        data-target=""
+        data-heading={heading}
+        onClick={(e: React.MouseEvent) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const nav = (extension.options as WikilinkOptions).onNavigate;
+          if (nav) nav(`#${heading}`);
+        }}
+        title={isEn ? `Jump to section: #${heading}` : `Bölüme git: #${heading}`}
+        className="terracota-wikilink"
+        contentEditable={false}
+      >
+        <span className="terracota-wikilink-icon">
+          <LinkTypeIcon kind="toc" size={13} />
+        </span>
+        <span className="terracota-wikilink-label">{displayTitle}</span>
+      </NodeViewWrapper>
+    );
+  }
 
   const resolvedBase = resolveBaseByTarget(bases, target);
   const resolvedNote = resolvedBase ? undefined : resolveNoteByTarget(notes, target);
-  const matchedMember = resolvedBase
-    ? undefined
-    : findMemberForNote(members, notes, resolvedNote, target);
+  const matchedMember =
+    resolvedBase || heading
+      ? undefined
+      : findMemberForNote(members, notes, resolvedNote, target);
 
   if (matchedMember) {
     const memberLabel =
@@ -68,10 +109,13 @@ const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
   }
 
   const resolved = resolvedBase || resolvedNote;
-  const displayTitle =
-    label && label !== target
-      ? label
-      : resolvedBase?.name || resolvedNote?.title || target;
+  const baseTitle = resolvedBase?.name || resolvedNote?.title || target;
+  const hasCustomLabel = Boolean(label && label !== target && label !== fullTarget);
+  const displayTitle = hasCustomLabel
+    ? label
+    : heading
+      ? `${baseTitle} › ${heading}`
+      : baseTitle;
 
   const icon = resolvedBase?.icon || resolvedNote?.icon;
 
@@ -79,7 +123,7 @@ const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
     e.preventDefault();
     e.stopPropagation();
     const nav = (extension.options as WikilinkOptions).onNavigate;
-    if (nav && target) nav(target);
+    if (nav && fullTarget) nav(fullTarget);
   };
 
   return (
@@ -87,27 +131,36 @@ const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
       as="span"
       data-type="wikilink"
       data-target={target}
+      data-heading={heading || undefined}
       onClick={handleClick}
       title={
-        resolvedBase
+        heading
           ? isEn
-            ? `Open Base: ${resolvedBase.name}`
-            : `Base'i aç: ${resolvedBase.name}`
-          : resolvedNote
-            ? resolvedNote.path
-            : isEn
-              ? `Create new page: ${target}`
-              : `Yeni sayfa oluştur: ${target}`
+            ? `Jump to ${baseTitle} › #${heading}`
+            : `Bölüme git: ${baseTitle} › #${heading}`
+          : resolvedBase
+            ? isEn
+              ? `Open Base: ${resolvedBase.name}`
+              : `Base'i aç: ${resolvedBase.name}`
+            : resolvedNote
+              ? resolvedNote.path
+              : isEn
+                ? `Create new page: ${target}`
+                : `Yeni sayfa oluştur: ${target}`
       }
       className={`terracota-wikilink ${resolved ? '' : 'terracota-wikilink-unresolved'}`}
       contentEditable={false}
     >
       <span className="terracota-wikilink-icon">
-        <AppIcon
-          icon={icon}
-          fallback={resolvedBase ? 'database' : 'file-text'}
-          size={13}
-        />
+        {heading ? (
+          <LinkTypeIcon kind="toc" size={13} />
+        ) : (
+          <AppIcon
+            icon={icon}
+            fallback={resolvedBase ? 'database' : 'file-text'}
+            size={13}
+          />
+        )}
       </span>
       <span className="terracota-wikilink-label">{displayTitle}</span>
     </NodeViewWrapper>
@@ -131,9 +184,17 @@ export const WikilinkNode = Node.create<WikilinkOptions>({
     return {
       target: {
         default: '',
-        parseHTML: (el) =>
-          decodeHtmlEntities(el.getAttribute('data-target') || el.textContent || ''),
-        renderHTML: (attrs) => ({ 'data-target': attrs.target }),
+        parseHTML: (el) => {
+          const attr = el.getAttribute('data-target');
+          if (attr !== null) return decodeHtmlEntities(attr);
+          return decodeHtmlEntities(el.textContent || '');
+        },
+        renderHTML: (attrs) => ({ 'data-target': attrs.target ?? '' }),
+      },
+      heading: {
+        default: '',
+        parseHTML: (el) => decodeHtmlEntities(el.getAttribute('data-heading') || ''),
+        renderHTML: (attrs) => (attrs.heading ? { 'data-heading': attrs.heading } : {}),
       },
       label: {
         default: '',
@@ -141,10 +202,13 @@ export const WikilinkNode = Node.create<WikilinkOptions>({
           decodeHtmlEntities(
             el.getAttribute('data-label') ||
               el.getAttribute('data-target') ||
+              el.getAttribute('data-heading') ||
               el.textContent ||
               ''
           ),
-        renderHTML: (attrs) => ({ 'data-label': attrs.label || attrs.target }),
+        renderHTML: (attrs) => ({
+          'data-label': attrs.label || attrs.target || attrs.heading || '',
+        }),
       },
     };
   },
@@ -154,7 +218,7 @@ export const WikilinkNode = Node.create<WikilinkOptions>({
   },
 
   renderHTML({ node, HTMLAttributes }) {
-    const display = node.attrs.label || node.attrs.target;
+    const display = node.attrs.label || node.attrs.target || node.attrs.heading || '';
     return [
       'span',
       mergeAttributes(HTMLAttributes, {
@@ -179,7 +243,8 @@ export const WikilinkNode = Node.create<WikilinkOptions>({
               type: this.name,
               attrs: {
                 target: attrs.target,
-                label: attrs.label || attrs.target,
+                heading: attrs.heading || '',
+                label: attrs.label || attrs.target || attrs.heading || '',
               },
             },
             { type: 'text', text: ' ' },
@@ -191,12 +256,19 @@ export const WikilinkNode = Node.create<WikilinkOptions>({
   addInputRules() {
     return [
       nodeInputRule({
-        find: /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]$/,
+        find: /\[\[([^\]]+)\]\]$/,
         type: this.type,
         getAttributes: (match) => {
-          const target = (match[1] || '').trim();
-          const label = (match[2] || target).trim();
-          return { target, label };
+          const parsed = parseWikilinkInner(match[1] || '');
+          if (parsed) {
+            return {
+              target: parsed.target,
+              heading: parsed.heading,
+              label: parsed.label,
+            };
+          }
+          const raw = (match[1] || '').trim();
+          return { target: raw, heading: '', label: raw };
         },
       }),
     ];

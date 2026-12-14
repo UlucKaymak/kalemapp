@@ -7,15 +7,23 @@ import {
   stripInlineLinksToPlainText,
 } from '@shared/frontmatter';
 import { AppIcon } from '@/components/common/AppIcon';
+import { LinkTypeIcon } from '@/components/common/LinkTypeIcon';
 import { useI18n } from '@/lib/i18n';
 import { PlusCircle } from 'lucide-react';
 
+export interface WikilinkHeadingItem {
+  level: number;
+  text: string;
+}
+
 export interface WikilinkChoice {
   target: string;
+  heading?: string;
   label: string;
   subtitle: string;
   icon?: string;
   isBase?: boolean;
+  isHeading?: boolean;
   isNew?: boolean;
 }
 
@@ -23,9 +31,43 @@ export function getWikilinkChoices(
   notes: NoteSummary[],
   bases: BaseConfig[],
   query: string,
-  locale: ResolvedLocale = 'tr'
+  locale: ResolvedLocale = 'tr',
+  headings: WikilinkHeadingItem[] = []
 ): WikilinkChoice[] {
   const isEn = locale === 'en';
+  const trimmedQuery = query.trim();
+
+  // In-page Table of Contents / Heading jump: `[[#...`
+  if (trimmedQuery.startsWith('#')) {
+    const headingQuery = normalizeNoteMatchKey(trimmedQuery.slice(1));
+    const matchedHeadings = headings
+      .filter((h) => !headingQuery || normalizeNoteMatchKey(h.text).includes(headingQuery))
+      .slice(0, 12)
+      .map<WikilinkChoice>((h) => ({
+        target: '',
+        heading: h.text,
+        label: h.text,
+        subtitle: isEn
+          ? `In-page section · H${h.level}`
+          : `Sayfa içi bölüm · H${h.level}`,
+        isHeading: true,
+      }));
+    if (matchedHeadings.length > 0) return matchedHeadings;
+    const rawHeading = trimmedQuery.slice(1).trim();
+    if (rawHeading) {
+      return [
+        {
+          target: '',
+          heading: rawHeading,
+          label: rawHeading,
+          subtitle: isEn ? 'Jump to in-page heading' : 'Sayfa içi başlığa git',
+          isHeading: true,
+        },
+      ];
+    }
+    return [];
+  }
+
   const q = normalizeNoteMatchKey(query);
 
   const matchedBases = bases
@@ -88,6 +130,7 @@ export function getWikilinkChoices(
 interface WikilinkPopupProps {
   notes: NoteSummary[];
   bases: BaseConfig[];
+  headings?: WikilinkHeadingItem[];
   query: string;
   position: { top: number; left: number };
   selectedIndex: number;
@@ -98,6 +141,7 @@ interface WikilinkPopupProps {
 export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
   notes,
   bases,
+  headings = [],
   query,
   position,
   selectedIndex,
@@ -107,8 +151,8 @@ export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const choices = useMemo(
-    () => getWikilinkChoices(notes, bases, query, locale),
-    [notes, bases, query, locale]
+    () => getWikilinkChoices(notes, bases, query, locale, headings),
+    [notes, bases, query, locale, headings]
   );
 
   const clampedLeft = Math.min(position.left, window.innerWidth - 300);
@@ -125,7 +169,15 @@ export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
       onMouseDown={(e) => e.preventDefault()}
     >
       <div className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] flex items-center justify-between">
-        <span>{isEn ? 'Link Note' : 'Not Bağla'}</span>
+        <span>
+          {query.trim().startsWith('#')
+            ? isEn
+              ? 'Page Sections'
+              : 'Sayfa Bölümleri'
+            : isEn
+              ? 'Link Note'
+              : 'Not Bağla'}
+        </span>
         <span className="font-mono-code text-[var(--accent)]">[[{query}]]</span>
       </div>
 
@@ -149,7 +201,9 @@ export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
               }`}
             >
               <span className="w-6 h-6 rounded-md bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] flex items-center justify-center text-xs shrink-0">
-                {choice.isNew ? (
+                {choice.isHeading ? (
+                  <LinkTypeIcon kind="toc" size={13} className="text-[var(--accent)]" />
+                ) : choice.isNew ? (
                   <PlusCircle size={14} className="text-[var(--text-secondary)]" />
                 ) : (
                   <AppIcon

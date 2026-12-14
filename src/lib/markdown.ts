@@ -1,6 +1,7 @@
 import { marked } from 'marked';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { decodeHtmlEntities, parseWikilinkInner } from '@shared/frontmatter';
+import { classifyHrefKind } from '@shared/linkKind';
 import {
   clampListIndent,
   computeOrderedNumbersForSiblings,
@@ -25,7 +26,10 @@ function renderWikilinkSpan(rawInner: string, fallback: string): string {
   if (!parsed) return fallback;
   const escapedTarget = escapeAttr(parsed.target);
   const escapedLabel = escapeAttr(parsed.label);
-  return `<span data-type="wikilink" data-target="${escapedTarget}" data-label="${escapedLabel}">${escapedLabel}</span>`;
+  const headingAttr = parsed.heading
+    ? ` data-heading="${escapeAttr(parsed.heading)}"`
+    : '';
+  return `<span data-type="wikilink" data-target="${escapedTarget}"${headingAttr} data-label="${escapedLabel}">${escapedLabel}</span>`;
 }
 
 function replaceInlineTokensOutsideCode(line: string): string {
@@ -670,6 +674,20 @@ export function flattenListsToBlocksHtml(html: string): string {
   return flattenListsPure(html);
 }
 
+function annotateLinkTypesInHtml(html: string): string {
+  if (!html || !html.includes('<a ')) return html;
+  return html.replace(
+    /<a\b([^>]*?)\bhref=(["'])([^"']*)\2([^>]*)>/gi,
+    (full, before: string, quote: string, href: string, after: string) => {
+      if (/\bdata-link-type\s*=/i.test(before) || /\bdata-link-type\s*=/i.test(after)) {
+        return full;
+      }
+      const kind = classifyHrefKind(decodeHtmlEntities(href));
+      return `<a${before}href=${quote}${href}${quote}${after} data-link-type="${kind}">`;
+    }
+  );
+}
+
 export function markdownToHtml(
   markdown: string,
   options?: { flatLists?: boolean }
@@ -677,7 +695,7 @@ export function markdownToHtml(
   if (!markdown || !markdown.trim()) return '<p></p>';
   const preprocessed = preprocessObsidianSyntax(markdown);
   const rawHtml = marked.parse(preprocessed) as string;
-  const withInline = transformInlineTokensInHtml(rawHtml);
+  const withInline = annotateLinkTypesInHtml(transformInlineTokensInHtml(rawHtml));
   const withStyled = applyBlockStyleCommentsInHtml(
     options?.flatLists ? withInline : convertMarkedTaskListsToTipTap(withInline)
   );
@@ -741,11 +759,14 @@ function serializeInlineContent(node: PMNode): string {
       result += text;
     } else if (child.type.name === 'wikilink') {
       const target = String(child.attrs.target || '').trim();
+      const heading = String(child.attrs.heading || '').trim();
       const label = String(child.attrs.label || '').trim();
-      if (label && label !== target) {
-        result += `[[${target}|${label}]]`;
+      const fullTarget = heading ? `${target}#${heading}` : target;
+      const defaultLabel = target || heading;
+      if (label && label !== defaultLabel && label !== fullTarget) {
+        result += `[[${fullTarget}|${label}]]`;
       } else {
-        result += `[[${target}]]`;
+        result += `[[${fullTarget}]]`;
       }
     } else if (child.type.name === 'mention') {
       const kind = String(child.attrs.kind || 'member');

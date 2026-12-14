@@ -1,5 +1,6 @@
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import { parseWikilinkInner } from '@shared/frontmatter';
 
 export const AUTO_PAIRS_MAP: Record<string, string> = {
   '(': ')',
@@ -216,14 +217,17 @@ export const AutoPairsExtension = Extension.create({
                     undefined,
                     '\ufffc'
                   );
-                  const wikiComplete = afterBefore.match(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]$/);
+                  const wikiComplete = afterBefore.match(/\[\[([^\]]+)\]\]$/);
                   if (wikiComplete) {
                     const matchLen = wikiComplete[0].length;
-                    const target = (wikiComplete[1] || '').trim();
-                    const label = (wikiComplete[2] || target).trim();
-                    if (target) {
+                    const parsed = parseWikilinkInner(wikiComplete[1] || '');
+                    if (parsed) {
                       const replaceFrom = nextPos - matchLen;
-                      const node = wikilinkType.create({ target, label });
+                      const node = wikilinkType.create({
+                        target: parsed.target,
+                        heading: parsed.heading,
+                        label: parsed.label,
+                      });
                       tr.replaceWith(replaceFrom, nextPos, [node, state.schema.text(' ')]);
                       tr.setSelection(TextSelection.near(tr.doc.resolve(replaceFrom + node.nodeSize + 1)));
                     }

@@ -43,6 +43,7 @@ import { slugifyPropertyKey } from './AddPropertyPopover';
 import { AppIcon } from '@/components/common/AppIcon';
 import { MemberAvatar } from '@/components/common/MemberAvatar';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
+import { LinkTypeIcon } from '@/components/common/LinkTypeIcon';
 import {
   InlineLinkInput,
   InlineLinkTextarea,
@@ -2595,7 +2596,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             className="text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0 p-0.5"
             title={isEn ? 'Open in maps' : 'Haritada aç'}
           >
-            <ExternalLink size={10} />
+            <LinkTypeIcon kind="web" size={10} />
           </a>
         )}
       </div>
@@ -2818,7 +2819,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
           onClick={(e) => e.stopPropagation()}
           className="inline-flex items-center gap-1 text-[11px] text-[var(--text-primary)] hover:underline truncate max-w-[140px]"
         >
-          <ExternalLink size={10} />
+          <LinkTypeIcon href={val} size={10} className="shrink-0 opacity-75" />
           {val.replace(/^https?:\/\//, '').split('/')[0]}
         </a>
       );
@@ -2860,7 +2861,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             prop.wrap ? 'break-all whitespace-normal' : 'truncate'
           }`}
         >
-          <ExternalLink size={11} className="shrink-0" />
+          <LinkTypeIcon href={val} size={11} className="shrink-0 opacity-75" />
           <span className={prop.wrap ? 'break-all' : 'truncate'}>
             {val.replace(/^https?:\/\//, '')}
           </span>

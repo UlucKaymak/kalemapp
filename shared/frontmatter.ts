@@ -64,9 +64,9 @@ export function parseWikilinkInner(rawInner: string): {
   const target = (hashIdx >= 0 ? targetAndHeading.slice(0, hashIdx) : targetAndHeading)
     .trim()
     .normalize('NFC');
-  const heading = hashIdx >= 0 ? targetAndHeading.slice(hashIdx + 1).trim() : '';
-  if (!target) return null;
-  const label = (alias || target).normalize('NFC');
+  const heading = hashIdx >= 0 ? targetAndHeading.slice(hashIdx + 1).trim().normalize('NFC') : '';
+  if (!target && !heading) return null;
+  const label = (alias || target || heading).normalize('NFC');
   return { target, heading, label };
 }
 

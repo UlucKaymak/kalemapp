@@ -2395,23 +2395,61 @@ export const App: React.FC = () => {
       const cleanTarget = decodeHtmlEntities(target).trim().normalize('NFC');
       if (!cleanTarget) return;
 
-      const foundBase = resolveBaseByTarget(vault.bases, cleanTarget);
+      const dispatchHeadingScroll = (noteId: string, headingText: string) => {
+        if (!headingText) return;
+        window.setTimeout(() => {
+          window.dispatchEvent(
+            new CustomEvent('kalem:scroll-to-heading', {
+              detail: { noteId, headingIndex: -1, headingText },
+            })
+          );
+        }, 120);
+      };
+
+      const hashIdx = cleanTarget.indexOf('#');
+      const headingPart = hashIdx >= 0 ? cleanTarget.slice(hashIdx + 1).trim() : '';
+      const pagePartRaw = (hashIdx >= 0 ? cleanTarget.slice(0, hashIdx) : cleanTarget)
+        .replace(/^note:/i, '')
+        .replace(/^base:/i, '')
+        .trim();
+
+      // Same-page heading / TOC anchor (`#Section`)
+      if (!pagePartRaw && headingPart) {
+        const currentTabId =
+          isSplitOpenRef.current && focusedGroupRef.current === 'split'
+            ? splitActiveTabIdRef.current
+            : activeTabIdRef.current;
+        if (currentTabId?.startsWith('note:')) {
+          const currentNoteId = currentTabId.slice('note:'.length);
+          window.dispatchEvent(
+            new CustomEvent('kalem:scroll-to-heading', {
+              detail: { noteId: currentNoteId, headingIndex: -1, headingText: headingPart },
+            })
+          );
+        }
+        return;
+      }
+
+      const lookupTarget = pagePartRaw || cleanTarget;
+
+      const foundBase = resolveBaseByTarget(vault.bases, lookupTarget);
       if (foundBase) {
         openDatabase(foundBase.id, foundBase);
         return;
       }
 
-      const found = resolveNoteByTarget(vault.notes, cleanTarget);
+      const found = resolveNoteByTarget(vault.notes, lookupTarget);
       if (found) {
         await openNote(found.id);
+        dispatchHeadingScroll(found.id, headingPart);
         return;
       }
 
-      const targetKey = normalizeNoteMatchKey(cleanTarget);
+      const targetKey = normalizeNoteMatchKey(lookupTarget);
       const matchedMember = vault.members.find(
         (m) =>
           normalizeNoteMatchKey(m.name) === targetKey ||
-          m.handle.toLowerCase() === cleanTarget.replace(/^@/, '').toLowerCase()
+          m.handle.toLowerCase() === lookupTarget.replace(/^@/, '').toLowerCase()
       );
       if (matchedMember) {
         await handleOpenMemberPage(matchedMember.id);
@@ -2423,20 +2461,20 @@ export const App: React.FC = () => {
       const freshVault = await client.scanVault();
       setVault(freshVault);
 
-      const freshBase = resolveBaseByTarget(freshVault.bases, cleanTarget);
+      const freshBase = resolveBaseByTarget(freshVault.bases, lookupTarget);
       if (freshBase) {
         openDatabase(freshBase.id, freshBase);
         return;
       }
 
-      const freshNote = resolveNoteByTarget(freshVault.notes, cleanTarget);
+      const freshNote = resolveNoteByTarget(freshVault.notes, lookupTarget);
       if (freshNote) {
         await openNote(freshNote.id);
+        dispatchHeadingScroll(freshNote.id, headingPart);
         return;
       }
 
-      const hashIdx = cleanTarget.indexOf('#');
-      const createTitle = (hashIdx > 0 ? cleanTarget.slice(0, hashIdx) : cleanTarget).trim();
+      const createTitle = lookupTarget.replace(/\.md$/i, '').trim();
       if (!createTitle) return;
       await handleCreateNote('', createTitle);
     },
