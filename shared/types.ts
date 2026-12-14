@@ -705,9 +705,11 @@ export type UpdateApplyStage =
   | 'stashing'
   | 'fetching'
   | 'pulling'
+  | 'extracting'
   | 'installing'
   | 'building'
   | 'downloading'
+  | 'restarting'
   | 'ready'
   | 'error';
 
@@ -724,12 +726,18 @@ export interface UpdateApplyOptions {
   assetUrl?: string;
   assetApiUrl?: string;
   assetName?: string;
+  targetVersion?: string;
+  /** If true, download the installer only without swapping in place */
+  manualDownloadOnly?: boolean;
 }
 
 export interface UpdateApplyResult {
   ok: boolean;
   mode: 'git' | 'release';
   requiresRestart?: boolean;
+  installedInPlace?: boolean;
+  autoRestarting?: boolean;
+  installedVersion?: string;
   previousCommit?: string;
   newCommit?: string;
   newShortHash?: string;

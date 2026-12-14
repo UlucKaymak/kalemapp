@@ -1,6 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
-import { createWriteStream } from 'node:fs';
+import { constants as fsConstants, createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type {
@@ -163,10 +164,15 @@ export function pickRecommendedReleaseAsset(
   const scoreAsset = (name: string): number => {
     let score = 0;
     if (platform === 'darwin') {
-      if (name.endsWith('.dmg')) score += 100;
-      else if (name.endsWith('.zip') && (name.includes('mac') || name.includes('darwin')))
-        score += 70;
-      else return -1;
+      // Prefer macOS .zip archive for silent, zero-UI in-place self-updates (ditto -xk),
+      // while keeping .dmg fully supported as an in-place fallback.
+      if (name.endsWith('.zip') && (name.includes('mac') || name.includes('darwin'))) {
+        score += 110;
+      } else if (name.endsWith('.dmg')) {
+        score += 100;
+      } else {
+        return -1;
+      }
     } else if (platform === 'win32') {
       if (name.endsWith('.exe')) score += 100;
       else if (name.endsWith('.msi')) score += 90;
@@ -933,15 +939,390 @@ export async function checkForGitHubUpdates(options: {
   }
 }
 
+export interface PreparedInPlaceUpdate {
+  platform: NodeJS.Platform;
+  command: string;
+  args: string[];
+  scriptPath: string;
+  stageDir: string;
+  targetPath: string;
+}
+
+export function shellQuotePosix(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+export function psQuoteSingle(value: string): string {
+  return `'${value.replace(/'/g, `''`)}'`;
+}
+
+/**
+ * Resolves the enclosing `.app` bundle path on macOS from `process.execPath`,
+ * e.g. `/Applications/Kalemlique.app/Contents/MacOS/Kalemlique` -> `/Applications/Kalemlique.app`.
+ */
+export function resolveMacAppBundlePath(execPath: string): string | null {
+  if (!execPath) return null;
+  const normalized = path.posix.normalize(execPath.replace(/\\/g, '/'));
+  const marker = '/Contents/MacOS/';
+  const idx = normalized.indexOf(marker);
+  if (idx <= 0) return null;
+  const bundle = normalized.slice(0, idx);
+  if (!bundle.toLowerCase().endsWith('.app')) return null;
+  return bundle;
+}
+
+export function canSelfUpdateInPlace(options: {
+  isPackaged: boolean;
+  platform?: NodeJS.Platform;
+  execPath?: string;
+  appImagePath?: string;
+  assetName: string;
+  manualDownloadOnly?: boolean;
+}): boolean {
+  if (!options.isPackaged || options.manualDownloadOnly) return false;
+  const platform = options.platform ?? process.platform;
+  const lower = (options.assetName || '').toLowerCase();
+
+  if (platform === 'darwin') {
+    if (!resolveMacAppBundlePath(options.execPath || '')) return false;
+    return lower.endsWith('.zip') || lower.endsWith('.dmg');
+  }
+  if (platform === 'win32') {
+    return Boolean(options.execPath) && lower.endsWith('.exe');
+  }
+  if (platform === 'linux') {
+    return Boolean(options.appImagePath) && lower.endsWith('.appimage');
+  }
+  return false;
+}
+
+export function buildMacSwapScript(params: {
+  pid: number;
+  targetAppPath: string;
+  stagedAppPath: string;
+  backupAppPath: string;
+  stageDir: string;
+}): string {
+  const { pid, targetAppPath, stagedAppPath, backupAppPath, stageDir } = params;
+  return [
+    '#!/bin/sh',
+    'set -u',
+    `OLD_PID=${Math.max(0, Math.floor(pid))}`,
+    `TARGET_APP=${shellQuotePosix(targetAppPath)}`,
+    `STAGED_APP=${shellQuotePosix(stagedAppPath)}`,
+    `BACKUP_APP=${shellQuotePosix(backupAppPath)}`,
+    `STAGE_DIR=${shellQuotePosix(stageDir)}`,
+    '',
+    '# Wait up to 25 seconds for the running app process to exit cleanly',
+    'i=0',
+    'while [ "$OLD_PID" -gt 0 ] && kill -0 "$OLD_PID" 2>/dev/null; do',
+    '  i=$((i + 1))',
+    '  if [ "$i" -ge 125 ]; then',
+    '    break',
+    '  fi',
+    '  sleep 0.2',
+    'done',
+    'sleep 0.3',
+    '',
+    'rm -rf "$BACKUP_APP" 2>/dev/null || true',
+    'if mv "$TARGET_APP" "$BACKUP_APP"; then',
+    '  if mv "$STAGED_APP" "$TARGET_APP"; then',
+    '    xattr -cr "$TARGET_APP" 2>/dev/null || true',
+    '    rm -rf "$BACKUP_APP" "$STAGE_DIR" 2>/dev/null || true',
+    '    open -n "$TARGET_APP" >/dev/null 2>&1 || open "$TARGET_APP" >/dev/null 2>&1 || true',
+    '    exit 0',
+    '  else',
+    '    mv "$BACKUP_APP" "$TARGET_APP" 2>/dev/null || true',
+    '    rm -rf "$STAGED_APP" "$STAGE_DIR" 2>/dev/null || true',
+    '    exit 1',
+    '  fi',
+    'else',
+    '  rm -rf "$STAGED_APP" "$STAGE_DIR" 2>/dev/null || true',
+    '  exit 1',
+    'fi',
+    '',
+  ].join('\n');
+}
+
+export function buildWindowsSilentUpdateScript(params: {
+  pid: number;
+  installerPath: string;
+  installDir: string;
+  execPath: string;
+  stageDir: string;
+}): string {
+  const { pid, installerPath, installDir, execPath, stageDir } = params;
+  return [
+    `$oldPid = ${Math.max(0, Math.floor(pid))}`,
+    `$installer = ${psQuoteSingle(installerPath)}`,
+    `$installDir = ${psQuoteSingle(installDir)}`,
+    `$execPath = ${psQuoteSingle(execPath)}`,
+    `$stageDir = ${psQuoteSingle(stageDir)}`,
+    '',
+    'if ($oldPid -gt 0) {',
+    '  try { Wait-Process -Id $oldPid -Timeout 30 -ErrorAction SilentlyContinue } catch {}',
+    '}',
+    'Start-Sleep -Milliseconds 400',
+    '',
+    '# NSIS silent in-place upgrade into existing installation directory (no setup wizard)',
+    '$argLine = "/S /D=$installDir"',
+    '$proc = Start-Process -FilePath $installer -ArgumentList $argLine -PassThru -Wait -WindowStyle Hidden',
+    'Start-Sleep -Milliseconds 500',
+    '',
+    'if (Test-Path $execPath) {',
+    '  Start-Process -FilePath $execPath',
+    '}',
+    'try { Remove-Item -LiteralPath $stageDir -Recurse -Force -ErrorAction SilentlyContinue } catch {}',
+    '',
+  ].join('\r\n');
+}
+
+export function buildLinuxAppImageSwapScript(params: {
+  pid: number;
+  targetAppImagePath: string;
+  stagedAppImagePath: string;
+  stageDir: string;
+}): string {
+  const { pid, targetAppImagePath, stagedAppImagePath, stageDir } = params;
+  return [
+    '#!/bin/sh',
+    'set -u',
+    `OLD_PID=${Math.max(0, Math.floor(pid))}`,
+    `TARGET=${shellQuotePosix(targetAppImagePath)}`,
+    `STAGED=${shellQuotePosix(stagedAppImagePath)}`,
+    `STAGE_DIR=${shellQuotePosix(stageDir)}`,
+    '',
+    'i=0',
+    'while [ "$OLD_PID" -gt 0 ] && kill -0 "$OLD_PID" 2>/dev/null; do',
+    '  i=$((i + 1))',
+    '  if [ "$i" -ge 125 ]; then',
+    '    break',
+    '  fi',
+    '  sleep 0.2',
+    'done',
+    'sleep 0.3',
+    '',
+    'chmod +x "$STAGED" 2>/dev/null || true',
+    'if mv -f "$STAGED" "$TARGET"; then',
+    '  chmod +x "$TARGET" 2>/dev/null || true',
+    '  rm -rf "$STAGE_DIR" 2>/dev/null || true',
+    '  "$TARGET" >/dev/null 2>&1 &',
+    '  exit 0',
+    'else',
+    '  rm -rf "$STAGED" "$STAGE_DIR" 2>/dev/null || true',
+    '  exit 1',
+    'fi',
+    '',
+  ].join('\n');
+}
+
+async function findExtractedAppBundle(dir: string): Promise<string | null> {
+  const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+  for (const entry of entries) {
+    if (entry.isDirectory() && entry.name.toLowerCase().endsWith('.app')) {
+      const candidate = path.join(dir, entry.name);
+      const plist = path.join(candidate, 'Contents', 'Info.plist');
+      try {
+        await fs.access(plist);
+        return candidate;
+      } catch {
+        // invalid bundle
+      }
+    }
+  }
+  return null;
+}
+
+async function prepareMacInPlaceUpdate(params: {
+  archivePath: string;
+  stageDir: string;
+  execPath: string;
+  emit: (stage: UpdateProgressEvent['stage'], message: string, percent?: number) => void;
+}): Promise<PreparedInPlaceUpdate> {
+  const targetAppPath = resolveMacAppBundlePath(params.execPath);
+  if (!targetAppPath) {
+    throw new Error('Could not resolve macOS .app bundle path for in-place update.');
+  }
+
+  const parentDir = path.dirname(targetAppPath);
+  try {
+    await fs.access(parentDir, fsConstants.W_OK);
+  } catch {
+    throw new Error(
+      `No write permission to ${parentDir}. Move Kalemlique.app to a writable Applications folder or update manually.`
+    );
+  }
+
+  const extractDir = path.join(params.stageDir, 'extracted');
+  await fs.mkdir(extractDir, { recursive: true });
+  let extractedAppPath: string | null = null;
+
+  if (params.archivePath.toLowerCase().endsWith('.zip')) {
+    params.emit('extracting', 'Extracting update archive…', 70);
+    await execFileAsync('ditto', ['-xk', params.archivePath, extractDir], {
+      timeout: 180000,
+    });
+    extractedAppPath = await findExtractedAppBundle(extractDir);
+  } else if (params.archivePath.toLowerCase().endsWith('.dmg')) {
+    params.emit('extracting', 'Mounting disk image…', 68);
+    const mountDir = path.join(params.stageDir, 'dmg-mount');
+    await fs.mkdir(mountDir, { recursive: true });
+    let mounted = false;
+    try {
+      await execFileAsync(
+        'hdiutil',
+        ['attach', '-nobrowse', '-readonly', '-mountpoint', mountDir, params.archivePath],
+        { timeout: 120000 }
+      );
+      mounted = true;
+      const dmgApp = await findExtractedAppBundle(mountDir);
+      if (!dmgApp) {
+        throw new Error('No valid .app bundle found inside the downloaded DMG.');
+      }
+      params.emit('extracting', 'Extracting application bundle from DMG…', 76);
+      const copied = path.join(extractDir, path.basename(dmgApp));
+      await execFileAsync('ditto', [dmgApp, copied], { timeout: 180000 });
+      extractedAppPath = copied;
+    } finally {
+      if (mounted) {
+        await execFileAsync('hdiutil', ['detach', mountDir, '-force'], {
+          timeout: 30000,
+        }).catch(() => {});
+      }
+    }
+  }
+
+  if (!extractedAppPath) {
+    throw new Error('Downloaded update archive did not contain a valid Kalemlique.app bundle.');
+  }
+
+  // Strip quarantine flag on the extracted app bundle before swapping
+  await execFileAsync('xattr', ['-cr', extractedAppPath], { timeout: 30000 }).catch(() => {});
+
+  const stamp = Date.now();
+  const baseName = path.basename(targetAppPath, '.app');
+  const stagedAppPath = path.join(parentDir, `.${baseName}-update-${stamp}.app`);
+  const backupAppPath = path.join(parentDir, `.${baseName}-backup-${stamp}.app`);
+
+  params.emit('installing', 'Staging updated app bundle…', 88);
+  await fs.rm(stagedAppPath, { recursive: true, force: true }).catch(() => {});
+  await execFileAsync('ditto', [extractedAppPath, stagedAppPath], { timeout: 180000 });
+  await execFileAsync('xattr', ['-cr', stagedAppPath], { timeout: 30000 }).catch(() => {});
+
+  const scriptPath = path.join(params.stageDir, 'apply-update.sh');
+  const scriptContent = buildMacSwapScript({
+    pid: process.pid,
+    targetAppPath,
+    stagedAppPath,
+    backupAppPath,
+    stageDir: params.stageDir,
+  });
+  await fs.writeFile(scriptPath, scriptContent, { encoding: 'utf8', mode: 0o755 });
+
+  return {
+    platform: 'darwin',
+    command: '/bin/sh',
+    args: [scriptPath],
+    scriptPath,
+    stageDir: params.stageDir,
+    targetPath: targetAppPath,
+  };
+}
+
+async function prepareWindowsInPlaceUpdate(params: {
+  installerPath: string;
+  stageDir: string;
+  execPath: string;
+  emit: (stage: UpdateProgressEvent['stage'], message: string, percent?: number) => void;
+}): Promise<PreparedInPlaceUpdate> {
+  const installDir = path.dirname(params.execPath);
+  params.emit('installing', 'Preparing silent in-place Windows update…', 88);
+  const scriptPath = path.join(params.stageDir, 'apply-update.ps1');
+  const scriptContent = buildWindowsSilentUpdateScript({
+    pid: process.pid,
+    installerPath: params.installerPath,
+    installDir,
+    execPath: params.execPath,
+    stageDir: params.stageDir,
+  });
+  await fs.writeFile(scriptPath, scriptContent, 'utf8');
+
+  return {
+    platform: 'win32',
+    command: 'powershell.exe',
+    args: [
+      '-NoProfile',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-WindowStyle',
+      'Hidden',
+      '-File',
+      scriptPath,
+    ],
+    scriptPath,
+    stageDir: params.stageDir,
+    targetPath: params.execPath,
+  };
+}
+
+async function prepareLinuxAppImageInPlaceUpdate(params: {
+  downloadedPath: string;
+  stageDir: string;
+  appImagePath: string;
+  emit: (stage: UpdateProgressEvent['stage'], message: string, percent?: number) => void;
+}): Promise<PreparedInPlaceUpdate> {
+  const parentDir = path.dirname(params.appImagePath);
+  await fs.access(parentDir, fsConstants.W_OK);
+
+  params.emit('installing', 'Staging AppImage update…', 88);
+  const stagedPath = path.join(
+    parentDir,
+    `.kalemlique-update-${Date.now()}.AppImage`
+  );
+  await fs.copyFile(params.downloadedPath, stagedPath);
+  await fs.chmod(stagedPath, 0o755);
+
+  const scriptPath = path.join(params.stageDir, 'apply-update.sh');
+  const scriptContent = buildLinuxAppImageSwapScript({
+    pid: process.pid,
+    targetAppImagePath: params.appImagePath,
+    stagedAppImagePath: stagedPath,
+    stageDir: params.stageDir,
+  });
+  await fs.writeFile(scriptPath, scriptContent, { encoding: 'utf8', mode: 0o755 });
+
+  return {
+    platform: 'linux',
+    command: '/bin/sh',
+    args: [scriptPath],
+    scriptPath,
+    stageDir: params.stageDir,
+    targetPath: params.appImagePath,
+  };
+}
+
+export function launchPreparedInPlaceUpdate(prepared: PreparedInPlaceUpdate): void {
+  const child = spawn(prepared.command, prepared.args, {
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  child.unref();
+}
+
 export async function applyGitHubUpdate(options: {
   appRoot: string;
   isPackaged: boolean;
   appVersion: string;
   downloadsDir: string;
+  tempDir?: string;
+  execPath?: string;
+  appImagePath?: string;
   githubToken?: string | null;
   embedded?: EmbeddedBuildMeta;
   applyOptions?: UpdateApplyOptions;
   onProgress?: (event: UpdateProgressEvent) => void;
+  onScheduleInPlaceRestart?: (prepared: PreparedInPlaceUpdate) => void;
 }): Promise<UpdateApplyResult> {
   if (updateLock) {
     return {
@@ -1103,13 +1484,26 @@ export async function applyGitHubUpdate(options: {
 
     const totalBytes = Number(res.headers.get('content-length') || '0');
     const safeName = path.basename(assetName).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
-    await fs.mkdir(options.downloadsDir, { recursive: true });
-    const targetPath = path.join(options.downloadsDir, safeName);
+    const inPlaceEligible = canSelfUpdateInPlace({
+      isPackaged: options.isPackaged,
+      platform: process.platform,
+      execPath: options.execPath ?? process.execPath,
+      appImagePath: options.appImagePath ?? process.env.APPIMAGE,
+      assetName: safeName,
+      manualDownloadOnly: options.applyOptions?.manualDownloadOnly,
+    });
+
+    const stageDir = inPlaceEligible
+      ? path.join(options.tempDir || os.tmpdir(), 'kalemlique-updater', `upd-${Date.now()}`)
+      : options.downloadsDir;
+    await fs.mkdir(stageDir, { recursive: true });
+    const targetPath = path.join(stageDir, safeName);
 
     const fileStream = createWriteStream(targetPath);
     const reader = res.body.getReader();
     let downloaded = 0;
     let lastReportedPct = 5;
+    const downloadMaxPct = inPlaceEligible ? 65 : 99;
 
     try {
       while (true) {
@@ -1119,10 +1513,14 @@ export async function applyGitHubUpdate(options: {
           fileStream.write(Buffer.from(value));
           downloaded += value.byteLength;
           if (totalBytes > 0) {
-            const pct = Math.min(99, Math.max(5, Math.round((downloaded / totalBytes) * 100)));
+            const pct = Math.min(
+              downloadMaxPct,
+              Math.max(5, Math.round(5 + (downloaded / totalBytes) * (downloadMaxPct - 5)))
+            );
             if (pct - lastReportedPct >= 5) {
               lastReportedPct = pct;
-              emit('downloading', `Downloading ${safeName} (${pct}%)…`, pct);
+              const rawPct = Math.min(100, Math.round((downloaded / totalBytes) * 100));
+              emit('downloading', `Downloading ${safeName} (${rawPct}%)…`, pct);
             }
           }
         }
@@ -1134,7 +1532,61 @@ export async function applyGitHubUpdate(options: {
     } catch (err) {
       fileStream.destroy();
       await fs.rm(targetPath, { force: true }).catch(() => {});
+      if (inPlaceEligible) {
+        await fs.rm(stageDir, { recursive: true, force: true }).catch(() => {});
+      }
       throw err;
+    }
+
+    if (inPlaceEligible) {
+      try {
+        let prepared: PreparedInPlaceUpdate;
+        if (process.platform === 'darwin') {
+          prepared = await prepareMacInPlaceUpdate({
+            archivePath: targetPath,
+            stageDir,
+            execPath: options.execPath ?? process.execPath,
+            emit,
+          });
+        } else if (process.platform === 'win32') {
+          prepared = await prepareWindowsInPlaceUpdate({
+            installerPath: targetPath,
+            stageDir,
+            execPath: options.execPath ?? process.execPath,
+            emit,
+          });
+        } else {
+          prepared = await prepareLinuxAppImageInPlaceUpdate({
+            downloadedPath: targetPath,
+            stageDir,
+            appImagePath: (options.appImagePath ?? process.env.APPIMAGE) as string,
+            emit,
+          });
+        }
+
+        const installedVersion = options.applyOptions?.targetVersion;
+        emit(
+          'restarting',
+          installedVersion
+            ? `Update ${installedVersion} installed. Restarting Kalemlique…`
+            : 'Update installed. Restarting Kalemlique…',
+          100
+        );
+        options.onScheduleInPlaceRestart?.(prepared);
+
+        return {
+          ok: true,
+          mode: 'release',
+          installedInPlace: true,
+          autoRestarting: true,
+          requiresRestart: true,
+          installedVersion,
+          logs,
+        };
+      } catch (installErr) {
+        await fs.rm(stageDir, { recursive: true, force: true }).catch(() => {});
+        throw installErr;
+      }
     }
 
     emit('ready', `Downloaded ${safeName}.`, 100);
