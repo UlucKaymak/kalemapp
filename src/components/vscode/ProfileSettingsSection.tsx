@@ -351,34 +351,18 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
                 @{username || userProfile?.username || 'user'}
               </span>
             </div>
-            <div className="flex items-center gap-2 mt-1.5">
-              <button
-                type="button"
-                onClick={() => void handlePickAvatar()}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer transition"
-              >
-                <Camera size={11} />
-                <span>
-                  {avatar
-                    ? isEn
-                      ? 'Change Photo'
-                      : 'Fotoğrafı Değiştir'
-                    : isEn
-                      ? 'Upload Photo'
-                      : 'Fotoğraf Ekle'}
-                </span>
-              </button>
-              {avatar && (
+            {avatar && (
+              <div className="mt-1">
                 <button
                   type="button"
                   onClick={() => void handleRemoveAvatar()}
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--vsc-border)] hover:bg-[var(--crimson-soft)] text-[11px] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer transition"
                 >
                   <Trash2 size={10.5} />
-                  <span>{isEn ? 'Remove' : 'Kaldır'}</span>
+                  <span>{isEn ? 'Remove Photo' : 'Fotoğrafı Kaldır'}</span>
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
