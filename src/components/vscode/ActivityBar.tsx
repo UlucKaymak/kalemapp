@@ -1,22 +1,18 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React from 'react';
 import type { ThemeMode, VaultKind } from '@shared/types';
-import { useDismissable } from '@/hooks/useDismissable';
 import { useI18n } from '@/lib/i18n';
 import {
   AtSign,
-  Command,
   Database,
   FilePlus,
   Files,
   FolderPlus,
   Hash,
-  Keyboard,
   LayoutDashboard,
   Moon,
   Network,
   Search,
   Settings,
-  SlidersHorizontal,
   Sun,
   Users,
 } from 'lucide-react';
@@ -90,10 +86,7 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
   void onToggleStatusBar;
   void onToggleBottomPanel;
   void onSwitchVault;
-  const [manageOpen, setManageOpen] = useState(false);
-  const manageMenuRef = useRef<HTMLDivElement | null>(null);
-  const closeManage = useCallback(() => setManageOpen(false), []);
-  useDismissable(manageOpen, closeManage, manageMenuRef);
+  void onOpenCommandPalette;
 
   const navItems: {
     id: ActivityPanel;
@@ -116,11 +109,6 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
     { id: 'tags', label: t('activity.tags'), icon: Hash },
     { id: 'databases', label: t('activity.bases'), icon: Database },
   ];
-
-  const runAndClose = (fn?: () => void) => {
-    setManageOpen(false);
-    fn?.();
-  };
 
   return (
     <nav
@@ -255,8 +243,8 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
         )}
       </div>
 
-      {/* Bottom VS Code Utility Icons: Theme + Manage Gear Menu */}
-      <div className="relative flex flex-col items-center w-full gap-0.5" ref={manageMenuRef}>
+      {/* Bottom Utility Icons: Theme + Direct Settings */}
+      <div className="relative flex flex-col items-center w-full gap-0.5">
         <button
           type="button"
           onClick={onToggleTheme}
@@ -272,79 +260,20 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
 
         <button
           type="button"
-          onClick={() => setManageOpen((v) => !v)}
-          title={t('activity.manage')}
-          aria-expanded={manageOpen}
-          aria-haspopup="menu"
+          onClick={() => onOpenSettings?.('workbench')}
+          title={`${t('menu.settings')} (⌘,)`}
           className={`relative w-full h-11 flex items-center justify-center transition cursor-pointer ${
-            manageOpen || isSettingsActive
+            isSettingsActive
               ? 'text-[var(--text-primary)]'
               : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           }`}
         >
-          {(manageOpen || isSettingsActive) && (
+          {isSettingsActive && (
             <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] bg-[var(--accent)] rounded-r" />
           )}
           <Settings size={19} strokeWidth={1.7} />
         </button>
-
-        {/* Clean Simplified Settings Popover Menu */}
-        {manageOpen && (
-          <div
-            role="menu"
-            style={{ boxShadow: 'var(--shadow-lg)' }}
-            className="absolute left-[52px] bottom-1 z-50 w-52 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-[12px] text-[var(--text-primary)]"
-          >
-            <MenuItem
-              icon={<Settings size={13} />}
-              label={t('menu.settings')}
-              shortcut="⌘,"
-              onClick={() => runAndClose(() => onOpenSettings?.('workbench'))}
-            />
-            <MenuItem
-              icon={<SlidersHorizontal size={13} />}
-              label={locale === 'en' ? 'Interface Layout' : 'Arayüz Düzenleme'}
-              onClick={() => runAndClose(() => onOpenSettings?.('interface'))}
-            />
-            <MenuItem
-              icon={<Keyboard size={13} />}
-              label={t('menu.shortcuts')}
-              onClick={() => runAndClose(() => onOpenSettings?.('shortcuts'))}
-            />
-            <div className="my-1 border-t border-[var(--vsc-border)]" />
-            <MenuItem
-              icon={<Command size={13} />}
-              label={t('menu.commandPalette')}
-              shortcut="⌘⇧P"
-              onClick={() => runAndClose(onOpenCommandPalette)}
-            />
-          </div>
-        )}
       </div>
     </nav>
   );
 };
-
-const MenuItem: React.FC<{
-  icon: React.ReactNode;
-  label: string;
-  shortcut?: string;
-  onClick: () => void;
-}> = ({ icon, label, shortcut, onClick }) => (
-  <button
-    type="button"
-    role="menuitem"
-    onClick={onClick}
-    className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-left text-[var(--text-primary)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition cursor-pointer group"
-  >
-    <span className="flex items-center gap-2 min-w-0">
-      <span className="opacity-75 group-hover:opacity-100 shrink-0">{icon}</span>
-      <span className="truncate">{label}</span>
-    </span>
-    {shortcut && (
-      <kbd className="text-[10.5px] font-mono-code opacity-60 group-hover:opacity-90 shrink-0">
-        {shortcut}
-      </kbd>
-    )}
-  </button>
-);
