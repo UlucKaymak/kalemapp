@@ -25,6 +25,10 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — "Hide properties" Seçeneğinin Toggle Switch'e Dönüştürülmesi
+- `src/components/editor/NoteEditor.tsx` güncellendi:
+  - Sayfa sağ üstündeki `···` menüsündeki `Hide properties` / `Özellikleri gizle` kontrolü onay kutusundan (`checkbox`) `Small text` ve `Full width` ile tutarlı olacak şekilde `role="switch"` toggle anahtarına dönüştürüldü.
+
 ### 2026-12-14 — Base Öğelerinde Sağ Tık Bağlam Menüsü (`BaseRecordContextMenu`)
 - **`BaseRecordContextMenu.tsx`, `BaseTableView.tsx`, `BaseListView.tsx`, `BaseView.tsx`, `InlineBaseNode.tsx`, `BasePropertyCell.tsx`, `App.tsx`, `WorkspaceContext.tsx`:**
   - Hem tam sayfa Base'lerde hem de sayfa içi gömülü Inline Base'lerde tüm görünümlere (**Table, List, Board, Gallery, Calendar**) kayıt bazlı sağ tık bağlam menüsü eklendi.

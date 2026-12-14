@@ -3540,17 +3540,32 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         />
                       </span>
                     </button>
-                    <label className="w-full flex items-center justify-between cursor-pointer select-none">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={hideProperties}
+                      onClick={() => setHideProperties((v) => !v)}
+                      className="w-full flex items-center justify-between cursor-pointer outline-none"
+                    >
                       <span className="text-[var(--text-primary)]">
                         {isEn ? 'Hide properties' : 'Özellikleri gizle'}
                       </span>
-                      <input
-                        type="checkbox"
-                        checked={hideProperties}
-                        onChange={(e) => setHideProperties(e.target.checked)}
-                        className="w-3.5 h-3.5 rounded border-[var(--vsc-border-strong)] accent-[var(--accent)] cursor-pointer"
-                      />
-                    </label>
+                      <span
+                        className={`relative w-8 h-[18px] rounded-full transition-colors ${
+                          hideProperties
+                            ? 'bg-[var(--accent)]'
+                            : 'bg-[var(--vsc-subtle)] border border-[var(--vsc-border-strong)]'
+                        }`}
+                      >
+                        <span
+                          className={`absolute top-[2px] left-[2px] w-3 h-3 rounded-full transition-transform ${
+                            hideProperties
+                              ? 'translate-x-[14px] bg-[var(--accent-fg)]'
+                              : 'translate-x-0 bg-[var(--text-muted)]'
+                          }`}
+                        />
+                      </span>
+                    </button>
                     {onToggleFavoriteNote && !note.id.startsWith('ext::') && (() => {
                       const isFav = favoriteNoteIds.includes(note.id);
                       return (
