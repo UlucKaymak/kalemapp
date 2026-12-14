@@ -43,6 +43,7 @@ import {
   filterSlashCommands,
   type SlashCommandItem,
 } from '@/components/editor/SlashMenu';
+import { handleBackspaceAfterProtectedBlock } from '@/components/editor/blockOps';
 import {
   WikilinkPopup,
   getWikilinkChoices,
@@ -395,7 +396,7 @@ const CanvasActiveRichEditor: React.FC<{
         }
         return false;
       },
-      handleKeyDown: (_view, event) => {
+      handleKeyDown: (view, event) => {
         const active = triggerRef.current;
         if (active) {
           const listLen =
@@ -461,6 +462,17 @@ const CanvasActiveRichEditor: React.FC<{
             return true;
           }
           return false;
+        }
+
+        if (event.key === 'Backspace') {
+          const guarded = handleBackspaceAfterProtectedBlock(view.state);
+          if (guarded) {
+            event.preventDefault();
+            if (guarded.tr) {
+              view.dispatch(guarded.tr.scrollIntoView());
+            }
+            return true;
+          }
         }
 
         if (event.key === 'Escape') {

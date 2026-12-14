@@ -880,6 +880,12 @@ body,
   margin: 1.15rem 0;
 }
 
+.terracota-editor .ProseMirror hr.ProseMirror-selectednode,
+.terracota-canvas-richtext .ProseMirror hr.ProseMirror-selectednode {
+  outline: none;
+  border-top: 2px solid var(--accent);
+}
+
 /* Override ProseMirror's hardcoded black horizontal gapcursor with a clean theme-aware vertical caret */
 .terracota-editor .ProseMirror-gapcursor {
   position: relative;

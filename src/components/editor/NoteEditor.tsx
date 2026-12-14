@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { useEditor, EditorContent } from '@tiptap/react';
 import { TextSelection } from '@tiptap/pm/state';
 import {
+  PROTECTED_ATOMIC_BLOCKS,
   createFocusBodyStartTransaction,
   createRepairLegacyBlocksTransaction,
   deleteTopLevelBlocks,
+  handleBackspaceAfterProtectedBlock,
   moveTopLevelBlocks,
 } from './blockOps';
 import StarterKit from '@tiptap/starter-kit';
@@ -1120,15 +1122,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         if (!active) {
           const { selection, doc, schema } = view.state;
           const { $from } = selection;
-          const PROTECTED_PREV_BLOCKS = new Set([
-            'inlineBase',
-            'imageBlock',
-            'mediaBlock',
-            'fileAttachment',
-            'bookmarkBlock',
-            'embedBlock',
-            'table',
-          ]);
 
           // 0a. Safety guard: if an atom-only document (e.g. sole inlineBase Gallery/Table) has an
           // AllSelection covering the entire doc and user types a character, insert a paragraph above
@@ -1139,7 +1132,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             doc.childCount === 1 &&
             doc.firstChild &&
             !doc.firstChild.isTextblock &&
-            PROTECTED_PREV_BLOCKS.has(doc.firstChild.type.name) &&
+            PROTECTED_ATOMIC_BLOCKS.has(doc.firstChild.type.name) &&
             event.key.length === 1 &&
             !event.metaKey &&
             !event.ctrlKey &&
@@ -1192,33 +1185,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             return true;
           }
 
-          // 2. Backspace at start of a paragraph right below an Inline Base / Table / Image / File -> NEVER delete that block above!
-          if (
-            event.key === 'Backspace' &&
-            selection.empty &&
-            $from.parentOffset === 0 &&
-            $from.depth === 1 &&
-            $from.index(0) > 0 &&
-            $from.parent.type.name === 'paragraph'
-          ) {
-            const curIdx = $from.index(0);
-            const prevNode = doc.child(curIdx - 1);
-            if (PROTECTED_PREV_BLOCKS.has(prevNode.type.name)) {
+          // 2. Backspace at start of a block right below a Divider (`---`), Inline Base, Table, Image, or File -> NEVER corrupt or delete that block above!
+          if (event.key === 'Backspace') {
+            const guarded = handleBackspaceAfterProtectedBlock(view.state);
+            if (guarded) {
               event.preventDefault();
-              const isEmptyPara =
-                $from.parent.type.name === 'paragraph' && $from.parent.content.size === 0;
-              if (isEmptyPara && curIdx < doc.childCount - 1) {
-                const delFrom = $from.before(1);
-                const delTo = $from.after(1);
-                const tr = view.state.tr.delete(delFrom, delTo);
-                tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(delFrom, tr.doc.content.size))));
-                view.dispatch(tr.scrollIntoView());
+              if (guarded.tr) {
+                view.dispatch(guarded.tr.scrollIntoView());
               }
               return true;
             }
           }
 
-          // 3. Forward Delete at end of a block directly above an Inline Base / Image / File -> don't silently nuke it
+          // 3. Forward Delete at end of a block directly above a Divider / Inline Base / Image / File -> don't silently nuke it
           if (
             event.key === 'Delete' &&
             selection.empty &&
@@ -1227,7 +1206,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             $from.index(0) < doc.childCount - 1
           ) {
             const nextNode = doc.child($from.index(0) + 1);
-            if (PROTECTED_PREV_BLOCKS.has(nextNode.type.name)) {
+            if (PROTECTED_ATOMIC_BLOCKS.has(nextNode.type.name)) {
               event.preventDefault();
               return true;
             }

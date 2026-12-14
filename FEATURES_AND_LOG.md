@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — `---` Ayırıcı Çizgisi (`horizontalRule`) Altındaki Blokta Backspace Koruması
+- **`blockOps.ts`, `NoteEditor.tsx`, `CanvasRichTextEditor.tsx`, `terracotta.css`, `tests/notionEditor.test.ts`:**
+  - `horizontalRule` (`---`) `PROTECTED_ATOMIC_BLOCKS` kümesine dahil edildi ve tüm derinliklerde (üst düzey, Callout, Toggle, Columns) çalışan ortak `handleBackspaceAfterProtectedBlock` koruması eklendi.
+  - `---` ile oluşturulan ayırıcı çizgisinin hemen altındaki bloğun başında `Backspace` basıldığında artık TipTap'in `undoInputRule` kuralı çizgiyi ham `---` metnine geri bozmuyor, ProseMirror'ın `joinBackward` komutu çizgiyi silmiyor veya bozuk mavi `NodeSelection` durumuna düşürmüyor.
+  - Ayırıcının altında boş bir satır ve devamında başka bir blok varsa boş satır temizce silinip imleç sonraki bloğa geçer; ayırıcı kasıtlı olarak seçildiğinde (`hr.ProseMirror-selectednode`) varsayılan mavi `outline` yerine temiz tema vurgulu ince çizgi gösterilir (`162/162` test geçti).
+
 ### 2026-12-14 — `[[]]` ile Yeni Sayfa Bağlantısı Oluştururken Etiket Sızıntısı Düzeltildi
 - **`WikilinkPopup.tsx`, `NoteEditor.tsx`, `CanvasRichTextEditor.tsx`, `tests/notionEditor.test.ts`:**
   - `resolveWikilinkInsertAttrs` yardımcısı eklendi: `[[]]` açılır menüsünden yeni sayfa bağlantısı (`isNew: true`) seçildiğinde açılır listedeki yönlendirme metni (`Create link "..."` / `"..." bağlantısı oluştur`) artık eklenen wikilink etiketine sızmıyor; doğrudan temiz hedef sayfa adı (`target`) kullanılıyor (`161/161` test geçti).

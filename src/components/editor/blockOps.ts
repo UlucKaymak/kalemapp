@@ -6,6 +6,77 @@ import {
   parseKalemEmbedContent,
 } from '@/lib/markdown';
 
+export const PROTECTED_ATOMIC_BLOCKS: ReadonlySet<string> = new Set([
+  'horizontalRule',
+  'inlineBase',
+  'imageBlock',
+  'mediaBlock',
+  'fileAttachment',
+  'bookmarkBlock',
+  'embedBlock',
+  'table',
+]);
+
+/**
+ * Guards Backspace at offset 0 of a block directly below a protected atomic/structural block
+ * (e.g. `horizontalRule` / `---` divider, Inline Base, Table, Image, Media, File, Embed).
+ *
+ * Prevents TipTap's `undoInputRule` (which reverts `---` back to raw dashes),
+ * ProseMirror's `joinBackward` (which deletes leaf atoms like `<hr>` or turns them into a
+ * `NodeSelection`), and `selectNodeBackward` from corrupting or deleting the block above.
+ */
+export function handleBackspaceAfterProtectedBlock(
+  state: EditorState,
+  protectedTypes: ReadonlySet<string> = PROTECTED_ATOMIC_BLOCKS
+): { tr: Transaction | null } | null {
+  const { selection } = state;
+  if (!selection.empty) return null;
+  const { $from } = selection;
+  if ($from.parentOffset !== 0 || $from.depth < 1) return null;
+
+  const parentBlockType = $from.parent.type.name;
+  // Headings and Notion list blocks convert to paragraph first via their own handlers
+  if (parentBlockType !== 'paragraph' && parentBlockType !== 'codeBlock') {
+    return null;
+  }
+
+  const containerDepth = $from.depth - 1;
+  const container = $from.node(containerDepth);
+  const curIdx = $from.index(containerDepth);
+  if (curIdx <= 0) return null;
+
+  const prevNode = container.child(curIdx - 1);
+  if (!protectedTypes.has(prevNode.type.name)) return null;
+
+  if (parentBlockType === 'codeBlock') {
+    if ($from.parent.content.size === 0 && state.schema.nodes.paragraph) {
+      const tr = state.tr.setBlockType(
+        $from.before($from.depth),
+        $from.after($from.depth),
+        state.schema.nodes.paragraph
+      );
+      return { tr };
+    }
+    return { tr: null };
+  }
+
+  const isEmptyPara = $from.parent.content.size === 0;
+  if (isEmptyPara && curIdx < container.childCount - 1) {
+    const delFrom = $from.before($from.depth);
+    const delTo = $from.after($from.depth);
+    const tr = state.tr.delete(delFrom, delTo);
+    const safePos = Math.min(delFrom, tr.doc.content.size);
+    const nextSel = TextSelection.near(tr.doc.resolve(safePos), 1);
+    if (nextSel instanceof TextSelection) {
+      tr.setSelection(nextSel);
+      return { tr };
+    }
+    return { tr: null };
+  }
+
+  return { tr: null };
+}
+
 /**
  * Returns the top-level doc child index offsets `{ index, pos, size }[]`.
  */

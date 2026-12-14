@@ -14,6 +14,7 @@ import {
 import {
   duplicateTopLevelBlocks,
   getSelectedTopLevelBlockIndices,
+  handleBackspaceAfterProtectedBlock,
   moveTopLevelBlocks,
 } from '../src/components/editor/blockOps';
 import { matchTurnIntoDigitEvent } from '../src/components/editor/extensions/NotionShortcuts';
@@ -469,5 +470,85 @@ describe('Pasted wikilinks & mentions conversion', () => {
       target: 'Oğuzhandan Gelen',
       label: 'Oğuzhandan Gelen',
     });
+  });
+
+  it('protects horizontalRule (---) divider when pressing Backspace at start of the block below it', () => {
+    const hrSchema = new Schema({
+      nodes: {
+        doc: { content: 'block+' },
+        paragraph: { group: 'block', content: 'text*' },
+        horizontalRule: { group: 'block' },
+        codeBlock: { group: 'block', content: 'text*' },
+        text: { group: 'inline' },
+      },
+    });
+    const { doc, paragraph, horizontalRule, codeBlock } = hrSchema.nodes;
+
+    // Case 1: Empty trailing paragraph directly below <hr> -> intercepted no-op (keeps <hr> and <p> intact)
+    const d1 = doc.create(null, [
+      paragraph.create(null, hrSchema.text('Above')),
+      horizontalRule.create(),
+      paragraph.create(),
+    ]);
+    const hrEndPos1 = d1.child(0).nodeSize + d1.child(1).nodeSize;
+    const s1 = EditorState.create({
+      doc: d1,
+      selection: TextSelection.create(d1, hrEndPos1 + 1),
+    });
+    const r1 = handleBackspaceAfterProtectedBlock(s1);
+    expect(r1).toEqual({ tr: null });
+
+    // Case 2: Non-empty paragraph directly below <hr> at offset 0 -> intercepted no-op (never deletes <hr>)
+    const d2 = doc.create(null, [
+      paragraph.create(null, hrSchema.text('Above')),
+      horizontalRule.create(),
+      paragraph.create(null, hrSchema.text('Below')),
+    ]);
+    const hrEndPos2 = d2.child(0).nodeSize + d2.child(1).nodeSize;
+    const s2 = EditorState.create({
+      doc: d2,
+      selection: TextSelection.create(d2, hrEndPos2 + 1),
+    });
+    expect(handleBackspaceAfterProtectedBlock(s2)).toEqual({ tr: null });
+
+    // Offset > 0 inside paragraph below <hr> -> returns null so normal character deletion works
+    const s2Mid = EditorState.create({
+      doc: d2,
+      selection: TextSelection.create(d2, hrEndPos2 + 3),
+    });
+    expect(handleBackspaceAfterProtectedBlock(s2Mid)).toBeNull();
+
+    // Case 3: Empty paragraph between <hr> and a following paragraph -> removes blank line, keeps <hr>, places TextSelection in next paragraph
+    const d3 = doc.create(null, [
+      paragraph.create(null, hrSchema.text('Above')),
+      horizontalRule.create(),
+      paragraph.create(),
+      paragraph.create(null, hrSchema.text('Next')),
+    ]);
+    const hrEndPos3 = d3.child(0).nodeSize + d3.child(1).nodeSize;
+    const s3 = EditorState.create({
+      doc: d3,
+      selection: TextSelection.create(d3, hrEndPos3 + 1),
+    });
+    const r3 = handleBackspaceAfterProtectedBlock(s3);
+    expect(r3?.tr).not.toBeNull();
+    const nextState3 = s3.apply(r3!.tr!);
+    expect(nextState3.doc.childCount).toBe(3);
+    expect(nextState3.doc.child(1).type.name).toBe('horizontalRule');
+    expect(nextState3.doc.child(2).textContent).toBe('Next');
+    expect(nextState3.selection).toBeInstanceOf(TextSelection);
+    expect(nextState3.selection.$from.parent.textContent).toBe('Next');
+
+    // Case 4: Empty codeBlock right below <hr> -> converts to paragraph without touching <hr>
+    const d4 = doc.create(null, [horizontalRule.create(), codeBlock.create()]);
+    const s4 = EditorState.create({
+      doc: d4,
+      selection: TextSelection.create(d4, d4.child(0).nodeSize + 1),
+    });
+    const r4 = handleBackspaceAfterProtectedBlock(s4);
+    expect(r4?.tr).not.toBeNull();
+    const nextState4 = s4.apply(r4!.tr!);
+    expect(nextState4.doc.child(0).type.name).toBe('horizontalRule');
+    expect(nextState4.doc.child(1).type.name).toBe('paragraph');
   });
 });
