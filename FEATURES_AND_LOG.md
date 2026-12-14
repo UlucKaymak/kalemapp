@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Belirgin Tipografi ve Başlık Hiyerarşisi (Title → H1 → H2 → H3 → Body)
+- **Editör & Canvas Tipografi Ölçeği (`src/styles/terracotta.css`, `src/components/editor/NoteEditor.tsx`, `src/components/editor/SlashMenu.tsx`):**
+  - Göreli `em` ölçeğine geçilerek **Sayfa Başlığı (`40px`) → H1 (`2em` / ~31px, 700 bold + ince alt ayırıcı çizgi) → H2 (`1.48em` / ~23px, 650 semibold) → H3 (`1.14em` / ~18px, 600, daha sakin alt başlık tonu) → Gövde (`15.5px`, 400)** arasında tek bakışta ayrılan net bir hiyerarşi kuruldu.
+  - Başlıkların üzerine gelindiğinde sağ kenarda sessiz bir **`H1` / `H2` / `H3`** seviye rozeti görünür; seçim araç çubuğuna **`H3`** butonu eklendi.
+  - **Küçük Metin (`Small text`)** seçeneğinin `.ProseMirror` üzerinde uygulanmama hatası (`.notion-small-text`) ve **Serif** modunda H1'in H2/H3'ten daha ince (`500`) görünme hatası giderildi; Canvas kartlarına da uyumlu H1–H3 hiyerarşisi eklendi.
+
 ### 2026-12-14 — Başlangıç Ekranı Hızlı Oluşturma Kısayolları (`1`, `2`, `3`)
 - **Başlangıç Ekranı (`src/components/vscode/StartPageView.tsx`, `src/App.tsx`, `src/components/vscode/SettingsView.tsx`):**
   - Başlangıç ekranındayken klavyeden `1` (Yeni Sayfa), `2` (Yeni Canvas) ve `3` (Yeni Base) tuşlarıyla doğrudan oluşturma kısayolları ve kart köşelerinde `1` / `2` / `3` tuş rozetleri eklendi.

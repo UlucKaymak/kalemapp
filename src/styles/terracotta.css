@@ -442,22 +442,35 @@ body,
   outline: none;
   min-height: 440px;
   padding-bottom: 180px;
-  font-size: 16px;
-  line-height: 1.55;
+  font-size: 15.5px;
+  line-height: 1.62;
   letter-spacing: -0.003em;
   color: var(--text-primary);
   caret-color: var(--text-primary);
 }
 
+.terracota-editor.notion-small-text .ProseMirror {
+  font-size: 13.5px;
+  line-height: 1.58;
+}
+
 .notion-font-serif .terracota-editor .ProseMirror {
-  font-size: 17px;
-  line-height: 1.65;
+  font-size: 16.5px;
+  line-height: 1.68;
   letter-spacing: 0;
+}
+
+.notion-font-serif .terracota-editor.notion-small-text .ProseMirror {
+  font-size: 14.5px;
 }
 
 .notion-font-mono .terracota-editor .ProseMirror {
   font-size: 14.5px;
   line-height: 1.65;
+}
+
+.notion-font-mono .terracota-editor.notion-small-text .ProseMirror {
+  font-size: 13px;
 }
 
 .terracota-editor .ProseMirror > * {
@@ -478,35 +491,108 @@ body,
   color: var(--text-muted);
   pointer-events: none;
   height: 0;
+  font-weight: 400;
 }
 
+/* ========================================================
+   UNMISTAKABLE EDITORIAL HEADING HIERARCHY (H1 > H2 > H3 > Body)
+   Uses relative `em` scaling so Normal, Small Text, Serif & Mono
+   keep exact proportional contrast.
+   ======================================================== */
 .terracota-editor .ProseMirror h1 {
-  font-size: 1.875rem;
+  font-size: 2em;
   font-weight: 700;
-  line-height: 1.3;
-  letter-spacing: -0.02em;
-  margin-top: 1.5em;
-  margin-bottom: 0.2em;
+  line-height: 1.22;
+  letter-spacing: -0.028em;
+  margin-top: 1.55em;
+  margin-bottom: 0.38em;
+  padding-top: 0;
+  padding-bottom: 0.24em;
+  border-bottom: 1px solid var(--vsc-border);
   color: var(--text-primary);
 }
 
+.terracota-editor .ProseMirror h1[data-block-bg] {
+  border-bottom-color: transparent;
+}
+
 .terracota-editor .ProseMirror h2 {
-  font-size: 1.5rem;
-  font-weight: 600;
-  line-height: 1.32;
-  letter-spacing: -0.015em;
-  margin-top: 1.3em;
-  margin-bottom: 0.15em;
+  font-size: 1.48em;
+  font-weight: 650;
+  line-height: 1.28;
+  letter-spacing: -0.02em;
+  margin-top: 1.35em;
+  margin-bottom: 0.22em;
+  padding-top: 0;
   color: var(--text-primary);
 }
 
 .terracota-editor .ProseMirror h3 {
-  font-size: 1.25rem;
+  font-size: 1.14em;
   font-weight: 600;
-  line-height: 1.35;
-  margin-top: 1em;
-  margin-bottom: 0.1em;
-  color: var(--text-primary);
+  line-height: 1.38;
+  letter-spacing: -0.008em;
+  margin-top: 1.05em;
+  margin-bottom: 0.14em;
+  padding-top: 0;
+  color: color-mix(in srgb, var(--text-primary) 86%, var(--text-secondary));
+}
+
+.terracota-editor .ProseMirror > h1:first-child,
+.terracota-editor .ProseMirror > h2:first-child,
+.terracota-editor .ProseMirror > h3:first-child {
+  margin-top: 0.25em;
+}
+
+.terracota-editor .ProseMirror h1 + h2 {
+  margin-top: 0.55em;
+}
+
+.terracota-editor .ProseMirror h2 + h3 {
+  margin-top: 0.45em;
+}
+
+/* Whisper-quiet H1 / H2 / H3 level badge on heading hover */
+.terracota-editor .ProseMirror h1:not(.is-empty)::after,
+.terracota-editor .ProseMirror h2:not(.is-empty)::after,
+.terracota-editor .ProseMirror h3:not(.is-empty)::after {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 4px;
+  color: var(--text-muted);
+  background: var(--vsc-subtle);
+  border: 1px solid var(--vsc-border);
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+  transition: opacity 0.14s ease;
+}
+
+.terracota-editor .ProseMirror h1:not(.is-empty)::after {
+  content: 'H1';
+  top: calc(50% - 3px);
+}
+
+.terracota-editor .ProseMirror h2:not(.is-empty)::after {
+  content: 'H2';
+}
+
+.terracota-editor .ProseMirror h3:not(.is-empty)::after {
+  content: 'H3';
+}
+
+.terracota-editor .ProseMirror h1:not(.is-empty):hover::after,
+.terracota-editor .ProseMirror h2:not(.is-empty):hover::after,
+.terracota-editor .ProseMirror h3:not(.is-empty):hover::after {
+  opacity: 0.72;
 }
 
 .terracota-editor .ProseMirror ul {
@@ -738,8 +824,18 @@ body,
 }
 
 .notion-font-serif .terracota-editor .ProseMirror h1 {
-  font-weight: 500;
-  letter-spacing: -0.025em;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+}
+
+.notion-font-serif .terracota-editor .ProseMirror h2 {
+  font-weight: 650;
+  letter-spacing: -0.014em;
+}
+
+.notion-font-serif .terracota-editor .ProseMirror h3 {
+  font-weight: 600;
+  letter-spacing: -0.004em;
 }
 
 .notion-font-serif .terracota-editor .ProseMirror blockquote {
@@ -1208,16 +1304,27 @@ body,
 
 /* Canvas Card Rich Text Typography */
 .terracota-canvas-richtext h1 {
-  font-size: 1.25rem;
+  font-size: 1.35rem;
   font-weight: 700;
-  line-height: 1.25;
-  margin: 0.15rem 0 0.3rem;
+  line-height: 1.24;
+  letter-spacing: -0.02em;
+  padding-bottom: 0.18rem;
+  border-bottom: 1px solid var(--vsc-border);
+  margin: 0.2rem 0 0.35rem;
 }
 .terracota-canvas-richtext h2 {
-  font-size: 1.05rem;
+  font-size: 1.1rem;
+  font-weight: 650;
+  line-height: 1.28;
+  letter-spacing: -0.012em;
+  margin: 0.18rem 0 0.24rem;
+}
+.terracota-canvas-richtext h3 {
+  font-size: 0.96rem;
   font-weight: 600;
-  line-height: 1.3;
-  margin: 0.12rem 0 0.25rem;
+  line-height: 1.34;
+  margin: 0.14rem 0 0.18rem;
+  color: color-mix(in srgb, var(--text-primary) 86%, var(--text-secondary));
 }
 .terracota-canvas-richtext p {
   margin: 0.15rem 0;

@@ -1674,10 +1674,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               : node.type.name === 'horizontalRule'
                 ? -11
                 : matchedChild.tagName === 'H1'
-                  ? 8
+                  ? 7
                   : matchedChild.tagName === 'H2'
-                    ? 4
-                    : 3;
+                    ? 3
+                    : matchedChild.tagName === 'H3'
+                      ? 1
+                      : 3;
       setHoveredBlock({
         top: targetRect.top - containerRect.top + verticalOffset,
         left: Math.max(minLeft, rawLeft),
@@ -2932,8 +2934,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   }
                 }}
                 placeholder={isEn ? 'Untitled' : 'Adsız'}
-                className={`block w-full bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words font-bold leading-[1.28] pt-[0.06em] pb-[0.14em] tracking-[-0.025em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] mb-3 ${
-                  compact ? 'text-[30px]' : 'text-[40px]'
+                className={`block w-full bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words font-bold leading-[1.16] pt-[0.06em] pb-[0.14em] tracking-[-0.032em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] mb-4 ${
+                  compact
+                    ? smallText
+                      ? 'text-[28px]'
+                      : 'text-[34px]'
+                    : smallText
+                      ? 'text-[34px]'
+                      : 'text-[40px]'
                 }`}
               />
             </div>
@@ -2951,7 +2959,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             {/* Pure Notion Block Editor with Left-Gutter (+ and ⋮⋮) Handle */}
             <div
               ref={editorContainerRef}
-              className={`terracota-editor relative ${smallText ? 'text-[14px]' : ''}`}
+              className={`terracota-editor relative ${smallText ? 'notion-small-text' : ''}`}
             >
               {/* Notion Left-Margin Floating Block Controls */}
               {hoveredBlock && (
@@ -3754,7 +3762,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
                 }`}
-                title={isEn ? 'Heading 1' : 'Başlık 1'}
+                title={isEn ? 'Heading 1 (⌘⌥1)' : 'Başlık 1 (⌘⌥1)'}
               >
                 H1
               </button>
@@ -3766,9 +3774,21 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
                 }`}
-                title={isEn ? 'Heading 2' : 'Başlık 2'}
+                title={isEn ? 'Heading 2 (⌘⌥2)' : 'Başlık 2 (⌘⌥2)'}
               >
                 H2
+              </button>
+              <button
+                type="button"
+                onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
+                className={`px-1.5 py-1 rounded font-semibold cursor-pointer ${
+                  editor.isActive('heading', { level: 3 })
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
+                }`}
+                title={isEn ? 'Heading 3 (⌘⌥3)' : 'Başlık 3 (⌘⌥3)'}
+              >
+                H3
               </button>
 
               <div className="w-px h-4 bg-[var(--vsc-border-strong)] mx-1" />
