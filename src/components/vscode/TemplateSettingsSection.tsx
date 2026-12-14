@@ -724,7 +724,7 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
                 {selectedTemplate.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-medium"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-medium"
                   >
                     <span>#{tag}</span>
                     <button
@@ -1040,7 +1040,7 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
                     preview.frontmatter.tags.map((tag) => (
                       <span
                         key={String(tag)}
-                        className="px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)]"
+                        className="px-2 py-0.5 rounded-[4px] bg-[var(--accent-soft)] text-[var(--accent)]"
                       >
                         #{String(tag)}
                       </span>

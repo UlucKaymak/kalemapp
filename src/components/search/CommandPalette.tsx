@@ -551,7 +551,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       onMouseDown={onClose}
     >
       <div
-        className="w-full max-w-xl rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] overflow-hidden"
+        className="w-full max-w-xl rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] overflow-hidden"
         style={{ boxShadow: 'var(--shadow-lg)' }}
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}

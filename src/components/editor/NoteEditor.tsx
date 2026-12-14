@@ -2414,12 +2414,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             onStrokeCountChange={reportInkStrokeCount}
           />
 
-          {/* Top-right subtle Notion "Edited X ago" + Page Style Menu (···) */}
+          {/* Top-right subtle VS Code "Edited X ago" + Page Style Menu (···) */}
           <div className="sticky top-2.5 right-3 z-20 flex justify-end items-start px-4 pointer-events-none h-0">
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               {lastEditedAt > 0 && (
                 <span
-                  className="pointer-events-auto h-7 inline-flex items-center px-2.5 rounded-lg border border-[var(--vsc-border)]/70 bg-[var(--vsc-editor-bg)]/82 backdrop-blur-md text-[11.5px] font-normal text-[var(--text-secondary)] select-none whitespace-nowrap tabular-nums leading-none shadow-sm"
+                  style={{ boxShadow: 'var(--shadow-sm)' }}
+                  className="pointer-events-auto h-7 inline-flex items-center px-2 rounded-[4px] border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 text-[11.5px] font-normal text-[var(--text-secondary)] select-none whitespace-nowrap tabular-nums leading-none"
                   title={formatEditedTooltip(
                     lastEditedAt,
                     locale,
@@ -2435,15 +2436,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowPageMenu((v) => !v)}
-                  className="w-7 h-7 rounded-lg border border-[var(--vsc-border)]/70 bg-[var(--vsc-editor-bg)]/82 backdrop-blur-md hover:bg-[var(--vsc-elevated)] hover:border-[var(--vsc-border-strong)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer flex items-center justify-center shadow-sm"
+                  style={{ boxShadow: 'var(--shadow-sm)' }}
+                  className="w-7 h-7 rounded-[4px] border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer flex items-center justify-center"
                   title={locale === 'en' ? 'Page Style & Options' : 'Sayfa Stili ve Seçenekler'}
                 >
-                  <MoreHorizontal size={16} />
+                  <MoreHorizontal size={15} />
                 </button>
 
               {showPageMenu && (
                 <div
-                  className="absolute right-0 top-9 w-60 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-3 text-xs space-y-3 z-40"
+                  className="absolute right-0 top-8 w-60 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-3 text-xs space-y-3 z-40"
                   style={{ boxShadow: 'var(--shadow-lg)' }}
                 >
                   <div>
@@ -2630,7 +2632,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   <div className="absolute inset-0 bg-black/20 flex items-center justify-center pointer-events-none">
                     <span
                       style={{ boxShadow: 'var(--shadow-md)' }}
-                      className="px-3 py-1 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/92 text-[var(--text-primary)] text-xs backdrop-blur-md"
+                      className="px-3 py-1 rounded-[4px] border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 text-[var(--text-primary)] text-xs"
                     >
                       {isEn
                         ? 'Drag up or down to reposition cover'
@@ -2643,7 +2645,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
                   onMouseDown={(e) => e.stopPropagation()}
-                  className={`absolute bottom-3 right-5 flex flex-col items-end gap-1.5 max-w-[min(85%,560px)] transition ${
+                  className={`absolute bottom-3 right-5 flex flex-col items-end gap-1 max-w-[min(85%,560px)] transition ${
                     repositioningCover || coverHeightDraft !== null
                       ? 'opacity-100'
                       : 'opacity-0 group-hover/cover:opacity-100'
@@ -2652,7 +2654,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   {metArtwork && !repositioningCover && (
                     <div
                       style={{ boxShadow: 'var(--shadow-sm)' }}
-                      className="max-w-full px-2.5 py-1 rounded-lg border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)]/88 text-[var(--text-primary)] text-[11px] backdrop-blur-md truncate pointer-events-none"
+                      className="max-w-full px-2 py-1 rounded-[4px] border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 text-[var(--text-primary)] text-[11px] truncate pointer-events-none"
                     >
                       <span className="font-medium">{metArtwork.title}</span>
                       {metArtwork.artist && (
@@ -2667,10 +2669,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     </div>
                   )}
 
-                  {/* Cover Action Controls (App-Unified Elevated Surface Pill, Resize Grip on Far Left) */}
+                  {/* Cover Action Controls (VS Code Toolbar, Resize Grip on Far Left) */}
                   <div
                     style={{ boxShadow: 'var(--shadow-md)' }}
-                    className="inline-flex items-center gap-0.5 p-1 rounded-lg border border-[var(--vsc-border-strong)]/85 bg-[var(--vsc-elevated)]/90 backdrop-blur-md text-[var(--text-secondary)]"
+                    className="inline-flex items-center gap-0.5 p-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 text-[var(--text-secondary)]"
                   >
                   {repositioningCover ? (
                     <>
@@ -2918,7 +2920,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           setShowCoverPicker(false);
                         }}
                         style={{ boxShadow: 'var(--shadow-sm)' }}
-                        className={`w-[50px] h-[50px] rounded-xl border border-[var(--vsc-border-strong)]/85 bg-[var(--vsc-elevated)]/92 backdrop-blur-md hover:border-[var(--accent)]/60 hover:bg-[var(--vsc-elevated)] transition-all cursor-pointer select-none inline-flex items-center justify-center text-[var(--text-primary)] overflow-hidden shrink-0 ${
+                        className={`w-[46px] h-[46px] rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)]/70 hover:bg-[var(--vsc-subtle)]/70 transition-colors cursor-pointer select-none inline-flex items-center justify-center text-[var(--text-primary)] overflow-hidden shrink-0 ${
                           isImageIcon ? 'p-0' : 'p-2'
                         }`}
                         title={isEn ? 'Change icon' : 'İkonu değiştir'}
@@ -2926,9 +2928,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         <AppIcon
                           icon={iconStr}
                           fallback="file-text"
-                          size={isImageIcon ? 50 : 26}
+                          size={isImageIcon ? 46 : 24}
                           strokeWidth={1.6}
-                          className={isImageIcon ? 'rounded-xl' : 'rounded-lg'}
+                          className={isImageIcon ? 'rounded-md' : 'rounded-[4px]'}
                         />
                       </button>
                       <div>{headerControls}</div>
@@ -4133,7 +4135,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         <div
           data-multi-toolbar="true"
           style={{ boxShadow: 'var(--shadow-lg)' }}
-          className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[145] flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none"
+          className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[145] flex items-center gap-1 px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none"
         >
           <span className="px-2 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] font-semibold text-[11.5px]">
             {isEn

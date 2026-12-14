@@ -71,14 +71,15 @@ const ImageBlockView: React.FC<NodeViewProps> = ({
 
   return (
     <NodeViewWrapper className="my-4 group relative" contentEditable={false}>
-      <div className="relative rounded-lg overflow-hidden border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/40">
+      <div className="relative rounded-md overflow-hidden border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/40">
         <CroppedImage src={resolved} alt={alt} crop={parsedCrop} maxHeight={520} />
 
-        {/* Hover Action Toolbar */}
+        {/* Hover Action Toolbar (VS Code Unified Surface) */}
         <div
           onMouseDown={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
-          className="absolute top-2 right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition"
+          style={{ boxShadow: 'var(--shadow-md)' }}
+          className="absolute top-2 right-2 inline-flex items-center gap-0.5 p-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 opacity-0 group-hover:opacity-100 transition"
         >
           <button
             type="button"
@@ -86,10 +87,10 @@ const ImageBlockView: React.FC<NodeViewProps> = ({
               e.stopPropagation();
               setCropModalOpen(true);
             }}
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs backdrop-blur-sm cursor-pointer transition ${
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-[4px] text-xs cursor-pointer transition ${
               parsedCrop
                 ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                : 'bg-black/60 hover:bg-black/80 text-white'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
             }`}
             title={isEn ? 'Crop image' : 'Görseli kırp'}
           >
@@ -102,7 +103,7 @@ const ImageBlockView: React.FC<NodeViewProps> = ({
               e.stopPropagation();
               startCaptionEdit();
             }}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-black/60 hover:bg-black/80 text-white text-xs backdrop-blur-sm cursor-pointer transition"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] text-xs cursor-pointer transition"
             title={isEn ? 'Edit caption' : 'Alt metni düzenle'}
           >
             <Type size={12} />
@@ -115,10 +116,10 @@ const ImageBlockView: React.FC<NodeViewProps> = ({
                 e.stopPropagation();
                 openAsset(src);
               }}
-              className="p-1.5 rounded-md bg-black/60 hover:bg-black/80 text-white backdrop-blur-sm cursor-pointer transition"
+              className="p-1.5 rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
               title={isEn ? 'Open in system app' : 'Sistem uygulamasında aç'}
             >
-              <ExternalLink size={13} />
+              <ExternalLink size={12.5} />
             </button>
           )}
           <button
@@ -127,10 +128,10 @@ const ImageBlockView: React.FC<NodeViewProps> = ({
               e.stopPropagation();
               deleteNode();
             }}
-            className="p-1.5 rounded-md bg-black/60 hover:bg-[var(--crimson)] text-white backdrop-blur-sm cursor-pointer transition"
+            className="p-1.5 rounded-[4px] text-[var(--text-muted)] hover:bg-[var(--crimson-soft)] hover:text-[var(--crimson)] cursor-pointer transition"
             title={isEn ? 'Delete image' : 'Görseli sil'}
           >
-            <Trash2 size={13} />
+            <Trash2 size={12.5} />
           </button>
         </div>
       </div>

@@ -278,7 +278,7 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
         maxHeight: coords.maxHeight,
         boxShadow: 'var(--shadow-lg)',
       }}
-      className="fixed z-[165] rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none notion-font-sans overflow-y-auto"
+      className="fixed z-[165] rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none overflow-y-auto"
     >
       {pickingType ? (
         <div className="p-1.5 space-y-1">

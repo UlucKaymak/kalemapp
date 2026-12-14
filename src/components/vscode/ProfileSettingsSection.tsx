@@ -478,7 +478,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
                   className="-rotate-12"
                 />
                 <span
-                  className="px-1.5 py-0.5 rounded-full text-[10px] font-medium leading-none max-w-[140px] truncate"
+                  className="px-1.5 py-0.5 rounded-[4px] text-[10px] font-medium leading-none max-w-[140px] truncate"
                   style={{
                     backgroundColor: activeColorStyle.dot,
                     color: activeColorStyle.textOnDot || '#ffffff',

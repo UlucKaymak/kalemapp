@@ -200,7 +200,7 @@ const FloatingPanel: React.FC<FloatingPanelProps> = ({
         width,
         boxShadow: 'var(--shadow-lg)',
       }}
-      className="fixed z-[130] rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none notion-font-sans overflow-hidden"
+      className="fixed z-[130] rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none overflow-hidden"
     >
       {children}
     </div>,

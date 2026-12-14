@@ -170,7 +170,7 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
   return (
     <div
       style={{ width, boxShadow: 'var(--shadow-lg)' }}
-      className="rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] overflow-hidden text-xs select-none notion-font-sans"
+      className="rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] overflow-hidden text-xs select-none"
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
     >

@@ -122,7 +122,7 @@ export const MentionPopup: React.FC<MentionPopupProps> = ({
 
   return (
     <div
-      className="fixed z-50 w-[270px] max-h-[290px] overflow-y-auto rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1"
+      className="fixed z-50 w-[270px] max-h-[290px] overflow-y-auto rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1"
       style={{
         top: Math.max(12, clampedTop),
         left: Math.max(12, clampedLeft),

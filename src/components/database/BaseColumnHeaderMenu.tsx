@@ -329,7 +329,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
     <div
       ref={menuRef}
       style={{ top, left, width: menuWidth, boxShadow: 'var(--shadow-lg)' }}
-      className="fixed z-[130] rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2 text-[12.5px] text-[var(--text-primary)] select-none"
+      className="fixed z-[130] rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2 text-[12.5px] text-[var(--text-primary)] select-none"
       onContextMenu={(e) => e.preventDefault()}
     >
       {/* Top Row: [Type Icon] [Editable Column Name Input] [(i) Info] */}
@@ -446,7 +446,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
             {activeSubmenu === 'edit' && (
               <div
                 style={{ boxShadow: 'var(--shadow-lg)' }}
-                className={`absolute top-0 w-60 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2.5 space-y-3 z-50 ${
+                className={`absolute top-0 w-60 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2.5 space-y-3 z-50 ${
                   openSubmenuLeft ? 'right-full mr-1.5' : 'left-full ml-1.5'
                 }`}
               >
@@ -692,7 +692,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
         {activeSubmenu === 'sort' && (
           <div
             style={{ boxShadow: 'var(--shadow-lg)' }}
-            className={`absolute top-0 w-44 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1.5 z-50 ${
+            className={`absolute top-0 w-44 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1.5 z-50 ${
               openSubmenuLeft ? 'right-full mr-1.5' : 'left-full ml-1.5'
             }`}
           >
@@ -783,7 +783,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
         {activeSubmenu === 'calculate' && (
           <div
             style={{ boxShadow: 'var(--shadow-lg)' }}
-            className={`absolute top-0 w-48 max-h-72 overflow-y-auto rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1.5 z-50 ${
+            className={`absolute top-0 w-48 max-h-72 overflow-y-auto rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1.5 z-50 ${
               openSubmenuLeft ? 'right-full mr-1.5' : 'left-full ml-1.5'
             }`}
           >
@@ -996,7 +996,7 @@ export const BaseCalcPopoverButton: React.FC<{
           <div
             ref={popRef}
             style={{ top: pos.top, left: pos.left, width: 196, boxShadow: 'var(--shadow-lg)' }}
-            className="fixed z-[130] max-h-[260px] overflow-y-auto rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1.5 text-xs select-none"
+            className="fixed z-[130] max-h-[260px] overflow-y-auto rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1.5 text-xs select-none"
           >
             {options.map((opt) => {
               const active = calcType === opt.value;

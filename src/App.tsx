@@ -4419,7 +4419,7 @@ export const App: React.FC = () => {
                     bottom: bottomPanelOpen ? bottomPanelHeight + 16 : 20,
                     boxShadow: 'var(--shadow-lg)',
                   }}
-                  className="absolute right-5 z-30 inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-[var(--accent)] hover:opacity-95 text-[var(--accent-fg)] text-xs font-medium transition cursor-pointer outline-none"
+                  className="absolute right-5 z-30 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium transition cursor-pointer outline-none"
                   title={single.label}
                 >
                   <SingleIcon size={14} />
@@ -4434,7 +4434,7 @@ export const App: React.FC = () => {
                   bottom: bottomPanelOpen ? bottomPanelHeight + 16 : 20,
                   boxShadow: 'var(--shadow-lg)',
                 }}
-                className="absolute right-5 z-30 flex items-center gap-1 p-1 rounded-full border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 backdrop-blur-md"
+                className="absolute right-5 z-30 flex items-center gap-1 p-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]"
               >
                 {floatItems.map((item) => {
                   const Icon = item.Icon;
@@ -4444,7 +4444,7 @@ export const App: React.FC = () => {
                       type="button"
                       onClick={item.onClick}
                       title={item.label}
-                      className={`w-8 h-8 rounded-full flex items-center justify-center transition cursor-pointer outline-none ${
+                      className={`w-7 h-7 rounded-[4px] flex items-center justify-center transition cursor-pointer outline-none ${
                         item.primary
                           ? 'bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-95'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'

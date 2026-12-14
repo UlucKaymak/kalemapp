@@ -114,7 +114,7 @@ export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
 
   return (
     <div
-      className="fixed z-50 w-[285px] max-h-[260px] overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1.5"
+      className="fixed z-50 w-[285px] max-h-[260px] overflow-y-auto rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1"
       style={{
         top: Math.max(12, clampedTop),
         left: Math.max(12, clampedLeft),
@@ -140,7 +140,7 @@ export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
               type="button"
               onClick={() => onSelect(choice)}
               onMouseEnter={() => onHoverIndex(idx)}
-              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition cursor-pointer ${
+              className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-[4px] text-left transition cursor-pointer ${
                 isActive
                   ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'

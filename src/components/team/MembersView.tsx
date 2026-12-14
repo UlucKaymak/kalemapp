@@ -1640,7 +1640,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
                       className="-rotate-12"
                     />
                     <span
-                      className="px-2 py-0.5 rounded-full text-[10.5px] font-medium leading-none max-w-[140px] truncate"
+                      className="px-2 py-0.5 rounded-[4px] text-[10.5px] font-medium leading-none max-w-[140px] truncate"
                       style={{
                         backgroundColor: activeColorStyle.dot,
                         color: activeColorStyle.textOnDot || '#ffffff',
@@ -1796,7 +1796,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
                         onClick={() =>
                           setForm((prev) => ({ ...prev, color: 'accent' }))
                         }
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[10px] font-medium transition cursor-pointer disabled:cursor-default ${
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] border text-[10px] font-medium transition cursor-pointer disabled:cursor-default ${
                           form.color === 'accent'
                             ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                             : 'border-[var(--vsc-border-strong)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'

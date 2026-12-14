@@ -809,7 +809,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
         {/* Top-Left Minimal Floating Toolbar (Search + Scope + Live Stats) */}
         <div
           style={{ boxShadow: 'var(--shadow-sm)' }}
-          className="absolute top-3.5 left-3.5 z-20 flex items-center gap-1.5 p-1 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/92 backdrop-blur-md"
+          className="absolute top-3.5 left-3.5 z-20 flex items-center gap-1.5 p-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]"
         >
           <div className="relative flex items-center">
             <Search
@@ -887,7 +887,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
             type="button"
             onClick={() => setSettingsOpen((v) => !v)}
             style={{ boxShadow: 'var(--shadow-sm)' }}
-            className={`w-8 h-8 rounded-lg border flex items-center justify-center transition cursor-pointer outline-none backdrop-blur-md ${
+            className={`w-8 h-8 rounded-md border flex items-center justify-center transition cursor-pointer outline-none ${
               settingsOpen
                 ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                 : 'border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/92 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
@@ -900,7 +900,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           {settingsOpen && (
             <div
               style={{ boxShadow: 'var(--shadow-lg)' }}
-              className="w-64 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 backdrop-blur-md p-3 text-xs space-y-3.5 max-h-[calc(100vh-140px)] overflow-y-auto"
+              className="w-64 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-3 text-xs space-y-3.5 max-h-[calc(100vh-140px)] overflow-y-auto"
             >
               <div className="flex items-center justify-between border-b border-[var(--vsc-border)] pb-2">
                 <span className="text-[11.5px] font-semibold text-[var(--text-primary)]">
@@ -1010,7 +1010,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
         {selectedNode && (
           <div
             style={{ boxShadow: 'var(--shadow-lg)' }}
-            className="absolute bottom-14 left-3.5 z-20 w-72 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 backdrop-blur-md p-3.5 space-y-2.5"
+            className="absolute bottom-14 left-3.5 z-20 w-72 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-3.5 space-y-2.5"
           >
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -1095,7 +1095,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
         )}
 
         {/* Bottom-Left Ultra-Clean Legend */}
-        <div className="absolute bottom-3.5 left-3.5 z-10 flex items-center gap-3 px-2.5 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-elevated)]/85 backdrop-blur-md text-[11px] text-[var(--text-muted)]">
+        <div className="absolute bottom-3.5 left-3.5 z-10 flex items-center gap-3 px-2.5 py-1 rounded-[4px] border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] text-[11px] text-[var(--text-muted)]">
           <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[var(--accent)]" />
             <span>{isEn ? 'Active' : 'Aktif'}</span>
@@ -1124,7 +1124,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
         {/* Bottom-Right Compact Zoom & Fit Controls */}
         <div
           style={{ boxShadow: 'var(--shadow-sm)' }}
-          className="absolute bottom-3.5 right-3.5 z-10 flex items-center gap-0.5 p-0.5 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/92 backdrop-blur-md"
+          className="absolute bottom-3.5 right-3.5 z-10 flex items-center gap-0.5 p-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]"
         >
           <button
             type="button"

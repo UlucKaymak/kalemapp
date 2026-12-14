@@ -261,7 +261,7 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
             <CheckSquare size={11.5} />
             <span>{isEn ? 'Tasks' : 'Görevler'}</span>
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono-code ${
+              className={`px-1.5 py-0.2 rounded-[3px] text-[10px] font-mono-code ${
                 openTaskCount > 0
                   ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                   : 'bg-[var(--vsc-subtle)] text-[var(--text-muted)]'
@@ -307,7 +307,7 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
             <HeartPulse size={11.5} />
             <span>{isEn ? 'Vault Health' : 'Vault Sağlığı'}</span>
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono-code ${
+              className={`px-1.5 py-0.2 rounded-[3px] text-[10px] font-mono-code ${
                 problems.length > 0
                   ? 'bg-[var(--ochre-soft)] text-[var(--ochre)]'
                   : 'bg-[var(--vsc-subtle)] text-[var(--text-muted)]'

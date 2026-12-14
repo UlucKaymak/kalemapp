@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Tüm Uygulamada Bütünleşik VS Code Tasarım Dili
+- **Keskin VS Code Geometri & Yüzey Birliği (`NoteEditor`, `ImageBlockNode`, `CanvasView`, `GraphView`, `BaseView`, `InspectorPanel`, `BottomPanel`, `SideBar`, `StartPageView`, `InkToolbar`, `CommandPalette`, `Settings` & tüm popover menüler):**
+  - Uygulama genelindeki yuvarlatılmış SaaS tarzı `rounded-2xl` / `rounded-xl` / `rounded-full` buton, rozet, etiket, yüzer araç çubuğu ve popover bileşenleri VS Code kabuğuyla birebir uyumlu `rounded-[4px]` / `rounded-md` geometrisine çekildi.
+  - Kapak aksiyonları, görsel blok araç çubuğu, Canvas/Graph/Ink yüzer çubukları, sayfa ikon rozeti ve tüm açılır menüler sabit koyu cam (`bg-black/60 backdrop-blur`) yerine uygulamanın kendi yüzey/kenarlık/metin token'larını (`--vsc-elevated`, `--vsc-border-strong`, `--vsc-hover`) kullanacak şekilde tekilleştirildi.
+
 ### 2026-12-14 — Notion Tarzı Dikdörtgen (Marquee) Çoklu Blok Seçimi İyileştirmesi
 - **Gerçek 2B Kesişim & Blok Üstü Saydam Seçim Katmanı (`src/components/editor/NoteEditor.tsx`, `src/styles/terracotta.css`):**
   - Dikdörtgen seçim artık kenar boşluklarındaki uzak blokları yanlışlıkla seçmez; yalnızca dikdörtgenin gerçekten temas ettiği bloklarla 2B kesişim hesaplar.

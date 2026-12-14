@@ -771,7 +771,7 @@ const NoteInspectorBody: React.FC<NoteInspectorBodyProps> = ({
                       key={tag}
                       type="button"
                       onClick={() => onSelectTag?.(tag)}
-                      className="px-2 py-0.5 rounded-full bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] hover:border-[var(--accent)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--accent)] transition cursor-pointer"
+                      className="px-2 py-0.5 rounded-[4px] bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] hover:border-[var(--accent)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--accent)] transition cursor-pointer"
                     >
                       #{tag}
                     </button>
@@ -1467,7 +1467,7 @@ const GraphInspectorBody: React.FC<{
                 key={t.tag}
                 type="button"
                 onClick={() => onSelectTag?.(t.tag)}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] hover:border-[var(--accent)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--accent)] transition cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] hover:border-[var(--accent)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--accent)] transition cursor-pointer"
               >
                 <span>#{t.tag}</span>
                 <span className="text-[9.5px] font-mono-code opacity-65">{t.count}</span>

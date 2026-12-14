@@ -2388,7 +2388,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           <div
             onPointerDown={(e) => e.stopPropagation()}
             style={{ boxShadow: 'var(--shadow-sm)' }}
-            className="absolute top-3.5 right-3.5 z-30 flex items-center gap-1 px-2 py-1 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/92 backdrop-blur-md text-[11px]"
+            className="absolute top-3.5 right-3.5 z-30 flex items-center gap-1 px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-[11px]"
           >
             {remotePeers.map((peer) => {
               const canJump = Boolean(peer.cursor || peer.selectedNodeIds.length > 0);
@@ -2428,7 +2428,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         <div
           onPointerDown={(e) => e.stopPropagation()}
           style={{ boxShadow: 'var(--shadow-md)' }}
-          className="absolute left-3.5 top-1/2 -translate-y-1/2 z-30 flex flex-col gap-0.5 p-1 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 backdrop-blur-md"
+          className="absolute left-3.5 top-1/2 -translate-y-1/2 z-30 flex flex-col gap-0.5 p-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]"
         >
           {toolItems.map((item) => {
             const active = tool === item.id;
@@ -2490,7 +2490,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           <div
             onPointerDown={(e) => e.stopPropagation()}
             style={{ boxShadow: 'var(--shadow-lg)' }}
-            className="absolute top-3.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 backdrop-blur-md text-xs"
+            className="absolute top-3.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs"
           >
             {selectedNodes.length > 0 ? (
               <>
@@ -2621,7 +2621,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         <div
                           onPointerDown={(e) => e.stopPropagation()}
                           style={{ boxShadow: 'var(--shadow-lg)' }}
-                          className="absolute left-0 top-full mt-2 z-40 w-56 p-2 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] space-y-2"
+                          className="absolute left-0 top-full mt-1.5 z-40 w-56 p-2 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] space-y-2"
                         >
                           <div>
                             <div className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)] px-1 mb-1">
@@ -2774,7 +2774,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                       <div
                         onPointerDown={(e) => e.stopPropagation()}
                         style={{ boxShadow: 'var(--shadow-lg)' }}
-                        className="absolute right-0 top-full mt-2 z-40 w-60 p-2.5 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] space-y-2.5"
+                        className="absolute right-0 top-full mt-1.5 z-40 w-60 p-2.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] space-y-2.5"
                       >
                         <div className="flex items-center justify-between">
                           <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
@@ -3045,7 +3045,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           <div
             onPointerDown={(e) => e.stopPropagation()}
             style={{ boxShadow: 'var(--shadow-lg)' }}
-            className="absolute left-16 top-1/2 -translate-y-1/2 z-40 w-72 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] overflow-hidden text-xs"
+            className="absolute left-16 top-1/2 -translate-y-1/2 z-40 w-72 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] overflow-hidden text-xs"
           >
             <div className="px-2.5 py-2 border-b border-[var(--vsc-border)] flex items-center gap-2">
               <Search size={12} className="text-[var(--text-muted)] shrink-0" />
@@ -3143,7 +3143,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 height: miniMapMetrics.mapH,
                 boxShadow: 'var(--shadow-sm)',
               }}
-              className="relative rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/90 backdrop-blur-md overflow-hidden cursor-pointer"
+              className="relative rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] overflow-hidden cursor-pointer"
               title={isEn ? 'Click minimap to navigate' : 'Mini haritaya tıklayarak gezin'}
             >
               {data.nodes.map((n) => {
@@ -3176,7 +3176,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           {/* Compact Zoom Controls */}
           <div
             style={{ boxShadow: 'var(--shadow-sm)' }}
-            className="flex items-center gap-0.5 p-0.5 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/92 backdrop-blur-md"
+            className="flex items-center gap-0.5 p-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]"
           >
             <button
               type="button"

@@ -73,7 +73,7 @@ export const TagPopup: React.FC<TagPopupProps> = ({
 
   return (
     <div
-      className={`fixed ${zIndexClass} w-[240px] max-h-[260px] overflow-y-auto rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 select-none`}
+      className={`fixed ${zIndexClass} w-[240px] max-h-[260px] overflow-y-auto rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 select-none`}
       style={{
         top: Math.max(12, clampedTop),
         left: Math.max(12, clampedLeft),

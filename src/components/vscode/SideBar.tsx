@@ -1323,7 +1323,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                     />
                     <Hash size={12} className="text-[var(--accent)]" />
                     <span className="truncate flex-1 text-left">{item.tag}</span>
-                    <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-muted)]">
+                    <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded-[3px] bg-[var(--vsc-subtle)] text-[var(--text-muted)]">
                       {item.count}
                     </span>
                   </button>

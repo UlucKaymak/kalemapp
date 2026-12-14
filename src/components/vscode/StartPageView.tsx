@@ -234,7 +234,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
         <button
           type="button"
           onClick={onQuickOpen}
-          className="group w-full flex items-center justify-between gap-3 px-4 py-2.5 mb-5 rounded-lg border border-[var(--vsc-border-strong)]/70 bg-[var(--vsc-sidebar-bg)]/85 hover:bg-[var(--vsc-elevated)] hover:border-[var(--vsc-border-strong)] transition-all cursor-pointer text-left"
+          className="group w-full flex items-center justify-between gap-3 px-4 py-2.5 mb-5 rounded-md border border-[var(--vsc-border-strong)]/70 bg-[var(--vsc-sidebar-bg)]/85 hover:bg-[var(--vsc-elevated)] hover:border-[var(--vsc-border-strong)] transition-all cursor-pointer text-left"
           style={{ boxShadow: 'var(--shadow-sm)' }}
         >
           <span className="flex items-center gap-2.5 min-w-0">
@@ -264,10 +264,10 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
           <button
             type="button"
             onClick={onNewNote}
-            className="group relative flex flex-col justify-between p-4 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/75 hover:bg-[var(--vsc-elevated)] hover:border-[var(--accent)]/45 transition-all cursor-pointer text-left"
+            className="group relative flex flex-col justify-between p-4 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/75 hover:bg-[var(--vsc-elevated)] hover:border-[var(--accent)]/45 transition-all cursor-pointer text-left"
           >
             <div className="flex items-start justify-between gap-2 mb-3">
-              <span className="w-9 h-9 rounded-lg flex items-center justify-center bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]/50 group-hover:scale-[1.03] transition-transform">
+              <span className="w-9 h-9 rounded-md flex items-center justify-center bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]/50 group-hover:scale-[1.03] transition-transform">
                 <SquarePen size={17} strokeWidth={1.8} />
               </span>
               <kbd className="text-[10.5px] font-mono-code min-w-[22px] text-center px-1.5 py-0.5 rounded-md bg-[var(--vsc-subtle)] text-[var(--text-secondary)] border border-[var(--vsc-border)] group-hover:border-[var(--accent)]/40 group-hover:text-[var(--accent)] transition-colors">
@@ -292,10 +292,10 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
           <button
             type="button"
             onClick={onNewCanvas}
-            className="group relative flex flex-col justify-between p-4 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/75 hover:bg-[var(--vsc-elevated)] hover:border-[var(--accent)]/45 transition-all cursor-pointer text-left"
+            className="group relative flex flex-col justify-between p-4 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/75 hover:bg-[var(--vsc-elevated)] hover:border-[var(--accent)]/45 transition-all cursor-pointer text-left"
           >
             <div className="flex items-start justify-between gap-2 mb-3">
-              <span className="w-9 h-9 rounded-lg flex items-center justify-center bg-[var(--vsc-subtle)]/90 text-[var(--text-secondary)] group-hover:text-[var(--accent)] group-hover:bg-[var(--accent-soft)] border border-[var(--vsc-border)] transition-colors">
+              <span className="w-9 h-9 rounded-md flex items-center justify-center bg-[var(--vsc-subtle)]/90 text-[var(--text-secondary)] group-hover:text-[var(--accent)] group-hover:bg-[var(--accent-soft)] border border-[var(--vsc-border)] transition-colors">
                 <LayoutDashboard size={17} strokeWidth={1.8} />
               </span>
               <kbd className="text-[10.5px] font-mono-code min-w-[22px] text-center px-1.5 py-0.5 rounded-md bg-[var(--vsc-subtle)] text-[var(--text-secondary)] border border-[var(--vsc-border)] group-hover:border-[var(--accent)]/40 group-hover:text-[var(--accent)] transition-colors">
@@ -320,10 +320,10 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
           <button
             type="button"
             onClick={onNewBase}
-            className="group relative flex flex-col justify-between p-4 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/75 hover:bg-[var(--vsc-elevated)] hover:border-[var(--accent)]/45 transition-all cursor-pointer text-left"
+            className="group relative flex flex-col justify-between p-4 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/75 hover:bg-[var(--vsc-elevated)] hover:border-[var(--accent)]/45 transition-all cursor-pointer text-left"
           >
             <div className="flex items-start justify-between gap-2 mb-3">
-              <span className="w-9 h-9 rounded-lg flex items-center justify-center bg-[var(--vsc-subtle)]/90 text-[var(--text-secondary)] group-hover:text-[var(--accent)] group-hover:bg-[var(--accent-soft)] border border-[var(--vsc-border)] transition-colors">
+              <span className="w-9 h-9 rounded-md flex items-center justify-center bg-[var(--vsc-subtle)]/90 text-[var(--text-secondary)] group-hover:text-[var(--accent)] group-hover:bg-[var(--accent-soft)] border border-[var(--vsc-border)] transition-colors">
                 <TableProperties size={17} strokeWidth={1.8} />
               </span>
               <kbd className="text-[10.5px] font-mono-code min-w-[22px] text-center px-1.5 py-0.5 rounded-md bg-[var(--vsc-subtle)] text-[var(--text-secondary)] border border-[var(--vsc-border)] group-hover:border-[var(--accent)]/40 group-hover:text-[var(--accent)] transition-colors">
@@ -346,7 +346,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
         </div>
 
         {/* Local-First Collaboration Bar */}
-        <div className="mt-4 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 px-3.5 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+        <div className="mt-4 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 px-3.5 py-2.5 flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="w-7 h-7 rounded-md bg-[var(--accent-soft)]/80 text-[var(--accent)] border border-[var(--accent-border)]/40 flex items-center justify-center shrink-0">
               {isTeam ? <Users size={13.5} /> : <ShieldCheck size={13.5} />}
@@ -456,7 +456,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                   key={tpl.id}
                   type="button"
                   onClick={() => onCreateFromTemplate(tpl.id)}
-                  className="group inline-flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 hover:bg-[var(--vsc-elevated)] hover:border-[var(--accent)]/45 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all cursor-pointer"
+                  className="group inline-flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 hover:bg-[var(--vsc-elevated)] hover:border-[var(--accent)]/45 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all cursor-pointer"
                 >
                   <span className="w-5 h-5 rounded-md flex items-center justify-center bg-[var(--accent-soft)] text-[var(--accent)] shrink-0">
                     <AppIcon
@@ -504,7 +504,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
                   key={note.id}
                   type="button"
                   onClick={() => onOpenNote(note.id)}
-                  className="group flex items-center gap-2.5 px-3 py-2 rounded-lg border border-transparent hover:border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/45 hover:bg-[var(--vsc-hover)] transition-all cursor-pointer text-left min-w-0"
+                  className="group flex items-center gap-2.5 px-3 py-2 rounded-md border border-transparent hover:border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/45 hover:bg-[var(--vsc-hover)] transition-all cursor-pointer text-left min-w-0"
                 >
                   <span className="w-6 h-6 rounded-md flex items-center justify-center bg-[var(--vsc-subtle)]/75 text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] shrink-0">
                     <AppIcon icon={note.icon} fallback="file-text" size={13} />

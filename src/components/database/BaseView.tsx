@@ -658,7 +658,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         : {}),
                     });
                   }}
-                  className={`w-[276px] shrink-0 rounded-xl p-2.5 transition border ${
+                  className={`w-[276px] shrink-0 rounded-md p-2.5 transition border ${
                     isDropTarget
                       ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
                       : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55'
@@ -757,7 +757,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
               <div
                 key={card.id}
                 onClick={() => onOpenNote(card.id)}
-                className="rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] overflow-hidden hover:border-[var(--accent)] transition cursor-pointer group flex flex-col"
+                className="rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] overflow-hidden hover:border-[var(--accent)] transition cursor-pointer group flex flex-col"
                 style={{ boxShadow: 'var(--shadow-sm)' }}
               >
                 {/* Cover Preview Strip */}
@@ -817,7 +817,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
             <button
               type="button"
               onClick={() => handleQuickAdd()}
-              className="min-h-[190px] rounded-xl border border-dashed border-[var(--vsc-border-strong)] hover:border-[var(--accent)] hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex flex-col items-center justify-center gap-1.5 text-xs transition cursor-pointer"
+              className="min-h-[190px] rounded-md border border-dashed border-[var(--vsc-border-strong)] hover:border-[var(--accent)] hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex flex-col items-center justify-center gap-1.5 text-xs transition cursor-pointer"
             >
               <Plus size={18} />
               {isEn ? 'New Card' : 'Yeni Kart'}
@@ -843,7 +843,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
         {/* ---------- 5. CALENDAR VIEW ---------- */}
         {activeView.type === 'calendar' && (
-          <div className="rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] overflow-hidden">
+          <div className="rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60">
               <div className="flex items-center gap-3">
                 <h3 className="text-lg font-bold text-[var(--text-primary)]">

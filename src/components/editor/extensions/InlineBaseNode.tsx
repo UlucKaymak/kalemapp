@@ -278,7 +278,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
   if (!base) {
     return (
       <NodeViewWrapper className="my-4 select-none" contentEditable={false}>
-        <div className="rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)]/80 p-4 space-y-3">
+        <div className="rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)]/80 p-4 space-y-3">
           <div className="flex items-center justify-between">
             <div className="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-2">
               <Database size={13} className="text-[var(--accent)]" />
@@ -416,7 +416,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
       className="terracota-inline-base-breakout my-6 select-none"
       contentEditable={false}
     >
-      <div className="rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] overflow-hidden">
+      <div className="rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] overflow-hidden">
         {/* Compact Notion Inline Base Header */}
         <div className="flex items-center justify-between gap-2 px-3.5 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 flex-wrap">
           <div className="flex items-center gap-1.5 min-w-0 flex-wrap">

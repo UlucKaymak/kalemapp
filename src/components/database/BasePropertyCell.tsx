@@ -345,7 +345,7 @@ export const TagPill: React.FC<{
           : undefined
       }
       className={`inline-flex items-center gap-1.5 text-[11.5px] font-medium whitespace-nowrap leading-tight ${
-        pill ? 'px-2.5 py-0.5 rounded-full' : 'px-2 py-0.5 rounded-[5px]'
+        pill ? 'px-2 py-0.5 rounded-[4px]' : 'px-2 py-0.5 rounded-[4px]'
       } ${
         colors
           ? ''

@@ -130,15 +130,15 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       style={{ boxShadow: 'var(--shadow-lg)' }}
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 backdrop-blur-md text-xs select-none ${className}`}
+      className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none ${className}`}
     >
       {/* Tool Switcher: Pen / Highlighter / Eraser */}
-      <div className="flex items-center gap-0.5 rounded-xl bg-[var(--vsc-sidebar-bg)] p-0.5 border border-[var(--vsc-border)]">
+      <div className="flex items-center gap-0.5 rounded-[4px] bg-[var(--vsc-sidebar-bg)] p-0.5 border border-[var(--vsc-border)]">
         <button
           type="button"
           onClick={() => selectTool('pen')}
           title={isEn ? 'Pen (P)' : 'Kalem (P)'}
-          className={`flex items-center gap-1 px-2 py-1 rounded-lg transition cursor-pointer outline-none ${
+          className={`flex items-center gap-1 px-2 py-1 rounded-[3px] transition cursor-pointer outline-none ${
             settings.tool === 'pen'
               ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium shadow-xs'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
@@ -151,7 +151,7 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
           type="button"
           onClick={() => selectTool('highlighter')}
           title={isEn ? 'Highlighter (H)' : 'Fosforlu Kalem (H)'}
-          className={`flex items-center gap-1 px-2 py-1 rounded-lg transition cursor-pointer outline-none ${
+          className={`flex items-center gap-1 px-2 py-1 rounded-[3px] transition cursor-pointer outline-none ${
             settings.tool === 'highlighter'
               ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium shadow-xs'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
@@ -164,7 +164,7 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
           type="button"
           onClick={() => selectTool('eraser')}
           title={isEn ? 'Object Eraser (E)' : 'Silgi (E)'}
-          className={`flex items-center gap-1 px-2 py-1 rounded-lg transition cursor-pointer outline-none ${
+          className={`flex items-center gap-1 px-2 py-1 rounded-[3px] transition cursor-pointer outline-none ${
             settings.tool === 'eraser'
               ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium shadow-xs'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
@@ -220,7 +220,7 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
                   type="button"
                   onClick={() => selectWidth(preset.width)}
                   title={isEn ? preset.labelEn : preset.labelTr}
-                  className={`w-6 h-6 rounded-lg flex items-center justify-center transition cursor-pointer outline-none ${
+                  className={`w-6 h-6 rounded-[4px] flex items-center justify-center transition cursor-pointer outline-none ${
                     isSelected
                       ? 'bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]/60'
                       : 'hover:bg-[var(--vsc-hover)]'
@@ -252,7 +252,7 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
           onClick={onUndo}
           disabled={!canUndo}
           title={isEn ? 'Undo (⌘Z)' : 'Geri Al (⌘Z)'}
-          className={`p-1.5 rounded-lg transition outline-none ${
+          className={`p-1.5 rounded-[4px] transition outline-none ${
             canUndo
               ? 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer'
               : 'text-[var(--text-muted)]/40 cursor-not-allowed'
@@ -265,7 +265,7 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
           onClick={onRedo}
           disabled={!canRedo}
           title={isEn ? 'Redo (⇧⌘Z)' : 'İleri Al (⇧⌘Z)'}
-          className={`p-1.5 rounded-lg transition outline-none ${
+          className={`p-1.5 rounded-[4px] transition outline-none ${
             canRedo
               ? 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer'
               : 'text-[var(--text-muted)]/40 cursor-not-allowed'
@@ -289,7 +289,7 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
                 ? 'Show drawings'
                 : 'Çizimleri göster'
           }
-          className={`p-1.5 rounded-lg transition cursor-pointer outline-none ${
+          className={`p-1.5 rounded-[4px] transition cursor-pointer outline-none ${
             settings.visible
               ? 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
               : 'text-[var(--accent)] bg-[var(--accent-soft)]'
@@ -309,7 +309,7 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
               ? `Clear all ${strokeCount} drawings`
               : `Tüm çizimleri temizle (${strokeCount})`
           }
-          className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg text-[11px] text-[var(--crimson)] hover:bg-[var(--crimson)]/10 transition cursor-pointer outline-none"
+          className="inline-flex items-center gap-1 px-1.5 py-1 rounded-[4px] text-[11px] text-[var(--crimson)] hover:bg-[var(--crimson)]/10 transition cursor-pointer outline-none"
         >
           <Trash2 size={12} />
           <span className="tabular-nums">{strokeCount}</span>
@@ -324,7 +324,7 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
             type="button"
             onClick={onClose}
             title={isEn ? 'Exit Pen Mode (Esc)' : 'Kalem Modundan Çık (Esc)'}
-            className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+            className="p-1 rounded-[4px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
           >
             <X size={13} />
           </button>

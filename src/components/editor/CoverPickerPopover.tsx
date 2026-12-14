@@ -102,7 +102,7 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
   return (
     <div
       style={{ width: 440, maxWidth: 'calc(100vw - 32px)', boxShadow: 'var(--shadow-lg)' }}
-      className="rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] overflow-hidden text-xs select-none notion-font-sans"
+      className="rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] overflow-hidden text-xs select-none"
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
     >
@@ -166,7 +166,7 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
       {tab === 'met' && (
         <div className="p-2.5 space-y-2">
           {/* Search Bar */}
-          <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border border-[var(--vsc-border-strong)] focus-within:border-[var(--accent)] bg-[var(--vsc-bg)]/50">
+          <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-[4px] border border-[var(--vsc-border-strong)] focus-within:border-[var(--accent)] bg-[var(--vsc-bg)]/50">
             <Search size={12} className="text-[var(--text-muted)] shrink-0" />
             <input
               ref={searchRef}
@@ -229,7 +229,7 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
                       type="button"
                       onClick={() => onSelect(art.imageUrl)}
                       title={`${art.title} — ${art.artist}${displayDate ? ` (${displayDate})` : ''}`}
-                      className={`group relative h-[76px] rounded-lg overflow-hidden border bg-[var(--vsc-sidebar-bg)] text-left cursor-pointer transition outline-none ${
+                      className={`group relative h-[76px] rounded-[4px] overflow-hidden border bg-[var(--vsc-sidebar-bg)] text-left cursor-pointer transition outline-none ${
                         isActive
                           ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/60'
                           : 'border-[var(--vsc-border)] hover:border-[var(--accent)]'
@@ -277,7 +277,7 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
                 key={cov.id}
                 type="button"
                 onClick={() => onSelect(cov.id)}
-                className={`group rounded-lg overflow-hidden border text-left cursor-pointer transition outline-none ${
+                className={`group rounded-[4px] overflow-hidden border text-left cursor-pointer transition outline-none ${
                   currentCover === cov.id
                     ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]'
                     : 'border-[var(--vsc-border)] hover:border-[var(--accent)]'
@@ -314,7 +314,7 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
                 onSelect(picked.relativePath);
               }
             }}
-            className={`rounded-lg border border-dashed p-5 text-center space-y-1.5 cursor-pointer transition ${
+            className={`rounded-md border border-dashed p-5 text-center space-y-1.5 cursor-pointer transition ${
               dragOver
                 ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
                 : 'border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)]/60 hover:border-[var(--accent)] hover:bg-[var(--vsc-hover)]'
@@ -351,7 +351,7 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
             }}
             className="flex items-center gap-1.5"
           >
-            <div className="flex-1 flex items-center gap-1.5 px-2 py-1.5 rounded-lg border border-[var(--vsc-border-strong)] focus-within:border-[var(--accent)] bg-[var(--vsc-bg)]/50">
+            <div className="flex-1 flex items-center gap-1.5 px-2 py-1.5 rounded-[4px] border border-[var(--vsc-border-strong)] focus-within:border-[var(--accent)] bg-[var(--vsc-bg)]/50">
               <Link2 size={12} className="text-[var(--text-muted)] shrink-0" />
               <input
                 type="text"
@@ -366,7 +366,7 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
             <button
               type="submit"
               disabled={!urlInput.trim()}
-              className="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-medium disabled:opacity-40 cursor-pointer transition outline-none"
+              className="px-3 py-1.5 rounded-[4px] bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-medium disabled:opacity-40 cursor-pointer transition outline-none"
             >
               {isEn ? 'Apply' : 'Uygula'}
             </button>
