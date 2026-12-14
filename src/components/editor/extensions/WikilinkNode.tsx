@@ -12,6 +12,7 @@ import {
   resolveBaseByTarget,
   resolveNoteByTarget,
 } from '@shared/frontmatter';
+import { isMembersBaseSource } from '@shared/membersBase';
 import { AppIcon } from '@/components/common/AppIcon';
 import { LinkTypeIcon } from '@/components/common/LinkTypeIcon';
 import { useWorkspace } from '@/context/WorkspaceContext';
@@ -34,7 +35,7 @@ declare module '@tiptap/core' {
 }
 
 const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
-  const { notes, bases, members, onOpenMemberPage } = useWorkspace();
+  const { notes, bases, membersBase, members, onOpenMemberPage } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const rawTarget = decodeHtmlEntities(String(node.attrs.target || ''));
@@ -74,7 +75,10 @@ const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
     );
   }
 
-  const resolvedBase = resolveBaseByTarget(bases, target);
+  const resolvedBase =
+    (membersBase && isMembersBaseSource(target, membersBase)
+      ? membersBase
+      : undefined) || resolveBaseByTarget(bases, target);
   const resolvedNote = resolvedBase ? undefined : resolveNoteByTarget(notes, target);
   const matchedMember =
     resolvedBase || heading

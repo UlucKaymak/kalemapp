@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — `@` ve `[[]]` ile Doğrudan Inline Base Gömme (Members Dahil)
+- **`MentionPopup.tsx`, `WikilinkPopup.tsx`, `NoteEditor.tsx`, `WikilinkNode.tsx`, `App.tsx`:**
+  - Hem `@` (`MentionPopup`) hem `[[` (`WikilinkPopup`) açılır listelerine **Members** veritabanı da dahil edildi; her Base satırının sağında doğrudan **`Inline`** aksiyon düğmesi eklendi.
+  - `@Base` veya `[[Base` yazarken **`Inline` düğmesine tıklayarak**, **`Shift+Enter`** basarak veya Obsidian tarzı **`![[Base]]`** + `Enter` ile herhangi bir Base (Projects, Task Tracker, Members vb.) doğrudan canlı **Inline / Linked Base** bloğu olarak sayfaya gömülür (normal `Enter` / tıklama ile satır içi bağlantı ekleme akışı aynen korunur).
+
 ### 2026-12-14 — Kalıcı macOS & Windows Dinamik OS Uygulama İkonu Senkronizasyonu
 - **Saf Çok Boyutlu `.ico` Kodlayıcı & OS İkon Motoru (`shared/icoEncoder.ts`, `electron/osAppIcon.ts`):**
   - **Açılış Önbelleği:** Seçilen tema/vurgu renginden üretilen 512×512 PNG (ve Windows'ta 16/32/48/256px çok boyutlu `.ico`) `userData/app-icon/` altına kaydedilir; uygulama açılırken pencere çizilmeden hemen `resolveAppIcon()` tarafından yüklenir.

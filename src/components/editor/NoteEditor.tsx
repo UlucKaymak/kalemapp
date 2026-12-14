@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import { TextSelection } from '@tiptap/pm/state';
 import {
@@ -248,6 +248,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 }) => {
   const {
     bases,
+    membersBase,
     members,
     onOpenNote,
     onOpenBase,
@@ -501,8 +502,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const lastLocalSaveAtRef = useRef<number>(0);
   const triggerRef = useRef<TriggerState | null>(null);
   const selectedIndexRef = useRef(0);
+  const allEmbeddableBases = useMemo(
+    () => (membersBase ? [...bases, membersBase] : bases),
+    [bases, membersBase]
+  );
+
   const allNotesRef = useRef(allNotes);
-  const basesRef = useRef(bases);
+  const basesRef = useRef(allEmbeddableBases);
   const membersRef = useRef(members);
   const onOpenMemberPageRef = useRef(onOpenMemberPage);
   const suppressEditorChangeRef = useRef(false);
@@ -515,7 +521,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   triggerRef.current = trigger;
   selectedIndexRef.current = selectedIndex;
   allNotesRef.current = allNotes;
-  basesRef.current = bases;
+  basesRef.current = allEmbeddableBases;
   membersRef.current = members;
   onOpenMemberPageRef.current = onOpenMemberPage;
 
@@ -691,11 +697,60 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     disabled: readOnly,
   });
 
+  const embedBaseInlineAtRange = useCallback(
+    (
+      ed: NonNullable<ReturnType<typeof useEditor>>,
+      baseId: string,
+      from: number,
+      to: number
+    ) => {
+      const matchedBase = basesRef.current.find((b) => b.id === baseId);
+      const firstView = matchedBase
+        ? matchedBase.views.find((v) => v.id === matchedBase.activeViewId) ||
+          matchedBase.views[0]
+        : undefined;
+      const initialView = firstView
+        ? {
+            ...firstView,
+            id: `lv-${Date.now()}`,
+            filters: firstView.filters.map((f) => ({ ...f })),
+            sorts: firstView.sorts.map((s) => ({ ...s })),
+            hiddenProperties: [...firstView.hiddenProperties],
+            calculations: { ...(firstView.calculations || {}) },
+          }
+        : {
+            id: `lv-${Date.now()}`,
+            name: localeRef.current === 'en' ? 'Table' : 'Tablo',
+            type: 'table' as const,
+            filters: [],
+            sorts: [],
+            hiddenProperties: [],
+            calculations: {},
+          };
+      ed.chain()
+        .focus()
+        .deleteRange({ from, to })
+        .insertInlineBase({
+          source: matchedBase ? matchedBase.id : baseId,
+          viewId: initialView.id,
+          viewsJson: JSON.stringify([initialView]),
+        })
+        .run();
+    },
+    []
+  );
+
   const applyMentionChoice = useCallback(
-    (ed: ReturnType<typeof useEditor>, choice: MentionChoice) => {
+    (
+      ed: ReturnType<typeof useEditor>,
+      choice: MentionChoice,
+      options?: { embedInline?: boolean }
+    ) => {
       const active = triggerRef.current;
       if (!ed || !active) return;
-      if (choice.kind === 'base' || choice.kind === 'page') {
+      if (choice.kind === 'base' && options?.embedInline) {
+        embedBaseInlineAtRange(ed, choice.id, active.rangeFrom, active.rangeTo);
+      } else if (choice.kind === 'base' || choice.kind === 'page') {
         ed.chain()
           .focus()
           .deleteRange({ from: active.rangeFrom, to: active.rangeTo })
@@ -715,11 +770,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       setTrigger(null);
       setSelectedIndex(0);
     },
-    []
+    [embedBaseInlineAtRange]
   );
 
   const applyWikilinkChoice = useCallback(
-    (ed: ReturnType<typeof useEditor>, choice: WikilinkChoice) => {
+    (
+      ed: ReturnType<typeof useEditor>,
+      choice: WikilinkChoice,
+      options?: { embedInline?: boolean }
+    ) => {
       const active = triggerRef.current;
       if (!ed || !active) return;
       // Consume trailing auto-closed `]]` or `]` inserted by AutoPairsExtension
@@ -736,19 +795,31 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       } else if (afterTwo.startsWith(']')) {
         deleteTo = active.rangeTo + 1;
       }
-      ed.chain()
-        .focus()
-        .deleteRange({ from: active.rangeFrom, to: deleteTo })
-        .insertWikilink({
-          target: choice.target,
-          heading: choice.heading,
-          label: choice.heading ? choice.heading : choice.target,
-        })
-        .run();
+      // Support Obsidian-style `![[Base]]` embed syntax directly!
+      const charBefore =
+        active.rangeFrom > 0
+          ? ed.state.doc.textBetween(active.rangeFrom - 1, active.rangeFrom, '', '')
+          : '';
+      const isBangEmbed = charBefore === '!';
+      const deleteFrom = isBangEmbed ? active.rangeFrom - 1 : active.rangeFrom;
+
+      if (choice.isBase && (options?.embedInline || isBangEmbed)) {
+        embedBaseInlineAtRange(ed, choice.target, deleteFrom, deleteTo);
+      } else {
+        ed.chain()
+          .focus()
+          .deleteRange({ from: active.rangeFrom, to: deleteTo })
+          .insertWikilink({
+            target: choice.target,
+            heading: choice.heading,
+            label: choice.heading ? choice.heading : choice.label || choice.target,
+          })
+          .run();
+      }
       setTrigger(null);
       setSelectedIndex(0);
     },
-    []
+    [embedBaseInlineAtRange]
   );
 
   const applyTagChoice = useCallback(
@@ -1287,7 +1358,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               getEditorHeadings()
             );
             const chosen = choices[selectedIndexRef.current] || choices[0];
-            if (chosen) applyWikilinkChoice(currentEditor, chosen);
+            if (chosen) {
+              applyWikilinkChoice(currentEditor, chosen, {
+                embedInline: event.shiftKey || event.altKey,
+              });
+            }
           } else if (active.type === 'tag') {
             const choices = getTagChoices(allNotesRef.current, active.query);
             const chosen = choices[selectedIndexRef.current] || choices[0];
@@ -1301,7 +1376,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               allNotesRef.current
             );
             const chosen = choices[selectedIndexRef.current] || choices[0];
-            if (chosen) applyMentionChoice(currentEditor, chosen);
+            if (chosen) {
+              applyMentionChoice(currentEditor, chosen, {
+                embedInline: event.shiftKey || event.altKey,
+              });
+            }
           }
           return true;
         }
@@ -5076,7 +5155,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       {trigger?.type === 'wikilink' && editor && (
         <WikilinkPopup
           notes={allNotes}
-          bases={bases}
+          bases={allEmbeddableBases}
+          allowInlineBase
+          isEmbedSyntax={
+            trigger.rangeFrom > 0 &&
+            editor.state.doc.textBetween(
+              trigger.rangeFrom - 1,
+              trigger.rangeFrom,
+              '',
+              ''
+            ) === '!'
+          }
           headings={(() => {
             const out: { level: number; text: string }[] = [];
             editor.state.doc.descendants((n) => {
@@ -5091,7 +5180,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           position={trigger.position}
           selectedIndex={selectedIndex}
           onHoverIndex={setSelectedIndex}
-          onSelect={(choice) => applyWikilinkChoice(editor, choice)}
+          onSelect={(choice, opts) => applyWikilinkChoice(editor, choice, opts)}
         />
       )}
 
@@ -5099,13 +5188,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       {trigger?.type === 'mention' && editor && (
         <MentionPopup
           members={members}
-          bases={bases}
+          bases={allEmbeddableBases}
           notes={allNotes}
+          allowInlineBase
           query={trigger.query}
           position={trigger.position}
           selectedIndex={selectedIndex}
           onHoverIndex={setSelectedIndex}
-          onSelect={(choice) => applyMentionChoice(editor, choice)}
+          onSelect={(choice, opts) => applyMentionChoice(editor, choice, opts)}
         />
       )}
 

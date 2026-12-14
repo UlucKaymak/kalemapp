@@ -9,7 +9,7 @@ import {
 import { AppIcon } from '@/components/common/AppIcon';
 import { LinkTypeIcon } from '@/components/common/LinkTypeIcon';
 import { useI18n } from '@/lib/i18n';
-import { PlusCircle } from 'lucide-react';
+import { PlusCircle, TableProperties } from 'lucide-react';
 
 export interface WikilinkHeadingItem {
   level: number;
@@ -76,11 +76,13 @@ export function getWikilinkChoices(
         !q ||
         normalizeNoteMatchKey(b.name).includes(q) ||
         normalizeNoteMatchKey(b.id).includes(q) ||
+        (b.systemKind === 'members' &&
+          ('members'.includes(q) || 'uyeler'.includes(q) || 'üyeler'.includes(q))) ||
         'base'.includes(q)
     )
     .map<WikilinkChoice>((b) => ({
       target: b.id,
-      label: b.name,
+      label: b.systemKind === 'members' ? (isEn ? 'Members' : 'Üyeler') : b.name,
       subtitle: isEn
         ? `Base · ${b.views.length} ${b.views.length === 1 ? 'view' : 'views'}`
         : `Base · ${b.views.length} görünüm`,
@@ -134,7 +136,9 @@ interface WikilinkPopupProps {
   query: string;
   position: { top: number; left: number };
   selectedIndex: number;
-  onSelect: (choice: WikilinkChoice) => void;
+  allowInlineBase?: boolean;
+  isEmbedSyntax?: boolean;
+  onSelect: (choice: WikilinkChoice, options?: { embedInline?: boolean }) => void;
   onHoverIndex: (index: number) => void;
 }
 
@@ -145,6 +149,8 @@ export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
   query,
   position,
   selectedIndex,
+  allowInlineBase = false,
+  isEmbedSyntax = false,
   onSelect,
   onHoverIndex,
 }) => {
@@ -154,13 +160,14 @@ export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
     () => getWikilinkChoices(notes, bases, query, locale, headings),
     [notes, bases, query, locale, headings]
   );
+  const hasBaseChoice = allowInlineBase && choices.some((c) => c.isBase);
 
-  const clampedLeft = Math.min(position.left, window.innerWidth - 300);
-  const clampedTop = Math.min(position.top + 8, window.innerHeight - 280);
+  const clampedLeft = Math.min(position.left, window.innerWidth - 320);
+  const clampedTop = Math.min(position.top + 8, window.innerHeight - 300);
 
   return (
     <div
-      className="fixed z-50 w-[285px] max-h-[260px] overflow-y-auto rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1"
+      className="fixed z-50 w-[305px] max-h-[290px] overflow-y-auto rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1"
       style={{
         top: Math.max(12, clampedTop),
         left: Math.max(12, clampedLeft),
@@ -174,11 +181,17 @@ export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
             ? isEn
               ? 'Page Sections'
               : 'Sayfa Bölümleri'
-            : isEn
-              ? 'Link Note'
-              : 'Not Bağla'}
+            : isEmbedSyntax
+              ? isEn
+                ? 'Embed Inline Base'
+                : 'Inline Base Göm'
+              : isEn
+                ? 'Link Note or Base'
+                : 'Not veya Base Bağla'}
         </span>
-        <span className="font-mono-code text-[var(--accent)]">[[{query}]]</span>
+        <span className="font-mono-code text-[var(--accent)]">
+          {isEmbedSyntax ? `![[${query}]]` : `[[${query}]]`}
+        </span>
       </div>
 
       {choices.length === 0 ? (
@@ -189,12 +202,17 @@ export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
         choices.map((choice, idx) => {
           const isActive = idx === selectedIndex;
           return (
-            <button
+            <div
               key={`${choice.target}-${idx}`}
-              type="button"
-              onClick={() => onSelect(choice)}
+              role="option"
+              aria-selected={isActive}
+              onClick={() =>
+                onSelect(choice, {
+                  embedInline: Boolean(isEmbedSyntax && choice.isBase),
+                })
+              }
               onMouseEnter={() => onHoverIndex(idx)}
-              className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-[4px] text-left transition cursor-pointer ${
+              className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-[4px] text-left transition cursor-pointer ${
                 isActive
                   ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
@@ -222,9 +240,48 @@ export const WikilinkPopup: React.FC<WikilinkPopupProps> = ({
                   {choice.subtitle}
                 </div>
               </div>
-            </button>
+              {allowInlineBase && choice.isBase && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelect(choice, { embedInline: true });
+                  }}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--accent)]/45 bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] text-[10px] font-medium transition cursor-pointer shrink-0"
+                  title={
+                    isEn
+                      ? 'Embed as Inline Base (Shift+Enter)'
+                      : 'Inline Base olarak göm (Shift+Enter)'
+                  }
+                >
+                  <TableProperties size={10.5} />
+                  <span>Inline</span>
+                </button>
+              )}
+            </div>
           );
         })
+      )}
+
+      {hasBaseChoice && (
+        <div className="mt-1 pt-1 px-2 border-t border-[var(--vsc-border)] flex items-center justify-between text-[10px] text-[var(--text-muted)]">
+          <span>
+            {isEmbedSyntax
+              ? isEn
+                ? '↵ Embed Inline Base'
+                : '↵ Inline Base Göm'
+              : isEn
+                ? '↵ Link'
+                : '↵ Bağla'}
+          </span>
+          <span>
+            {isEmbedSyntax
+              ? '![[Base]]'
+              : isEn
+                ? '⇧↵ Embed Inline Base'
+                : '⇧↵ Inline Base Göm'}
+          </span>
+        </div>
       )}
     </div>
   );

@@ -12,7 +12,7 @@ import {
 } from '@shared/frontmatter';
 import { AppIcon } from '@/components/common/AppIcon';
 import { useI18n } from '@/lib/i18n';
-import { Calendar } from 'lucide-react';
+import { Calendar, TableProperties } from 'lucide-react';
 
 export interface MentionChoice {
   kind: 'page' | 'member' | 'date' | 'base';
@@ -60,12 +60,12 @@ export function getMentionChoices(
   }
 
   for (const b of bases) {
-    const hay = `${b.name} ${b.id} base veritabani database`.toLowerCase();
+    const hay = `${b.name} ${b.id} ${b.systemKind === 'members' ? 'members uyeler üyeler team ekip' : ''} base veritabani database`.toLowerCase();
     if (!q || hay.includes(q) || (normQ && normalizeNoteMatchKey(b.name).includes(normQ))) {
       baseItems.push({
         kind: 'base',
         id: b.id,
-        label: b.name,
+        label: b.systemKind === 'members' ? (isEn ? 'Members' : 'Üyeler') : b.name,
         subtitle: isEn
           ? `Base · ${b.views.length} ${b.views.length === 1 ? 'view' : 'views'}`
           : `Base · ${b.views.length} görünüm`,
@@ -155,7 +155,8 @@ interface MentionPopupProps {
   query: string;
   position: { top: number; left: number };
   selectedIndex: number;
-  onSelect: (choice: MentionChoice) => void;
+  allowInlineBase?: boolean;
+  onSelect: (choice: MentionChoice, options?: { embedInline?: boolean }) => void;
   onHoverIndex: (index: number) => void;
 }
 
@@ -166,6 +167,7 @@ export const MentionPopup: React.FC<MentionPopupProps> = ({
   query,
   position,
   selectedIndex,
+  allowInlineBase = false,
   onSelect,
   onHoverIndex,
 }) => {
@@ -175,13 +177,14 @@ export const MentionPopup: React.FC<MentionPopupProps> = ({
     () => getMentionChoices(members, bases, query, locale, notes),
     [members, bases, notes, query, locale]
   );
+  const hasBaseChoice = allowInlineBase && choices.some((c) => c.kind === 'base');
 
-  const clampedLeft = Math.min(position.left, window.innerWidth - 300);
-  const clampedTop = Math.min(position.top + 8, window.innerHeight - 300);
+  const clampedLeft = Math.min(position.left, window.innerWidth - 320);
+  const clampedTop = Math.min(position.top + 8, window.innerHeight - 310);
 
   return (
     <div
-      className="fixed z-50 w-[270px] max-h-[290px] overflow-y-auto rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1"
+      className="fixed z-50 w-[295px] max-h-[300px] overflow-y-auto rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1"
       style={{
         top: Math.max(12, clampedTop),
         left: Math.max(12, clampedLeft),
@@ -204,12 +207,13 @@ export const MentionPopup: React.FC<MentionPopupProps> = ({
         choices.map((choice, idx) => {
           const isActive = idx === selectedIndex;
           return (
-            <button
+            <div
               key={`${choice.kind}:${choice.id}`}
-              type="button"
               onClick={() => onSelect(choice)}
               onMouseEnter={() => onHoverIndex(idx)}
-              className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-left transition cursor-pointer outline-none ${
+              role="option"
+              aria-selected={isActive}
+              className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left transition cursor-pointer outline-none ${
                 isActive
                   ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)]'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
@@ -241,9 +245,34 @@ export const MentionPopup: React.FC<MentionPopupProps> = ({
                   {choice.subtitle}
                 </div>
               </div>
-            </button>
+              {allowInlineBase && choice.kind === 'base' && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelect(choice, { embedInline: true });
+                  }}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--accent)]/45 bg-[var(--accent-soft)] hover:bg-[var(--accent)] text-[var(--accent)] hover:text-[var(--accent-fg)] text-[10px] font-medium transition cursor-pointer shrink-0"
+                  title={
+                    isEn
+                      ? 'Embed as Inline Base (Shift+Enter)'
+                      : 'Inline Base olarak göm (Shift+Enter)'
+                  }
+                >
+                  <TableProperties size={10.5} />
+                  <span>{isEn ? 'Inline' : 'Inline'}</span>
+                </button>
+              )}
+            </div>
           );
         })
+      )}
+
+      {hasBaseChoice && (
+        <div className="mt-1 pt-1 px-2 border-t border-[var(--vsc-border)] flex items-center justify-between text-[10px] text-[var(--text-muted)]">
+          <span>{isEn ? '↵ Link' : '↵ Bağla'}</span>
+          <span>{isEn ? '⇧↵ Embed Inline Base' : '⇧↵ Inline Base Göm'}</span>
+        </div>
       )}
     </div>
   );

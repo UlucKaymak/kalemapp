@@ -47,6 +47,7 @@ import {
   buildInviteEmailContent,
   createDefaultMembersBaseConfig,
   frontmatterPatchToMemberUpdate,
+  isMembersBaseSource,
 } from '@shared/membersBase';
 import {
   decodeHtmlEntities,
@@ -2554,6 +2555,11 @@ export const App: React.FC = () => {
       }
 
       const lookupTarget = pagePartRaw || cleanTarget;
+
+      if (isMembersBaseSource(lookupTarget, vault.membersBase)) {
+        openMembersTab();
+        return;
+      }
 
       const foundBase = resolveBaseByTarget(vault.bases, lookupTarget);
       if (foundBase) {
