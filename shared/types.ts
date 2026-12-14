@@ -363,6 +363,24 @@ export interface CanvasEdge {
 
 export type InkToolKind = 'pen' | 'highlighter' | 'eraser';
 
+export interface InkStrokeAnchor {
+  /** 'block' anchors a stroke to a DOM block (Note paragraph/header/properties or Base record/card) */
+  kind: 'block';
+  /** Stable identifier within the document: 'note:header', 'note:properties', 'pm:<idx>', 'base:item:<id>' */
+  key: string;
+  /** Normalized tag + leading text snippet (up to 40 chars) for reflow matching across edits */
+  textPrefix?: string;
+  /** Original block index (disambiguates identical text blocks & serves as fallback) */
+  index?: number;
+  /** If true, hide the stroke when its exact anchor key is absent (e.g. a filtered-out Base record) */
+  strictPresence?: boolean;
+  /** Anchor box in draw-time stored coordinate space */
+  origLeft: number;
+  origTop: number;
+  refWidth: number;
+  refHeight: number;
+}
+
 export interface CanvasStroke {
   id: string;
   color: string;
@@ -371,6 +389,7 @@ export interface CanvasStroke {
   tool?: 'pen' | 'highlighter';
   opacity?: number;
   pressures?: number[];
+  anchor?: InkStrokeAnchor;
 }
 
 export interface InkDocument {

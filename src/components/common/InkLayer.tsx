@@ -7,20 +7,31 @@ import {
   HIGHLIGHTER_OPACITY,
   broadcastInkSync,
   buildStraightLinePoints,
+  collectHostInkAnchors,
+  findBestAnchorForStroke,
   genStrokeId,
   getActiveInkColorCode,
   hitTestStroke,
   isTopActiveInkLayer,
   registerActiveInkLayer,
+  resolveStrokeAnchorOffset,
   resolveStrokeColor,
   snapStraightLineEndpoint,
   subscribeInkSync,
   unregisterActiveInkLayer,
   type InkToolSettings,
+  type MeasuredInkAnchor,
+  type ResolvedStrokeOffset,
 } from '@/lib/inkEngine';
 import { InkStrokePath, InkToolbar } from './InkToolbar';
 
 export type InkCoordOrigin = 'center-x' | 'top-left' | 'center';
+
+export interface InkCameraTransform {
+  x: number;
+  y: number;
+  zoom: number;
+}
 
 interface InkLayerProps {
   /** Unique persistent key, e.g. "note:Görevler/Blok.md", "base:Görevler", "graph:main" */
@@ -42,6 +53,18 @@ interface InkLayerProps {
   onStrokeCountChange?: (docKey: string, count: number) => void;
   /** Additional top offset for the floating toolbar (e.g. inside GraphView) */
   toolbarTopClass?: string;
+  /**
+   * Optional world-space camera ref (e.g. GraphView pan/zoom).
+   * When set, strokes are stored & rendered in world coordinates synced 1:1 with the camera.
+   */
+  cameraTransformRef?: React.RefObject<InkCameraTransform>;
+  /**
+   * Optional ref populated with a zero-render DOM transform sync callback so a canvas
+   * rAF loop (e.g. GraphView) can update the SVG camera transform in lockstep at 60fps.
+   */
+  cameraSyncRef?: React.MutableRefObject<(() => void) | null>;
+  /** Disable DOM block anchoring (e.g. raw source textarea or world-camera views) */
+  disableBlockAnchors?: boolean;
 }
 
 export const InkLayer: React.FC<InkLayerProps> = ({
@@ -55,6 +78,9 @@ export const InkLayer: React.FC<InkLayerProps> = ({
   hostRef,
   onStrokeCountChange,
   toolbarTopClass = 'top-3',
+  cameraTransformRef,
+  cameraSyncRef,
+  disableBlockAnchors = false,
 }) => {
   const { readOnly = false } = useWorkspace();
   const { locale } = useI18n();
@@ -95,6 +121,15 @@ export const InkLayer: React.FC<InkLayerProps> = ({
 
   const strokesRef = useRef<CanvasStroke[]>(strokes);
   strokesRef.current = strokes;
+  const effectiveActiveRef = useRef(effectiveActive);
+  effectiveActiveRef.current = effectiveActive;
+  const surfaceSizeRef = useRef(surfaceSize);
+  surfaceSizeRef.current = surfaceSize;
+  const worldGroupRef = useRef<SVGGElement | null>(null);
+  const lastCameraTransformStrRef = useRef<string>('');
+  const measuredAnchorsRef = useRef<MeasuredInkAnchor[]>([]);
+  const [anchorsVersion, setAnchorsVersion] = useState(0);
+  const scheduleMeasureRef = useRef<(() => void) | null>(null);
   const docKeyRef = useRef(docKey);
   const saveTimerRef = useRef<number | null>(null);
   const pendingSaveRef = useRef<{ docKey: string; strokes: CanvasStroke[] } | null>(
@@ -186,12 +221,33 @@ export const InkLayer: React.FC<InkLayerProps> = ({
     });
   }, [client, docKey, onStrokeCountChange]);
 
-  // Track host container's full scrollable dimensions (rAF-throttled to prevent reflow lag while typing)
+  // Track host container's full scrollable dimensions + live DOM block anchors
+  // (rAF-throttled to prevent reflow lag while typing; zero anchor work when no ink exists)
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
 
     let rafId: number | null = null;
+    const useBlockAnchors = !cameraTransformRef && !disableBlockAnchors;
+
+    const anchorsChanged = (prev: MeasuredInkAnchor[], next: MeasuredInkAnchor[]) => {
+      if (prev.length !== next.length) return true;
+      for (let i = 0; i < prev.length; i++) {
+        const a = prev[i];
+        const b = next[i];
+        if (
+          a.key !== b.key ||
+          a.left !== b.left ||
+          a.top !== b.top ||
+          a.width !== b.width ||
+          a.height !== b.height ||
+          a.textPrefix !== b.textPrefix
+        ) {
+          return true;
+        }
+      }
+      return false;
+    };
 
     const measureNow = () => {
       rafId = null;
@@ -207,12 +263,27 @@ export const InkLayer: React.FC<InkLayerProps> = ({
           ? prev
           : { width: nextW, height: nextH, clientWidth: cw, clientHeight: ch }
       );
+
+      if (useBlockAnchors && (strokesRef.current.length > 0 || effectiveActiveRef.current)) {
+        const freshOrigin =
+          coordOrigin === 'center-x'
+            ? { x: nextW / 2, y: 0 }
+            : coordOrigin === 'center'
+              ? { x: nextW / 2, y: nextH / 2 }
+              : { x: 0, y: 0 };
+        const nextAnchors = collectHostInkAnchors(host, freshOrigin);
+        if (anchorsChanged(measuredAnchorsRef.current, nextAnchors)) {
+          measuredAnchorsRef.current = nextAnchors;
+          setAnchorsVersion((v) => v + 1);
+        }
+      }
     };
 
     const scheduleMeasure = () => {
       if (rafId !== null) return;
       rafId = window.requestAnimationFrame(measureNow);
     };
+    scheduleMeasureRef.current = scheduleMeasure;
 
     measureNow();
     const ro = new ResizeObserver(scheduleMeasure);
@@ -227,11 +298,46 @@ export const InkLayer: React.FC<InkLayerProps> = ({
     mo.observe(host, { childList: true, subtree: true });
 
     return () => {
+      scheduleMeasureRef.current = null;
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       ro.disconnect();
       mo.disconnect();
     };
-  }, [hostRef, docKey]);
+  }, [hostRef, docKey, coordOrigin, cameraTransformRef, disableBlockAnchors]);
+
+  // Trigger an anchor measurement whenever strokes finish loading or Pen Mode activates
+  useEffect(() => {
+    if (!cameraTransformRef && !disableBlockAnchors && (strokes.length > 0 || effectiveActive)) {
+      scheduleMeasureRef.current?.();
+    }
+  }, [strokes.length, effectiveActive, cameraTransformRef, disableBlockAnchors]);
+
+  // Register lockstep 60fps world-space camera sync for canvas-backed views (e.g. GraphView)
+  useEffect(() => {
+    if (!cameraTransformRef || !cameraSyncRef) return;
+    const sync = () => {
+      const g = worldGroupRef.current;
+      const cam = cameraTransformRef.current;
+      if (!g || !cam) return;
+      const w = surfaceSizeRef.current.width;
+      const h = surfaceSizeRef.current.height;
+      const zoom = cam.zoom || 1;
+      const tx = w / 2 + cam.x * zoom;
+      const ty = h / 2 + cam.y * zoom;
+      const nextTransform = `translate(${tx}, ${ty}) scale(${zoom})`;
+      if (lastCameraTransformStrRef.current !== nextTransform) {
+        lastCameraTransformStrRef.current = nextTransform;
+        g.setAttribute('transform', nextTransform);
+      }
+    };
+    cameraSyncRef.current = sync;
+    sync();
+    return () => {
+      if (cameraSyncRef.current === sync) {
+        cameraSyncRef.current = null;
+      }
+    };
+  }, [cameraTransformRef, cameraSyncRef, surfaceSize.width, surfaceSize.height, strokes.length, effectiveActive]);
 
   // Stylus auto-activation: touching a Note/Base/Graph with an Apple Pencil / Wacom pen
   // automatically enters Pen Mode without interfering with mouse/trackpad clicks.
@@ -423,6 +529,23 @@ export const InkLayer: React.FC<InkLayerProps> = ({
     return { x: 0, y: 0 };
   }, [coordOrigin, surfaceSize.width, surfaceSize.height]);
 
+  // Live block-anchor translation offsets for all strokes (recomputed only when strokes or DOM anchors change)
+  const strokeOffsets = useMemo(() => {
+    const map = new Map<string, ResolvedStrokeOffset>();
+    if (cameraTransformRef || disableBlockAnchors) return map;
+    const anchors = measuredAnchorsRef.current;
+    if (anchors.length === 0) return map;
+    for (const st of strokes) {
+      if (st.anchor) {
+        map.set(st.id, resolveStrokeAnchorOffset(st, anchors));
+      }
+    }
+    return map;
+  }, [strokes, anchorsVersion, cameraTransformRef, disableBlockAnchors]);
+
+  const strokeOffsetsRef = useRef(strokeOffsets);
+  strokeOffsetsRef.current = strokeOffsets;
+
   const clientToStoredPoint = useCallback(
     (clientX: number, clientY: number): { sx: number; sy: number; lx: number; ly: number } => {
       const host = hostRef.current;
@@ -430,6 +553,16 @@ export const InkLayer: React.FC<InkLayerProps> = ({
       const rect = host.getBoundingClientRect();
       const lx = clientX - rect.left + host.scrollLeft;
       const ly = clientY - rect.top + host.scrollTop;
+      const cam = cameraTransformRef?.current;
+      if (cam) {
+        const zoom = cam.zoom || 1;
+        return {
+          sx: Math.round(((lx - surfaceSizeRef.current.width / 2) / zoom - cam.x) * 10) / 10,
+          sy: Math.round(((ly - surfaceSizeRef.current.height / 2) / zoom - cam.y) * 10) / 10,
+          lx,
+          ly,
+        };
+      }
       return {
         sx: Math.round((lx - originOffset.x) * 10) / 10,
         sy: Math.round((ly - originOffset.y) * 10) / 10,
@@ -437,7 +570,7 @@ export const InkLayer: React.FC<InkLayerProps> = ({
         ly,
       };
     },
-    [hostRef, originOffset.x, originOffset.y]
+    [hostRef, originOffset.x, originOffset.y, cameraTransformRef]
   );
 
   const handlePointerDown = useCallback(
@@ -470,14 +603,20 @@ export const InkLayer: React.FC<InkLayerProps> = ({
         onUpdateSettings({ visible: true });
       }
 
-      // ---- OBJECT ERASER (configurable radius) ----
+      // ---- OBJECT ERASER (configurable radius, zoom- & anchor-aware) ----
       if (settings.tool === 'eraser') {
-        const eraserR = settings.eraserRadius || 16;
+        const camZoom = cameraTransformRef?.current?.zoom || 1;
+        const eraserR = (settings.eraserRadius || 16) / camZoom;
         const hitSet = new Set<string>();
         const checkErase = (sx: number, sy: number) => {
           let changed = false;
+          const offsets = strokeOffsetsRef.current;
           for (const st of strokesRef.current) {
-            if (!hitSet.has(st.id) && hitTestStroke(st, sx, sy, eraserR)) {
+            const off = offsets.get(st.id);
+            if (off?.hidden) continue;
+            const testX = sx - (off?.dx || 0);
+            const testY = sy - (off?.dy || 0);
+            if (!hitSet.has(st.id) && hitTestStroke(st, testX, testY, eraserR)) {
               hitSet.add(st.id);
               changed = true;
             }
@@ -573,10 +712,25 @@ export const InkLayer: React.FC<InkLayerProps> = ({
         window.removeEventListener('pointercancel', onUp);
         setActiveStroke(null);
         if (points.length >= 1) {
+          let anchor: CanvasStroke['anchor'];
+          if (!cameraTransformRef && !disableBlockAnchors) {
+            const host = hostRef.current;
+            const liveAnchors =
+              measuredAnchorsRef.current.length > 0
+                ? measuredAnchorsRef.current
+                : host
+                  ? collectHostInkAnchors(host, originOffset)
+                  : [];
+            if (liveAnchors.length > 0 && measuredAnchorsRef.current.length === 0) {
+              measuredAnchorsRef.current = liveAnchors;
+            }
+            anchor = findBestAnchorForStroke(points, liveAnchors);
+          }
           const finalStroke: CanvasStroke = {
             ...strokeBase,
             points,
             ...(pressures ? { pressures } : {}),
+            ...(anchor ? { anchor } : {}),
           };
           commitStrokes((prev) => [...prev, finalStroke]);
         }
@@ -594,6 +748,10 @@ export const InkLayer: React.FC<InkLayerProps> = ({
       settings,
       onUpdateSettings,
       commitStrokes,
+      cameraTransformRef,
+      disableBlockAnchors,
+      hostRef,
+      originOffset,
     ]
   );
 
@@ -611,15 +769,38 @@ export const InkLayer: React.FC<InkLayerProps> = ({
 
   const shouldRenderStrokes = settings.visible && (strokes.length > 0 || activeStroke !== null);
   const activeColorCode = getActiveInkColorCode(settings);
+  const liveCameraZoom = cameraTransformRef?.current?.zoom || 1;
   const cursorRadius =
     settings.tool === 'eraser'
       ? settings.eraserRadius || 16
       : Math.max(
           3,
-          (settings.tool === 'highlighter'
+          ((settings.tool === 'highlighter'
             ? settings.highlighterWidth
-            : settings.penWidth) / 2
+            : settings.penWidth) /
+            2) *
+            liveCameraZoom
         );
+
+  const initialWorldTransform = cameraTransformRef?.current
+    ? `translate(${surfaceSize.width / 2 + cameraTransformRef.current.x * (cameraTransformRef.current.zoom || 1)}, ${surfaceSize.height / 2 + cameraTransformRef.current.y * (cameraTransformRef.current.zoom || 1)}) scale(${cameraTransformRef.current.zoom || 1})`
+    : `translate(${originOffset.x}, ${originOffset.y})`;
+
+  const renderAnchoredStroke = (st: CanvasStroke) => {
+    const off = strokeOffsets.get(st.id);
+    if (off?.hidden) return null;
+    const node = (
+      <InkStrokePath key={st.id} stroke={st} dimmed={erasingIds.has(st.id)} />
+    );
+    if (!off || (off.dx === 0 && off.dy === 0)) {
+      return node;
+    }
+    return (
+      <g key={st.id} transform={`translate(${off.dx}, ${off.dy})`}>
+        <InkStrokePath stroke={st} dimmed={erasingIds.has(st.id)} />
+      </g>
+    );
+  };
 
   const isCapturingInput = effectiveActive && !spacePassthrough;
 
@@ -699,26 +880,14 @@ export const InkLayer: React.FC<InkLayerProps> = ({
           }}
         >
           {settings.visible && (
-            <g transform={`translate(${originOffset.x}, ${originOffset.y})`}>
+            <g ref={worldGroupRef} transform={initialWorldTransform}>
               {/* Render highlighters underneath pen strokes for clean ink legibility */}
               {strokes
                 .filter((st) => st.tool === 'highlighter')
-                .map((st) => (
-                  <InkStrokePath
-                    key={st.id}
-                    stroke={st}
-                    dimmed={erasingIds.has(st.id)}
-                  />
-                ))}
+                .map(renderAnchoredStroke)}
               {strokes
                 .filter((st) => st.tool !== 'highlighter')
-                .map((st) => (
-                  <InkStrokePath
-                    key={st.id}
-                    stroke={st}
-                    dimmed={erasingIds.has(st.id)}
-                  />
-                ))}
+                .map(renderAnchoredStroke)}
               {activeStroke && <InkStrokePath stroke={activeStroke} />}
             </g>
           )}

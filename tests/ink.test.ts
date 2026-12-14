@@ -6,13 +6,17 @@ import type { CanvasStroke } from '../shared/types';
 import {
   DEFAULT_INK_SETTINGS,
   buildStraightLinePoints,
+  findBestAnchorForStroke,
   getActiveInkColorCode,
   hasPressureVariation,
   hitTestStroke,
+  normalizeAnchorText,
+  resolveStrokeAnchorOffset,
   snapStraightLineEndpoint,
   strokeToFreehandPath,
   strokeToPressureOutlinePath,
   strokeToSvgPath,
+  type MeasuredInkAnchor,
 } from '../src/lib/inkEngine';
 import {
   clearVaultCache,
@@ -134,6 +138,140 @@ describe('Ink Engine (Smoothing, Stylus Pressure & Object Eraser)', () => {
     expect(
       getActiveInkColorCode({ ...settings, tool: 'eraser', lastDrawTool: 'pen' })
     ).toBe('default');
+  });
+
+  it('anchors strokes to Note blocks and preserves exact alignment across resolutions, edits, and margins', () => {
+    // 1. Desktop 4K Full-Width layout: paragraph at left=-490, top=200, width=980, height=32
+    const desktopAnchors: MeasuredInkAnchor[] = [
+      { key: 'note:header', left: -490, top: 60, width: 980, height: 80 },
+      {
+        key: 'pm:0',
+        index: 0,
+        textPrefix: normalizeAnchorText('p', 'Giriş paragrafı burada başlıyor'),
+        left: -490,
+        top: 150,
+        width: 980,
+        height: 32,
+      },
+      {
+        key: 'pm:1',
+        index: 1,
+        textPrefix: normalizeAnchorText('p', 'Önemli mimari kararlar ve hedefler burada'),
+        left: -490,
+        top: 200,
+        width: 980,
+        height: 32,
+      },
+    ];
+
+    // Underline under the start of pm:1 (left-aligned body)
+    const bodyPoints: [number, number][] = [
+      [-470, 224],
+      [-320, 224],
+    ];
+    const bodyAnchor = findBestAnchorForStroke(bodyPoints, desktopAnchors);
+    expect(bodyAnchor?.key).toBe('pm:1');
+    expect(bodyAnchor?.origLeft).toBe(-490);
+
+    // Right-margin annotation (>85% across pm:1)
+    const rightMarginPoints: [number, number][] = [
+      [460, 210],
+      [505, 218],
+    ];
+    const marginAnchor = findBestAnchorForStroke(rightMarginPoints, desktopAnchors);
+    expect(marginAnchor?.key).toBe('pm:1');
+
+    const bodyStroke: CanvasStroke = {
+      id: 'st-body',
+      color: 'var(--accent)',
+      width: 3,
+      points: bodyPoints,
+      anchor: bodyAnchor,
+    };
+    const marginStroke: CanvasStroke = {
+      id: 'st-margin',
+      color: 'var(--accent)',
+      width: 3,
+      points: rightMarginPoints,
+      anchor: marginAnchor,
+    };
+
+    // 2. Narrow Side Peek (440px column) + 2 new paragraphs inserted above + minor edit at end of paragraph
+    const narrowEditedAnchors: MeasuredInkAnchor[] = [
+      { key: 'note:header', left: -200, top: 40, width: 400, height: 70 },
+      { key: 'pm:0', index: 0, textPrefix: 'p:yeni paragraf 1', left: -200, top: 130, width: 400, height: 30 },
+      { key: 'pm:1', index: 1, textPrefix: 'p:yeni paragraf 2', left: -200, top: 170, width: 400, height: 30 },
+      {
+        key: 'pm:2',
+        index: 2,
+        textPrefix: normalizeAnchorText('p', 'Giriş paragrafı burada başlıyor'),
+        left: -200,
+        top: 210,
+        width: 400,
+        height: 32,
+      },
+      {
+        key: 'pm:3',
+        index: 3,
+        textPrefix: normalizeAnchorText('p', 'Önemli mimari kararlar ve güncellenmiş not'),
+        left: -200,
+        top: 340,
+        width: 400,
+        height: 32,
+      },
+    ];
+
+    // Body stroke tracks pm:3 by fuzzy leading prefix -> dx = -200 - (-490) = +290, dy = 340 - 200 = +140
+    const bodyOff = resolveStrokeAnchorOffset(bodyStroke, narrowEditedAnchors);
+    expect(bodyOff.hidden).toBeUndefined();
+    expect(bodyOff.dx).toBe(290);
+    expect(bodyOff.dy).toBe(140);
+    // Final left offset from block.left remains exactly +20px!
+    expect(bodyPoints[0][0] + bodyOff.dx - narrowEditedAnchors[4].left).toBe(20);
+
+    // Right-margin stroke stays pinned to block.right (200 vs 490 -> dx = -290)
+    const marginOff = resolveStrokeAnchorOffset(marginStroke, narrowEditedAnchors);
+    expect(marginOff.dx).toBe(-290);
+    expect(marginOff.dy).toBe(140);
+  });
+
+  it('tracks Base card reflow across grid resolutions and hides strokes when a card is filtered out', () => {
+    const wideGallery: MeasuredInkAnchor[] = [
+      { key: 'base:item:task-1', strictPresence: true, left: 20, top: 20, width: 220, height: 140 },
+      { key: 'base:item:task-7', strictPresence: true, left: 500, top: 20, width: 220, height: 140 },
+    ];
+    const circlePts: [number, number][] = [
+      [540, 50],
+      [660, 50],
+      [660, 120],
+      [540, 120],
+    ];
+    const anchor = findBestAnchorForStroke(circlePts, wideGallery);
+    expect(anchor?.key).toBe('base:item:task-7');
+    expect(anchor?.strictPresence).toBe(true);
+
+    const stroke: CanvasStroke = {
+      id: 'st-card',
+      color: 'var(--notion-fg-red)',
+      width: 3,
+      points: circlePts,
+      anchor,
+    };
+
+    // Reflowed onto Row 2 Col 1 on a smaller laptop screen
+    const narrowGallery: MeasuredInkAnchor[] = [
+      { key: 'base:item:task-1', strictPresence: true, left: 20, top: 20, width: 220, height: 140 },
+      { key: 'base:item:task-7', strictPresence: true, left: 20, top: 180, width: 220, height: 140 },
+    ];
+    const reflowOff = resolveStrokeAnchorOffset(stroke, narrowGallery);
+    expect(reflowOff).toEqual({ dx: -480, dy: 160 });
+
+    // Filtered out (only task-1 visible) -> cleanly hidden instead of floating over another card
+    const filteredGallery: MeasuredInkAnchor[] = [
+      { key: 'base:item:task-1', strictPresence: true, left: 20, top: 20, width: 220, height: 140 },
+    ];
+    const filteredOff = resolveStrokeAnchorOffset(stroke, filteredGallery);
+    expect(filteredOff.hidden).toBe(true);
   });
 });
 

@@ -247,6 +247,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
   const simEdgesRef = useRef<SimEdge[]>([]);
   const simulationRef = useRef<Simulation<SimNode, D3SimLink> | null>(null);
   const cameraRef = useRef({ x: 0, y: 0, zoom: 1 });
+  const inkCameraSyncRef = useRef<(() => void) | null>(null);
   const hoveredIdRef = useRef<string | null>(null);
   const draggingNodeRef = useRef<SimNode | null>(null);
   const isPanningRef = useRef(false);
@@ -631,6 +632,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
       ctx.save();
       ctx.translate(w / 2 + cam.x * cam.zoom, h / 2 + cam.y * cam.zoom);
       ctx.scale(cam.zoom, cam.zoom);
+      inkCameraSyncRef.current?.();
 
       // Draw edges
       for (const e of simEdges) {
@@ -939,8 +941,8 @@ export const GraphView: React.FC<GraphViewProps> = ({
     }
   };
 
-  // Smooth zoom-to-cursor
-  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+  // Smooth zoom-to-cursor (works both in normal view and while Graph Pen Mode is active)
+  const handleWheel = (e: React.WheelEvent<HTMLElement>) => {
     e.preventDefault();
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -985,7 +987,11 @@ export const GraphView: React.FC<GraphViewProps> = ({
   return (
     <div className="flex-1 flex flex-col h-full w-full overflow-hidden bg-[var(--vsc-editor-bg)] relative select-none">
       {/* Full-bleed Interactive Canvas */}
-      <div ref={containerRef} className="flex-1 relative overflow-hidden">
+      <div
+        ref={containerRef}
+        onWheel={handleWheel}
+        className="flex-1 relative overflow-hidden"
+      >
         <InkLayer
           docKey={localOnly && activeNoteId ? `graph:local:${activeNoteId}` : 'graph:main'}
           active={inkActive}
@@ -997,6 +1003,8 @@ export const GraphView: React.FC<GraphViewProps> = ({
           hostRef={containerRef}
           onStrokeCountChange={reportInkStrokeCount}
           toolbarTopClass="top-14"
+          cameraTransformRef={cameraRef}
+          cameraSyncRef={inkCameraSyncRef}
         />
 
         <canvas
@@ -1005,7 +1013,6 @@ export const GraphView: React.FC<GraphViewProps> = ({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onDoubleClick={handleDoubleClick}
-          onWheel={handleWheel}
           className="block w-full h-full touch-none"
         />
 

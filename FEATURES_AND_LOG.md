@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Çözünürlükten Bağımsız Blok-Çapalı & Dünya-Uzayı Ink Mimarisi
+- **Notlar için Blok-Çapalı Ink (`InkStrokeAnchor`):** `shared/types.ts` (`InkStrokeAnchor`) ve `src/lib/inkEngine.ts` (`collectHostInkAnchors`, `findBestAnchorForStroke`, `resolveStrokeAnchorOffset`) ile Not üzerindeki her çizim altındaki başlık (`note:header`), özellikler (`note:properties`) veya ProseMirror paragrafına (`pm:*` + normalize metin parmak izi) çapalanır. 4K, dizüstü, Side Peek, Split View, Standart/Tam Genişlik geçişlerinde ve üst kısma yeni paragraf eklendiğinde çizimler ilgili metinle piksel doğruluğunda birlikte hareket eder; sağ kenar notları blok sağ kenarına kilitlenir.
+- **Base Kart/Satır Çapalama:** Table, Board, Gallery, List ve Calendar görünümlerindeki mevcut `data-inline-base-record-id` öğelerine otomatik bağlanan çizimler, farklı ekranlarda ızgara sütun sayısı değiştiğinde kartı takip eder; filtreyle gizlenen kartın çizimi başka kartın üstünde havada kalmak yerine temiz biçimde gizlenir.
+- **Graph View Dünya-Uzayı Kamera Senkronu:** `GraphView.tsx` içindeki `InkLayer`, `cameraTransformRef` ve 60fps `rAF` kilitli `cameraSyncRef` ile sıfır React yeniden çizimi (re-render) üreterek doğrudan grafın dünya koordinatlarında (`pan/zoom` kilitli) çizilir ve silgi/tekerlek zoom'u çizim modundayken de çalışır.
+- **Geriye Dönük Uyumluluk & Testler:** Eski çapalanmamış `.kalem/ink/*.json` çizimleri sorunsuz çalışmaya devam eder; `tests/ink.test.ts` blok çapalama, metin düzenleme toleransı, kenar boşluğu kilidi ve Base filtre gizleme senaryolarıyla genişletildi.
+
 ### 2026-12-15 — Settings Arama Çubuğu (Search Bar) Düzeltmesi ve Gerçek Filtreleme
 - **`src/lib/settingsSearch.ts`, `src/components/vscode/SettingsView.tsx`, `tests/settingsSearch.test.ts`:**
   - Sabit metin `includes(q)` kontrolüyle yalnızca sekme değiştiren hatalı arama mantığı kaldırıldı; tüm kategorileri (`workbench`, `interface`, `profile`, `vaults`, `templates`, `shortcuts`, `updates`) kapsayan token tabanlı, Türkçe karakter duyarsız (`ç/ğ/ı/ö/ş/ü` normalizasyonlu) ve iki dilli (TR/EN) arama indeksi eklendi.

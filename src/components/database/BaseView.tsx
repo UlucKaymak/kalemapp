@@ -463,6 +463,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
           coordOrigin="center-x"
           hostRef={sourceContainerRef}
           onStrokeCountChange={reportInkStrokeCount}
+          disableBlockAnchors
         />
       </RawSourceEditor>
     );

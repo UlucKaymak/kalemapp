@@ -4006,7 +4006,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             } ${frontmatter.cover ? 'pt-0' : compact ? 'pt-8' : 'pt-14'}`}
           >
             {/* Page Header Block (Pure Notion Hero Icon + Hover Actions + Bold Title) */}
-            <div ref={headerRef} className="group/header relative">
+            <div ref={headerRef} data-ink-anchor="note:header" className="group/header relative">
               {(() => {
                 const iconStr = frontmatter.icon ? String(frontmatter.icon) : '';
                 const isImageIcon =
@@ -4288,14 +4288,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
             {/* Borderless Properties Table (unified with BasePropertyCell; hidden when hideProperties is enabled) */}
             {!hideProperties && (
-              <PropertiesBar
-                note={note}
-                frontmatter={frontmatter}
-                forceShowAddMenu={forcePropertyMenu}
-                onCloseForceAddMenu={() => setForcePropertyMenu(false)}
-                onChange={handleFrontmatterChange}
-                onSelectTag={onSelectTag}
-              />
+              <div data-ink-anchor="note:properties">
+                <PropertiesBar
+                  note={note}
+                  frontmatter={frontmatter}
+                  forceShowAddMenu={forcePropertyMenu}
+                  onCloseForceAddMenu={() => setForcePropertyMenu(false)}
+                  onChange={handleFrontmatterChange}
+                  onSelectTag={onSelectTag}
+                />
+              </div>
             )}
 
             {/* Pure Notion Block Editor with Left-Gutter (+ and ⋮⋮) Handle */}
@@ -5007,6 +5009,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             coordOrigin="center-x"
             hostRef={sourceContainerRef}
             onStrokeCountChange={reportInkStrokeCount}
+            disableBlockAnchors
           />
           <div className="text-[11px] font-mono-code text-[var(--text-muted)] mb-2 flex items-center justify-between">
             <span>
