@@ -5,6 +5,7 @@ import { generateHumanReadableId } from '../shared/teamspace';
 import type {
   BacklinkEntry,
   BaseConfig,
+  BasePropertyDef,
   CanvasData,
   CanvasDocument,
   CanvasStroke,
@@ -934,6 +935,7 @@ export async function createDatabase(
     icon?: string;
     description?: string;
     sourceFolder?: string;
+    properties?: BasePropertyDef[];
   },
   locale: ResolvedLocale = detectSystemLocale()
 ): Promise<BaseConfig> {
@@ -969,10 +971,11 @@ export async function createDatabase(
       icon: options.icon || 'ms:database',
       description: options.description || '',
       sourceFolder,
+      properties: options.properties ?? [],
     },
     fileRel,
     displayName,
-    getDefaultBaseProperties(locale),
+    [],
     { filePath: fileRel, defaultSourceFolder: sourceFolder, locale }
   );
 

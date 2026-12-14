@@ -359,7 +359,8 @@ describe('Vault Service (Atomic Writes, Incremental Cache & Link Refactoring)', 
       'List',
       'Calendar',
     ]);
-    expect(created.properties.some((p) => p.type === 'relation')).toBe(false);
+    expect(created.properties).toEqual([]);
+    expect(created.views[0].sorts).toEqual([]);
     expect(getDefaultBaseProperties('en').map((p) => p.label)).toEqual([
       'Status',
       'Priority',
@@ -389,7 +390,9 @@ describe('Vault Service (Atomic Writes, Incremental Cache & Link Refactoring)', 
 
     // Verify scanVault discovers .base file with zero auto-created mockup records
     const indexEmpty = await scanVault(tmpVault, 'en');
-    expect(indexEmpty.bases.some((b) => b.id === 'Projeler.base')).toBe(true);
+    const scannedProjeler = indexEmpty.bases.find((b) => b.id === 'Projeler.base');
+    expect(scannedProjeler).toBeDefined();
+    expect(scannedProjeler?.properties).toEqual([]);
     expect(
       indexEmpty.tree.some((node) => node.type === 'base' && node.id === 'Projeler.base')
     ).toBe(true);

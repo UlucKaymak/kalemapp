@@ -896,6 +896,7 @@ export interface KalemAPI {
     icon?: string;
     description?: string;
     sourceFolder?: string;
+    properties?: BasePropertyDef[];
   }) => Promise<BaseConfig>;
   updateDatabaseConfig: (config: BaseConfig) => Promise<BaseConfig>;
   renameDatabase?: (baseId: string, newName: string) => Promise<BaseConfig | null>;
@@ -1017,10 +1018,11 @@ export interface KalemAPI {
     base64Data: string;
   }) => Promise<{ relativePath: string; fileName: string; url: string }>;
   pickAssetFile: (options?: {
-    kind?: 'image' | 'any';
+    kind?: AssetPickKind;
   }) => Promise<{ relativePath: string; fileName: string; url: string } | null>;
   openAsset: (relativePath: string) => Promise<boolean>;
   resolveAssetUrl: (relativePath: string) => string;
+  fetchLinkPreview?: (url: string) => Promise<LinkPreviewData>;
   isSecretStorageAvailable: () => Promise<boolean>;
   setSecret: (key: string, value: string) => Promise<boolean>;
   getSecret: (key: string) => Promise<string | null>;
@@ -1046,6 +1048,17 @@ export interface KalemAPI {
   ) => () => void;
   onVaultChanged: (callback: (changedPaths?: string[]) => void) => () => void;
 }
+
+export interface LinkPreviewData {
+  url: string;
+  title: string;
+  description?: string;
+  image?: string;
+  favicon?: string;
+  siteName?: string;
+}
+
+export type AssetPickKind = 'image' | 'media' | 'pdf' | 'any';
 
 /** @deprecated Use KalemAPI */
 export type TerracotaAPI = KalemAPI;

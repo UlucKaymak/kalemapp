@@ -619,6 +619,50 @@ export const BaseView: React.FC<BaseViewProps> = ({
         )}
 
         {/* ---------- 2. BOARD (KANBAN) VIEW ---------- */}
+        {activeView.type === 'board' && !activeGroupProp && (
+          <div className="py-12 px-6 text-center rounded-md border border-dashed border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)]/40 space-y-3">
+            <p className="text-xs text-[var(--text-muted)]">
+              {isEn
+                ? 'Add a Status, Select, Priority, Person, or Relation property to group cards on a board.'
+                : 'Kartları panoda gruplamak için önce bir Durum, Seçim, Öncelik, Kişi veya İlişki özelliği ekleyin.'}
+            </p>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => {
+                  const statusProp = {
+                    key: 'status',
+                    label: isEn ? 'Status' : 'Durum',
+                    type: 'status' as const,
+                    options: isEn
+                      ? [
+                          { value: 'Not started', color: 'slate', group: 'not_started' as const },
+                          { value: 'In progress', color: 'blue', group: 'in_progress' as const },
+                          { value: 'Finished', color: 'sage', group: 'finished' as const },
+                        ]
+                      : [
+                          { value: 'Başlamadı', color: 'slate', group: 'not_started' as const },
+                          { value: 'Devam Ediyor', color: 'blue', group: 'in_progress' as const },
+                          { value: 'Tamamlandı', color: 'sage', group: 'finished' as const },
+                        ],
+                  };
+                  onUpdateBaseConfig({
+                    ...base,
+                    groupBy: 'status',
+                    properties: [...base.properties, statusProp],
+                    views: base.views.map((v) =>
+                      v.id === activeView.id ? { ...v, groupBy: 'status' } : v
+                    ),
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
+              >
+                <Plus size={12} />
+                <span>{isEn ? 'Add Status property' : 'Durum özelliği ekle'}</span>
+              </button>
+            )}
+          </div>
+        )}
         {activeView.type === 'board' && activeGroupProp && (
           <div className="flex gap-4 items-start overflow-x-auto pb-4 min-h-full">
             {boardColumns.map((col) => {

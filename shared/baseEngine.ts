@@ -101,20 +101,19 @@ export function normalizeBaseConfig(
   }
 ): BaseConfig {
   const isTr = opts?.locale === 'tr';
-  const properties =
-    Array.isArray(raw.properties) && raw.properties.length > 0
-      ? raw.properties
-      : defaultProperties;
+  const properties = Array.isArray(raw.properties)
+    ? raw.properties
+    : defaultProperties;
 
   const groupBy =
     raw.groupBy ||
     properties.find((p) => p.type === 'status' || p.type === 'select')?.key ||
-    'status';
+    undefined;
 
   const dateProperty =
     raw.dateProperty ||
     properties.find((p) => p.type === 'date')?.key ||
-    'dueDate';
+    undefined;
 
   let views: BaseViewConfig[] = [];
   if (Array.isArray(raw.views) && raw.views.length > 0) {
@@ -122,8 +121,10 @@ export function normalizeBaseConfig(
       id: v.id || `view-${idx + 1}`,
       name: v.name || (isTr ? 'Görünüm' : 'View'),
       type: ((v.type as string) === 'kanban' ? 'board' : v.type) || 'table',
-      groupBy: v.groupBy || groupBy,
-      dateProperty: v.dateProperty || dateProperty,
+      ...(v.groupBy || groupBy ? { groupBy: v.groupBy || groupBy } : {}),
+      ...(v.dateProperty || dateProperty
+        ? { dateProperty: v.dateProperty || dateProperty }
+        : {}),
       filters: Array.isArray(v.filters) ? v.filters : [],
       sorts: Array.isArray(v.sorts) ? v.sorts : [],
       hiddenProperties: Array.isArray(v.hiddenProperties) ? v.hiddenProperties : [],
@@ -140,15 +141,19 @@ export function normalizeBaseConfig(
         ? 'board'
         : raw.defaultView || 'table';
 
+    const sharedViewMeta = {
+      ...(groupBy ? { groupBy } : {}),
+      ...(dateProperty ? { dateProperty } : {}),
+    };
+
     views = [
       {
         id: 'view-table',
         name: isTr ? 'Tablo' : 'Table',
         type: 'table',
-        groupBy,
-        dateProperty,
+        ...sharedViewMeta,
         filters: [],
-        sorts: [{ property: dateProperty, direction: 'asc' }],
+        sorts: dateProperty ? [{ property: dateProperty, direction: 'asc' }] : [],
         hiddenProperties: [],
         calculations: {},
       },
@@ -156,8 +161,7 @@ export function normalizeBaseConfig(
         id: 'view-board',
         name: isTr ? 'Pano' : 'Board',
         type: 'board',
-        groupBy,
-        dateProperty,
+        ...sharedViewMeta,
         filters: [],
         sorts: [],
         hiddenProperties: [],
@@ -167,8 +171,7 @@ export function normalizeBaseConfig(
         id: 'view-gallery',
         name: isTr ? 'Galeri' : 'Gallery',
         type: 'gallery',
-        groupBy,
-        dateProperty,
+        ...sharedViewMeta,
         filters: [],
         sorts: [],
         hiddenProperties: [],
@@ -178,8 +181,7 @@ export function normalizeBaseConfig(
         id: 'view-list',
         name: isTr ? 'Liste' : 'List',
         type: 'list',
-        groupBy,
-        dateProperty,
+        ...sharedViewMeta,
         filters: [],
         sorts: [],
         hiddenProperties: [],
@@ -189,8 +191,7 @@ export function normalizeBaseConfig(
         id: 'view-calendar',
         name: isTr ? 'Takvim' : 'Calendar',
         type: 'calendar',
-        groupBy,
-        dateProperty,
+        ...sharedViewMeta,
         filters: [],
         sorts: [],
         hiddenProperties: [],

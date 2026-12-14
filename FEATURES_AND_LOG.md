@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Yeni Base'lerin Özellike/Sütunsuz (Boş) Olarak Oluşturulması
+- `shared/baseEngine.ts`, `shared/types.ts`, `electron/vaultService.ts`, `electron/main.ts`, `src/lib/vaultClient.ts` ve `src/components/database/BaseView.tsx` güncellendi:
+  - Yeni oluşturulan `.base` dosyaları artık varsayılan 6 özelliği (`Durum`, `Öncelik`, `Sorumlu`, `Son Tarih`, `Tamamlandı`, `Etiketler`) eklemeden **tamamen boş (`properties: []`)** olarak oluşturulur; ileride eklenecek Base şablonları için isteğe bağlı `options.properties` parametresi desteklenir.
+  - `normalizeBaseConfig` boş `properties: []` dizisini koruyacak ve olmayan `dueDate`/`status` alanlarına sahte sıralama/gruplama atamayacak şekilde düzeltildi.
+  - Özelliği olmayan boş bir Base'de **Pano (Board)** görünümüne geçildiğinde bilgilendirici boş durum ve tek tıkla "Durum özelliği ekle" yönlendirmesi eklendi.
+
 ### 2026-12-14 — Notion Standardında Çift Yönlü Relations, Gerçek Rollups & Çoklu Kişi Desteği
 - **İki Yönlü (Two-Way) İlişki Senkronizasyonu (`shared/types.ts`, `shared/baseEngine.ts`, `src/App.tsx`, `BaseColumnHeaderMenu.tsx`, `BaseSubItemsMenu.tsx`):**
   - `BasePropertyDef.pairedRelationKey` eklendi; sütun menüsündeki **Çift yönlü (Hedef Base)** anahtarıyla hedef Base'de (veya aynı Base içinde self-relation olarak) karşılıklı ilişki sütunu otomatik oluşturulur.

@@ -857,10 +857,11 @@ function createBrowserFallbackAPI(): KalemAPI {
           icon: options.icon || 'ms:database',
           description: options.description || '',
           sourceFolder,
+          properties: options.properties ?? [],
         },
         fileRel,
         displayName,
-        getDefaultBaseProperties(loc),
+        [],
         { filePath: fileRel, defaultSourceFolder: sourceFolder, locale: loc }
       );
       const now = Date.now();
@@ -1093,6 +1094,19 @@ function createBrowserFallbackAPI(): KalemAPI {
     },
     pickAssetFile: async () => null,
     openAsset: async () => false,
+    fetchLinkPreview: async (rawUrl: string) => {
+      try {
+        const parsed = new URL(rawUrl);
+        return {
+          url: parsed.toString(),
+          title: parsed.hostname.replace(/^www\./, ''),
+          siteName: parsed.hostname.replace(/^www\./, ''),
+          favicon: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(parsed.hostname)}&sz=64`,
+        };
+      } catch {
+        return { url: rawUrl, title: rawUrl };
+      }
+    },
     resolveAssetUrl: (relativePath) => {
       if (!relativePath) return '';
       if (/^(https?:|data:|blob:)/i.test(relativePath)) return relativePath;

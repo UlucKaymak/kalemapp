@@ -175,6 +175,7 @@ protocol.registerSchemesAsPrivileged([
       secure: true,
       supportFetchAPI: true,
       corsEnabled: true,
+      stream: true,
     },
   },
   {
@@ -184,6 +185,7 @@ protocol.registerSchemesAsPrivileged([
       secure: true,
       supportFetchAPI: true,
       corsEnabled: true,
+      stream: true,
     },
   },
 ]);
@@ -1843,13 +1845,24 @@ function installProductionCSP() {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: kalem-asset: terracota-asset: https:",
+    "media-src 'self' data: blob: kalem-asset: terracota-asset: https:",
+    "frame-src 'self' blob: kalem-asset: terracota-asset: https:",
+    "object-src 'self' blob: kalem-asset: terracota-asset:",
     "connect-src 'self' https: wss:",
-    "object-src 'none'",
     "base-uri 'self'",
     "frame-ancestors 'none'",
   ].join('; ');
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    // Only apply Kalemlique's strict CSP to Kalemlique's own top-level document,
+    // never overwrite third-party embedded iframe responses (YouTube, Figma, Spotify, etc.).
+    if (
+      details.resourceType !== 'mainFrame' &&
+      !details.url.startsWith('file://')
+    ) {
+      callback({ responseHeaders: details.responseHeaders });
+      return;
+    }
     callback({
       responseHeaders: {
         ...details.responseHeaders,
@@ -1906,6 +1919,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      plugins: true,
     },
   });
 
@@ -2480,6 +2494,7 @@ function resetTeamspaceSessionForVaultSwitch(): void {
         icon?: string;
         description?: string;
         sourceFolder?: string;
+        properties?: import('../shared/types').BasePropertyDef[];
       }
     ) => {
       suppressWatchBriefly();
@@ -3649,26 +3664,85 @@ function resetTeamspaceSessionForVaultSwitch(): void {
 
   ipcMain.handle(
     'asset:pick',
-    async (_event, options?: { kind?: 'image' | 'any' }) => {
+    async (_event, options?: { kind?: 'image' | 'media' | 'pdf' | 'any' }) => {
       if (!mainWindow) return null;
+      const kind = options?.kind || 'any';
       const filters =
-        options?.kind === 'image'
+        kind === 'image'
           ? [
               {
                 name: activeLocale === 'en' ? 'Images' : 'Görseller',
-                extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'],
+                extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif'],
               },
             ]
-          : undefined;
+          : kind === 'media'
+            ? [
+                {
+                  name:
+                    activeLocale === 'en'
+                      ? 'Media (Image, Video, Audio)'
+                      : 'Medya (Görsel, Video, Ses)',
+                  extensions: [
+                    'png',
+                    'jpg',
+                    'jpeg',
+                    'gif',
+                    'webp',
+                    'svg',
+                    'avif',
+                    'mp4',
+                    'webm',
+                    'mov',
+                    'm4v',
+                    'ogv',
+                    'mp3',
+                    'wav',
+                    'ogg',
+                    'm4a',
+                    'flac',
+                    'aac',
+                    'opus',
+                  ],
+                },
+                {
+                  name: activeLocale === 'en' ? 'Images' : 'Görseller',
+                  extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif'],
+                },
+                {
+                  name: activeLocale === 'en' ? 'Videos' : 'Videolar',
+                  extensions: ['mp4', 'webm', 'mov', 'm4v', 'ogv'],
+                },
+                {
+                  name: activeLocale === 'en' ? 'Audio' : 'Ses Dosyaları',
+                  extensions: ['mp3', 'wav', 'ogg', 'm4a', 'flac', 'aac', 'opus'],
+                },
+              ]
+            : kind === 'pdf'
+              ? [
+                  {
+                    name: 'PDF',
+                    extensions: ['pdf'],
+                  },
+                ]
+              : undefined;
+      const title =
+        activeLocale === 'en'
+          ? kind === 'image'
+            ? 'Choose Image'
+            : kind === 'media'
+              ? 'Choose Media (Image, Video, Audio)'
+              : kind === 'pdf'
+                ? 'Choose PDF'
+                : 'Attach File'
+          : kind === 'image'
+            ? 'Görsel Seç'
+            : kind === 'media'
+              ? 'Medya Seç (Görsel, Video, Ses)'
+              : kind === 'pdf'
+                ? 'PDF Seç'
+                : 'Dosya Ekle';
       const res = await dialog.showOpenDialog(mainWindow, {
-        title:
-          activeLocale === 'en'
-            ? options?.kind === 'image'
-              ? 'Choose Image'
-              : 'Attach File'
-            : options?.kind === 'image'
-              ? 'Görsel Seç'
-              : 'Dosya Ekle',
+        title,
         properties: ['openFile'],
         filters,
       });
@@ -3698,6 +3772,174 @@ function resetTeamspaceSessionForVaultSwitch(): void {
       return errMsg === '';
     } catch {
       return false;
+    }
+  });
+
+  ipcMain.handle('link:fetch-preview', async (_event, rawUrl: string) => {
+    const fallback = (urlStr: string) => {
+      try {
+        const u = new URL(urlStr);
+        const host = u.hostname.replace(/^www\./, '');
+        return {
+          url: u.toString(),
+          title: host,
+          siteName: host,
+          favicon: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(u.hostname)}&sz=64`,
+        };
+      } catch {
+        return { url: rawUrl, title: rawUrl };
+      }
+    };
+
+    try {
+      const parsed = new URL(String(rawUrl || '').trim());
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return fallback(rawUrl);
+      }
+      const host = parsed.hostname.toLowerCase();
+      // SSRF guard: block loopback and private RFC1918/link-local addresses
+      if (
+        host === 'localhost' ||
+        host.endsWith('.local') ||
+        host === '::1' ||
+        /^127\./.test(host) ||
+        /^10\./.test(host) ||
+        /^192\.168\./.test(host) ||
+        /^169\.254\./.test(host) ||
+        /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+      ) {
+        return fallback(parsed.toString());
+      }
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6000);
+      try {
+        const res = await fetch(parsed.toString(), {
+          method: 'GET',
+          redirect: 'follow',
+          signal: controller.signal,
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (compatible; KalemliqueBookmarkBot/1.0)',
+            Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1',
+          },
+        });
+        const finalUrl = res.url || parsed.toString();
+        const finalParsed = new URL(finalUrl);
+        const contentType = (res.headers.get('content-type') || '').toLowerCase();
+        if (!res.ok || !contentType.includes('text/html')) {
+          return fallback(finalUrl);
+        }
+
+        // Read at most 256 KB to extract <head> metadata safely
+        const reader = res.body?.getReader();
+        let html = '';
+        if (reader) {
+          const decoder = new TextDecoder('utf-8');
+          let bytes = 0;
+          while (bytes < 262144) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (value) {
+              bytes += value.byteLength;
+              html += decoder.decode(value, { stream: true });
+              if (html.toLowerCase().includes('</head>')) break;
+            }
+          }
+          try {
+            await reader.cancel();
+          } catch {
+            // ignore
+          }
+        } else {
+          html = (await res.text()).slice(0, 262144);
+        }
+
+        const decodeEntities = (s: string) =>
+          s
+            .replace(/&amp;/gi, '&')
+            .replace(/&quot;/gi, '"')
+            .replace(/&#39;|&apos;/gi, "'")
+            .replace(/&lt;/gi, '<')
+            .replace(/&gt;/gi, '>')
+            .replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(Number(n)))
+            .replace(/\s+/g, ' ')
+            .trim();
+
+        const getMeta = (keys: string[]): string => {
+          const metaTags = html.match(/<meta\b[^>]*>/gi) || [];
+          for (const key of keys) {
+            const target = key.toLowerCase();
+            for (const tag of metaTags) {
+              const nameMatch = tag.match(/\b(?:property|name)\s*=\s*["']([^"']+)["']/i);
+              if (!nameMatch || nameMatch[1].toLowerCase() !== target) continue;
+              const contentMatch = tag.match(/\bcontent\s*=\s*["']([^"']*)["']/i);
+              if (contentMatch && contentMatch[1].trim()) {
+                return decodeEntities(contentMatch[1]);
+              }
+            }
+          }
+          return '';
+        };
+
+        const titleTagMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+        const title =
+          getMeta(['og:title', 'twitter:title']) ||
+          (titleTagMatch ? decodeEntities(titleTagMatch[1]) : '') ||
+          finalParsed.hostname.replace(/^www\./, '');
+        const description = getMeta([
+          'og:description',
+          'twitter:description',
+          'description',
+        ]);
+        const siteName =
+          getMeta(['og:site_name']) || finalParsed.hostname.replace(/^www\./, '');
+        const rawImage = getMeta([
+          'og:image',
+          'og:image:secure_url',
+          'twitter:image',
+        ]);
+
+        const resolveMaybeRelative = (href: string): string | undefined => {
+          if (!href) return undefined;
+          try {
+            const u = new URL(href, finalUrl);
+            if (u.protocol === 'http:' || u.protocol === 'https:') {
+              return u.toString();
+            }
+          } catch {
+            // ignore
+          }
+          return undefined;
+        };
+
+        let faviconHref = '';
+        const linkTags = html.match(/<link\b[^>]*>/gi) || [];
+        for (const tag of linkTags) {
+          const relMatch = tag.match(/\brel\s*=\s*["']([^"']+)["']/i);
+          if (!relMatch || !/\bicon\b/i.test(relMatch[1])) continue;
+          const hrefMatch = tag.match(/\bhref\s*=\s*["']([^"']+)["']/i);
+          if (hrefMatch && hrefMatch[1].trim()) {
+            faviconHref = hrefMatch[1].trim();
+            break;
+          }
+        }
+
+        return {
+          url: finalUrl,
+          title: title.slice(0, 200),
+          description: description ? description.slice(0, 320) : undefined,
+          image: resolveMaybeRelative(rawImage),
+          favicon:
+            resolveMaybeRelative(faviconHref) ||
+            `https://www.google.com/s2/favicons?domain=${encodeURIComponent(finalParsed.hostname)}&sz=64`,
+          siteName: siteName.slice(0, 80),
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch {
+      return fallback(rawUrl);
     }
   });
 
@@ -4203,7 +4445,9 @@ if (!gotSingleInstanceLock) {
         const url = new URL(request.url);
         const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '');
         const absPath = resolveSafeAssetAbsPath(activeVaultPath, rel);
-        return net.fetch(pathToFileURL(absPath).toString());
+        return net.fetch(pathToFileURL(absPath).toString(), {
+          headers: request.headers,
+        });
       } catch {
         return new Response('Not found', { status: 404 });
       }
