@@ -145,9 +145,22 @@ export function getMemberStatusLabel(
 
 export function getMemberColorStyle(colorId?: string): MemberColorOption {
   const key = (colorId || '').trim().toLowerCase();
-  return (
-    MEMBER_COLOR_OPTIONS.find((c) => c.id === key) || MEMBER_COLOR_OPTIONS[0]
-  );
+  const preset = MEMBER_COLOR_OPTIONS.find((c) => c.id === key);
+  if (preset) return preset;
+  if (/^#[0-9a-f]{6}$/i.test(key)) {
+    const r = parseInt(key.slice(1, 3), 16);
+    const g = parseInt(key.slice(3, 5), 16);
+    const b = parseInt(key.slice(5, 7), 16);
+    return {
+      id: key,
+      labelTr: key.toUpperCase(),
+      labelEn: key.toUpperCase(),
+      bg: `rgba(${r}, ${g}, ${b}, 0.18)`,
+      fg: key,
+      dot: key,
+    };
+  }
+  return MEMBER_COLOR_OPTIONS[0];
 }
 
 export function getMemberInitials(name: string): string {

@@ -9,6 +9,7 @@ import type { EffectiveVaultIdentity } from '@shared/permissions';
 import { slugifyHandle } from '@shared/frontmatter';
 import { MemberAvatar } from '@/components/common/MemberAvatar';
 import {
+  getMemberColorStyle,
   getPermissionMeta,
   MEMBER_COLOR_OPTIONS,
 } from '@/lib/memberUtils';
@@ -16,6 +17,7 @@ import {
   Check,
   Copy,
   Fingerprint,
+  MousePointer2,
   Shield,
   UserCircle2,
 } from 'lucide-react';
@@ -43,7 +45,6 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
   const [displayName, setDisplayName] = useState(userProfile?.displayName || '');
   const [username, setUsername] = useState(userProfile?.username || '');
   const [email, setEmail] = useState(userProfile?.email || '');
-  const [title, setTitle] = useState(userProfile?.title || '');
   const [color, setColor] = useState(userProfile?.color || 'terracotta');
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -54,7 +55,6 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
     setDisplayName(userProfile.displayName);
     setUsername(userProfile.username);
     setEmail(userProfile.email || '');
-    setTitle(userProfile.title || '');
     setColor(userProfile.color || 'terracotta');
   }, [userProfile]);
 
@@ -78,7 +78,6 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
         displayName: displayName.trim(),
         username: slugifyHandle(username.trim() || displayName.trim()),
         email: email.trim(),
-        title: title.trim(),
         color,
       });
       setSavedNotice(true);
@@ -89,6 +88,8 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
   };
 
   const permMeta = getPermissionMeta(vaultIdentity.effectivePermission);
+  const activeColorStyle = getMemberColorStyle(color);
+  const isCustomHex = /^#[0-9a-f]{6}$/i.test(color);
 
   return (
     <div className="space-y-6">
@@ -132,7 +133,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
-                {displayName || userProfile?.displayName || 'Kalem User'}
+                {displayName || userProfile?.displayName || 'Kalemlique User'}
               </span>
               <span className="text-xs font-mono-code text-[var(--accent)]">
                 @{username || userProfile?.username || 'user'}
@@ -235,46 +236,70 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
 
           <div className="space-y-1">
             <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-              {isEn ? 'Default Title / Role' : 'Varsayılan Ünvan'}
+              {isEn ? 'Cursor Color' : 'İmleç Rengi'}
             </label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={isEn ? 'e.g. Founder / Engineer' : 'örn. Kurucu / Geliştirici'}
-              className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none"
-            />
+            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] min-h-[30px]">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {MEMBER_COLOR_OPTIONS.map((c) => {
+                  const active = color === c.id;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      title={isEn ? c.labelEn : c.labelTr}
+                      onClick={() => setColor(c.id)}
+                      className={`w-4 h-4 rounded-full flex items-center justify-center transition cursor-pointer ${
+                        active
+                          ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-[var(--vsc-editor-bg)]'
+                          : 'opacity-80 hover:opacity-100'
+                      }`}
+                      style={{ backgroundColor: c.dot }}
+                    >
+                      {active && <Check size={9} className="text-white" strokeWidth={3} />}
+                    </button>
+                  );
+                })}
+                <label
+                  title={isEn ? 'Custom cursor color' : 'Özel imleç rengi seç'}
+                  className={`relative w-4 h-4 rounded-full overflow-hidden border border-[var(--vsc-border-strong)] cursor-pointer flex items-center justify-center ${
+                    isCustomHex
+                      ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-[var(--vsc-editor-bg)]'
+                      : 'opacity-85 hover:opacity-100'
+                  }`}
+                  style={{
+                    background: isCustomHex
+                      ? color
+                      : 'conic-gradient(#ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ec4899, #ef4444)',
+                  }}
+                >
+                  <input
+                    type="color"
+                    value={isCustomHex ? color : activeColorStyle.dot}
+                    onChange={(e) => setColor(e.target.value.toLowerCase())}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
+
+              {/* Live Multiplayer Cursor Preview */}
+              <span className="inline-flex items-center gap-1 shrink-0 select-none">
+                <MousePointer2
+                  size={12}
+                  style={{ color: activeColorStyle.dot, fill: activeColorStyle.dot }}
+                  className="-rotate-12"
+                />
+                <span
+                  className="px-1.5 py-0.5 rounded-full text-[10px] font-medium text-white leading-none"
+                  style={{ backgroundColor: activeColorStyle.dot }}
+                >
+                  @{username || userProfile?.username || 'user'}
+                </span>
+              </span>
+            </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--vsc-border)]">
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] text-[var(--text-muted)]">
-              {isEn ? 'Badge & Cursor Color:' : 'Avatar & İmleç Rengi:'}
-            </span>
-            <div className="flex items-center gap-1.5">
-              {MEMBER_COLOR_OPTIONS.map((c) => {
-                const active = color === c.id;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    title={isEn ? c.labelEn : c.labelTr}
-                    onClick={() => setColor(c.id)}
-                    className={`w-5 h-5 rounded-full flex items-center justify-center transition cursor-pointer ${
-                      active
-                        ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-[var(--vsc-sidebar-bg)]'
-                        : 'opacity-75 hover:opacity-100'
-                    }`}
-                    style={{ backgroundColor: c.dot }}
-                  >
-                    {active && <Check size={10} className="text-white" strokeWidth={3} />}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
+        <div className="flex items-center justify-end pt-2 border-t border-[var(--vsc-border)]">
           <button
             type="submit"
             disabled={saving || !displayName.trim()}
