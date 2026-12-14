@@ -1,6 +1,8 @@
 import React, { createContext, useContext } from 'react';
 import type {
+  AssetPickKind,
   BaseConfig,
+  LinkPreviewData,
   MemberProfile,
   NoteFrontmatter,
   NoteSummary,
@@ -44,8 +46,9 @@ export interface WorkspaceContextValue {
   resolveAssetUrl: (relativePath: string) => string;
   openAsset: (relativePath: string) => Promise<boolean>;
   pickAssetFile: (options?: {
-    kind?: 'image' | 'any';
+    kind?: AssetPickKind;
   }) => Promise<{ relativePath: string; fileName: string; url: string } | null>;
+  fetchLinkPreview: (url: string) => Promise<LinkPreviewData>;
   saveAsset: (payload: {
     fileName: string;
     base64Data: string;

@@ -14,7 +14,11 @@ import { CalloutNode } from '@/components/editor/extensions/CalloutNode';
 import { ToggleNode } from '@/components/editor/extensions/ToggleNode';
 import { MentionNode } from '@/components/editor/extensions/MentionNode';
 import { ImageBlockNode } from '@/components/editor/extensions/ImageBlockNode';
+import { MediaBlockNode } from '@/components/editor/extensions/MediaBlockNode';
 import { FileAttachmentNode } from '@/components/editor/extensions/FileAttachmentNode';
+import { BookmarkNode } from '@/components/editor/extensions/BookmarkNode';
+import { EmbedBlockNode } from '@/components/editor/extensions/EmbedBlockNode';
+import { isPdfSource } from '@/lib/embeds';
 import { CodeBlockNode } from '@/components/editor/extensions/CodeBlockNode';
 import {
   NotionShortcutsExtension,
@@ -165,22 +169,18 @@ const CanvasActiveRichEditor: React.FC<{
       setTrigger(null);
       setSelectedIndex(0);
 
-      if (item.id === 'image') {
-        const picked = await pickAssetFile({ kind: 'image' });
-        if (picked) {
-          ed.chain()
-            .focus()
-            .insertImageBlock({ src: picked.relativePath, alt: picked.fileName })
-            .run();
-        }
-        return;
-      }
       if (item.id === 'file') {
         const picked = await pickAssetFile({ kind: 'any' });
         if (picked) {
           ed.chain()
             .focus()
-            .insertFileAttachment({ src: picked.relativePath, name: picked.fileName })
+            .insertFileAttachment({
+              src: picked.relativePath,
+              name: picked.fileName,
+              display: isPdfSource(picked.relativePath || picked.fileName)
+                ? 'embed'
+                : '',
+            })
             .run();
         }
         return;
@@ -285,7 +285,10 @@ const CanvasActiveRichEditor: React.FC<{
       ToggleNode,
       MentionNode,
       ImageBlockNode,
+      MediaBlockNode,
       FileAttachmentNode,
+      BookmarkNode,
+      EmbedBlockNode,
       TaskList,
       TaskItem.configure({ nested: true }),
     ],

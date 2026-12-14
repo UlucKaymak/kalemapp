@@ -89,6 +89,39 @@ function preprocessObsidianSyntax(markdown: string): string {
       continue;
     }
 
+    // Embedded Bookmark card: ```kalem-bookmark\nurl: ...\ntitle: ...\n```
+    if (/^```kalem-bookmark\s*$/i.test(line.trim())) {
+      const cfgLines: string[] = [];
+      i += 1;
+      while (i < lines.length && !lines[i].trim().startsWith('```')) {
+        cfgLines.push(lines[i]);
+        i += 1;
+      }
+      if (i < lines.length) i += 1; // skip closing ```
+      let url = '';
+      let title = '';
+      let description = '';
+      let image = '';
+      let favicon = '';
+      let siteName = '';
+      for (const l of cfgLines) {
+        const m = l.match(/^\s*(url|title|description|image|favicon|site)\s*:\s*(.*)$/i);
+        if (!m) continue;
+        const k = m[1].toLowerCase();
+        const v = m[2].trim();
+        if (k === 'url') url = v;
+        else if (k === 'title') title = v;
+        else if (k === 'description') description = v;
+        else if (k === 'image') image = v;
+        else if (k === 'favicon') favicon = v;
+        else if (k === 'site') siteName = v;
+      }
+      output.push(
+        `<div data-type="bookmark-block" data-url="${escapeAttr(url)}" data-title="${escapeAttr(title)}" data-description="${escapeAttr(description)}" data-image="${escapeAttr(image)}" data-favicon="${escapeAttr(favicon)}" data-site-name="${escapeAttr(siteName)}"></div>`
+      );
+      continue;
+    }
+
     // Standalone image line: ![alt](src) or ![alt](src "crop=x,y,w,h")
     const imgMatch = line
       .trim()
@@ -104,13 +137,71 @@ function preprocessObsidianSyntax(markdown: string): string {
       continue;
     }
 
-    // Standalone file attachment line: [file: filename](_assets/...) or legacy clip-prefix
+    // Standalone video/audio line: [video: Caption](src) or [audio: Caption](src)
+    const mediaMatch = line
+      .trim()
+      .match(/^\[(video|audio):\s*([^\]]*)\]\(([^)]+)\)$/i);
+    if (mediaMatch) {
+      const mType = mediaMatch[1].toLowerCase();
+      const caption = mediaMatch[2].trim();
+      const src = mediaMatch[3].trim();
+      output.push(
+        `<div data-type="media-block" data-media-type="${escapeAttr(mType)}" data-caption="${escapeAttr(caption)}" data-src="${escapeAttr(src)}"></div>`
+      );
+      i += 1;
+      continue;
+    }
+
+    // Standalone embed line: [embed: Caption](url) or [embed: Caption](url "h=480")
+    const embedMatch = line
+      .trim()
+      .match(/^\[embed:\s*([^\]]*)\]\(([^\s)]+)(?:\s+"h=(\d+)")?\)$/i);
+    if (embedMatch) {
+      const caption = embedMatch[1].trim();
+      const url = embedMatch[2].trim();
+      const heightAttr = embedMatch[3] ? ` data-height="${escapeAttr(embedMatch[3])}"` : '';
+      output.push(
+        `<div data-type="embed-block" data-url="${escapeAttr(url)}" data-caption="${escapeAttr(caption)}"${heightAttr}></div>`
+      );
+      i += 1;
+      continue;
+    }
+
+    // Standalone inline bookmark line: [bookmark: Title](url)
+    const bookmarkMatch = line
+      .trim()
+      .match(/^\[bookmark:\s*([^\]]*)\]\(([^\s)]+)\)$/i);
+    if (bookmarkMatch) {
+      const title = bookmarkMatch[1].trim();
+      const url = bookmarkMatch[2].trim();
+      output.push(
+        `<div data-type="bookmark-block" data-url="${escapeAttr(url)}" data-title="${escapeAttr(title)}"></div>`
+      );
+      i += 1;
+      continue;
+    }
+
+    // Standalone file / pdf attachment line:
+    // [file: filename](_assets/...) or [pdf: filename](_assets/...) with optional "card" / "embed" / "h=560"
     const fileMatch = line
       .trim()
-      .match(/^\[(?:file:|\u{1F4CE})\s*([^\]]+)\]\(([^)]+)\)$/u);
+      .match(/^\[(file|pdf|\u{1F4CE}):?\s*([^\]]+)\]\(([^\s)]+)(?:\s+"([^"]+)")?\)$/u);
     if (fileMatch) {
+      const prefix = fileMatch[1].toLowerCase();
+      const fileName = fileMatch[2].trim();
+      const src = fileMatch[3].trim();
+      const meta = (fileMatch[4] || '').trim();
+      let display = prefix === 'pdf' ? 'embed' : '';
+      let heightAttr = '';
+      if (meta) {
+        if (/\bcard\b/i.test(meta)) display = 'card';
+        else if (/\bembed\b/i.test(meta)) display = 'embed';
+        const hMatch = meta.match(/\bh=(\d+)\b/i);
+        if (hMatch) heightAttr = ` data-height="${escapeAttr(hMatch[1])}"`;
+      }
+      const displayAttr = display ? ` data-display="${escapeAttr(display)}"` : '';
       output.push(
-        `<div data-type="file-attachment" data-name="${escapeAttr(fileMatch[1].trim())}" data-src="${escapeAttr(fileMatch[2].trim())}"></div>`
+        `<div data-type="file-attachment" data-name="${escapeAttr(fileName)}" data-src="${escapeAttr(src)}"${displayAttr}${heightAttr}></div>`
       );
       i += 1;
       continue;
@@ -868,8 +959,61 @@ function serializeBlocks(node: PMNode, indent = ''): string {
       }
       case 'fileAttachment': {
         const src = String(child.attrs.src || '');
+        if (!src) break;
         const name = String(child.attrs.name || 'Dosya');
-        entries.push({ body: `${indent}[file: ${name}](${src})`, isFlatList: false });
+        const display = String(child.attrs.display || '');
+        const height = Number(child.attrs.height) || 0;
+        const metaParts: string[] = [];
+        if (display === 'card') metaParts.push('card');
+        if (height && height !== 560) metaParts.push(`h=${height}`);
+        const metaSuffix = metaParts.length > 0 ? ` "${metaParts.join(' ')}"` : '';
+        entries.push({
+          body: `${indent}[file: ${name}](${src}${metaSuffix})`,
+          isFlatList: false,
+        });
+        break;
+      }
+      case 'mediaBlock': {
+        const src = String(child.attrs.src || '');
+        if (!src) break;
+        const mediaType = child.attrs.mediaType === 'audio' ? 'audio' : 'video';
+        const caption = String(child.attrs.caption || '').trim();
+        entries.push({
+          body: `${indent}[${mediaType}: ${caption}](${src})`,
+          isFlatList: false,
+        });
+        break;
+      }
+      case 'embedBlock': {
+        const url = String(child.attrs.url || '');
+        if (!url) break;
+        const caption = String(child.attrs.caption || '').trim();
+        const height = Number(child.attrs.height) || 0;
+        const heightSuffix = height > 0 ? ` "h=${height}"` : '';
+        entries.push({
+          body: `${indent}[embed: ${caption}](${url}${heightSuffix})`,
+          isFlatList: false,
+        });
+        break;
+      }
+      case 'bookmarkBlock': {
+        const url = String(child.attrs.url || '');
+        if (!url) break;
+        const lines: string[] = [`url: ${url}`];
+        const title = String(child.attrs.title || '').replace(/\r?\n/g, ' ').trim();
+        const desc = String(child.attrs.description || '').replace(/\r?\n/g, ' ').trim();
+        const image = String(child.attrs.image || '').trim();
+        const favicon = String(child.attrs.favicon || '').trim();
+        const site = String(child.attrs.siteName || '').replace(/\r?\n/g, ' ').trim();
+        if (title) lines.push(`title: ${title}`);
+        if (desc) lines.push(`description: ${desc}`);
+        if (image) lines.push(`image: ${image}`);
+        if (favicon) lines.push(`favicon: ${favicon}`);
+        if (site) lines.push(`site: ${site}`);
+        entries.push({
+          body: `${indent}\`\`\`kalem-bookmark\n${lines.join('\n')}\n${indent}\`\`\``,
+          isFlatList: false,
+        });
         break;
       }
       default: {
