@@ -4383,13 +4383,6 @@ export const App: React.FC = () => {
                       (tpl) => tpl.showInQuickMenu
                     )}
                     cmdNAction={interfacePrefs.cmdNAction}
-                    vaultName={vault.vaultName}
-                    vaultKind={vaultKind}
-                    teamName={vault.teamConfig?.teamName}
-                    memberCount={
-                      vault.members.filter((m) => m.status !== 'archived').length
-                    }
-                    teamspaceStatus={teamspaceStatus}
                     compact={isSplitOpen}
                     shortcutsEnabled={
                       !searchOpen && !modal && !peekNote && (!isSplitOpen || focusedGroup === 'primary')
@@ -4411,8 +4404,6 @@ export const App: React.FC = () => {
                     onCreateFromTemplate={(tplId) =>
                       void handleCreateNoteFromTemplate(tplId, { group: 'primary' })
                     }
-                    onOpenMembers={() => openMembersTab(undefined, 'primary')}
-                    onJoinTeamspaceById={handleJoinTeamspaceById}
                     onOpenSettings={(section) =>
                       openSettingsTab(section ?? 'workbench', 'primary')
                     }
@@ -4708,13 +4699,6 @@ export const App: React.FC = () => {
                             (tpl) => tpl.showInQuickMenu
                           )}
                           cmdNAction={interfacePrefs.cmdNAction}
-                          vaultName={vault.vaultName}
-                          vaultKind={vaultKind}
-                          teamName={vault.teamConfig?.teamName}
-                          memberCount={
-                            vault.members.filter((m) => m.status !== 'archived').length
-                          }
-                          teamspaceStatus={teamspaceStatus}
                           compact
                           shortcutsEnabled={
                             !searchOpen && !modal && !peekNote && focusedGroup === 'split'
@@ -4736,8 +4720,6 @@ export const App: React.FC = () => {
                           onCreateFromTemplate={(tplId) =>
                             void handleCreateNoteFromTemplate(tplId, { group: 'split' })
                           }
-                          onOpenMembers={() => openMembersTab(undefined, 'split')}
-                          onJoinTeamspaceById={handleJoinTeamspaceById}
                           onOpenSettings={(section) =>
                             openSettingsTab(section ?? 'workbench', 'split')
                           }

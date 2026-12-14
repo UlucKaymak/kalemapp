@@ -29,6 +29,10 @@
 - `shared/baseEngine.ts` (`normalizeBaseConfig`) güncellendi:
   - Yeni oluşturulan Base'ler artık varsayılan olarak 5 görünüm yerine yalnızca tek bir **Tablo (Table)** görünümüyle açılır; Pano, Galeri, Liste ve Takvim görünümleri görünüm çubuğundaki `+` düğmesinden istenildiği zaman eklenebilir.
 
+### 2026-12-14 — Başlangıç Sayfasından Marka Başlığı ve Local-First Teamspaces Kartının Kaldırılması
+- `src/components/vscode/StartPageView.tsx` ve `src/App.tsx` güncellendi:
+  - Başlangıç sayfasındaki üst marka/çalışma alanı başlık satırı (`Kalemlique · Local-First Collaborative Workspace`) ve orta bölümdeki `Local-First Teamspaces` kartı kaldırılarak sayfa doğrudan arama çubuğu ve hızlı oluşturma kartlarıyla başlayacak şekilde sadeleştirildi.
+
 ### 2026-12-14 — "About Kalemlique" Ayarlar Sayfasının Kaldırılması
 - `src/components/vscode/AboutSettingsSection.tsx` silindi; `src/components/vscode/SettingsView.tsx` içinden `'about'` (`About Kalemlique` / `Kalemlique Hakkında`) ayarlar kategorisi ve görünümü kaldırıldı.
 - `src/components/vscode/StartPageView.tsx` içindeki üst marka başlığının kaldırılan `about` ayar sayfasına yönlendiren tıklama aksiyonu temizlendi.
