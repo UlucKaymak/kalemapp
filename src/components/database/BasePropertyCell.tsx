@@ -16,6 +16,11 @@ import {
 } from '@shared/baseEngine';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useDismissable } from '@/hooks/useDismissable';
+import {
+  getMemberColorStyle,
+  getMemberInitials,
+  resolveMemberByRef,
+} from '@/lib/memberUtils';
 import { DatePickerCalendar } from './DatePickerCalendar';
 import { AppIcon } from '@/components/common/AppIcon';
 import {
@@ -1558,20 +1563,33 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   // ---------- PERSON (Backed by Vault Members!) ----------
   if (prop.type === 'person') {
     const val = String(rawVal || '');
-    const matchedMember = members.find(
-      (m) =>
-        m.name.toLowerCase() === val.toLowerCase() ||
-        m.handle.toLowerCase() === val.toLowerCase()
-    );
+    const matchedMember = resolveMemberByRef(members, val);
     const display = matchedMember?.name || val;
-    const initials = display ? display.slice(0, 2).toUpperCase() : '';
+    const initials = display ? getMemberInitials(display) : '';
+    const colorStyle = matchedMember ? getMemberColorStyle(matchedMember.color) : null;
+    const filteredMembers = members.filter((m) => {
+      const q = draftInput.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        m.name.toLowerCase().includes(q) ||
+        m.handle.toLowerCase().includes(q) ||
+        (m.role || '').toLowerCase().includes(q)
+      );
+    });
 
     if (compact) {
       if (!display) return null;
       return (
         <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
-          <span className="w-4 h-4 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-primary)] text-[9px] font-bold flex items-center justify-center">
-            {matchedMember?.icon || initials}
+          <span
+            className="w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center shrink-0"
+            style={
+              colorStyle
+                ? { backgroundColor: colorStyle.bg, color: colorStyle.fg }
+                : { backgroundColor: 'var(--vsc-subtle)', color: 'var(--text-primary)' }
+            }
+          >
+            {initials}
           </span>
           <span>{display}</span>
         </span>
@@ -1590,8 +1608,15 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
         >
           {display ? (
             <>
-              <span className="w-5 h-5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-primary)] text-[10px] font-bold flex items-center justify-center shrink-0">
-                {matchedMember?.icon || initials}
+              <span
+                className="w-5 h-5 rounded-full text-[9.5px] font-bold flex items-center justify-center shrink-0"
+                style={
+                  colorStyle
+                    ? { backgroundColor: colorStyle.bg, color: colorStyle.fg }
+                    : { backgroundColor: 'var(--vsc-subtle)', color: 'var(--text-primary)' }
+                }
+              >
+                {initials}
               </span>
               <span className="text-xs text-[var(--text-primary)] truncate">{display}</span>
             </>
@@ -1603,7 +1628,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
         </button>
 
         {popoverOpen && (
-          <FloatingPopover anchorEl={triggerRef.current} width={225} onClose={closePopover}>
+          <FloatingPopover anchorEl={triggerRef.current} width={235} onClose={closePopover}>
             <div className="px-2.5 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/70">
               <input
                 autoFocus
@@ -1621,8 +1646,11 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
               />
             </div>
             <div className="p-1.5 max-h-48 overflow-y-auto space-y-0.5">
-              {members.map((m) => {
-                const isSelected = m.name.toLowerCase() === display.toLowerCase();
+              {filteredMembers.map((m) => {
+                const isSelected =
+                  matchedMember?.id === m.id ||
+                  m.name.toLowerCase() === display.toLowerCase();
+                const mStyle = getMemberColorStyle(m.color);
                 return (
                   <button
                     key={m.id}
@@ -1633,13 +1661,17 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                     }}
                     className="w-full text-left px-2 py-1.5 rounded-md text-xs text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] flex items-center gap-2 cursor-pointer outline-none"
                   >
-                    <span className="w-5 h-5 rounded-full bg-[var(--vsc-subtle)] text-[var(--text-primary)] text-[10px] font-bold flex items-center justify-center shrink-0">
-                      {m.icon || m.name.slice(0, 2).toUpperCase()}
+                    <span
+                      className="w-5 h-5 rounded-full text-[9.5px] font-bold flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: mStyle.bg, color: mStyle.fg }}
+                    >
+                      {getMemberInitials(m.name)}
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium">{m.name}</div>
-                      <div className="text-[10px] text-[var(--text-muted)]">
+                      <div className="text-[10px] text-[var(--text-muted)] truncate">
                         @{m.handle}
+                        {m.role ? ` · ${m.role}` : ''}
                       </div>
                     </div>
                     {isSelected && <Check size={12} className="shrink-0" />}
@@ -1941,13 +1973,65 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
 
   // ---------- CREATED BY / LAST EDITED BY ----------
   if (prop.type === 'created_by' || prop.type === 'last_edited_by') {
-    const val = String(rawVal || 'Sen');
+    const rawStr = String(rawVal || '').trim();
+    const fallbackKey =
+      prop.type === 'created_by'
+        ? note.frontmatter.created_by ?? note.frontmatter.createdBy
+        : note.frontmatter.last_edited_by ??
+          note.frontmatter.lastEditedBy ??
+          note.frontmatter.created_by ??
+          note.frontmatter.createdBy;
+    const authorRef = rawStr || (fallbackKey ? String(fallbackKey).trim() : '');
+    const matchedMember = resolveMemberByRef(members, authorRef);
+    const display = matchedMember?.name || authorRef;
+
+    if (!display) {
+      return (
+        <span className="text-[11px] text-[var(--text-muted)] px-1 select-none">—</span>
+      );
+    }
+
+    const colorStyle = matchedMember ? getMemberColorStyle(matchedMember.color) : null;
+    const initials = getMemberInitials(display);
+
+    if (matchedMember && onOpenNote) {
+      return (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenNote(matchedMember.id);
+          }}
+          title={`@${matchedMember.handle}${matchedMember.role ? ` · ${matchedMember.role}` : ''}`}
+          className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-1 py-0.5 rounded hover:bg-[var(--notion-hover)] transition cursor-pointer max-w-full"
+        >
+          <span
+            className="w-4 h-4 rounded-full text-[8.5px] font-bold flex items-center justify-center shrink-0"
+            style={{ backgroundColor: colorStyle!.bg, color: colorStyle!.fg }}
+          >
+            {initials}
+          </span>
+          <span className="truncate">{display}</span>
+        </button>
+      );
+    }
+
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] px-1">
-        <span className="w-4 h-4 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[9px] font-semibold flex items-center justify-center shrink-0">
-          {val.slice(0, 1).toUpperCase()}
+      <span
+        className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] px-1 max-w-full"
+        title={matchedMember ? `@${matchedMember.handle}` : display}
+      >
+        <span
+          className="w-4 h-4 rounded-full text-[8.5px] font-bold flex items-center justify-center shrink-0"
+          style={
+            colorStyle
+              ? { backgroundColor: colorStyle.bg, color: colorStyle.fg }
+              : { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
+          }
+        >
+          {initials}
         </span>
-        <span className="truncate">{val}</span>
+        <span className="truncate">{display}</span>
       </span>
     );
   }

@@ -8,6 +8,7 @@ import type {
   CanvasDocument,
   CanvasStroke,
   CanvasSummary,
+  CreateMemberPayload,
   InkDocument,
   MemberProfile,
   MentionEntry,
@@ -16,6 +17,8 @@ import type {
   NoteSummary,
   ResolvedLocale,
   TagCount,
+  TeamConfig,
+  UpdateMemberPayload,
   VaultIndex,
   VaultTreeNode,
 } from '../shared/types';
@@ -27,6 +30,8 @@ import {
   extractUserMentions,
   extractWikilinks,
   findBacklinkContext,
+  getNoteMatchKeys,
+  normalizeNoteMatchKey,
   parseFrontmatter,
   serializeFrontmatter,
   slugifyHandle,
@@ -148,6 +153,7 @@ function toPosix(relPath: string): string {
 
 function sanitizeFileName(title: string): string {
   const cleaned = title
+    .normalize('NFC')
     .trim()
     .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
     .replace(/\s+/g, ' ');
@@ -203,10 +209,10 @@ async function parseNoteFile(
   const { frontmatter, content } = parseFrontmatter(raw);
   const folderRaw = path.posix.dirname(relPosixPath);
   const folder = folderRaw === '.' ? '' : folderRaw;
-  const name = path.posix.basename(relPosixPath, '.md');
+  const name = path.posix.basename(relPosixPath, '.md').normalize('NFC');
   const title =
     typeof frontmatter.title === 'string' && frontmatter.title.trim()
-      ? frontmatter.title.trim()
+      ? frontmatter.title.trim().normalize('NFC')
       : name;
 
   return {
@@ -431,16 +437,16 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
 
   const targetLookup = new Map<string, NoteSummary>();
   for (const note of notes) {
-    targetLookup.set(note.name.toLowerCase(), note);
-    targetLookup.set(note.title.toLowerCase(), note);
-    targetLookup.set(note.id.replace(/\.md$/i, '').toLowerCase(), note);
+    for (const key of getNoteMatchKeys(note)) {
+      targetLookup.set(key, note);
+    }
   }
 
   const backlinks: Record<string, BacklinkEntry[]> = {};
   for (const source of notes) {
     const sourceBody = noteContents.get(source.id) || '';
     for (const linkTarget of source.outgoingLinks) {
-      const targetNote = targetLookup.get(linkTarget.toLowerCase());
+      const targetNote = targetLookup.get(normalizeNoteMatchKey(linkTarget));
       if (!targetNote || targetNote.id === source.id) continue;
       if (!backlinks[targetNote.id]) backlinks[targetNote.id] = [];
       if (!backlinks[targetNote.id].some((b) => b.sourceId === source.id)) {
@@ -454,7 +460,12 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
     }
   }
 
-  // Detect team members (notes with type: member or inside Members/Üyeler/Ekip folder)
+  const teamConfig = await readTeamConfig(vaultPath);
+  const configuredMembersFolder = teamConfig.membersFolder
+    ? toPosix(teamConfig.membersFolder).replace(/^\/+|\/+$/g, '').toLowerCase()
+    : '';
+
+  // Detect team members (notes with type: member or inside configured/default Members/Üyeler/Ekip folder)
   const MEMBER_COLORS = ['terracotta', 'sage', 'ochre', 'slate', 'plum'];
   const members: MemberProfile[] = [];
   const memberByHandle = new Map<string, MemberProfile>();
@@ -464,7 +475,8 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
       String(note.frontmatter.type || '').toLowerCase() === 'member' ||
       folderLower === 'members' ||
       folderLower === 'üyeler' ||
-      folderLower === 'ekip';
+      folderLower === 'ekip' ||
+      (configuredMembersFolder !== '' && folderLower === configuredMembersFolder);
     if (!isMember) continue;
 
     const handle = slugifyHandle(
@@ -474,11 +486,16 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
       id: note.id,
       handle,
       name: note.title,
-      role: typeof note.frontmatter.role === 'string' ? note.frontmatter.role : undefined,
+      role: typeof note.frontmatter.role === 'string' && note.frontmatter.role.trim()
+        ? note.frontmatter.role.trim()
+        : undefined,
+      email: typeof note.frontmatter.email === 'string' && note.frontmatter.email.trim()
+        ? note.frontmatter.email.trim()
+        : undefined,
       icon: note.icon,
       color:
-        typeof note.frontmatter.color === 'string'
-          ? note.frontmatter.color
+        typeof note.frontmatter.color === 'string' && note.frontmatter.color.trim()
+          ? note.frontmatter.color.trim()
           : MEMBER_COLORS[members.length % MEMBER_COLORS.length],
     };
     members.push(profile);
@@ -537,6 +554,7 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
     bases,
     databases: bases,
     members,
+    teamConfig,
     mentions,
     backlinks,
     allTags,
@@ -721,12 +739,12 @@ export async function renameNote(
     title: cleanTitle,
   };
 
-  if (newRelPath === noteId) {
+  if (newRelPath.normalize('NFC') === noteId.normalize('NFC')) {
     const updated = await writeNote(vaultPath, noteId, {
       content: existing.content,
       frontmatter: updatedFrontmatter,
     });
-    if (existing.title.toLowerCase() !== cleanTitle.toLowerCase()) {
+    if (normalizeNoteMatchKey(existing.title) !== normalizeNoteMatchKey(cleanTitle)) {
       await propagateNoteRename(vaultPath, noteId, [existing.title], cleanTitle);
     }
     return updated;
@@ -1268,4 +1286,225 @@ export async function deleteInkSidecar(
       // non-fatal
     }
   }
+}
+
+// ============================================================================
+// Team & Identity Configuration (.kalem/team.json) & Member Directory CRUD
+// ============================================================================
+
+const TEAM_CONFIG_REL_PATH = '.kalem/team.json';
+const MEMBER_COLOR_PALETTE = ['terracotta', 'sage', 'ochre', 'slate', 'plum'];
+
+export function getDefaultTeamConfig(locale: ResolvedLocale = 'tr'): TeamConfig {
+  return {
+    version: 1,
+    enabled: false,
+    teamName: '',
+    membersFolder: locale === 'en' ? 'Members' : 'Üyeler',
+    autoAuthorMetadata: true,
+    updatedAt: 0,
+  };
+}
+
+export async function readTeamConfig(
+  vaultPath: string,
+  locale: ResolvedLocale = 'tr'
+): Promise<TeamConfig> {
+  const defaults = getDefaultTeamConfig(locale);
+  try {
+    const abs = ensureInsideVault(vaultPath, TEAM_CONFIG_REL_PATH);
+    const raw = await fs.readFile(abs, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<TeamConfig>;
+    return {
+      version: 1,
+      enabled: Boolean(parsed.enabled),
+      teamName: typeof parsed.teamName === 'string' ? parsed.teamName : '',
+      membersFolder:
+        typeof parsed.membersFolder === 'string' && parsed.membersFolder.trim()
+          ? toPosix(parsed.membersFolder).replace(/^\/+|\/+$/g, '')
+          : defaults.membersFolder,
+      autoAuthorMetadata:
+        typeof parsed.autoAuthorMetadata === 'boolean'
+          ? parsed.autoAuthorMetadata
+          : true,
+      updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export async function writeTeamConfig(
+  vaultPath: string,
+  patch: Partial<TeamConfig>,
+  locale: ResolvedLocale = 'tr'
+): Promise<TeamConfig> {
+  const current = await readTeamConfig(vaultPath, locale);
+  const nextMembersFolder =
+    typeof patch.membersFolder === 'string' && patch.membersFolder.trim()
+      ? toPosix(patch.membersFolder)
+          .split('/')
+          .map((seg) => sanitizeFileName(seg))
+          .filter(Boolean)
+          .join('/')
+      : current.membersFolder;
+
+  const next: TeamConfig = {
+    version: 1,
+    enabled: typeof patch.enabled === 'boolean' ? patch.enabled : current.enabled,
+    teamName:
+      typeof patch.teamName === 'string' ? patch.teamName.trim() : current.teamName,
+    membersFolder: nextMembersFolder || current.membersFolder,
+    autoAuthorMetadata:
+      typeof patch.autoAuthorMetadata === 'boolean'
+        ? patch.autoAuthorMetadata
+        : current.autoAuthorMetadata,
+    updatedAt: Date.now(),
+  };
+
+  const abs = ensureInsideVault(vaultPath, TEAM_CONFIG_REL_PATH);
+  await atomicWriteFile(abs, JSON.stringify(next, null, 2));
+  return next;
+}
+
+export async function createMember(
+  vaultPath: string,
+  payload: CreateMemberPayload,
+  locale: ResolvedLocale = 'tr'
+): Promise<MemberProfile> {
+  const cleanName = payload.name.trim();
+  if (!cleanName) {
+    throw new Error('Member name is required.');
+  }
+
+  const index = await scanVault(vaultPath);
+  const existingHandles = new Set(index.members.map((m) => m.handle.toLowerCase()));
+  const baseHandle = slugifyHandle(payload.handle?.trim() || cleanName) || 'member';
+  let handle = baseHandle;
+  let suffix = 2;
+  while (existingHandles.has(handle)) {
+    handle = `${baseHandle}${suffix}`;
+    suffix += 1;
+  }
+
+  // Pick target folder: explicit -> existing member folder -> configured folder -> locale default
+  const existingFolder = index.members.find((m) => m.id.includes('/'))?.id.split('/')[0];
+  const rawFolder =
+    payload.folder?.trim() ||
+    existingFolder ||
+    index.teamConfig?.membersFolder ||
+    (locale === 'en' ? 'Members' : 'Üyeler');
+  const targetFolder = toPosix(rawFolder).replace(/^\/+|\/+$/g, '');
+
+  const color =
+    payload.color?.trim() ||
+    MEMBER_COLOR_PALETTE[index.members.length % MEMBER_COLOR_PALETTE.length];
+  const icon = payload.icon?.trim() || 'ms:person';
+
+  const frontmatter: NoteFrontmatter = {
+    title: cleanName,
+    type: 'member',
+    handle,
+    color,
+    icon,
+  };
+  if (payload.role?.trim()) frontmatter.role = payload.role.trim();
+  if (payload.email?.trim()) frontmatter.email = payload.email.trim();
+
+  const created = await createNote(vaultPath, {
+    folder: targetFolder,
+    title: cleanName,
+    frontmatter,
+    content: '',
+  });
+
+  return {
+    id: created.id,
+    handle,
+    name: created.title,
+    role: payload.role?.trim() || undefined,
+    email: payload.email?.trim() || undefined,
+    icon: created.icon,
+    color,
+  };
+}
+
+export async function updateMember(
+  vaultPath: string,
+  payload: UpdateMemberPayload
+): Promise<MemberProfile | null> {
+  const existing = await readNote(vaultPath, payload.id);
+  if (!existing) return null;
+
+  let workingDoc = existing;
+  const trimmedName = payload.name?.trim();
+  if (trimmedName && trimmedName !== existing.title) {
+    const renamed = await renameNote(vaultPath, existing.id, trimmedName);
+    if (renamed) {
+      workingDoc = renamed;
+    }
+  }
+
+  const nextFm: NoteFrontmatter = {
+    ...workingDoc.frontmatter,
+    title: trimmedName || workingDoc.title,
+    type: 'member',
+  };
+
+  if (payload.handle !== undefined) {
+    const normalized = slugifyHandle(payload.handle.trim() || workingDoc.title);
+    if (normalized) nextFm.handle = normalized;
+  } else if (!nextFm.handle) {
+    nextFm.handle = slugifyHandle(workingDoc.name || workingDoc.title);
+  }
+
+  if (payload.role !== undefined) {
+    if (payload.role.trim()) nextFm.role = payload.role.trim();
+    else delete nextFm.role;
+  }
+
+  if (payload.email !== undefined) {
+    if (payload.email.trim()) nextFm.email = payload.email.trim();
+    else delete nextFm.email;
+  }
+
+  if (payload.color !== undefined && payload.color.trim()) {
+    nextFm.color = payload.color.trim();
+  }
+
+  if (payload.icon !== undefined) {
+    if (payload.icon.trim()) nextFm.icon = payload.icon.trim();
+    else delete nextFm.icon;
+  }
+
+  const updated = await writeNote(vaultPath, workingDoc.id, {
+    content: workingDoc.content,
+    frontmatter: nextFm,
+  });
+
+  return {
+    id: updated.id,
+    handle: slugifyHandle(String(updated.frontmatter.handle || updated.name || updated.title)),
+    name: updated.title,
+    role:
+      typeof updated.frontmatter.role === 'string' && updated.frontmatter.role.trim()
+        ? updated.frontmatter.role.trim()
+        : undefined,
+    email:
+      typeof updated.frontmatter.email === 'string' && updated.frontmatter.email.trim()
+        ? updated.frontmatter.email.trim()
+        : undefined,
+    icon: updated.icon,
+    color:
+      typeof updated.frontmatter.color === 'string' && updated.frontmatter.color.trim()
+        ? updated.frontmatter.color.trim()
+        : 'terracotta',
+  };
+}
+
+export async function deleteMember(
+  vaultPath: string,
+  memberId: string
+): Promise<boolean> {
+  return deleteNote(vaultPath, memberId);
 }

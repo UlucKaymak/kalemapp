@@ -14,10 +14,13 @@ import {
   serializeBaseFileContent,
 } from '../shared/baseEngine';
 import {
+  decodeHtmlEntities,
   extractTags,
   extractWikilinks,
+  normalizeNoteMatchKey,
   parseFrontmatter,
   parsePageCustomProps,
+  resolveNoteByTarget,
   serializeFrontmatter,
   serializePageCustomProps,
 } from '../shared/frontmatter';
@@ -925,6 +928,135 @@ describe('Notion Pro Base Column Calculations', () => {
       expect(reloadedCanvas?.nodeCount).toBe(1);
     } finally {
       await fs.rm(extTmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('does not double-escape HTML entities in wikilinks and resolves subfolder / macOS NFD notes accurately', async () => {
+    // 1. Markdown -> HTML must single-escape '&', quotes, and apostrophes (never &amp;amp;)
+    const md = [
+      '- [[Oyun ve Oyuncak Ayrımı (Huizinga & Barthes)]]',
+      '- [[Fotoğraf ve Anlamlandırma Düzeyleri (Studium & Punctum)|Fotoğraf & Anlam]]',
+      '- [[It\'s a "Note" & Demo#Bölüm 1]]',
+      '| Kavram | Bağlantı |',
+      '| --- | --- |',
+      '| Toy | [[Oyun ve Oyuncak Ayrımı (Huizinga & Barthes)\\|Oyuncak]] |',
+      '',
+      'Inline code `[[Oyun ve Oyuncak Ayrımı (Huizinga & Barthes)]]` stays literal.',
+    ].join('\n');
+
+    const html = markdownToHtml(md);
+    expect(html).not.toContain('&amp;amp;');
+    expect(html).toContain(
+      'data-target="Oyun ve Oyuncak Ayrımı (Huizinga &amp; Barthes)"'
+    );
+    expect(html).toContain(
+      'data-label="Fotoğraf &amp; Anlam"'
+    );
+    expect(html).toContain(
+      'data-target="It\'s a &quot;Note&quot; &amp; Demo"'
+    );
+    expect(html).toContain(
+      'data-label="Oyuncak"'
+    );
+    expect(html).toContain('<code>[[Oyun ve Oyuncak Ayrımı (Huizinga &amp; Barthes)]]</code>');
+
+    // 2. Wikilink target extraction & HTML-entity / NFD / Turkish dotted-I resolution
+    expect(extractWikilinks(md)).toEqual([
+      'Oyun ve Oyuncak Ayrımı (Huizinga & Barthes)',
+      'Fotoğraf ve Anlamlandırma Düzeyleri (Studium & Punctum)',
+      'It\'s a "Note" & Demo',
+    ]);
+    expect(
+      decodeHtmlEntities('Oyun ve Oyuncak Ayrımı (Huizinga &amp; Barthes)')
+    ).toBe('Oyun ve Oyuncak Ayrımı (Huizinga & Barthes)');
+
+    const nfdNotes: NoteSummary[] = [
+      {
+        ...makeNote({}),
+        id: '01 - Kavramsal Tartıs\u0327malar/Oyun ve Oyuncak Ayrımı (Huizinga & Barthes).md',
+        path: '01 - Kavramsal Tartıs\u0327malar/Oyun ve Oyuncak Ayrımı (Huizinga & Barthes).md',
+        folder: '01 - Kavramsal Tartıs\u0327malar',
+        name: 'Oyun ve Oyuncak Ayrımı (Huizinga & Barthes)',
+        title: 'Oyun ve Oyuncak Ayrımı (Huizinga & Barthes)',
+      },
+      {
+        ...makeNote({}),
+        id: '02 - Kavramlar/Sihirli C\u0327ember (Magic Circle).md',
+        path: '02 - Kavramlar/Sihirli C\u0327ember (Magic Circle).md',
+        folder: '02 - Kavramlar',
+        name: 'Sihirli C\u0327ember (Magic Circle)',
+        title: 'Sihirli C\u0327ember (Magic Circle)',
+      },
+      {
+        ...makeNote({}),
+        id: '05 - Bilgi Mimarisi/Kuramcılar - Kaynaklar - Kavramlar I\u0307lis\u0327ki Modeli.md',
+        path: '05 - Bilgi Mimarisi/Kuramcılar - Kaynaklar - Kavramlar I\u0307lis\u0327ki Modeli.md',
+        folder: '05 - Bilgi Mimarisi',
+        name: 'Kuramcılar - Kaynaklar - Kavramlar I\u0307lis\u0327ki Modeli',
+        title: 'Kuramcılar - Kaynaklar - Kavramlar I\u0307lis\u0327ki Modeli',
+      },
+    ];
+
+    expect(
+      resolveNoteByTarget(nfdNotes, 'Oyun ve Oyuncak Ayrımı (Huizinga & Barthes)')?.id
+    ).toBe(nfdNotes[0].id);
+    // Even a previously HTML-escaped target must resolve to the existing note
+    expect(
+      resolveNoteByTarget(nfdNotes, 'Oyun ve Oyuncak Ayrımı (Huizinga &amp; Barthes)')?.id
+    ).toBe(nfdNotes[0].id);
+    // macOS NFD filenames must resolve against NFC wikilinks
+    expect(
+      resolveNoteByTarget(nfdNotes, 'Sihirli Çember (Magic Circle)')?.id
+    ).toBe(nfdNotes[1].id);
+    expect(
+      resolveNoteByTarget(nfdNotes, 'Kuramcılar - Kaynaklar - Kavramlar İlişki Modeli')?.id
+    ).toBe(nfdNotes[2].id);
+    expect(
+      normalizeNoteMatchKey('Fotog\u0306raf ve Anlamlandırma Du\u0308zeyleri (Studium & Punctum)')
+    ).toBe(
+      normalizeNoteMatchKey('Fotoğraf ve Anlamlandırma Düzeyleri (Studium &amp; Punctum)')
+    );
+
+    // 3. Real scanVault end-to-end check with subfolder '&' + Turkish filenames
+    const vaultTmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-wikilink-'));
+    try {
+      const subDir = path.join(vaultTmpDir, '01 - Kavramsal Tartışmalar');
+      await fs.mkdir(subDir, { recursive: true });
+      await fs.writeFile(
+        path.join(subDir, 'Oyun ve Oyuncak Ayrımı (Huizinga & Barthes).md'),
+        '# Oyun ve Oyuncak Ayrımı (Huizinga & Barthes)\n\nİçerik.\n',
+        'utf8'
+      );
+      await fs.writeFile(
+        path.join(subDir, 'Fotoğraf ve Anlamlandırma Düzeyleri (Studium & Punctum).md'),
+        '# Fotoğraf ve Anlamlandırma Düzeyleri (Studium & Punctum)\n\nİçerik.\n',
+        'utf8'
+      );
+      await fs.writeFile(
+        path.join(vaultTmpDir, 'Ana İndeks.md'),
+        [
+          '- [[Oyun ve Oyuncak Ayrımı (Huizinga & Barthes)]]',
+          '- [[Fotoğraf ve Anlamlandırma Düzeyleri (Studium & Punctum)]]',
+        ].join('\n'),
+        'utf8'
+      );
+
+      clearVaultCache(vaultTmpDir);
+      const scanned = await scanVault(vaultTmpDir);
+      const huizinga = resolveNoteByTarget(
+        scanned.notes,
+        'Oyun ve Oyuncak Ayrımı (Huizinga & Barthes)'
+      );
+      const studium = resolveNoteByTarget(
+        scanned.notes,
+        'Fotoğraf ve Anlamlandırma Düzeyleri (Studium & Punctum)'
+      );
+      expect(huizinga).toBeDefined();
+      expect(studium).toBeDefined();
+      expect(scanned.backlinks[huizinga!.id]?.length).toBe(1);
+      expect(scanned.backlinks[studium!.id]?.length).toBe(1);
+    } finally {
+      await fs.rm(vaultTmpDir, { recursive: true, force: true });
     }
   });
 });

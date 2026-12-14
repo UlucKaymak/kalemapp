@@ -16,6 +16,7 @@ import { AppIcon } from '@/components/common/AppIcon';
 import { KalemLogo } from '@/components/common/KalemLogo';
 import { noteMatchesBase } from '@shared/baseEngine';
 import { buildNoteSearchIndex, queryNoteSearchIndex } from '@/lib/searchEngine';
+import { getMemberColorStyle, getMemberInitials } from '@/lib/memberUtils';
 import {
   AtSign,
   Check,
@@ -37,8 +38,10 @@ import {
   Pencil,
   Plus,
   Search,
+  Settings,
   TableProperties,
   Trash2,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react';
@@ -92,8 +95,9 @@ interface SideBarProps {
   onSwitchVault?: () => void;
   onOpenVaultProfile?: (path: string) => void;
   onOpenSettings?: (
-    section?: 'workbench' | 'interface' | 'templates' | 'vaults' | 'shortcuts'
+    section?: 'workbench' | 'interface' | 'templates' | 'vaults' | 'team' | 'shortcuts'
   ) => void;
+  onQuickCreateMember?: (name: string, role?: string) => Promise<void>;
   showNewPageButton?: boolean;
   showNewCanvasButton?: boolean;
   showNewBaseButton?: boolean;
@@ -146,6 +150,7 @@ export const SideBar: React.FC<SideBarProps> = ({
   onSwitchVault,
   onOpenVaultProfile,
   onOpenSettings,
+  onQuickCreateMember,
   showNewPageButton = true,
   showNewCanvasButton = true,
   showNewBaseButton = true,
@@ -156,6 +161,10 @@ export const SideBar: React.FC<SideBarProps> = ({
   onStartResize,
 }) => {
   const [vaultMenuOpen, setVaultMenuOpen] = useState(false);
+  const [quickAddMemberOpen, setQuickAddMemberOpen] = useState(false);
+  const [quickMemberName, setQuickMemberName] = useState('');
+  const [quickMemberRole, setQuickMemberRole] = useState('');
+  const [quickMemberSaving, setQuickMemberSaving] = useState(false);
   const vaultMenuRef = useRef<HTMLDivElement | null>(null);
   const closeVaultMenu = useCallback(() => setVaultMenuOpen(false), []);
   useDismissable(vaultMenuOpen, closeVaultMenu, vaultMenuRef);
@@ -173,7 +182,7 @@ export const SideBar: React.FC<SideBarProps> = ({
   const [secVault, setSecVault] = useState(true);
 
   // Search panel state
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
 
   // Tags panel state
@@ -249,15 +258,24 @@ export const SideBar: React.FC<SideBarProps> = ({
     });
   }, [notes, currentUserHandle, activeMember]);
 
+  const isEn = locale === 'en';
   const panelTitle =
     activePanel === 'explorer'
-      ? 'GEZGİN'
+      ? isEn
+        ? 'EXPLORER'
+        : 'GEZGİN'
       : activePanel === 'search'
-        ? 'ARA'
+        ? isEn
+          ? 'SEARCH'
+          : 'ARA'
         : activePanel === 'inbox'
-          ? 'MENTION & GÖREVLERİM'
+          ? isEn
+            ? 'TEAM & INBOX'
+            : 'EKİP & GELEN KUTUSU'
           : activePanel === 'tags'
-            ? 'ETİKETLER'
+            ? isEn
+              ? 'TAGS'
+              : 'ETİKETLER'
             : 'BASES';
 
   const renderTreeNode = (node: VaultTreeNode, depth = 0) => {
@@ -766,26 +784,129 @@ export const SideBar: React.FC<SideBarProps> = ({
         </div>
       )}
 
-      {/* ================= @INBOX PANEL ================= */}
+      {/* ================= @INBOX & TEAM PANEL ================= */}
       {activePanel === 'inbox' && (
         <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-          {/* Active Local Identity Selector */}
-          <div className="px-3 pb-2.5 border-b border-[var(--vsc-border)] space-y-1.5">
-            <label className="block text-[10.5px] uppercase tracking-wider text-[var(--text-muted)] font-semibold">
-              Yerel Profil (Ben Kimim?)
-            </label>
-            <select
-              value={currentUserHandle}
-              onChange={(e) => onSelectCurrentUser(e.target.value)}
-              className="w-full px-2 py-1.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)] cursor-pointer"
-            >
-              {members.length === 0 && <option value="">Üye bulunamadı</option>}
-              {members.map((m) => (
-                <option key={m.id} value={m.handle}>
-                  {m.name} (@{m.handle})
+          {/* Active Local Identity Selector & Team Settings Shortcut */}
+          <div className="px-3 pb-2.5 border-b border-[var(--vsc-border)] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-[10.5px] uppercase tracking-wider text-[var(--text-muted)] font-semibold">
+                {isEn ? 'Local Identity (Who am I?)' : 'Yerel Profil (Ben Kimim?)'}
+              </label>
+              <div className="flex items-center gap-1">
+                {onQuickCreateMember && (
+                  <button
+                    type="button"
+                    onClick={() => setQuickAddMemberOpen((v) => !v)}
+                    title={isEn ? 'Quick add member' : 'Hızlı üye ekle'}
+                    className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer"
+                  >
+                    <UserPlus size={12} />
+                  </button>
+                )}
+                {onOpenSettings && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenSettings('team')}
+                    title={isEn ? 'Team & Identity Settings' : 'Ekip & Kimlik Ayarları'}
+                    className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer"
+                  >
+                    <Settings size={12} />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {members.length > 0 ? (
+              <select
+                value={currentUserHandle}
+                onChange={(e) => onSelectCurrentUser(e.target.value)}
+                className="w-full px-2 py-1.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)] cursor-pointer"
+              >
+                <option value="">
+                  {isEn ? '— Select profile —' : '— Profil seç —'}
                 </option>
-              ))}
-            </select>
+                {members.map((m) => (
+                  <option key={m.id} value={m.handle}>
+                    {m.name} (@{m.handle})
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <div className="rounded-md border border-dashed border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]/50 p-2.5 space-y-2">
+                <p className="text-[11px] text-[var(--text-muted)] leading-snug">
+                  {isEn
+                    ? 'No team members yet. Add yourself to use @mentions, Inbox, and auto author tracking.'
+                    : 'Henüz kayıtlı üye yok. @mention, Gelen Kutusu ve otomatik yazarlık için kendini ekle.'}
+                </p>
+                {onQuickCreateMember && !quickAddMemberOpen && (
+                  <button
+                    type="button"
+                    onClick={() => setQuickAddMemberOpen(true)}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer transition"
+                  >
+                    <UserPlus size={11} />
+                    <span>{isEn ? 'Add First Member' : 'İlk Üyeyi Ekle'}</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {quickAddMemberOpen && onQuickCreateMember && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const clean = quickMemberName.trim();
+                  if (!clean || quickMemberSaving) return;
+                  setQuickMemberSaving(true);
+                  try {
+                    await onQuickCreateMember(clean, quickMemberRole.trim() || undefined);
+                    setQuickMemberName('');
+                    setQuickMemberRole('');
+                    setQuickAddMemberOpen(false);
+                  } finally {
+                    setQuickMemberSaving(false);
+                  }
+                }}
+                className="rounded-md border border-[var(--accent)]/45 bg-[var(--vsc-editor-bg)] p-2 space-y-1.5"
+              >
+                <input
+                  autoFocus
+                  type="text"
+                  value={quickMemberName}
+                  onChange={(e) => setQuickMemberName(e.target.value)}
+                  placeholder={isEn ? 'Full name (e.g. Alex)' : 'Ad soyad (örn. Uluç)'}
+                  className="w-full px-2 py-1 rounded border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)] outline-none"
+                />
+                <input
+                  type="text"
+                  value={quickMemberRole}
+                  onChange={(e) => setQuickMemberRole(e.target.value)}
+                  placeholder={isEn ? 'Role (optional)' : 'Rol (isteğe bağlı)'}
+                  className="w-full px-2 py-1 rounded border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)] outline-none"
+                />
+                <div className="flex items-center justify-end gap-1 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuickAddMemberOpen(false);
+                      setQuickMemberName('');
+                      setQuickMemberRole('');
+                    }}
+                    className="px-2 py-0.5 rounded text-[11px] text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] cursor-pointer"
+                  >
+                    {isEn ? 'Cancel' : 'İptal'}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={quickMemberSaving || !quickMemberName.trim()}
+                    className="px-2.5 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-50 text-[11px] font-medium cursor-pointer"
+                  >
+                    {isEn ? 'Add' : 'Ekle'}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
 
           <div className="flex-1 overflow-y-auto divide-y divide-[var(--vsc-border)]">
@@ -794,7 +915,7 @@ export const SideBar: React.FC<SideBarProps> = ({
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
                   <AtSign size={12} className="text-[var(--accent)]" />
-                  Mention&apos;lar ({myMentions.length})
+                  {isEn ? `Mentions (${myMentions.length})` : `Mention'lar (${myMentions.length})`}
                 </span>
                 {myMentions.some((m) => !readMentionIds.has(m.id)) && (
                   <button
@@ -803,14 +924,16 @@ export const SideBar: React.FC<SideBarProps> = ({
                     className="inline-flex items-center gap-1 text-[10.5px] text-[var(--accent)] hover:underline cursor-pointer"
                   >
                     <CheckCheck size={11} />
-                    Tümünü oku
+                    {isEn ? 'Mark all read' : 'Tümünü oku'}
                   </button>
                 )}
               </div>
 
               {myMentions.length === 0 ? (
                 <div className="text-xs text-[var(--text-muted)] italic">
-                  Henüz @{currentUserHandle || 'profil'} için mention yok.
+                  {isEn
+                    ? `No mentions for @${currentUserHandle || 'profile'} yet.`
+                    : `Henüz @${currentUserHandle || 'profil'} için mention yok.`}
                 </div>
               ) : (
                 <div className="space-y-1.5">
@@ -857,13 +980,15 @@ export const SideBar: React.FC<SideBarProps> = ({
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
                   <CheckCircle2 size={12} className="text-[var(--sage)]" />
-                  Bana Atananlar ({myAssignedTasks.length})
+                  {isEn
+                    ? `Assigned to Me (${myAssignedTasks.length})`
+                    : `Bana Atananlar (${myAssignedTasks.length})`}
                 </span>
               </div>
 
               {myAssignedTasks.length === 0 ? (
                 <div className="text-xs text-[var(--text-muted)] italic">
-                  Sana atanmış açık görev yok.
+                  {isEn ? 'No open tasks assigned to you.' : 'Sana atanmış açık görev yok.'}
                 </div>
               ) : (
                 <div className="space-y-1">
@@ -897,6 +1022,70 @@ export const SideBar: React.FC<SideBarProps> = ({
                       </div>
                     </button>
                   ))}
+                </div>
+              )}
+            </div>
+
+            {/* Section C: Team Directory */}
+            <div className="p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
+                  <Users size={12} className="text-[var(--accent)]" />
+                  {isEn ? `Team (${members.length})` : `Ekip (${members.length})`}
+                </span>
+                {onOpenSettings && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenSettings('team')}
+                    className="text-[10.5px] text-[var(--accent)] hover:underline cursor-pointer"
+                  >
+                    {isEn ? 'Manage' : 'Yönet'}
+                  </button>
+                )}
+              </div>
+
+              {members.length === 0 ? (
+                <div className="text-xs text-[var(--text-muted)] italic">
+                  {isEn ? 'No members listed.' : 'Listelenecek üye yok.'}
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  {members.map((m) => {
+                    const mStyle = getMemberColorStyle(m.color);
+                    const isMe =
+                      currentUserHandle.toLowerCase() === m.handle.toLowerCase();
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => onSelectNote(m.id)}
+                        className="w-full text-left px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] transition cursor-pointer flex items-center gap-2"
+                      >
+                        <span
+                          className="w-5 h-5 rounded-full text-[9px] font-bold flex items-center justify-center shrink-0"
+                          style={{ backgroundColor: mStyle.bg, color: mStyle.fg }}
+                        >
+                          {getMemberInitials(m.name)}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-medium text-[var(--text-primary)] truncate">
+                              {m.name}
+                            </span>
+                            {isMe && (
+                              <span className="px-1 rounded text-[9px] bg-[var(--accent-soft)] text-[var(--accent)] font-semibold shrink-0">
+                                {isEn ? 'You' : 'Ben'}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-[var(--text-muted)] truncate">
+                            @{m.handle}
+                            {m.role ? ` · ${m.role}` : ''}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>

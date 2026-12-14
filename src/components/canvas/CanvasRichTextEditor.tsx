@@ -44,6 +44,7 @@ import {
 } from '@/components/editor/MentionPopup';
 import { TagPopup, getTagChoices } from '@/components/editor/TagPopup';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { resolveBaseByTarget, resolveNoteByTarget } from '@shared/frontmatter';
 import { markdownToHtml, tiptapDocToMarkdown } from '@/lib/markdown';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
@@ -128,20 +129,12 @@ const CanvasActiveRichEditor: React.FC<{
         onTurnIntoPage(target);
         return;
       }
-      const lower = target.toLowerCase();
-      const foundBase = basesRef.current.find(
-        (b) => b.id.toLowerCase() === lower || b.name.toLowerCase() === lower
-      );
+      const foundBase = resolveBaseByTarget(basesRef.current, target);
       if (foundBase) {
         onOpenBase(foundBase.id);
         return;
       }
-      const foundNote = notesRef.current.find(
-        (n) =>
-          n.name.toLowerCase() === lower ||
-          n.title.toLowerCase() === lower ||
-          n.id.replace(/\.md$/i, '').toLowerCase() === lower
-      );
+      const foundNote = resolveNoteByTarget(notesRef.current, target);
       if (foundNote) onOpenNote(foundNote.id);
     },
     [onTurnIntoPage, onOpenBase, onOpenNote]

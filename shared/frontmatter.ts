@@ -1,5 +1,154 @@
 import { Document, isMap, isSeq, parse as parseYaml } from 'yaml';
-import type { BasePropertyDef, FrontmatterValue, NoteFrontmatter, NoteHeading } from './types';
+import type {
+  BaseConfig,
+  BasePropertyDef,
+  FrontmatterValue,
+  NoteFrontmatter,
+  NoteHeading,
+  NoteSummary,
+} from './types';
+
+export function decodeHtmlEntities(str: string): string {
+  if (!str || !str.includes('&')) return str;
+  return str.replace(
+    /&(?:amp|lt|gt|quot|apos|#39|#x27|#(\d+)|#x([0-9a-fA-F]+));/g,
+    (entity, dec?: string, hex?: string) => {
+      if (dec) {
+        const code = Number.parseInt(dec, 10);
+        return Number.isFinite(code) && code >= 0 && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : entity;
+      }
+      if (hex) {
+        const code = Number.parseInt(hex, 16);
+        return Number.isFinite(code) && code >= 0 && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : entity;
+      }
+      switch (entity) {
+        case '&amp;':
+          return '&';
+        case '&lt;':
+          return '<';
+        case '&gt;':
+          return '>';
+        case '&quot;':
+          return '"';
+        case '&apos;':
+        case '&#39;':
+        case '&#x27;':
+          return "'";
+        default:
+          return entity;
+      }
+    }
+  );
+}
+
+export function parseWikilinkInner(rawInner: string): {
+  target: string;
+  heading: string;
+  label: string;
+} | null {
+  const decoded = decodeHtmlEntities(rawInner);
+  const pipeIdx = decoded.indexOf('|');
+  const targetAndHeading = (pipeIdx >= 0 ? decoded.slice(0, pipeIdx) : decoded)
+    .replace(/\\$/, '')
+    .trim();
+  const alias = pipeIdx >= 0 ? decoded.slice(pipeIdx + 1).trim() : '';
+  const hashIdx = targetAndHeading.indexOf('#');
+  const target = (hashIdx >= 0 ? targetAndHeading.slice(0, hashIdx) : targetAndHeading)
+    .trim()
+    .normalize('NFC');
+  const heading = hashIdx >= 0 ? targetAndHeading.slice(hashIdx + 1).trim() : '';
+  if (!target) return null;
+  const label = (alias || target).normalize('NFC');
+  return { target, heading, label };
+}
+
+export function normalizeNoteMatchKey(value: string): string {
+  return decodeHtmlEntities(value)
+    .trim()
+    .replace(/\\$/, '')
+    .replace(/\\/g, '/')
+    .replace(/^\.?\//, '')
+    .replace(/\.md$/i, '')
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/\u0307/g, '')
+    .trim();
+}
+
+export function getNoteMatchKeys(
+  note: Pick<NoteSummary, 'id' | 'name' | 'title'>
+): string[] {
+  const keys = new Set<string>();
+  const add = (raw?: string) => {
+    if (!raw) return;
+    const key = normalizeNoteMatchKey(raw);
+    if (key) keys.add(key);
+  };
+  add(note.name);
+  add(note.title);
+  add(note.id);
+  const idBase = note.id.split('/').pop();
+  if (idBase) add(idBase);
+  return Array.from(keys);
+}
+
+export function resolveNoteByTarget<T extends Pick<NoteSummary, 'id' | 'name' | 'title'>>(
+  notes: T[],
+  target: string
+): T | undefined {
+  const tryMatch = (candidate: string): T | undefined => {
+    const key = normalizeNoteMatchKey(candidate);
+    if (!key) return undefined;
+    const exactId = notes.find((n) => normalizeNoteMatchKey(n.id) === key);
+    if (exactId) return exactId;
+    return notes.find((n) => getNoteMatchKeys(n).includes(key));
+  };
+
+  const direct = tryMatch(target);
+  if (direct) return direct;
+
+  const decoded = decodeHtmlEntities(target);
+  const hashIdx = decoded.indexOf('#');
+  if (hashIdx > 0) {
+    return tryMatch(decoded.slice(0, hashIdx));
+  }
+  return undefined;
+}
+
+export function getBaseMatchKeys(base: Pick<BaseConfig, 'id' | 'name'>): string[] {
+  const keys = new Set<string>();
+  const add = (raw?: string) => {
+    if (!raw) return;
+    const key = normalizeNoteMatchKey(raw);
+    if (key) {
+      keys.add(key);
+      const noExt = key.replace(/\.base$/i, '');
+      if (noExt) keys.add(noExt);
+    }
+  };
+  add(base.id);
+  add(base.name);
+  const idBase = base.id.split('/').pop();
+  if (idBase) add(idBase);
+  return Array.from(keys);
+}
+
+export function resolveBaseByTarget<T extends Pick<BaseConfig, 'id' | 'name'>>(
+  bases: T[],
+  target: string
+): T | undefined {
+  const key = normalizeNoteMatchKey(target);
+  if (!key) return undefined;
+  const keyNoExt = key.replace(/\.base$/i, '');
+  return bases.find((b) => {
+    const keys = getBaseMatchKeys(b);
+    return keys.includes(key) || (keyNoExt !== '' && keys.includes(keyNoExt));
+  });
+}
 
 const FRONTMATTER_REGEX = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 
@@ -124,11 +273,11 @@ export function extractWikilinks(markdown: string): string[] {
   const links = new Set<string>();
   // Strip fenced code blocks before scanning
   const stripped = markdown.replace(/```[\s\S]*?```/g, '').replace(/`[^`]+`/g, '');
-  const regex = /\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]/g;
+  const regex = /\[\[([^\]]+)\]\]/g;
   let match: RegExpExecArray | null;
   while ((match = regex.exec(stripped)) !== null) {
-    const target = match[1].trim();
-    if (target) links.add(target);
+    const parsed = parseWikilinkInner(match[1]);
+    if (parsed?.target) links.add(parsed.target);
   }
   return Array.from(links);
 }
@@ -223,10 +372,14 @@ export function countWords(markdown: string): number {
 }
 
 export function findBacklinkContext(markdown: string, targetName: string): string {
-  const lowerTarget = targetName.toLowerCase();
+  const normalizedTarget = normalizeNoteMatchKey(targetName);
   const lines = markdown.split(/\r?\n/);
   for (const line of lines) {
-    if (line.toLowerCase().includes(`[[${lowerTarget}`)) {
+    const normalizedLine = decodeHtmlEntities(line)
+      .normalize('NFC')
+      .toLowerCase()
+      .replace(/\u0307/g, '');
+    if (normalizedLine.includes(`[[${normalizedTarget}`)) {
       return line
         .replace(/^[-*>\s#]+/, '')
         .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, t, a) => a || t)

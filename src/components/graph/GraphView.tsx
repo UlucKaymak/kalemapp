@@ -11,6 +11,7 @@ import {
   type SimulationNodeDatum,
 } from 'd3-force';
 import type { NoteSummary, ThemeMode } from '@shared/types';
+import { getNoteMatchKeys, normalizeNoteMatchKey } from '@shared/frontmatter';
 import { AppIcon } from '@/components/common/AppIcon';
 import { InkLayer } from '@/components/common/InkLayer';
 import { useWorkspace } from '@/context/WorkspaceContext';
@@ -170,9 +171,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
   const { graphNodes, graphEdges, adjacency } = useMemo(() => {
     const noteByKey = new Map<string, NoteSummary>();
     for (const n of notes) {
-      noteByKey.set(n.name.toLowerCase(), n);
-      noteByKey.set(n.title.toLowerCase(), n);
-      noteByKey.set(n.id.replace(/\.md$/i, '').toLowerCase(), n);
+      for (const key of getNoteMatchKeys(n)) {
+        noteByKey.set(key, n);
+      }
     }
 
     const nodeMap = new Map<string, SimNode>();
@@ -205,11 +206,12 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
     for (const n of notes) {
       for (const link of n.outgoingLinks) {
-        const resolved = noteByKey.get(link.toLowerCase());
+        const linkKey = normalizeNoteMatchKey(link);
+        const resolved = noteByKey.get(linkKey);
         if (resolved) {
           addEdge(n.id, resolved.id, 'wikilink');
         } else if (showUnresolved) {
-          const ghostId = `unresolved:${link.toLowerCase()}`;
+          const ghostId = `unresolved:${linkKey}`;
           if (!nodeMap.has(ghostId)) {
             const parent = nodeMap.get(n.id);
             nodeMap.set(ghostId, {

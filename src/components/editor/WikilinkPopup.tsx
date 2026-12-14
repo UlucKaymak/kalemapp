@@ -1,5 +1,10 @@
 import React, { useMemo } from 'react';
 import type { BaseConfig, NoteSummary } from '@shared/types';
+import {
+  normalizeNoteMatchKey,
+  resolveBaseByTarget,
+  resolveNoteByTarget,
+} from '@shared/frontmatter';
 import { AppIcon } from '@/components/common/AppIcon';
 import { PlusCircle } from 'lucide-react';
 
@@ -17,14 +22,14 @@ export function getWikilinkChoices(
   bases: BaseConfig[],
   query: string
 ): WikilinkChoice[] {
-  const q = query.trim().toLowerCase();
+  const q = normalizeNoteMatchKey(query);
 
   const matchedBases = bases
     .filter(
       (b) =>
         !q ||
-        b.name.toLowerCase().includes(q) ||
-        b.id.toLowerCase().includes(q) ||
+        normalizeNoteMatchKey(b.name).includes(q) ||
+        normalizeNoteMatchKey(b.id).includes(q) ||
         'base'.includes(q)
     )
     .map<WikilinkChoice>((b) => ({
@@ -39,9 +44,9 @@ export function getWikilinkChoices(
     .filter(
       (n) =>
         !q ||
-        n.title.toLowerCase().includes(q) ||
-        n.name.toLowerCase().includes(q) ||
-        n.folder.toLowerCase().includes(q)
+        normalizeNoteMatchKey(n.title).includes(q) ||
+        normalizeNoteMatchKey(n.name).includes(q) ||
+        normalizeNoteMatchKey(n.folder).includes(q)
     )
     .slice(0, 8)
     .map<WikilinkChoice>((n) => ({
@@ -55,12 +60,8 @@ export function getWikilinkChoices(
 
   if (
     q &&
-    !bases.some(
-      (b) => b.id.toLowerCase() === q || b.name.toLowerCase() === q
-    ) &&
-    !notes.some(
-      (n) => n.name.toLowerCase() === q || n.title.toLowerCase() === q
-    )
+    !resolveBaseByTarget(bases, query) &&
+    !resolveNoteByTarget(notes, query)
   ) {
     matched.push({
       target: query.trim(),

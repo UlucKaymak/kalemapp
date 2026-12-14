@@ -186,6 +186,8 @@ export interface NoteFrontmatter {
   done?: boolean;
   created?: string;
   updated?: string;
+  created_by?: string;
+  last_edited_by?: string;
   [key: string]: FrontmatterValue;
 }
 
@@ -333,8 +335,38 @@ export interface MemberProfile {
   handle: string; // lowercase handle without @, e.g. "uluc"
   name: string;
   role?: string;
+  email?: string;
   icon?: string;
   color: string;
+}
+
+export interface TeamConfig {
+  version: 1;
+  enabled: boolean;
+  teamName?: string;
+  membersFolder: string;
+  autoAuthorMetadata: boolean;
+  updatedAt: number;
+}
+
+export interface CreateMemberPayload {
+  name: string;
+  handle?: string;
+  role?: string;
+  email?: string;
+  color?: string;
+  icon?: string;
+  folder?: string;
+}
+
+export interface UpdateMemberPayload {
+  id: string;
+  name?: string;
+  handle?: string;
+  role?: string;
+  email?: string;
+  color?: string;
+  icon?: string;
 }
 
 export interface MentionEntry {
@@ -357,6 +389,7 @@ export interface VaultIndex {
   /** @deprecated alias of bases */
   databases: BaseConfig[];
   members: MemberProfile[];
+  teamConfig?: TeamConfig;
   mentions: Record<string, MentionEntry[]>; // keyed by lowercase handle
   backlinks: Record<string, BacklinkEntry[]>;
   allTags: TagCount[];
@@ -539,6 +572,11 @@ export interface KalemAPI {
   deleteCanvas: (canvasId: string) => Promise<boolean>;
   readInk: (docKey: string) => Promise<InkDocument | null>;
   writeInk: (docKey: string, strokes: CanvasStroke[]) => Promise<InkDocument>;
+  getTeamConfig?: () => Promise<TeamConfig>;
+  saveTeamConfig?: (patch: Partial<TeamConfig>) => Promise<TeamConfig>;
+  createMember?: (payload: CreateMemberPayload) => Promise<MemberProfile>;
+  updateMember?: (payload: UpdateMemberPayload) => Promise<MemberProfile | null>;
+  deleteMember?: (memberId: string) => Promise<boolean>;
   saveAsset: (payload: {
     fileName: string;
     base64Data: string;

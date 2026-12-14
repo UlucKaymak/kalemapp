@@ -25,6 +25,29 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Ekip & Kimlik Yönetimi (Faz 1: Team Vault, Üye Dizini & Otomatik Yazarlık — `feat/team-collaboration`)
+- **Vault İçi Ekip Yapılandırması & Üye CRUD Motoru (`shared/types.ts`, `electron/vaultService.ts`, `electron/main.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
+  - `.kalem/team.json` sidecar yapılandırması (`enabled`, `teamName`, `membersFolder`, `autoAuthorMetadata`) eklendi; Git/Syncthing/iCloud üzerinden paylaşılan bir Vault klasörü açıldığında Ekip Vault modu otomatik algılanır.
+  - Her ekip üyesini yapılandırılmış klasörde (`Üyeler/` veya `Members/`) standart `.md` profil notu (`type: member`, `handle`, `role`, `email`, `color`, `icon`) olarak oluşturan, benzersiz `@handle` üreten, gövde içeriğini koruyarak güncelleyen (isim değiştiğinde `[[Wikilink]]` güncellemesiyle yeniden adlandıran) ve silen uçtan uca IPC + tarayıcı önizleme motoru eklendi (`team:get-config`, `team:save-config`, `team:create-member`, `team:update-member`, `team:delete-member`).
+- **Otomatik `created_by` & `last_edited_by` Yazarlık Takibi (`src/lib/memberUtils.ts`, `shared/baseEngine.ts`, `src/App.tsx`, `BasePropertyCell.tsx`, `PropertiesBar.tsx`):**
+  - Cihaza ve Vault'a özel **"Ben Kimim?"** kimliği (`kalem_current_user:<vaultPath>`) üzerinden not/Base kaydı oluşturma ve kaydetmede `created_by` / `last_edited_by` frontmatter alanları otomatik işlenir (anonim kişisel Vault'larda frontmatter'ı kirletmez).
+  - `BasePropertyCell` içinde `person`, `created_by` ve `last_edited_by` hücreleri gerçek üye adı, renkli baş harf avatarı ve tıklanabilir profil bağlantısıyla yenilendi; Türkçe/özel sütun adlarında (`olusturan` / `son_duzenleyen`) otomatik `created_by`/`last_edited_by` çözümlemesi eklendi.
+- **Ayarlar → Ekip & Kimlik + Vault Modu Geçişi (`TeamSettingsSection.tsx`, `SettingsView.tsx`, `SideBar.tsx`):**
+  - Ayarlara yeni **Ekip & Kimlik (`team`)** kategorisi eklendi: Kişisel ↔ Ekip Vault geçişi, Ekip Adı / Üyeler klasörü / otomatik yazarlık anahtarı, yerel cihaz kimliği seçici ve tam üye dizini yönetimi (`+ Üye Ekle`, düzenle, profil notunu aç, güvenli sil).
+  - **Ayarlar → Vaultlar** kartlarına `Kişisel / Ekip` rozetleri ve düzenleme formunda doğrudan tür geçişi eklendi.
+  - Sol **`@` Ekip & Gelen Kutusu (`SideBar.tsx`)** paneli tam TR/EN i18n desteği, hızlı `+ Üye Ekle` formu, Ayarlar → Ekip kısayolu ve tıklanabilir **Ekip Üyeleri** listesiyle yenilendi.
+- **Testler (`tests/team.test.ts`):** `.kalem/team.json` kalıcılığı, üye CRUD + çakışan handle ayrıştırma + gövde koruma, otomatik yazarlık ve yerelleştirilmiş `created_by`/`last_edited_by` çözümlemesi birim/entegrasyon testleriyle doğrulandı (50/50 test geçti).
+
+### 2026-12-14 — Wikilink HTML Entity Çift Kaçış (`&amp;`) ve macOS NFD/NFC Çözümleme Düzeltmesi
+- **Markdown → HTML Dönüşümü (`src/lib/markdown.ts`):**
+  - `[[Wikilink]]` ve `@[Mention]` ifadeleri `marked.parse` öncesinde (kod blokları ve satır içi kod aralıkları korunarak) işlenecek şekilde güncellendi; son işleme adımına da HTML entity çözümleme (`decodeHtmlEntities`) eklenerek `&` → `&amp;amp;` çift kaçış hatası ve tırnak/kesme (`&#39;`) kırılmaları tamamen giderildi.
+  - Tablo içi kaçışlı alias sözdizimi (`[[Hedef\|Etiket]]`) desteği eklendi.
+- **Unicode NFC/NFD & Alt Klasör Wikilink Çözümlemesi (`shared/frontmatter.ts`, `electron/vaultService.ts`, `src/lib/vaultClient.ts`, `src/App.tsx`, `WikilinkNode.tsx`, `InspectorPanel.tsx`, `GraphView.tsx`, `CanvasRichTextEditor.tsx`, `WikilinkPopup.tsx`):**
+  - Ortak `decodeHtmlEntities`, `parseWikilinkInner`, `normalizeNoteMatchKey`, `resolveNoteByTarget` ve `resolveBaseByTarget` yardımcıları eklendi; macOS dosya sisteminden gelen NFD Türkçe dosya adları (`ş`, `ç`, `ğ`, `ö`, `ü`, `İ`) ile NFC wikilink'ler ve alt klasörlerdeki mevcut sayfalar tüm görünümlerde (Editör, Backlinks, Problems, Graph, Inspector, Canvas, Wikilink Popup) tutarlı biçimde eşleştirildi.
+  - `handleNavigateWikilink` ve Problems panelindeki `onCreateMissingNote` akışı, yeni sayfa oluşturmadan önce Vault'u tazeleyip mevcut bir sayfa varsa yenisini oluşturmak yerine var olanı açacak şekilde sertleştirildi.
+- **Testler (`tests/core.test.ts`):**
+  - `&`, `'`, `"`, tablo alias'ları, macOS NFD/NFC Türkçe adları ve alt klasör backlink çözümlemesi için regresyon testleri eklendi.
+
 ### 2026-12-14 — Ayarlar Kategori Sıralaması & Tekilleştirme Güncellemesi
 - **Ayarlar Arayüzü (`src/components/vscode/SettingsView.tsx`, `src/lib/i18n.tsx`):**
   - Ayarlar sekmesindeki kategori sırası `Workbench` → `Vault` → `Interface` → `Templates` → `Shortcuts` → `Updates` olacak şekilde güncellendi.

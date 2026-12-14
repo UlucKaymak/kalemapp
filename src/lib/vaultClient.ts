@@ -15,9 +15,11 @@ import type {
   NoteFrontmatter,
   NoteSummary,
   TagCount,
+  TeamConfig,
   UpdateChannel,
   UpdateCheckResult,
   VaultIndex,
+  VaultKind,
   VaultTreeNode,
 } from '@shared/types';
 import {
@@ -28,6 +30,8 @@ import {
   extractUserMentions,
   extractWikilinks,
   findBacklinkContext,
+  getNoteMatchKeys,
+  normalizeNoteMatchKey,
   parseFrontmatter,
   serializeFrontmatter,
   slugifyHandle,
@@ -366,16 +370,16 @@ function createBrowserFallbackAPI(): KalemAPI {
 
     const lookup = new Map<string, NoteSummary>();
     for (const n of notes) {
-      lookup.set(n.name.toLowerCase(), n);
-      lookup.set(n.title.toLowerCase(), n);
-      lookup.set(n.id.replace(/\.md$/i, '').toLowerCase(), n);
+      for (const key of getNoteMatchKeys(n)) {
+        lookup.set(key, n);
+      }
     }
 
     const backlinks: Record<string, BacklinkEntry[]> = {};
     for (const src of notes) {
       const body = bodies.get(src.id) || '';
       for (const target of src.outgoingLinks) {
-        const dest = lookup.get(target.toLowerCase());
+        const dest = lookup.get(normalizeNoteMatchKey(target));
         if (!dest || dest.id === src.id) continue;
         if (!backlinks[dest.id]) backlinks[dest.id] = [];
         if (!backlinks[dest.id].some((b) => b.sourceId === src.id)) {
@@ -389,6 +393,42 @@ function createBrowserFallbackAPI(): KalemAPI {
       }
     }
 
+    const loadBrowserTeamConfig = (): TeamConfig => {
+      try {
+        const raw = localStorage.getItem('kalem_browser_team_config');
+        if (raw) {
+          const parsed = JSON.parse(raw) as Partial<TeamConfig>;
+          return {
+            version: 1,
+            enabled: Boolean(parsed.enabled),
+            teamName: typeof parsed.teamName === 'string' ? parsed.teamName : '',
+            membersFolder:
+              typeof parsed.membersFolder === 'string' && parsed.membersFolder.trim()
+                ? parsed.membersFolder.trim()
+                : 'Üyeler',
+            autoAuthorMetadata:
+              typeof parsed.autoAuthorMetadata === 'boolean'
+                ? parsed.autoAuthorMetadata
+                : true,
+            updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+          };
+        }
+      } catch {
+        // ignore
+      }
+      return {
+        version: 1,
+        enabled: false,
+        teamName: '',
+        membersFolder: 'Üyeler',
+        autoAuthorMetadata: true,
+        updatedAt: 0,
+      };
+    };
+
+    const teamConfig = loadBrowserTeamConfig();
+    const configuredMembersFolder = teamConfig.membersFolder.toLowerCase();
+
     // Members & Mentions
     const MEMBER_COLORS = ['terracotta', 'sage', 'ochre', 'slate', 'plum'];
     const members: MemberProfile[] = [];
@@ -399,18 +439,24 @@ function createBrowserFallbackAPI(): KalemAPI {
         String(n.frontmatter.type || '').toLowerCase() === 'member' ||
         fl === 'members' ||
         fl === 'üyeler' ||
-        fl === 'ekip';
+        fl === 'ekip' ||
+        (configuredMembersFolder !== '' && fl === configuredMembersFolder);
       if (!isMember) continue;
       const handle = slugifyHandle(String(n.frontmatter.handle || n.name || n.title));
       const profile: MemberProfile = {
         id: n.id,
         handle,
         name: n.title,
-        role: typeof n.frontmatter.role === 'string' ? n.frontmatter.role : undefined,
+        role: typeof n.frontmatter.role === 'string' && n.frontmatter.role.trim()
+          ? n.frontmatter.role.trim()
+          : undefined,
+        email: typeof n.frontmatter.email === 'string' && n.frontmatter.email.trim()
+          ? n.frontmatter.email.trim()
+          : undefined,
         icon: n.icon,
         color:
-          typeof n.frontmatter.color === 'string'
-            ? n.frontmatter.color
+          typeof n.frontmatter.color === 'string' && n.frontmatter.color.trim()
+            ? n.frontmatter.color.trim()
             : MEMBER_COLORS[members.length % MEMBER_COLORS.length],
       };
       members.push(profile);
@@ -466,10 +512,68 @@ function createBrowserFallbackAPI(): KalemAPI {
       bases,
       databases: bases,
       members,
+      teamConfig,
       mentions,
       backlinks,
       allTags,
     };
+  };
+
+  const getBrowserTeamConfig = (): TeamConfig => {
+    try {
+      const raw = localStorage.getItem('kalem_browser_team_config');
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<TeamConfig>;
+        return {
+          version: 1,
+          enabled: Boolean(parsed.enabled),
+          teamName: typeof parsed.teamName === 'string' ? parsed.teamName : '',
+          membersFolder:
+            typeof parsed.membersFolder === 'string' && parsed.membersFolder.trim()
+              ? parsed.membersFolder.trim()
+              : 'Üyeler',
+          autoAuthorMetadata:
+            typeof parsed.autoAuthorMetadata === 'boolean'
+              ? parsed.autoAuthorMetadata
+              : true,
+          updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+        };
+      }
+    } catch {
+      // ignore
+    }
+    return {
+      version: 1,
+      enabled: false,
+      teamName: '',
+      membersFolder: 'Üyeler',
+      autoAuthorMetadata: true,
+      updatedAt: 0,
+    };
+  };
+
+  const saveBrowserTeamConfig = (patch: Partial<TeamConfig>): TeamConfig => {
+    const cur = getBrowserTeamConfig();
+    const next: TeamConfig = {
+      version: 1,
+      enabled: typeof patch.enabled === 'boolean' ? patch.enabled : cur.enabled,
+      teamName: typeof patch.teamName === 'string' ? patch.teamName.trim() : cur.teamName,
+      membersFolder:
+        typeof patch.membersFolder === 'string' && patch.membersFolder.trim()
+          ? patch.membersFolder.trim()
+          : cur.membersFolder,
+      autoAuthorMetadata:
+        typeof patch.autoAuthorMetadata === 'boolean'
+          ? patch.autoAuthorMetadata
+          : cur.autoAuthorMetadata,
+      updatedAt: Date.now(),
+    };
+    try {
+      localStorage.setItem('kalem_browser_team_config', JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+    return next;
   };
 
   return {
@@ -477,30 +581,45 @@ function createBrowserFallbackAPI(): KalemAPI {
       typeof navigator !== 'undefined' && /win/i.test(navigator.platform)
         ? 'win32'
         : 'darwin',
-    getVaultInfo: async () => ({
-      vaultPath: 'Tarayıcı Önizleme Vault',
-      vaultName: 'Kalem Vault',
-      vaultKind: 'personal' as const,
-    }),
-    getVaultProfiles: async () => [
-      {
-        id: 'personal:browser',
-        name: 'Kalem Vault',
-        kind: 'personal' as const,
-        path: 'Tarayıcı Önizleme Vault',
-        lastOpenedAt: Date.now(),
-      },
-    ],
+    getVaultInfo: async () => {
+      const tc = getBrowserTeamConfig();
+      const kind: VaultKind = tc.enabled ? 'team' : 'personal';
+      return {
+        vaultPath: 'Tarayıcı Önizleme Vault',
+        vaultName: 'Kalem Vault',
+        vaultKind: kind,
+      };
+    },
+    getVaultProfiles: async () => {
+      const tc = getBrowserTeamConfig();
+      const kind: VaultKind = tc.enabled ? 'team' : 'personal';
+      return [
+        {
+          id: `${kind}:browser`,
+          name: 'Kalem Vault',
+          kind,
+          path: 'Tarayıcı Önizleme Vault',
+          lastOpenedAt: Date.now(),
+        },
+      ];
+    },
     openVaultProfile: async () => scan(),
-    updateVaultProfile: async (payload) => [
-      {
-        id: `personal:${payload.newPath || payload.path}`,
-        name: payload.name || 'Kalem Vault',
-        kind: 'personal' as const,
-        path: payload.newPath || payload.path,
-        lastOpenedAt: Date.now(),
-      },
-    ],
+    updateVaultProfile: async (payload) => {
+      if (payload.kind) {
+        saveBrowserTeamConfig({ enabled: payload.kind === 'team' });
+      }
+      const tc = getBrowserTeamConfig();
+      const kind: VaultKind = payload.kind ?? (tc.enabled ? 'team' : 'personal');
+      return [
+        {
+          id: `${kind}:${payload.newPath || payload.path}`,
+          name: payload.name || 'Kalem Vault',
+          kind,
+          path: payload.newPath || payload.path,
+          lastOpenedAt: Date.now(),
+        },
+      ];
+    },
     removeVaultProfile: async () => [],
     pickFolderPath: async () => null,
     selectVaultFolder: async () => null,
@@ -1100,6 +1219,104 @@ function createBrowserFallbackAPI(): KalemAPI {
     }),
     relaunchApp: async () => {
       if (typeof window !== 'undefined') window.location.reload();
+    },
+    getTeamConfig: async () => getBrowserTeamConfig(),
+    saveTeamConfig: async (patch) => saveBrowserTeamConfig(patch),
+    createMember: async (payload) => {
+      const cleanName = payload.name.trim();
+      const store = loadMemoryStore();
+      const tc = getBrowserTeamConfig();
+      const folder = (payload.folder?.trim() || tc.membersFolder || 'Üyeler').replace(
+        /^\/+|\/+$/g,
+        ''
+      );
+      const cur = scan();
+      const existingHandles = new Set(cur.members.map((m) => m.handle.toLowerCase()));
+      const baseHandle = slugifyHandle(payload.handle?.trim() || cleanName) || 'member';
+      let handle = baseHandle;
+      let i = 2;
+      while (existingHandles.has(handle)) {
+        handle = `${baseHandle}${i}`;
+        i += 1;
+      }
+      const colors = ['terracotta', 'sage', 'ochre', 'slate', 'plum'];
+      const color = payload.color?.trim() || colors[cur.members.length % colors.length];
+      const icon = payload.icon?.trim() || 'ms:person';
+      const fm: NoteFrontmatter = {
+        title: cleanName,
+        type: 'member',
+        handle,
+        color,
+        icon,
+        ...(payload.role?.trim() ? { role: payload.role.trim() } : {}),
+        ...(payload.email?.trim() ? { email: payload.email.trim() } : {}),
+      };
+      const safe = cleanName.replace(/[\\/:*?"<>|]/g, '-').trim() || 'Member';
+      let id = `${folder}/${safe}.md`;
+      let k = 2;
+      while (store.files[id]) {
+        id = `${folder}/${safe} ${k}.md`;
+        k += 1;
+      }
+      const now = Date.now();
+      store.files[id] = { raw: serializeFrontmatter(fm, ''), updatedAt: now, createdAt: now };
+      saveMemoryStore(store);
+      return {
+        id,
+        handle,
+        name: cleanName,
+        role: payload.role?.trim() || undefined,
+        email: payload.email?.trim() || undefined,
+        icon,
+        color,
+      };
+    },
+    updateMember: async (payload) => {
+      const store = loadMemoryStore();
+      const entry = store.files[payload.id];
+      if (!entry) return null;
+      const parsed = parseFrontmatter(entry.raw);
+      const nextFm: NoteFrontmatter = { ...parsed.frontmatter, type: 'member' };
+      const nextName = payload.name?.trim() || String(nextFm.title || payload.id);
+      nextFm.title = nextName;
+      if (payload.handle !== undefined) {
+        nextFm.handle = slugifyHandle(payload.handle.trim() || nextName);
+      }
+      if (payload.role !== undefined) {
+        if (payload.role.trim()) nextFm.role = payload.role.trim();
+        else delete nextFm.role;
+      }
+      if (payload.email !== undefined) {
+        if (payload.email.trim()) nextFm.email = payload.email.trim();
+        else delete nextFm.email;
+      }
+      if (payload.color?.trim()) nextFm.color = payload.color.trim();
+      if (payload.icon !== undefined) {
+        if (payload.icon.trim()) nextFm.icon = payload.icon.trim();
+        else delete nextFm.icon;
+      }
+      store.files[payload.id] = {
+        ...entry,
+        raw: serializeFrontmatter(nextFm, parsed.content),
+        updatedAt: Date.now(),
+      };
+      saveMemoryStore(store);
+      return {
+        id: payload.id,
+        handle: slugifyHandle(String(nextFm.handle || nextName)),
+        name: nextName,
+        role: typeof nextFm.role === 'string' ? nextFm.role : undefined,
+        email: typeof nextFm.email === 'string' ? nextFm.email : undefined,
+        icon: typeof nextFm.icon === 'string' ? nextFm.icon : undefined,
+        color: typeof nextFm.color === 'string' ? nextFm.color : 'terracotta',
+      };
+    },
+    deleteMember: async (memberId) => {
+      const store = loadMemoryStore();
+      if (!store.files[memberId]) return false;
+      delete store.files[memberId];
+      saveMemoryStore(store);
+      return true;
     },
     openExternalUrl: async (url) => {
       if (typeof window !== 'undefined' && /^https?:\/\//i.test(url)) {

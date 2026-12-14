@@ -1,5 +1,6 @@
 import { marked } from 'marked';
 import type { Node as PMNode } from '@tiptap/pm/model';
+import { decodeHtmlEntities, parseWikilinkInner } from '@shared/frontmatter';
 
 marked.setOptions({
   gfm: true,
@@ -14,18 +15,33 @@ function escapeAttr(str: string): string {
     .replace(/>/g, '&gt;');
 }
 
-function replaceInlineMentionsOutsideCode(line: string): string {
-  // Preserve inline code spans `...`
-  const segments = line.split(/(`[^`]+`)/g);
+function renderWikilinkSpan(rawInner: string, fallback: string): string {
+  const parsed = parseWikilinkInner(rawInner);
+  if (!parsed) return fallback;
+  const escapedTarget = escapeAttr(parsed.target);
+  const escapedLabel = escapeAttr(parsed.label);
+  return `<span data-type="wikilink" data-target="${escapedTarget}" data-label="${escapedLabel}">${escapedLabel}</span>`;
+}
+
+function replaceInlineTokensOutsideCode(line: string): string {
+  // Preserve inline code spans (`...`) and existing HTML tags (<...>)
+  const segments = line.split(/(`+[^`]*`+|<[^>]+>)/g);
   return segments
     .map((seg) => {
-      if (seg.startsWith('`')) return seg;
-      return seg.replace(
+      if (!seg || seg.startsWith('`') || seg.startsWith('<')) return seg;
+      let next = seg.replace(/\[\[([^\]]+)\]\]/g, (full, inner: string) =>
+        renderWikilinkSpan(inner, full)
+      );
+      next = next.replace(
         /@\[([^\]]+)\]\((member|date|base):([^)]+)\)/g,
         (_m, label: string, kind: string, id: string) => {
-          return `<span data-type="mention" data-mention-kind="${escapeAttr(kind)}" data-mention-id="${escapeAttr(id.trim())}" data-mention-label="${escapeAttr(label.trim())}">${kind === 'base' ? label.trim() : `@${label.trim()}`}</span>`;
+          const cleanLabel = decodeHtmlEntities(label).trim();
+          const cleanId = decodeHtmlEntities(id).trim();
+          const display = kind === 'base' ? cleanLabel : `@${cleanLabel}`;
+          return `<span data-type="mention" data-mention-kind="${escapeAttr(kind)}" data-mention-id="${escapeAttr(cleanId)}" data-mention-label="${escapeAttr(cleanLabel)}">${escapeAttr(display)}</span>`;
         }
       );
+      return next;
     })
     .join('');
 }
@@ -162,7 +178,7 @@ function preprocessObsidianSyntax(markdown: string): string {
         i += 1;
       }
       const innerHtml = marked.parse(
-        bodyLines.map(replaceInlineMentionsOutsideCode).join('\n') || ' '
+        bodyLines.map(replaceInlineTokensOutsideCode).join('\n') || ' '
       ) as string;
       const iconAttr = calloutIcon
         ? ` data-callout-icon="${escapeAttr(calloutIcon)}"`
@@ -196,7 +212,7 @@ function preprocessObsidianSyntax(markdown: string): string {
       const innerHtml = marked.parse(
         innerMd
           .split(/\r?\n/)
-          .map(replaceInlineMentionsOutsideCode)
+          .map(replaceInlineTokensOutsideCode)
           .join('\n') || ' '
       ) as string;
       output.push(
@@ -205,7 +221,7 @@ function preprocessObsidianSyntax(markdown: string): string {
       continue;
     }
 
-    output.push(replaceInlineMentionsOutsideCode(line));
+    output.push(replaceInlineTokensOutsideCode(line));
     i += 1;
   }
 
@@ -218,19 +234,17 @@ function transformInlineTokensInHtml(html: string): string {
   return parts
     .map((part) => {
       if (part.startsWith('<')) return part;
-      let next = part.replace(
-        /\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]/g,
-        (_m, target: string, alias?: string) => {
-          const cleanTarget = target.trim();
-          const cleanLabel = (alias || cleanTarget).trim();
-          return `<span data-type="wikilink" data-target="${escapeAttr(cleanTarget)}" data-label="${escapeAttr(cleanLabel)}">${cleanLabel}</span>`;
-        }
+      let next = part.replace(/\[\[([^\]]+)\]\]/g, (full, inner: string) =>
+        renderWikilinkSpan(inner, full)
       );
       // Structured user, date & base mentions: @[Label](member|date|base:id)
       next = next.replace(
         /@\[([^\]]+)\]\((member|date|base):([^)]+)\)/g,
         (_m, label: string, kind: string, id: string) => {
-          return `<span data-type="mention" data-mention-kind="${escapeAttr(kind)}" data-mention-id="${escapeAttr(id.trim())}" data-mention-label="${escapeAttr(label.trim())}">${kind === 'base' ? label.trim() : `@${label.trim()}`}</span>`;
+          const cleanLabel = decodeHtmlEntities(label).trim();
+          const cleanId = decodeHtmlEntities(id).trim();
+          const display = kind === 'base' ? cleanLabel : `@${cleanLabel}`;
+          return `<span data-type="mention" data-mention-kind="${escapeAttr(kind)}" data-mention-id="${escapeAttr(cleanId)}" data-mention-label="${escapeAttr(cleanLabel)}">${escapeAttr(display)}</span>`;
         }
       );
       next = next.replace(/==([^=\n]+)==/g, '<mark>$1</mark>');

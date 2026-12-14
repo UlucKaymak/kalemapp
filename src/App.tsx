@@ -5,22 +5,37 @@ import type {
   AppearanceMode,
   CanvasData,
   CanvasDocument,
+  CreateMemberPayload,
   DatabaseConfig,
   ExternalOpenTarget,
   LocaleSetting,
   NoteDocument,
   NoteFrontmatter,
+  TeamConfig,
   ThemeMode,
   ThemeStyleId,
   UpdateApplyOptions,
   UpdateApplyResult,
   UpdateChannel,
   UpdateCheckResult,
+  UpdateMemberPayload,
   UpdateProgressEvent,
   VaultIndex,
   VaultKind,
   VaultProfile,
 } from '@shared/types';
+import {
+  applyAutoAuthorOnCreate,
+  applyAutoAuthorOnSave,
+} from '@/lib/memberUtils';
+import {
+  decodeHtmlEntities,
+  getBaseMatchKeys,
+  getNoteMatchKeys,
+  normalizeNoteMatchKey,
+  resolveBaseByTarget,
+  resolveNoteByTarget,
+} from '@shared/frontmatter';
 import { getVaultClient } from '@/lib/vaultClient';
 import {
   applyThemeAndAccentToDom,
@@ -517,7 +532,7 @@ export const App: React.FC = () => {
   }, []);
   useDismissable(modal !== null, closeModal);
 
-  // Local-first "Who am I?" user identity & read @mention tracking
+  // Local-first "Who am I?" user identity (per-vault) & read @mention tracking
   const [currentUserHandle, setCurrentUserHandle] = useState<string>(() => {
     return localStorage.getItem('terracota_current_user') || '';
   });
@@ -532,17 +547,47 @@ export const App: React.FC = () => {
     }
   });
 
-  useEffect(() => {
-    if (currentUserHandle) {
-      localStorage.setItem('terracota_current_user', currentUserHandle);
-    }
-  }, [currentUserHandle]);
+  const handleSelectCurrentUser = useCallback(
+    (handle: string) => {
+      setCurrentUserHandle(handle);
+      if (vault?.vaultPath) {
+        localStorage.setItem(`kalem_current_user:${vault.vaultPath}`, handle);
+      }
+      if (handle) {
+        localStorage.setItem('terracota_current_user', handle);
+      } else {
+        localStorage.removeItem('terracota_current_user');
+      }
+    },
+    [vault?.vaultPath]
+  );
 
   useEffect(() => {
-    if (!currentUserHandle && vault && vault.members.length > 0) {
-      setCurrentUserHandle(vault.members[0].handle);
+    if (!vault) return;
+    const perVaultKey = `kalem_current_user:${vault.vaultPath}`;
+    const storedForVault = localStorage.getItem(perVaultKey);
+    if (storedForVault !== null) {
+      if (
+        storedForVault === '' ||
+        vault.members.some((m) => m.handle.toLowerCase() === storedForVault.toLowerCase())
+      ) {
+        if (storedForVault !== currentUserHandle) {
+          setCurrentUserHandle(storedForVault);
+        }
+        return;
+      }
     }
-  }, [vault, currentUserHandle]);
+    if (!currentUserHandle && vault.members.length > 0) {
+      const firstHandle = vault.members[0].handle;
+      setCurrentUserHandle(firstHandle);
+      localStorage.setItem(perVaultKey, firstHandle);
+    }
+  }, [vault?.vaultPath, vault?.members.length]);
+
+  const autoAuthorEnabled = useMemo(() => {
+    if (!currentUserHandle) return false;
+    return vault?.teamConfig?.autoAuthorMetadata ?? true;
+  }, [currentUserHandle, vault?.teamConfig?.autoAuthorMetadata]);
 
   const markMentionRead = useCallback((mentionId: string) => {
     setReadMentionIds((prev) => {
@@ -1142,10 +1187,15 @@ export const App: React.FC = () => {
         titleOverride: options?.titleOverride,
         extraFrontmatter: options?.extraFrontmatter,
       });
+      const stampedFrontmatter = applyAutoAuthorOnCreate(
+        rendered.frontmatter,
+        currentUserHandle,
+        autoAuthorEnabled
+      );
       const created = await client.createNote({
         folder: rendered.folder,
         title: rendered.title,
-        frontmatter: rendered.frontmatter,
+        frontmatter: stampedFrontmatter,
         content: rendered.content,
       });
       const index = await client.scanVault();
@@ -1160,7 +1210,7 @@ export const App: React.FC = () => {
       if (target === 'split') setSplitEditorMode('rich');
       else setEditorMode('rich');
     },
-    [client, openTabInGroup, templateSettings, locale]
+    [client, openTabInGroup, templateSettings, locale, currentUserHandle, autoAuthorEnabled]
   );
 
   const handleCreateNote = useCallback(
@@ -1187,10 +1237,15 @@ export const App: React.FC = () => {
         }
       }
 
+      const stampedFrontmatter = applyAutoAuthorOnCreate(
+        frontmatter,
+        currentUserHandle,
+        autoAuthorEnabled
+      );
       const created = await client.createNote({
         folder,
         title,
-        frontmatter: frontmatter ? { ...frontmatter } : {},
+        frontmatter: stampedFrontmatter,
         content: '',
       });
       const index = await client.scanVault();
@@ -1205,7 +1260,14 @@ export const App: React.FC = () => {
       if (target === 'split') setSplitEditorMode('rich');
       else setEditorMode('rich');
     },
-    [client, openTabInGroup, templateSettings, handleCreateNoteFromTemplate]
+    [
+      client,
+      openTabInGroup,
+      templateSettings,
+      handleCreateNoteFromTemplate,
+      currentUserHandle,
+      autoAuthorEnabled,
+    ]
   );
 
   const handleCreateCanvas = useCallback(
@@ -1360,7 +1422,13 @@ export const App: React.FC = () => {
 
   const handleSaveNote = useCallback(
     async (noteId: string, content: string, frontmatter: NoteFrontmatter) => {
-      const updated = await client.writeNote(noteId, { content, frontmatter });
+      const stampedFrontmatter = noteId.startsWith('ext::')
+        ? frontmatter
+        : applyAutoAuthorOnSave(frontmatter, currentUserHandle, autoAuthorEnabled);
+      const updated = await client.writeNote(noteId, {
+        content,
+        frontmatter: stampedFrontmatter,
+      });
       setLoadedNotes((prev) => ({ ...prev, [noteId]: updated }));
       const syncTab = (list: EditorTab[]) =>
         list.map((t) =>
@@ -1375,7 +1443,7 @@ export const App: React.FC = () => {
         setVault(index);
       }
     },
-    [client]
+    [client, currentUserHandle, autoAuthorEnabled]
   );
 
   const handleSaveNoteRaw = useCallback(
@@ -1536,39 +1604,56 @@ export const App: React.FC = () => {
   const handleNavigateWikilink = useCallback(
     async (target: string) => {
       if (!vault) return;
-      const lower = target.toLowerCase();
-      const lowerNoExt = lower.replace(/\.base$/i, '');
-      const foundBase = vault.bases.find(
-        (b) =>
-          b.id.toLowerCase() === lower ||
-          b.id.replace(/\.base$/i, '').toLowerCase() === lowerNoExt ||
-          b.name.toLowerCase() === lower
-      );
+      const cleanTarget = decodeHtmlEntities(target).trim().normalize('NFC');
+      if (!cleanTarget) return;
+
+      const foundBase = resolveBaseByTarget(vault.bases, cleanTarget);
       if (foundBase) {
         openDatabase(foundBase.id, foundBase);
         return;
       }
 
-      const found = vault.notes.find(
-        (n) =>
-          n.name.toLowerCase() === lower ||
-          n.title.toLowerCase() === lower ||
-          n.id.replace(/\.md$/i, '').toLowerCase() === lower
-      );
+      const found = resolveNoteByTarget(vault.notes, cleanTarget);
       if (found) {
         await openNote(found.id);
-      } else {
-        await handleCreateNote('', target);
+        return;
       }
+
+      // Re-scan vault before creating a new note to prevent duplicates when a page
+      // already exists in any folder or was recently synced externally (e.g. iCloud).
+      const freshVault = await client.scanVault();
+      setVault(freshVault);
+
+      const freshBase = resolveBaseByTarget(freshVault.bases, cleanTarget);
+      if (freshBase) {
+        openDatabase(freshBase.id, freshBase);
+        return;
+      }
+
+      const freshNote = resolveNoteByTarget(freshVault.notes, cleanTarget);
+      if (freshNote) {
+        await openNote(freshNote.id);
+        return;
+      }
+
+      const hashIdx = cleanTarget.indexOf('#');
+      const createTitle = (hashIdx > 0 ? cleanTarget.slice(0, hashIdx) : cleanTarget).trim();
+      if (!createTitle) return;
+      await handleCreateNote('', createTitle);
     },
-    [vault, openDatabase, openNote, handleCreateNote]
+    [vault, client, openDatabase, openNote, handleCreateNote]
   );
 
   const handleUpdateRecordFrontmatter = useCallback(
     async (noteId: string, patch: Partial<NoteFrontmatter>) => {
       const existing = await client.readNote(noteId);
       if (!existing) return;
-      const nextFm: NoteFrontmatter = { ...existing.frontmatter, ...patch };
+      const mergedFm: NoteFrontmatter = { ...existing.frontmatter, ...patch };
+      const nextFm = applyAutoAuthorOnSave(
+        mergedFm,
+        currentUserHandle,
+        autoAuthorEnabled
+      );
       const updated = await client.writeNote(noteId, {
         content: existing.content,
         frontmatter: nextFm,
@@ -1577,15 +1662,20 @@ export const App: React.FC = () => {
       const index = await client.scanVault();
       setVault(index);
     },
-    [client]
+    [client, currentUserHandle, autoAuthorEnabled]
   );
 
   const handleCreateDatabaseRecord = useCallback(
     async (folder: string, title: string, frontmatter: NoteFrontmatter) => {
+      const stampedFrontmatter = applyAutoAuthorOnCreate(
+        frontmatter,
+        currentUserHandle,
+        autoAuthorEnabled
+      );
       const created = await client.createNote({
         folder,
         title,
-        frontmatter,
+        frontmatter: stampedFrontmatter,
         content: '',
       });
       const index = await client.scanVault();
@@ -1593,7 +1683,7 @@ export const App: React.FC = () => {
       setLoadedNotes((prev) => ({ ...prev, [created.id]: created }));
       setPeekNoteId(created.id);
     },
-    [client]
+    [client, currentUserHandle, autoAuthorEnabled]
   );
 
   const handleSaveCanvas = useCallback(
@@ -1836,7 +1926,11 @@ export const App: React.FC = () => {
       setVaultProfiles(updated);
       const nextPath = payload.newPath?.trim();
       if (vault && payload.path === vault.vaultPath) {
-        if (payload.kind) setVaultKind(payload.kind);
+        if (payload.kind) {
+          setVaultKind(payload.kind);
+          const refreshed = await client.scanVault();
+          setVault(refreshed);
+        }
         if (nextPath && nextPath !== payload.path) {
           const switched = await client.openVaultProfile(nextPath);
           if (switched) {
@@ -1855,6 +1949,68 @@ export const App: React.FC = () => {
       setVaultProfiles(updated);
     },
     [client]
+  );
+
+  const handleSaveTeamConfig = useCallback(
+    async (patch: Partial<TeamConfig>) => {
+      if (!client.saveTeamConfig) return;
+      const saved = await client.saveTeamConfig(patch);
+      if (typeof patch.enabled === 'boolean') {
+        setVaultKind(saved.enabled ? 'team' : 'personal');
+      }
+      const [index, profiles] = await Promise.all([
+        client.scanVault(),
+        client.getVaultProfiles(),
+      ]);
+      setVault(index);
+      setVaultProfiles(profiles);
+    },
+    [client]
+  );
+
+  const handleCreateMember = useCallback(
+    async (payload: CreateMemberPayload) => {
+      if (!client.createMember) return null;
+      const created = await client.createMember(payload);
+      const index = await client.scanVault();
+      setVault(index);
+      return created;
+    },
+    [client]
+  );
+
+  const handleUpdateMember = useCallback(
+    async (payload: UpdateMemberPayload) => {
+      if (!client.updateMember) return null;
+      const updated = await client.updateMember(payload);
+      const index = await client.scanVault();
+      setVault(index);
+      return updated;
+    },
+    [client]
+  );
+
+  const handleDeleteMember = useCallback(
+    async (memberId: string) => {
+      if (!client.deleteMember) return false;
+      const ok = await client.deleteMember(memberId);
+      if (ok) {
+        const index = await client.scanVault();
+        setVault(index);
+      }
+      return ok;
+    },
+    [client]
+  );
+
+  const handleQuickCreateMember = useCallback(
+    async (name: string, role?: string) => {
+      const created = await handleCreateMember({ name, role });
+      if (created && !currentUserHandle) {
+        handleSelectCurrentUser(created.handle);
+      }
+    },
+    [handleCreateMember, currentUserHandle, handleSelectCurrentUser]
   );
 
   // Native Electron Application Menu IPC Actions
@@ -2042,18 +2198,19 @@ export const App: React.FC = () => {
     if (!vault) return [];
     const validTargets = new Set<string>();
     for (const n of vault.notes) {
-      validTargets.add(n.name.toLowerCase());
-      validTargets.add(n.title.toLowerCase());
-      validTargets.add(n.id.replace(/\.md$/i, '').toLowerCase());
+      for (const key of getNoteMatchKeys(n)) {
+        validTargets.add(key);
+      }
     }
     for (const b of vault.bases) {
-      validTargets.add(b.name.toLowerCase());
-      validTargets.add(b.id.toLowerCase());
+      for (const key of getBaseMatchKeys(b)) {
+        validTargets.add(key);
+      }
     }
     const problems: VaultProblem[] = [];
     for (const n of vault.notes) {
       for (const link of n.outgoingLinks) {
-        if (!validTargets.has(link.toLowerCase())) {
+        if (!validTargets.has(normalizeNoteMatchKey(link))) {
           problems.push({
             id: `broken:${n.id}:${link}`,
             kind: 'broken-link',
@@ -2369,12 +2526,13 @@ export const App: React.FC = () => {
             onDeleteFolder={handleDeleteFolder}
             onRevealInFileManager={(relPath) => client.revealInFileManager(relPath)}
             platform={client.platform}
-            onSelectCurrentUser={setCurrentUserHandle}
+            onSelectCurrentUser={handleSelectCurrentUser}
             onMarkMentionRead={markMentionRead}
             onMarkAllMentionsRead={markAllMentionsRead}
             onSwitchVault={handleSwitchVault}
             onOpenVaultProfile={handleOpenVaultProfile}
             onOpenSettings={openSettingsTab}
+            onQuickCreateMember={handleQuickCreateMember}
             onStartResize={handleStartResize}
           />
         )}
@@ -2611,6 +2769,17 @@ export const App: React.FC = () => {
                     onApplyUpdate={handleApplyUpdate}
                     onRelaunchApp={handleRelaunchApp}
                     onOpenExternalUrl={handleOpenExternalUrl}
+                    teamConfig={vault.teamConfig}
+                    members={vault.members}
+                    mentions={vault.mentions}
+                    notes={vault.notes}
+                    currentUserHandle={currentUserHandle}
+                    onSelectCurrentUser={handleSelectCurrentUser}
+                    onSaveTeamConfig={handleSaveTeamConfig}
+                    onCreateMember={handleCreateMember}
+                    onUpdateMember={handleUpdateMember}
+                    onDeleteMember={handleDeleteMember}
+                    onOpenNote={openNote}
                   />
                 )}
 
@@ -2866,6 +3035,17 @@ export const App: React.FC = () => {
                           onApplyUpdate={handleApplyUpdate}
                           onRelaunchApp={handleRelaunchApp}
                           onOpenExternalUrl={handleOpenExternalUrl}
+                          teamConfig={vault.teamConfig}
+                          members={vault.members}
+                          mentions={vault.mentions}
+                          notes={vault.notes}
+                          currentUserHandle={currentUserHandle}
+                          onSelectCurrentUser={handleSelectCurrentUser}
+                          onSaveTeamConfig={handleSaveTeamConfig}
+                          onCreateMember={handleCreateMember}
+                          onUpdateMember={handleUpdateMember}
+                          onDeleteMember={handleDeleteMember}
+                          onOpenNote={(id) => openNote(id, 'split')}
                         />
                       )}
                       {splitTab.kind === 'home' && (
@@ -3028,7 +3208,7 @@ export const App: React.FC = () => {
               onResize={setBottomPanelHeight}
               onClose={() => setBottomPanelOpen(false)}
               onOpenNote={openNote}
-              onCreateMissingNote={(title) => handleCreateNote('', title)}
+              onCreateMissingNote={(title) => handleNavigateWikilink(title)}
               onClearLogs={() => setOutputLogs([])}
             />
           )}

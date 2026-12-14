@@ -24,13 +24,16 @@ import {
   GITHUB_TOKEN_SECRET_KEY,
 } from './updaterService';
 import type {
+  CreateMemberPayload,
   DatabaseConfig,
   EmbeddedBuildMeta,
   ExternalOpenTarget,
   NoteFrontmatter,
   ResolvedLocale,
+  TeamConfig,
   UpdateApplyOptions,
   UpdateChannel,
+  UpdateMemberPayload,
   VaultKind,
   VaultProfile,
 } from '../shared/types';
@@ -52,16 +55,19 @@ import {
   createCanvas,
   createDatabase,
   createFolder,
+  createMember,
   createNote,
   deleteCanvas,
   deleteDatabase,
   deleteFolder,
+  deleteMember,
   deleteNote,
   ensureStarterVault,
   moveNote,
   readCanvas,
   readInk,
   readNote,
+  readTeamConfig,
   renameCanvas,
   renameDatabase,
   renameNote,
@@ -69,10 +75,12 @@ import {
   saveAssetBuffer,
   scanVault,
   updateDatabaseConfig,
+  updateMember,
   writeCanvas,
   writeInk,
   writeNote,
   writeNoteRaw,
+  writeTeamConfig,
 } from './vaultService';
 
 protocol.registerSchemesAsPrivileged([
@@ -237,8 +245,9 @@ async function initVault() {
   const cfg = await loadConfig();
   const defaultVault = path.join(app.getPath('documents'), 'Kalem Vault');
   activeVaultPath = cfg.vaultPath || defaultVault;
-  activeVaultKind = cfg.vaultKind || 'personal';
   activeLocale = app.getLocale().toLowerCase().startsWith('tr') ? 'tr' : 'en';
+  const teamCfg = await readTeamConfig(activeVaultPath, activeLocale);
+  activeVaultKind = teamCfg.enabled ? 'team' : cfg.vaultKind || 'personal';
 
   await ensureStarterVault(activeVaultPath, activeLocale);
   await recordVaultProfile(activeVaultPath, activeVaultKind);
@@ -475,7 +484,8 @@ function registerIpcHandlers() {
     const match = (cfg.recentVaults || []).find((p) => p.path === targetPath);
     clearVaultCache(activeVaultPath);
     activeVaultPath = targetPath;
-    activeVaultKind = match?.kind || 'personal';
+    const teamCfg = await readTeamConfig(activeVaultPath, activeLocale);
+    activeVaultKind = teamCfg.enabled ? 'team' : match?.kind || 'personal';
     await ensureStarterVault(activeVaultPath, activeLocale);
     await recordVaultProfile(activeVaultPath, activeVaultKind);
     await startWatcher(activeVaultPath);
@@ -509,6 +519,17 @@ function registerIpcHandlers() {
       );
       if (payload.path === activeVaultPath && payload.kind) {
         activeVaultKind = payload.kind;
+      }
+      if (payload.kind) {
+        try {
+          await writeTeamConfig(
+            resolvedNewPath,
+            { enabled: payload.kind === 'team' },
+            activeLocale
+          );
+        } catch {
+          // non-fatal if target vault folder is temporarily unreachable
+        }
       }
       await saveConfig({
         ...cfg,
@@ -550,7 +571,8 @@ function registerIpcHandlers() {
 
     clearVaultCache(activeVaultPath);
     activeVaultPath = result.filePaths[0];
-    activeVaultKind = 'personal';
+    const teamCfg = await readTeamConfig(activeVaultPath, activeLocale);
+    activeVaultKind = teamCfg.enabled ? 'team' : 'personal';
     await ensureStarterVault(activeVaultPath, activeLocale);
     await recordVaultProfile(activeVaultPath, activeVaultKind);
     await startWatcher(activeVaultPath);
@@ -777,6 +799,44 @@ function registerIpcHandlers() {
       return writeInk(activeVaultPath, docKey, strokes);
     }
   );
+
+  ipcMain.handle('team:get-config', async () =>
+    readTeamConfig(activeVaultPath, activeLocale)
+  );
+
+  ipcMain.handle(
+    'team:save-config',
+    async (_event, patch: Partial<TeamConfig>) => {
+      suppressWatchBriefly();
+      const saved = await writeTeamConfig(activeVaultPath, patch, activeLocale);
+      if (typeof patch.enabled === 'boolean') {
+        activeVaultKind = saved.enabled ? 'team' : 'personal';
+        await recordVaultProfile(activeVaultPath, activeVaultKind);
+      }
+      return saved;
+    }
+  );
+
+  ipcMain.handle(
+    'team:create-member',
+    async (_event, payload: CreateMemberPayload) => {
+      suppressWatchBriefly();
+      return createMember(activeVaultPath, payload, activeLocale);
+    }
+  );
+
+  ipcMain.handle(
+    'team:update-member',
+    async (_event, payload: UpdateMemberPayload) => {
+      suppressWatchBriefly();
+      return updateMember(activeVaultPath, payload);
+    }
+  );
+
+  ipcMain.handle('team:delete-member', async (_event, memberId: string) => {
+    suppressWatchBriefly();
+    return deleteMember(activeVaultPath, memberId);
+  });
 
   ipcMain.handle(
     'asset:save',

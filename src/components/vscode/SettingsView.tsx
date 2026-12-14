@@ -4,13 +4,19 @@ import type {
   AccentColorPreset,
   AppBuildInfo,
   AppearanceMode,
+  CreateMemberPayload,
   LocaleSetting,
+  MemberProfile,
+  MentionEntry,
+  NoteSummary,
+  TeamConfig,
   ThemeMode,
   ThemeStyleId,
   UpdateApplyOptions,
   UpdateApplyResult,
   UpdateChannel,
   UpdateCheckResult,
+  UpdateMemberPayload,
   UpdateProgressEvent,
   VaultKind,
   VaultProfile,
@@ -22,6 +28,7 @@ import {
   type NewPageButtonSlot,
 } from '@/lib/interfacePrefs';
 import type { NoteTemplateSettings } from '@/lib/noteTemplates';
+import { TeamSettingsSection } from './TeamSettingsSection';
 import { TemplateSettingsSection } from './TemplateSettingsSection';
 import { UpdateSettingsSection } from './UpdateSettingsSection';
 import {
@@ -51,11 +58,13 @@ import {
   SlidersHorizontal,
   Sun,
   Trash2,
+  Users,
 } from 'lucide-react';
 
 export type SettingsCategory =
   | 'workbench'
   | 'vaults'
+  | 'team'
   | 'interface'
   | 'templates'
   | 'shortcuts'
@@ -118,6 +127,17 @@ interface SettingsViewProps {
   onApplyUpdate?: (options?: UpdateApplyOptions) => void | Promise<unknown>;
   onRelaunchApp?: () => void | Promise<unknown>;
   onOpenExternalUrl?: (url: string) => void | Promise<unknown>;
+  teamConfig?: TeamConfig;
+  members?: MemberProfile[];
+  mentions?: Record<string, MentionEntry[]>;
+  notes?: NoteSummary[];
+  currentUserHandle?: string;
+  onSelectCurrentUser?: (handle: string) => void;
+  onSaveTeamConfig?: (patch: Partial<TeamConfig>) => Promise<void> | void;
+  onCreateMember?: (payload: CreateMemberPayload) => Promise<MemberProfile | null>;
+  onUpdateMember?: (payload: UpdateMemberPayload) => Promise<MemberProfile | null>;
+  onDeleteMember?: (memberId: string) => Promise<boolean>;
+  onOpenNote?: (noteId: string) => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -172,6 +192,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onApplyUpdate,
   onRelaunchApp,
   onOpenExternalUrl,
+  teamConfig,
+  members = [],
+  mentions = {},
+  notes = [],
+  currentUserHandle = '',
+  onSelectCurrentUser,
+  onSaveTeamConfig,
+  onCreateMember,
+  onUpdateMember,
+  onDeleteMember,
+  onOpenNote,
 }) => {
   const { t, locale, localeSetting, setLocaleSetting } = useI18n();
   const [category, setCategory] = useState<SettingsCategory>(initialCategory);
@@ -180,6 +211,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [editingProfilePath, setEditingProfilePath] = useState<string | null>(null);
   const [editingProfileName, setEditingProfileName] = useState('');
   const [editingProfileNewPath, setEditingProfileNewPath] = useState('');
+  const [editingProfileKind, setEditingProfileKind] = useState<VaultKind>('personal');
   const langMenuRef = useRef<HTMLDivElement | null>(null);
   const closeLangMenu = useCallback(() => setLangMenuOpen(false), []);
   useDismissable(langMenuOpen, closeLangMenu, langMenuRef);
@@ -210,7 +242,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     ) {
       setCategory('workbench');
     } else if (
-      'vault kişisel personal ekip team klasör folder profil profile user settings kullanıcı ayarlar config appdata yapılandırma'.includes(
+      'ekip team üye member kimlik identity handle mention yazarlık author created_by last_edited_by'.includes(
+        q
+      )
+    ) {
+      setCategory('team');
+    } else if (
+      'vault kişisel personal klasör folder profil profile user settings kullanıcı ayarlar config appdata yapılandırma'.includes(
         q
       )
     ) {
@@ -296,6 +334,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }[] = [
     { id: 'workbench', label: t('settings.cat.workbench'), icon: Monitor },
     { id: 'vaults', label: t('settings.cat.vaults'), icon: HardDrive },
+    {
+      id: 'team',
+      label: locale === 'en' ? 'Team & Identity' : 'Ekip & Kimlik',
+      icon: Users,
+    },
     {
       id: 'interface',
       label: locale === 'en' ? 'Interface Layout' : 'Arayüz Düzenleme',
@@ -1213,6 +1256,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
           )}
 
+          {category === 'team' && (
+            <TeamSettingsSection
+              locale={locale}
+              vaultName={vaultName}
+              vaultKind={vaultKind}
+              teamConfig={
+                teamConfig || {
+                  version: 1,
+                  enabled: vaultKind === 'team',
+                  teamName: '',
+                  membersFolder: locale === 'en' ? 'Members' : 'Üyeler',
+                  autoAuthorMetadata: true,
+                  updatedAt: 0,
+                }
+              }
+              members={members}
+              mentions={mentions}
+              notes={notes}
+              currentUserHandle={currentUserHandle}
+              onSelectCurrentUser={(h) => onSelectCurrentUser?.(h)}
+              onSaveTeamConfig={(patch) => onSaveTeamConfig?.(patch)}
+              onCreateMember={async (p) => (onCreateMember ? onCreateMember(p) : null)}
+              onUpdateMember={async (p) => (onUpdateMember ? onUpdateMember(p) : null)}
+              onDeleteMember={async (id) => (onDeleteMember ? onDeleteMember(id) : false)}
+              onOpenNote={(id) => onOpenNote?.(id)}
+            />
+          )}
+
           {category === 'vaults' && (
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2">
@@ -1246,6 +1317,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         path: prof.path,
                         name: nextName,
                         newPath: nextPath,
+                        kind: editingProfileKind,
                       });
                       setEditingProfilePath(null);
                     };
@@ -1308,6 +1380,38 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               </div>
                             </div>
 
+                            <div className="space-y-1">
+                              <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                                {isEn ? 'Workspace Type' : 'Vault Türü'}
+                              </label>
+                              <div className="inline-flex rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] p-0.5 gap-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingProfileKind('personal')}
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11.5px] transition cursor-pointer ${
+                                    editingProfileKind === 'personal'
+                                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                  }`}
+                                >
+                                  <HardDrive size={11} />
+                                  <span>{t('common.personal')}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingProfileKind('team')}
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11.5px] transition cursor-pointer ${
+                                    editingProfileKind === 'team'
+                                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                  }`}
+                                >
+                                  <Users size={11} />
+                                  <span>{t('common.team')}</span>
+                                </button>
+                              </div>
+                            </div>
+
                             <div className="flex items-center justify-end gap-1.5 pt-1">
                               <button
                                 type="button"
@@ -1328,18 +1432,38 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         ) : (
                           <div className="flex items-center justify-between gap-3">
                             <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                              <HardDrive
-                                size={15}
-                                className={
-                                  isCurrent
-                                    ? 'text-[var(--accent)] shrink-0'
-                                    : 'text-[var(--text-secondary)] shrink-0'
-                                }
-                              />
+                              {prof.kind === 'team' ? (
+                                <Users
+                                  size={15}
+                                  className={
+                                    isCurrent
+                                      ? 'text-[var(--accent)] shrink-0'
+                                      : 'text-[var(--text-secondary)] shrink-0'
+                                  }
+                                />
+                              ) : (
+                                <HardDrive
+                                  size={15}
+                                  className={
+                                    isCurrent
+                                      ? 'text-[var(--accent)] shrink-0'
+                                      : 'text-[var(--text-secondary)] shrink-0'
+                                  }
+                                />
+                              )}
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-2">
                                   <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
                                     {prof.name}
+                                  </span>
+                                  <span
+                                    className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-medium shrink-0 ${
+                                      prof.kind === 'team'
+                                        ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                                        : 'bg-[var(--vsc-subtle)] text-[var(--text-muted)]'
+                                    }`}
+                                  >
+                                    {prof.kind === 'team' ? t('common.team') : t('common.personal')}
                                   </span>
                                   {isCurrent && (
                                     <span className="px-1.5 py-0.2 rounded-full text-[9.5px] bg-[var(--accent)] text-[var(--accent-fg)] font-medium shrink-0">
@@ -1369,6 +1493,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   setEditingProfilePath(prof.path);
                                   setEditingProfileName(prof.name);
                                   setEditingProfileNewPath(prof.path);
+                                  setEditingProfileKind(prof.kind || 'personal');
                                 }}
                                 title={t('vaultSwitcher.edit')}
                                 className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition"
