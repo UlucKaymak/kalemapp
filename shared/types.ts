@@ -227,6 +227,37 @@ export interface BacklinkEntry {
   context: string;
 }
 
+export interface UnlinkedMentionEntry {
+  sourceId: string;
+  sourceTitle: string;
+  sourceIcon?: string;
+  context: string;
+}
+
+export interface VaultTaskEntry {
+  id: string; // `${sourceId}:${lineIndex}`
+  sourceId: string;
+  sourceTitle: string;
+  sourceIcon?: string;
+  lineIndex: number;
+  text: string;
+  checked: boolean;
+  updatedAt: number;
+}
+
+export interface NoteAssetRef {
+  path: string; // relative POSIX path like "_assets/foo.png"
+  label: string;
+  kind: 'image' | 'file';
+}
+
+export interface MissingAssetEntry {
+  id: string;
+  sourceId: string;
+  sourceTitle: string;
+  assetPath: string;
+}
+
 export type CanvasNodeType = 'text' | 'file' | 'group' | 'shape' | 'link' | 'image';
 export type CanvasEdgeSide = 'top' | 'right' | 'bottom' | 'left';
 export type CanvasShapeKind = 'rect' | 'rounded' | 'diamond' | 'pill' | 'circle';
@@ -611,6 +642,9 @@ export interface VaultIndex {
   membersBase?: BaseConfig;
   mentions: Record<string, MentionEntry[]>; // keyed by lowercase handle
   backlinks: Record<string, BacklinkEntry[]>;
+  unlinkedMentions?: Record<string, UnlinkedMentionEntry[]>;
+  tasks?: VaultTaskEntry[];
+  missingAssets?: MissingAssetEntry[];
   allTags: TagCount[];
 }
 

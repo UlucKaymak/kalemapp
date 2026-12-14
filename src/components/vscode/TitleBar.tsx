@@ -293,7 +293,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         <button
           type="button"
           onClick={onToggleInspector}
-          className={`p-1 rounded transition cursor-pointer hidden xl:flex ${
+          className={`p-1 rounded transition cursor-pointer flex ${
             inspectorOpen
               ? 'text-[var(--text-primary)] bg-[var(--vsc-hover)]'
               : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'

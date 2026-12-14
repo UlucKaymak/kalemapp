@@ -5,6 +5,7 @@ import type {
   AppearanceMode,
   AuthProfileUpdatePayload,
   AuthState,
+  CanvasColorCode,
   CanvasData,
   CanvasDocument,
   CreateMemberPayload,
@@ -32,6 +33,7 @@ import type {
   VaultIndex,
   VaultKind,
   VaultProfile,
+  VaultTaskEntry,
   WindowMenuCommand,
 } from '@shared/types';
 import {
@@ -45,10 +47,13 @@ import {
   decodeHtmlEntities,
   getBaseMatchKeys,
   getNoteMatchKeys,
+  linkFirstUnlinkedMention,
   normalizeNoteMatchKey,
   resolveBaseByTarget,
   resolveNoteByTarget,
+  toggleMarkdownTaskAtLine,
 } from '@shared/frontmatter';
+import { evaluateFormula, noteMatchesBase } from '@shared/baseEngine';
 import { getVaultClient } from '@/lib/vaultClient';
 import {
   applyThemeAndAccentToDom,
@@ -111,7 +116,10 @@ import { SettingsView, type SettingsCategory } from '@/components/vscode/Setting
 import { StartPageView } from '@/components/vscode/StartPageView';
 import { NoteEditor } from '@/components/editor/NoteEditor';
 import { SidePeekPanel } from '@/components/editor/SidePeekPanel';
-import { InspectorPanel } from '@/components/inspector/InspectorPanel';
+import {
+  InspectorPanel,
+  type InspectorContext,
+} from '@/components/inspector/InspectorPanel';
 import { GraphView } from '@/components/graph/GraphView';
 import { MembersView } from '@/components/team/MembersView';
 import { BaseView } from '@/components/database/BaseView';
@@ -262,6 +270,10 @@ export const App: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(262);
   const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [inspectorWidth, setInspectorWidth] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('kalem_inspector_width'));
+    return Number.isFinite(saved) && saved >= 230 && saved <= 420 ? saved : 284;
+  });
   const [vaultKind, setVaultKind] = useState<VaultKind>('personal');
   const [userProfile, setUserProfile] = useState<LocalUserProfile | null>(null);
   const [deviceIdentity, setDeviceIdentity] = useState<DeviceIdentityInfo | null>(null);
@@ -374,10 +386,11 @@ export const App: React.FC = () => {
   splitTabsRef.current = splitTabs;
   splitActiveTabIdRef.current = splitActiveTabId;
 
-  // VS Code Bottom Panel (Problems & Output) + Vault Profiles + Secret Store state
+  // PKM Bottom Panel (Tasks, Scratchpad, Vault Health, Activity) + Vault Profiles + Secret Store state
   const [bottomPanelOpen, setBottomPanelOpen] = useState<boolean>(false);
-  const [bottomPanelTab, setBottomPanelTab] = useState<BottomPanelTab>('problems');
-  const [bottomPanelHeight, setBottomPanelHeight] = useState<number>(210);
+  const [bottomPanelTab, setBottomPanelTab] = useState<BottomPanelTab>('tasks');
+  const [bottomPanelHeight, setBottomPanelHeight] = useState<number>(220);
+  const [scratchpadText, setScratchpadText] = useState<string>('');
   const [settingsCategory, setSettingsCategory] =
     useState<SettingsCategory>('workbench');
   const [highlightedMemberId, setHighlightedMemberId] = useState<string | null>(null);
@@ -2776,7 +2789,7 @@ export const App: React.FC = () => {
     [myMentions, readMentionIds]
   );
 
-  // Live Vault Problems list (broken [[Wikilinks]]) for Bottom Panel & Status Bar
+  // Live Vault Health diagnostics (broken links, missing assets, formula errors, sync conflicts, orphans)
   const vaultProblems = useMemo<VaultProblem[]>(() => {
     if (!vault) return [];
     const validTargets = new Set<string>();
@@ -2791,6 +2804,8 @@ export const App: React.FC = () => {
       }
     }
     const problems: VaultProblem[] = [];
+
+    // 1. Unresolved [[Wikilinks]]
     for (const n of vault.notes) {
       for (const link of n.outgoingLinks) {
         if (!validTargets.has(normalizeNoteMatchKey(link))) {
@@ -2800,16 +2815,253 @@ export const App: React.FC = () => {
             severity: 'warning',
             sourceId: n.id,
             sourceTitle: n.title,
+            sourceKind: 'note',
             target: link,
             message: t('problem.unresolvedLink', { target: link }),
           });
         }
       }
     }
-    return problems;
-  }, [vault, t]);
 
-  const brokenLinkCount = vaultProblems.length;
+    // 2. Missing local _assets references
+    for (const missing of vault.missingAssets || []) {
+      problems.push({
+        id: missing.id,
+        kind: 'missing-asset',
+        severity: 'error',
+        sourceId: missing.sourceId,
+        sourceTitle: missing.sourceTitle,
+        sourceKind: 'note',
+        message:
+          locale === 'en'
+            ? `Missing local file: ${missing.assetPath}`
+            : `Eksik yerel dosya: ${missing.assetPath}`,
+      });
+    }
+
+    // 3. Base formula evaluation errors
+    for (const base of vault.bases) {
+      const formulaProps = base.properties.filter(
+        (p) => p.type === 'formula' && p.formulaExpr && p.formulaExpr.trim()
+      );
+      if (formulaProps.length === 0) continue;
+      const matchingNotes = vault.notes.filter((n) => noteMatchesBase(n, base));
+      if (matchingNotes.length === 0) continue;
+      for (const prop of formulaProps) {
+        const sample = matchingNotes[0];
+        const evaluated = evaluateFormula(prop.formulaExpr, sample);
+        if (evaluated === '—') {
+          problems.push({
+            id: `formula:${base.id}:${prop.key}`,
+            kind: 'formula-error',
+            severity: 'error',
+            sourceId: base.id,
+            sourceTitle: base.name,
+            sourceKind: 'base',
+            message:
+              locale === 'en'
+                ? `Formula error in "${prop.label}": ${prop.formulaExpr}`
+                : `"${prop.label}" formül hatası: ${prop.formulaExpr}`,
+          });
+        }
+      }
+    }
+
+    // 4. Teamspace sync conflicts
+    if (vaultKind === 'team' && (teamspaceStatus?.conflictCount || 0) > 0) {
+      problems.push({
+        id: `sync-conflict:${teamspaceStatus?.spaceId || 'team'}`,
+        kind: 'sync-conflict',
+        severity: 'warning',
+        sourceId: '',
+        sourceTitle: vault.vaultName,
+        sourceKind: 'sync',
+        message:
+          locale === 'en'
+            ? `${teamspaceStatus!.conflictCount} Teamspace sync conflict(s) detected`
+            : `${teamspaceStatus!.conflictCount} Teamspace senkron çakışması tespit edildi`,
+      });
+    }
+
+    // 5. Orphan notes (0 incoming & 0 outgoing links)
+    if (vault.notes.length > 1) {
+      for (const n of vault.notes) {
+        const incomingCount = (vault.backlinks[n.id] || []).length;
+        if (incomingCount === 0 && n.outgoingLinks.length === 0) {
+          problems.push({
+            id: `orphan:${n.id}`,
+            kind: 'orphan-note',
+            severity: 'info',
+            sourceId: n.id,
+            sourceTitle: n.folder || vault.vaultName,
+            sourceKind: 'note',
+            message:
+              locale === 'en'
+                ? `Orphan note (no links): ${n.title}`
+                : `Yetim not (bağlantısız): ${n.title}`,
+          });
+        }
+      }
+    }
+
+    return problems;
+  }, [vault, vaultKind, teamspaceStatus, locale, t]);
+
+  const brokenLinkCount = useMemo(
+    () => vaultProblems.filter((p) => p.severity !== 'info').length,
+    [vaultProblems]
+  );
+
+  const recentNotes = useMemo(
+    () =>
+      vault ? [...vault.notes].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8) : [],
+    [vault]
+  );
+
+  // Persist Inspector Panel width
+  useEffect(() => {
+    localStorage.setItem('kalem_inspector_width', String(inspectorWidth));
+  }, [inspectorWidth]);
+
+  // Load & persist Vault-scoped Scratchpad
+  useEffect(() => {
+    if (!vault?.vaultPath) return;
+    const saved = localStorage.getItem(`kalem_scratchpad:${vault.vaultPath}`) || '';
+    setScratchpadText(saved);
+  }, [vault?.vaultPath]);
+
+  const handleChangeScratchpad = useCallback(
+    (nextText: string) => {
+      setScratchpadText(nextText);
+      if (vault?.vaultPath) {
+        localStorage.setItem(`kalem_scratchpad:${vault.vaultPath}`, nextText);
+      }
+    },
+    [vault?.vaultPath]
+  );
+
+  const handleToggleVaultTask = useCallback(
+    async (task: VaultTaskEntry) => {
+      if (!canEditContentRef.current) return;
+      const doc = loadedNotes[task.sourceId] || (await client.readNote(task.sourceId));
+      if (!doc) return;
+      const updatedContent = toggleMarkdownTaskAtLine(doc.content, task.lineIndex);
+      if (updatedContent === doc.content) return;
+      await handleSaveNote(doc.id, updatedContent, doc.frontmatter);
+      appendLog(
+        locale === 'en'
+          ? `Task ${task.checked ? 'reopened' : 'completed'} in "${doc.title}"`
+          : `"${doc.title}" içinde görev ${task.checked ? 'yeniden açıldı' : 'tamamlandı'}`
+      );
+    },
+    [loadedNotes, client, handleSaveNote, appendLog, locale]
+  );
+
+  const handlePromoteScratchpadToNote = useCallback(async () => {
+    if (!canEditContentRef.current) return;
+    const trimmed = scratchpadText.trim();
+    if (!trimmed) return;
+    const firstLine = trimmed
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .find(Boolean);
+    const cleanedTitle = (firstLine || '')
+      .replace(/^#+\s*/, '')
+      .replace(/^[-*+]\s+\[[ xX]\]\s*/, '')
+      .replace(/^[-*+]\s+/, '')
+      .replace(/[\\/:*?"<>|]/g, '')
+      .trim()
+      .slice(0, 60);
+    const today = new Date().toISOString().slice(0, 10);
+    const title =
+      cleanedTitle ||
+      (locale === 'en' ? `Scratchpad ${today}` : `Karalama ${today}`);
+    const frontmatter = applyAutoAuthorOnCreate(
+      { title },
+      effectiveAuthorHandle,
+      autoAuthorEnabled
+    );
+    const created = await client.createNote({
+      folder: '',
+      title,
+      content: trimmed,
+      frontmatter,
+    });
+    setLoadedNotes((prev) => ({ ...prev, [created.id]: created }));
+    const index = await client.scanVault();
+    setVault(index);
+    openTabInGroup({
+      id: `note:${created.id}`,
+      kind: 'note',
+      title: created.title,
+      icon: created.icon,
+    });
+    handleChangeScratchpad('');
+    appendLog(
+      locale === 'en'
+        ? `Promoted scratchpad to note "${created.title}"`
+        : `Karalama "${created.title}" notuna dönüştürüldü`
+    );
+  }, [
+    scratchpadText,
+    locale,
+    effectiveAuthorHandle,
+    autoAuthorEnabled,
+    client,
+    openTabInGroup,
+    handleChangeScratchpad,
+    appendLog,
+  ]);
+
+  const handleLinkUnlinkedMention = useCallback(
+    async (sourceNoteId: string, targetTitle: string) => {
+      if (!canEditContentRef.current) return;
+      const doc = loadedNotes[sourceNoteId] || (await client.readNote(sourceNoteId));
+      if (!doc) return;
+      const updatedContent = linkFirstUnlinkedMention(doc.content, targetTitle);
+      if (updatedContent === doc.content) return;
+      await handleSaveNote(doc.id, updatedContent, doc.frontmatter);
+      appendLog(
+        locale === 'en'
+          ? `Linked [[${targetTitle}]] in "${doc.title}"`
+          : `"${doc.title}" içinde [[${targetTitle}]] bağlandı`
+      );
+    },
+    [loadedNotes, client, handleSaveNote, appendLog, locale]
+  );
+
+  const handleScrollToHeading = useCallback(
+    (noteId: string, headingIndex: number, headingText: string) => {
+      window.dispatchEvent(
+        new CustomEvent('kalem:scroll-to-heading', {
+          detail: { noteId, headingIndex, headingText },
+        })
+      );
+    },
+    []
+  );
+
+  const handleFocusCanvasNode = useCallback((canvasId: string, nodeId: string) => {
+    window.dispatchEvent(
+      new CustomEvent('kalem:canvas-focus-node', {
+        detail: { canvasId, nodeId },
+      })
+    );
+  }, []);
+
+  const handleUpdateCanvasNodeColor = useCallback(
+    async (canvasId: string, nodeId: string, color: CanvasColorCode) => {
+      if (!canEditContentRef.current) return;
+      const doc = loadedCanvases[canvasId];
+      if (!doc) return;
+      const nextData: CanvasData = {
+        ...doc.data,
+        nodes: doc.data.nodes.map((n) => (n.id === nodeId ? { ...n, color } : n)),
+      };
+      await handleSaveCanvas(canvasId, nextData);
+    },
+    [loadedCanvases, handleSaveCanvas]
+  );
 
   const handleCreateBaseInline = useCallback(
     async (options: { name: string; icon?: string }) => {
@@ -4061,18 +4313,29 @@ export const App: React.FC = () => {
             );
           })()}
 
-          {/* Collapsible VS Code Bottom Panel (Problems & Output — ⌘J) */}
+          {/* Collapsible PKM Bottom Panel (Tasks, Scratchpad, Vault Health, Activity — ⌘J) */}
           {bottomPanelOpen && (
             <BottomPanel
               height={bottomPanelHeight}
               activeTab={bottomPanelTab}
+              tasks={vault.tasks || []}
+              scratchpadText={scratchpadText}
               problems={vaultProblems}
               logs={outputLogs}
+              recentNotes={recentNotes}
+              vaultKind={vaultKind}
+              teamspaceStatus={teamspaceStatus}
+              canEdit={vaultIdentity.canEditContent}
               onChangeTab={setBottomPanelTab}
               onResize={setBottomPanelHeight}
               onClose={() => setBottomPanelOpen(false)}
+              onToggleTask={(task) => void handleToggleVaultTask(task)}
+              onChangeScratchpad={handleChangeScratchpad}
+              onPromoteScratchpadToNote={() => void handlePromoteScratchpadToNote()}
               onOpenNote={openNote}
+              onOpenBase={(baseId) => openDatabase(baseId)}
               onCreateMissingNote={(title) => handleNavigateWikilink(title)}
+              onSyncTeamspaceNow={() => void handleSyncTeamspaceNow()}
               onClearLogs={() => setOutputLogs([])}
             />
           )}
@@ -4100,17 +4363,73 @@ export const App: React.FC = () => {
           />
         )}
 
-        {/* Optional VS Code Right Auxiliary Panel (Backlinks & Outline) */}
-        {!peekNote && inspectorOpen && activeTab?.kind === 'note' && activeNote && (
-          <InspectorPanel
-            note={activeNote}
-            allNotes={vault.notes}
-            backlinks={activeBacklinks}
-            onOpenNote={openNote}
-            onNavigateWikilink={handleNavigateWikilink}
-            onOpenLocalGraph={() => openGraphTab(true)}
-          />
-        )}
+        {/* Context-Aware Right Inspector Panel (Note, Canvas, Base, Graph & Workspace Overview) */}
+        {!peekNote && inspectorOpen && (() => {
+          const focusedTab =
+            isSplitOpen && focusedGroup === 'split' ? splitTab : activeTab;
+          const focusedNote =
+            isSplitOpen && focusedGroup === 'split' ? splitNote : activeNote;
+          const focusedCanvas =
+            isSplitOpen && focusedGroup === 'split' ? splitCanvas : activeCanvas;
+          const focusedBase =
+            isSplitOpen && focusedGroup === 'split' ? splitDatabase : activeDatabase;
+
+          let context: InspectorContext = { kind: 'overview' };
+          if (focusedTab?.kind === 'note' && focusedNote) {
+            context = { kind: 'note', note: focusedNote };
+          } else if (focusedTab?.kind === 'canvas' && focusedCanvas) {
+            context = { kind: 'canvas', canvas: focusedCanvas };
+          } else if (focusedTab?.kind === 'database' && focusedBase) {
+            context = { kind: 'database', base: focusedBase };
+          } else if (focusedTab?.kind === 'graph') {
+            context = { kind: 'graph' };
+          }
+
+          const noteUnlinked =
+            context.kind === 'note'
+              ? vault.unlinkedMentions?.[context.note.id] || []
+              : [];
+
+          return (
+            <InspectorPanel
+              width={inspectorWidth}
+              context={context}
+              allNotes={vault.notes}
+              allBases={vault.bases}
+              allTags={vault.allTags}
+              allBacklinks={vault.backlinks}
+              allTasks={vault.tasks || []}
+              unlinkedMentions={noteUnlinked}
+              canvasCount={(vault.canvases || []).length}
+              canEdit={vaultIdentity.canEditContent}
+              resolveAssetUrl={client.resolveAssetUrl}
+              onResize={setInspectorWidth}
+              onClose={() => setInspectorOpen(false)}
+              onOpenNote={openNote}
+              onNavigateWikilink={handleNavigateWikilink}
+              onOpenLocalGraph={() => openGraphTab(true)}
+              onScrollToHeading={handleScrollToHeading}
+              onLinkUnlinkedMention={(srcId, title) =>
+                void handleLinkUnlinkedMention(srcId, title)
+              }
+              onToggleTask={(task) => void handleToggleVaultTask(task)}
+              onSelectTag={() => {
+                setActivePanel('tags');
+                setSidebarOpen(true);
+              }}
+              onOpenAsset={(rel) => void client.openAsset(rel)}
+              onFocusCanvasNode={handleFocusCanvasNode}
+              onUpdateCanvasNodeColor={(canvasId, nodeId, color) =>
+                void handleUpdateCanvasNodeColor(canvasId, nodeId, color)
+              }
+              onUpdateBaseConfig={(cfg) => void handleUpdateDatabaseConfig(cfg)}
+              onOpenBottomTab={(tab) => {
+                setBottomPanelTab(tab);
+                setBottomPanelOpen(true);
+              }}
+            />
+          );
+        })()}
       </div>
 
       {/* Quick Type Picker Menu when New Page Button Default Action is 'picker' */}
@@ -4179,7 +4498,7 @@ export const App: React.FC = () => {
           onSwitchVault={handleSwitchVault}
           onSyncTeamspaceNow={() => void handleSyncTeamspaceNow()}
           onOpenProblems={() => {
-            setBottomPanelTab('problems');
+            setBottomPanelTab('health');
             setBottomPanelOpen(true);
           }}
           onHide={() => setShowStatusBar(false)}

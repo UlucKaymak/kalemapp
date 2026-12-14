@@ -454,6 +454,30 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canvas.id]);
 
+  // Focus & select a specific node when triggered from Right Inspector Canvas Layers
+  useEffect(() => {
+    const onFocusNode = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ canvasId: string; nodeId: string }>).detail;
+      if (!detail || detail.canvasId !== canvas.id) return;
+      const target = data.nodes.find((n) => n.id === detail.nodeId);
+      if (!target) return;
+      setSelectedNodeIds([target.id]);
+      setSelectedEdgeId(null);
+      const rect = viewportRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const zoom = Math.max(0.65, Math.min(1.2, cameraRef.current.zoom));
+      const cx = target.x + target.width / 2;
+      const cy = target.y + target.height / 2;
+      setCamera({
+        x: rect.width / 2 - cx * zoom,
+        y: rect.height / 2 - cy * zoom,
+        zoom,
+      });
+    };
+    window.addEventListener('kalem:canvas-focus-node', onFocusNode);
+    return () => window.removeEventListener('kalem:canvas-focus-node', onFocusNode);
+  }, [canvas.id, data.nodes]);
+
   // Delete & Duplicate selected items
   const deleteSelection = useCallback(() => {
     if (selectedNodeIds.length > 0) {

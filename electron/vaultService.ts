@@ -17,6 +17,7 @@ import type {
   MembersFile,
   MemberStatus,
   MentionEntry,
+  MissingAssetEntry,
   NoteDocument,
   NoteFrontmatter,
   NoteSummary,
@@ -25,16 +26,20 @@ import type {
   TeamConfig,
   UpdateMemberPayload,
   VaultIndex,
+  VaultTaskEntry,
   VaultTreeNode,
 } from '../shared/types';
 import {
   countWords,
   extractExcerpt,
   extractHeadings,
+  extractLocalAssets,
   extractTags,
+  extractTasks,
   extractUserMentions,
   extractWikilinks,
   findBacklinkContext,
+  findUnlinkedMentions,
   getNoteMatchKeys,
   normalizeNoteMatchKey,
   parseFrontmatter,
@@ -536,6 +541,64 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
     ? await readMembersBase(vaultPath, 'tr', teamConfig.teamName)
     : undefined;
 
+  // Aggregate vault-wide checklist tasks
+  const tasks: VaultTaskEntry[] = [];
+  for (const note of notes) {
+    const body = noteContents.get(note.id) || '';
+    for (const item of extractTasks(body)) {
+      tasks.push({
+        id: `${note.id}:${item.lineIndex}`,
+        sourceId: note.id,
+        sourceTitle: note.title,
+        sourceIcon: note.icon,
+        lineIndex: item.lineIndex,
+        text: item.text,
+        checked: item.checked,
+        updatedAt: note.updatedAt,
+      });
+    }
+  }
+  tasks.sort((a, b) => Number(a.checked) - Number(b.checked) || b.updatedAt - a.updatedAt);
+
+  // Detect missing local `_assets/...` references (single readdir for O(1) lookups)
+  const existingAssetPaths = new Set<string>();
+  try {
+    const assetsDir = ensureInsideVault(vaultPath, '_assets');
+    const walkAssets = async (relSub: string) => {
+      const dir = relSub ? path.join(assetsDir, relSub) : assetsDir;
+      const entries = await fs.readdir(dir, { withFileTypes: true });
+      for (const e of entries) {
+        const nextRel = relSub ? `${relSub}/${e.name}` : e.name;
+        if (e.isDirectory()) {
+          await walkAssets(nextRel);
+        } else {
+          existingAssetPaths.add(`_assets/${nextRel}`);
+        }
+      }
+    };
+    await walkAssets('');
+  } catch {
+    // _assets folder does not exist yet
+  }
+
+  const missingAssets: MissingAssetEntry[] = [];
+  for (const note of notes) {
+    const body = noteContents.get(note.id) || '';
+    for (const asset of extractLocalAssets(body, note.frontmatter)) {
+      if (!existingAssetPaths.has(asset.path)) {
+        missingAssets.push({
+          id: `missing-asset:${note.id}:${asset.path}`,
+          sourceId: note.id,
+          sourceTitle: note.title,
+          assetPath: asset.path,
+        });
+      }
+    }
+  }
+
+  // Compute unlinked mentions across notes
+  const unlinkedMentions = findUnlinkedMentions(notes, noteContents, backlinks);
+
   return {
     vaultPath,
     vaultName: path.basename(vaultPath),
@@ -549,6 +612,9 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
     membersBase,
     mentions,
     backlinks,
+    unlinkedMentions,
+    tasks,
+    missingAssets,
     allTags,
   };
 }

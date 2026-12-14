@@ -276,6 +276,69 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const sourceContainerRef = useRef<HTMLDivElement | null>(null);
   const suppressNextHandleClickRef = useRef(false);
 
+  // Smooth scroll to heading when triggered from Right Inspector Outline
+  useEffect(() => {
+    const onScrollToHeading = (ev: Event) => {
+      const detail = (ev as CustomEvent<{
+        noteId: string;
+        headingIndex: number;
+        headingText: string;
+      }>).detail;
+      if (!detail || detail.noteId !== note.id) return;
+
+      if (mode === 'rich') {
+        const proseEl = editorContainerRef.current?.querySelector('.ProseMirror');
+        if (!proseEl) return;
+        const headingEls = Array.from(
+          proseEl.querySelectorAll('h1, h2, h3, h4')
+        ) as HTMLElement[];
+        if (headingEls.length === 0) return;
+
+        const targetEl =
+          headingEls[detail.headingIndex] ||
+          headingEls.find(
+            (el) =>
+              (el.textContent || '').trim().toLowerCase() ===
+              detail.headingText.trim().toLowerCase()
+          );
+        if (!targetEl) return;
+
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const prevBg = targetEl.style.backgroundColor;
+        const prevTransition = targetEl.style.transition;
+        targetEl.style.transition = 'background-color 220ms ease';
+        targetEl.style.backgroundColor = 'var(--accent-soft)';
+        window.setTimeout(() => {
+          targetEl.style.backgroundColor = prevBg;
+          window.setTimeout(() => {
+            targetEl.style.transition = prevTransition;
+          }, 260);
+        }, 900);
+      } else {
+        const textarea = sourceContainerRef.current?.querySelector('textarea');
+        if (!textarea) return;
+        const lines = textarea.value.split(/\r?\n/);
+        let matchCount = 0;
+        let charOffset = 0;
+        for (const line of lines) {
+          if (/^#{1,4}\s+/.test(line)) {
+            if (matchCount === detail.headingIndex) {
+              textarea.focus();
+              textarea.setSelectionRange(charOffset, charOffset + line.length);
+              break;
+            }
+            matchCount += 1;
+          }
+          charOffset += line.length + 1;
+        }
+      }
+    };
+
+    window.addEventListener('kalem:scroll-to-heading', onScrollToHeading);
+    return () =>
+      window.removeEventListener('kalem:scroll-to-heading', onScrollToHeading);
+  }, [note.id, mode]);
+
   const clearBlockSelection = useCallback(() => {
     setSelectedBlockIndices([]);
     setMultiColorOpen(false);

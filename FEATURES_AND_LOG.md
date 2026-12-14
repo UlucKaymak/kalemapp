@@ -25,6 +25,24 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — PKM Alt Paneli (Görevler, Karalama, Vault Sağlığı, Aktivite) & Bağlama Duyarlı Sağ Denetçi Paneli
+- **Vault Dizinleme Genişletmesi (`shared/types.ts`, `shared/frontmatter.ts`, `electron/vaultService.ts`, `src/lib/vaultClient.ts`):**
+  - `extractTasks`, `toggleMarkdownTaskAtLine`, `extractLocalAssets`, `findUnlinkedMentions` ve `linkFirstUnlinkedMention` yardımcı fonksiyonları eklendi.
+  - `scanVault` artık tek geçişte tüm Vault görevlerini (`tasks`), eksik `_assets/...` referanslarını (`missingAssets`) ve bağlanmamış bahsetmeleri (`unlinkedMentions`) dizinler.
+- **Üretken Alt Panel (`src/components/vscode/BottomPanel.tsx`, `src/App.tsx`):**
+  - Eski `Problems` / `Output` kabuğu 4 sekmeli PKM alt çekmecesine dönüştürüldü:
+    - **Görevler (Tasks):** Tüm Vault'taki `- [ ]` / `- [x]` maddelerini toplar, Açık/Tamamlanan/Tümü filtresi ve arama sunar; doğrudan alt panelden tek tıkla tamamlama/yeniden açma destekler.
+    - **Karalama (Scratchpad):** Vault bazlı otomatik kaydedilen hızlı taslak alanı + tek tıkla **"Nota Dönüştür"** aksiyonu.
+    - **Vault Sağlığı (Vault Health):** Kırık `[[Wikilink]]`, Yetim Notlar, Eksik Medya/Ekler, Base Formül Hataları ve Teamspace Senkron Çakışmalarını kategorize eder.
+    - **Aktivite (Activity):** Son düzenlenen not şeridi, canlı Teamspace senkron durumu ve çalışma alanı olay akışı.
+- **Bağlama Duyarlı Sağ Panel (`src/components/inspector/InspectorPanel.tsx`, `TitleBar.tsx`, `NoteEditor.tsx`, `CanvasView.tsx`):**
+  - Yeniden boyutlandırılabilir (230–420px) ve tüm pencere genişliklerinde açılabilir hale getirildi.
+  - **Not:** Etkileşimli **Mini Yerel Graph** (SVG), Geri/Giden Bağlantılar, tek tıkla **`Bağla`** destekli **Bağlanmamış Bahsetmeler**, tıklayınca ilgili başlığa kaydıran **İçindekiler (TOC)**, sayfa görevleri ve **Bilgi & Medya/Ekler** sekmeleri.
+  - **Canvas:** Aranabilir katman/öğe listesi, tıklayınca tuvalde ilgili öğeye odaklanma ve satır içi hızlı renk değiştirici.
+  - **Base:** Kayıt/görünüm/alan özeti, kayıtlı görünüm değiştirici ve özellik görünürlük (gizle/göster) kontrolleri.
+  - **Graph & Çalışma Alanı:** Merkez notlar (Top Hubs), yetim notlar, popüler etiketler ve son düzenlenen notlar.
+- **Doğrulama (`tests/core.test.ts`):** Görev çıkarma/değiştirme, yerel ek tarama, bağlanmamış bahsetme bağlama ve `scanVault` entegrasyon testleri eklendi.
+
 ### 2026-12-14 — Sekme Çubuğu Sadeleştirme & Breadcrumbs Alt Çubuğa Taşıma
 - **Yalnızca İkon Markdown/Önizleme Butonu (`src/components/vscode/TabBar.tsx`):**
   - Sağ üst sekme aksiyon çubuğundaki Markdown/Önizleme geçiş butonundaki metin kaldırılarak diğer aksiyon butonlarıyla uyumlu sade ikon (`Code2` / `Eye`) görünümüne dönüştürüldü; tooltip ve erişilebilirlik etiketi korundu.

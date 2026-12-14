@@ -16,6 +16,7 @@ import type {
   LocalUserProfile,
   MemberProfile,
   MentionEntry,
+  MissingAssetEntry,
   NoteDocument,
   NoteFrontmatter,
   NoteSummary,
@@ -27,16 +28,20 @@ import type {
   UpdateCheckResult,
   VaultIndex,
   VaultKind,
+  VaultTaskEntry,
   VaultTreeNode,
 } from '@shared/types';
 import {
   countWords,
   extractExcerpt,
   extractHeadings,
+  extractLocalAssets,
   extractTags,
+  extractTasks,
   extractUserMentions,
   extractWikilinks,
   findBacklinkContext,
+  findUnlinkedMentions,
   getNoteMatchKeys,
   normalizeNoteMatchKey,
   parseFrontmatter,
@@ -525,6 +530,37 @@ function createBrowserFallbackAPI(): KalemAPI {
 
     const membersBase = loadBrowserMembersBase();
 
+    const tasks: VaultTaskEntry[] = [];
+    const missingAssets: MissingAssetEntry[] = [];
+    const assetStore = loadBrowserAssets();
+    for (const n of notes) {
+      const body = bodies.get(n.id) || '';
+      for (const item of extractTasks(body)) {
+        tasks.push({
+          id: `${n.id}:${item.lineIndex}`,
+          sourceId: n.id,
+          sourceTitle: n.title,
+          sourceIcon: n.icon,
+          lineIndex: item.lineIndex,
+          text: item.text,
+          checked: item.checked,
+          updatedAt: n.updatedAt,
+        });
+      }
+      for (const asset of extractLocalAssets(body, n.frontmatter)) {
+        if (!assetStore[asset.path]) {
+          missingAssets.push({
+            id: `missing-asset:${n.id}:${asset.path}`,
+            sourceId: n.id,
+            sourceTitle: n.title,
+            assetPath: asset.path,
+          });
+        }
+      }
+    }
+    tasks.sort((a, b) => Number(a.checked) - Number(b.checked) || b.updatedAt - a.updatedAt);
+    const unlinkedMentions = findUnlinkedMentions(notes, bodies, backlinks);
+
     return {
       vaultPath: 'Tarayıcı Önizleme Vault',
       vaultName: 'Kalemlique Vault',
@@ -538,6 +574,9 @@ function createBrowserFallbackAPI(): KalemAPI {
       membersBase,
       mentions,
       backlinks,
+      unlinkedMentions,
+      tasks,
+      missingAssets,
       allTags,
     };
   };

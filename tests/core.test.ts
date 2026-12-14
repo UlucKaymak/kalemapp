@@ -25,14 +25,19 @@ import {
 } from '../shared/baseEngine';
 import {
   decodeHtmlEntities,
+  extractLocalAssets,
   extractTags,
+  extractTasks,
   extractWikilinks,
+  findUnlinkedMentions,
+  linkFirstUnlinkedMention,
   normalizeNoteMatchKey,
   parseFrontmatter,
   parsePageCustomProps,
   resolveNoteByTarget,
   serializeFrontmatter,
   serializePageCustomProps,
+  toggleMarkdownTaskAtLine,
 } from '../shared/frontmatter';
 import {
   clearVaultCache,
@@ -1356,5 +1361,112 @@ describe('Dynamic Accent-Color App Icon Palette & SVG', () => {
     expect(svg).toContain(palette.gradBottom);
     expect(svg).toContain(palette.glyph);
     expect(svg.endsWith('</svg>')).toBe(true);
+  });
+});
+
+describe('PKM Bottom Panel & Right Inspector Helpers', () => {
+  it('extracts and toggles markdown checklist tasks while ignoring code blocks', () => {
+    const md = [
+      '# Sprint',
+      '- [ ] Tasarımı tamamla',
+      '- [x] **Testleri** çalıştır',
+      '```md',
+      '- [ ] Kod içindeki örnek',
+      '```',
+      '  - [ ] [[Mimari]] gözden geçir',
+    ].join('\n');
+
+    const tasks = extractTasks(md);
+    expect(tasks).toHaveLength(3);
+    expect(tasks[0]).toEqual({ lineIndex: 1, text: 'Tasarımı tamamla', checked: false });
+    expect(tasks[1]).toEqual({ lineIndex: 2, text: 'Testleri çalıştır', checked: true });
+    expect(tasks[2]).toEqual({ lineIndex: 6, text: 'Mimari gözden geçir', checked: false });
+
+    const toggled = toggleMarkdownTaskAtLine(md, 1);
+    expect(toggled.split('\n')[1]).toBe('- [x] Tasarımı tamamla');
+    const toggledBack = toggleMarkdownTaskAtLine(toggled, 1);
+    expect(toggledBack.split('\n')[1]).toBe('- [ ] Tasarımı tamamla');
+  });
+
+  it('extracts local _assets references from markdown and frontmatter', () => {
+    const md = [
+      '![Kapak](_assets/hero.png)',
+      '[Spec PDF](_assets/docs/spec.pdf)',
+      '![Harici](https://example.com/pic.png)',
+      '```',
+      '![Kod](_assets/ignored.png)',
+      '```',
+    ].join('\n');
+    const assets = extractLocalAssets(md, { cover: '_assets/cover.webp' });
+    expect(assets.map((a) => ({ path: a.path, kind: a.kind }))).toEqual([
+      { path: '_assets/cover.webp', kind: 'image' },
+      { path: '_assets/hero.png', kind: 'image' },
+      { path: '_assets/docs/spec.pdf', kind: 'file' },
+    ]);
+  });
+
+  it('finds unlinked mentions and converts the first plain-text mention to a wikilink', () => {
+    const noteA: NoteSummary = {
+      id: 'Mimari.md',
+      path: 'Mimari.md',
+      folder: '',
+      name: 'Mimari',
+      title: 'Mimari',
+      frontmatter: {},
+      tags: [],
+      outgoingLinks: [],
+      headings: [],
+      excerpt: '',
+      wordCount: 5,
+      updatedAt: 1,
+      createdAt: 1,
+    };
+    const noteB: NoteSummary = {
+      ...noteA,
+      id: 'Plan.md',
+      path: 'Plan.md',
+      name: 'Plan',
+      title: 'Plan',
+    };
+
+    const bodies = new Map<string, string>([
+      ['Mimari.md', 'Sistem tasarımı burada anlatılır.'],
+      ['Plan.md', 'Bu hafta Mimari kararlarını netleştireceğiz.\n`Mimari` kod içinde.'],
+    ]);
+
+    const mentions = findUnlinkedMentions([noteA, noteB], bodies, {});
+    expect(mentions['Mimari.md']).toHaveLength(1);
+    expect(mentions['Mimari.md'][0].sourceId).toBe('Plan.md');
+
+    const linked = linkFirstUnlinkedMention(bodies.get('Plan.md')!, 'Mimari');
+    expect(linked).toContain('Bu hafta [[Mimari]] kararlarını netleştireceğiz.');
+    expect(linked).toContain('`Mimari` kod içinde.');
+  });
+
+  it('indexes vault tasks, missing local assets, and unlinked mentions during scanVault', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-pkm-'));
+    try {
+      await createNote(tmpDir, {
+        title: 'Yol Haritası',
+        content: 'Bu sayfada hedefler var.',
+      });
+      await createNote(tmpDir, {
+        title: 'Haftalık Not',
+        content: [
+          '- [ ] Yol Haritası dosyasını incele',
+          '![Eksik](_assets/nonexistent.png)',
+        ].join('\n'),
+      });
+      const index = await scanVault(tmpDir);
+      expect(index.tasks?.length).toBe(1);
+      expect(index.tasks?.[0].checked).toBe(false);
+      expect(index.missingAssets?.length).toBe(1);
+      expect(index.missingAssets?.[0].assetPath).toBe('_assets/nonexistent.png');
+      expect(index.unlinkedMentions?.['Yol Haritası.md']?.length).toBe(1);
+      expect(index.unlinkedMentions?.['Yol Haritası.md']?.[0].sourceId).toBe('Haftalık Not.md');
+    } finally {
+      clearVaultCache(tmpDir);
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
   });
 });
