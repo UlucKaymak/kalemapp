@@ -1288,13 +1288,12 @@ body,
 .ProseMirror [data-block-bg="pink"] { background-color: var(--notion-bg-pink) !important; }
 .ProseMirror [data-block-bg="red"] { background-color: var(--notion-bg-red) !important; }
 
-/* Notion-style Multi-Block Marquee Selection Highlight */
+/* Notion-style Multi-Block Marquee Selection Highlight
+   (Primary visual overlay is rendered in the dedicated z-20 overlay layer inside NoteEditor
+    so images, code blocks, tables, and callouts are tinted cleanly without clashing with ::before/::after) */
 .terracota-editor .ProseMirror > [data-block-selected="true"] {
   position: relative;
-  border-radius: 6px;
-  background-color: var(--accent-soft) !important;
-  box-shadow: 0 0 0 2px var(--accent-soft);
-  transition: background-color 0.08s ease;
+  border-radius: 5px;
 }
 
 .terracota-editor .ProseMirror > [data-block-selected="true"]::selection,

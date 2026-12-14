@@ -278,6 +278,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [blockColorOpen, setBlockColorOpen] = useState(false);
   const [dragState, setDragState] = useState<DragBlockState | null>(null);
   const [selectedBlockIndices, setSelectedBlockIndices] = useState<number[]>([]);
+  const [selectedBlockOverlays, setSelectedBlockOverlays] = useState<
+    { index: number; top: number; left: number; width: number; height: number }[]
+  >([]);
   const [marqueeRect, setMarqueeRect] = useState<{
     left: number;
     top: number;
@@ -1692,23 +1695,55 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     }
   };
 
-  // Sync visual `data-block-selected="true"` attribute onto ProseMirror top-level block DOM nodes
-  useEffect(() => {
-    const proseEl = editorContainerRef.current?.querySelector('.ProseMirror');
-    if (!proseEl) return;
-    const selectedSet = new Set(selectedBlockIndices);
-    const children = Array.from(proseEl.children) as HTMLElement[];
-    children.forEach((child, idx) => {
-      if (selectedSet.has(idx)) {
-        child.setAttribute('data-block-selected', 'true');
-      } else {
-        child.removeAttribute('data-block-selected');
-      }
-    });
+  // Sync visual `data-block-selected="true"` attribute & Notion-style translucent overlay boxes
+  useLayoutEffect(() => {
+    const container = editorContainerRef.current;
+    const proseEl = container?.querySelector('.ProseMirror');
+    if (!container || !proseEl) {
+      setSelectedBlockOverlays([]);
+      return;
+    }
+
+    const computeOverlays = () => {
+      const selectedSet = new Set(selectedBlockIndices);
+      const children = Array.from(proseEl.children) as HTMLElement[];
+      const containerRect = container.getBoundingClientRect();
+      const nextOverlays: {
+        index: number;
+        top: number;
+        left: number;
+        width: number;
+        height: number;
+      }[] = [];
+
+      children.forEach((child, idx) => {
+        if (selectedSet.has(idx)) {
+          child.setAttribute('data-block-selected', 'true');
+          const r = child.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) {
+            nextOverlays.push({
+              index: idx,
+              top: r.top - containerRect.top,
+              left: r.left - containerRect.left,
+              width: r.width,
+              height: r.height,
+            });
+          }
+        } else {
+          child.removeAttribute('data-block-selected');
+        }
+      });
+      setSelectedBlockOverlays(nextOverlays);
+    };
+
+    computeOverlays();
+    window.addEventListener('resize', computeOverlays);
     return () => {
+      window.removeEventListener('resize', computeOverlays);
+      const children = Array.from(proseEl.children) as HTMLElement[];
       children.forEach((child) => child.removeAttribute('data-block-selected'));
     };
-  }, [selectedBlockIndices, editor, mode]);
+  }, [selectedBlockIndices, editor, mode, fullWidth, smallText]);
 
   // Multi-block batch operations (Delete, Duplicate, Copy Markdown, Color, Group Reorder)
   const getTopLevelOffsets = useCallback(() => {
@@ -2032,24 +2067,31 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
       const rawTop = Math.min(currentAnchorY, curY);
       const rawBottom = Math.max(currentAnchorY, curY);
-      const proseRect = proseEl.getBoundingClientRect();
-      const overlapsHorizontally =
-        right >= proseRect.left - 96 && left <= proseRect.right + 96;
 
-      if (!overlapsHorizontally) {
-        setSelectedBlockIndices([]);
-        return;
-      }
-
+      // True 2D Notion-style intersection against each top-level block's bounding rect
       const children = Array.from(proseEl.children) as HTMLElement[];
       const hit: number[] = [];
       for (let i = 0; i < children.length; i++) {
         const r = children[i].getBoundingClientRect();
-        if (r.bottom >= rawTop && r.top <= rawBottom) {
+        if (
+          r.right >= left - 6 &&
+          r.left <= right + 6 &&
+          r.bottom >= rawTop &&
+          r.top <= rawBottom
+        ) {
           hit.push(i);
+          children[i].setAttribute('data-block-selected', 'true');
+        } else {
+          children[i].removeAttribute('data-block-selected');
         }
       }
-      setSelectedBlockIndices(hit);
+
+      const prev = selectedBlockIndicesRef.current;
+      const unchanged =
+        prev.length === hit.length && prev.every((val, idx) => val === hit[idx]);
+      if (!unchanged) {
+        setSelectedBlockIndices(hit);
+      }
     };
 
     const tickAutoScroll = () => {
@@ -2998,6 +3040,30 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               ref={editorContainerRef}
               className={`terracota-editor relative ${smallText ? 'notion-small-text' : ''}`}
             >
+              {/* Notion-style Translucent Block Selection Overlays (renders cleanly on top of text, images, code, callouts & tables) */}
+              {selectedBlockOverlays.length > 0 && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 z-20"
+                >
+                  {selectedBlockOverlays.map((box) => (
+                    <div
+                      key={box.index}
+                      className="absolute rounded-[6px] transition-[opacity,background-color] duration-75"
+                      style={{
+                        top: box.top - 2,
+                        left: box.left - 8,
+                        width: box.width + 16,
+                        height: box.height + 4,
+                        backgroundColor:
+                          'color-mix(in srgb, var(--accent) 20%, transparent)',
+                        boxShadow:
+                          'inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent)',
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
               {/* Notion Left-Margin Floating Block Controls */}
               {hoveredBlock && (
                 <div
@@ -4021,15 +4087,32 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       {/* Notion-style Marquee Selection Rectangle */}
       {marqueeRect && (
         <div
-          className="fixed z-[140] pointer-events-none rounded-[4px] border border-[var(--accent)]"
+          className="fixed z-[140] pointer-events-none rounded-[3px]"
           style={{
             left: marqueeRect.left,
             top: marqueeRect.top,
             width: marqueeRect.width,
             height: marqueeRect.height,
-            backgroundColor: 'var(--accent-soft)',
+            backgroundColor: 'color-mix(in srgb, var(--accent) 11%, transparent)',
+            border: '1px solid color-mix(in srgb, var(--accent) 65%, transparent)',
           }}
-        />
+        >
+          {selectedBlockIndices.length > 0 &&
+            marqueeRect.width > 56 &&
+            marqueeRect.height > 26 && (
+              <span
+                className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded text-[10.5px] font-medium leading-none shadow-sm"
+                style={{
+                  backgroundColor: 'var(--accent)',
+                  color: 'var(--accent-fg)',
+                }}
+              >
+                {isEn
+                  ? `${selectedBlockIndices.length} ${selectedBlockIndices.length === 1 ? 'block' : 'blocks'}`
+                  : `${selectedBlockIndices.length} blok`}
+              </span>
+            )}
+        </div>
       )}
 
       {/* Floating Multi-Block Action Bar */}

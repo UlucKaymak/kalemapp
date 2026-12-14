@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Notion Tarzı Dikdörtgen (Marquee) Çoklu Blok Seçimi İyileştirmesi
+- **Gerçek 2B Kesişim & Blok Üstü Saydam Seçim Katmanı (`src/components/editor/NoteEditor.tsx`, `src/styles/terracotta.css`):**
+  - Dikdörtgen seçim artık kenar boşluklarındaki uzak blokları yanlışlıkla seçmez; yalnızca dikdörtgenin gerçekten temas ettiği bloklarla 2B kesişim hesaplar.
+  - Seçilen her bloğun üzerine (metin, boş satır, görsel, kod bloğu, callout, tablo ve inline base dahil) Notion tarzı yarı saydam vurgu kaplaması (`z-20` overlay katmanı) anlık olarak çizilir; `::before` placeholder veya `H1–H3` `::after` rozetleriyle çakışmaz.
+  - Sürükleme dikdörtgeni içinde seçilen blok sayısı canlı küçük rozetle gösterilir.
+
 ### 2026-12-14 — Sayfa Hero Yenileme (Net Kapak Kenarı, Çerçeveli İkon Rozeti & Sıfır Boşluk)
 - **Sayfa Üst Alanı (`src/components/editor/NoteEditor.tsx`):**
   - Kapak görseli alt kenarda net bir `border-b` çizgisiyle sonlanacak şekilde (erime olmadan) dengeli varsayılan yüksekliğe (`clamp(220px, 28vh, 320px)`) çekildi; yalnızca üst kenarda ince okunabilirlik gölgesi ve tek parça buzlu cam kapak aksiyon çubuğu (`Rastgele / Konumlandır / Değiştir / Kaldır`) eklendi.
