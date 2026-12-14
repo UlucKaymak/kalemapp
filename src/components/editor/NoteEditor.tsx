@@ -420,6 +420,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     collabKey && collabBundle?.key === collabKey ? collabBundle.provider : null;
   const activeCollabProviderRef = useRef<TeamspaceYjsProvider | null>(null);
   activeCollabProviderRef.current = activeCollabProvider;
+  const editorBoundProviderRef = useRef<TeamspaceYjsProvider | null>(null);
 
   useEffect(() => {
     if (!collabKey || !teamspaceCollab) {
@@ -442,7 +443,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       readOnly,
       onSeedNeeded: () => {
         const ed = editorRef.current;
-        if (!ed || ed.isDestroyed) return;
+        if (!ed || ed.isDestroyed || editorBoundProviderRef.current !== provider) {
+          return;
+        }
         provider.runSeedTransaction(() => {
           suppressEditorChangeRef.current = true;
           ed.commands.setContent(markdownToHtml(noteContentRef.current), false);
@@ -1183,8 +1186,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   editorRef.current = editor;
 
-  // Complete deferred Yjs seed if server replied before TipTap finished mounting
+  // Complete deferred Yjs seed once TipTap is confirmed bound to this exact provider
   useEffect(() => {
+    editorBoundProviderRef.current = editor && !editor.isDestroyed ? activeCollabProvider : null;
     if (!editor || editor.isDestroyed || !activeCollabProvider) return;
     if (activeCollabProvider.needsSeed) {
       activeCollabProvider.runSeedTransaction(() => {
@@ -1269,14 +1273,22 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     if (document.activeElement !== titleInputRef.current) {
       setTitleInput(note.title);
     }
-    if (editor && !activeCollabProvider && !editor.isFocused) {
+    const yjsLiveOnServer = Boolean(activeCollabProvider?.serverConfirmed);
+    if (editor && !yjsLiveOnServer && !editor.isFocused) {
       const currentMd = tiptapDocToMarkdown(editor.state.doc).trim();
       const nextMd = note.content.trim();
       if (currentMd !== nextMd) {
-        suppressEditorChangeRef.current = true;
-        editor.commands.setContent(markdownToHtml(note.content), false);
-        suppressEditorChangeRef.current = false;
-        setRawText(note.raw);
+        const applyExternal = () => {
+          suppressEditorChangeRef.current = true;
+          editor.commands.setContent(markdownToHtml(note.content), false);
+          suppressEditorChangeRef.current = false;
+          setRawText(note.raw);
+        };
+        if (activeCollabProvider) {
+          activeCollabProvider.runExternalReplace(applyExternal);
+        } else {
+          applyExternal();
+        }
       }
     }
   }, [

@@ -86,6 +86,7 @@ export class TeamspaceYjsProvider {
   private offlineSeedTimer: number | null = null;
   private initialized = false;
   private destroyed = false;
+  private _serverConfirmed = false;
   private pendingSeedBaseHash: string | null = null;
   private suppressNextSeedUpdate = false;
 
@@ -185,8 +186,23 @@ export class TeamspaceYjsProvider {
     }
   }
 
+  public get serverConfirmed(): boolean {
+    return this._serverConfirmed;
+  }
+
   public get needsSeed(): boolean {
     return this.pendingSeedBaseHash !== null || (this.initialized && this.doc.getXmlFragment('default').length === 0);
+  }
+
+  /** Replaces local Y.Doc content from external disk sync without broadcasting (used when server has not confirmed Yjs). */
+  public runExternalReplace(replaceFn: () => void): void {
+    if (this.destroyed) return;
+    this.suppressNextSeedUpdate = true;
+    try {
+      replaceFn();
+    } finally {
+      this.suppressNextSeedUpdate = false;
+    }
   }
 
   private flushLocalUpdates(): void {
@@ -242,6 +258,7 @@ export class TeamspaceYjsProvider {
         window.clearTimeout(this.offlineSeedTimer);
         this.offlineSeedTimer = null;
       }
+      this._serverConfirmed = true;
       this.pendingSeedBaseHash = null;
       this.initialized = true;
       try {
@@ -261,6 +278,7 @@ export class TeamspaceYjsProvider {
         window.clearTimeout(this.offlineSeedTimer);
         this.offlineSeedTimer = null;
       }
+      this._serverConfirmed = true;
       this.pendingSeedBaseHash = event.baseHash || '';
       this.initialized = true;
       this.onSeedNeeded();
@@ -268,6 +286,7 @@ export class TeamspaceYjsProvider {
     }
 
     if (event.type === 'yjs:update') {
+      this._serverConfirmed = true;
       this.initialized = true;
       try {
         const bytes = base64ToUint8Array(event.update);
