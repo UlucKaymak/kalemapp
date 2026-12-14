@@ -25,6 +25,13 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Sayfa Hero Yenileme (Net Kapak Kenarı, Çerçeveli İkon Rozeti & Sıfır Boşluk)
+- **Sayfa Üst Alanı (`src/components/editor/NoteEditor.tsx`):**
+  - Kapak görseli alt kenarda net bir `border-b` çizgisiyle sonlanacak şekilde (erime olmadan) dengeli varsayılan yüksekliğe (`clamp(220px, 28vh, 320px)`) çekildi; yalnızca üst kenarda ince okunabilirlik gölgesi ve tek parça buzlu cam kapak aksiyon çubuğu (`Rastgele / Konumlandır / Değiştir / Kaldır`) eklendi.
+  - Sayfa ikonu kapağın alt sınırına oturan çerçeveli ve gölgeli `52×52` yuvarlatılmış rozet (`rounded-2xl`) içine alındı; özel görsel ikonlar rozeti kenardan kenara doldurur.
+  - Hover aksiyonları (`İkon / Kapak / Özellik`) ikon satırının sağına hizalanarak ikon ile sayfa başlığı arasındaki ölü dikey boşluk tamamen kaldırıldı.
+  - Sağ üst `Edited just now` ve `···` kontrolleri eş yükseklikte (`h-7`) buzlu cam haplara hizalandı.
+
 ### 2026-12-14 — Yeni Vault Açılış Sayfası ve Kullanım Wiki'si
 - **Başlangıç Vault Yapısı (`electron/starterVault.ts`):**
   - Yeni bir Vault oluşturulduğunda kökte çok kısa ve sade bir açılış sayfası (`Hoş Geldiniz.md` / `Welcome.md`) ile birlikte `Rehber/` (`Guide/`) klasörü altında 3 sayfalık bağlı kullanım wiki'si oluşturulur:

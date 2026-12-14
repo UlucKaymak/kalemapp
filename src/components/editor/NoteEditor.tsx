@@ -2373,11 +2373,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           />
 
           {/* Top-right subtle Notion "Edited X ago" + Page Style Menu (···) */}
-          <div className="sticky top-2 right-3 z-20 flex justify-end items-start px-4 pointer-events-none h-0">
+          <div className="sticky top-2.5 right-3 z-20 flex justify-end items-start px-4 pointer-events-none h-0">
             <div className="flex items-center gap-1.5">
               {lastEditedAt > 0 && (
                 <span
-                  className="pointer-events-auto px-2 py-1 rounded-md bg-[var(--vsc-editor-bg)]/80 backdrop-blur-sm text-[12px] font-normal text-[var(--text-muted)] select-none whitespace-nowrap tabular-nums leading-none"
+                  className="pointer-events-auto h-7 inline-flex items-center px-2.5 rounded-lg border border-[var(--vsc-border)]/70 bg-[var(--vsc-editor-bg)]/82 backdrop-blur-md text-[11.5px] font-normal text-[var(--text-secondary)] select-none whitespace-nowrap tabular-nums leading-none shadow-sm"
                   title={formatEditedTooltip(
                     lastEditedAt,
                     locale,
@@ -2393,10 +2393,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowPageMenu((v) => !v)}
-                  className="p-1.5 rounded-md bg-[var(--vsc-editor-bg)]/80 backdrop-blur-sm hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer flex items-center justify-center"
+                  className="w-7 h-7 rounded-lg border border-[var(--vsc-border)]/70 bg-[var(--vsc-editor-bg)]/82 backdrop-blur-md hover:bg-[var(--vsc-elevated)] hover:border-[var(--vsc-border-strong)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer flex items-center justify-center shadow-sm"
                   title={locale === 'en' ? 'Page Style & Options' : 'Sayfa Stili ve Seçenekler'}
                 >
-                  <MoreHorizontal size={18} />
+                  <MoreHorizontal size={16} />
                 </button>
 
               {showPageMenu && (
@@ -2534,8 +2534,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 : savedHeight !== null
                   ? { height: `${savedHeight}px` }
                   : compact
-                    ? { height: '220px' }
-                    : { height: 'clamp(300px, 38vh, 440px)' };
+                    ? { height: '200px' }
+                    : { height: 'clamp(220px, 28vh, 320px)' };
 
             return (
               <div
@@ -2557,7 +2557,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   window.addEventListener('pointermove', onMove);
                   window.addEventListener('pointerup', onUp);
                 }}
-                className={`group/cover w-full relative overflow-hidden ${
+                className={`group/cover w-full relative overflow-hidden border-b border-[var(--vsc-border)] ${
                   isImgCover ? 'bg-[var(--vsc-sidebar-bg)]' : `cover-${coverVal}`
                 } ${repositioningCover ? 'cursor-ns-resize select-none' : ''}`}
               >
@@ -2575,6 +2575,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     style={{ objectPosition: `center ${displayPos}%` }}
                     className="w-full h-full object-cover"
                   />
+                )}
+
+                {/* Subtle top edge scrim only (keeps bottom edge 100% crisp) */}
+                {isImgCover && (
+                  <div className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/28 to-transparent pointer-events-none" />
                 )}
 
                 {/* Repositioning guidance pill */}
@@ -2604,11 +2609,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   </div>
                 )}
 
-                {/* Cover Action Controls */}
+                {/* Cover Action Controls (Unified Frosted Glass Pill) */}
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
                   onMouseDown={(e) => e.stopPropagation()}
-                  className={`absolute bottom-3 right-6 flex items-center gap-1.5 transition ${
+                  className={`absolute bottom-3 right-5 inline-flex items-center gap-0.5 p-1 rounded-lg bg-black/60 border border-white/15 backdrop-blur-md transition ${
                     repositioningCover
                       ? 'opacity-100'
                       : 'opacity-0 group-hover/cover:opacity-100'
@@ -2635,7 +2640,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           setCoverPosDraft(savedPos);
                           setRepositioningCover(false);
                         }}
-                        className="px-2.5 py-1 rounded-md bg-black/60 hover:bg-black/80 text-white text-xs backdrop-blur-sm cursor-pointer transition"
+                        className="px-2.5 py-1 rounded-md hover:bg-white/15 text-white text-xs cursor-pointer transition"
                       >
                         {isEn ? 'Cancel' : 'İptal'}
                       </button>
@@ -2655,7 +2660,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                             });
                           }
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-black/55 hover:bg-black/75 text-white text-xs backdrop-blur-sm cursor-pointer transition"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-white/15 text-white/95 text-xs cursor-pointer transition"
                         title={
                           isEn
                             ? 'Random cover from The Met Top 100'
@@ -2673,7 +2678,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                             setRepositioningCover(true);
                             setShowCoverPicker(false);
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-black/55 hover:bg-black/75 text-white text-xs backdrop-blur-sm cursor-pointer transition"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-white/15 text-white/95 text-xs cursor-pointer transition"
                         >
                           <MoveVertical size={11} />
                           <span>{isEn ? 'Reposition' : 'Konumlandır'}</span>
@@ -2685,9 +2690,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           setShowCoverPicker((v) => !v);
                           setShowEmojiPicker(false);
                         }}
-                        className="px-2.5 py-1 rounded-md bg-black/55 hover:bg-black/75 text-white text-xs backdrop-blur-sm cursor-pointer transition"
+                        className="px-2 py-1 rounded-md hover:bg-white/15 text-white/95 text-xs cursor-pointer transition"
                       >
-                        {isEn ? 'Change cover' : 'Kapağı değiştir'}
+                        {isEn ? 'Change cover' : 'Değiştir'}
                       </button>
                       <button
                         type="button"
@@ -2700,7 +2705,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           setRepositioningCover(false);
                           setCoverHeightDraft(null);
                         }}
-                        className="px-2.5 py-1 rounded-md bg-black/55 hover:bg-black/75 text-white text-xs backdrop-blur-sm cursor-pointer transition"
+                        className="px-2 py-1 rounded-md hover:bg-white/15 text-white/80 hover:text-white text-xs cursor-pointer transition"
                       >
                         {isEn ? 'Remove' : 'Kaldır'}
                       </button>
@@ -2773,86 +2778,109 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 : `px-12 sm:px-20 ${fullWidth ? 'max-w-[1140px]' : 'max-w-[780px]'}`
             } ${frontmatter.cover ? 'pt-0' : compact ? 'pt-8' : 'pt-14'}`}
           >
-            {/* Notion Page Header Block (Icon + Hover Action Row + Bold Title) */}
+            {/* Page Header Block (Tactile Framed Icon Badge + Zero-Gap Hover Actions + Bold Title) */}
             <div ref={headerRef} className="group/header relative">
-              {/* Overlapping Notion Icon (Emoji OR Custom Local Logo Image) */}
-              {frontmatter.icon && (
-                <div className={frontmatter.cover ? '-mt-10 mb-3 relative z-10' : 'mb-3'}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowEmojiPicker((v) => !v);
-                      setShowCoverPicker(false);
-                    }}
-                    className="hover:bg-[var(--notion-hover)] p-2 rounded-xl transition cursor-pointer select-none inline-flex items-center justify-center text-[var(--text-primary)]"
-                    title={isEn ? 'Change icon' : 'İkonu değiştir'}
-                  >
-                    <AppIcon
-                      icon={String(frontmatter.icon)}
-                      fallback="file-text"
-                      size={44}
-                      strokeWidth={1.5}
-                      className="rounded-xl"
-                    />
-                  </button>
-                </div>
-              )}
+              {(() => {
+                const iconStr = frontmatter.icon ? String(frontmatter.icon) : '';
+                const isImageIcon =
+                  iconStr.startsWith('_assets/') ||
+                  iconStr.startsWith('http://') ||
+                  iconStr.startsWith('https://') ||
+                  iconStr.startsWith('data:');
 
-              {/* Hover-revealed Notion Controls: Add Icon / Add Cover */}
-              <div
-                className={`flex items-center gap-1 text-xs text-[var(--text-muted)] mb-1.5 transition-opacity ${
-                  !frontmatter.icon || !frontmatter.cover
-                    ? 'opacity-0 group-hover/header:opacity-100'
-                    : 'opacity-0 group-hover/header:opacity-100'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowEmojiPicker((v) => !v);
-                    setShowCoverPicker(false);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
-                >
-                  <Smile size={13} />
-                  {frontmatter.icon
-                    ? isEn
-                      ? 'Change icon'
-                      : 'İkonu değiştir'
-                    : isEn
-                      ? 'Add icon'
-                      : 'İkon ekle'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowCoverPicker((v) => !v);
-                    setShowEmojiPicker(false);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
-                >
-                  <ImageIcon size={13} />
-                  {frontmatter.cover
-                    ? isEn
-                      ? 'Change cover'
-                      : 'Kapağı değiştir'
-                    : isEn
-                      ? 'Add cover'
-                      : 'Kapak ekle'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setForcePropertyMenu((v) => !v);
-                    setShowEmojiPicker(false);
-                    setShowCoverPicker(false);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
-                >
-                  <Plus size={13} />
-                  {isEn ? 'Add property' : 'Özellik ekle'}
-                </button>
-              </div>
+                const headerControls = (
+                  <div className="flex items-center gap-0.5 text-xs text-[var(--text-muted)] opacity-0 group-hover/header:opacity-100 transition-opacity">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowEmojiPicker((v) => !v);
+                        setShowCoverPicker(false);
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                    >
+                      <Smile size={12.5} />
+                      <span>
+                        {frontmatter.icon
+                          ? isEn
+                            ? 'Icon'
+                            : 'İkon'
+                          : isEn
+                            ? 'Add icon'
+                            : 'İkon ekle'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowCoverPicker((v) => !v);
+                        setShowEmojiPicker(false);
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                    >
+                      <ImageIcon size={12.5} />
+                      <span>
+                        {frontmatter.cover
+                          ? isEn
+                            ? 'Cover'
+                            : 'Kapak'
+                          : isEn
+                            ? 'Add cover'
+                            : 'Kapak ekle'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForcePropertyMenu((v) => !v);
+                        setShowEmojiPicker(false);
+                        setShowCoverPicker(false);
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                    >
+                      <Plus size={12.5} />
+                      <span>{isEn ? 'Property' : 'Özellik'}</span>
+                    </button>
+                  </div>
+                );
+
+                if (frontmatter.icon) {
+                  return (
+                    <div
+                      className={`flex items-end justify-between gap-3 relative z-10 ${
+                        frontmatter.cover ? '-mt-7 mb-3' : 'mb-3'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowEmojiPicker((v) => !v);
+                          setShowCoverPicker(false);
+                        }}
+                        style={{ boxShadow: 'var(--shadow-md)' }}
+                        className={`w-[52px] h-[52px] rounded-2xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)]/60 hover:scale-[1.03] transition-all cursor-pointer select-none inline-flex items-center justify-center text-[var(--text-primary)] overflow-hidden shrink-0 ${
+                          isImageIcon ? 'p-0' : 'p-2'
+                        }`}
+                        title={isEn ? 'Change icon' : 'İkonu değiştir'}
+                      >
+                        <AppIcon
+                          icon={iconStr}
+                          fallback="file-text"
+                          size={isImageIcon ? 52 : 28}
+                          strokeWidth={1.6}
+                          className={isImageIcon ? 'rounded-2xl' : 'rounded-xl'}
+                        />
+                      </button>
+                      <div className="pb-0.5">{headerControls}</div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className={frontmatter.cover ? 'mt-4 mb-1' : '-mt-6 mb-1'}>
+                    {headerControls}
+                  </div>
+                );
+              })()}
 
               {/* Unified Material Icon / Emoji / Upload Picker Popover */}
               {showEmojiPicker && (
@@ -2934,7 +2962,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   }
                 }}
                 placeholder={isEn ? 'Untitled' : 'Adsız'}
-                className={`block w-full bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words font-bold leading-[1.16] pt-[0.06em] pb-[0.14em] tracking-[-0.032em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] mb-4 ${
+                className={`block w-full bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words font-bold leading-[1.15] pt-[0.04em] pb-[0.12em] tracking-[-0.032em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] mb-3 ${
                   compact
                     ? smallText
                       ? 'text-[28px]'
