@@ -14,15 +14,18 @@ import { buildWindowMenus } from '../src/components/vscode/WindowMenuBar';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import type { NoteSummary } from '../shared/types';
+import type { BaseConfig, NoteSummary } from '../shared/types';
 import {
   evaluateFormula,
   applyBaseFiltersAndSorts,
+  buildBaseHierarchy,
+  collectSubtreeRecords,
   computeColumnCalculation,
   getBaseSourceFolder,
   noteMatchesBase,
   parseBaseFileContent,
   resolveRelationFolder,
+  resolveSubItemConfig,
   serializeBaseFileContent,
 } from '../shared/baseEngine';
 import {
@@ -1561,5 +1564,168 @@ describe('PKM Bottom Panel & Right Inspector Helpers', () => {
       clearVaultCache(tmpDir);
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('Base Table View — Hierarchical Sub-Items Engine', () => {
+  const makeTask = (
+    name: string,
+    frontmatter: NoteSummary['frontmatter'] = {}
+  ): NoteSummary => ({
+    id: `TASK TRACKER/${name}.md`,
+    path: `TASK TRACKER/${name}.md`,
+    folder: 'TASK TRACKER',
+    name,
+    title: name,
+    frontmatter: { title: name, ...frontmatter },
+    tags: [],
+    outgoingLinks: [],
+    headings: [],
+    excerpt: '',
+    wordCount: 0,
+    updatedAt: 1,
+    createdAt: 1,
+  });
+
+  const taskBase: BaseConfig = {
+    id: 'TASK TRACKER.base',
+    filePath: 'TASK TRACKER.base',
+    sourceFolder: 'TASK TRACKER',
+    name: 'TASK TRACKER',
+    icon: '🧠',
+    properties: [
+      { key: 'status', label: 'Status', type: 'status' },
+      {
+        key: 'parent_task',
+        label: 'Parent task',
+        type: 'relation',
+        relationTarget: 'TASK TRACKER.base',
+        multiRelation: true,
+      },
+      {
+        key: 'sub_task',
+        label: 'Sub-task',
+        type: 'relation',
+        relationTarget: 'TASK TRACKER.base',
+        multiRelation: true,
+      },
+    ],
+    views: [
+      {
+        id: 'view-table',
+        name: 'Tablo',
+        type: 'table',
+        filters: [],
+        sorts: [],
+        hiddenProperties: [],
+        calculations: {},
+        subItemProperty: 'sub_task',
+      },
+    ],
+  };
+
+  it('pairs parent_task and sub_task in both directions and respects explicit disable', () => {
+    const resolvedFromSub = resolveSubItemConfig(
+      taskBase,
+      { subItemProperty: 'sub_task' },
+      [taskBase]
+    );
+    expect(resolvedFromSub.enabled).toBe(true);
+    expect(resolvedFromSub.childrenKey).toBe('sub_task');
+    expect(resolvedFromSub.parentKey).toBe('parent_task');
+
+    const autoResolved = resolveSubItemConfig(
+      taskBase,
+      { subItemProperty: undefined },
+      [taskBase]
+    );
+    expect(autoResolved.enabled).toBe(true);
+    expect(autoResolved.parentKey).toBe('parent_task');
+    expect(autoResolved.childrenKey).toBe('sub_task');
+
+    const explicitlyDisabled = resolveSubItemConfig(
+      taskBase,
+      { subItemProperty: '' },
+      [taskBase]
+    );
+    expect(explicitlyDisabled.enabled).toBe(false);
+  });
+
+  it('builds 3-level nested hierarchy and preserves dimmed bridge ancestors when filtered', () => {
+    const root = makeTask('InEv Backend Systems R&D', {
+      status: 'In progress',
+      sub_task: ['Ortak Drive Düzenleme', 'Google Organization Handling'],
+    });
+    const mid = makeTask('Ortak Drive Düzenleme', {
+      status: 'Done',
+      parent_task: ['InEv Backend Systems R&D'],
+      sub_task: ['Ortak Drive Notion Entegrasyonu', 'Ortak Drive Bilgisayara bağlama'],
+    });
+    const leafA = makeTask('Ortak Drive Notion Entegrasyonu', {
+      status: 'Not started',
+      parent_task: ['Ortak Drive Düzenleme'],
+    });
+    const leafB = makeTask('Ortak Drive Bilgisayara bağlama', {
+      status: 'Not started',
+      parent_task: ['Ortak Drive Düzenleme'],
+    });
+    const sibling = makeTask('Google Organization Handling', {
+      status: 'In progress',
+      parent_task: ['InEv Backend Systems R&D'],
+    });
+
+    const allNotes = [root, mid, leafA, leafB, sibling];
+    const subConfig = resolveSubItemConfig(
+      taskBase,
+      { subItemProperty: 'sub_task' },
+      [taskBase]
+    );
+
+    // Unfiltered: full 3-level tree, zero dimmed bridges
+    const fullTree = buildBaseHierarchy(allNotes, allNotes, subConfig);
+    expect(fullTree.rootRecords.map((r) => r.name)).toEqual(['InEv Backend Systems R&D']);
+    expect(fullTree.dimmedIds.size).toBe(0);
+    expect(fullTree.childrenByParent.get(root.id)?.map((r) => r.name)).toEqual([
+      'Ortak Drive Düzenleme',
+      'Google Organization Handling',
+    ]);
+    expect(fullTree.childrenByParent.get(mid.id)?.map((r) => r.name)).toEqual([
+      'Ortak Drive Notion Entegrasyonu',
+      'Ortak Drive Bilgisayara bağlama',
+    ]);
+    expect(fullTree.descendantCountById.get(root.id)).toBe(4);
+
+    // Filtered (status !== 'Done' hides `mid`): `mid` stays as a dimmed bridge between `root` and `leafA`/`leafB`
+    const visibleOnly = [root, leafA, leafB, sibling];
+    const filteredTree = buildBaseHierarchy(visibleOnly, allNotes, subConfig);
+    expect(filteredTree.rootRecords.map((r) => r.name)).toEqual(['InEv Backend Systems R&D']);
+    expect(filteredTree.dimmedIds.has(mid.id)).toBe(true);
+    expect(filteredTree.childrenByParent.get(mid.id)?.map((r) => r.name)).toEqual([
+      'Ortak Drive Notion Entegrasyonu',
+      'Ortak Drive Bilgisayara bağlama',
+    ]);
+
+    const nonDimmed = collectSubtreeRecords(
+      filteredTree.rootRecords,
+      filteredTree.childrenByParent,
+      filteredTree.dimmedIds
+    );
+    expect(nonDimmed.map((r) => r.name)).toEqual([
+      'InEv Backend Systems R&D',
+      'Ortak Drive Notion Entegrasyonu',
+      'Ortak Drive Bilgisayara bağlama',
+      'Google Organization Handling',
+    ]);
+  });
+
+  it('handles relation cycles safely without dropping records', () => {
+    const a = makeTask('Task A', { parent_task: ['Task B'] });
+    const b = makeTask('Task B', { parent_task: ['Task A'] });
+    const c = makeTask('Task C', { parent_task: ['Task C'] });
+    const subConfig = { enabled: true, parentKey: 'parent_task' };
+
+    const tree = buildBaseHierarchy([a, b, c], [a, b, c], subConfig);
+    const flattened = collectSubtreeRecords(tree.rootRecords, tree.childrenByParent);
+    expect(flattened.map((r) => r.name).sort()).toEqual(['Task A', 'Task B', 'Task C']);
   });
 });

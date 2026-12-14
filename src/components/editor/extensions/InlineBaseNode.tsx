@@ -23,6 +23,7 @@ import { BasePropertyCell, getOptionColors } from '@/components/database/BasePro
 import { FilterSortTriggers } from '@/components/database/BaseFilterSortBar';
 import { BaseViewsBar } from '@/components/database/BaseViewsBar';
 import { BasePropertiesTrigger } from '@/components/database/BasePropertiesMenu';
+import { BaseSubItemsTrigger } from '@/components/database/BaseSubItemsMenu';
 import { BaseTableView } from '@/components/database/BaseTableView';
 import { BaseListView } from '@/components/database/BaseListView';
 import { AppIcon } from '@/components/common/AppIcon';
@@ -189,21 +190,25 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     };
   }, [base, localViews, activeView]);
 
+  const baseNotes = useMemo(() => {
+    if (!base) return [];
+    return notes.filter((n) => noteMatchesBase(n, base));
+  }, [base, notes]);
+
   const records = useMemo(() => {
     if (!base || !activeView) return [];
-    const inBase = notes.filter((n) => noteMatchesBase(n, base));
     const mergedFilters = [
       ...activeView.filters,
       ...parseQuickFilter(filterStr),
     ];
     return applyBaseFiltersAndSorts(
-      inBase,
+      baseNotes,
       base.properties,
       mergedFilters,
       activeView.sorts,
       search
     );
-  }, [base, activeView, notes, filterStr, search]);
+  }, [base, activeView, baseNotes, filterStr, search]);
 
   // View changes (filter, sort, group, hide columns, calc) save ONLY to this Inline Base block!
   const patchActiveView = (patch: Partial<BaseViewConfig>) => {
@@ -494,6 +499,16 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                       </option>
                     ))}
                   </select>
+                )}
+
+                {activeView?.type === 'table' && inlineBaseConfig && (
+                  <BaseSubItemsTrigger
+                    base={inlineBaseConfig}
+                    allBases={bases}
+                    view={activeView}
+                    onUpdateBase={handleInlineBaseUpdate}
+                    onChangeView={patchActiveView}
+                  />
                 )}
 
                 {activeView && inlineBaseConfig && (
@@ -935,6 +950,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               base={inlineBaseConfig}
               allBases={bases}
               allNotes={notes}
+              baseNotes={baseNotes}
               view={activeView}
               records={records}
               visibleProps={visibleProps}

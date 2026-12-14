@@ -21,6 +21,7 @@ import {
 import { FilterSortTriggers } from './BaseFilterSortBar';
 import { BaseViewsBar } from './BaseViewsBar';
 import { BasePropertiesTrigger } from './BasePropertiesMenu';
+import { BaseSubItemsTrigger } from './BaseSubItemsMenu';
 import { BaseTableView } from './BaseTableView';
 import { BaseListView } from './BaseListView';
 import { AppIcon } from '@/components/common/AppIcon';
@@ -511,6 +512,17 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   </select>
                 )}
 
+                {/* Sub-items hierarchy configuration for Table view */}
+                {activeView.type === 'table' && (
+                  <BaseSubItemsTrigger
+                    base={base}
+                    allBases={allBases}
+                    view={activeView}
+                    onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
+                    onChangeView={patchActiveView}
+                  />
+                )}
+
                 {/* Properties Visibility, Drag Reorder & Schema Popover */}
                 <BasePropertiesTrigger
                   base={base}
@@ -593,6 +605,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
             base={base}
             allBases={allBases}
             allNotes={allNotes}
+            baseNotes={baseNotes}
             view={activeView}
             records={visibleRecords}
             visibleProps={visibleProps}

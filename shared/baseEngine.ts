@@ -1,4 +1,5 @@
 import YAML from 'yaml';
+import { normalizeNoteMatchKey } from './frontmatter';
 import type {
   BaseCalculationType,
   BaseConfig,
@@ -703,4 +704,391 @@ export function computeColumnCalculation(
     return formatNumberValue(nums[nums.length - 1] - nums[0], fmt);
   }
   return '';
+}
+
+// ============================================================================
+// Hierarchical Sub-Items Engine for Base Table Views
+// ============================================================================
+
+const CHILDREN_PROP_RE =
+  /(?:^|[\s_-])(sub[\s_-]?(?:task|item|page|note)s?|alt[\s_-]?(?:g[oö]rev(?:ler)?|[oö][gğ]e(?:ler)?|sayfa(?:lar)?|not(?:lar)?)|child(?:ren)?)(?:$|[\s_-])/i;
+
+const PARENT_PROP_RE =
+  /(?:^|[\s_-])(parent(?:[\s_-]?(?:task|item|page|note))?|[uü]st[\s_-]?(?:g[oö]rev|[oö][gğ]e|sayfa|not)|ana[\s_-]?(?:g[oö]rev|[oö][gğ]e))(?:$|[\s_-])/i;
+
+export type SubItemDirection = 'parent' | 'children';
+
+export interface ResolvedSubItemConfig {
+  enabled: boolean;
+  /** The primary property key saved on the view (e.g. 'parent_task' or 'sub_task') */
+  primaryKey?: string;
+  /** Property on child record that references its parent (e.g. 'parent_task') */
+  parentKey?: string;
+  /** Property on parent record that references its children (e.g. 'sub_task') */
+  childrenKey?: string;
+  /** Candidate relation properties on this Base that can drive sub-item hierarchy */
+  availableProps: BasePropertyDef[];
+}
+
+export interface BaseHierarchyResult {
+  rootRecords: NoteSummary[];
+  childrenByParent: Map<string, NoteSummary[]>;
+  descendantCountById: Map<string, number>;
+  parentByChildId: Map<string, string>;
+  /** Filtered-out intermediate bridge ancestors kept to preserve visible ancestor→descendant chains */
+  dimmedIds: Set<string>;
+}
+
+export function inferSubItemDirection(
+  prop: Pick<BasePropertyDef, 'key' | 'label'>
+): SubItemDirection {
+  const hay = `${prop.key} ${prop.label}`;
+  if (CHILDREN_PROP_RE.test(hay)) return 'children';
+  return 'parent';
+}
+
+export function isSelfRelationProperty(
+  prop: BasePropertyDef,
+  base: Pick<BaseConfig, 'id' | 'name' | 'sourceFolder'>,
+  allBases: Pick<BaseConfig, 'id' | 'name' | 'sourceFolder'>[] = []
+): boolean {
+  if (prop.type !== 'relation') return false;
+  if (!prop.relationTarget || !prop.relationTarget.trim()) return true;
+  const baseFolder = getBaseSourceFolder(base).toLowerCase();
+  const baseIdLower = base.id.toLowerCase();
+  const baseIdNoExt = baseIdLower.replace(/\.base$/i, '');
+  const baseNameLower = base.name.toLowerCase();
+  const targetLower = prop.relationTarget.trim().toLowerCase();
+  const targetNoExt = targetLower.replace(/\.base$/i, '');
+  if (
+    targetLower === baseIdLower ||
+    targetNoExt === baseIdNoExt ||
+    targetLower === baseNameLower ||
+    (baseFolder && targetNoExt === baseFolder)
+  ) {
+    return true;
+  }
+  const resolvedFolder = resolveRelationFolder(prop.relationTarget, allBases).toLowerCase();
+  return Boolean(baseFolder && resolvedFolder === baseFolder);
+}
+
+/**
+ * Resolves effective sub-item hierarchy configuration for a Base Table view:
+ * - `view.subItemProperty === ''`: explicitly disabled by the user.
+ * - `view.subItemProperty === '<key>'`: explicitly enabled using `<key>` (paired with its
+ *   companion parent/children self-relation if both exist on the Base).
+ * - `view.subItemProperty === undefined`: auto-enables when the Base defines recognized
+ *   parent/sub-item self-relations (e.g. `parent_task` / `sub_task`) or another view configures one.
+ */
+export function resolveSubItemConfig(
+  base: Pick<BaseConfig, 'id' | 'name' | 'sourceFolder' | 'properties' | 'views'>,
+  view: Pick<BaseViewConfig, 'subItemProperty'>,
+  allBases: Pick<BaseConfig, 'id' | 'name' | 'sourceFolder'>[] = []
+): ResolvedSubItemConfig {
+  const selfRelations = base.properties.filter((p) =>
+    isSelfRelationProperty(p, base, allBases)
+  );
+  const allRelations = base.properties.filter((p) => p.type === 'relation');
+  const availableProps = selfRelations.length > 0 ? selfRelations : allRelations;
+
+  // Explicit opt-out (`subItemProperty: ""`)
+  if (view.subItemProperty === '') {
+    return { enabled: false, availableProps };
+  }
+
+  const recognizedParent = selfRelations.find((p) =>
+    PARENT_PROP_RE.test(`${p.key} ${p.label}`)
+  );
+  const recognizedChildren = selfRelations.find((p) =>
+    CHILDREN_PROP_RE.test(`${p.key} ${p.label}`)
+  );
+
+  let explicitKey = view.subItemProperty?.trim() || '';
+
+  // Auto-detect when not explicitly configured on the view
+  if (!explicitKey) {
+    const viewFallback = base.views?.find(
+      (v) => v.subItemProperty && v.subItemProperty.trim() !== ''
+    )?.subItemProperty;
+    if (viewFallback && base.properties.some((p) => p.key === viewFallback)) {
+      explicitKey = viewFallback;
+    } else if (recognizedParent) {
+      explicitKey = recognizedParent.key;
+    } else if (recognizedChildren) {
+      explicitKey = recognizedChildren.key;
+    }
+  }
+
+  if (!explicitKey) {
+    return { enabled: false, availableProps };
+  }
+
+  const primaryProp = base.properties.find((p) => p.key === explicitKey);
+  if (!primaryProp) {
+    // Allow legacy custom frontmatter key even if not in properties list
+    return {
+      enabled: true,
+      primaryKey: explicitKey,
+      parentKey: explicitKey,
+      availableProps,
+    };
+  }
+
+  const direction = inferSubItemDirection(primaryProp);
+  let parentKey: string | undefined;
+  let childrenKey: string | undefined;
+
+  if (direction === 'children') {
+    childrenKey = primaryProp.key;
+    if (recognizedParent && recognizedParent.key !== primaryProp.key) {
+      parentKey = recognizedParent.key;
+    }
+  } else {
+    parentKey = primaryProp.key;
+    if (recognizedChildren && recognizedChildren.key !== primaryProp.key) {
+      childrenKey = recognizedChildren.key;
+    }
+  }
+
+  return {
+    enabled: true,
+    primaryKey: primaryProp.key,
+    parentKey,
+    childrenKey,
+    availableProps,
+  };
+}
+
+function extractRelationRefs(rawVal: unknown): string[] {
+  const list = toStringList(rawVal);
+  return list
+    .map((item) => {
+      const stripped = item
+        .trim()
+        .replace(/^\[\[/, '')
+        .replace(/\]\]$/, '')
+        .split('|')[0]
+        .trim();
+      return normalizeNoteMatchKey(stripped);
+    })
+    .filter(Boolean);
+}
+
+/**
+ * Builds a cycle-safe, multi-level parent/child tree for Base Table Views.
+ * - Combines both `parentKey` (child -> parent) and `childrenKey` (parent -> children) edges.
+ * - Preserves filtered-out intermediate ancestors as `dimmedIds` when a visible ancestor
+ *   and a visible descendant are linked through them (matching Notion's sub-item behavior).
+ */
+export function buildBaseHierarchy(
+  records: NoteSummary[],
+  allBaseNotes: NoteSummary[] | undefined,
+  subConfig: Pick<ResolvedSubItemConfig, 'enabled' | 'parentKey' | 'childrenKey'>
+): BaseHierarchyResult {
+  const empty: BaseHierarchyResult = {
+    rootRecords: records,
+    childrenByParent: new Map(),
+    descendantCountById: new Map(),
+    parentByChildId: new Map(),
+    dimmedIds: new Set(),
+  };
+
+  if (!subConfig.enabled || (!subConfig.parentKey && !subConfig.childrenKey)) {
+    return empty;
+  }
+
+  const pool =
+    allBaseNotes && allBaseNotes.length >= records.length ? allBaseNotes : records;
+
+  const byId = new Map<string, NoteSummary>();
+  const byKey = new Map<string, NoteSummary>();
+  const registerLookup = (n: NoteSummary) => {
+    byId.set(n.id, n);
+    const idKey = normalizeNoteMatchKey(n.id);
+    const nameKey = normalizeNoteMatchKey(n.name);
+    const titleKey = normalizeNoteMatchKey(n.title);
+    if (idKey && !byKey.has(idKey)) byKey.set(idKey, n);
+    if (nameKey && !byKey.has(nameKey)) byKey.set(nameKey, n);
+    if (titleKey && !byKey.has(titleKey)) byKey.set(titleKey, n);
+  };
+  // Register visible records first so duplicate names prefer records in the active view
+  for (const r of records) registerLookup(r);
+  for (const n of pool) registerLookup(n);
+
+  const fullParentOf = new Map<string, string>();
+  const wouldCreateCycle = (childId: string, parentId: string): boolean => {
+    if (childId === parentId) return true;
+    let curr: string | undefined = parentId;
+    const seen = new Set<string>([childId]);
+    while (curr) {
+      if (seen.has(curr)) return true;
+      seen.add(curr);
+      curr = fullParentOf.get(curr);
+    }
+    return false;
+  };
+
+  const attachEdge = (childId: string, parentId: string) => {
+    if (fullParentOf.has(childId)) return;
+    if (wouldCreateCycle(childId, parentId)) return;
+    fullParentOf.set(childId, parentId);
+  };
+
+  // Pass 1: child -> parent edges via `parentKey`
+  if (subConfig.parentKey) {
+    const pKey = subConfig.parentKey;
+    for (const note of pool) {
+      const refs = extractRelationRefs(note.frontmatter[pKey]);
+      for (const ref of refs) {
+        const parent = byKey.get(ref);
+        if (parent && parent.id !== note.id) {
+          attachEdge(note.id, parent.id);
+          break;
+        }
+      }
+    }
+  }
+
+  // Pass 2: parent -> children edges via `childrenKey` (fills in any links not already attached)
+  if (subConfig.childrenKey) {
+    const cKey = subConfig.childrenKey;
+    for (const note of pool) {
+      const refs = extractRelationRefs(note.frontmatter[cKey]);
+      for (const ref of refs) {
+        const child = byKey.get(ref);
+        if (child && child.id !== note.id) {
+          attachEdge(child.id, note.id);
+        }
+      }
+    }
+  }
+
+  const visibleIdSet = new Set(records.map((r) => r.id));
+  const includedIds = new Set<string>(visibleIdSet);
+  const dimmedIds = new Set<string>();
+
+  // Preserve filtered-out intermediate bridge ancestors between a visible ancestor and visible descendant
+  for (const rec of records) {
+    const chain: string[] = [];
+    let curr = fullParentOf.get(rec.id);
+    const guard = new Set<string>([rec.id]);
+    let highestVisibleIdx = -1;
+
+    while (curr && !guard.has(curr)) {
+      guard.add(curr);
+      chain.push(curr);
+      if (visibleIdSet.has(curr)) {
+        highestVisibleIdx = chain.length - 1;
+      }
+      curr = fullParentOf.get(curr);
+    }
+
+    if (highestVisibleIdx > 0) {
+      for (let i = 0; i < highestVisibleIdx; i += 1) {
+        const bridgeId = chain[i];
+        if (!visibleIdSet.has(bridgeId) && byId.has(bridgeId)) {
+          includedIds.add(bridgeId);
+          dimmedIds.add(bridgeId);
+        }
+      }
+    }
+  }
+
+  // Order included nodes: visible records first (in their sorted order), then bridge nodes
+  const visibleOrder = new Map<string, number>();
+  records.forEach((r, idx) => visibleOrder.set(r.id, idx));
+
+  const orderedNodes: NoteSummary[] = [...records];
+  for (const bridgeId of dimmedIds) {
+    const node = byId.get(bridgeId);
+    if (node) orderedNodes.push(node);
+  }
+
+  const childrenByParent = new Map<string, NoteSummary[]>();
+  const parentByChildId = new Map<string, string>();
+  const rootRecords: NoteSummary[] = [];
+
+  for (const node of orderedNodes) {
+    const parentId = fullParentOf.get(node.id);
+    if (parentId && includedIds.has(parentId)) {
+      const list = childrenByParent.get(parentId) || [];
+      list.push(node);
+      childrenByParent.set(parentId, list);
+      parentByChildId.set(node.id, parentId);
+    } else {
+      rootRecords.push(node);
+    }
+  }
+
+  // Keep dimmed bridge siblings stably positioned near their earliest visible descendant
+  const minVisibleOrderMemo = new Map<string, number>();
+  const getMinOrder = (id: string, stack = new Set<string>()): number => {
+    const cached = minVisibleOrderMemo.get(id);
+    if (cached !== undefined) return cached;
+    if (stack.has(id)) return Number.MAX_SAFE_INTEGER;
+    stack.add(id);
+    let best = visibleOrder.get(id) ?? Number.MAX_SAFE_INTEGER;
+    for (const ch of childrenByParent.get(id) || []) {
+      const childMin = getMinOrder(ch.id, stack);
+      if (childMin < best) best = childMin;
+    }
+    minVisibleOrderMemo.set(id, best);
+    return best;
+  };
+
+  if (dimmedIds.size > 0) {
+    for (const [, list] of childrenByParent) {
+      list.sort((a, b) => getMinOrder(a.id) - getMinOrder(b.id));
+    }
+  }
+
+  const descendantCountById = new Map<string, number>();
+  const countDesc = (id: string, stack = new Set<string>()): number => {
+    const cached = descendantCountById.get(id);
+    if (cached !== undefined) return cached;
+    if (stack.has(id)) return 0;
+    stack.add(id);
+    let total = 0;
+    for (const ch of childrenByParent.get(id) || []) {
+      total += 1 + countDesc(ch.id, stack);
+    }
+    descendantCountById.set(id, total);
+    return total;
+  };
+  for (const node of orderedNodes) {
+    countDesc(node.id);
+  }
+
+  return {
+    rootRecords,
+    childrenByParent,
+    descendantCountById,
+    parentByChildId,
+    dimmedIds,
+  };
+}
+
+/**
+ * Flattens a list of root records and all of their nested descendants (excluding dimmed bridges)
+ * for accurate group counts and column footer calculations.
+ */
+export function collectSubtreeRecords(
+  roots: NoteSummary[],
+  childrenByParent: Map<string, NoteSummary[]>,
+  dimmedIds?: Set<string>
+): NoteSummary[] {
+  const out: NoteSummary[] = [];
+  const seen = new Set<string>();
+  const visit = (rec: NoteSummary) => {
+    if (seen.has(rec.id)) return;
+    seen.add(rec.id);
+    if (!dimmedIds || !dimmedIds.has(rec.id)) {
+      out.push(rec);
+    }
+    for (const ch of childrenByParent.get(rec.id) || []) {
+      visit(ch);
+    }
+  };
+  for (const r of roots) visit(r);
+  return out;
 }

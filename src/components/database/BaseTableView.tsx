@@ -8,7 +8,13 @@ import type {
   NoteFrontmatter,
   NoteSummary,
 } from '@shared/types';
-import { computeColumnCalculation, toStringList } from '@shared/baseEngine';
+import {
+  buildBaseHierarchy,
+  collectSubtreeRecords,
+  computeColumnCalculation,
+  resolveSubItemConfig,
+  toStringList,
+} from '@shared/baseEngine';
 import {
   BasePropertyCell,
   PropertyTypeIcon,
@@ -28,6 +34,8 @@ import {
   ArrowDown,
   ArrowUp,
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   PanelRightOpen,
   Pin,
   Plus,
@@ -77,6 +85,8 @@ interface BaseTableViewProps {
   base: BaseConfig;
   allBases: BaseConfig[];
   allNotes: NoteSummary[];
+  /** All notes belonging to this Base prior to view filters (used to preserve filtered bridge ancestors) */
+  baseNotes?: NoteSummary[];
   view: BaseViewConfig;
   records: NoteSummary[];
   visibleProps: BasePropertyDef[];
@@ -96,6 +106,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   base,
   allBases,
   allNotes,
+  baseNotes,
   view,
   records,
   visibleProps,
@@ -137,39 +148,43 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     }
   };
 
-  // Sub-item hierarchy computation
-  const { rootRecords, childrenByParent } = useMemo(() => {
-    const subKey = view.subItemProperty;
-    if (!subKey) {
-      return {
-        rootRecords: records,
-        childrenByParent: new Map<string, NoteSummary[]>(),
-      };
+  // Sub-item hierarchy computation (multi-level, bidirectional, bridge-preserving)
+  const subConfig = useMemo(
+    () => resolveSubItemConfig(base, view, allBases),
+    [base, view, allBases]
+  );
+
+  const {
+    rootRecords,
+    childrenByParent,
+    descendantCountById,
+    dimmedIds,
+  } = useMemo(
+    () => buildBaseHierarchy(records, baseNotes, subConfig),
+    [records, baseNotes, subConfig]
+  );
+
+  const hasAnyHierarchy = subConfig.enabled && childrenByParent.size > 0;
+  const allParentsExpanded = useMemo(() => {
+    if (!hasAnyHierarchy) return false;
+    for (const parentId of childrenByParent.keys()) {
+      if (!expandedParents[parentId]) return false;
     }
+    return true;
+  }, [hasAnyHierarchy, childrenByParent, expandedParents]);
 
-    const byName = new Map<string, NoteSummary>();
-    for (const r of records) {
-      byName.set(r.name.toLowerCase(), r);
-      byName.set(r.title.toLowerCase(), r);
+  const toggleAllParents = () => {
+    if (!hasAnyHierarchy) return;
+    if (allParentsExpanded) {
+      setExpandedParents({});
+      return;
     }
-
-    const childrenMap = new Map<string, NoteSummary[]>();
-    const roots: NoteSummary[] = [];
-
-    for (const r of records) {
-      const parentVal = String(r.frontmatter[subKey] || '').trim().toLowerCase();
-      const parent = parentVal ? byName.get(parentVal) : undefined;
-      if (parent && parent.id !== r.id) {
-        const list = childrenMap.get(parent.id) || [];
-        list.push(r);
-        childrenMap.set(parent.id, list);
-      } else {
-        roots.push(r);
-      }
+    const next: Record<string, boolean> = {};
+    for (const parentId of childrenByParent.keys()) {
+      next[parentId] = true;
     }
-
-    return { rootRecords: roots, childrenByParent: childrenMap };
-  }, [records, view.subItemProperty]);
+    setExpandedParents(next);
+  };
 
   // Optional Table Grouping (e.g. Group by Status, Priority, Project)
   const tableGroupProp = useMemo(() => {
@@ -289,28 +304,72 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   const showPageIcon = view.showPageIcon !== false;
   const wrapTitle = Boolean(view.wrapTitle);
 
-  const renderRow = (rec: NoteSummary, isChild = false) => {
+  const handleCreateSubItem = (parentRec: NoteSummary) => {
+    const overrides: Partial<NoteFrontmatter> = {};
+    const targetParentKey = subConfig.parentKey;
+    if (targetParentKey) {
+      const parentProp = base.properties.find((p) => p.key === targetParentKey);
+      overrides[targetParentKey] = parentProp?.multiRelation
+        ? [parentRec.name]
+        : parentRec.name;
+    }
+    if (tableGroupProp && parentRec.frontmatter[tableGroupProp.key] !== undefined) {
+      overrides[tableGroupProp.key] = parentRec.frontmatter[tableGroupProp.key];
+    }
+    if (parentRec.frontmatter._collection !== undefined) {
+      overrides._collection = parentRec.frontmatter._collection;
+    }
+    setExpandedParents((prev) => ({ ...prev, [parentRec.id]: true }));
+    void onCreateRecord(overrides);
+  };
+
+  const renderRow = (
+    rec: NoteSummary,
+    depth = 0,
+    ancestors?: Set<string>
+  ): React.ReactNode => {
+    if (ancestors?.has(rec.id)) return null;
     const children = childrenByParent.get(rec.id) || [];
     const hasChildren = children.length > 0;
+    const totalDescendants = descendantCountById.get(rec.id) ?? children.length;
     const isExpanded = expandedParents[rec.id] ?? false;
+    const isDimmed = dimmedIds.has(rec.id);
+    const nextAncestors = new Set(ancestors || []);
+    nextAncestors.add(rec.id);
+    const indentPx = depth * 22;
 
     return (
       <React.Fragment key={rec.id}>
-        <tr className="group/row border-b border-[var(--vsc-border)]/75 hover:bg-[var(--notion-hover)] transition-colors">
-          {/* Sticky Title Cell with Hover "AÇ" Button */}
+        <tr
+          className={`group/row border-b border-[var(--vsc-border)]/75 hover:bg-[var(--notion-hover)] transition-colors ${
+            isDimmed ? 'opacity-55 hover:opacity-90' : ''
+          }`}
+        >
+          {/* Sticky Title Cell with Multi-level Hierarchy Indentation & Hover "AÇ" Button */}
           <td
             style={{ width: titleWidth, minWidth: titleWidth, maxWidth: titleWidth }}
-            className={`sticky left-0 z-10 bg-[var(--vsc-editor-bg)] group-hover/row:bg-[var(--vsc-sidebar-bg)] border-r border-[var(--vsc-border)]/75 py-1.5 px-2.5 align-middle transition-colors ${
+            className={`sticky left-0 z-10 bg-[var(--vsc-editor-bg)] group-hover/row:bg-[var(--vsc-sidebar-bg)] border-r border-[var(--vsc-border)]/75 py-1.5 px-2.5 align-middle transition-colors relative ${
               frozenMeta.lastFrozenKey === 'title'
                 ? 'border-r-[var(--accent)]/45 shadow-[2px_0_6px_rgba(0,0,0,0.12)]'
                 : ''
             }`}
           >
+            {/* Subtle vertical hierarchy guide lines for nested depths */}
+            {depth > 0 &&
+              Array.from({ length: depth }).map((_, levelIdx) => (
+                <span
+                  key={levelIdx}
+                  aria-hidden="true"
+                  style={{ left: 10 + levelIdx * 22 + 7 }}
+                  className="pointer-events-none absolute top-0 bottom-0 w-px bg-[var(--vsc-border)]/70"
+                />
+              ))}
+
             <div
-              className="flex items-center gap-1.5 min-w-0"
-              style={{ paddingLeft: isChild ? 20 : 0 }}
+              className="flex items-center gap-1.5 min-w-0 relative"
+              style={{ paddingLeft: indentPx }}
             >
-              {view.subItemProperty && (
+              {subConfig.enabled && (
                 <button
                   type="button"
                   onClick={(e) => {
@@ -324,19 +383,23 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                   }}
                   className={`w-4 h-4 flex items-center justify-center rounded text-[var(--text-muted)] shrink-0 outline-none ${
                     hasChildren
-                      ? 'hover:bg-[var(--vsc-subtle)] cursor-pointer'
+                      ? 'hover:bg-[var(--vsc-subtle)] hover:text-[var(--text-primary)] cursor-pointer'
                       : 'opacity-0 pointer-events-none'
                   }`}
                   title={
                     hasChildren
                       ? isEn
-                        ? `${children.length} sub-item${children.length === 1 ? '' : 's'}`
-                        : `${children.length} alt öğe`
+                        ? totalDescendants > children.length
+                          ? `${children.length} direct (${totalDescendants} total) sub-items`
+                          : `${children.length} sub-item${children.length === 1 ? '' : 's'}`
+                        : totalDescendants > children.length
+                          ? `${children.length} doğrudan (toplam ${totalDescendants}) alt öğe`
+                          : `${children.length} alt öğe`
                       : undefined
                   }
                 >
                   <ChevronRight
-                    size={11}
+                    size={12}
                     className="transition-transform"
                     style={{ transform: isExpanded ? 'rotate(90deg)' : 'rotate(0deg)' }}
                   />
@@ -365,21 +428,27 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                   {rec.title}
                 </span>
                 {hasChildren && (
-                  <span className="text-[10px] font-mono-code px-1 py-0.2 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)] shrink-0">
+                  <span
+                    className="text-[10px] font-mono-code px-1 py-0.2 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)] shrink-0"
+                    title={
+                      isEn
+                        ? `${totalDescendants} sub-item${totalDescendants === 1 ? '' : 's'}`
+                        : `${totalDescendants} alt öğe`
+                    }
+                  >
                     {children.length}
                   </span>
                 )}
               </button>
 
-              {/* Signature Notion Row-Hover "AÇ" (Side Peek) Pill */}
+              {/* Signature Notion Row-Hover "+ Alt" & "AÇ" (Side Peek) Pills */}
               <div className="opacity-0 group-hover/row:opacity-100 flex items-center gap-1 shrink-0 transition-opacity">
-                {view.subItemProperty && !isChild && (
+                {subConfig.enabled && (
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setExpandedParents((prev) => ({ ...prev, [rec.id]: true }));
-                      onCreateRecord({ [view.subItemProperty!]: rec.name });
+                      handleCreateSubItem(rec);
                     }}
                     className="px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
                     title={isEn ? 'Add sub-item' : 'Alt öğe ekle'}
@@ -457,7 +526,38 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
           <td className="w-9" />
         </tr>
 
-        {isExpanded && children.map((child) => renderRow(child, true))}
+        {isExpanded && hasChildren && (
+          <>
+            {children.map((child) => renderRow(child, depth + 1, nextAncestors))}
+            {/* Notion-style inline "+ New sub-item" row aligned at child depth */}
+            <tr className="border-b border-[var(--vsc-border)]/55 hover:bg-[var(--notion-hover)]/60 transition-colors">
+              <td
+                style={{ width: titleWidth, minWidth: titleWidth, maxWidth: titleWidth }}
+                className="sticky left-0 z-10 bg-[var(--vsc-editor-bg)] py-1 px-2.5 relative"
+              >
+                {Array.from({ length: depth + 1 }).map((_, levelIdx) => (
+                  <span
+                    key={levelIdx}
+                    aria-hidden="true"
+                    style={{ left: 10 + levelIdx * 22 + 7 }}
+                    className="pointer-events-none absolute top-0 bottom-0 w-px bg-[var(--vsc-border)]/70"
+                  />
+                ))}
+                <div style={{ paddingLeft: (depth + 1) * 22 + 20 }}>
+                  <button
+                    type="button"
+                    onClick={() => handleCreateSubItem(rec)}
+                    className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] py-0.5 cursor-pointer outline-none"
+                  >
+                    <Plus size={11} />
+                    <span>{isEn ? 'New sub-item' : 'Yeni alt öğe'}</span>
+                  </button>
+                </div>
+              </td>
+              <td colSpan={visibleProps.length + 1} />
+            </tr>
+          </>
+        )}
       </React.Fragment>
     );
   };
@@ -475,29 +575,56 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
               : ''
           }`}
         >
-          <button
-            type="button"
-            onClick={(e) => openColumnMenu(e, true, 'title')}
-            title={
-              base.titleDescription ||
-              (isEn
-                ? 'Click or right-click for column settings'
-                : 'Sütun ayarları için tıkla veya sağ tıkla')
-            }
-            className="w-full inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] cursor-pointer outline-none text-left"
-          >
-            <PropertyTypeIcon type="title" />
-            <span className="truncate">{base.titleLabel || (isEn ? 'Note' : 'Not')}</span>
-            {view.frozenColumnKey === 'title' && (
-              <Pin size={10} className="text-[var(--accent)] shrink-0" />
+          <div className="flex items-center gap-1 min-w-0">
+            <button
+              type="button"
+              onClick={(e) => openColumnMenu(e, true, 'title')}
+              title={
+                base.titleDescription ||
+                (isEn
+                  ? 'Click or right-click for column settings'
+                  : 'Sütun ayarları için tıkla veya sağ tıkla')
+              }
+              className="flex-1 min-w-0 inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] cursor-pointer outline-none text-left"
+            >
+              <PropertyTypeIcon type="title" />
+              <span className="truncate">{base.titleLabel || (isEn ? 'Note' : 'Not')}</span>
+              {view.frozenColumnKey === 'title' && (
+                <Pin size={10} className="text-[var(--accent)] shrink-0" />
+              )}
+              {view.sorts.find((s) => s.property === 'title')?.direction === 'asc' && (
+                <ArrowUp size={11} className="text-[var(--text-primary)] shrink-0" />
+              )}
+              {view.sorts.find((s) => s.property === 'title')?.direction === 'desc' && (
+                <ArrowDown size={11} className="text-[var(--text-primary)] shrink-0" />
+              )}
+            </button>
+            {hasAnyHierarchy && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleAllParents();
+                }}
+                title={
+                  allParentsExpanded
+                    ? isEn
+                      ? 'Collapse all sub-items'
+                      : 'Tüm alt öğeleri daralt'
+                    : isEn
+                      ? 'Expand all sub-items'
+                      : 'Tüm alt öğeleri genişlet'
+                }
+                className="p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0"
+              >
+                {allParentsExpanded ? (
+                  <ChevronsDownUp size={12} />
+                ) : (
+                  <ChevronsUpDown size={12} />
+                )}
+              </button>
             )}
-            {view.sorts.find((s) => s.property === 'title')?.direction === 'asc' && (
-              <ArrowUp size={11} className="text-[var(--text-primary)] shrink-0" />
-            )}
-            {view.sorts.find((s) => s.property === 'title')?.direction === 'desc' && (
-              <ArrowDown size={11} className="text-[var(--text-primary)] shrink-0" />
-            )}
-          </button>
+          </div>
 
           {/* Column Resize Handle */}
           <div
@@ -756,7 +883,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                     <table className="terracota-base-table text-left text-xs">
                       {renderTableHeader()}
                       <tbody>
-                        {grp.items.map((rec) => renderRow(rec, false))}
+                        {grp.items.map((rec) => renderRow(rec, 0))}
                         <tr className="border-b border-[var(--vsc-border)]/40">
                           <td
                             colSpan={visibleProps.length + 2}
@@ -783,7 +910,9 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                           </td>
                         </tr>
                       </tbody>
-                      {renderFooter(grp.items)}
+                      {renderFooter(
+                        collectSubtreeRecords(grp.items, childrenByParent, dimmedIds)
+                      )}
                     </table>
                   </div>
                 )}
@@ -869,7 +998,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
               </td>
             </tr>
           ) : (
-            rootRecords.map((rec) => renderRow(rec, false))
+            rootRecords.map((rec) => renderRow(rec, 0))
           )}
 
           {/* Inline + New Row */}

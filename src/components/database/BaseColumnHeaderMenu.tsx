@@ -254,6 +254,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
       filters: v.filters.filter((f) => f.property !== prop.key),
       sorts: v.sorts.filter((s) => s.property !== prop.key),
       tableGroupBy: v.tableGroupBy === prop.key ? undefined : v.tableGroupBy,
+      subItemProperty: v.subItemProperty === prop.key ? undefined : v.subItemProperty,
       frozenColumnKey: v.frozenColumnKey === prop.key ? null : v.frozenColumnKey,
     }));
     onUpdateBase({ ...base, properties: nextProps, views: nextViews });

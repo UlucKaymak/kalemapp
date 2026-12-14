@@ -25,6 +25,19 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Bases Tablo Görünümünde Çok Seviyeli Hiyerarşik Alt Öğeler (Sub-items)
+- **Çift Yönlü & Çok Seviyeli Hiyerarşi Motoru (`shared/baseEngine.ts`):**
+  - `resolveSubItemConfig`, `buildBaseHierarchy`, `isSelfRelationProperty` ve `collectSubtreeRecords` eklendi.
+  - Hem `parent_task` (çocuk → üst) hem `sub_task` (üst → çocuklar) öz-ilişki (self-relation) özelliklerini ve dizi (`string[]`) ilişkilerini otomatik eşleştirerek sınırsız derinlikte döngü korumalı (cycle-safe) ağaç yapısı oluşturur.
+  - Filtreli görünümlerde (örn. `Status != Done`) görünen üst görev ile görünen alt görevler arasındaki filtrelenmiş ara düğümleri (`dimmedIds`) soluk bağlam satırı olarak korur (Notion davranışı).
+- **Notion Tarzı Hiyerarşik Tablo Görünümü (`src/components/database/BaseTableView.tsx`):**
+  - Özyinelemeli satır çizimi (`depth * 22px` girinti, dikey hiyerarşi kılavuz çizgileri, `▶`/`▼` açma-kapama düğmeleri, alt öğe sayacı ve soluk köprü satırı desteği).
+  - Her genişletilen üst öğenin altında o seviyeye hizalanmış satır içi **`+ Yeni alt öğe`** (`+ New sub-item`) satırı ve her derinlikte çalışan hover `+ Alt` düğmesi eklendi; yeni alt öğe ebeveyn ilişkisini, aktif grup değerini ve kapsamını otomatik devralır.
+  - İsim sütunu başlığına tek tıkla **Tüm alt öğeleri genişlet / daralt** düğmesi ve gruplu tablolar için alt ağaç toplamlı footer hesaplaması eklendi.
+- **Alt Öğeler Araç Çubuğu Menüsü (`src/components/database/BaseSubItemsMenu.tsx`, `BaseView.tsx`, `InlineBaseNode.tsx`, `BaseColumnHeaderMenu.tsx`):**
+  - Hem tam `BaseView` hem gömülü `InlineBaseNode` tablo araç çubuğuna **Alt öğeler (Sub-items)** açılır menüsü eklendi: hiyerarşiyi aç/kapat, ilişki sütunu seç veya öz-ilişki yoksa tek tıkla `Üst öğe` ↔ `Alt öğeler` özellik çiftini oluştur.
+- **Doğrulama (`tests/core.test.ts`):** 3 seviyeli ağaç, çift yönlü ilişki eşleştirme, soluk köprü düğümü ve döngü koruması birim testleri eklendi; `npm run typecheck` ve 10 test dosyası (124/124 test) geçti.
+
 ### 2026-12-14 — Tam Notion Klavye Kısayolu Hizalaması & Sayfa İçi Bul (`⌘F`)
 - **Çalışma Alanı & Gezinme Kısayolları (`src/App.tsx`, `src/lib/interfacePrefs.ts`, `electron/appMenu.ts`, `src/components/vscode/WindowMenuBar.tsx`, `src/lib/i18n.tsx`, `src/components/vscode/SettingsView.tsx`, `electron/starterVault.ts`):**
   - **Sol Kenar Çubuğu (`⌘\` / `Ctrl+\`)** Notion ile birebir hizalandı; `⌘B` artık yalnızca **Kalın (Bold)** için çalışır, **Split View** çakışmasız `⌘⌥\` (`Ctrl+Alt+\`) kısayoluna taşındı.
