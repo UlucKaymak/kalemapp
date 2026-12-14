@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { EditorTab } from './SideBar';
 import { useI18n } from '@/lib/i18n';
+import { useDismissable } from '@/hooks/useDismissable';
 import { stripInlineLinksToPlainText } from '@shared/frontmatter';
 import { AppIcon } from '@/components/common/AppIcon';
 import { KalemLogo } from '@/components/common/KalemLogo';
@@ -13,6 +15,8 @@ import {
   FolderPlus,
   LayoutDashboard,
   PenTool,
+  Pin,
+  PinOff,
   Plus,
   X,
 } from 'lucide-react';
@@ -52,6 +56,9 @@ interface TabBarProps {
   ) => void;
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
+  onTogglePinTab?: (tabId: string) => void;
+  onCloseOtherTabs?: (tabId: string) => void;
+  onCloseTabsToRight?: (tabId: string) => void;
   onToggleDraw?: () => void;
   onToggleSplit?: () => void;
   onCloseGroup?: () => void;
@@ -104,6 +111,9 @@ export const TabBar: React.FC<TabBarProps> = ({
   onDropTab,
   onSelectTab,
   onCloseTab,
+  onTogglePinTab,
+  onCloseOtherTabs,
+  onCloseTabsToRight,
   onToggleDraw,
   onToggleSplit,
   onCloseGroup,
@@ -121,11 +131,23 @@ export const TabBar: React.FC<TabBarProps> = ({
   compactDensity = false,
 }) => {
   const { t, locale } = useI18n();
+  const isEn = locale === 'en';
   const [dropTarget, setDropTarget] = useState<{
     tabId: string;
     side: 'before' | 'after';
   } | null>(null);
   const [stripDropActive, setStripDropActive] = useState(false);
+  const [tabMenu, setTabMenu] = useState<{
+    x: number;
+    y: number;
+    tab: EditorTab;
+  } | null>(null);
+  const tabMenuRef = useRef<HTMLDivElement | null>(null);
+  const closeTabMenu = useCallback(() => setTabMenu(null), []);
+  useDismissable(Boolean(tabMenu), closeTabMenu, tabMenuRef);
+
+  const pinnedCount = tabs.filter((tb) => tb.pinned).length;
+  const hasUnpinned = pinnedCount < tabs.length;
 
   const isDraggingAnyTab = Boolean(draggingTab);
   const showAfterTabsPlus =
@@ -175,8 +197,11 @@ export const TabBar: React.FC<TabBarProps> = ({
             onDragTabEnd?.();
           }}
         >
-          {tabs.map((tab) => {
+          {tabs.map((tab, tabIdx) => {
             const isActive = tab.id === activeTabId;
+            const isPinned = Boolean(tab.pinned);
+            const isLastPinned = isPinned && tabIdx === pinnedCount - 1 && hasUnpinned;
+            const cleanTitle = stripInlineLinksToPlainText(tab.title);
             const isBeingDragged =
               draggingTab?.tabId === tab.id && draggingTab?.fromGroup === groupId;
             const isDropBefore =
@@ -192,6 +217,12 @@ export const TabBar: React.FC<TabBarProps> = ({
               <div
                 key={tab.id}
                 draggable={Boolean(onDropTab)}
+                title={isPinned ? `${cleanTitle} (${isEn ? 'Pinned' : 'Sabit'})` : cleanTitle}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setTabMenu({ x: e.clientX, y: e.clientY, tab });
+                }}
                 onDragStart={(e) => {
                   const payload: TabDragPayload = { tabId: tab.id, fromGroup: groupId };
                   e.dataTransfer.effectAllowed = 'move';
@@ -240,12 +271,20 @@ export const TabBar: React.FC<TabBarProps> = ({
                 }}
                 onClick={() => onSelectTab(tab.id)}
                 onMouseDown={(e) => {
-                  if (e.button === 1) {
+                  if (e.button === 1 && !isPinned) {
                     e.preventDefault();
                     onCloseTab(tab.id);
                   }
                 }}
-                className={`group relative flex items-center gap-2 px-3 min-w-[120px] max-w-[210px] border-r border-[var(--vsc-border)] text-[12.5px] cursor-pointer transition-colors shrink-0 ${
+                className={`group relative flex items-center border-r text-[12.5px] cursor-pointer transition-colors shrink-0 ${
+                  isPinned
+                    ? 'justify-center w-[38px] px-0'
+                    : 'gap-2 px-3 min-w-[120px] max-w-[210px]'
+                } ${
+                  isLastPinned
+                    ? 'border-r-2 border-r-[var(--vsc-border-strong)]'
+                    : 'border-[var(--vsc-border)]'
+                } ${
                   isActive
                     ? 'bg-[var(--vsc-tab-active-bg)] text-[var(--text-primary)]'
                     : 'bg-[var(--vsc-tab-inactive-bg)] text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-secondary)]'
@@ -273,7 +312,7 @@ export const TabBar: React.FC<TabBarProps> = ({
                 <span className="leading-none shrink-0 flex items-center">
                   {tab.kind === 'home' ? (
                     <KalemLogo
-                      size={13}
+                      size={isPinned ? 14 : 13}
                       variant="mark"
                       className="text-[var(--accent)]"
                     />
@@ -281,66 +320,72 @@ export const TabBar: React.FC<TabBarProps> = ({
                     <AppIcon
                       icon="ms:hub"
                       fallback="network"
-                      size={13}
+                      size={isPinned ? 14 : 13}
                       className="text-[var(--accent)]"
                     />
                   ) : tab.kind === 'canvas' ? (
                     <AppIcon
                       icon="ms:dashboard"
                       fallback="layers"
-                      size={13}
+                      size={isPinned ? 14 : 13}
                       className="text-[var(--accent)]"
                     />
                   ) : tab.kind === 'members' ? (
                     <AppIcon
                       icon="ms:group"
                       fallback="users"
-                      size={13}
+                      size={isPinned ? 14 : 13}
                       className="text-[var(--accent)]"
                     />
                   ) : tab.kind === 'settings' ? (
                     <AppIcon
                       icon="ms:settings"
                       fallback="sparkles"
-                      size={13}
+                      size={isPinned ? 14 : 13}
                       className="text-[var(--text-secondary)]"
                     />
                   ) : tab.kind === 'database' ? (
                     <AppIcon
                       icon={tab.icon}
                       fallback="database"
-                      size={13}
+                      size={isPinned ? 14 : 13}
                       className="text-[var(--accent)]"
                     />
                   ) : (
                     <AppIcon
                       icon={tab.icon}
                       fallback="file-text"
-                      size={13}
-                      className="text-[var(--text-muted)]"
+                      size={isPinned ? 14 : 13}
+                      className={
+                        isPinned && isActive
+                          ? 'text-[var(--text-primary)]'
+                          : 'text-[var(--text-muted)]'
+                      }
                     />
                   )}
                 </span>
 
-                <span className="truncate flex-1">
-                  {stripInlineLinksToPlainText(tab.title)}
-                </span>
+                {!isPinned && (
+                  <>
+                    <span className="truncate flex-1">{cleanTitle}</span>
 
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onCloseTab(tab.id);
-                  }}
-                  className={`p-0.5 rounded hover:bg-[var(--vsc-subtle)] transition cursor-pointer ${
-                    isActive
-                      ? 'opacity-70 hover:opacity-100'
-                      : 'opacity-0 group-hover:opacity-70 hover:!opacity-100'
-                  }`}
-                  title={t('tab.close')}
-                >
-                  <X size={12} />
-                </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onCloseTab(tab.id);
+                      }}
+                      className={`p-0.5 rounded hover:bg-[var(--vsc-subtle)] transition cursor-pointer ${
+                        isActive
+                          ? 'opacity-70 hover:opacity-100'
+                          : 'opacity-0 group-hover:opacity-70 hover:!opacity-100'
+                      }`}
+                      title={t('tab.close')}
+                    >
+                      <X size={12} />
+                    </button>
+                  </>
+                )}
               </div>
             );
           })}
@@ -468,6 +513,99 @@ export const TabBar: React.FC<TabBarProps> = ({
           </div>
         )}
       </div>
+
+      {/* Tab Right-Click Context Menu (Pin / Unpin / Close) */}
+      {tabMenu &&
+        createPortal(
+          <div
+            ref={tabMenuRef}
+            style={{
+              top: Math.min(tabMenu.y, Math.max(12, window.innerHeight - 190)),
+              left: Math.min(tabMenu.x, Math.max(12, window.innerWidth - 210)),
+              boxShadow: 'var(--shadow-lg)',
+            }}
+            className="fixed z-[130] w-48 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-xs select-none"
+          >
+            {onTogglePinTab && (
+              <button
+                type="button"
+                onClick={() => {
+                  const id = tabMenu.tab.id;
+                  setTabMenu(null);
+                  onTogglePinTab(id);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+              >
+                {tabMenu.tab.pinned ? (
+                  <PinOff size={13} className="text-[var(--accent)]" />
+                ) : (
+                  <Pin size={13} className="text-[var(--text-secondary)]" />
+                )}
+                <span>
+                  {tabMenu.tab.pinned
+                    ? isEn
+                      ? 'Unpin Tab'
+                      : 'Sabitlemeyi Kaldır'
+                    : isEn
+                      ? 'Pin Tab'
+                      : 'Sekmeyi Sabitle'}
+                </span>
+              </button>
+            )}
+
+            <div className="my-1 border-t border-[var(--vsc-border)]" />
+
+            <button
+              type="button"
+              onClick={() => {
+                const id = tabMenu.tab.id;
+                setTabMenu(null);
+                onCloseTab(id);
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+            >
+              <X size={13} className="text-[var(--text-secondary)]" />
+              <span>{t('tab.close')}</span>
+            </button>
+
+            {onCloseOtherTabs && tabs.some((tb) => tb.id !== tabMenu.tab.id && !tb.pinned) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const id = tabMenu.tab.id;
+                  setTabMenu(null);
+                  onCloseOtherTabs(id);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+              >
+                <span className="w-[13px] shrink-0" />
+                <span>{isEn ? 'Close Other Tabs' : 'Diğer Sekmeleri Kapat'}</span>
+              </button>
+            )}
+
+            {onCloseTabsToRight && (() => {
+              const idx = tabs.findIndex((tb) => tb.id === tabMenu.tab.id);
+              const hasRightUnpinned =
+                idx >= 0 && tabs.slice(idx + 1).some((tb) => !tb.pinned);
+              if (!hasRightUnpinned) return null;
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const id = tabMenu.tab.id;
+                    setTabMenu(null);
+                    onCloseTabsToRight(id);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                >
+                  <span className="w-[13px] shrink-0" />
+                  <span>{isEn ? 'Close Tabs to the Right' : 'Sağdaki Sekmeleri Kapat'}</span>
+                </button>
+              );
+            })()}
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

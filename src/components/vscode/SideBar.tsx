@@ -39,6 +39,7 @@ import {
   LayoutDashboard,
   Network,
   Pencil,
+  Pin,
   Plus,
   Search,
   Settings,
@@ -55,6 +56,7 @@ export interface EditorTab {
   kind: 'note' | 'database' | 'canvas' | 'graph' | 'members' | 'settings' | 'home';
   title: string;
   icon?: string;
+  pinned?: boolean;
 }
 
 interface SideBarProps {
@@ -871,6 +873,12 @@ export const SideBar: React.FC<SideBarProps> = ({
                         <span className="truncate flex-1">
                           {stripInlineLinksToPlainText(tab.title)}
                         </span>
+                        {tab.pinned && (
+                          <Pin
+                            size={10}
+                            className="text-[var(--accent)] shrink-0"
+                          />
+                        )}
                       </div>
                     );
                   })}

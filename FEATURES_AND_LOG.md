@@ -25,6 +25,13 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Sekme Pinleme (Pinned Tabs — Sadece İkon & Solda Gruplama)
+- **`TabBar.tsx`, `SideBar.tsx`, `App.tsx`:**
+  - `EditorTab` modeline `pinned?: boolean` eklendi (oturum kaydı `localStorage` üzerinden kalıcı olarak korunur).
+  - Herhangi bir sekme üzerine **sağ tık** yapıldığında açılan menü eklendi: **Sekmeyi Sabitle / Sabitlemeyi Kaldır** (`Pin Tab` / `Unpin Tab`), **Kapat**, **Diğer Sekmeleri Kapat** (pinlileri korur) ve **Sağdaki Sekmeleri Kapat** (pinlileri korur).
+  - Pinlenen sekmeler **sadece ikon** (`38px` kompakt kare, başlık ve `X` gizli, hover'da başlık tooltip'i) haline dönüşür ve sekme çubuğunun **en solunda** belirgin bir ayırıcı çizgiyle gruplanarak birikir.
+  - Sürükle-bırak sıralama ve yeni sekme açılışı pinli sekmelerin daima solda kalmasını garanti eder; `OPEN EDITORS` listesinde de pinli sekmeler `Pin` ikonuyla işaretlenir.
+
 ### 2026-12-14 — The Met Top 100 Kapak Görselleri Tam HD Çözünürlüğe Yükseltildi
 - **`metMuseumCovers.ts`, `NoteEditor.tsx`, `BaseView.tsx`, `CoverPickerPopover.tsx`:**
   - 68 The Met Museum eserinin `imageUrl` bağlantısı düşük çözünürlüklü `/web-large/` (~120 KB) yerine tam HD orijinal müze taraması olan `/original/` (~1.5–4 MB, 68/68 canlı 200 OK doğrulandı) sürümüne, 32 Wikimedia Commons eseri ise `?width=2560` HD sürümüne yükseltildi; seçici ızgarasının hızlı açılması için `thumbUrl` hafif önizleme olarak korundu.

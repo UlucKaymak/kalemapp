@@ -817,6 +817,12 @@ export const App: React.FC = () => {
     window.addEventListener('mouseup', onUp);
   }, [sidebarWidth]);
 
+  const normalizeTabOrder = useCallback((list: EditorTab[]): EditorTab[] => {
+    const pinned = list.filter((t) => t.pinned);
+    const regular = list.filter((t) => !t.pinned);
+    return [...pinned, ...regular];
+  }, []);
+
   // Upsert & activate a tab inside the target (or currently focused) VS Code editor group.
   // If the currently active tab in that group is a transient Start Page ('home') tab,
   // replace it in-place (just like a browser / Obsidian New Tab).
@@ -832,7 +838,8 @@ export const App: React.FC = () => {
         const activeHomeIdx =
           tab.kind !== 'home' && currentActiveId
             ? prev.findIndex(
-                (item) => item.id === currentActiveId && item.kind === 'home'
+                (item) =>
+                  item.id === currentActiveId && item.kind === 'home' && !item.pinned
               )
             : -1;
 
@@ -841,17 +848,19 @@ export const App: React.FC = () => {
             t.id === tab.id ? { ...t, title: tab.title, icon: tab.icon } : t
           );
           if (activeHomeIdx !== -1) {
-            return updated.filter((item) => item.id !== currentActiveId);
+            return normalizeTabOrder(
+              updated.filter((item) => item.id !== currentActiveId)
+            );
           }
-          return updated;
+          return normalizeTabOrder(updated);
         }
 
         if (activeHomeIdx !== -1) {
           const next = [...prev];
           next[activeHomeIdx] = tab;
-          return next;
+          return normalizeTabOrder(next);
         }
-        return [...prev, tab];
+        return normalizeTabOrder([...prev, tab]);
       };
 
       if (target === 'split') {
@@ -864,7 +873,7 @@ export const App: React.FC = () => {
         setFocusedGroup('primary');
       }
     },
-    []
+    [normalizeTabOrder]
   );
 
   // Open a Note in a VS Code Tab
@@ -1014,7 +1023,7 @@ export const App: React.FC = () => {
         const insertAt = placeAfter ? idx + 1 : idx;
         const next = [...cleaned];
         next.splice(insertAt, 0, tab);
-        return next;
+        return normalizeTabOrder(next);
       };
 
       // 1. Same-group reorder
@@ -1075,8 +1084,68 @@ export const App: React.FC = () => {
         setFocusedGroup('primary');
       }
     },
-    [openTabs, splitTabs, activeTabId, splitActiveTabId]
+    [openTabs, splitTabs, activeTabId, splitActiveTabId, normalizeTabOrder]
   );
+
+  const handleTogglePinTab = useCallback((tabId: string, group: EditorGroupId) => {
+    const toggle = (prev: EditorTab[]): EditorTab[] => {
+      const target = prev.find((t) => t.id === tabId);
+      if (!target) return prev;
+      const nextPinned = !target.pinned;
+      const updatedTab: EditorTab = nextPinned
+        ? { ...target, pinned: true }
+        : { id: target.id, kind: target.kind, title: target.title, icon: target.icon };
+      const rest = prev.filter((t) => t.id !== tabId);
+      const pinnedList = rest.filter((t) => t.pinned);
+      const regularList = rest.filter((t) => !t.pinned);
+      if (nextPinned) {
+        // Accumulate newly pinned tabs at the end of the left pinned block
+        return [...pinnedList, updatedTab, ...regularList];
+      }
+      // Unpinned tab lands right after the pinned block (start of regular tabs)
+      return [...pinnedList, updatedTab, ...regularList];
+    };
+    if (group === 'split') {
+      setSplitTabs(toggle);
+    } else {
+      setOpenTabs(toggle);
+    }
+  }, []);
+
+  const handleCloseOtherTabs = useCallback((tabId: string, group: EditorGroupId) => {
+    if (group === 'split') {
+      setSplitTabs((prev) => prev.filter((t) => t.id === tabId || t.pinned));
+      setSplitActiveTabId(tabId);
+    } else {
+      setOpenTabs((prev) => prev.filter((t) => t.id === tabId || t.pinned));
+      setActiveTabId(tabId);
+    }
+  }, []);
+
+  const handleCloseTabsToRight = useCallback((tabId: string, group: EditorGroupId) => {
+    const pruneRight = (prev: EditorTab[]): EditorTab[] => {
+      const idx = prev.findIndex((t) => t.id === tabId);
+      if (idx === -1) return prev;
+      return prev.filter((t, i) => i <= idx || t.pinned);
+    };
+    if (group === 'split') {
+      setSplitTabs((prev) => {
+        const next = pruneRight(prev);
+        if (splitActiveTabIdRef.current && !next.some((t) => t.id === splitActiveTabIdRef.current)) {
+          setSplitActiveTabId(tabId);
+        }
+        return next;
+      });
+    } else {
+      setOpenTabs((prev) => {
+        const next = pruneRight(prev);
+        if (activeTabIdRef.current && !next.some((t) => t.id === activeTabIdRef.current)) {
+          setActiveTabId(tabId);
+        }
+        return next;
+      });
+    }
+  }, []);
 
   const closeSplitGroup = useCallback(() => {
     setSplitTabs([]);
@@ -1459,8 +1528,8 @@ export const App: React.FC = () => {
               if (t.kind === 'canvas') return canvasIdSet.has(t.id.replace(/^canvas:/, ''));
               return t.kind === 'graph' || t.kind === 'settings' || t.kind === 'home';
             });
-          const validTabs = filterValid(saved.openTabs);
-          const validSplitTabs = filterValid(saved.splitTabs);
+          const validTabs = normalizeTabOrder(filterValid(saved.openTabs));
+          const validSplitTabs = normalizeTabOrder(filterValid(saved.splitTabs));
           if (validTabs.length > 0) {
             const nextActive =
               saved.activeTabId && validTabs.some((t) => t.id === saved.activeTabId)
@@ -4383,6 +4452,9 @@ export const App: React.FC = () => {
                   setActiveTabId(id);
                 }}
                 onCloseTab={closeTab}
+                onTogglePinTab={(id) => handleTogglePinTab(id, 'primary')}
+                onCloseOtherTabs={(id) => handleCloseOtherTabs(id, 'primary')}
+                onCloseTabsToRight={(id) => handleCloseTabsToRight(id, 'primary')}
                 onToggleDraw={() => setPrimaryInkActive((v) => !v)}
                 onToggleSplit={handleToggleSplit}
                 onNewNote={(anchorEl) => handleNewPageButtonAction(anchorEl, 'primary')}
@@ -4738,6 +4810,9 @@ export const App: React.FC = () => {
                       setSplitActiveTabId(id);
                     }}
                     onCloseTab={closeSplitTab}
+                    onTogglePinTab={(id) => handleTogglePinTab(id, 'split')}
+                    onCloseOtherTabs={(id) => handleCloseOtherTabs(id, 'split')}
+                    onCloseTabsToRight={(id) => handleCloseTabsToRight(id, 'split')}
                     onToggleDraw={() => setSplitInkActive((v) => !v)}
                     onCloseGroup={closeSplitGroup}
                     onNewNote={(anchorEl) => handleNewPageButtonAction(anchorEl, 'split')}
