@@ -51,7 +51,77 @@ jobs:
           echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
           echo "should_publish=${SHOULD_PUBLISH}" >> "$GITHUB_OUTPUT"
 
-  build:
+  # Stage 1 (~50s): Verify tests, build universal lightweight app.asar.gz + Linux packages,
+  # and publish the GitHub Release IMMEDIATELY so existing macOS/Windows/Linux users can self-update right away!
+  fast-release:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Cache Electron & electron-builder binaries
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+          key: electron-Linux-linux-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            electron-Linux-linux-
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync package version with tag
+        shell: bash
+        run: npm version "${{ needs.prepare.outputs.version }}" --no-git-tag-version --allow-same-version
+
+      - name: Typecheck & run tests
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build universal app.asar.gz & Linux installers
+        shell: bash
+        run: |
+          npm run build
+          npx electron-builder --linux AppImage deb --x64 --publish never
+          mkdir -p artifacts
+          gzip -9 -c "release/linux-unpacked/resources/app.asar" > "artifacts/Kalemlique-${{ needs.prepare.outputs.version }}-app.asar.gz"
+          find release -maxdepth 1 -type f \( -name '*.AppImage' -o -name '*.deb' \) ! -name '*.blockmap' -exec cp {} artifacts/ \;
+          ls -lh artifacts
+
+      - name: Publish Release immediately with app.asar.gz & Linux
+        if: ${{ needs.prepare.outputs.should_publish == 'true' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: Kalemlique ${{ needs.prepare.outputs.tag }}
+          prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
+          generate_release_notes: true
+          body: |
+            > **macOS İlk Kurulum Notu (İmzasız / Unsigned Build):**
+            > Uygulama henüz Apple Notarization sertifikasıyla imzalanmadığı için macOS ilk açılışta *"damaged / bozuk"* uyarısı gösterebilir. `Kalemlique.app`'i **Applications** klasörüne taşıdıktan sonra Terminal'de şu komutu bir kez çalıştırın:
+            > ```bash
+            > xattr -cr /Applications/Kalemlique.app
+            > ```
+            > **Windows:** SmartScreen uyarısında **More info → Run anyway** seçin.
+            > **Linux:** AppImage için `chmod +x Kalemlique-*.AppImage` sonrası çalıştırın.
+
+            ---
+          files: artifacts/*
+
+  # Stage 2 (starts in parallel with fast-release at t=0): Build fresh-install macOS & Windows installers
+  build-installers:
     needs: prepare
     strategy:
       fail-fast: false
@@ -60,19 +130,12 @@ jobs:
           - os: macos-latest
             platform: mac-arm64
             builder_args: --mac dmg --arm64
-            run_tests: false
           - os: macos-latest
             platform: mac-x64
             builder_args: --mac dmg --x64
-            run_tests: false
           - os: windows-latest
             platform: win
             builder_args: --win nsis --x64
-            run_tests: false
-          - os: ubuntu-latest
-            platform: linux
-            builder_args: --linux AppImage deb --x64
-            run_tests: true
 
     runs-on: ${{ matrix.os }}
     steps:
@@ -108,13 +171,7 @@ jobs:
         shell: bash
         run: npm version "${{ needs.prepare.outputs.version }}" --no-git-tag-version --allow-same-version
 
-      - name: Typecheck & run tests
-        if: ${{ matrix.run_tests }}
-        run: |
-          npm run typecheck
-          npm test
-
-      - name: Build application & platform installers
+      - name: Build application & platform installer
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
@@ -137,61 +194,44 @@ jobs:
           npm run build
           npx electron-builder ${{ matrix.builder_args }} --publish never
 
-      - name: Collect release artifacts
+      - name: Collect platform installer
         shell: bash
         run: |
           mkdir -p artifacts
           find release -maxdepth 1 -type f \( \
             -name '*.dmg' -o \
-            -name '*.zip' -o \
             -name '*.exe' -o \
-            -name '*.msi' -o \
-            -name '*.AppImage' -o \
-            -name '*.deb' \
+            -name '*.msi' \
           \) ! -name '*.blockmap' -exec cp {} artifacts/ \;
-          # Publish universal lightweight in-place app.asar.gz bundle (pure JS, no installer needed!)
-          if [ "${{ matrix.platform }}" = "linux" ] && [ -f "release/linux-unpacked/resources/app.asar" ]; then
-            gzip -9 -c "release/linux-unpacked/resources/app.asar" > "artifacts/Kalemlique-${{ needs.prepare.outputs.version }}-app.asar.gz"
-          fi
           ls -lh artifacts
 
-      - name: Upload platform artifacts
+      - name: Upload platform installer artifact
         uses: actions/upload-artifact@v4
         with:
           name: kalemlique-${{ matrix.platform }}-${{ needs.prepare.outputs.tag }}
           path: artifacts/*
           if-no-files-found: error
 
-  publish:
-    needs: [prepare, build]
-    if: ${{ needs.prepare.outputs.should_publish == 'true' }}
+  # Stage 3: Append macOS (.dmg) & Windows (.exe) installers onto the already-live GitHub Release
+  attach-installers:
+    needs: [prepare, fast-release, build-installers]
+    if: ${{ always() && needs.prepare.outputs.should_publish == 'true' && needs.fast-release.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Download all platform artifacts
+      - name: Download macOS & Windows installer artifacts
         uses: actions/download-artifact@v4
         with:
           path: dist-artifacts
           merge-multiple: true
 
-      - name: Verify downloaded artifacts
+      - name: Verify downloaded installers
         shell: bash
         run: ls -lh dist-artifacts
 
-      - name: Publish GitHub Release
+      - name: Attach installers to existing GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare.outputs.tag }}
           name: Kalemlique ${{ needs.prepare.outputs.tag }}
           prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
-          generate_release_notes: true
-          body: |
-            > **macOS İlk Kurulum Notu (İmzasız / Unsigned Build):**
-            > Uygulama henüz Apple Notarization sertifikasıyla imzalanmadığı için macOS ilk açılışta *"damaged / bozuk"* uyarısı gösterebilir. `Kalemlique.app`'i **Applications** klasörüne taşıdıktan sonra Terminal'de şu komutu bir kez çalıştırın:
-            > ```bash
-            > xattr -cr /Applications/Kalemlique.app
-            > ```
-            > **Windows:** SmartScreen uyarısında **More info → Run anyway** seçin.
-            > **Linux:** AppImage için `chmod +x Kalemlique-*.AppImage` sonrası çalıştırın.
-
-            ---
           files: dist-artifacts/*
