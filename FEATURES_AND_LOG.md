@@ -25,6 +25,13 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Pinned Pages → `FAVORITES` (Favoriler) Olarak Yeniden Adlandırıldı
+- `Pin` kavramı başka bir özellik için ayrıldığından tüm arayüz, ikonlar ve veri modeli **`Favorites` (`favoriteNoteIds`, `Star` ikonu)** olarak güncellendi (`shared/types.ts`, `electron/main.ts`, `vaultClient.ts`, `WorkspaceContext.tsx`, `App.tsx`, `SideBar.tsx`, `NoteEditor.tsx`, `SettingsView.tsx`, `CommandPalette.tsx`):
+  - Explorer üst paneli **`FAVORITES` / `FAVORİLER`** (`Star` ikonu, katlanabilir, sürükle-bırak sıralamalı).
+  - Sayfa `...` menüsü ve Explorer sağ tık menüsü: **Favorilere Ekle / Favorilerden Çıkar** (`Add to Favorites` / `Remove from Favorites`).
+  - Ayarlar → Kayıtlı Vault'lar → Düzenle ve `Cmd+K` Komut Paleti'nde **Favorites / Favoriler** yönetimi ve hızlı erişim.
+  - Eski `pinnedNoteIds` / `homeNoteId` kayıtları otomatik olarak `favoriteNoteIds`'e göç ettirilir.
+
 ### 2026-12-14 — Sol Panel (Page Browser) Sağ Tık Oluşturma Menüsü & Base Klasörlerinde Alt Klasör Desteği
 - **Explorer Sağ Tık Menüsü & Alt Klasör Oluşturma (`SideBar.tsx`, `App.tsx`):**
   - Sol paneldeki dosya ağacının boş alanına veya Vault başlık satırına sağ tıklandığında kök dizinde **Yeni Sayfa**, **Yeni Klasör**, **Yeni Base (.base)**, **Yeni Canvas** ve **Finder/Explorer'da Göster** menüsü açılıyor.

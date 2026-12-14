@@ -147,14 +147,13 @@ import {
   MoveVertical,
   Palette,
   PanelTop,
-  Pin,
-  PinOff,
   Plus,
   Quote,
   Rows3,
   Search,
   Shuffle,
   Smile,
+  Star,
   Strikethrough,
   TableCellsMerge,
   TableCellsSplit,
@@ -255,8 +254,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     reportInkStrokeCount,
     onOpenMembers,
     onOpenMemberPage,
-    pinnedNoteIds = [],
-    onTogglePinNote,
+    favoriteNoteIds = [],
+    onToggleFavoriteNote,
     readOnly = false,
     teamspaceCollab = null,
   } = useWorkspace();
@@ -3146,34 +3145,38 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         className="w-3.5 h-3.5 rounded border-[var(--vsc-border-strong)] accent-[var(--accent)] cursor-pointer"
                       />
                     </label>
-                    {onTogglePinNote && !note.id.startsWith('ext::') && (() => {
-                      const isPinned = pinnedNoteIds.includes(note.id);
+                    {onToggleFavoriteNote && !note.id.startsWith('ext::') && (() => {
+                      const isFav = favoriteNoteIds.includes(note.id);
                       return (
                         <button
                           type="button"
                           onClick={() => {
-                            onTogglePinNote(note.id);
+                            onToggleFavoriteNote(note.id);
                             setShowPageMenu(false);
                           }}
                           className="w-full flex items-center justify-between cursor-pointer pt-0.5"
                         >
                           <span className="inline-flex items-center gap-1.5 text-[var(--text-primary)]">
-                            {isPinned ? (
-                              <PinOff size={12.5} className="text-[var(--accent)]" />
-                            ) : (
-                              <Pin size={12.5} className="text-[var(--text-muted)]" />
-                            )}
+                            <Star
+                              size={12.5}
+                              fill={isFav ? 'currentColor' : 'none'}
+                              className={
+                                isFav
+                                  ? 'text-[var(--accent)]'
+                                  : 'text-[var(--text-muted)]'
+                              }
+                            />
                             <span>
-                              {isPinned
+                              {isFav
                                 ? isEn
-                                  ? 'Unpin Page'
-                                  : 'Sabitlemeyi Kaldır'
+                                  ? 'Remove from Favorites'
+                                  : 'Favorilerden Çıkar'
                                 : isEn
-                                  ? 'Pin Page'
-                                  : 'Sayfayı Sabitle'}
+                                  ? 'Add to Favorites'
+                                  : 'Favorilere Ekle'}
                             </span>
                           </span>
-                          {isPinned && (
+                          {isFav && (
                             <Check size={12.5} className="text-[var(--accent)]" />
                           )}
                         </button>

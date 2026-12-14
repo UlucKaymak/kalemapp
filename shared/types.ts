@@ -26,10 +26,12 @@ export interface VaultProfile {
   kind: VaultKind;
   path: string;
   teamId?: string;
-  /** Legacy single homepage note ID (auto-migrated to pinnedNoteIds) */
+  /** Legacy single homepage note ID (auto-migrated to favoriteNoteIds) */
   homeNoteId?: string;
-  /** Ordered list of pinned note IDs shown in the Explorer PINNED PAGES panel */
+  /** Legacy pinned note IDs (auto-migrated to favoriteNoteIds) */
   pinnedNoteIds?: string[];
+  /** Ordered list of favorite note IDs shown in the Explorer FAVORITES panel */
+  favoriteNoteIds?: string[];
   lastOpenedAt: number;
 }
 
@@ -871,7 +873,7 @@ export interface KalemAPI {
     newPath?: string;
     name?: string;
     kind?: VaultKind;
-    pinnedNoteIds?: string[];
+    favoriteNoteIds?: string[];
   }) => Promise<VaultProfile[]>;
   removeVaultProfile?: (
     vaultPath: string,

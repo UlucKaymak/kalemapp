@@ -31,9 +31,9 @@ import {
   Palette,
   PanelBottom,
   PenTool,
-  Pin,
   Search,
   Settings,
+  Star,
   Sparkles,
   Sun,
   CornerDownLeft,
@@ -43,7 +43,7 @@ interface CommandPaletteProps {
   open: boolean;
   initialMode?: 'files' | 'commands';
   notes: NoteSummary[];
-  pinnedNoteIds?: string[];
+  favoriteNoteIds?: string[];
   canvases?: CanvasSummary[];
   databases: DatabaseConfig[];
   templates?: NoteTemplate[];
@@ -89,7 +89,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   open,
   initialMode = 'files',
   notes,
-  pinnedNoteIds = [],
+  favoriteNoteIds = [],
   canvases = [],
   databases,
   templates = [],
@@ -303,20 +303,20 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             },
           ]
         : []),
-      ...pinnedNoteIds
+      ...favoriteNoteIds
         .map((id) => notes.find((n) => n.id === id))
         .filter((n): n is NoteSummary => Boolean(n))
-        .map((pn) => ({
-          id: `action:pinned:${pn.id}`,
+        .map((fn) => ({
+          id: `action:favorite:${fn.id}`,
           kind: 'action' as const,
           title:
             locale === 'en'
-              ? `Pinned: ${stripInlineLinksToPlainText(pn.title)}`
-              : `Sabit: ${stripInlineLinksToPlainText(pn.title)}`,
-          subtitle: pn.path,
-          icon: <Pin size={14} className="text-[var(--accent)]" />,
+              ? `Favorite: ${stripInlineLinksToPlainText(fn.title)}`
+              : `Favori: ${stripInlineLinksToPlainText(fn.title)}`,
+          subtitle: fn.path,
+          icon: <Star size={14} fill="currentColor" className="text-[var(--accent)]" />,
           run: () => {
-            onSelectNote(pn.id);
+            onSelectNote(fn.id);
             onClose();
           },
         })),

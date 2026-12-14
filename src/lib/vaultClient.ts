@@ -676,21 +676,23 @@ function createBrowserFallbackAPI(): KalemAPI {
     getVaultProfiles: async () => {
       const tc = getBrowserTeamConfig();
       const kind: VaultKind = tc.enabled ? 'team' : 'personal';
-      let savedPinned: string[] = [];
+      let savedFavorites: string[] = [];
       if (typeof localStorage !== 'undefined') {
         try {
-          const raw = localStorage.getItem('kalemlique_browser_pinned_notes');
+          const raw =
+            localStorage.getItem('kalemlique_browser_favorite_notes') ||
+            localStorage.getItem('kalemlique_browser_pinned_notes');
           if (raw) {
             const parsed = JSON.parse(raw);
             if (Array.isArray(parsed)) {
-              savedPinned = parsed.filter((x): x is string => typeof x === 'string' && Boolean(x.trim()));
+              savedFavorites = parsed.filter((x): x is string => typeof x === 'string' && Boolean(x.trim()));
             }
           } else {
             const legacyHome = localStorage.getItem('kalemlique_browser_home_note');
-            if (legacyHome) savedPinned = [legacyHome];
+            if (legacyHome) savedFavorites = [legacyHome];
           }
         } catch {
-          savedPinned = [];
+          savedFavorites = [];
         }
       }
       return [
@@ -699,7 +701,7 @@ function createBrowserFallbackAPI(): KalemAPI {
           name: 'Kalemlique Vault',
           kind,
           path: getBrowserVaultPath(getBrowserLocale()),
-          ...(savedPinned.length > 0 ? { pinnedNoteIds: savedPinned } : {}),
+          ...(savedFavorites.length > 0 ? { favoriteNoteIds: savedFavorites } : {}),
           lastOpenedAt: Date.now(),
         },
       ];
@@ -709,29 +711,32 @@ function createBrowserFallbackAPI(): KalemAPI {
       if (payload.kind) {
         saveBrowserTeamConfig({ enabled: payload.kind === 'team' });
       }
-      let savedPinned: string[] = [];
+      let savedFavorites: string[] = [];
       if (typeof localStorage !== 'undefined') {
-        if (payload.pinnedNoteIds !== undefined) {
-          savedPinned = Array.from(
-            new Set(payload.pinnedNoteIds.map((x) => x.trim()).filter(Boolean))
+        if (payload.favoriteNoteIds !== undefined) {
+          savedFavorites = Array.from(
+            new Set(payload.favoriteNoteIds.map((x) => x.trim()).filter(Boolean))
           );
-          if (savedPinned.length > 0) {
-            localStorage.setItem('kalemlique_browser_pinned_notes', JSON.stringify(savedPinned));
+          if (savedFavorites.length > 0) {
+            localStorage.setItem('kalemlique_browser_favorite_notes', JSON.stringify(savedFavorites));
           } else {
-            localStorage.removeItem('kalemlique_browser_pinned_notes');
+            localStorage.removeItem('kalemlique_browser_favorite_notes');
           }
+          localStorage.removeItem('kalemlique_browser_pinned_notes');
           localStorage.removeItem('kalemlique_browser_home_note');
         } else {
           try {
-            const raw = localStorage.getItem('kalemlique_browser_pinned_notes');
+            const raw =
+              localStorage.getItem('kalemlique_browser_favorite_notes') ||
+              localStorage.getItem('kalemlique_browser_pinned_notes');
             if (raw) {
               const parsed = JSON.parse(raw);
               if (Array.isArray(parsed)) {
-                savedPinned = parsed.filter((x): x is string => typeof x === 'string' && Boolean(x.trim()));
+                savedFavorites = parsed.filter((x): x is string => typeof x === 'string' && Boolean(x.trim()));
               }
             }
           } catch {
-            savedPinned = [];
+            savedFavorites = [];
           }
         }
       }
@@ -743,7 +748,7 @@ function createBrowserFallbackAPI(): KalemAPI {
           name: payload.name || 'Kalemlique Vault',
           kind,
           path: payload.newPath || payload.path,
-          ...(savedPinned.length > 0 ? { pinnedNoteIds: savedPinned } : {}),
+          ...(savedFavorites.length > 0 ? { favoriteNoteIds: savedFavorites } : {}),
           lastOpenedAt: Date.now(),
         },
       ];

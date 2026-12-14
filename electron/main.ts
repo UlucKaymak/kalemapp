@@ -447,11 +447,13 @@ async function recordVaultProfile(
     kind: resolvedKind,
     path: vaultPath,
     ...(prev?.teamId ? { teamId: prev.teamId } : {}),
-    ...(prev?.pinnedNoteIds && prev.pinnedNoteIds.length > 0
-      ? { pinnedNoteIds: prev.pinnedNoteIds }
-      : prev?.homeNoteId
-        ? { pinnedNoteIds: [prev.homeNoteId] }
-        : {}),
+    ...(prev?.favoriteNoteIds && prev.favoriteNoteIds.length > 0
+      ? { favoriteNoteIds: prev.favoriteNoteIds }
+      : prev?.pinnedNoteIds && prev.pinnedNoteIds.length > 0
+        ? { favoriteNoteIds: prev.pinnedNoteIds }
+        : prev?.homeNoteId
+          ? { favoriteNoteIds: [prev.homeNoteId] }
+          : {}),
     lastOpenedAt: setAsActive ? Date.now() : prev?.lastOpenedAt || Date.now(),
   };
   const nextRecent = setAsActive
@@ -2226,7 +2228,7 @@ function resetTeamspaceSessionForVaultSwitch(): void {
         newPath?: string;
         name?: string;
         kind?: VaultKind;
-        pinnedNoteIds?: string[];
+        favoriteNoteIds?: string[];
       }
     ) => {
       const cfg = await loadConfig();
@@ -2236,22 +2238,23 @@ function resetTeamspaceSessionForVaultSwitch(): void {
         if (p.path !== payload.path) return p;
         const nextKind = payload.kind ?? p.kind;
         const nextName = payload.name?.trim() || p.name;
-        const prevPinned =
-          Array.isArray(p.pinnedNoteIds)
+        const prevFavorites = Array.isArray(p.favoriteNoteIds)
+          ? p.favoriteNoteIds
+          : Array.isArray(p.pinnedNoteIds)
             ? p.pinnedNoteIds
             : p.homeNoteId
               ? [p.homeNoteId]
               : [];
-        const nextPinned =
-          payload.pinnedNoteIds !== undefined
+        const nextFavorites =
+          payload.favoriteNoteIds !== undefined
             ? Array.from(
                 new Set(
-                  payload.pinnedNoteIds
+                  payload.favoriteNoteIds
                     .map((id) => (typeof id === 'string' ? id.trim() : ''))
                     .filter(Boolean)
                 )
               )
-            : prevPinned;
+            : prevFavorites;
         const updated: VaultProfile = {
           ...p,
           id: `${nextKind}:${resolvedNewPath}`,
@@ -2260,8 +2263,9 @@ function resetTeamspaceSessionForVaultSwitch(): void {
           kind: nextKind,
         };
         delete updated.homeNoteId;
-        if (nextPinned.length > 0) updated.pinnedNoteIds = nextPinned;
-        else delete updated.pinnedNoteIds;
+        delete updated.pinnedNoteIds;
+        if (nextFavorites.length > 0) updated.favoriteNoteIds = nextFavorites;
+        else delete updated.favoriteNoteIds;
         return updated;
       });
       // Deduplicate by path if user pointed two profiles to the same folder

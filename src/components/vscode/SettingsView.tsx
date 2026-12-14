@@ -66,12 +66,12 @@ import {
   Moon,
   Palette,
   Pencil,
-  Pin,
   Plus,
   RefreshCw,
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Star,
   Sun,
   Trash2,
   UserCircle2,
@@ -107,8 +107,8 @@ interface SettingsViewProps {
   templateSettings: NoteTemplateSettings;
   vaultProfiles: VaultProfile[];
   notes?: NoteSummary[];
-  pinnedNoteIds?: string[];
-  onTogglePinNote?: (noteId: string) => void;
+  favoriteNoteIds?: string[];
+  onToggleFavoriteNote?: (noteId: string) => void;
   secretStorageAvailable: boolean;
   userDataPath?: string | null;
   onOpenUserDataFolder?: () => void | Promise<boolean | undefined>;
@@ -132,7 +132,7 @@ interface SettingsViewProps {
     newPath?: string;
     name?: string;
     kind?: VaultKind;
-    pinnedNoteIds?: string[];
+    favoriteNoteIds?: string[];
   }) => void;
   onRemoveVaultProfile?: (
     path: string,
@@ -229,8 +229,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   templateSettings,
   vaultProfiles,
   notes = [],
-  pinnedNoteIds = [],
-  onTogglePinNote,
+  favoriteNoteIds = [],
+  onToggleFavoriteNote,
   secretStorageAvailable,
   userDataPath,
   onOpenUserDataFolder,
@@ -1649,36 +1649,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               </div>
                             </div>
 
-                            {isCurrent && onTogglePinNote && (() => {
-                              const pinnedSet = new Set(pinnedNoteIds);
-                              const pinnedList = pinnedNoteIds
+                            {isCurrent && onToggleFavoriteNote && (() => {
+                              const favSet = new Set(favoriteNoteIds);
+                              const favList = favoriteNoteIds
                                 .map((id) => notes.find((n) => n.id === id))
                                 .filter((n): n is NoteSummary => Boolean(n));
-                              const unpinnedNotes = notes.filter((n) => !pinnedSet.has(n.id));
+                              const otherNotes = notes.filter((n) => !favSet.has(n.id));
                               return (
                                 <div className="space-y-1.5">
                                   <label className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-muted)]">
-                                    <Pin size={11} className="text-[var(--accent)]" />
+                                    <Star size={11} fill="currentColor" className="text-[var(--accent)]" />
                                     <span>
-                                      {isEn ? 'Pinned Pages' : 'Sabitlenen Sayfalar (Pinned Pages)'}
+                                      {isEn ? 'Favorites' : 'Favoriler (Favorites)'}
                                     </span>
                                   </label>
-                                  {pinnedList.length > 0 && (
+                                  {favList.length > 0 && (
                                     <div className="flex flex-wrap gap-1.5">
-                                      {pinnedList.map((n) => (
+                                      {favList.map((n) => (
                                         <span
                                           key={n.id}
                                           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)]"
                                         >
-                                          <Pin size={10} className="text-[var(--accent)] shrink-0" />
+                                          <Star size={10} fill="currentColor" className="text-[var(--accent)] shrink-0" />
                                           <span className="truncate max-w-[180px]">
                                             {n.name}
                                           </span>
                                           <button
                                             type="button"
-                                            onClick={() => onTogglePinNote(n.id)}
+                                            onClick={() => onToggleFavoriteNote(n.id)}
                                             className="p-0.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                                            title={isEn ? 'Unpin' : 'Kaldır'}
+                                            title={isEn ? 'Remove from favorites' : 'Favorilerden çıkar'}
                                           >
                                             <X size={10} />
                                           </button>
@@ -1689,14 +1689,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   <select
                                     value=""
                                     onChange={(e) => {
-                                      if (e.target.value) onTogglePinNote(e.target.value);
+                                      if (e.target.value) onToggleFavoriteNote(e.target.value);
                                     }}
                                     className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)] cursor-pointer"
                                   >
                                     <option value="">
-                                      {isEn ? '+ Pin a page...' : '+ Sayfa sabitle...'}
+                                      {isEn ? '+ Add page to favorites...' : '+ Favorilere sayfa ekle...'}
                                     </option>
-                                    {unpinnedNotes.map((n) => (
+                                    {otherNotes.map((n) => (
                                       <option key={n.id} value={n.id}>
                                         {n.folder ? `${n.folder} / ${n.name}` : n.name}
                                       </option>
@@ -1765,24 +1765,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                     </span>
                                   )}
                                   {(() => {
-                                    const pinned = prof.pinnedNoteIds?.length
-                                      ? prof.pinnedNoteIds
-                                      : prof.homeNoteId
-                                        ? [prof.homeNoteId]
-                                        : [];
-                                    if (pinned.length === 0) return null;
+                                    const favs = prof.favoriteNoteIds?.length
+                                      ? prof.favoriteNoteIds
+                                      : prof.pinnedNoteIds?.length
+                                        ? prof.pinnedNoteIds
+                                        : prof.homeNoteId
+                                          ? [prof.homeNoteId]
+                                          : [];
+                                    if (favs.length === 0) return null;
                                     const label =
-                                      pinned.length === 1
-                                        ? pinned[0].split('/').pop()?.replace(/\.md$/i, '')
+                                      favs.length === 1
+                                        ? favs[0].split('/').pop()?.replace(/\.md$/i, '')
                                         : isEn
-                                          ? `${pinned.length} pinned`
-                                          : `${pinned.length} sabit`;
+                                          ? `${favs.length} favorites`
+                                          : `${favs.length} favori`;
                                     return (
                                       <span
                                         className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-[var(--vsc-subtle)] text-[var(--text-secondary)] shrink-0 max-w-[140px] truncate"
-                                        title={pinned.join(', ')}
+                                        title={favs.join(', ')}
                                       >
-                                        <Pin size={9.5} className="text-[var(--accent)] shrink-0" />
+                                        <Star size={9.5} fill="currentColor" className="text-[var(--accent)] shrink-0" />
                                         <span className="truncate">{label}</span>
                                       </span>
                                     );
