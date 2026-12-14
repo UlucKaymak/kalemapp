@@ -25,6 +25,17 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Yeni Vault Açılış Sayfası ve Kullanım Wiki'si
+- **Başlangıç Vault Yapısı (`electron/starterVault.ts`):**
+  - Yeni bir Vault oluşturulduğunda kökte çok kısa ve sade bir açılış sayfası (`Hoş Geldiniz.md` / `Welcome.md`) ile birlikte `Rehber/` (`Guide/`) klasörü altında 3 sayfalık bağlı kullanım wiki'si oluşturulur:
+    - `Rehber/Nasıl Kullanılır.md` (`Guide/How to Use.md`) — İlk adımlar, wiki dizini ve temel klavye kısayolları.
+    - `Rehber/Kalemlique Rehberi.md` (`Guide/Kalemlique Guide.md`) — Yerel öncelikli dosya yapısı, blok editör, çift yönlü bağlantılar, Bases, Canvas, Kalem Modu ve Teamspaces özeti.
+    - `Rehber/Markdown Rehberi.md` (`Guide/Markdown Guide.md`) — Başlıklar, metin biçimlendirme, listeler, alıntı & Callout kutuları, katlanabilir Toggle bloğu, kod blokları ve Kalemlique uzantıları için canlı örnekli rehber.
+- **Varsayılan Açılış & Gezgin Deneyimi (`src/App.tsx`, `src/components/vscode/SideBar.tsx`):**
+  - `pickDefaultWelcomeNote` yardımcısıyla hem ilk açılışta hem de yeni Vault'a geçişte alt klasör notları yerine kök dizindeki açılış sayfasının otomatik açılması sağlandı; kenar çubuğunda `Rehber` / `Guide` klasörü varsayılan olarak açık başlar.
+- **Doğrulama (`tests/core.test.ts`):**
+  - Türkçe ve İngilizce başlangıç kasaları için dosya hiyerarşisi, `pickDefaultWelcomeNote` seçimi, tüm wikilink hedeflerinin kırık olmadan çözümlenmesi ve boş görev/etiket hijyeni testleri güncellendi.
+
 ### 2026-12-14 — Kurumsal Kimlik & Local-First Collaboration Konumlandırması
 - **Marka Konumlandırması & Dokümantasyon (`README.md`, `package.json`, `electron/main.ts`, `electron/starterVault.ts`, `shared/membersBase.ts`, `workers/auth-api/src/email.ts`):**
   - Uygulama **Kalemlique — Local-First Collaborative Workspace** konumlandırmasıyla kurumsal/B2B ekip odaklı (veri egemenliği, sıfır satıcı kilidi, Yjs CRDT, e-postasız Ed25519 kimlik, RBAC, self-hostable Homeserver) bir dille yeniden yapılandırıldı.

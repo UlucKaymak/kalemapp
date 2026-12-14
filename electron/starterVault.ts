@@ -1,8 +1,43 @@
-import type { BasePropertyDef, ResolvedLocale } from '../shared/types';
+import type { BasePropertyDef, NoteSummary, ResolvedLocale } from '../shared/types';
 
 export interface StarterFile {
   relativePath: string;
   content: string;
+}
+
+const WELCOME_NOTE_NAMES = new Set([
+  'welcome',
+  'introduction',
+  'hoş geldiniz',
+  'hoş geldin',
+  'giriş',
+  'başlangıç',
+]);
+
+/**
+ * Picks the landing/welcome note to open automatically when a vault loads without
+ * a saved tab session. Prefers root-level welcome notes over nested wiki/folder notes.
+ */
+export function pickDefaultWelcomeNote<
+  T extends Pick<NoteSummary, 'id' | 'name' | 'folder'>,
+>(notes: T[]): T | undefined {
+  if (notes.length === 0) return undefined;
+
+  const isWelcomeName = (name: string): boolean => {
+    const lower = name.trim().toLowerCase();
+    return (
+      WELCOME_NOTE_NAMES.has(lower) ||
+      lower.includes('hoş geldin') ||
+      lower === 'welcome'
+    );
+  };
+
+  return (
+    notes.find((n) => !n.folder && isWelcomeName(n.name)) ||
+    notes.find((n) => isWelcomeName(n.name)) ||
+    notes.find((n) => !n.folder) ||
+    notes[0]
+  );
 }
 
 export const DEFAULT_BASE_PROPERTIES: BasePropertyDef[] = [
@@ -80,21 +115,199 @@ export function getStarterVaultFiles(locale: ResolvedLocale = 'en'): StarterFile
   if (locale === 'tr') {
     return [
       {
-        relativePath: 'Giriş.md',
+        relativePath: 'Hoş Geldiniz.md',
         content: `---
-title: Giriş
+title: Hoş Geldiniz
 icon: pen-line
 created: ${created}
 ---
 
-**Kalemlique**, veri egemenliğini merkeze alan **yerel öncelikli iş birliği çalışma alanıdır (Local-First Collaborative Workspace)**. Tüm belgeler doğrudan diskinizde standart \`.md\`, \`.base\` ve \`.canvas\` dosyaları olarak saklanır.
+**Kalemlique** çalışma alanınız hazır. Tüm belgeleriniz doğrudan diskinizde standart \`.md\`, \`.base\` ve \`.canvas\` dosyaları olarak saklanır.
 
-- **Local-First Teamspaces** — Ayarlar → Kayıtlı Vaultlar üzerinden bir kasayı Ekip Vault'una dönüştürün veya Teamspace ID ile bağlanın; Yjs CRDT canlı düzenleme, Ed25519 kriptografik kimlik ve rol bazlı yetkilendirme (RBAC) ile ekibinizle eşzamanlı çalışın.
-- \`/\` — Blok ekleme: başlık, bağımsız liste, kod bloğu, çağrı kutusu ve gömülü Base.
-- \`[[Not]]\` — Çift yönlü bağlantılar ve etkileşimli **Graph View** (\`⌘G\`).
-- \`#etiket\` ve \`@\` — Etiketler, tarihler ve ekip üyesi bahsetmeleri.
-- **Bases & Canvas** — Yapılandırılmış \`.base\` veritabanları (Tablo, Pano, Galeri, Liste, Takvim) ve canlı imleç destekli sonsuz \`.canvas\` tahtaları.
-- **Kalem Modu** (\`⇧⌘D\`) — Belge dosyalarını kirletmeden her görünüm üzerinde serbest çizim ve işaretleme.
+Yeni sayfa açmak için \`⌘N\`, blok eklemek için \`/\`, hızlı arama için \`⌘K\` kullanabilirsiniz.
+
+Başlamak için **Rehber** klasörüne göz atın:
+- [[Nasıl Kullanılır]] — Hızlı başlangıç ve temel kısayollar
+- [[Kalemlique Rehberi]] — Çalışma alanı, Bases, Canvas, Kalem Modu ve Teamspaces
+- [[Markdown Rehberi]] — Yazım biçimleri, bloklar ve canlı örnekler
+`,
+      },
+      {
+        relativePath: 'Rehber/Nasıl Kullanılır.md',
+        content: `---
+title: Nasıl Kullanılır
+icon: compass
+created: ${created}
+---
+
+Bu klasör, Kalemlique'i hızlıca tanımanız için hazırlanmış küçük bir kullanım wiki'sidir. Alıştıktan sonra bu sayfaları dilediğiniz gibi düzenleyebilir veya silebilirsiniz.
+
+## İlk Adımlar
+
+1. **Yeni bir sayfa açın:** \`⌘N\` ile Başlangıç ekranını açın; \`1\` (Sayfa), \`2\` (Canvas) veya \`3\` (Base) tuşuyla anında yeni içerik oluşturun.
+2. **Blok ekleyin:** Herhangi bir satırda \`/\` yazarak başlık, liste, tablo, callout, toggle, sütun düzeni veya gömülü Base ekleyin.
+3. **Notları birbirine bağlayın:** \`[[\` yazarak diğer notlara çift yönlü bağlantı verin; bağlantıları görmek için **Graph View** (\`⌘G\`) görünümünü açın.
+4. **Her şeye anında ulaşın:** \`⌘K\` veya \`⌘P\` ile notlar, başlıklar ve komutlar arasında arama yapın.
+
+> [!tip] İpucu
+> Sayfanın sağ üstündeki kaynak modu düğmesiyle istediğiniz an ham Markdown ve YAML özelliklerini doğrudan düzenleyebilirsiniz.
+
+## Wiki Sayfaları
+
+- [[Kalemlique Rehberi]] — Yerel öncelikli mimari, Bases, Canvas, Kalem Modu ve Ekip Çalışma Alanları
+- [[Markdown Rehberi]] — Başlıklar, biçimlendirme, callout, toggle, tablo ve kod blokları
+- [[Hoş Geldiniz]] — Ana açılış sayfasına dön
+
+## Temel Kısayollar
+
+| Kısayol (macOS / Win-Linux) | İşlev |
+|---|---|
+| \`⌘K\` / \`⌘P\` (\`Ctrl+K\` / \`Ctrl+P\`) | Hızlı Açıcı & Arama |
+| \`⇧⌘P\` (\`Ctrl+Shift+P\`) | Komut Paleti |
+| \`⌘N\` (\`Ctrl+N\`) | Yeni Sekme / Başlangıç Ekranı |
+| \`⌘\\\` (\`Ctrl+\\\`) | Editörü Yan Yana Böl (Split View) |
+| \`⌘G\` (\`Ctrl+G\`) | Graph View |
+| \`⇧⌘D\` (\`Ctrl+Shift+D\`) | Kalem Modunu Aç / Kapat |
+| \`⌘J\` (\`Ctrl+J\`) | Alt Panel (Görevler, Karalama & Vault Sağlığı) |
+| \`⌘,\` (\`Ctrl+,\`) | Ayarlar |
+`,
+      },
+      {
+        relativePath: 'Rehber/Kalemlique Rehberi.md',
+        content: `---
+title: Kalemlique Rehberi
+icon: sparkles
+created: ${created}
+---
+
+**Kalemlique**, veri egemenliğini merkeze alan **yerel öncelikli bir iş birliği çalışma alanıdır (Local-First Collaborative Workspace)**. Notlarınız, veritabanlarınız ve görsel panolarınız buluta kilitlenmeden doğrudan kendi diskinizde durur.
+
+## Yerel Dosya Yapısı
+
+Vault klasörünüz sıradan dosyalardan oluşur ve çevrimdışı çalışırken tam performansını korur:
+
+- **\`.md\` (Notlar):** Standart Markdown ve üst bölümde YAML özellikleri.
+- **\`.base\` (Bases):** Notlarınızı yapılandırılmış görünümlerde düzenleyen yerel veritabanları.
+- **\`.canvas\` (Canvas):** Açık JSON Canvas 1.0 formatında sonsuz görsel çalışma tahtaları.
+- **\`_assets/\`:** Sayfalara sürükleyip bıraktığınız görseller ve dosya ekleri.
+
+## Editör ve Bilgi Ağı
+
+- **Blok Editör:** \`/\` komut menüsüyle blok ekleyin, sol kenardaki \`⋮⋮\` tutamacıyla blokları ve bağımsız liste maddelerini sürükleyip sıralayın veya dönüştürün.
+- **Çift Yönlü Bağlantılar:** \`[[Not Adı]]\` ile kurduğunuz bağlantılar otomatik olarak geri bağlantılara (Backlinks) işlenir; bir notu yeniden adlandırdığınızda ona giden tüm bağlantılar otomatik güncellenir.
+- **Etiketler & Bahsetmeler:** Satır içi etiketler (\`#etiket\`) ve \`@\` menüsüyle tarih, Base veya ekip üyesi referansları ekleyin.
+- **Graph View (\`⌘G\`):** Tüm Vault'un veya aktif notun bağlantı haritasını etkileşimli olarak keşfedin.
+
+## Bases, Canvas ve Kalem Modu
+
+- **Bases (\`.base\`):** Aynı klasördeki veya tüm Vault'taki notları **Tablo, Pano, Galeri, Liste ve Takvim** görünümlerinde yönetin. Filtre, sıralama, gruplama, \`Relation\`, \`Rollup\` ve formül sütunlarıyla verinizi yapılandırın; dilediğiniz Base görünümünü notların içine gömün.
+- **Sonsuz Canvas (\`.canvas\`):** Kartlar, yapışkan notlar, diyagram şekilleri, çerçeveler, ok bağlantıları ve canlı Vault notlarıyla fikirlerinizi görsel olarak düzenleyin.
+- **Kalem Modu (\`⇧⌘D\`):** Not, Base, Canvas veya Graph fark etmeksizin herhangi bir görünüm üzerinde serbest el çizimi ve fosforlu işaretleme yapın. Çizimler \`.md\` dosyalarınıza dokunmadan \`.kalem/ink/\` altında ayrı saklanır.
+
+## Ekip Çalışma Alanları (Teamspaces)
+
+**Ayarlar → Kayıtlı Vaultlar** üzerinden mevcut bir kasayı Ekip Vault'una dönüştürebilir veya paylaşılan bir Teamspace ID ile katılabilirsiniz:
+
+- **Gerçek Zamanlı Eşzamanlı Düzenleme:** Notlarda Yjs CRDT senkronizasyonu ve Canvas tahtalarında canlı çoklu kullanıcı imleçleri.
+- **Kriptografik Kimlik & Yetkilendirme:** Cihazınızda üretilen Ed25519 kimlik anahtarı ve \`Owner\`, \`Admin\`, \`Editor\`, \`Viewer\` rolleriyle kontrollü erişim.
+
+## Çalışma Alanı Düzeni
+
+- **Çoklu Sekme & Split View (\`⌘\\\`):** Sekmeleri yan yana bölerek iki belgeyi aynı anda inceleyin.
+- **Side Peek:** Bağlantılara yan panelden hızlıca göz atın; aktif sayfanızdan kopmadan düzenleyin.
+- **Sağ Denetçi & Alt Panel (\`⌘J\`):** Geri bağlantılar, sayfa içi başlıklar (Outline), Vault genelindeki görevler, hızlı karalama alanı ve Vault sağlığı kontrolleri her zaman elinizin altındadır.
+
+---
+
+Devam etmek için: [[Nasıl Kullanılır]] · [[Markdown Rehberi]]
+`,
+      },
+      {
+        relativePath: 'Rehber/Markdown Rehberi.md',
+        content: `---
+title: Markdown Rehberi
+icon: book-open
+created: ${created}
+---
+
+Markdown, sade düz metin kullanarak zengin biçimli belgeler yazmanızı sağlayan evrensel bir yazım biçimidir. Kalemlique'te yazdığınız her şey standart \`.md\` dosyası olarak kaydedilir; dilerseniz sağ üstten **Kaynak Modu**'na geçerek ham Markdown metnini görebilirsiniz.
+
+## Başlıklar
+
+Satır başına \`#\` ekleyerek başlık seviyeleri oluşturabilirsiniz:
+
+\`\`\`markdown
+# Başlık 1
+## Başlık 2
+### Başlık 3
+\`\`\`
+
+## Metin Biçimlendirme
+
+| Yazım | Görünüm |
+|---|---|
+| \`**Kalın metin**\` | **Kalın metin** |
+| \`*İtalik metin*\` | *İtalik metin* |
+| \`~~Üstü çizili~~\` | ~~Üstü çizili~~ |
+| \`==Vurgulu metin==\` | ==Vurgulu metin== |
+| \`\` \`satır içi kod\` \`\` | \`satır içi kod\` |
+| \`[Bağlantı](https://example.com)\` | [Bağlantı](https://example.com) |
+
+## Listeler ve Görevler
+
+\`-\` ile madde listesi, \`1.\` ile numaralı liste, \`- [ ]\` ile işaretlenebilir görev listesi oluşturabilirsiniz. \`Tab\` ve \`Shift+Tab\` ile girinti düzeyini değiştirebilirsiniz.
+
+\`\`\`markdown
+- Madde işaretli öğe
+  - Alt madde
+1. İlk adım
+2. İkinci adım
+- [ ] Yapılacak görev
+- [x] Tamamlanan görev
+\`\`\`
+
+## Alıntı ve Callout Kutuları
+
+Satır başına \`>\` ekleyerek alıntı bloğu oluşturabilirsiniz:
+
+> İyi yapılandırılmış notlar, gelecekteki kendinize bırakılmış en temiz haritadır.
+
+Vurgulu kutular için \`> [!note]\`, \`> [!info]\`, \`> [!tip]\` veya \`> [!warning]\` sözdizimini ya da \`/callout\` komutunu kullanabilirsiniz:
+
+> [!tip] Callout Örneği
+> Önemli notları, uyarıları veya kısa özetleri belirgin kutular içinde toplayabilirsiniz.
+
+## Katlanabilir Bölüm (Toggle)
+
+Uzun detayları gizlemek için \`/toggle\` (veya \`>>\`) komutunu kullanabilirsiniz:
+
+<details>
+<summary>Örnek katlanabilir bölümü açmak için tıklayın</summary>
+
+Toggle bloklarının içine paragraflar, listeler veya kod parçaları yerleştirebilirsiniz.
+
+</details>
+
+## Kod Blokları
+
+Üç ters tırnak ve dil adıyla sözdizimi renklendirmeli kod blokları ekleyebilirsiniz:
+
+\`\`\`ts
+function selamla(ad: string): string {
+  return \`Merhaba, \${ad}!\`;
+}
+\`\`\`
+
+## Kalemlique'e Özel Kısayollar
+
+- **Wikilink:** \`[[Sayfa Adı]]\` veya özel etiketle \`[[Sayfa Adı|Görünen Metin]]\` (örnek: [[Kalemlique Rehberi|Kalemlique'i Keşfedin]]).
+- **Etiketler:** Metin içinde \`#etiket\` yazarak notlarınızı kategorize edin.
+- **Bahsetmeler:** \`@\` yazarak tarih, Base veya ekip üyesi ekleyin.
+- **Özellikler (YAML Frontmatter):** Sayfa başlığının altındaki özellikler panelinden eklediğiniz alanlar dosyanın en üstünde standart YAML olarak saklanır.
+
+---
+
+Devam etmek için: [[Nasıl Kullanılır]] · [[Kalemlique Rehberi]]
 `,
       },
     ];
@@ -102,21 +315,199 @@ created: ${created}
 
   return [
     {
-      relativePath: 'Introduction.md',
+      relativePath: 'Welcome.md',
       content: `---
-title: Introduction
+title: Welcome
 icon: pen-line
 created: ${created}
 ---
 
-**Kalemlique** is a **Local-First Collaborative Workspace** built for data sovereignty. Every document lives directly on your disk as a standard \`.md\`, \`.base\`, or \`.canvas\` file.
+Your **Kalemlique** workspace is ready. Every document lives directly on your disk as a standard \`.md\`, \`.base\`, or \`.canvas\` file.
 
-- **Local-First Teamspaces** — Convert any vault to a Team Vault or join via Teamspace ID in Settings → Saved Vaults for real-time Yjs CRDT collaboration, Ed25519 cryptographic identity, and role-based access control (RBAC).
-- \`/\` — Insert blocks: headings, independent lists, code blocks, callouts, and embedded bases.
-- \`[[Note]]\` — Bidirectional links and interactive **Graph View** (\`⌘G\`).
-- \`#tag\` and \`@\` — Tags, dates, and team member mentions.
-- **Bases & Canvas** — Structured \`.base\` databases (Table, Board, Gallery, List, Calendar) and infinite \`.canvas\` boards with live multi-user cursors.
-- **Ink Mode** (\`⇧⌘D\`) — Freehand annotation over any view without modifying your Markdown files.
+Press \`⌘N\` for a new tab, type \`/\` to insert blocks, or press \`⌘K\` for quick search.
+
+Explore the **Guide** folder to get started:
+- [[How to Use]] — Quick start and essential shortcuts
+- [[Kalemlique Guide]] — Workspace, Bases, Canvas, Ink Mode, and Teamspaces
+- [[Markdown Guide]] — Formatting syntax, blocks, and live examples
+`,
+    },
+    {
+      relativePath: 'Guide/How to Use.md',
+      content: `---
+title: How to Use
+icon: compass
+created: ${created}
+---
+
+This folder is a compact usage wiki designed to help you get comfortable with Kalemlique. Feel free to edit or delete these pages once you are settled in.
+
+## First Steps
+
+1. **Create something new:** Press \`⌘N\` to open the Start Page, then press \`1\` (Page), \`2\` (Canvas), or \`3\` (Base) to create right away.
+2. **Insert rich blocks:** Type \`/\` on any line to insert headings, lists, tables, callouts, toggles, columns, or an embedded Base.
+3. **Connect your notes:** Type \`[[\` to link any note bidirectionally, then open **Graph View** (\`⌘G\`) to explore your knowledge network.
+4. **Jump anywhere fast:** Press \`⌘K\` or \`⌘P\` to search across notes, headings, and commands.
+
+> [!tip] Tip
+> Use the Source Mode toggle in the top-right editor bar whenever you want to inspect or edit raw Markdown and YAML properties directly.
+
+## Wiki Pages
+
+- [[Kalemlique Guide]] — Local-first architecture, Bases, Canvas, Ink Mode, and Teamspaces
+- [[Markdown Guide]] — Headings, formatting, callouts, toggles, tables, and code blocks
+- [[Welcome]] — Back to the landing page
+
+## Essential Shortcuts
+
+| Shortcut (macOS / Win-Linux) | Action |
+|---|---|
+| \`⌘K\` / \`⌘P\` (\`Ctrl+K\` / \`Ctrl+P\`) | Quick Open & Search |
+| \`⇧⌘P\` (\`Ctrl+Shift+P\`) | Command Palette |
+| \`⌘N\` (\`Ctrl+N\`) | New Tab / Start Page |
+| \`⌘\\\` (\`Ctrl+\\\`) | Split Editor Side by Side |
+| \`⌘G\` (\`Ctrl+G\`) | Graph View |
+| \`⇧⌘D\` (\`Ctrl+Shift+D\`) | Toggle Ink Mode |
+| \`⌘J\` (\`Ctrl+J\`) | Bottom Panel (Tasks, Scratchpad & Vault Health) |
+| \`⌘,\` (\`Ctrl+,\`) | Settings |
+`,
+    },
+    {
+      relativePath: 'Guide/Kalemlique Guide.md',
+      content: `---
+title: Kalemlique Guide
+icon: sparkles
+created: ${created}
+---
+
+**Kalemlique** is a **Local-First Collaborative Workspace** built for data sovereignty. Your notes, structured databases, and visual boards live directly on your disk with zero vendor lock-in.
+
+## Local File Architecture
+
+Your vault is a plain folder on disk that stays fast even completely offline:
+
+- **\`.md\` (Notes):** Standard Markdown with YAML properties at the top.
+- **\`.base\` (Bases):** Structured local databases built on top of your Markdown notes.
+- **\`.canvas\` (Canvas):** Infinite visual boards stored in the open JSON Canvas 1.0 format.
+- **\`_assets/\`:** Local images and file attachments dropped into your pages.
+
+## Block Editor & Knowledge Graph
+
+- **Block Editor:** Type \`/\` to insert blocks, and use the left \`⋮⋮\` drag handle to reorder, color, or transform paragraphs and independent list items.
+- **Bidirectional Links:** Links created with \`[[Note Name]]\` automatically populate Backlinks, and renaming a note updates all links pointing to it across your vault.
+- **Tags & Mentions:** Organize with inline tags (\`#tag\`) and use \`@\` to insert dates, Bases, or team members.
+- **Graph View (\`⌘G\`):** Explore global or local note connections interactively.
+
+## Bases, Canvas & Ink Mode
+
+- **Bases (\`.base\`):** View notes in a folder or across your entire vault as a **Table, Board, Gallery, List, or Calendar** with filters, sorting, grouping, \`Relation\`, \`Rollup\`, and formulas—or embed a live Base directly inside any note.
+- **Infinite Canvas (\`.canvas\`):** Arrange cards, sticky notes, shapes, frames, connectors, and live Vault notes on an infinite board.
+- **Ink Mode (\`⇧⌘D\`):** Sketch and highlight over any note, Base, Canvas, or Graph view. Drawings are stored cleanly in \`.kalem/ink/\` without modifying your Markdown files.
+
+## Local-First Teamspaces
+
+Convert any vault into a Team Vault or join via Teamspace ID from **Settings → Saved Vaults**:
+
+- **Real-Time Collaboration:** Live Yjs CRDT note editing and real-time multi-user cursors on Canvas boards.
+- **Cryptographic Identity & RBAC:** Device-generated Ed25519 keys with \`Owner\`, \`Admin\`, \`Editor\`, and \`Viewer\` roles.
+
+## Workspace Layout
+
+- **Tabs & Split View (\`⌘\\\`):** Open multiple documents and work side by side.
+- **Side Peek:** Preview and edit linked notes in a slide-over panel without leaving your current page.
+- **Right Inspector & Bottom Panel (\`⌘J\`):** Keep Backlinks, Outline, vault-wide Tasks, Scratchpad, and Vault Health one click away.
+
+---
+
+Continue reading: [[How to Use]] · [[Markdown Guide]]
+`,
+    },
+    {
+      relativePath: 'Guide/Markdown Guide.md',
+      content: `---
+title: Markdown Guide
+icon: book-open
+created: ${created}
+---
+
+Markdown is a clean plain-text format for writing structured documents. Everything you write in Kalemlique is saved as standard \`.md\` files, and you can switch to **Source Mode** from the top-right editor bar at any time.
+
+## Headings
+
+Start a line with \`#\` characters to create headings:
+
+\`\`\`markdown
+# Heading 1
+## Heading 2
+### Heading 3
+\`\`\`
+
+## Text Formatting
+
+| Syntax | Result |
+|---|---|
+| \`**Bold text**\` | **Bold text** |
+| \`*Italic text*\` | *Italic text* |
+| \`~~Strikethrough~~\` | ~~Strikethrough~~ |
+| \`==Highlighted text==\` | ==Highlighted text== |
+| \`\` \`inline code\` \`\` | \`inline code\` |
+| \`[Link](https://example.com)\` | [Link](https://example.com) |
+
+## Lists & Checklists
+
+Use \`-\` for bullets, \`1.\` for numbered steps, and \`- [ ]\` for checklists. Press \`Tab\` and \`Shift+Tab\` to indent or outdent.
+
+\`\`\`markdown
+- Bullet item
+  - Nested item
+1. First step
+2. Second step
+- [ ] Open task
+- [x] Completed task
+\`\`\`
+
+## Quotes & Callouts
+
+Prefix a line with \`>\` to write a blockquote:
+
+> Well-structured notes are the clearest map you can leave for your future self.
+
+For highlighted boxes, use \`> [!note]\`, \`> [!info]\`, \`> [!tip]\`, or \`> [!warning]\`—or run \`/callout\`:
+
+> [!tip] Callout Example
+> Highlight key takeaways, tips, or warnings inside a structured callout block.
+
+## Collapsible Toggle
+
+Hide long details with \`/toggle\` (or \`>>\`):
+
+<details>
+<summary>Click to expand this example toggle</summary>
+
+You can place paragraphs, lists, or code snippets inside a toggle block.
+
+</details>
+
+## Code Blocks
+
+Wrap code in triple backticks with a language name for syntax highlighting:
+
+\`\`\`ts
+function greet(name: string): string {
+  return \`Hello, \${name}!\`;
+}
+\`\`\`
+
+## Kalemlique Extensions
+
+- **Wikilinks:** \`[[Note Name]]\` or with a custom label \`[[Note Name|Display Text]]\` (for example: [[Kalemlique Guide|Explore Kalemlique]]).
+- **Tags:** Add inline \`#tag\` labels anywhere in your text.
+- **Mentions:** Type \`@\` to reference dates, Bases, or team members.
+- **Properties (YAML Frontmatter):** Fields added in the page Properties bar are stored as standard YAML at the top of the file.
+
+---
+
+Continue reading: [[How to Use]] · [[Kalemlique Guide]]
 `,
     },
   ];

@@ -60,7 +60,10 @@ import {
   writeCanvas,
   writeNote,
 } from '../electron/vaultService';
-import { getStarterVaultFiles } from '../electron/starterVault';
+import {
+  getStarterVaultFiles,
+  pickDefaultWelcomeNote,
+} from '../electron/starterVault';
 import {
   classifyOpenTargetPath,
   extractOpenPathsFromArgv,
@@ -764,38 +767,76 @@ describe('Notion Pro Base Column Calculations', () => {
     expect(sanitizeInterfacePrefs({ cmdNAction: 'canvas' }).cmdNAction).toBe('canvas');
   });
 
-  it('seeds a default vault with a single concise Introduction / Giriş markdown file per locale', async () => {
+  it('seeds a default vault with a concise welcome note and a usage wiki folder per locale', async () => {
     const enStarter = getStarterVaultFiles('en');
-    expect(enStarter).toHaveLength(1);
-    expect(enStarter[0].relativePath).toBe('Introduction.md');
-    const enParsed = parseFrontmatter(enStarter[0].content);
-    expect(enParsed.frontmatter.title).toBe('Introduction');
-    expect(extractWikilinks(enParsed.content)).toEqual([]);
-    expect(extractTags(enParsed.content, enParsed.frontmatter)).toEqual([]);
+    expect(enStarter.map((f) => f.relativePath)).toEqual([
+      'Welcome.md',
+      'Guide/How to Use.md',
+      'Guide/Kalemlique Guide.md',
+      'Guide/Markdown Guide.md',
+    ]);
+    const enWelcome = parseFrontmatter(enStarter[0].content);
+    expect(enWelcome.frontmatter.title).toBe('Welcome');
+    expect(extractWikilinks(enWelcome.content)).toEqual([
+      'How to Use',
+      'Kalemlique Guide',
+      'Markdown Guide',
+    ]);
+    expect(extractTags(enWelcome.content, enWelcome.frontmatter)).toEqual([]);
 
     const trStarter = getStarterVaultFiles('tr');
-    expect(trStarter).toHaveLength(1);
-    expect(trStarter[0].relativePath).toBe('Giriş.md');
-    const trParsed = parseFrontmatter(trStarter[0].content);
-    expect(trParsed.frontmatter.title).toBe('Giriş');
-    expect(trParsed.content).toContain('yerel öncelikli iş birliği çalışma alanıdır');
-    expect(extractWikilinks(trParsed.content)).toEqual([]);
-    expect(extractTags(trParsed.content, trParsed.frontmatter)).toEqual([]);
+    expect(trStarter.map((f) => f.relativePath)).toEqual([
+      'Hoş Geldiniz.md',
+      'Rehber/Nasıl Kullanılır.md',
+      'Rehber/Kalemlique Rehberi.md',
+      'Rehber/Markdown Rehberi.md',
+    ]);
+    const trWelcome = parseFrontmatter(trStarter[0].content);
+    expect(trWelcome.frontmatter.title).toBe('Hoş Geldiniz');
+    expect(extractWikilinks(trWelcome.content)).toEqual([
+      'Nasıl Kullanılır',
+      'Kalemlique Rehberi',
+      'Markdown Rehberi',
+    ]);
+    expect(extractTags(trWelcome.content, trWelcome.frontmatter)).toEqual([]);
 
-    const emptyVaultDir = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-starter-'));
-    try {
-      await ensureStarterVault(emptyVaultDir, 'en');
-      const index = await scanVault(emptyVaultDir);
-      expect(index.notes).toHaveLength(1);
-      expect(index.notes[0].id).toBe('Introduction.md');
-      expect(index.notes[0].outgoingLinks).toEqual([]);
-      expect(index.tree).toHaveLength(1);
-      expect(index.bases).toEqual([]);
-      expect(index.canvases).toEqual([]);
-      expect(index.members).toEqual([]);
-    } finally {
-      clearVaultCache(emptyVaultDir);
-      await fs.rm(emptyVaultDir, { recursive: true, force: true });
+    for (const [locale, expectedWelcomeId, expectedFolder] of [
+      ['en', 'Welcome.md', 'Guide'],
+      ['tr', 'Hoş Geldiniz.md', 'Rehber'],
+    ] as const) {
+      const emptyVaultDir = await fs.mkdtemp(path.join(os.tmpdir(), `kalem-starter-${locale}-`));
+      try {
+        await ensureStarterVault(emptyVaultDir, locale);
+        const index = await scanVault(emptyVaultDir);
+        expect(index.notes).toHaveLength(4);
+        expect(index.tree).toHaveLength(2);
+        expect(index.tree[0].type).toBe('folder');
+        expect(index.tree[0].name).toBe(expectedFolder);
+        expect(index.tree[0].children).toHaveLength(3);
+        expect(index.tree[1].type).toBe('note');
+        expect(index.tree[1].id).toBe(expectedWelcomeId);
+
+        // Even though the wiki folder sorts first in scanVault, pickDefaultWelcomeNote picks the root landing page
+        expect(pickDefaultWelcomeNote(index.notes)?.id).toBe(expectedWelcomeId);
+
+        // Every wikilink in the starter vault resolves cleanly to an existing note
+        for (const note of index.notes) {
+          for (const target of note.outgoingLinks) {
+            expect(resolveNoteByTarget(index.notes, target)).toBeDefined();
+          }
+        }
+
+        // Starter wiki does not pollute tags, tasks, bases, canvases, or members
+        expect(index.allTags).toEqual([]);
+        expect(index.tasks).toEqual([]);
+        expect(index.bases).toEqual([]);
+        expect(index.canvases).toEqual([]);
+        expect(index.members).toEqual([]);
+        expect(index.missingAssets).toEqual([]);
+      } finally {
+        clearVaultCache(emptyVaultDir);
+        await fs.rm(emptyVaultDir, { recursive: true, force: true });
+      }
     }
   });
 

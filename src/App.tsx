@@ -55,6 +55,7 @@ import {
 } from '@shared/frontmatter';
 import { evaluateFormula, noteMatchesBase } from '@shared/baseEngine';
 import { getVaultClient } from '@/lib/vaultClient';
+import { pickDefaultWelcomeNote } from '../electron/starterVault';
 import {
   applyThemeAndAccentToDom,
   getTitleBarOverlayColors,
@@ -1275,16 +1276,8 @@ export const App: React.FC = () => {
       }
 
       if (!restored && index.notes.length > 0) {
-        const welcome =
-          index.notes.find((n) => {
-            const lower = n.name.toLowerCase();
-            return (
-              lower === 'introduction' ||
-              lower === 'giriş' ||
-              lower.includes('hoş geldin')
-            );
-          }) || index.notes[0];
-        const doc = await client.readNote(welcome.id);
+        const welcome = pickDefaultWelcomeNote(index.notes);
+        const doc = welcome ? await client.readNote(welcome.id) : null;
         if (mounted && doc) {
           setLoadedNotes({ [doc.id]: doc });
           const tabId = `note:${doc.id}`;
@@ -2074,7 +2067,8 @@ export const App: React.FC = () => {
           : `Vault değiştirildi: ${newIndex.vaultName}`
       );
       if (!options?.skipDefaultNote && newIndex.notes.length > 0) {
-        const first = await client.readNote(newIndex.notes[0].id);
+        const welcome = pickDefaultWelcomeNote(newIndex.notes);
+        const first = welcome ? await client.readNote(welcome.id) : null;
         if (first) {
           setLoadedNotes({ [first.id]: first });
           const tabId = `note:${first.id}`;

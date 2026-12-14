@@ -182,6 +182,8 @@ export const SideBar: React.FC<SideBarProps> = ({
   const activeProfile = vaultProfiles.find((p) => p.path === vaultPath);
   const displayVaultName = activeProfile?.name || vaultName;
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({
+    Rehber: true,
+    Guide: true,
     Görevler: true,
     Projeler: true,
     Üyeler: true,

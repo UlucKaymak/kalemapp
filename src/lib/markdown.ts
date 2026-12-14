@@ -29,8 +29,8 @@ function renderWikilinkSpan(rawInner: string, fallback: string): string {
 }
 
 function replaceInlineTokensOutsideCode(line: string): string {
-  // Preserve inline code spans (`...`) and existing HTML tags (<...>)
-  const segments = line.split(/(`+[^`]*`+|<[^>]+>)/g);
+  // Preserve inline code spans (``...`` and `...`) and existing HTML tags (<...>)
+  const segments = line.split(/(``(?:(?!``).)+``|`[^`]+`|<[^>]+>)/g);
   return segments
     .map((seg) => {
       if (!seg || seg.startsWith('`') || seg.startsWith('<')) return seg;

@@ -274,8 +274,11 @@ export function serializePageCustomProps(defs: BasePropertyDef[]): string | null
 
 export function extractWikilinks(markdown: string): string[] {
   const links = new Set<string>();
-  // Strip fenced code blocks before scanning
-  const stripped = markdown.replace(/```[\s\S]*?```/g, '').replace(/`[^`]+`/g, '');
+  // Strip fenced code blocks and inline code spans (including double-backtick spans) before scanning
+  const stripped = markdown
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/``(?:(?!``)[\s\S])+``/g, '')
+    .replace(/`[^`]+`/g, '');
   const regex = /\[\[([^\]]+)\]\]/g;
   let match: RegExpExecArray | null;
   while ((match = regex.exec(stripped)) !== null) {
@@ -302,6 +305,7 @@ export function extractTags(markdown: string, frontmatter: NoteFrontmatter): str
 
   const stripped = markdown
     .replace(/```[\s\S]*?```/g, '')
+    .replace(/``(?:(?!``)[\s\S])+``/g, '')
     .replace(/`[^`]+`/g, '')
     .replace(/https?:\/\/\S+/g, '');
 
