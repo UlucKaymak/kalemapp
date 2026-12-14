@@ -5,6 +5,7 @@ import type {
   NoteFrontmatter,
   NoteSummary,
 } from '@shared/types';
+import type { EffectiveVaultIdentity } from '@shared/permissions';
 import type { InkToolSettings } from '@/lib/inkEngine';
 
 export interface WorkspaceContextValue {
@@ -12,9 +13,12 @@ export interface WorkspaceContextValue {
   notes: NoteSummary[];
   members: MemberProfile[];
   currentUserHandle: string;
+  readOnly?: boolean;
+  vaultIdentity?: EffectiveVaultIdentity;
   onOpenNote: (noteId: string) => void;
   onPeekNote: (noteId: string) => void;
   onOpenBase: (baseId: string) => void;
+  onOpenMembers?: (highlightMemberId?: string) => void;
   onUpdateNoteFrontmatter: (
     noteId: string,
     patch: Partial<NoteFrontmatter>

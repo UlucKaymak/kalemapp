@@ -1,4 +1,4 @@
-name: Release Kalem (macOS, Windows, Linux)
+name: Release Kalemlique (macOS, Windows, Linux)
 
 on:
   push:
@@ -122,7 +122,7 @@ jobs:
       - name: Upload platform artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: kalem-${{ matrix.platform }}-${{ needs.prepare.outputs.tag }}
+          name: kalemlique-${{ matrix.platform }}-${{ needs.prepare.outputs.tag }}
           path: artifacts/*
           if-no-files-found: error
 
@@ -145,17 +145,17 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare.outputs.tag }}
-          name: Kalem ${{ needs.prepare.outputs.tag }}
+          name: Kalemlique ${{ needs.prepare.outputs.tag }}
           prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
           generate_release_notes: true
           body: |
             > **macOS İlk Kurulum Notu (İmzasız / Unsigned Build):**
-            > Uygulama henüz Apple Notarization sertifikasıyla imzalanmadığı için macOS ilk açılışta *"damaged / bozuk"* uyarısı gösterebilir. `Kalem.app`'i **Applications** klasörüne taşıdıktan sonra Terminal'de şu komutu bir kez çalıştırın:
+            > Uygulama henüz Apple Notarization sertifikasıyla imzalanmadığı için macOS ilk açılışta *"damaged / bozuk"* uyarısı gösterebilir. `Kalemlique.app`'i **Applications** klasörüne taşıdıktan sonra Terminal'de şu komutu bir kez çalıştırın:
             > ```bash
-            > xattr -cr /Applications/Kalem.app
+            > xattr -cr /Applications/Kalemlique.app
             > ```
             > **Windows:** SmartScreen uyarısında **More info → Run anyway** seçin.
-            > **Linux:** AppImage için `chmod +x Kalem-*.AppImage` sonrası çalıştırın.
+            > **Linux:** AppImage için `chmod +x Kalemlique-*.AppImage` sonrası çalıştırın.
 
             ---
           files: dist-artifacts/*

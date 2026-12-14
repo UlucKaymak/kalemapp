@@ -8,8 +8,9 @@ const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 
-const APP_NAME = 'Kalem';
-const BUNDLE_ID = 'app.kalem.desktop';
+const APP_NAME = 'Kalemlique';
+const BUNDLE_ID = 'app.kalemlique.desktop';
+const LEGACY_APP_NAMES = ['Electron', 'Kalem'];
 const LSREGISTER_BIN =
   '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister';
 
@@ -37,37 +38,46 @@ export async function patchMacOsDevBundle() {
 
   const electronDir = path.join(rootDir, 'node_modules/electron');
   const distDir = path.join(electronDir, 'dist');
-  const oldApp = path.join(distDir, 'Electron.app');
-  const kalemApp = path.join(distDir, `${APP_NAME}.app`);
+  const targetApp = path.join(distDir, `${APP_NAME}.app`);
   const pathTxt = path.join(electronDir, 'path.txt');
 
   try {
     let changed = false;
 
-    const kalemBinary = path.join(kalemApp, 'Contents/MacOS/Electron');
-    const oldBinary = path.join(oldApp, 'Contents/MacOS/Electron');
+    const targetBinary = path.join(targetApp, 'Contents/MacOS/Electron');
+    const findLegacyApp = async () => {
+      for (const name of LEGACY_APP_NAMES) {
+        const candidate = path.join(distDir, `${name}.app`);
+        if (await exists(path.join(candidate, 'Contents/MacOS/Electron'))) {
+          return candidate;
+        }
+      }
+      return null;
+    };
     const installScript = path.join(electronDir, 'install.js');
 
     // 0. Self-heal if the Electron app bundle was moved or deleted from node_modules/electron/dist
-    if (!(await exists(kalemBinary)) && !(await exists(oldBinary)) && (await exists(installScript))) {
-      console.log('[kalem] Electron app bundle missing — restoring via electron/install.js…');
+    let legacyApp = await findLegacyApp();
+    if (!(await exists(targetBinary)) && !legacyApp && (await exists(installScript))) {
+      console.log('[kalemlique] Electron app bundle missing — restoring via electron/install.js…');
       await execFileAsync(process.execPath, [installScript], { cwd: electronDir });
+      legacyApp = await findLegacyApp();
       changed = true;
     }
 
-    // 1. Rename Electron.app -> Kalem.app so macOS Cmd+Tab & Dock show "Kalem"
-    if (await exists(oldBinary)) {
-      if (await exists(kalemApp)) {
-        await fs.rm(kalemApp, { recursive: true, force: true });
+    // 1. Rename Electron.app / Kalem.app -> Kalemlique.app so macOS Cmd+Tab & Dock show "Kalemlique"
+    if (legacyApp) {
+      if (await exists(targetApp)) {
+        await fs.rm(targetApp, { recursive: true, force: true });
       }
-      await fs.rename(oldApp, kalemApp);
+      await fs.rename(legacyApp, targetApp);
       changed = true;
     }
 
-    const plistPath = path.join(kalemApp, 'Contents/Info.plist');
+    const plistPath = path.join(targetApp, 'Contents/Info.plist');
     if (!(await exists(plistPath))) return;
 
-    // 2. Point electron CLI (path.txt) to Kalem.app/Contents/MacOS/Electron
+    // 2. Point electron CLI (path.txt) to Kalemlique.app/Contents/MacOS/Electron
     const expectedPathTxt = `${APP_NAME}.app/Contents/MacOS/Electron`;
     const currentPathTxt = (await fs.readFile(pathTxt, 'utf8').catch(() => '')).trim();
     if (currentPathTxt !== expectedPathTxt) {
@@ -108,7 +118,7 @@ export async function patchMacOsDevBundle() {
       }
     }
 
-    // 3b. Register CFBundleDocumentTypes so macOS Finder "Open With -> Kalem" works
+    // 3b. Register CFBundleDocumentTypes so macOS Finder "Open With -> Kalemlique" works
     const docTypes = [
       {
         CFBundleTypeName: 'Markdown Document',
@@ -118,21 +128,21 @@ export async function patchMacOsDevBundle() {
         LSItemContentTypes: ['net.daringfireball.markdown', 'public.plain-text'],
       },
       {
-        CFBundleTypeName: 'Kalem Canvas',
+        CFBundleTypeName: 'Kalemlique Canvas',
         CFBundleTypeRole: 'Editor',
         LSHandlerRank: 'Alternate',
         CFBundleTypeExtensions: ['canvas'],
         LSItemContentTypes: ['public.json'],
       },
       {
-        CFBundleTypeName: 'Kalem Base',
+        CFBundleTypeName: 'Kalemlique Base',
         CFBundleTypeRole: 'Editor',
         LSHandlerRank: 'Alternate',
         CFBundleTypeExtensions: ['base'],
         LSItemContentTypes: ['public.yaml'],
       },
       {
-        CFBundleTypeName: 'Kalem Vault Folder',
+        CFBundleTypeName: 'Kalemlique Vault Folder',
         CFBundleTypeRole: 'Editor',
         LSHandlerRank: 'Alternate',
         LSItemContentTypes: ['public.folder'],
@@ -164,10 +174,44 @@ export async function patchMacOsDevBundle() {
       changed = true;
     }
 
+    // 3c. Register CFBundleURLTypes so `kalemlique://` deep links launch/focus Kalemlique
+    const urlTypes = [
+      {
+        CFBundleURLName: `${BUNDLE_ID}.url`,
+        CFBundleTypeRole: 'Editor',
+        CFBundleURLSchemes: ['kalemlique'],
+      },
+    ];
+    const desiredUrlTypesJson = JSON.stringify(urlTypes);
+    let currentUrlTypesJson = '';
+    try {
+      const { stdout } = await execFileAsync('plutil', [
+        '-extract',
+        'CFBundleURLTypes',
+        'json',
+        '-o',
+        '-',
+        plistPath,
+      ]);
+      currentUrlTypesJson = JSON.stringify(JSON.parse(stdout));
+    } catch {
+      // missing or non-matching
+    }
+    if (currentUrlTypesJson !== desiredUrlTypesJson) {
+      await execFileAsync('plutil', [
+        '-replace',
+        'CFBundleURLTypes',
+        '-json',
+        desiredUrlTypesJson,
+        plistPath,
+      ]);
+      changed = true;
+    }
+
     // 4. Write localized InfoPlist.strings (for Finder/Dock/Cmd+Tab consistency)
     const stringsContent = `"CFBundleDisplayName" = "${APP_NAME}";\n"CFBundleName" = "${APP_NAME}";\n`;
     for (const lproj of ['Base.lproj', 'en.lproj', 'tr.lproj']) {
-      const lprojDir = path.join(kalemApp, 'Contents/Resources', lproj);
+      const lprojDir = path.join(targetApp, 'Contents/Resources', lproj);
       const stringsFile = path.join(lprojDir, 'InfoPlist.strings');
       const existing = await fs.readFile(stringsFile, 'utf8').catch(() => '');
       if (existing !== stringsContent) {
@@ -177,9 +221,9 @@ export async function patchMacOsDevBundle() {
       }
     }
 
-    // 5. Install Kalem Clay Tablet .icns icon
+    // 5. Install Kalemlique Clay Tablet .icns icon
     const srcIcns = path.join(rootDir, 'build/icon.icns');
-    const dstIcns = path.join(kalemApp, 'Contents/Resources/electron.icns');
+    const dstIcns = path.join(targetApp, 'Contents/Resources/electron.icns');
     if (await exists(srcIcns)) {
       const [srcBuf, dstBuf] = await Promise.all([
         fs.readFile(srcIcns),
@@ -193,14 +237,14 @@ export async function patchMacOsDevBundle() {
 
     if (changed) {
       const now = new Date();
-      await fs.utimes(kalemApp, now, now).catch(() => {});
+      await fs.utimes(targetApp, now, now).catch(() => {});
       if (await exists(LSREGISTER_BIN)) {
-        await execFileAsync(LSREGISTER_BIN, ['-f', kalemApp]).catch(() => {});
+        await execFileAsync(LSREGISTER_BIN, ['-f', targetApp]).catch(() => {});
       }
-      console.log(`[kalem] Patched macOS dev bundle -> ${APP_NAME}.app`);
+      console.log(`[kalemlique] Patched macOS dev bundle -> ${APP_NAME}.app`);
     }
   } catch (err) {
-    console.warn('[kalem] Could not patch macOS dev bundle:', err?.message || err);
+    console.warn('[kalemlique] Could not patch macOS dev bundle:', err?.message || err);
   }
 }
 

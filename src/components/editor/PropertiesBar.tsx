@@ -571,6 +571,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
   const {
     bases,
     notes,
+    currentUserHandle,
     onPeekNote,
     onOpenNote,
     onUpdateBaseConfig,
@@ -721,8 +722,14 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
       patch[prop.key] = new Date().toISOString().slice(0, 10);
     } else if (prop.type === 'created_time') {
       patch[prop.key] = new Date(note.createdAt).toISOString().slice(0, 10);
-    } else if (prop.type === 'created_by' || prop.type === 'last_edited_by') {
-      patch[prop.key] = 'Sen';
+    } else if (prop.type === 'created_by') {
+      const existingAuthor =
+        frontmatter.created_by || currentUserHandle || '';
+      if (existingAuthor) patch[prop.key] = String(existingAuthor);
+    } else if (prop.type === 'last_edited_by') {
+      const existingEditor =
+        frontmatter.last_edited_by || currentUserHandle || frontmatter.created_by || '';
+      if (existingEditor) patch[prop.key] = String(existingEditor);
     } else if (prop.type === 'id') {
       const prefix = (prop.idPrefix || 'KLM').toUpperCase();
       let hash = 0;

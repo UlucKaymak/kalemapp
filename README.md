@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="public/kalem-icon.svg" alt="Kalem Logo" width="72" height="72" />
+  <img src="public/kalem-icon.svg" alt="Kalemlique Logo" width="72" height="72" />
 </p>
 
-<h1 align="center">Kalem</h1>
+<h1 align="center">Kalemlique</h1>
 
 <p align="center">
   <strong>Local-first Markdown bilgi çalışma alanı</strong> — Obsidian'ın yerel Vault + <code>[[Wikilink]]</code> + Graph View felsefesini, Notion'ın blok editörü + Bases (Veritabanları) gücünü, Miro tarzı sonsuz <code>.canvas</code> tahtasını ve her görünümde çalışan serbest çizim (Kalem) katmanını tek diskte birleştirir.
@@ -12,7 +12,7 @@
 
 ## Temel Özellikler
 
-- **Local-First Markdown Vault:** Tüm notlar standart `.md` + **YAML 1.2** frontmatter dosyaları olarak doğrudan yerel diskinizde (`~/Documents/Kalem Vault` veya seçtiğiniz herhangi bir klasör) saklanır. Atomik dosya yazımı, artımlı önbellek ve canlı `chokidar` dosya izleyici ile çalışır.
+- **Local-First Markdown Vault:** Tüm notlar standart `.md` + **YAML 1.2** frontmatter dosyaları olarak doğrudan yerel diskinizde (`~/Documents/Kalemlique Vault` veya seçtiğiniz herhangi bir klasör) saklanır. Atomik dosya yazımı, artımlı önbellek ve canlı `chokidar` dosya izleyici ile çalışır.
 - **Zengin Blok Editör (TipTap / ProseMirror):**
   - `/` Slash komut menüsü, `[[Wikilink]]` çift yönlü bağlantılar (yeniden adlandırmada otomatik bağlantı güncelleme), `@` kişi/tarih/Base bahsetme ve satır içi italik `#tag` tamamlama.
   - Callout blokları (`> [!note|tip|info|warning]`), katlanabilir Toggle (`<details>`), görev listeleri, çoklu sütun düzeni, metin/blok renkleri, gömülü Base (` ```kalem-base `), tahribatsız görsel kırpma + alt metin ve 35+ dilde canlı sözdizimi renklendirmeli kod blokları (`lowlight` / `highlight.js`).
@@ -30,7 +30,7 @@
 ## Mimari & Disk Yapısı
 
 ```text
-Kalem/
+Kalemlique/
 ├── electron/          # Electron Main süreci, IPC, atomik Vault motoru, yerel menüler
 ├── shared/            # Paylaşılan tipler, YAML 1.2 frontmatter, AST Base formül/filtre motoru
 ├── src/
@@ -44,7 +44,7 @@ Kalem/
 │   │   └── vscode/    # TitleBar, ActivityBar, SideBar, TabBar, SettingsView, BottomPanel
 │   ├── lib/           # inkEngine (perfect-freehand), searchEngine (MiniSearch), markdown, i18n, themeEngine, vaultClient
 │   └── styles/        # Tema ve sözdizimi renklendirme stilleri
-├── public/ & build/   # Kalem "Clay Tablet" SVG, PNG ve macOS .icns uygulama ikonları
+├── public/ & build/   # Kalemlique "Clay Tablet" SVG, PNG ve macOS .icns uygulama ikonları
 └── tests/             # Vitest birim ve entegrasyon testleri
 ```
 
@@ -104,7 +104,7 @@ npm run package
 
 ## Açık Kaynak Lisansları ve Bildirimler
 
-Kalem yalnızca **izin verici (permissive)** açık kaynak lisanslarına (MIT, ISC, Apache-2.0, BSD-3-Clause) sahip kütüphaneler kullanır; hiçbir GPL/AGPL veya ticari kısıtlı bağımlılık içermez.
+Kalemlique yalnızca **izin verici (permissive)** açık kaynak lisanslarına (MIT, ISC, Apache-2.0, BSD-3-Clause) sahip kütüphaneler kullanır; hiçbir GPL/AGPL veya ticari kısıtlı bağımlılık içermez.
 
 ### Kullanılan Başlıca Açık Kaynak Kütüphaneler
 

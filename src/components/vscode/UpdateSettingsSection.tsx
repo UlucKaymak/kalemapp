@@ -222,7 +222,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
       fetching: { tr: "GitHub origin/main commit'leri alınıyor…", en: 'Fetching origin/main from GitHub…' },
       pulling: { tr: 'origin/main değişiklikleri çekiliyor…', en: 'Pulling origin/main…' },
       installing: { tr: 'Bağımlılıklar güncelleniyor…', en: 'Installing dependencies…' },
-      building: { tr: 'Kalem yeniden derleniyor…', en: 'Rebuilding Kalem…' },
+      building: { tr: 'Kalemlique yeniden derleniyor…', en: 'Rebuilding Kalemlique…' },
       downloading: { tr: 'Sürüm paketi indiriliyor…', en: 'Downloading release package…' },
       ready: { tr: 'Güncelleme tamamlandı', en: 'Update ready' },
       error: { tr: 'Güncelleme başarısız oldu', en: 'Update failed' },
@@ -238,8 +238,8 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
           ? 'Update installed — restart required'
           : 'Güncelleme kuruldu — yeniden başlatma gerekli',
         subtitle: isEn
-          ? `Updated to commit ${lastApplyResult?.newShortHash || ''}. Restart Kalem to load the new build.`
-          : `${lastApplyResult?.newShortHash || ''} commit'ine güncellendi. Yeni sürümü yüklemek için Kalem'i yeniden başlatın.`,
+          ? `Updated to commit ${lastApplyResult?.newShortHash || ''}. Restart Kalemlique to load the new build.`
+          : `${lastApplyResult?.newShortHash || ''} commit'ine güncellendi. Yeni sürümü yüklemek için Kalemlique'i yeniden başlatın.`,
       };
     }
     if (checkingUpdates) {
@@ -295,7 +295,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
       if (updateCheck.mode === 'release' && updateCheck.latestRelease) {
         return {
           tone: 'success' as const,
-          title: isEn ? 'Kalem is up to date' : 'Kalem güncel',
+          title: isEn ? 'Kalemlique is up to date' : 'Kalemlique güncel',
           subtitle: isEn
             ? `Running v${effectiveInfo?.version || '0.1.0'} (latest ${activeChannel} release: ${updateCheck.latestRelease.tagName}).`
             : `v${effectiveInfo?.version || '0.1.0'} kullanılıyor (en güncel ${activeChannel === 'beta' ? 'Beta' : 'Kararlı'} sürüm: ${updateCheck.latestRelease.tagName}).`,
@@ -303,7 +303,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
       }
       return {
         tone: 'success' as const,
-        title: isEn ? 'Kalem is up to date' : 'Kalem güncel',
+        title: isEn ? 'Kalemlique is up to date' : 'Kalemlique güncel',
         subtitle: isEn
           ? `Your build matches GitHub origin/main (${updateCheck.latestCommit?.shortHash || effectiveInfo?.shortHash || '—'}).`
           : `Mevcut derleme GitHub origin/main ile eşleşiyor (${updateCheck.latestCommit?.shortHash || effectiveInfo?.shortHash || '—'}).`,
@@ -507,7 +507,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-medium hover:opacity-90 transition cursor-pointer"
               >
                 <RotateCw size={13} />
-                <span>{isEn ? 'Restart Kalem Now' : "Kalem'i Şimdi Yeniden Başlat"}</span>
+                <span>{isEn ? 'Restart Kalemlique Now' : "Kalemlique'i Şimdi Yeniden Başlat"}</span>
               </button>
             ) : (
               <>
@@ -626,16 +626,16 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
               </div>
               <div className="text-[11px] text-[var(--text-muted)]">
                 {isEn
-                  ? 'On macOS (unsigned build), after dragging Kalem to Applications, run once in Terminal if macOS warns:'
-                  : 'macOS (imzasız sürüm) üzerinde Kalem’i Applications klasörüne taşıdıktan sonra uyarı çıkarsa Terminal’de bir kez çalıştırın:'}
+                  ? 'On macOS (unsigned build), after dragging Kalemlique to Applications, run once in Terminal if macOS warns:'
+                  : 'macOS (imzasız sürüm) üzerinde Kalemlique’i Applications klasörüne taşıdıktan sonra uyarı çıkarsa Terminal’de bir kez çalıştırın:'}
               </div>
               <div className="flex items-center justify-between gap-2 px-2 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] font-mono text-[11px] text-[var(--text-secondary)]">
-                <span className="truncate">xattr -cr /Applications/Kalem.app</span>
+                <span className="truncate">xattr -cr /Applications/Kalemlique.app</span>
                 <button
                   type="button"
                   onClick={async () => {
                     try {
-                      await navigator.clipboard.writeText('xattr -cr /Applications/Kalem.app');
+                      await navigator.clipboard.writeText('xattr -cr /Applications/Kalemlique.app');
                       setCopiedXattr(true);
                       window.setTimeout(() => setCopiedXattr(false), 1500);
                     } catch {
@@ -937,8 +937,8 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
           </div>
           <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
             {isEn
-              ? 'Silently checks your selected release channel when Kalem launches.'
-              : 'Kalem açıldığında seçili güncelleme kanalını sessizce kontrol eder.'}
+              ? 'Silently checks your selected release channel when Kalemlique launches.'
+              : 'Kalemlique açıldığında seçili güncelleme kanalını sessizce kontrol eder.'}
           </div>
         </div>
         <button
@@ -946,13 +946,13 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
           role="switch"
           aria-checked={autoCheckUpdates}
           onClick={onToggleAutoCheckUpdates}
-          className={`relative w-10 h-5 rounded-full transition-colors cursor-pointer shrink-0 ${
+          className={`relative w-9 h-5 rounded-full transition-colors cursor-pointer shrink-0 ${
             autoCheckUpdates ? 'bg-[var(--accent)]' : 'bg-[var(--vsc-border-strong)]'
           }`}
         >
           <span
             className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
-              autoCheckUpdates ? 'translate-x-5' : 'translate-x-0'
+              autoCheckUpdates ? 'translate-x-4' : 'translate-x-0'
             }`}
           />
         </button>

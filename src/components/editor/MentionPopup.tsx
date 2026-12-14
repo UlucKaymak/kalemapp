@@ -28,6 +28,7 @@ export function getMentionChoices(
   const list: MentionChoice[] = [];
 
   for (const m of members) {
+    if (m.status === 'archived') continue;
     const hay = `${m.name} ${m.handle} ${m.role || ''}`.toLowerCase();
     if (!q || hay.includes(q)) {
       list.push({

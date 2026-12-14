@@ -1,23 +1,32 @@
 import type {
   AppBuildInfo,
+  AuthProfileUpdatePayload,
+  AuthState,
+  AuthUser,
   BacklinkEntry,
   BaseConfig,
   CanvasData,
   CanvasDocument,
   CanvasStroke,
   CanvasSummary,
+  CloudVaultInvite,
   InkDocument,
   KalemAPI,
   LocaleSetting,
+  LocalUserProfile,
   MemberProfile,
   MentionEntry,
   NoteDocument,
   NoteFrontmatter,
   NoteSummary,
+  ResolvedLocale,
+  SaveUserProfilePayload,
   TagCount,
+  TeamConfig,
   UpdateChannel,
   UpdateCheckResult,
   VaultIndex,
+  VaultKind,
   VaultTreeNode,
 } from '@shared/types';
 import {
@@ -40,6 +49,13 @@ import {
   parseBaseFileContent,
   serializeBaseFileContent,
 } from '@shared/baseEngine';
+import {
+  createDefaultMembersBaseConfig,
+  deriveNameFromEmail,
+  isValidEmail,
+  MEMBERS_BASE_ID,
+  MEMBERS_BASE_SOURCE_FOLDER,
+} from '@shared/membersBase';
 import {
   DEFAULT_BASE_PROPERTIES,
   getStarterVaultFiles,
@@ -391,32 +407,57 @@ function createBrowserFallbackAPI(): KalemAPI {
       }
     }
 
-    // Members & Mentions
-    const MEMBER_COLORS = ['terracotta', 'sage', 'ochre', 'slate', 'plum'];
-    const members: MemberProfile[] = [];
-    const memberByHandle = new Map<string, MemberProfile>();
-    for (const n of notes) {
-      const fl = n.folder.toLowerCase();
-      const isMember =
-        String(n.frontmatter.type || '').toLowerCase() === 'member' ||
-        fl === 'members' ||
-        fl === 'üyeler' ||
-        fl === 'ekip';
-      if (!isMember) continue;
-      const handle = slugifyHandle(String(n.frontmatter.handle || n.name || n.title));
-      const profile: MemberProfile = {
-        id: n.id,
-        handle,
-        name: n.title,
-        role: typeof n.frontmatter.role === 'string' ? n.frontmatter.role : undefined,
-        icon: n.icon,
-        color:
-          typeof n.frontmatter.color === 'string'
-            ? n.frontmatter.color
-            : MEMBER_COLORS[members.length % MEMBER_COLORS.length],
+    const loadBrowserTeamConfig = (): TeamConfig => {
+      try {
+        const raw = localStorage.getItem('kalem_browser_team_config');
+        if (raw) {
+          const parsed = JSON.parse(raw) as Partial<TeamConfig>;
+          return {
+            version: 1,
+            enabled: Boolean(parsed.enabled),
+            teamName: typeof parsed.teamName === 'string' ? parsed.teamName : '',
+            membersFolder:
+              typeof parsed.membersFolder === 'string' && parsed.membersFolder.trim()
+                ? parsed.membersFolder.trim()
+                : 'Üyeler',
+            autoAuthorMetadata:
+              typeof parsed.autoAuthorMetadata === 'boolean'
+                ? parsed.autoAuthorMetadata
+                : true,
+            updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+          };
+        }
+      } catch {
+        // ignore
+      }
+      return {
+        version: 1,
+        enabled: false,
+        teamName: '',
+        membersFolder: 'Üyeler',
+        autoAuthorMetadata: true,
+        updatedAt: 0,
       };
-      members.push(profile);
-      memberByHandle.set(handle, profile);
+    };
+
+    const loadBrowserMembers = (): MemberProfile[] => {
+      try {
+        const raw = localStorage.getItem('kalem_browser_members');
+        if (raw) {
+          const parsed = JSON.parse(raw) as MemberProfile[];
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch {
+        // ignore
+      }
+      return [];
+    };
+
+    const teamConfig = loadBrowserTeamConfig();
+    const members = loadBrowserMembers();
+    const memberByHandle = new Map<string, MemberProfile>();
+    for (const profile of members) {
+      memberByHandle.set(profile.handle.toLowerCase(), profile);
     }
 
     const knownHandles = new Set(memberByHandle.keys());
@@ -435,10 +476,11 @@ function createBrowserFallbackAPI(): KalemAPI {
           updatedAt: src.updatedAt,
         });
         const memberProfile = memberByHandle.get(m.handle);
-        if (memberProfile && memberProfile.id !== src.id) {
-          if (!backlinks[memberProfile.id]) backlinks[memberProfile.id] = [];
-          if (!backlinks[memberProfile.id].some((b) => b.sourceId === src.id)) {
-            backlinks[memberProfile.id].push({
+        const linkedNoteId = memberProfile?.noteId;
+        if (linkedNoteId && linkedNoteId !== src.id) {
+          if (!backlinks[linkedNoteId]) backlinks[linkedNoteId] = [];
+          if (!backlinks[linkedNoteId].some((b) => b.sourceId === src.id)) {
+            backlinks[linkedNoteId].push({
               sourceId: src.id,
               sourceTitle: src.title,
               sourceIcon: src.icon,
@@ -459,19 +501,102 @@ function createBrowserFallbackAPI(): KalemAPI {
       .map(([tag, count]) => ({ tag, count }))
       .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, 'tr'));
 
+    const loadBrowserMembersBase = (): BaseConfig | undefined => {
+      if (!teamConfig.enabled) return undefined;
+      try {
+        const raw = localStorage.getItem('kalem_browser_members_base');
+        if (raw) {
+          const parsed = JSON.parse(raw) as BaseConfig;
+          if (parsed && Array.isArray(parsed.properties) && Array.isArray(parsed.views)) {
+            return {
+              ...parsed,
+              id: MEMBERS_BASE_ID,
+              filePath: MEMBERS_BASE_ID,
+              sourceFolder: MEMBERS_BASE_SOURCE_FOLDER,
+              systemKind: 'members',
+            };
+          }
+        }
+      } catch {
+        // ignore
+      }
+      return createDefaultMembersBaseConfig('tr', teamConfig.teamName);
+    };
+
+    const membersBase = loadBrowserMembersBase();
+
     return {
       vaultPath: 'Tarayıcı Önizleme Vault',
-      vaultName: 'Kalem Vault',
+      vaultName: 'Kalemlique Vault',
       tree: roots,
       notes,
       canvases,
       bases,
       databases: bases,
       members,
+      teamConfig,
+      membersBase,
       mentions,
       backlinks,
       allTags,
     };
+  };
+
+  const getBrowserTeamConfig = (): TeamConfig => {
+    try {
+      const raw = localStorage.getItem('kalem_browser_team_config');
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<TeamConfig>;
+        return {
+          version: 1,
+          enabled: Boolean(parsed.enabled),
+          teamName: typeof parsed.teamName === 'string' ? parsed.teamName : '',
+          membersFolder:
+            typeof parsed.membersFolder === 'string' && parsed.membersFolder.trim()
+              ? parsed.membersFolder.trim()
+              : 'Üyeler',
+          autoAuthorMetadata:
+            typeof parsed.autoAuthorMetadata === 'boolean'
+              ? parsed.autoAuthorMetadata
+              : true,
+          updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+        };
+      }
+    } catch {
+      // ignore
+    }
+    return {
+      version: 1,
+      enabled: false,
+      teamName: '',
+      membersFolder: 'Üyeler',
+      autoAuthorMetadata: true,
+      updatedAt: 0,
+    };
+  };
+
+  const saveBrowserTeamConfig = (patch: Partial<TeamConfig>): TeamConfig => {
+    const cur = getBrowserTeamConfig();
+    const next: TeamConfig = {
+      version: 1,
+      enabled: typeof patch.enabled === 'boolean' ? patch.enabled : cur.enabled,
+      teamName: typeof patch.teamName === 'string' ? patch.teamName.trim() : cur.teamName,
+      membersFolder:
+        typeof patch.membersFolder === 'string' && patch.membersFolder.trim()
+          ? patch.membersFolder.trim()
+          : cur.membersFolder,
+      autoAuthorMetadata:
+        typeof patch.autoAuthorMetadata === 'boolean'
+          ? patch.autoAuthorMetadata
+          : cur.autoAuthorMetadata,
+      updatedAt: Date.now(),
+    };
+    try {
+      localStorage.setItem('kalem_browser_team_config', JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+    return next;
   };
 
   return {
@@ -479,30 +604,45 @@ function createBrowserFallbackAPI(): KalemAPI {
       typeof navigator !== 'undefined' && /win/i.test(navigator.platform)
         ? 'win32'
         : 'darwin',
-    getVaultInfo: async () => ({
-      vaultPath: 'Tarayıcı Önizleme Vault',
-      vaultName: 'Kalem Vault',
-      vaultKind: 'personal' as const,
-    }),
-    getVaultProfiles: async () => [
-      {
-        id: 'personal:browser',
-        name: 'Kalem Vault',
-        kind: 'personal' as const,
-        path: 'Tarayıcı Önizleme Vault',
-        lastOpenedAt: Date.now(),
-      },
-    ],
+    getVaultInfo: async () => {
+      const tc = getBrowserTeamConfig();
+      const kind: VaultKind = tc.enabled ? 'team' : 'personal';
+      return {
+        vaultPath: 'Tarayıcı Önizleme Vault',
+        vaultName: 'Kalemlique Vault',
+        vaultKind: kind,
+      };
+    },
+    getVaultProfiles: async () => {
+      const tc = getBrowserTeamConfig();
+      const kind: VaultKind = tc.enabled ? 'team' : 'personal';
+      return [
+        {
+          id: `${kind}:browser`,
+          name: 'Kalemlique Vault',
+          kind,
+          path: 'Tarayıcı Önizleme Vault',
+          lastOpenedAt: Date.now(),
+        },
+      ];
+    },
     openVaultProfile: async () => scan(),
-    updateVaultProfile: async (payload) => [
-      {
-        id: `personal:${payload.newPath || payload.path}`,
-        name: payload.name || 'Kalem Vault',
-        kind: 'personal' as const,
-        path: payload.newPath || payload.path,
-        lastOpenedAt: Date.now(),
-      },
-    ],
+    updateVaultProfile: async (payload) => {
+      if (payload.kind) {
+        saveBrowserTeamConfig({ enabled: payload.kind === 'team' });
+      }
+      const tc = getBrowserTeamConfig();
+      const kind: VaultKind = payload.kind ?? (tc.enabled ? 'team' : 'personal');
+      return [
+        {
+          id: `${kind}:${payload.newPath || payload.path}`,
+          name: payload.name || 'Kalemlique Vault',
+          kind,
+          path: payload.newPath || payload.path,
+          lastOpenedAt: Date.now(),
+        },
+      ];
+    },
     removeVaultProfile: async () => [],
     pickFolderPath: async () => null,
     selectVaultFolder: async () => null,
@@ -1097,14 +1237,622 @@ function createBrowserFallbackAPI(): KalemAPI {
     applyUpdate: async () => ({
       ok: false,
       mode: 'release',
-      error: 'Self-update is only available in the Kalem desktop app.',
+      error: 'Self-update is only available in the Kalemlique desktop app.',
       logs: [],
     }),
     relaunchApp: async () => {
       if (typeof window !== 'undefined') window.location.reload();
     },
+    getUserProfile: async () => {
+      try {
+        const raw = localStorage.getItem('kalem_local_user_profile');
+        if (raw) {
+          const parsed = JSON.parse(raw) as LocalUserProfile;
+          if (parsed?.userId && parsed?.displayName) return parsed;
+        }
+      } catch {
+        // ignore
+      }
+      const now = Date.now();
+      const created: LocalUserProfile = {
+        userId: `usr_${Math.random().toString(36).slice(2, 10)}${now.toString(36).slice(-4)}`,
+        username: 'kalemuser',
+        displayName: 'Kalemlique User',
+        color: 'terracotta',
+        createdAt: now,
+        updatedAt: now,
+      };
+      localStorage.setItem('kalem_local_user_profile', JSON.stringify(created));
+      return created;
+    },
+    saveUserProfile: async (payload: SaveUserProfilePayload) => {
+      const raw = localStorage.getItem('kalem_local_user_profile');
+      let cur: LocalUserProfile | null = null;
+      try {
+        if (raw) cur = JSON.parse(raw) as LocalUserProfile;
+      } catch {
+        cur = null;
+      }
+      const now = Date.now();
+      const displayName = payload.displayName.trim() || cur?.displayName || 'Kalemlique User';
+      const username =
+        slugifyHandle(payload.username?.trim() || displayName) ||
+        cur?.username ||
+        'kalemuser';
+      const next: LocalUserProfile = {
+        userId:
+          cur?.userId ||
+          `usr_${Math.random().toString(36).slice(2, 10)}${now.toString(36).slice(-4)}`,
+        username,
+        displayName,
+        email: payload.email !== undefined ? payload.email.trim() || undefined : cur?.email,
+        title: payload.title !== undefined ? payload.title.trim() || undefined : cur?.title,
+        color: payload.color?.trim() || cur?.color || 'terracotta',
+        avatar: payload.avatar !== undefined ? payload.avatar.trim() || undefined : cur?.avatar,
+        createdAt: cur?.createdAt || now,
+        updatedAt: now,
+      };
+      localStorage.setItem('kalem_local_user_profile', JSON.stringify(next));
+      return next;
+    },
+    pickUserAvatar: async () => null,
+    getDeviceIdentity: async () => {
+      const raw = localStorage.getItem('kalem_local_user_profile');
+      let userId = 'usr_browser_preview';
+      try {
+        if (raw) {
+          const parsed = JSON.parse(raw) as LocalUserProfile;
+          if (parsed?.userId) userId = parsed.userId;
+        }
+      } catch {
+        // ignore
+      }
+      return {
+        userId,
+        publicKey: 'browser_preview_key',
+        defaultHomeserver:
+          localStorage.getItem('kalem_auth_api_url') ||
+          'https://kalemlique-auth-api.uluckaymak.workers.dev',
+        keychainProtected: false,
+        connectedHosts: [],
+      };
+    },
+    exportRecoveryKey: async () => null,
+    importRecoveryKey: async () => ({
+      ok: false,
+      error: 'Recovery keys require the Kalemlique desktop app.',
+    }),
+    setDefaultHomeserver: async (url: string) => {
+      const clean =
+        url.trim().replace(/\/+$/, '') ||
+        'https://kalemlique-auth-api.uluckaymak.workers.dev';
+      localStorage.setItem('kalem_auth_api_url', clean);
+      return { ok: true, url: clean };
+    },
+    publishTeamspace: async () => ({
+      ok: false,
+      error: 'Serverless Teamspace sync requires the Kalemlique desktop app.',
+    }),
+    joinTeamspaceById: async () => ({
+      ok: false,
+      error: 'Joining a Teamspace by ID requires the Kalemlique desktop app.',
+    }),
+    createTeamspaceInvite: async () => ({
+      ok: false,
+      error: 'Creating Teamspace invites requires the Kalemlique desktop app.',
+    }),
+    listTeamspaceInvites: async () => ({ ok: false, invites: [] }),
+    revokeTeamspaceInvite: async () => ({ ok: false }),
+    updateTeamspaceSettings: async () => ({ ok: false }),
+    leaveTeamspace: async () => ({ ok: false }),
+    addTeamspaceMemberById: async () => ({
+      ok: false,
+      error: 'Adding members by User ID requires the Kalemlique desktop app.',
+    }),
+    syncTeamspaceNow: async () => ({ connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] }),
+    getTeamspaceSyncStatus: async () => ({ connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] }),
+    setTeamspacePresence: async () => undefined,
+    onTeamspaceStatusChanged: () => () => {},
+    getAuthState: async (): Promise<AuthState> => {
+      const apiUrl =
+        localStorage.getItem('kalem_auth_api_url') ||
+        'https://kalemlique-auth-api.uluckaymak.workers.dev';
+      const token = localStorage.getItem('kalem_browser_auth_token');
+      if (!token) {
+        return { authenticated: false, user: null, apiUrl, pendingInvites: [] };
+      }
+      try {
+        const res = await fetch(`${apiUrl}/auth/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.status === 401) {
+          localStorage.removeItem('kalem_browser_auth_token');
+          localStorage.removeItem('kalem_browser_auth_user');
+          return { authenticated: false, user: null, apiUrl, pendingInvites: [] };
+        }
+        const data = (await res.json()) as {
+          ok?: boolean;
+          user?: AuthUser;
+          pendingInvites?: CloudVaultInvite[];
+        };
+        if (res.ok && data.user) {
+          localStorage.setItem('kalem_browser_auth_user', JSON.stringify(data.user));
+          return {
+            authenticated: true,
+            user: data.user,
+            apiUrl,
+            pendingInvites: data.pendingInvites || [],
+            offline: false,
+          };
+        }
+      } catch {
+        const cachedRaw = localStorage.getItem('kalem_browser_auth_user');
+        if (cachedRaw) {
+          try {
+            return {
+              authenticated: true,
+              user: JSON.parse(cachedRaw) as AuthUser,
+              apiUrl,
+              pendingInvites: [],
+              offline: true,
+            };
+          } catch {
+            // ignore
+          }
+        }
+      }
+      return {
+        authenticated: false,
+        user: null,
+        apiUrl,
+        pendingInvites: [],
+        offline: true,
+      };
+    },
+    setAuthApiUrl: async (url: string) => {
+      const clean =
+        url.trim().replace(/\/+$/, '') ||
+        'https://kalemlique-auth-api.uluckaymak.workers.dev';
+      if (!/^https:\/\/|^http:\/\/(127\.0\.0\.1|localhost|\[::1\])/i.test(clean)) {
+        return {
+          ok: false,
+          apiUrl:
+            localStorage.getItem('kalem_auth_api_url') ||
+            'https://kalemlique-auth-api.uluckaymak.workers.dev',
+          error: 'Auth API URL must use HTTPS or localhost.',
+        };
+      }
+      localStorage.setItem('kalem_auth_api_url', clean);
+      return { ok: true, apiUrl: clean };
+    },
+    requestAuthOtp: async (email: string, locale?: ResolvedLocale) => {
+      const apiUrl =
+        localStorage.getItem('kalem_auth_api_url') ||
+        'https://kalemlique-auth-api.uluckaymak.workers.dev';
+      try {
+        const res = await fetch(`${apiUrl}/auth/request-otp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, locale: locale || 'tr' }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          expiresInSeconds?: number;
+          delivery?: 'cloudflare-email' | 'resend' | 'dev-preview';
+          devOtp?: string;
+          error?: string;
+        };
+        if (!res.ok) return { ok: false, error: data.error || 'OTP request failed.' };
+        return {
+          ok: true,
+          expiresInSeconds: data.expiresInSeconds,
+          delivery: data.delivery,
+          devOtp: data.devOtp,
+        };
+      } catch {
+        return { ok: false, error: 'Could not reach Auth server.' };
+      }
+    },
+    verifyAuthOtp: async (email: string, code: string) => {
+      const apiUrl =
+        localStorage.getItem('kalem_auth_api_url') ||
+        'https://kalemlique-auth-api.uluckaymak.workers.dev';
+      try {
+        const res = await fetch(`${apiUrl}/auth/verify-otp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, code, deviceName: 'Browser Preview' }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          token?: string;
+          user?: AuthUser;
+          isNewUser?: boolean;
+          pendingInvites?: CloudVaultInvite[];
+          error?: string;
+        };
+        if (!res.ok || !data.token || !data.user) {
+          return { ok: false, error: data.error || 'Verification failed.' };
+        }
+        localStorage.setItem('kalem_browser_auth_token', data.token);
+        localStorage.setItem('kalem_browser_auth_user', JSON.stringify(data.user));
+        localStorage.setItem(
+          'kalem_local_user_profile',
+          JSON.stringify({
+            userId: data.user.userId,
+            username: data.user.username,
+            displayName: data.user.displayName,
+            email: data.user.email,
+            color: data.user.color,
+            avatar: data.user.avatar,
+            createdAt: data.user.createdAt,
+            updatedAt: data.user.updatedAt,
+          } satisfies LocalUserProfile)
+        );
+        return {
+          ok: true,
+          user: data.user,
+          isNewUser: data.isNewUser,
+          pendingInvites: data.pendingInvites || [],
+        };
+      } catch {
+        return { ok: false, error: 'Could not reach Auth server.' };
+      }
+    },
+    updateAuthProfile: async (payload: AuthProfileUpdatePayload) => {
+      const apiUrl =
+        localStorage.getItem('kalem_auth_api_url') ||
+        'https://kalemlique-auth-api.uluckaymak.workers.dev';
+      const token = localStorage.getItem('kalem_browser_auth_token');
+      if (!token) return { ok: false, error: 'Not signed in.', code: 'UNAUTHORIZED' };
+      try {
+        const res = await fetch(`${apiUrl}/users/me`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          user?: AuthUser;
+          error?: string;
+          code?: string;
+        };
+        if (!res.ok || !data.user) {
+          return { ok: false, error: data.error || 'Update failed.', code: data.code };
+        }
+        localStorage.setItem('kalem_browser_auth_user', JSON.stringify(data.user));
+        return { ok: true, user: data.user };
+      } catch {
+        return { ok: false, error: 'Could not reach Auth server.' };
+      }
+    },
+    checkAuthUsername: async (username: string) => {
+      const apiUrl =
+        localStorage.getItem('kalem_auth_api_url') ||
+        'https://kalemlique-auth-api.uluckaymak.workers.dev';
+      const token = localStorage.getItem('kalem_browser_auth_token');
+      try {
+        const res = await fetch(
+          `${apiUrl}/users/check-username?username=${encodeURIComponent(username)}`,
+          {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+          }
+        );
+        const data = (await res.json()) as {
+          ok?: boolean;
+          available?: boolean;
+          normalized?: string;
+          reason?: string;
+        };
+        return {
+          ok: res.ok,
+          available: Boolean(data.available),
+          normalized: data.normalized,
+          reason: data.reason,
+        };
+      } catch {
+        return { ok: false, available: false, error: 'Could not reach Auth server.' };
+      }
+    },
+    logoutAuth: async () => {
+      const apiUrl =
+        localStorage.getItem('kalem_auth_api_url') ||
+        'https://kalemlique-auth-api.uluckaymak.workers.dev';
+      const token = localStorage.getItem('kalem_browser_auth_token');
+      if (token) {
+        try {
+          await fetch(`${apiUrl}/auth/logout`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}` },
+          });
+        } catch {
+          // ignore
+        }
+      }
+      localStorage.removeItem('kalem_browser_auth_token');
+      localStorage.removeItem('kalem_browser_auth_user');
+      return true;
+    },
+    acceptCloudInvite: async (inviteToken: string) => {
+      const apiUrl =
+        localStorage.getItem('kalem_auth_api_url') ||
+        'https://kalemlique-auth-api.uluckaymak.workers.dev';
+      const token = localStorage.getItem('kalem_browser_auth_token');
+      if (!token) return { ok: false, error: 'Not signed in.' };
+      try {
+        const res = await fetch(`${apiUrl}/invites/accept`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ token: inviteToken }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          invite?: CloudVaultInvite;
+          error?: string;
+        };
+        if (!res.ok) return { ok: false, error: data.error || 'Could not accept invite.' };
+        return { ok: true, invite: data.invite, member: null };
+      } catch {
+        return { ok: false, error: 'Could not reach Auth server.' };
+      }
+    },
+    getTeamConfig: async () => getBrowserTeamConfig(),
+    saveTeamConfig: async (patch) => {
+      const saved = saveBrowserTeamConfig(patch);
+      if (patch.enabled === true && scan().members.length === 0) {
+        const raw = localStorage.getItem('kalem_local_user_profile');
+        let prof: LocalUserProfile | null = null;
+        try {
+          if (raw) prof = JSON.parse(raw) as LocalUserProfile;
+        } catch {
+          prof = null;
+        }
+        if (prof) {
+          const owner: MemberProfile = {
+            id: `mem_${Math.random().toString(36).slice(2, 10)}`,
+            userId: prof.userId,
+            handle: prof.username,
+            name: prof.displayName,
+            permission: 'owner',
+            role: prof.title,
+            email: prof.email,
+            color: prof.color,
+            avatar: prof.avatar,
+            status: 'active',
+            joinedAt: Date.now(),
+          };
+          localStorage.setItem('kalem_browser_members', JSON.stringify([owner]));
+        }
+      }
+      return saved;
+    },
+    requestJoinTeam: async () => {
+      const raw = localStorage.getItem('kalem_local_user_profile');
+      const now = Date.now();
+      const prof: LocalUserProfile = raw
+        ? (JSON.parse(raw) as LocalUserProfile)
+        : {
+            userId: `usr_${Math.random().toString(36).slice(2, 10)}`,
+            username: 'kalemuser',
+            displayName: 'Kalemlique User',
+            color: 'terracotta',
+            createdAt: now,
+            updatedAt: now,
+          };
+      const list = [...scan().members];
+      const existing = list.find((m) => m.userId === prof.userId);
+      if (existing) return existing;
+      const pending: MemberProfile = {
+        id: `mem_${Math.random().toString(36).slice(2, 10)}`,
+        userId: prof.userId,
+        handle: prof.username,
+        name: prof.displayName,
+        permission: 'viewer',
+        role: prof.title,
+        email: prof.email,
+        color: prof.color,
+        avatar: prof.avatar,
+        status: 'pending',
+        joinedAt: now,
+      };
+      list.push(pending);
+      localStorage.setItem('kalem_browser_members', JSON.stringify(list));
+      return pending;
+    },
+    saveMembersBase: async (config) => {
+      const normalized: BaseConfig = {
+        ...config,
+        id: MEMBERS_BASE_ID,
+        filePath: MEMBERS_BASE_ID,
+        sourceFolder: MEMBERS_BASE_SOURCE_FOLDER,
+        systemKind: 'members',
+      };
+      localStorage.setItem('kalem_browser_members_base', JSON.stringify(normalized));
+      return normalized;
+    },
+    listMembers: async () => scan().members,
+    createMember: async (payload) => {
+      const cleanName = payload.name.trim();
+      if (!cleanName) throw new Error('Member name is required.');
+      const list = [...scan().members];
+      const existingHandles = new Set(list.map((m) => m.handle.toLowerCase()));
+      const baseHandle = slugifyHandle(payload.handle?.trim() || cleanName) || 'member';
+      let handle = baseHandle;
+      let i = 2;
+      while (existingHandles.has(handle)) {
+        handle = `${baseHandle}${i}`;
+        i += 1;
+      }
+      const colors = ['terracotta', 'sage', 'ochre', 'blue', 'plum', 'rose', 'slate'];
+      const hasOwner = list.some((m) => m.permission === 'owner' && m.status !== 'archived');
+      const created: MemberProfile = {
+        id: `mem_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`,
+        handle,
+        name: cleanName,
+        permission: payload.permission || (hasOwner ? 'editor' : 'owner'),
+        role: payload.role?.trim() || undefined,
+        email: payload.email?.trim() || undefined,
+        color: payload.color?.trim() || colors[list.length % colors.length],
+        avatar: payload.avatar?.trim() || undefined,
+        status: payload.status || 'active',
+        joinedAt: Date.now(),
+        noteId: payload.noteId?.trim() || undefined,
+        customFields: payload.customFields ? { ...payload.customFields } : undefined,
+      };
+      list.push(created);
+      localStorage.setItem('kalem_browser_members', JSON.stringify(list));
+      return created;
+    },
+    inviteMember: async (payload) => {
+      const cleanEmail = payload.email.trim().toLowerCase();
+      if (!isValidEmail(cleanEmail)) {
+        throw new Error('Please enter a valid email address.');
+      }
+      const list = [...scan().members];
+      const existingIdx = list.findIndex(
+        (m) => m.email && m.email.trim().toLowerCase() === cleanEmail
+      );
+      const token = `inv_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
+      const now = Date.now();
+      if (existingIdx !== -1) {
+        const cur = list[existingIdx];
+        if (cur.status === 'active' || cur.status === 'invited') {
+          throw new Error(`"${cleanEmail}" is already a member or has a pending invite.`);
+        }
+        const reinvited: MemberProfile = {
+          ...cur,
+          name: payload.name?.trim() || cur.name,
+          permission: payload.permission || 'editor',
+          status: 'invited',
+          inviteToken: token,
+          invitedAt: now,
+        };
+        list[existingIdx] = reinvited;
+        localStorage.setItem('kalem_browser_members', JSON.stringify(list));
+        return reinvited;
+      }
+      const existingHandles = new Set(list.map((m) => m.handle.toLowerCase()));
+      const baseHandle =
+        slugifyHandle(payload.name?.trim() || cleanEmail.split('@')[0] || 'member') ||
+        'member';
+      let handle = baseHandle;
+      let i = 2;
+      while (existingHandles.has(handle)) {
+        handle = `${baseHandle}${i}`;
+        i += 1;
+      }
+      const colors = ['terracotta', 'sage', 'ochre', 'blue', 'plum', 'rose', 'slate'];
+      const invited: MemberProfile = {
+        id: `mem_${Math.random().toString(36).slice(2, 10)}${now.toString(36).slice(-4)}`,
+        handle,
+        name: payload.name?.trim() || deriveNameFromEmail(cleanEmail),
+        permission: payload.permission || 'editor',
+        email: cleanEmail,
+        color: colors[list.length % colors.length],
+        status: 'invited',
+        joinedAt: now,
+        inviteToken: token,
+        invitedAt: now,
+      };
+      list.push(invited);
+      localStorage.setItem('kalem_browser_members', JSON.stringify(list));
+      return invited;
+    },
+    acceptInvite: async (inviteToken) => {
+      const rawProf = localStorage.getItem('kalem_local_user_profile');
+      if (!rawProf) return null;
+      const prof = JSON.parse(rawProf) as LocalUserProfile;
+      const list = [...scan().members];
+      const cleanToken = inviteToken?.trim();
+      const cleanEmail = prof.email?.trim().toLowerCase();
+      const idx = cleanToken
+        ? list.findIndex((m) => m.status === 'invited' && m.inviteToken === cleanToken)
+        : list.findIndex(
+            (m) =>
+              m.status === 'invited' &&
+              ((m.userId && m.userId === prof.userId) ||
+                (cleanEmail && m.email && m.email.trim().toLowerCase() === cleanEmail))
+          );
+      if (idx === -1) return null;
+      const cur = list[idx];
+      const activated: MemberProfile = {
+        ...cur,
+        userId: prof.userId,
+        name: prof.displayName,
+        email: prof.email || cur.email,
+        color: prof.color || cur.color,
+        status: 'active',
+        joinedAt: Date.now(),
+        inviteToken: undefined,
+      };
+      list[idx] = activated;
+      localStorage.setItem('kalem_browser_members', JSON.stringify(list));
+      return activated;
+    },
+    updateMember: async (payload) => {
+      const list = [...scan().members];
+      const idx = list.findIndex((m) => m.id === payload.id);
+      if (idx === -1) return null;
+      const cur = list[idx];
+      const nextPermission = payload.permission ?? cur.permission;
+      const nextStatus = payload.status ?? cur.status;
+      if (
+        cur.permission === 'owner' &&
+        cur.status !== 'archived' &&
+        (nextPermission !== 'owner' || nextStatus === 'archived')
+      ) {
+        const others = list.filter((m) => m.id !== cur.id && m.status !== 'archived');
+        if (others.length > 0 && !others.some((m) => m.permission === 'owner')) {
+          throw new Error('At least one active owner is required.');
+        }
+      }
+      const nextName = payload.name !== undefined ? payload.name.trim() || cur.name : cur.name;
+      const nextHandle =
+        payload.handle !== undefined
+          ? slugifyHandle(payload.handle.trim() || nextName) || cur.handle
+          : cur.handle;
+      const updated: MemberProfile = {
+        ...cur,
+        name: nextName,
+        handle: nextHandle,
+        permission: nextPermission,
+        status: nextStatus,
+        role: payload.role !== undefined ? payload.role.trim() || undefined : cur.role,
+        email: payload.email !== undefined ? payload.email.trim() || undefined : cur.email,
+        color: payload.color?.trim() || cur.color,
+        avatar: payload.avatar !== undefined ? payload.avatar.trim() || undefined : cur.avatar,
+        noteId: payload.noteId !== undefined ? payload.noteId.trim() || undefined : cur.noteId,
+        customFields:
+          payload.customFields !== undefined
+            ? { ...payload.customFields }
+            : cur.customFields,
+      };
+      list[idx] = updated;
+      localStorage.setItem('kalem_browser_members', JSON.stringify(list));
+      return updated;
+    },
+    deleteMember: async (memberId) => {
+      const list = [...scan().members];
+      const cur = list.find((m) => m.id === memberId);
+      if (!cur) return false;
+      if (cur.permission === 'owner' && cur.status !== 'archived') {
+        const others = list.filter((m) => m.id !== memberId && m.status !== 'archived');
+        if (others.length > 0 && !others.some((m) => m.permission === 'owner')) {
+          throw new Error('At least one active owner is required.');
+        }
+      }
+      const next = list.filter((m) => m.id !== memberId);
+      localStorage.setItem('kalem_browser_members', JSON.stringify(next));
+      return true;
+    },
     openExternalUrl: async (url) => {
-      if (typeof window !== 'undefined' && /^https?:\/\//i.test(url)) {
+      if (typeof window !== 'undefined' && /^(https?:\/\/|mailto:)/i.test(url)) {
         window.open(url, '_blank', 'noopener,noreferrer');
         return true;
       }

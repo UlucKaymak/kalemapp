@@ -3,7 +3,7 @@ import type { LocaleSetting, ResolvedLocale } from '@shared/types';
 
 export const TR_STRINGS = {
   // General
-  'app.loading': 'Kalem Vault açılıyor…',
+  'app.loading': 'Kalemlique Vault açılıyor…',
   'common.cancel': 'İptal',
   'common.create': 'Oluştur',
   'common.open': 'Aç',
@@ -197,7 +197,7 @@ export const TR_STRINGS = {
 
   // ErrorBoundary
   'error.defaultTitle': 'Beklenmeyen bir arayüz hatası oluştu',
-  'error.appTitle': 'Kalem çalışma alanında bir hata oluştu',
+  'error.appTitle': 'Kalemlique çalışma alanında bir hata oluştu',
   'error.viewTitle': 'Aktif görünüm yüklenirken hata oluştu',
   'error.splitTitle': 'Bölünmüş görünüm yüklenirken hata oluştu',
   'error.safeNote': 'Yerel Vault dosyalarınız güvendedir. Aşağıdaki seçeneklerle görünümü kurtarabilirsiniz.',
@@ -209,7 +209,7 @@ export type TranslationKey = keyof typeof TR_STRINGS;
 
 export const EN_STRINGS: Record<TranslationKey, string> = {
   // General
-  'app.loading': 'Opening Kalem Vault…',
+  'app.loading': 'Opening Kalemlique Vault…',
   'common.cancel': 'Cancel',
   'common.create': 'Create',
   'common.open': 'Open',
@@ -403,7 +403,7 @@ export const EN_STRINGS: Record<TranslationKey, string> = {
 
   // ErrorBoundary
   'error.defaultTitle': 'An unexpected UI error occurred',
-  'error.appTitle': 'An error occurred in Kalem workspace',
+  'error.appTitle': 'An error occurred in Kalemlique workspace',
   'error.viewTitle': 'Failed to render the active view',
   'error.splitTitle': 'Failed to render the split view',
   'error.safeNote': 'Your local Vault files are safe. Use the options below to recover the view.',

@@ -1,8 +1,8 @@
 {
-  "name": "kalem",
-  "productName": "Kalem",
+  "name": "kalemlique",
+  "productName": "Kalemlique",
   "version": "0.1.0",
-  "description": "Kalem — Local-first Markdown workspace uniting Obsidian wikilinks & Graph View, Notion blocks & Bases, and Miro infinite Canvas.",
+  "description": "Kalemlique — Local-first Markdown workspace uniting Obsidian wikilinks & Graph View, Notion blocks & Bases, and Miro infinite Canvas.",
   "author": "UlucKaymak <uluckaymak@users.noreply.github.com>",
   "homepage": "https://github.com/UlucKaymak/kalemapp",
   "repository": {
@@ -24,8 +24,8 @@
     "package": "npm run build && electron-builder"
   },
   "build": {
-    "appId": "app.kalem.desktop",
-    "productName": "Kalem",
+    "appId": "app.kalemlique.desktop",
+    "productName": "Kalemlique",
     "directories": {
       "buildResources": "build",
       "output": "release"
@@ -37,6 +37,14 @@
     ],
     "asarUnpack": [
       "dist-electron/*.node"
+    ],
+    "protocols": [
+      {
+        "name": "Kalemlique Deep Link",
+        "schemes": [
+          "kalemlique"
+        ]
+      }
     ],
     "fileAssociations": [
       {
@@ -52,21 +60,21 @@
       },
       {
         "ext": "canvas",
-        "name": "Kalem Canvas",
+        "name": "Kalemlique Canvas",
         "description": "JSON Canvas Board",
         "role": "Editor"
       },
       {
         "ext": "base",
-        "name": "Kalem Base",
-        "description": "Kalem Base Database",
+        "name": "Kalemlique Base",
+        "description": "Kalemlique Base Database",
         "role": "Editor"
       }
     ],
     "mac": {
       "category": "public.app-category.productivity",
       "icon": "build/icon.icns",
-      "artifactName": "Kalem-${version}-mac-${arch}.${ext}",
+      "artifactName": "Kalemlique-${version}-mac-${arch}.${ext}",
       "extendInfo": {
         "CFBundleDocumentTypes": [
           {
@@ -85,7 +93,7 @@
             ]
           },
           {
-            "CFBundleTypeName": "Kalem Canvas",
+            "CFBundleTypeName": "Kalemlique Canvas",
             "CFBundleTypeRole": "Editor",
             "LSHandlerRank": "Alternate",
             "CFBundleTypeExtensions": [
@@ -96,7 +104,7 @@
             ]
           },
           {
-            "CFBundleTypeName": "Kalem Base",
+            "CFBundleTypeName": "Kalemlique Base",
             "CFBundleTypeRole": "Editor",
             "LSHandlerRank": "Alternate",
             "CFBundleTypeExtensions": [
@@ -107,7 +115,7 @@
             ]
           },
           {
-            "CFBundleTypeName": "Kalem Vault Folder",
+            "CFBundleTypeName": "Kalemlique Vault Folder",
             "CFBundleTypeRole": "Editor",
             "LSHandlerRank": "Alternate",
             "LSItemContentTypes": [
@@ -119,7 +127,7 @@
     },
     "win": {
       "icon": "build/icon.png",
-      "artifactName": "Kalem-${version}-win-${arch}.${ext}",
+      "artifactName": "Kalemlique-${version}-win-${arch}.${ext}",
       "target": [
         {
           "target": "nsis",
@@ -137,7 +145,7 @@
       "category": "Office",
       "icon": "build/icon.png",
       "maintainer": "UlucKaymak <uluckaymak@users.noreply.github.com>",
-      "artifactName": "Kalem-${version}-linux-${arch}.${ext}",
+      "artifactName": "Kalemlique-${version}-linux-${arch}.${ext}",
       "mimeTypes": [
         "text/markdown",
         "text/x-markdown",

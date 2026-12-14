@@ -698,15 +698,15 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
                 onClick={() =>
                   updateSelected({ showInQuickMenu: !selectedTemplate.showInQuickMenu })
                 }
-                className={`w-9 h-5 rounded-full transition relative cursor-pointer shrink-0 ${
+                className={`relative w-9 h-5 rounded-full transition-colors cursor-pointer shrink-0 ${
                   selectedTemplate.showInQuickMenu
                     ? 'bg-[var(--accent)]'
                     : 'bg-[var(--vsc-border-strong)]'
                 }`}
               >
                 <span
-                  className={`block w-3.5 h-3.5 rounded-full bg-white shadow transition-transform ${
-                    selectedTemplate.showInQuickMenu ? 'translate-x-4.5' : 'translate-x-1'
+                  className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                    selectedTemplate.showInQuickMenu ? 'translate-x-4' : 'translate-x-0'
                   }`}
                 />
               </button>

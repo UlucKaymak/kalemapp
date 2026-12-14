@@ -332,7 +332,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
     >
       <div
         style={{ boxShadow: 'var(--shadow-lg)' }}
-        className="w-full max-w-[740px] rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] overflow-hidden flex flex-col"
+        className="w-full max-w-[740px] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] overflow-hidden flex flex-col"
       >
         {/* Modal Header */}
         <div className="px-4 py-2.5 border-b border-[var(--vsc-border)] flex items-center justify-between">
