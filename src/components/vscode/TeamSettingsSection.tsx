@@ -11,6 +11,7 @@ import { getPermissionMeta } from '@/lib/memberUtils';
 import {
   ArrowUpRight,
   Check,
+  LogOut,
   Sparkles,
   UserCheck,
   Users,
@@ -25,6 +26,7 @@ interface TeamSettingsSectionProps {
   currentUserHandle: string;
   onSelectCurrentUser: (handle: string) => void;
   onSaveTeamConfig: (patch: Partial<TeamConfig>) => Promise<void> | void;
+  onLeaveTeamspace?: () => Promise<{ ok: boolean; error?: string }>;
   onOpenMembers?: (highlightMemberId?: string) => void;
 }
 
@@ -37,12 +39,16 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
   currentUserHandle,
   onSelectCurrentUser,
   onSaveTeamConfig,
+  onLeaveTeamspace,
   onOpenMembers,
 }) => {
   const isEn = locale === 'en';
   const { resolveAssetUrl } = useWorkspace();
   const [teamNameDraft, setTeamNameDraft] = useState(teamConfig.teamName || '');
   const [configSavedNotice, setConfigSavedNotice] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
 
   const activeMembers = useMemo(
     () => members.filter((m) => m.status !== 'archived'),
@@ -146,6 +152,112 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
                 />
               </button>
             </div>
+
+            {teamConfig.spaceId && (
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--vsc-border)]">
+                <div>
+                  <div className="text-xs font-medium text-[var(--text-primary)]">
+                    {isEn ? 'Teamspace Join Policy' : 'Teamspace Katılım Politikası'}
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)]">
+                    {isEn
+                      ? 'Controls who can join using your Teamspace ID.'
+                      : 'Teamspace ID ile kimlerin katılabileceğini belirler.'}
+                  </div>
+                </div>
+                <select
+                  value={teamConfig.joinPolicy || 'request_approval'}
+                  onChange={(e) =>
+                    void onSaveTeamConfig({
+                      joinPolicy: e.target.value as
+                        | 'invite_only'
+                        | 'request_approval'
+                        | 'open',
+                    })
+                  }
+                  className="px-2.5 py-1.5 rounded-md bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)] cursor-pointer"
+                >
+                  <option value="invite_only">
+                    {isEn ? 'Invite Code Only' : 'Yalnızca Davet Kodu'}
+                  </option>
+                  <option value="request_approval">
+                    {isEn ? 'Request Approval' : 'Yönetici Onaylı Katılım'}
+                  </option>
+                  <option value="open">
+                    {isEn ? 'Open (Anyone with ID)' : 'Açık (ID bilen katılır)'}
+                  </option>
+                </select>
+              </div>
+            )}
+
+            {teamConfig.spaceId && onLeaveTeamspace && (
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--vsc-border)]">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-[var(--text-primary)]">
+                    {isEn ? 'Leave Connected Teamspace' : 'Bağlı Teamspace’den Ayrıl'}
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)] truncate font-mono-code">
+                    {teamConfig.spaceId}
+                  </div>
+                  {leaveError && (
+                    <div className="text-[11px] text-[var(--crimson)] mt-0.5">
+                      {leaveError}
+                    </div>
+                  )}
+                </div>
+                {confirmLeave ? (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={leaving}
+                      onClick={() => {
+                        setConfirmLeave(false);
+                        setLeaveError(null);
+                      }}
+                      className="px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-secondary)] cursor-pointer transition"
+                    >
+                      {isEn ? 'Cancel' : 'İptal'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={leaving}
+                      onClick={async () => {
+                        setLeaving(true);
+                        setLeaveError(null);
+                        try {
+                          const res = await onLeaveTeamspace();
+                          if (!res.ok) {
+                            setLeaveError(
+                              res.error ||
+                                (isEn
+                                  ? 'Could not leave Teamspace.'
+                                  : 'Teamspace’den ayrılınamadı.')
+                            );
+                          } else {
+                            setConfirmLeave(false);
+                          }
+                        } finally {
+                          setLeaving(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[var(--crimson)] text-white text-xs font-medium cursor-pointer transition disabled:opacity-55"
+                    >
+                      <LogOut size={11.5} />
+                      <span>{isEn ? 'Confirm Leave' : 'Ayrılmayı Onayla'}</span>
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmLeave(true)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[var(--crimson)]/45 hover:bg-[var(--crimson-soft)] text-xs font-medium text-[var(--crimson)] cursor-pointer transition shrink-0"
+                  >
+                    <LogOut size={12} />
+                    <span>{isEn ? 'Leave Teamspace' : 'Teamspace’den Ayrıl'}</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
       </div>
 

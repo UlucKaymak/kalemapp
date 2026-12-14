@@ -1,11 +1,14 @@
 import React from 'react';
-import type { VaultKind } from '@shared/types';
+import type { TeamspaceSyncStatus, VaultKind } from '@shared/types';
 import { useI18n } from '@/lib/i18n';
 import {
   AlertTriangle,
+  Cloud,
+  CloudOff,
   Database,
   FileText,
   HardDrive,
+  RefreshCw,
   Users,
   X,
 } from 'lucide-react';
@@ -13,12 +16,14 @@ import {
 interface StatusBarProps {
   vaultName: string;
   vaultKind: VaultKind;
+  teamspaceStatus?: TeamspaceSyncStatus | null;
   noteCount: number;
   baseCount: number;
   brokenLinkCount: number;
   activeWordCount?: number;
   activeViewLabel?: string;
   onSwitchVault: () => void;
+  onSyncTeamspaceNow?: () => void;
   onOpenProblems?: () => void;
   onHide: () => void;
 }
@@ -26,16 +31,19 @@ interface StatusBarProps {
 export const StatusBar: React.FC<StatusBarProps> = ({
   vaultName,
   vaultKind,
+  teamspaceStatus,
   noteCount,
   baseCount,
   brokenLinkCount,
   activeWordCount,
   activeViewLabel,
   onSwitchVault,
+  onSyncTeamspaceNow,
   onOpenProblems,
   onHide,
 }) => {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isEn = locale === 'en';
   const readingMinutes =
     activeWordCount !== undefined ? Math.max(1, Math.ceil(activeWordCount / 200)) : null;
 
@@ -62,6 +70,69 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             ({vaultKind === 'team' ? t('common.team') : t('common.personal')})
           </span>
         </button>
+
+        {vaultKind === 'team' && teamspaceStatus?.spaceId && (
+          <button
+            type="button"
+            onClick={() => onSyncTeamspaceNow?.()}
+            title={
+              teamspaceStatus.error
+                ? `${isEn ? 'Sync error' : 'Senkron hatası'}: ${teamspaceStatus.error}`
+                : teamspaceStatus.wsConnected
+                  ? isEn
+                    ? `Live WebSocket connected (${teamspaceStatus.host || ''}) · Click to sync`
+                    : `Canlı WebSocket bağlı (${teamspaceStatus.host || ''}) · Senkronize etmek için tıkla`
+                  : isEn
+                    ? 'Teamspace connected · Click to sync now'
+                    : 'Teamspace bağlı · Şimdi senkronize et'
+            }
+            className={`inline-flex items-center gap-1.5 px-1.5 h-[22px] hover:bg-[var(--vsc-hover)] transition cursor-pointer ${
+              teamspaceStatus.error
+                ? 'text-[var(--crimson)]'
+                : teamspaceStatus.wsConnected
+                  ? 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            {teamspaceStatus.syncing ? (
+              <RefreshCw size={10.5} className="animate-spin text-[var(--accent)]" />
+            ) : teamspaceStatus.error ? (
+              <CloudOff size={10.5} />
+            ) : (
+              <>
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    teamspaceStatus.wsConnected
+                      ? 'bg-[var(--sage)]'
+                      : 'bg-[var(--ochre)]'
+                  }`}
+                />
+                <Cloud size={10.5} />
+              </>
+            )}
+            <span>
+              {teamspaceStatus.syncing
+                ? isEn
+                  ? 'Syncing…'
+                  : 'Senkron…'
+                : teamspaceStatus.error
+                  ? isEn
+                    ? 'Offline'
+                    : 'Çevrimdışı'
+                  : `${teamspaceStatus.wsConnected ? (isEn ? 'Live' : 'Canlı') : 'Sync'} · rev #${teamspaceStatus.rev}`}
+            </span>
+            {(teamspaceStatus.peers?.length || 0) > 1 && (
+              <span className="text-[10px] text-[var(--sage)] font-medium">
+                · {teamspaceStatus.peers!.length} {isEn ? 'online' : 'çevrimiçi'}
+              </span>
+            )}
+            {(teamspaceStatus.conflictCount || 0) > 0 && (
+              <span className="text-[10px] text-[var(--ochre)] font-medium">
+                · {teamspaceStatus.conflictCount} {isEn ? 'conflict' : 'çakışma'}
+              </span>
+            )}
+          </button>
+        )}
 
         <span className="inline-flex items-center gap-1" title={t('status.totalNotes')}>
           <FileText size={11} />

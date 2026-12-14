@@ -41,6 +41,7 @@ import {
   createRemoteTeamspace,
   createRemoteTeamspaceInvite,
   decodeRecoveryKey,
+  deleteRemoteSpaceMember,
   deriveEd25519FromSeed,
   ED25519_SEED_SECRET_KEY,
   encodeRecoveryKey,
@@ -50,13 +51,21 @@ import {
   generateEd25519Seed,
   HOMESERVER_TOKENS_SECRET_KEY,
   joinRemoteTeamspace,
+  listRemoteTeamspaceInvites,
   mergeRemoteMembersIntoLocalVault,
   pushRemoteFiles,
+  readVaultSyncState,
+  revokeRemoteTeamspaceInvite,
+  sha256Utf8,
+  syncVaultAssets,
   updateRemoteIdentityProfile,
   updateRemoteSpaceMember,
+  updateRemoteTeamspaceSettings,
+  writeVaultSyncState,
 } from './teamspaceService';
 import {
   DEFAULT_HOMESERVER_URL,
+  hostToWsUrl,
   parseTeamspaceAddress,
 } from '../shared/teamspace';
 import {
@@ -82,6 +91,7 @@ import type {
   ResolvedLocale,
   SaveUserProfilePayload,
   TeamConfig,
+  TeamspacePeer,
   TeamspaceSyncStatus,
   UpdateApplyOptions,
   UpdateChannel,
@@ -118,6 +128,7 @@ import {
   deleteNote,
   ensureBootstrapOwner,
   ensureStarterVault,
+  getInkSidecarRelPath,
   inviteMemberByEmail,
   listMembers,
   moveNote,
@@ -175,6 +186,14 @@ let teamspaceSyncTimer: NodeJS.Timeout | null = null;
 let teamspacePushTimer: NodeJS.Timeout | null = null;
 let teamspaceSyncInFlight = false;
 let teamspaceLastError: string | undefined;
+let teamspaceWs: WebSocket | null = null;
+let teamspaceWsSpaceId = '';
+let teamspaceWsConnected = false;
+let teamspaceWsReconnectTimer: NodeJS.Timeout | null = null;
+let teamspaceWsRetryAttempt = 0;
+let teamspacePeers: TeamspacePeer[] = [];
+let teamspaceConflictCount = 0;
+let teamspaceActiveNoteId: string | undefined;
 const pendingSyncPushes = new Map<string, { deleted: boolean }>();
 let rendererReadyForOpenTargets = false;
 const pendingOsPaths: string[] = [];
@@ -580,40 +599,236 @@ async function getActiveSpaceContext(): Promise<{
   };
 }
 
+function emitTeamspaceStatus(status: TeamspaceSyncStatus): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('teamspace:status-changed', status);
+  }
+}
+
+function disconnectTeamspaceWebSocket(): void {
+  if (teamspaceWsReconnectTimer) {
+    clearTimeout(teamspaceWsReconnectTimer);
+    teamspaceWsReconnectTimer = null;
+  }
+  teamspaceWsConnected = false;
+  teamspaceWsSpaceId = '';
+  teamspacePeers = [];
+  if (teamspaceWs) {
+    try {
+      teamspaceWs.close();
+    } catch {
+      // ignore
+    }
+    teamspaceWs = null;
+  }
+}
+
+async function connectTeamspaceWebSocket(): Promise<void> {
+  const ctx = await getActiveSpaceContext();
+  if (!ctx) {
+    disconnectTeamspaceWebSocket();
+    return;
+  }
+  if (teamspaceWs && teamspaceWsSpaceId === ctx.spaceId && teamspaceWsConnected) {
+    return;
+  }
+  if (teamspaceWs && teamspaceWsSpaceId !== ctx.spaceId) {
+    disconnectTeamspaceWebSocket();
+  }
+  if (typeof WebSocket === 'undefined') return;
+
+  const tokenRes = await ensureHomeserverToken(ctx.apiUrl);
+  if (!tokenRes.ok || !tokenRes.token) return;
+
+  const wsEndpoint = `${hostToWsUrl(ctx.host)}/v1/spaces/${encodeURIComponent(ctx.spaceId)}/ws?token=${encodeURIComponent(tokenRes.token)}`;
+  const targetSpaceId = ctx.spaceId;
+  const targetHost = ctx.host;
+  try {
+    const ws = new WebSocket(wsEndpoint);
+    teamspaceWs = ws;
+    teamspaceWsSpaceId = targetSpaceId;
+
+    ws.addEventListener('open', () => {
+      if (teamspaceWs !== ws) return;
+      teamspaceWsConnected = true;
+      teamspaceWsRetryAttempt = 0;
+      if (teamspaceActiveNoteId) {
+        try {
+          ws.send(
+            JSON.stringify({
+              type: 'presence:update',
+              activeNoteId: teamspaceActiveNoteId,
+            })
+          );
+        } catch {
+          // ignore
+        }
+      }
+      void getActiveSpaceContext().then((cur) => {
+        if (!cur) return;
+        emitTeamspaceStatus({
+          connected: true,
+          wsConnected: true,
+          spaceId: cur.spaceId,
+          host: cur.host,
+          rev: cur.teamConfig.lastSyncedRev || 0,
+          syncing: teamspaceSyncInFlight,
+          lastSyncedAt: cur.teamConfig.lastSyncedAt,
+          conflictCount: teamspaceConflictCount,
+          peers: teamspacePeers,
+          error: teamspaceLastError,
+        });
+      });
+    });
+
+    ws.addEventListener('message', (event) => {
+      if (teamspaceWs !== ws) return;
+      let msg: Record<string, unknown>;
+      try {
+        msg = JSON.parse(String(event.data || '{}')) as Record<string, unknown>;
+      } catch {
+        return;
+      }
+      if (Array.isArray(msg.peers)) {
+        teamspacePeers = (msg.peers as TeamspacePeer[]).filter(
+          (p) => p && typeof p.userId === 'string'
+        );
+        void getActiveSpaceContext().then((cur) => {
+          if (!cur) return;
+          emitTeamspaceStatus({
+            connected: true,
+            wsConnected: teamspaceWsConnected,
+            spaceId: cur.spaceId,
+            host: cur.host,
+            rev: cur.teamConfig.lastSyncedRev || 0,
+            syncing: teamspaceSyncInFlight,
+            lastSyncedAt: cur.teamConfig.lastSyncedAt,
+            conflictCount: teamspaceConflictCount,
+            peers: teamspacePeers,
+            error: teamspaceLastError,
+          });
+        });
+      }
+      if (
+        msg.type === 'sync:changed' ||
+        msg.type === 'members:changed' ||
+        (msg.type === 'welcome' && typeof msg.rev === 'number')
+      ) {
+        void syncActiveTeamspace();
+      }
+    });
+
+    const handleDrop = () => {
+      if (teamspaceWs !== ws) return;
+      teamspaceWs = null;
+      teamspaceWsConnected = false;
+      teamspacePeers = [];
+      emitTeamspaceStatus({
+        connected: Boolean(teamspaceLastError === undefined),
+        wsConnected: false,
+        spaceId: targetSpaceId,
+        host: targetHost,
+        rev: ctx.teamConfig.lastSyncedRev || 0,
+        syncing: teamspaceSyncInFlight,
+        lastSyncedAt: ctx.teamConfig.lastSyncedAt,
+        conflictCount: teamspaceConflictCount,
+        peers: [],
+        error: teamspaceLastError,
+      });
+      const delayMs = Math.min(15_000, 2000 * Math.pow(2, teamspaceWsRetryAttempt));
+      teamspaceWsRetryAttempt = Math.min(4, teamspaceWsRetryAttempt + 1);
+      if (teamspaceWsReconnectTimer) clearTimeout(teamspaceWsReconnectTimer);
+      teamspaceWsReconnectTimer = setTimeout(() => {
+        teamspaceWsReconnectTimer = null;
+        void connectTeamspaceWebSocket();
+      }, delayMs);
+    };
+
+    ws.addEventListener('close', handleDrop);
+    ws.addEventListener('error', () => {
+      try {
+        ws.close();
+      } catch {
+        // ignore
+      }
+    });
+  } catch {
+    teamspaceWsConnected = false;
+  }
+}
+
 async function syncActiveTeamspace(options?: {
   pushAllLocal?: boolean;
 }): Promise<TeamspaceSyncStatus> {
   const ctx = await getActiveSpaceContext();
   if (!ctx) {
-    return { connected: false, rev: 0, syncing: false };
+    disconnectTeamspaceWebSocket();
+    const disconnected: TeamspaceSyncStatus = {
+      connected: false,
+      wsConnected: false,
+      rev: 0,
+      syncing: false,
+      peers: [],
+    };
+    emitTeamspaceStatus(disconnected);
+    return disconnected;
   }
   if (teamspaceSyncInFlight) {
     return {
       connected: true,
+      wsConnected: teamspaceWsConnected,
       spaceId: ctx.spaceId,
       host: ctx.host,
       rev: ctx.teamConfig.lastSyncedRev || 0,
       syncing: true,
       lastSyncedAt: ctx.teamConfig.lastSyncedAt,
+      conflictCount: teamspaceConflictCount,
+      peers: teamspacePeers,
       error: teamspaceLastError,
     };
   }
 
   teamspaceSyncInFlight = true;
   let currentRev = ctx.teamConfig.lastSyncedRev || 0;
+  emitTeamspaceStatus({
+    connected: true,
+    wsConnected: teamspaceWsConnected,
+    spaceId: ctx.spaceId,
+    host: ctx.host,
+    rev: currentRev,
+    syncing: true,
+    lastSyncedAt: ctx.teamConfig.lastSyncedAt,
+    conflictCount: teamspaceConflictCount,
+    peers: teamspacePeers,
+    error: teamspaceLastError,
+  });
+
   try {
     let tokenRes = await ensureHomeserverToken(ctx.apiUrl);
     if (!tokenRes.ok || !tokenRes.token) {
       teamspaceLastError = tokenRes.error;
-      return {
+      const errStatus: TeamspaceSyncStatus = {
         connected: false,
+        wsConnected: false,
         spaceId: ctx.spaceId,
         host: ctx.host,
         rev: currentRev,
         syncing: false,
         lastSyncedAt: ctx.teamConfig.lastSyncedAt,
+        conflictCount: teamspaceConflictCount,
+        peers: [],
         error: tokenRes.error,
       };
+      emitTeamspaceStatus(errStatus);
+      return errStatus;
+    }
+
+    const syncState = await readVaultSyncState(activeVaultPath);
+    // Merge persisted offline queue into in-memory pendingSyncPushes
+    for (const [relPath, meta] of Object.entries(syncState.pendingPushes)) {
+      if (!pendingSyncPushes.has(relPath)) {
+        pendingSyncPushes.set(relPath, meta);
+      }
     }
 
     // 1. Pull remote changes since currentRev (retry once on 401 with fresh Ed25519 token)
@@ -633,39 +848,78 @@ async function syncActiveTeamspace(options?: {
     }
 
     let localFilesTouched = 0;
+    let nextHashes = { ...syncState.lastSyncedHashes };
     if (changesRes.ok) {
       if (changesRes.files.length > 0) {
         suppressWatchBriefly(900);
-        localFilesTouched += await applyRemoteSyncFiles(activeVaultPath, changesRes.files);
+        const applied = await applyRemoteSyncFiles(
+          activeVaultPath,
+          changesRes.files,
+          nextHashes
+        );
+        localFilesTouched += applied.changed;
+        nextHashes = applied.updatedHashes;
+        if (applied.conflicts.length > 0) {
+          teamspaceConflictCount += applied.conflicts.length;
+          for (const conflictRel of applied.conflicts) {
+            pendingSyncPushes.set(conflictRel, { deleted: false });
+          }
+        }
       }
       if (changesRes.rev > currentRev) {
         currentRev = changesRes.rev;
       }
     }
 
-    // 2. Merge remote member roster (avatars, cursor colors, roles, pending approvals)
+    // 2. Merge remote member roster & space metadata (joinPolicy, name, myPermission)
+    let canEdit = true;
+    let remoteSpacePatch: Partial<TeamConfig> = {};
     if (tokenRes.token) {
       const details = await fetchRemoteSpaceDetails(ctx.apiUrl, tokenRes.token, ctx.spaceId);
-      if (details.ok && details.members && details.members.length > 0) {
-        suppressWatchBriefly(900);
-        const membersChanged = await mergeRemoteMembersIntoLocalVault(
-          activeVaultPath,
-          details.members
-        );
-        if (membersChanged) localFilesTouched += 1;
+      if (details.ok) {
+        if (details.space) {
+          canEdit = details.space.myPermission !== 'viewer';
+          if (details.space.joinPolicy && details.space.joinPolicy !== ctx.teamConfig.joinPolicy) {
+            remoteSpacePatch.joinPolicy = details.space.joinPolicy;
+          }
+          if (details.space.name && details.space.name !== ctx.teamConfig.teamName) {
+            remoteSpacePatch.teamName = details.space.name;
+          }
+        }
+        if (details.members && details.members.length > 0) {
+          suppressWatchBriefly(900);
+          const membersChanged = await mergeRemoteMembersIntoLocalVault(
+            activeVaultPath,
+            details.members
+          );
+          if (membersChanged) localFilesTouched += 1;
+        }
       }
     }
 
-    // 3. Push any queued or full local files
-    if (tokenRes.token && (options?.pushAllLocal || pendingSyncPushes.size > 0)) {
+    // 2b. Detect offline local edits (files whose hash changed since lastSyncedHashes)
+    if (canEdit && !options?.pushAllLocal && Object.keys(nextHashes).length > 0) {
+      const localFiles = await collectVaultSyncFiles(activeVaultPath);
+      for (const f of localFiles) {
+        const localHash = sha256Utf8(f.content);
+        if (nextHashes[f.path] !== localHash && !pendingSyncPushes.has(f.path)) {
+          pendingSyncPushes.set(f.path, { deleted: false });
+        }
+      }
+    }
+
+    // 3. Push any queued or full local files (Editors+ only)
+    const remainingPending: Record<string, { deleted: boolean }> = {};
+    if (tokenRes.token && canEdit && (options?.pushAllLocal || pendingSyncPushes.size > 0)) {
       const ops: Array<{ path: string; content?: string; deleted?: boolean }> = [];
+      const queuedEntries = Array.from(pendingSyncPushes.entries());
       if (options?.pushAllLocal) {
         const allLocal = await collectVaultSyncFiles(activeVaultPath);
         for (const f of allLocal) ops.push({ path: f.path, content: f.content });
-      } else {
-        const queued = Array.from(pendingSyncPushes.entries());
         pendingSyncPushes.clear();
-        for (const [relPath, meta] of queued) {
+      } else {
+        pendingSyncPushes.clear();
+        for (const [relPath, meta] of queuedEntries) {
           if (meta.deleted) {
             ops.push({ path: relPath, deleted: true });
           } else {
@@ -681,17 +935,59 @@ async function syncActiveTeamspace(options?: {
       }
       if (ops.length > 0) {
         const pushRes = await pushRemoteFiles(ctx.apiUrl, tokenRes.token, ctx.spaceId, ops);
-        if (pushRes.ok && typeof pushRes.rev === 'number' && pushRes.rev > currentRev) {
-          currentRev = pushRes.rev;
+        if (pushRes.ok) {
+          if (typeof pushRes.rev === 'number' && pushRes.rev > currentRev) {
+            currentRev = pushRes.rev;
+          }
+          for (const op of ops) {
+            if (op.deleted) {
+              delete nextHashes[op.path];
+            } else if (typeof op.content === 'string') {
+              nextHashes[op.path] = sha256Utf8(op.content);
+            }
+          }
+        } else {
+          // Re-queue failed pushes persistently for next retry
+          for (const op of ops) {
+            pendingSyncPushes.set(op.path, { deleted: Boolean(op.deleted) });
+            remainingPending[op.path] = { deleted: Boolean(op.deleted) };
+          }
         }
       }
     }
+
+    // 4. Bi-directionally sync binary assets (`_assets/` <= 2 MB)
+    let nextAssetHashes = { ...syncState.lastAssetHashes };
+    if (tokenRes.token) {
+      suppressWatchBriefly(900);
+      const assetRes = await syncVaultAssets({
+        vaultPath: activeVaultPath,
+        apiUrl: ctx.apiUrl,
+        token: tokenRes.token,
+        spaceId: ctx.spaceId,
+        lastAssetHashes: nextAssetHashes,
+        canEdit,
+      });
+      nextAssetHashes = assetRes.assetHashes;
+      localFilesTouched += assetRes.changed;
+      if (typeof assetRes.rev === 'number' && assetRes.rev > currentRev) {
+        currentRev = assetRes.rev;
+      }
+    }
+
+    await writeVaultSyncState(activeVaultPath, {
+      version: 1,
+      lastSyncedHashes: nextHashes,
+      lastAssetHashes: nextAssetHashes,
+      pendingPushes: remainingPending,
+      updatedAt: Date.now(),
+    });
 
     const now = Date.now();
     suppressWatchBriefly(500);
     await writeTeamConfig(
       activeVaultPath,
-      { lastSyncedRev: currentRev, lastSyncedAt: now },
+      { ...remoteSpacePatch, lastSyncedRev: currentRev, lastSyncedAt: now },
       activeLocale
     );
     teamspaceLastError = undefined;
@@ -701,25 +997,37 @@ async function syncActiveTeamspace(options?: {
       mainWindow.webContents.send('vault:changed');
     }
 
-    return {
+    void connectTeamspaceWebSocket();
+
+    const okStatus: TeamspaceSyncStatus = {
       connected: true,
+      wsConnected: teamspaceWsConnected,
       spaceId: ctx.spaceId,
       host: ctx.host,
       rev: currentRev,
       syncing: false,
       lastSyncedAt: now,
+      conflictCount: teamspaceConflictCount,
+      peers: teamspacePeers,
     };
+    emitTeamspaceStatus(okStatus);
+    return okStatus;
   } catch (err) {
     teamspaceLastError = err instanceof Error ? err.message : String(err);
-    return {
+    const errStatus: TeamspaceSyncStatus = {
       connected: false,
+      wsConnected: teamspaceWsConnected,
       spaceId: ctx.spaceId,
       host: ctx.host,
       rev: currentRev,
       syncing: false,
       lastSyncedAt: ctx.teamConfig.lastSyncedAt,
+      conflictCount: teamspaceConflictCount,
+      peers: teamspacePeers,
       error: teamspaceLastError,
     };
+    emitTeamspaceStatus(errStatus);
+    return errStatus;
   } finally {
     teamspaceSyncInFlight = false;
   }
@@ -727,7 +1035,18 @@ async function syncActiveTeamspace(options?: {
 
 function scheduleTeamspaceFilePush(relPath: string, deleted = false): void {
   if (!relPath || activeVaultKind !== 'team') return;
-  pendingSyncPushes.set(relPath.replace(/\\/g, '/').replace(/^\/+/, ''), { deleted });
+  const cleanRel = relPath.replace(/\\/g, '/').replace(/^\/+/, '');
+  pendingSyncPushes.set(cleanRel, { deleted });
+  // Persist queued path immediately so offline edits survive app restarts
+  const targetVault = activeVaultPath;
+  if (targetVault) {
+    void readVaultSyncState(targetVault)
+      .then((state) => {
+        state.pendingPushes[cleanRel] = { deleted };
+        return writeVaultSyncState(targetVault, state);
+      })
+      .catch(() => {});
+  }
   if (teamspacePushTimer) clearTimeout(teamspacePushTimer);
   teamspacePushTimer = setTimeout(() => {
     teamspacePushTimer = null;
@@ -740,11 +1059,15 @@ function startTeamspaceBackgroundSync(): void {
     clearInterval(teamspaceSyncTimer);
     teamspaceSyncTimer = null;
   }
+  void connectTeamspaceWebSocket();
   teamspaceSyncTimer = setInterval(() => {
     if (activeVaultKind === 'team' && activeVaultPath && !teamspaceSyncInFlight) {
+      if (!teamspaceWsConnected) {
+        void connectTeamspaceWebSocket();
+      }
       void syncActiveTeamspace();
     }
-  }, 8000);
+  }, 20_000);
 }
 
 async function syncAuthUserIntoLocalProfile(authUser: AuthUser): Promise<LocalUserProfile> {
@@ -1092,6 +1415,14 @@ function registerIpcHandlers() {
     await ensureStarterVault(activeVaultPath, activeLocale);
     await recordVaultProfile(activeVaultPath, activeVaultKind);
     await startWatcher(activeVaultPath);
+    disconnectTeamspaceWebSocket();
+    pendingSyncPushes.clear();
+    teamspaceConflictCount = 0;
+    if (activeVaultKind === 'team' && teamCfg.spaceId) {
+      void syncActiveTeamspace();
+    } else {
+      emitTeamspaceStatus({ connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] });
+    }
     return scanVault(activeVaultPath);
   });
 
@@ -1183,6 +1514,14 @@ function registerIpcHandlers() {
     await ensureStarterVault(activeVaultPath, activeLocale);
     await recordVaultProfile(activeVaultPath, activeVaultKind);
     await startWatcher(activeVaultPath);
+    disconnectTeamspaceWebSocket();
+    pendingSyncPushes.clear();
+    teamspaceConflictCount = 0;
+    if (activeVaultKind === 'team' && teamCfg.spaceId) {
+      void syncActiveTeamspace();
+    } else {
+      emitTeamspaceStatus({ connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] });
+    }
     return scanVault(activeVaultPath);
   });
 
@@ -1422,7 +1761,9 @@ function registerIpcHandlers() {
   ipcMain.handle(
     'ink:write',
     async (_event, docKey: string, strokes: import('../shared/types').CanvasStroke[]) => {
-      return writeInk(activeVaultPath, docKey, strokes);
+      const result = await writeInk(activeVaultPath, docKey, strokes);
+      scheduleTeamspaceFilePush(getInkSidecarRelPath(docKey), strokes.length === 0);
+      return result;
     }
   );
 
@@ -1874,20 +2215,123 @@ function registerIpcHandlers() {
     }
   );
 
+  ipcMain.handle('teamspace:list-invites', async () => {
+    const ctx = await getActiveSpaceContext();
+    if (!ctx) return { ok: false, invites: [], error: 'Not connected to a Teamspace.' };
+    const tokenRes = await ensureHomeserverToken(ctx.apiUrl);
+    if (!tokenRes.ok || !tokenRes.token) {
+      return { ok: false, invites: [], error: tokenRes.error };
+    }
+    return listRemoteTeamspaceInvites(ctx.apiUrl, tokenRes.token, ctx.spaceId);
+  });
+
+  ipcMain.handle('teamspace:revoke-invite', async (_event, code: string) => {
+    const ctx = await getActiveSpaceContext();
+    if (!ctx) return { ok: false, error: 'Not connected to a Teamspace.' };
+    const tokenRes = await ensureHomeserverToken(ctx.apiUrl);
+    if (!tokenRes.ok || !tokenRes.token) {
+      return { ok: false, error: tokenRes.error };
+    }
+    return revokeRemoteTeamspaceInvite(ctx.apiUrl, tokenRes.token, ctx.spaceId, code);
+  });
+
+  ipcMain.handle(
+    'teamspace:update-settings',
+    async (
+      _event,
+      patch: { name?: string; joinPolicy?: 'invite_only' | 'request_approval' | 'open' }
+    ) => {
+      const ctx = await getActiveSpaceContext();
+      if (!ctx) return { ok: false, error: 'Not connected to a Teamspace.' };
+      const tokenRes = await ensureHomeserverToken(ctx.apiUrl);
+      if (!tokenRes.ok || !tokenRes.token) {
+        return { ok: false, error: tokenRes.error };
+      }
+      const res = await updateRemoteTeamspaceSettings(
+        ctx.apiUrl,
+        tokenRes.token,
+        ctx.spaceId,
+        patch
+      );
+      if (!res.ok) return res;
+      suppressWatchBriefly();
+      const teamConfig = await writeTeamConfig(
+        activeVaultPath,
+        {
+          ...(patch.name ? { teamName: patch.name } : {}),
+          ...(patch.joinPolicy ? { joinPolicy: patch.joinPolicy } : {}),
+        },
+        activeLocale
+      );
+      return { ok: true, space: res.space, teamConfig };
+    }
+  );
+
+  ipcMain.handle('teamspace:leave', async () => {
+    const ctx = await getActiveSpaceContext();
+    if (!ctx) return { ok: false, error: 'Not connected to a Teamspace.' };
+    const { profile } = await ensureEd25519Profile();
+    const tokenRes = await ensureHomeserverToken(ctx.apiUrl);
+    if (!tokenRes.ok || !tokenRes.token) {
+      return { ok: false, error: tokenRes.error };
+    }
+    const res = await deleteRemoteSpaceMember(
+      ctx.apiUrl,
+      tokenRes.token,
+      ctx.spaceId,
+      profile.userId
+    );
+    if (!res.ok) return res;
+    disconnectTeamspaceWebSocket();
+    pendingSyncPushes.clear();
+    suppressWatchBriefly();
+    await writeTeamConfig(
+      activeVaultPath,
+      {
+        spaceId: undefined,
+        homeserverUrl: undefined,
+        lastSyncedRev: undefined,
+        lastSyncedAt: undefined,
+      },
+      activeLocale
+    );
+    emitTeamspaceStatus({ connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] });
+    return { ok: true };
+  });
+
+  ipcMain.handle('teamspace:set-presence', async (_event, activeNoteId?: string) => {
+    teamspaceActiveNoteId = activeNoteId;
+    if (teamspaceWs && teamspaceWsConnected) {
+      try {
+        teamspaceWs.send(
+          JSON.stringify({
+            type: 'presence:update',
+            activeNoteId: activeNoteId || '',
+          })
+        );
+      } catch {
+        // ignore
+      }
+    }
+  });
+
   ipcMain.handle('teamspace:sync-now', async () => syncActiveTeamspace());
 
   ipcMain.handle('teamspace:sync-status', async (): Promise<TeamspaceSyncStatus> => {
     const ctx = await getActiveSpaceContext();
     if (!ctx) {
-      return { connected: false, rev: 0, syncing: false };
+      return { connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] };
     }
     return {
       connected: true,
+      wsConnected: teamspaceWsConnected,
       spaceId: ctx.spaceId,
       host: ctx.host,
       rev: ctx.teamConfig.lastSyncedRev || 0,
       syncing: teamspaceSyncInFlight,
       lastSyncedAt: ctx.teamConfig.lastSyncedAt,
+      conflictCount: teamspaceConflictCount,
+      peers: teamspacePeers,
       error: teamspaceLastError,
     };
   });
@@ -2078,6 +2522,21 @@ function registerIpcHandlers() {
           } catch {
             // non-fatal
           }
+          void connectTeamspaceWebSocket();
+        } else {
+          disconnectTeamspaceWebSocket();
+        }
+      }
+      if (patch.teamName !== undefined || patch.joinPolicy !== undefined) {
+        const ctx = await getActiveSpaceContext();
+        if (ctx) {
+          const tokenRes = await ensureHomeserverToken(ctx.apiUrl);
+          if (tokenRes.ok && tokenRes.token) {
+            void updateRemoteTeamspaceSettings(ctx.apiUrl, tokenRes.token, ctx.spaceId, {
+              ...(patch.teamName !== undefined ? { name: patch.teamName } : {}),
+              ...(patch.joinPolicy !== undefined ? { joinPolicy: patch.joinPolicy } : {}),
+            });
+          }
         }
       }
       return saved;
@@ -2214,10 +2673,30 @@ function registerIpcHandlers() {
     'team:delete-member',
     async (_event, memberId: string, targetVaultPath?: string) => {
       const resolved = await resolveAuthorizedVaultPath(targetVaultPath);
-      if (path.resolve(resolved) === path.resolve(activeVaultPath)) {
+      const isActive = path.resolve(resolved) === path.resolve(activeVaultPath);
+      let targetUserId: string | undefined;
+      if (isActive) {
+        const existing = await listMembers(resolved);
+        targetUserId = existing.find((m) => m.id === memberId)?.userId;
         suppressWatchBriefly();
       }
-      return deleteMember(resolved, memberId);
+      const deleted = await deleteMember(resolved, memberId);
+      if (deleted && isActive) {
+        scheduleTeamspaceFilePush('.kalem/members.json', false);
+        const ctx = await getActiveSpaceContext();
+        if (ctx && targetUserId) {
+          const tokenRes = await ensureHomeserverToken(ctx.apiUrl);
+          if (tokenRes.ok && tokenRes.token) {
+            await deleteRemoteSpaceMember(
+              ctx.apiUrl,
+              tokenRes.token,
+              ctx.spaceId,
+              targetUserId
+            );
+          }
+        }
+      }
+      return deleted;
     }
   );
 
@@ -2230,6 +2709,9 @@ function registerIpcHandlers() {
         : payload.base64Data;
       const buf = Buffer.from(cleanBase64, 'base64');
       const saved = await saveAssetBuffer(activeVaultPath, payload.fileName, buf);
+      if (activeVaultKind === 'team') {
+        void syncActiveTeamspace();
+      }
       return {
         ...saved,
         url: `kalem-asset://vault/${encodeURI(saved.relativePath)}`,
@@ -2264,6 +2746,9 @@ function registerIpcHandlers() {
         path.basename(pickedPath),
         buf
       );
+      if (activeVaultKind === 'team') {
+        void syncActiveTeamspace();
+      }
       return {
         ...saved,
         url: `kalem-asset://vault/${encodeURI(saved.relativePath)}`,
@@ -2652,6 +3137,7 @@ if (!gotSingleInstanceLock) {
 }
 
 app.on('window-all-closed', async () => {
+  disconnectTeamspaceWebSocket();
   if (teamspaceSyncTimer) {
     clearInterval(teamspaceSyncTimer);
     teamspaceSyncTimer = null;

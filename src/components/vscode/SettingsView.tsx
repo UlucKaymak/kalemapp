@@ -192,6 +192,7 @@ interface SettingsViewProps {
   currentUserHandle?: string;
   onSelectCurrentUser?: (handle: string) => void;
   onSaveTeamConfig?: (patch: Partial<TeamConfig>) => Promise<void> | void;
+  onLeaveTeamspace?: () => Promise<{ ok: boolean; error?: string }>;
   onOpenMembers?: (highlightMemberId?: string) => void;
 }
 
@@ -271,6 +272,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   currentUserHandle = '',
   onSelectCurrentUser,
   onSaveTeamConfig,
+  onLeaveTeamspace,
   onOpenMembers,
 }) => {
   const { t, locale, localeSetting, setLocaleSetting } = useI18n();
@@ -1718,6 +1720,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     currentUserHandle={currentUserHandle}
                     onSelectCurrentUser={(h) => onSelectCurrentUser?.(h)}
                     onSaveTeamConfig={(patch) => onSaveTeamConfig?.(patch)}
+                    onLeaveTeamspace={onLeaveTeamspace}
                     onOpenMembers={onOpenMembers}
                   />
                 </div>

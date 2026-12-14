@@ -27,6 +27,46 @@ export interface SyncPushResponse {
   applied: Array<{ path: string; rev: number; hash: string; deleted: boolean }>;
 }
 
+export interface SyncAssetManifest {
+  path: string;
+  mime: string;
+  hash: string;
+  size: number;
+  rev: number;
+  updatedBy: string;
+  updatedAt: number;
+  deleted: boolean;
+}
+
+export interface SyncAssetRecord extends SyncAssetManifest {
+  dataBase64: string;
+}
+
+export interface SyncAssetPutOperation {
+  path: string;
+  mime?: string;
+  dataBase64?: string;
+  deleted?: boolean;
+}
+
+interface StoredAssetManifestRow {
+  path: string;
+  mime: string;
+  hash: string;
+  size: number;
+  rev: number;
+  updated_by: string;
+  updated_at: number;
+  deleted: number;
+  [key: string]: SqlStorageValue;
+}
+
+interface StoredAssetRow extends StoredAssetManifestRow {
+  data_base64: string;
+}
+
+const MAX_ASSET_BASE64_LEN = 2_800_000; // ~2 MB raw binary limit
+
 interface StoredFileRow {
   path: string;
   content: string;
@@ -51,8 +91,19 @@ function isSafeSyncPath(p: string): boolean {
   if (clean === '.kalem/members.json' || clean === '.kalem/members.base') {
     return true;
   }
+  if (/^\.kalem\/ink\/[^/]+\.json$/i.test(clean)) {
+    return true;
+  }
   if (clean.startsWith('.') || clean.includes('/.')) return false;
   return /\.(md|markdown|base|canvas|json)$/i.test(clean);
+}
+
+function isSafeAssetPath(p: string): boolean {
+  const clean = p.replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!clean || clean.length > 260 || clean.includes('..')) return false;
+  if (!clean.startsWith('_assets/')) return false;
+  if (clean.includes('/.')) return false;
+  return /^_assets\/[a-z0-9._/@ -]+$/i.test(clean);
 }
 
 /**
@@ -79,6 +130,18 @@ export class TeamspaceRoom extends DurableObject {
           key TEXT PRIMARY KEY,
           value TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS assets (
+          path TEXT PRIMARY KEY,
+          mime TEXT NOT NULL,
+          data_base64 TEXT NOT NULL,
+          hash TEXT NOT NULL,
+          size INTEGER NOT NULL,
+          rev INTEGER NOT NULL,
+          updated_by TEXT NOT NULL,
+          updated_at INTEGER NOT NULL,
+          deleted INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_assets_rev ON assets (rev);
       `);
     });
   }
@@ -230,6 +293,124 @@ export class TeamspaceRoom extends DurableObject {
       actorUserId,
       at: Date.now(),
     });
+  }
+
+  private mapAssetManifest(row: StoredAssetManifestRow): SyncAssetManifest {
+    return {
+      path: row.path,
+      mime: row.mime,
+      hash: row.hash,
+      size: row.size,
+      rev: row.rev,
+      updatedBy: row.updated_by,
+      updatedAt: row.updated_at,
+      deleted: Boolean(row.deleted),
+    };
+  }
+
+  async listAssets(): Promise<SyncAssetManifest[]> {
+    const rows = this.ctx.storage.sql
+      .exec<StoredAssetManifestRow>(
+        'SELECT path, mime, hash, size, rev, updated_by, updated_at, deleted FROM assets ORDER BY path ASC'
+      )
+      .toArray();
+    return rows.map((r) => this.mapAssetManifest(r));
+  }
+
+  async getAsset(assetPath: string): Promise<SyncAssetRecord | null> {
+    const cleanPath = String(assetPath || '')
+      .replace(/\\/g, '/')
+      .replace(/^\/+/, '');
+    if (!isSafeAssetPath(cleanPath)) return null;
+    const row = this.ctx.storage.sql
+      .exec<StoredAssetRow>(
+        'SELECT path, mime, data_base64, hash, size, rev, updated_by, updated_at, deleted FROM assets WHERE path = ? LIMIT 1',
+        cleanPath
+      )
+      .toArray()[0];
+    if (!row || row.deleted) return null;
+    return {
+      ...this.mapAssetManifest(row),
+      dataBase64: row.data_base64,
+    };
+  }
+
+  async putAsset(
+    actorUserId: string,
+    op: SyncAssetPutOperation
+  ): Promise<{ rev: number; asset: SyncAssetManifest }> {
+    const cleanPath = String(op.path || '')
+      .replace(/\\/g, '/')
+      .replace(/^\/+/, '');
+    if (!isSafeAssetPath(cleanPath)) {
+      throw new Error(`Invalid asset path "${cleanPath}".`);
+    }
+    const deleted = Boolean(op.deleted);
+    const dataBase64 = deleted ? '' : String(op.dataBase64 || '').trim();
+    if (!deleted && !dataBase64) {
+      throw new Error(`Asset "${cleanPath}" is missing base64 data.`);
+    }
+    if (dataBase64.length > MAX_ASSET_BASE64_LEN) {
+      throw new Error(`Asset "${cleanPath}" exceeds 2 MB sync limit.`);
+    }
+    const mime = String(op.mime || 'application/octet-stream').slice(0, 100);
+    const size = deleted ? 0 : Math.floor((dataBase64.length * 3) / 4);
+    const hash = deleted ? 'deleted' : await sha256Hex(dataBase64);
+
+    const existing = this.ctx.storage.sql
+      .exec<StoredAssetManifestRow>(
+        'SELECT path, mime, hash, size, rev, updated_by, updated_at, deleted FROM assets WHERE path = ? LIMIT 1',
+        cleanPath
+      )
+      .toArray()[0];
+    if (existing && existing.hash === hash && Boolean(existing.deleted) === deleted) {
+      return { rev: this.getCurrentRev(), asset: this.mapAssetManifest(existing) };
+    }
+
+    const rev = this.getCurrentRev() + 1;
+    const now = Date.now();
+    this.ctx.storage.sql.exec(
+      `INSERT INTO assets (path, mime, data_base64, hash, size, rev, updated_by, updated_at, deleted)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(path) DO UPDATE SET
+         mime = excluded.mime,
+         data_base64 = excluded.data_base64,
+         hash = excluded.hash,
+         size = excluded.size,
+         rev = excluded.rev,
+         updated_by = excluded.updated_by,
+         updated_at = excluded.updated_at,
+         deleted = excluded.deleted`,
+      cleanPath,
+      mime,
+      dataBase64,
+      hash,
+      size,
+      rev,
+      actorUserId,
+      now,
+      deleted ? 1 : 0
+    );
+    this.setCurrentRev(rev);
+    this.broadcast({
+      type: 'sync:changed',
+      rev,
+      actorUserId,
+      paths: [cleanPath],
+    });
+    return {
+      rev,
+      asset: {
+        path: cleanPath,
+        mime,
+        hash,
+        size,
+        rev,
+        updatedBy: actorUserId,
+        updatedAt: now,
+        deleted,
+      },
+    };
   }
 
   override async fetch(request: Request): Promise<Response> {

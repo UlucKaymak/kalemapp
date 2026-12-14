@@ -1,19 +1,27 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_AUTH_API_URL,
   normalizeAuthApiUrl,
 } from '../electron/authService';
 import {
+  applyRemoteSyncFiles,
   decodeRecoveryKey,
   deriveEd25519FromSeed,
   encodeRecoveryKey,
   generateEd25519Seed,
+  mergeRemoteMembersIntoLocalVault,
+  sha256Utf8,
   signEd25519Message,
 } from '../electron/teamspaceService';
 import {
   buildEd25519AuthMessage,
   formatTeamspaceJoinLink,
   formatTeamspaceWebJoinLink,
+  isSyncableAssetPath,
+  isSyncableVaultPath,
   parseTeamspaceAddress,
 } from '../shared/teamspace';
 import { extractDeepLinksFromArgv } from '../electron/openWith';
@@ -24,6 +32,9 @@ import {
 } from '../workers/auth-api/src/router';
 import { sha256Hex } from '../workers/auth-api/src/crypto';
 import type {
+  SyncAssetManifest,
+  SyncAssetPutOperation,
+  SyncAssetRecord,
   SyncedFileRecord,
   SyncPushOperation,
 } from '../workers/auth-api/src/teamspaceRoom';
@@ -102,12 +113,16 @@ function createMockTeamspaceEnv(): {
   const invites: MockInvite[] = [];
   const rooms = new Map<
     string,
-    { rev: number; files: Map<string, SyncedFileRecord> }
+    {
+      rev: number;
+      files: Map<string, SyncedFileRecord>;
+      assets: Map<string, SyncAssetRecord>;
+    }
   >();
 
   const getRoom = (spaceId: string): TeamspaceRoomStub => {
     if (!rooms.has(spaceId)) {
-      rooms.set(spaceId, { rev: 0, files: new Map() });
+      rooms.set(spaceId, { rev: 0, files: new Map(), assets: new Map() });
     }
     const state = rooms.get(spaceId)!;
     return {
@@ -149,6 +164,33 @@ function createMockTeamspaceEnv(): {
         return { rev: state.rev, applied };
       },
       async notifyMembersChanged() {},
+      async listAssets(): Promise<SyncAssetManifest[]> {
+        return Array.from(state.assets.values()).map(({ dataBase64: _b, ...m }) => m);
+      },
+      async getAsset(assetPath: string): Promise<SyncAssetRecord | null> {
+        const a = state.assets.get(assetPath);
+        return a && !a.deleted ? a : null;
+      },
+      async putAsset(actorUserId: string, op: SyncAssetPutOperation) {
+        const deleted = Boolean(op.deleted);
+        const dataBase64 = deleted ? '' : String(op.dataBase64 || '');
+        const hash = deleted ? 'deleted' : await sha256Hex(dataBase64);
+        state.rev += 1;
+        const rec: SyncAssetRecord = {
+          path: op.path,
+          mime: op.mime || 'application/octet-stream',
+          dataBase64,
+          hash,
+          size: Math.floor((dataBase64.length * 3) / 4),
+          rev: state.rev,
+          updatedBy: actorUserId,
+          updatedAt: Date.now(),
+          deleted,
+        };
+        state.assets.set(op.path, rec);
+        const { dataBase64: _b, ...manifest } = rec;
+        return { rev: state.rev, asset: manifest };
+      },
       async fetch() {
         return new Response('ws mock', { status: 200 });
       },
@@ -272,6 +314,17 @@ function createMockTeamspaceEnv(): {
                   avatar_url: id.avatar_url,
                 };
               });
+            return { results: rows as T[] };
+          }
+          if (s.startsWith('SELECT * FROM teamspace_invites WHERE space_id = ?')) {
+            const sid = String(p[0]);
+            const nowTs = Number(p[1]);
+            const rows = invites.filter(
+              (inv) =>
+                inv.space_id === sid &&
+                inv.revoked_at === null &&
+                inv.expires_at > nowTs
+            );
             return { results: rows as T[] };
           }
           throw new Error(`Unhandled all SQL: ${s}`);
@@ -414,6 +467,34 @@ function createMockTeamspaceEnv(): {
           if (s === 'UPDATE teamspace_invites SET uses = uses + 1 WHERE code = ?') {
             const inv = invites.find((x) => x.code === String(p[0]));
             if (inv) inv.uses += 1;
+            return { success: true };
+          }
+          if (s === 'UPDATE teamspace_invites SET revoked_at = ? WHERE code = ? AND space_id = ?') {
+            const inv = invites.find(
+              (x) => x.code === String(p[1]) && x.space_id === String(p[2])
+            );
+            if (inv) inv.revoked_at = Number(p[0]);
+            return { success: true };
+          }
+          if (s === 'UPDATE teamspaces SET name = ?, join_policy = ?, updated_at = ? WHERE space_id = ?') {
+            const sp = spaces.find((x) => x.space_id === String(p[3]));
+            if (sp) {
+              sp.name = String(p[0]);
+              sp.join_policy = String(p[1]);
+              sp.updated_at = Number(p[2]);
+            }
+            return { success: true };
+          }
+          if (s === 'DELETE FROM teamspaces WHERE space_id = ?') {
+            const idx = spaces.findIndex((x) => x.space_id === String(p[0]));
+            if (idx !== -1) spaces.splice(idx, 1);
+            return { success: true };
+          }
+          if (s === 'DELETE FROM teamspace_members WHERE space_id = ? AND user_id = ?') {
+            const idx = members.findIndex(
+              (x) => x.space_id === String(p[0]) && x.user_id === String(p[1])
+            );
+            if (idx !== -1) members.splice(idx, 1);
             return { success: true };
           }
           throw new Error(`Unhandled run SQL: ${s}`);
@@ -689,5 +770,207 @@ describe('Serverless Ed25519 + Matrix-Style Teamspace Sync API', () => {
       env
     );
     expect(viewerPush.status).toBe(403);
+
+    // 8. Binary asset sync (_assets/) + Viewer 403 protection
+    const samplePngB64 = Buffer.from('fake-png-bytes').toString('base64');
+    const assetPut = await handleServerlessRequest(
+      makeReq(`/v1/spaces/${encodeURIComponent(space.spaceId)}/assets`, {
+        method: 'PUT',
+        token: ownerAuth.token,
+        body: { path: '_assets/diagram.png', mime: 'image/png', dataBase64: samplePngB64 },
+      }),
+      env
+    );
+    expect(assetPut.status).toBe(200);
+    const assetList = await handleServerlessRequest(
+      makeReq(`/v1/spaces/${encodeURIComponent(space.spaceId)}/assets`, {
+        token: viewerAuth.token,
+      }),
+      env
+    );
+    expect(assetList.status).toBe(200);
+    const listData = (await assetList.json()) as { assets: Array<{ path: string }> };
+    expect(listData.assets.map((a) => a.path)).toContain('_assets/diagram.png');
+
+    const assetGet = await handleServerlessRequest(
+      makeReq(
+        `/v1/spaces/${encodeURIComponent(space.spaceId)}/assets/${encodeURIComponent('_assets/diagram.png')}`,
+        { token: viewerAuth.token }
+      ),
+      env
+    );
+    expect(assetGet.status).toBe(200);
+    expect(((await assetGet.json()) as { asset: { dataBase64: string } }).asset.dataBase64).toBe(
+      samplePngB64
+    );
+
+    const viewerAssetPut = await handleServerlessRequest(
+      makeReq(`/v1/spaces/${encodeURIComponent(space.spaceId)}/assets`, {
+        method: 'PUT',
+        token: viewerAuth.token,
+        body: { path: '_assets/evil.png', mime: 'image/png', dataBase64: samplePngB64 },
+      }),
+      env
+    );
+    expect(viewerAssetPut.status).toBe(403);
+
+    // 9. Invite listing & revocation + Teamspace settings update
+    const secondInvRes = await handleServerlessRequest(
+      makeReq(`/v1/spaces/${encodeURIComponent(space.spaceId)}/invites`, {
+        method: 'POST',
+        token: ownerAuth.token,
+        body: { permission: 'editor', maxUses: 5 },
+      }),
+      env
+    );
+    const { invite: secondInv } = (await secondInvRes.json()) as {
+      invite: { code: string };
+    };
+    const listInvRes = await handleServerlessRequest(
+      makeReq(`/v1/spaces/${encodeURIComponent(space.spaceId)}/invites`, {
+        token: ownerAuth.token,
+      }),
+      env
+    );
+    expect(listInvRes.status).toBe(200);
+    const invListData = (await listInvRes.json()) as { invites: Array<{ code: string }> };
+    expect(invListData.invites.some((x) => x.code === secondInv.code)).toBe(true);
+
+    const revokeRes = await handleServerlessRequest(
+      makeReq(
+        `/v1/spaces/${encodeURIComponent(space.spaceId)}/invites/${encodeURIComponent(secondInv.code)}`,
+        { method: 'DELETE', token: ownerAuth.token }
+      ),
+      env
+    );
+    expect(revokeRes.status).toBe(200);
+
+    const patchSpaceRes = await handleServerlessRequest(
+      makeReq(`/v1/spaces/${encodeURIComponent(space.spaceId)}`, {
+        method: 'PATCH',
+        token: ownerAuth.token,
+        body: { name: 'Product HQ v2', joinPolicy: 'invite_only' },
+      }),
+      env
+    );
+    expect(patchSpaceRes.status).toBe(200);
+    expect(await patchSpaceRes.json()).toMatchObject({
+      ok: true,
+      space: { name: 'Product HQ v2', joinPolicy: 'invite_only' },
+    });
+
+    // 10. Last owner cannot leave; removing viewer revokes server access immediately
+    const ownerSelfLeave = await handleServerlessRequest(
+      makeReq(
+        `/v1/spaces/${encodeURIComponent(space.spaceId)}/members/${encodeURIComponent(ownerAuth.identity.userId)}`,
+        { method: 'DELETE', token: ownerAuth.token }
+      ),
+      env
+    );
+    expect(ownerSelfLeave.status).toBe(400);
+
+    const removeViewer = await handleServerlessRequest(
+      makeReq(
+        `/v1/spaces/${encodeURIComponent(space.spaceId)}/members/${encodeURIComponent(viewerAuth.identity.userId)}`,
+        { method: 'DELETE', token: ownerAuth.token }
+      ),
+      env
+    );
+    expect(removeViewer.status).toBe(200);
+
+    const removedSnap = await handleServerlessRequest(
+      makeReq(`/v1/spaces/${encodeURIComponent(space.spaceId)}/snapshot`, {
+        token: viewerAuth.token,
+      }),
+      env
+    );
+    expect(removedSnap.status).toBe(403);
+  });
+
+  it('preserves local edits via conflict copies, syncs ink/asset paths, and drops deleted remote members', async () => {
+    expect(isSyncableVaultPath('.kalem/ink/a1b2c3d4.json')).toBe(true);
+    expect(isSyncableAssetPath('_assets/cover.png')).toBe(true);
+    expect(isSyncableAssetPath('../secret.png')).toBe(false);
+
+    const tmpVault = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-sync-conflict-'));
+    try {
+      const notePath = path.join(tmpVault, 'Spec.md');
+      const baseContent = '# Spec\n\nOriginal';
+      const localEdited = '# Spec\n\nLocal offline edit';
+      const remoteEdited = '# Spec\n\nRemote teammate edit';
+      await fs.writeFile(notePath, localEdited, 'utf8');
+
+      const applied = await applyRemoteSyncFiles(
+        tmpVault,
+        [
+          {
+            path: 'Spec.md',
+            content: remoteEdited,
+            hash: sha256Utf8(remoteEdited),
+            rev: 2,
+            updatedBy: 'usr_other',
+            updatedAt: Date.now(),
+            deleted: false,
+          },
+        ],
+        { 'Spec.md': sha256Utf8(baseContent) }
+      );
+      expect(applied.changed).toBe(1);
+      expect(applied.conflicts.length).toBe(1);
+      expect(await fs.readFile(notePath, 'utf8')).toBe(remoteEdited);
+      expect(
+        await fs.readFile(path.join(tmpVault, applied.conflicts[0]), 'utf8')
+      ).toBe(localEdited);
+
+      // Deleted remote member with userId must NOT be resurrected locally
+      await fs.mkdir(path.join(tmpVault, '.kalem'), { recursive: true });
+      await fs.writeFile(
+        path.join(tmpVault, '.kalem', 'members.json'),
+        JSON.stringify({
+          version: 1,
+          members: [
+            {
+              id: 'mem_1',
+              userId: 'usr_owner',
+              handle: 'owner',
+              name: 'Owner',
+              permission: 'owner',
+              color: 'terracotta',
+              status: 'active',
+              joinedAt: 1,
+            },
+            {
+              id: 'mem_2',
+              userId: 'usr_removed',
+              handle: 'removed',
+              name: 'Removed',
+              permission: 'viewer',
+              color: 'sage',
+              status: 'active',
+              joinedAt: 2,
+            },
+          ],
+          updatedAt: 1,
+        }),
+        'utf8'
+      );
+      await mergeRemoteMembersIntoLocalVault(tmpVault, [
+        {
+          userId: 'usr_owner',
+          handle: 'owner',
+          name: 'Owner',
+          permission: 'owner',
+          color: 'terracotta',
+          status: 'active',
+          joinedAt: 1,
+        },
+      ]);
+      const merged = JSON.parse(
+        await fs.readFile(path.join(tmpVault, '.kalem', 'members.json'), 'utf8')
+      ) as { members: Array<{ userId?: string }> };
+      expect(merged.members.map((m) => m.userId)).toEqual(['usr_owner']);
+    } finally {
+      await fs.rm(tmpVault, { recursive: true, force: true });
+    }
   });
 });

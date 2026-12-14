@@ -11,7 +11,7 @@ import {
   Settings,
   Users,
 } from 'lucide-react';
-import type { MemberProfile, VaultKind } from '@shared/types';
+import type { MemberProfile, TeamspacePeer, VaultKind } from '@shared/types';
 import { KalemLogo } from '@/components/common/KalemLogo';
 import { MemberAvatar } from '@/components/common/MemberAvatar';
 import { useI18n } from '@/lib/i18n';
@@ -21,6 +21,7 @@ interface TitleBarProps {
   vaultName: string;
   vaultKind?: VaultKind;
   members?: MemberProfile[];
+  onlinePeers?: TeamspacePeer[];
   currentUserHandle?: string;
   resolveAssetUrl?: (rel: string) => string;
   sidebarOpen: boolean;
@@ -48,6 +49,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   vaultName,
   vaultKind = 'personal',
   members = [],
+  onlinePeers = [],
   currentUserHandle = '',
   resolveAssetUrl,
   sidebarOpen,
@@ -159,35 +161,44 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       <div className="titlebar-no-drag flex items-center justify-end gap-1 min-w-[140px]">
         {vaultKind === 'team' && onOpenMembers && (() => {
           const activeMembers = members.filter((m) => m.status !== 'archived');
+          const onlineIds = new Set(onlinePeers.map((p) => p.userId));
           const visible = activeMembers.slice(0, 4);
           const overflow = activeMembers.length - visible.length;
+          const onlineNames = onlinePeers.map((p) => p.displayName).filter(Boolean);
           return (
             <button
               type="button"
               onClick={onOpenMembers}
               title={
                 locale === 'en'
-                  ? `Team Members (${activeMembers.length}) — Click to manage`
-                  : `Ekip Üyeleri (${activeMembers.length}) — Yönetmek için tıkla`
+                  ? `Team Members (${activeMembers.length})${onlineNames.length > 0 ? ` · Online: ${onlineNames.join(', ')}` : ''} — Click to manage`
+                  : `Ekip Üyeleri (${activeMembers.length})${onlineNames.length > 0 ? ` · Çevrimiçi: ${onlineNames.join(', ')}` : ''} — Yönetmek için tıkla`
               }
               className="mr-1 inline-flex items-center gap-1.5 h-[24px] px-2 rounded-md border border-[var(--vsc-border-strong)]/70 bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
             >
               {visible.length > 0 ? (
                 <>
                   <span className="flex items-center -space-x-1.5">
-                    {visible.map((m) => (
-                      <MemberAvatar
-                        key={m.id}
-                        member={m}
-                        resolveAssetUrl={resolveAssetUrl}
-                        size="xs"
-                        className={
-                          currentUserHandle.toLowerCase() === m.handle.toLowerCase()
-                            ? 'ring-[1.5px] ring-[var(--accent)]'
-                            : 'ring-[1.5px] ring-[var(--vsc-sidebar-bg)]'
-                        }
-                      />
-                    ))}
+                    {visible.map((m) => {
+                      const isOnline = Boolean(m.userId && onlineIds.has(m.userId));
+                      return (
+                        <span key={m.id} className="relative inline-flex">
+                          <MemberAvatar
+                            member={m}
+                            resolveAssetUrl={resolveAssetUrl}
+                            size="xs"
+                            className={
+                              currentUserHandle.toLowerCase() === m.handle.toLowerCase()
+                                ? 'ring-[1.5px] ring-[var(--accent)]'
+                                : 'ring-[1.5px] ring-[var(--vsc-sidebar-bg)]'
+                            }
+                          />
+                          {isOnline && (
+                            <span className="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-[var(--sage)] ring-1 ring-[var(--vsc-sidebar-bg)]" />
+                          )}
+                        </span>
+                      );
+                    })}
                   </span>
                   {overflow > 0 && (
                     <span className="text-[10px] font-mono-code text-[var(--text-muted)]">

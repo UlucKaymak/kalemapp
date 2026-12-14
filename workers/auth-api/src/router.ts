@@ -7,6 +7,9 @@ import {
   verifyEd25519Signature,
 } from './crypto';
 import type {
+  SyncAssetManifest,
+  SyncAssetPutOperation,
+  SyncAssetRecord,
   SyncPushOperation,
   SyncPushResponse,
   SyncSnapshotResponse,
@@ -20,6 +23,12 @@ export interface TeamspaceRoomStub {
     operations: SyncPushOperation[]
   ): Promise<SyncPushResponse>;
   notifyMembersChanged(actorUserId: string): Promise<void>;
+  listAssets?(): Promise<SyncAssetManifest[]>;
+  getAsset?(assetPath: string): Promise<SyncAssetRecord | null>;
+  putAsset?(
+    actorUserId: string,
+    op: SyncAssetPutOperation
+  ): Promise<{ rev: number; asset: SyncAssetManifest }>;
   fetch(request: Request): Promise<Response>;
 }
 
@@ -1204,6 +1213,105 @@ export async function handleServerlessRequest(
         });
       }
 
+      // PATCH /v1/spaces/:spaceId — update Teamspace name / joinPolicy
+      if (method === 'PATCH' && subPath === '') {
+        if (!canManageMembers(myMembership.permission)) {
+          return errorJson(
+            'Only owners or admins can update Teamspace settings.',
+            403,
+            'FORBIDDEN'
+          );
+        }
+        const body = await readJsonBody<{ name?: string; joinPolicy?: string }>(request);
+        const nextName =
+          typeof body.name === 'string' && body.name.trim()
+            ? body.name.trim().slice(0, 80)
+            : space.name;
+        const nextPolicy =
+          body.joinPolicy && VALID_JOIN_POLICIES.has(body.joinPolicy)
+            ? body.joinPolicy
+            : space.join_policy;
+        const now = Date.now();
+        await env.DB.prepare(
+          'UPDATE teamspaces SET name = ?, join_policy = ?, updated_at = ? WHERE space_id = ?'
+        )
+          .bind(nextName, nextPolicy, now, spaceId)
+          .run();
+        await env.TEAMSPACE_ROOM?.getByName(spaceId).notifyMembersChanged(
+          auth.identity.user_id
+        );
+        return json({
+          ok: true,
+          space: {
+            spaceId: space.space_id,
+            localId: space.local_id,
+            name: nextName,
+            ownerUserId: space.owner_user_id,
+            joinPolicy: nextPolicy,
+            myPermission: myMembership.permission,
+            myStatus: myMembership.status,
+            createdAt: space.created_at,
+            updatedAt: now,
+          },
+        });
+      }
+
+      // DELETE /v1/spaces/:spaceId — Owner deletes the Teamspace
+      if (method === 'DELETE' && subPath === '') {
+        if (myMembership.permission !== 'owner') {
+          return errorJson('Only an Owner can delete a Teamspace.', 403, 'FORBIDDEN');
+        }
+        await env.DB.prepare('DELETE FROM teamspaces WHERE space_id = ?')
+          .bind(spaceId)
+          .run();
+        return json({ ok: true, deleted: true, spaceId });
+      }
+
+      // GET /v1/spaces/:spaceId/invites — list active invites
+      if (method === 'GET' && subPath === 'invites') {
+        if (!canManageMembers(myMembership.permission)) {
+          return errorJson('Only owners or admins can view invites.', 403, 'FORBIDDEN');
+        }
+        const now = Date.now();
+        const origin = resolvePublicOrigin(request, env);
+        const res = await env.DB.prepare(
+          `SELECT * FROM teamspace_invites
+           WHERE space_id = ? AND revoked_at IS NULL AND expires_at > ?
+           ORDER BY created_at DESC`
+        )
+          .bind(spaceId, now)
+          .all<InviteRow>();
+        const list = (res.results || [])
+          .filter((inv) => inv.max_uses <= 0 || inv.uses < inv.max_uses)
+          .map((inv) => ({
+            code: inv.code,
+            spaceId: inv.space_id,
+            permission: inv.permission,
+            maxUses: inv.max_uses,
+            uses: inv.uses,
+            expiresAt: inv.expires_at,
+            createdAt: inv.created_at,
+            joinLink: `${origin}/join/${encodeURIComponent(spaceId)}?code=${encodeURIComponent(inv.code)}`,
+            appJoinLink: `kalemlique://join/${encodeURIComponent(spaceId)}?code=${encodeURIComponent(inv.code)}`,
+          }));
+        return json({ ok: true, invites: list });
+      }
+
+      // DELETE /v1/spaces/:spaceId/invites/:code — revoke an active invite
+      const inviteSubMatch = /^invites\/([^/]+)$/.exec(subPath);
+      if (inviteSubMatch && method === 'DELETE') {
+        if (!canManageMembers(myMembership.permission)) {
+          return errorJson('Only owners or admins can revoke invites.', 403, 'FORBIDDEN');
+        }
+        const targetCode = decodeURIComponent(inviteSubMatch[1]);
+        await env.DB.prepare(
+          'UPDATE teamspace_invites SET revoked_at = ? WHERE code = ? AND space_id = ?'
+        )
+          .bind(Date.now(), targetCode, spaceId)
+          .run();
+        return json({ ok: true, revoked: true, code: targetCode });
+      }
+
       // POST /v1/spaces/:spaceId/invites — create shareable invite code (zero email!)
       if (method === 'POST' && subPath === 'invites') {
         if (!canManageMembers(myMembership.permission)) {
@@ -1403,6 +1511,53 @@ export async function handleServerlessRequest(
         return json({ ok: true, userId: targetUserId, permission: nextPerm, status: nextStatus });
       }
 
+      // DELETE /v1/spaces/:spaceId/members/:userId — remove member or leave self
+      if (memberSubMatch && method === 'DELETE') {
+        const targetUserId = decodeURIComponent(memberSubMatch[1]);
+        const isSelf = targetUserId === auth.identity.user_id;
+        if (!isSelf && !canManageMembers(myMembership.permission)) {
+          return errorJson('Only owners or admins can remove members.', 403, 'FORBIDDEN');
+        }
+        const target = await env.DB.prepare(
+          'SELECT * FROM teamspace_members WHERE space_id = ? AND user_id = ? LIMIT 1'
+        )
+          .bind(spaceId, targetUserId)
+          .first<{ permission: string; status: string }>();
+        if (!target) {
+          return errorJson('Member not found.', 404, 'MEMBER_NOT_FOUND');
+        }
+        if (!isSelf && target.permission === 'owner' && myMembership.permission !== 'owner') {
+          return errorJson('Only an Owner can remove an Owner.', 403, 'FORBIDDEN');
+        }
+        if (target.permission === 'owner' && target.status === 'active') {
+          const otherOwner = await env.DB.prepare(
+            `SELECT user_id FROM teamspace_members
+             WHERE space_id = ? AND user_id != ? AND permission = 'owner' AND status = 'active'
+             LIMIT 1`
+          )
+            .bind(spaceId, targetUserId)
+            .first<{ user_id: string }>();
+          if (!otherOwner) {
+            return errorJson(
+              'At least one active Owner is required. Transfer ownership first.',
+              400,
+              'LAST_OWNER'
+            );
+          }
+        }
+
+        await env.DB.prepare(
+          'DELETE FROM teamspace_members WHERE space_id = ? AND user_id = ?'
+        )
+          .bind(spaceId, targetUserId)
+          .run();
+
+        await env.TEAMSPACE_ROOM?.getByName(spaceId).notifyMembersChanged(
+          auth.identity.user_id
+        );
+        return json({ ok: true, removed: true, userId: targetUserId, selfLeft: isSelf });
+      }
+
       // Durable Object Sync Endpoints
       if (!env.TEAMSPACE_ROOM) {
         return errorJson('Teamspace sync room is not configured on this server.', 501);
@@ -1431,6 +1586,42 @@ export async function handleServerlessRequest(
         const operations = Array.isArray(body.operations) ? body.operations : [];
         const result = await room.pushChanges(auth.identity.user_id, operations);
         return json({ ok: true, spaceId, ...result });
+      }
+
+      // GET /v1/spaces/:spaceId/assets — list binary asset manifests
+      if (method === 'GET' && subPath === 'assets') {
+        if (!room.listAssets) {
+          return json({ ok: true, spaceId, assets: [] });
+        }
+        const assets = await room.listAssets();
+        return json({ ok: true, spaceId, assets });
+      }
+
+      // PUT /v1/spaces/:spaceId/assets — upload or delete a binary asset (_assets/...)
+      if (method === 'PUT' && subPath === 'assets') {
+        if (!canEditContent(myMembership.permission)) {
+          return errorJson('Viewers cannot upload assets.', 403, 'READ_ONLY');
+        }
+        if (!room.putAsset) {
+          return errorJson('Asset sync is not supported on this server.', 501);
+        }
+        const body = await readJsonBody<SyncAssetPutOperation>(request);
+        const result = await room.putAsset(auth.identity.user_id, body);
+        return json({ ok: true, spaceId, ...result });
+      }
+
+      // GET /v1/spaces/:spaceId/assets/:assetPath — fetch single binary asset
+      const assetSubMatch = /^assets\/(.+)$/.exec(subPath);
+      if (assetSubMatch && method === 'GET') {
+        if (!room.getAsset) {
+          return errorJson('Asset sync is not supported on this server.', 501);
+        }
+        const decodedAssetPath = decodeURIComponent(assetSubMatch[1]);
+        const asset = await room.getAsset(decodedAssetPath);
+        if (!asset) {
+          return errorJson('Asset not found.', 404, 'ASSET_NOT_FOUND');
+        }
+        return json({ ok: true, spaceId, asset });
       }
 
       // GET /v1/spaces/:spaceId/ws — live WebSocket sync & presence

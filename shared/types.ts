@@ -468,7 +468,7 @@ export interface TeamConfig {
   /** Resolved Homeserver API URL for this Teamspace */
   homeserverUrl?: string;
   /** How new users may join via Space ID */
-  joinPolicy?: 'invite_only' | 'request_approval';
+  joinPolicy?: 'invite_only' | 'request_approval' | 'open';
   /** Last synced monotonic revision in Durable Object */
   lastSyncedRev?: number;
   lastSyncedAt?: number;
@@ -488,7 +488,7 @@ export interface ServerlessTeamspaceSummary {
   localId: string;
   name: string;
   ownerUserId: string;
-  joinPolicy: 'invite_only' | 'request_approval';
+  joinPolicy: 'invite_only' | 'request_approval' | 'open';
   myPermission: MemberPermissionRole;
   myStatus: MemberStatus;
   createdAt: number;
@@ -507,13 +507,35 @@ export interface TeamspaceInviteCodeResult {
   error?: string;
 }
 
+export interface TeamspaceInviteInfo {
+  code: string;
+  spaceId: string;
+  permission: MemberPermissionRole;
+  maxUses: number;
+  uses: number;
+  expiresAt: number;
+  createdAt: number;
+  joinLink: string;
+  appJoinLink?: string;
+}
+
+export interface TeamspacePeer {
+  userId: string;
+  displayName: string;
+  color: string;
+  activeNoteId?: string;
+}
+
 export interface TeamspaceSyncStatus {
   connected: boolean;
+  wsConnected?: boolean;
   spaceId?: string;
   host?: string;
   rev: number;
   syncing: boolean;
   lastSyncedAt?: number;
+  conflictCount?: number;
+  peers?: TeamspacePeer[];
   error?: string;
 }
 
@@ -791,7 +813,7 @@ export interface KalemAPI {
   publishTeamspace?: (options?: {
     name?: string;
     homeserverUrl?: string;
-    joinPolicy?: 'invite_only' | 'request_approval';
+    joinPolicy?: 'invite_only' | 'request_approval' | 'open';
   }) => Promise<{
     ok: boolean;
     space?: ServerlessTeamspaceSummary;
@@ -806,12 +828,34 @@ export interface KalemAPI {
     permission?: MemberPermissionRole;
     maxUses?: number;
   }) => Promise<TeamspaceInviteCodeResult>;
+  listTeamspaceInvites?: () => Promise<{
+    ok: boolean;
+    invites: TeamspaceInviteInfo[];
+    error?: string;
+  }>;
+  revokeTeamspaceInvite?: (
+    code: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  updateTeamspaceSettings?: (patch: {
+    name?: string;
+    joinPolicy?: 'invite_only' | 'request_approval' | 'open';
+  }) => Promise<{
+    ok: boolean;
+    space?: ServerlessTeamspaceSummary;
+    teamConfig?: TeamConfig;
+    error?: string;
+  }>;
+  leaveTeamspace?: () => Promise<{ ok: boolean; error?: string }>;
   addTeamspaceMemberById?: (
     userId: string,
     permission?: MemberPermissionRole
   ) => Promise<{ ok: boolean; error?: string }>;
   syncTeamspaceNow?: () => Promise<TeamspaceSyncStatus>;
   getTeamspaceSyncStatus?: () => Promise<TeamspaceSyncStatus>;
+  setTeamspacePresence?: (activeNoteId?: string) => Promise<void>;
+  onTeamspaceStatusChanged?: (
+    callback: (status: TeamspaceSyncStatus) => void
+  ) => () => void;
   getAuthState?: () => Promise<AuthState>;
   setAuthApiUrl?: (
     url: string

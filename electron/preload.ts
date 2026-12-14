@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type {
   ExternalOpenTarget,
   KalemAPI,
+  TeamspaceSyncStatus,
   UpdateProgressEvent,
 } from '../shared/types';
 
@@ -54,10 +55,28 @@ const api: KalemAPI = {
     ipcRenderer.invoke('teamspace:join-by-id', input, inviteCode),
   createTeamspaceInvite: (options) =>
     ipcRenderer.invoke('teamspace:create-invite', options),
+  listTeamspaceInvites: () => ipcRenderer.invoke('teamspace:list-invites'),
+  revokeTeamspaceInvite: (code) =>
+    ipcRenderer.invoke('teamspace:revoke-invite', code),
+  updateTeamspaceSettings: (patch) =>
+    ipcRenderer.invoke('teamspace:update-settings', patch),
+  leaveTeamspace: () => ipcRenderer.invoke('teamspace:leave'),
   addTeamspaceMemberById: (userId, permission) =>
     ipcRenderer.invoke('teamspace:add-member-by-id', userId, permission),
   syncTeamspaceNow: () => ipcRenderer.invoke('teamspace:sync-now'),
   getTeamspaceSyncStatus: () => ipcRenderer.invoke('teamspace:sync-status'),
+  setTeamspacePresence: (activeNoteId) =>
+    ipcRenderer.invoke('teamspace:set-presence', activeNoteId),
+  onTeamspaceStatusChanged: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      status: TeamspaceSyncStatus
+    ) => callback(status);
+    ipcRenderer.on('teamspace:status-changed', listener);
+    return () => {
+      ipcRenderer.removeListener('teamspace:status-changed', listener);
+    };
+  },
   getAuthState: () => ipcRenderer.invoke('auth:get-state'),
   setAuthApiUrl: (url) => ipcRenderer.invoke('auth:set-api-url', url),
   requestAuthOtp: (email, locale) =>

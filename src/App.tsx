@@ -20,6 +20,7 @@ import type {
   ResolvedLocale,
   SaveUserProfilePayload,
   TeamConfig,
+  TeamspaceSyncStatus,
   ThemeMode,
   ThemeStyleId,
   UpdateApplyOptions,
@@ -551,6 +552,7 @@ export const App: React.FC = () => {
     spaceInput: string;
     inviteCode?: string;
   } | null>(null);
+  const [teamspaceStatus, setTeamspaceStatus] = useState<TeamspaceSyncStatus | null>(null);
   const [modalInput, setModalInput] = useState('');
   const [modalIcon, setModalIcon] = useState('ms:database');
   const [modalIconPickerOpen, setModalIconPickerOpen] = useState(false);
@@ -2173,10 +2175,69 @@ export const App: React.FC = () => {
       return { connected: false, rev: 0, syncing: false };
     }
     const status = await client.syncTeamspaceNow();
+    setTeamspaceStatus(status);
     const index = await client.scanVault();
     setVault(index);
     return status;
   }, [client]);
+
+  const handleListTeamspaceInvites = useCallback(async () => {
+    if (!client.listTeamspaceInvites) {
+      return { ok: false, invites: [], error: 'Unavailable' };
+    }
+    return client.listTeamspaceInvites();
+  }, [client]);
+
+  const handleRevokeTeamspaceInvite = useCallback(
+    async (code: string) => {
+      if (!client.revokeTeamspaceInvite) {
+        return { ok: false, error: 'Unavailable' };
+      }
+      return client.revokeTeamspaceInvite(code);
+    },
+    [client]
+  );
+
+  const handleLeaveTeamspace = useCallback(async () => {
+    if (!client.leaveTeamspace) {
+      return { ok: false, error: 'Unavailable' };
+    }
+    const res = await client.leaveTeamspace();
+    if (res.ok) {
+      setTeamspaceStatus(null);
+      const index = await client.scanVault();
+      setVault(index);
+    }
+    return res;
+  }, [client]);
+
+  // Subscribe to live WebSocket sync status & presence updates from Electron main
+  useEffect(() => {
+    const unsub = client.onTeamspaceStatusChanged?.((nextStatus) => {
+      setTeamspaceStatus(nextStatus);
+    });
+    return () => {
+      unsub?.();
+    };
+  }, [client]);
+
+  useEffect(() => {
+    if (!vault || vaultKind !== 'team') {
+      setTeamspaceStatus(null);
+      return;
+    }
+    void client.getTeamspaceSyncStatus?.().then((s) => {
+      if (s) setTeamspaceStatus(s);
+    });
+  }, [client, vault?.vaultPath, vaultKind, vault?.teamConfig?.spaceId]);
+
+  useEffect(() => {
+    if (vaultKind !== 'team' || !vault?.teamConfig?.spaceId) return;
+    const noteId = activeTabId?.startsWith('note:')
+      ? activeTabId.slice('note:'.length)
+      : undefined;
+    void client.setTeamspacePresence?.(noteId);
+  }, [client, vaultKind, vault?.teamConfig?.spaceId, activeTabId]);
 
   const handleRefreshAuthState = useCallback(async () => {
     if (!client.getAuthState) return;
@@ -2851,6 +2912,7 @@ export const App: React.FC = () => {
         vaultName={vault.vaultName}
         vaultKind={vaultKind}
         members={vault.members}
+        onlinePeers={teamspaceStatus?.peers}
         currentUserHandle={currentUserHandle}
         resolveAssetUrl={(rel) => client.resolveAssetUrl(rel)}
         sidebarOpen={sidebarOpen}
@@ -3308,6 +3370,8 @@ export const App: React.FC = () => {
                     onRequestJoinTeam={handleRequestJoinTeam}
                     onPublishTeamspace={handlePublishTeamspace}
                     onCreateTeamspaceInvite={handleCreateTeamspaceInvite}
+                    onListTeamspaceInvites={handleListTeamspaceInvites}
+                    onRevokeTeamspaceInvite={handleRevokeTeamspaceInvite}
                     onAddTeamspaceMemberById={handleAddTeamspaceMemberById}
                     onSyncTeamspaceNow={handleSyncTeamspaceNow}
                     onOpenExternalUrl={(url) => client.openExternalUrl?.(url)}
@@ -3398,6 +3462,7 @@ export const App: React.FC = () => {
                     currentUserHandle={effectiveAuthorHandle}
                     onSelectCurrentUser={handleSelectCurrentUser}
                     onSaveTeamConfig={handleSaveTeamConfig}
+                    onLeaveTeamspace={handleLeaveTeamspace}
                     onOpenMembers={(id) => openMembersTab(id, 'primary')}
                   />
                 )}
@@ -3621,6 +3686,8 @@ export const App: React.FC = () => {
                           onRequestJoinTeam={handleRequestJoinTeam}
                           onPublishTeamspace={handlePublishTeamspace}
                           onCreateTeamspaceInvite={handleCreateTeamspaceInvite}
+                          onListTeamspaceInvites={handleListTeamspaceInvites}
+                          onRevokeTeamspaceInvite={handleRevokeTeamspaceInvite}
                           onAddTeamspaceMemberById={handleAddTeamspaceMemberById}
                           onSyncTeamspaceNow={handleSyncTeamspaceNow}
                           onOpenExternalUrl={(url) => client.openExternalUrl?.(url)}
@@ -3710,6 +3777,7 @@ export const App: React.FC = () => {
                           currentUserHandle={effectiveAuthorHandle}
                           onSelectCurrentUser={handleSelectCurrentUser}
                           onSaveTeamConfig={handleSaveTeamConfig}
+                          onLeaveTeamspace={handleLeaveTeamspace}
                           onOpenMembers={(id) => openMembersTab(id, 'split')}
                         />
                       )}
@@ -3949,6 +4017,7 @@ export const App: React.FC = () => {
         <StatusBar
           vaultName={vault.vaultName}
           vaultKind={vaultKind}
+          teamspaceStatus={teamspaceStatus}
           noteCount={vault.notes.length}
           baseCount={vault.bases.length}
           brokenLinkCount={brokenLinkCount}
@@ -3971,6 +4040,7 @@ export const App: React.FC = () => {
                       : undefined
           }
           onSwitchVault={handleSwitchVault}
+          onSyncTeamspaceNow={() => void handleSyncTeamspaceNow()}
           onOpenProblems={() => {
             setBottomPanelTab('problems');
             setBottomPanelOpen(true);

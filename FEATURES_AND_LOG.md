@@ -25,6 +25,21 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Teamspace Tam Yaşam Döngüsü: Canlı WebSocket & Presence, Medya/Ink Senkronu, Çakışma Koruması ve Davet/Üye Yönetimi (`feat/team-collaboration`)
+- **Cloudflare Worker & Durable Object (`workers/auth-api/src/router.ts`, `workers/auth-api/src/teamspaceRoom.ts`):**
+  - `DELETE /v1/spaces/:spaceId/members/:userId` (üye çıkarma ve Teamspace'den ayrılma — son aktif Owner korumalı ve anında `members:changed` yayınlı), `GET /v1/spaces/:spaceId/invites` & `DELETE /v1/spaces/:spaceId/invites/:code` (aktif davetleri listeleme ve iptal etme), `PATCH /v1/spaces/:spaceId` (`name` ve `joinPolicy` güncelleme) ve `DELETE /v1/spaces/:spaceId` eklendi.
+  - Durable Object SQLite içine `assets` tablosu ve `GET/PUT /v1/spaces/:spaceId/assets` ikili dosya uçları (2 MB'a kadar `_assets/` görselleri/ekleri, İzleyici 403 korumalı) ile `.kalem/ink/*.json` Kalem Modu çizim senkronu eklendi ve canlıya alındı.
+- **Electron Canlı WebSocket, Kalıcı Çevrimdışı Kuyruk & Çakışma Koruması (`electron/main.ts`, `electron/teamspaceService.ts`, `electron/preload.ts`, `electron/vaultService.ts`, `shared/teamspace.ts`, `shared/types.ts`):**
+  - `wss://.../v1/spaces/:spaceId/ws` canlı WebSocket bağlantısı (otomatik yeniden bağlanma, anlık `sync:changed` / `members:changed` tetikleme ve `presence:list` / `presence:update`) eklendi.
+  - `.kalem/sync-state.json` ile kalıcı çevrimdışı push kuyruğu ve hash tabanlı çevrimdışı değişiklik tespiti eklendi; hem yerel hem uzak taraf değiştiğinde sessiz ezme yerine `<dosya> (Conflict YYYY-MM-DD HH-mm).<ext>` çakışma kopyası oluşturulur.
+  - `team:delete-member` artık sunucudan da üyeyi siler ve `mergeRemoteMembersIntoLocalVault` sunucudan silinmiş üyeleri yerelde yeniden canlandırmaz; `ink:write`, `asset:save` ve `asset:pick` otomatik senkronize olur.
+- **Arayüz (`StatusBar.tsx`, `TitleBar.tsx`, `TeamSettingsSection.tsx`, `MembersView.tsx`, `SettingsView.tsx`, `App.tsx`):**
+  - **StatusBar:** Canlı WebSocket/Sync göstergesi (`Canlı · rev #N`, çevrimiçi üye sayısı, çakışma sayısı, tıkla-senkronize et).
+  - **TitleBar:** Çevrimiçi ekip üyelerinde yeşil durum noktası ve tooltip listesi.
+  - **Üyeler → Davet Penceresi:** Aktif davetleri listeleme, tek tıkla link kopyalama ve daveti iptal etme (Revoke).
+  - **Ayarlar → Vaultlar → Ekip & Kimlik:** `Teamspace Katılım Politikası` (`invite_only` / `request_approval` / `open`) ve onaylı **`Teamspace’den Ayrıl`** düğmesi.
+- **Testler (`tests/auth.test.ts`):** İkili asset yükleme/indirme ve İzleyici 403 koruması, davet listeleme/iptal, `joinPolicy` güncelleme, son Owner korumalı üye çıkarma, çakışma kopyası oluşturma ve silinmiş üyenin yerelde geri gelmemesi doğrulandı (67/67 test geçti).
+
 ### 2026-12-14 — `kalemlique://` Özel URL Protokolü Kaydı & Tarayıcı Dostu HTTPS Davet Sayfası (`feat/team-collaboration`)
 - **OS & Electron Özel Protokol Kaydı (`package.json`, `scripts/patch-macos-dev-bundle.mjs`, `electron/openWith.ts`, `electron/main.ts`):**
   - `package.json` (`build.protocols`) ve macOS geliştirme paketi yaması (`scripts/patch-macos-dev-bundle.mjs` → `CFBundleURLTypes` + `lsregister -f`) üzerinden `kalemlique://` URL şeması macOS Launch Services, Windows ve Linux için kaydedildi.

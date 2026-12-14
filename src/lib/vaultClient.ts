@@ -1341,12 +1341,18 @@ function createBrowserFallbackAPI(): KalemAPI {
       ok: false,
       error: 'Creating Teamspace invites requires the Kalemlique desktop app.',
     }),
+    listTeamspaceInvites: async () => ({ ok: false, invites: [] }),
+    revokeTeamspaceInvite: async () => ({ ok: false }),
+    updateTeamspaceSettings: async () => ({ ok: false }),
+    leaveTeamspace: async () => ({ ok: false }),
     addTeamspaceMemberById: async () => ({
       ok: false,
       error: 'Adding members by User ID requires the Kalemlique desktop app.',
     }),
-    syncTeamspaceNow: async () => ({ connected: false, rev: 0, syncing: false }),
-    getTeamspaceSyncStatus: async () => ({ connected: false, rev: 0, syncing: false }),
+    syncTeamspaceNow: async () => ({ connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] }),
+    getTeamspaceSyncStatus: async () => ({ connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] }),
+    setTeamspacePresence: async () => undefined,
+    onTeamspaceStatusChanged: () => () => {},
     getAuthState: async (): Promise<AuthState> => {
       const apiUrl =
         localStorage.getItem('kalem_auth_api_url') ||

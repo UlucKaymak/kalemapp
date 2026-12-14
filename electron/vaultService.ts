@@ -1160,7 +1160,7 @@ function getInkHash(docKey: string): string {
   return crypto.createHash('sha256').update(docKey).digest('hex').slice(0, 32);
 }
 
-function getInkSidecarRelPath(docKey: string): string {
+export function getInkSidecarRelPath(docKey: string): string {
   return `.kalem/ink/${getInkHash(docKey)}.json`;
 }
 

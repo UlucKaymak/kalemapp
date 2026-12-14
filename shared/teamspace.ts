@@ -160,8 +160,19 @@ export function isSyncableVaultPath(relativePath: string): boolean {
   if (norm === '.kalem/members.json' || norm === '.kalem/members.base') {
     return true;
   }
+  if (/^\.kalem\/ink\/[^/]+\.json$/i.test(norm)) {
+    return true;
+  }
   if (norm.startsWith('.')) return false;
   if (norm.includes('/.')) return false;
   if (norm.startsWith('_assets/')) return false;
   return /\.(md|markdown|base|canvas|json)$/i.test(norm);
+}
+
+export function isSyncableAssetPath(relativePath: string): boolean {
+  const norm = relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!norm || norm.length > 260 || norm.includes('..')) return false;
+  if (!norm.startsWith('_assets/')) return false;
+  if (norm.includes('/.')) return false;
+  return /^_assets\/[a-z0-9._/@ -]+$/i.test(norm);
 }

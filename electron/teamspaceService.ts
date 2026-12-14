@@ -8,9 +8,11 @@ import type {
   MemberStatus,
   ServerlessTeamspaceSummary,
   TeamspaceInviteCodeResult,
+  TeamspaceInviteInfo,
 } from '../shared/types';
 import {
   buildEd25519AuthMessage,
+  isSyncableAssetPath,
   isSyncableVaultPath,
 } from '../shared/teamspace';
 
@@ -374,6 +376,145 @@ export async function updateRemoteSpaceMember(
   return { ok: res.ok, error: res.error };
 }
 
+export async function deleteRemoteSpaceMember(
+  apiUrl: string,
+  token: string,
+  spaceId: string,
+  targetUserId: string
+): Promise<{ ok: boolean; error?: string }> {
+  const res = await hsFetchJson<{ ok?: boolean }>(
+    `${apiUrl}/v1/spaces/${encodeURIComponent(spaceId)}/members/${encodeURIComponent(targetUserId)}`,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+  return { ok: res.ok, error: res.error };
+}
+
+export async function listRemoteTeamspaceInvites(
+  apiUrl: string,
+  token: string,
+  spaceId: string
+): Promise<{ ok: boolean; invites: TeamspaceInviteInfo[]; error?: string }> {
+  const res = await hsFetchJson<{
+    ok?: boolean;
+    invites?: TeamspaceInviteInfo[];
+  }>(`${apiUrl}/v1/spaces/${encodeURIComponent(spaceId)}/invites`, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) return { ok: false, invites: [], error: res.error };
+  return { ok: true, invites: Array.isArray(res.data?.invites) ? res.data.invites : [] };
+}
+
+export async function revokeRemoteTeamspaceInvite(
+  apiUrl: string,
+  token: string,
+  spaceId: string,
+  code: string
+): Promise<{ ok: boolean; error?: string }> {
+  const res = await hsFetchJson<{ ok?: boolean }>(
+    `${apiUrl}/v1/spaces/${encodeURIComponent(spaceId)}/invites/${encodeURIComponent(code)}`,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+  return { ok: res.ok, error: res.error };
+}
+
+export async function updateRemoteTeamspaceSettings(
+  apiUrl: string,
+  token: string,
+  spaceId: string,
+  patch: {
+    name?: string;
+    joinPolicy?: 'invite_only' | 'request_approval' | 'open';
+  }
+): Promise<{ ok: boolean; space?: ServerlessTeamspaceSummary; error?: string }> {
+  const res = await hsFetchJson<{
+    ok?: boolean;
+    space?: ServerlessTeamspaceSummary;
+  }>(`${apiUrl}/v1/spaces/${encodeURIComponent(spaceId)}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) return { ok: false, error: res.error };
+  return { ok: true, space: res.data?.space };
+}
+
+export interface RemoteAssetManifest {
+  path: string;
+  mime: string;
+  hash: string;
+  size: number;
+  rev: number;
+  updatedBy: string;
+  updatedAt: number;
+  deleted: boolean;
+}
+
+export interface RemoteAssetRecord extends RemoteAssetManifest {
+  dataBase64: string;
+}
+
+export async function fetchRemoteAssetsManifest(
+  apiUrl: string,
+  token: string,
+  spaceId: string
+): Promise<{ ok: boolean; assets: RemoteAssetManifest[]; error?: string }> {
+  const res = await hsFetchJson<{
+    ok?: boolean;
+    assets?: RemoteAssetManifest[];
+  }>(`${apiUrl}/v1/spaces/${encodeURIComponent(spaceId)}/assets`, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) return { ok: false, assets: [], error: res.error };
+  return { ok: true, assets: Array.isArray(res.data?.assets) ? res.data.assets : [] };
+}
+
+export async function fetchRemoteAsset(
+  apiUrl: string,
+  token: string,
+  spaceId: string,
+  assetPath: string
+): Promise<{ ok: boolean; asset?: RemoteAssetRecord; error?: string }> {
+  const res = await hsFetchJson<{
+    ok?: boolean;
+    asset?: RemoteAssetRecord;
+  }>(
+    `${apiUrl}/v1/spaces/${encodeURIComponent(spaceId)}/assets/${encodeURIComponent(assetPath)}`,
+    {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+  if (!res.ok || !res.data?.asset) return { ok: false, error: res.error };
+  return { ok: true, asset: res.data.asset };
+}
+
+export async function uploadRemoteAsset(
+  apiUrl: string,
+  token: string,
+  spaceId: string,
+  op: { path: string; mime?: string; dataBase64?: string; deleted?: boolean }
+): Promise<{ ok: boolean; rev?: number; asset?: RemoteAssetManifest; error?: string }> {
+  const res = await hsFetchJson<{
+    ok?: boolean;
+    rev?: number;
+    asset?: RemoteAssetManifest;
+  }>(`${apiUrl}/v1/spaces/${encodeURIComponent(spaceId)}/assets`, {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify(op),
+  });
+  if (!res.ok) return { ok: false, error: res.error };
+  return { ok: true, rev: res.data?.rev, asset: res.data?.asset };
+}
+
 export interface RemoteSyncedFile {
   path: string;
   content: string;
@@ -498,14 +639,228 @@ export async function collectVaultSyncFiles(
   return out;
 }
 
+export interface VaultSyncState {
+  version: 1;
+  lastSyncedHashes: Record<string, string>;
+  lastAssetHashes: Record<string, string>;
+  pendingPushes: Record<string, { deleted: boolean }>;
+  updatedAt: number;
+}
+
+export function sha256Utf8(text: string): string {
+  return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+function getSyncStatePath(vaultPath: string): string {
+  return path.join(vaultPath, '.kalem', 'sync-state.json');
+}
+
+export async function readVaultSyncState(vaultPath: string): Promise<VaultSyncState> {
+  try {
+    const raw = await fs.readFile(getSyncStatePath(vaultPath), 'utf8');
+    const parsed = JSON.parse(raw) as Partial<VaultSyncState>;
+    return {
+      version: 1,
+      lastSyncedHashes:
+        parsed.lastSyncedHashes && typeof parsed.lastSyncedHashes === 'object'
+          ? parsed.lastSyncedHashes
+          : {},
+      lastAssetHashes:
+        parsed.lastAssetHashes && typeof parsed.lastAssetHashes === 'object'
+          ? parsed.lastAssetHashes
+          : {},
+      pendingPushes:
+        parsed.pendingPushes && typeof parsed.pendingPushes === 'object'
+          ? parsed.pendingPushes
+          : {},
+      updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0,
+    };
+  } catch {
+    return {
+      version: 1,
+      lastSyncedHashes: {},
+      lastAssetHashes: {},
+      pendingPushes: {},
+      updatedAt: 0,
+    };
+  }
+}
+
+export async function writeVaultSyncState(
+  vaultPath: string,
+  state: VaultSyncState
+): Promise<void> {
+  const filePath = getSyncStatePath(vaultPath);
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  await fs.writeFile(
+    filePath,
+    JSON.stringify({ ...state, version: 1, updatedAt: Date.now() }, null, 2),
+    'utf8'
+  );
+}
+
+function buildConflictFilePath(relPath: string): string {
+  const now = new Date();
+  const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}-${String(
+    now.getMinutes()
+  ).padStart(2, '0')}`;
+  const ext = path.posix.extname(relPath);
+  const stem = ext ? relPath.slice(0, -ext.length) : relPath;
+  return `${stem} (Conflict ${stamp})${ext}`;
+}
+
+function guessMimeFromExt(relPath: string): string {
+  const ext = path.extname(relPath).toLowerCase();
+  if (ext === '.png') return 'image/png';
+  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
+  if (ext === '.webp') return 'image/webp';
+  if (ext === '.gif') return 'image/gif';
+  if (ext === '.svg') return 'image/svg+xml';
+  if (ext === '.pdf') return 'application/pdf';
+  return 'application/octet-stream';
+}
+
+const MAX_LOCAL_ASSET_BYTES = 2 * 1024 * 1024;
+
+export async function collectVaultAssetFiles(
+  vaultPath: string
+): Promise<Array<{ path: string; mime: string; dataBase64: string; hash: string }>> {
+  const assetsRoot = path.join(vaultPath, '_assets');
+  const out: Array<{ path: string; mime: string; dataBase64: string; hash: string }> = [];
+
+  async function walk(absDir: string, relPrefix: string) {
+    let entries;
+    try {
+      entries = await fs.readdir(absDir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const rel = `${relPrefix}/${entry.name}`;
+      const abs = path.join(absDir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name.startsWith('.')) continue;
+        await walk(abs, rel);
+      } else if (entry.isFile()) {
+        if (!isSyncableAssetPath(rel)) continue;
+        try {
+          const stat = await fs.stat(abs);
+          if (stat.size <= 0 || stat.size > MAX_LOCAL_ASSET_BYTES) continue;
+          const buf = await fs.readFile(abs);
+          const dataBase64 = buf.toString('base64');
+          out.push({
+            path: rel,
+            mime: guessMimeFromExt(rel),
+            dataBase64,
+            hash: sha256Utf8(dataBase64),
+          });
+        } catch {
+          // ignore unreadable asset
+        }
+      }
+    }
+  }
+
+  await walk(assetsRoot, '_assets');
+  return out;
+}
+
+/**
+ * Bi-directionally syncs `_assets/` binary files (images/attachments <= 2 MB) with TeamspaceRoom.
+ */
+export async function syncVaultAssets(params: {
+  vaultPath: string;
+  apiUrl: string;
+  token: string;
+  spaceId: string;
+  lastAssetHashes: Record<string, string>;
+  canEdit: boolean;
+}): Promise<{ changed: number; rev?: number; assetHashes: Record<string, string> }> {
+  const { vaultPath, apiUrl, token, spaceId, canEdit } = params;
+  const assetHashes = { ...params.lastAssetHashes };
+  let changed = 0;
+  let latestRev: number | undefined;
+
+  const manifestRes = await fetchRemoteAssetsManifest(apiUrl, token, spaceId);
+  if (!manifestRes.ok) {
+    return { changed: 0, assetHashes };
+  }
+
+  const rootResolved = path.resolve(vaultPath);
+  const localAssets = await collectVaultAssetFiles(vaultPath);
+  const localByPath = new Map(localAssets.map((a) => [a.path, a]));
+  const remoteByPath = new Map(manifestRes.assets.map((a) => [a.path, a]));
+
+  // 1. Pull missing or updated remote assets
+  for (const remote of manifestRes.assets) {
+    if (!isSyncableAssetPath(remote.path)) continue;
+    const abs = path.resolve(rootResolved, remote.path);
+    if (!abs.startsWith(rootResolved + path.sep)) continue;
+
+    if (remote.deleted) {
+      if (localByPath.has(remote.path)) {
+        await fs.unlink(abs).catch(() => {});
+        localByPath.delete(remote.path);
+        changed += 1;
+      }
+      delete assetHashes[remote.path];
+      continue;
+    }
+
+    const local = localByPath.get(remote.path);
+    if (!local || (local.hash !== remote.hash && assetHashes[remote.path] !== remote.hash)) {
+      const fetched = await fetchRemoteAsset(apiUrl, token, spaceId, remote.path);
+      if (fetched.ok && fetched.asset?.dataBase64) {
+        await fs.mkdir(path.dirname(abs), { recursive: true });
+        await fs.writeFile(abs, Buffer.from(fetched.asset.dataBase64, 'base64'));
+        assetHashes[remote.path] = remote.hash;
+        changed += 1;
+      }
+    } else {
+      assetHashes[remote.path] = remote.hash;
+    }
+  }
+
+  // 2. Push local assets missing or updated on remote (Editors+ only)
+  if (canEdit) {
+    for (const local of localAssets) {
+      const remote = remoteByPath.get(local.path);
+      if (!remote || remote.deleted || remote.hash !== local.hash) {
+        const up = await uploadRemoteAsset(apiUrl, token, spaceId, {
+          path: local.path,
+          mime: local.mime,
+          dataBase64: local.dataBase64,
+        });
+        if (up.ok) {
+          assetHashes[local.path] = local.hash;
+          if (typeof up.rev === 'number') latestRev = Math.max(latestRev || 0, up.rev);
+        }
+      }
+    }
+  }
+
+  return { changed, rev: latestRev, assetHashes };
+}
+
 /**
  * Safely writes/deletes remote synced files into a local Vault directory.
+ * If both local and remote changed since `lastSyncedHashes`, saves a non-destructive
+ * conflict copy of the local file before applying the remote content.
  */
 export async function applyRemoteSyncFiles(
   vaultPath: string,
-  files: RemoteSyncedFile[]
-): Promise<number> {
+  files: RemoteSyncedFile[],
+  lastSyncedHashes?: Record<string, string>
+): Promise<{
+  changed: number;
+  conflicts: string[];
+  updatedHashes: Record<string, string>;
+}> {
   const rootResolved = path.resolve(vaultPath);
+  const updatedHashes = { ...(lastSyncedHashes || {}) };
+  const conflicts: string[] = [];
   let changed = 0;
 
   for (const file of files) {
@@ -513,32 +868,73 @@ export async function applyRemoteSyncFiles(
     const abs = path.resolve(rootResolved, file.path);
     if (!abs.startsWith(rootResolved + path.sep)) continue;
 
+    const existing = await fs.readFile(abs, 'utf8').catch(() => null);
+    const localHash = existing !== null ? sha256Utf8(existing) : null;
+    const baseHash = updatedHashes[file.path];
+
     if (file.deleted) {
-      try {
-        await fs.unlink(abs);
-        changed += 1;
-      } catch {
-        // already deleted
+      if (existing !== null) {
+        // Preserve local unsynced edits if file was modified locally before remote delete
+        if (baseHash && localHash && localHash !== baseHash && !file.path.startsWith('.kalem/')) {
+          const conflictRel = buildConflictFilePath(file.path);
+          const conflictAbs = path.resolve(rootResolved, conflictRel);
+          if (conflictAbs.startsWith(rootResolved + path.sep)) {
+            await fs.mkdir(path.dirname(conflictAbs), { recursive: true });
+            await fs.writeFile(conflictAbs, existing, 'utf8');
+            conflicts.push(conflictRel);
+          }
+        }
+        try {
+          await fs.unlink(abs);
+          changed += 1;
+        } catch {
+          // already deleted
+        }
       }
+      delete updatedHashes[file.path];
       continue;
     }
 
     try {
-      const existing = await fs.readFile(abs, 'utf8').catch(() => null);
-      if (existing === file.content) continue;
+      const remoteHash = file.hash || sha256Utf8(file.content);
+      if (existing === file.content) {
+        updatedHashes[file.path] = remoteHash;
+        continue;
+      }
+
+      // Non-destructive conflict protection for notes/bases/canvases (never duplicate .kalem metadata)
+      if (
+        existing !== null &&
+        baseHash &&
+        localHash &&
+        localHash !== baseHash &&
+        localHash !== remoteHash &&
+        !file.path.startsWith('.kalem/')
+      ) {
+        const conflictRel = buildConflictFilePath(file.path);
+        const conflictAbs = path.resolve(rootResolved, conflictRel);
+        if (conflictAbs.startsWith(rootResolved + path.sep)) {
+          await fs.mkdir(path.dirname(conflictAbs), { recursive: true });
+          await fs.writeFile(conflictAbs, existing, 'utf8');
+          conflicts.push(conflictRel);
+        }
+      }
+
       await fs.mkdir(path.dirname(abs), { recursive: true });
       await fs.writeFile(abs, file.content, 'utf8');
+      updatedHashes[file.path] = remoteHash;
       changed += 1;
     } catch {
       // ignore individual file errors
     }
   }
 
-  return changed;
+  return { changed, conflicts, updatedHashes };
 }
 
 /**
  * Merges remote D1 Teamspace member roster (with live avatars, cursor colors, roles) into local .kalem/members.json.
+ * Removed remote members (with a userId no longer on server) are NOT resurrected.
  */
 export async function mergeRemoteMembersIntoLocalVault(
   vaultPath: string,
@@ -576,10 +972,9 @@ export async function mergeRemoteMembersIntoLocalVault(
     };
   });
 
-  // Preserve any local-only archived/invited entries not in remote roster
-  const remoteIds = new Set(remoteMembers.map((r) => r.userId));
+  // Preserve ONLY local-only email invites that have no Ed25519 userId yet
   for (const lm of localMembers) {
-    if (lm.userId && !remoteIds.has(lm.userId)) {
+    if (!lm.userId && lm.status === 'invited') {
       merged.push(lm);
     }
   }

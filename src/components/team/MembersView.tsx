@@ -14,6 +14,7 @@ import type {
   ServerlessTeamspaceSummary,
   TeamConfig,
   TeamspaceInviteCodeResult,
+  TeamspaceInviteInfo,
   TeamspaceSyncStatus,
   UpdateMemberPayload,
 } from '@shared/types';
@@ -99,6 +100,14 @@ interface MembersViewProps {
     permission?: MemberPermissionRole;
     maxUses?: number;
   }) => Promise<TeamspaceInviteCodeResult>;
+  onListTeamspaceInvites?: () => Promise<{
+    ok: boolean;
+    invites: TeamspaceInviteInfo[];
+    error?: string;
+  }>;
+  onRevokeTeamspaceInvite?: (
+    code: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   onAddTeamspaceMemberById?: (
     userId: string,
     permission?: MemberPermissionRole
@@ -153,6 +162,8 @@ export const MembersView: React.FC<MembersViewProps> = ({
   onRequestJoinTeam,
   onPublishTeamspace,
   onCreateTeamspaceInvite,
+  onListTeamspaceInvites,
+  onRevokeTeamspaceInvite,
   onAddTeamspaceMemberById,
   onSyncTeamspaceNow,
   onOpenExternalUrl,
@@ -176,6 +187,10 @@ export const MembersView: React.FC<MembersViewProps> = ({
   const [inviteTargetUserId, setInviteTargetUserId] = useState('');
   const [generatedSpaceInvite, setGeneratedSpaceInvite] =
     useState<TeamspaceInviteCodeResult | null>(null);
+  const [activeInvites, setActiveInvites] = useState<TeamspaceInviteInfo[]>([]);
+  const [loadingInvites, setLoadingInvites] = useState(false);
+  const [revokingInviteCode, setRevokingInviteCode] = useState<string | null>(null);
+  const [copiedActiveInviteCode, setCopiedActiveInviteCode] = useState<string | null>(null);
   const [publishingSpace, setPublishingSpace] = useState(false);
   const [syncingSpace, setSyncingSpace] = useState(false);
   const [copiedSpaceId, setCopiedSpaceId] = useState(false);
@@ -493,8 +508,46 @@ export const MembersView: React.FC<MembersViewProps> = ({
         return;
       }
       setGeneratedSpaceInvite(res);
+      if (onListTeamspaceInvites) {
+        void onListTeamspaceInvites().then((listRes) => {
+          if (listRes.ok) setActiveInvites(listRes.invites);
+        });
+      }
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  useEffect(() => {
+    if (modalMode !== 'invite' || inviteTab !== 'code' || !teamConfig?.spaceId || !onListTeamspaceInvites) {
+      return;
+    }
+    let cancelled = false;
+    setLoadingInvites(true);
+    void onListTeamspaceInvites()
+      .then((res) => {
+        if (!cancelled && res.ok) setActiveInvites(res.invites);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingInvites(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [modalMode, inviteTab, teamConfig?.spaceId, onListTeamspaceInvites]);
+
+  const handleRevokeActiveInvite = async (code: string) => {
+    if (!onRevokeTeamspaceInvite) return;
+    setRevokingInviteCode(code);
+    try {
+      const res = await onRevokeTeamspaceInvite(code);
+      if (res.ok) {
+        setActiveInvites((prev) => prev.filter((inv) => inv.code !== code));
+      } else if (res.error) {
+        setActionError(res.error);
+      }
+    } finally {
+      setRevokingInviteCode(null);
     }
   };
 
@@ -1099,6 +1152,88 @@ export const MembersView: React.FC<MembersViewProps> = ({
 
                       {actionError && (
                         <div className="text-xs text-[var(--crimson)]">{actionError}</div>
+                      )}
+
+                      {teamConfig?.spaceId && (loadingInvites || activeInvites.length > 0) && (
+                        <div className="pt-3 border-t border-[var(--vsc-border)] space-y-2">
+                          <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
+                            <span>
+                              {isEn
+                                ? `Active Invites (${activeInvites.length})`
+                                : `Aktif Davetler (${activeInvites.length})`}
+                            </span>
+                            {loadingInvites && <Loader2 size={11} className="animate-spin" />}
+                          </div>
+                          {activeInvites.length > 0 && (
+                            <div className="max-h-[150px] overflow-y-auto space-y-1.5">
+                              {activeInvites.map((inv) => {
+                                const perm = getPermissionMeta(inv.permission);
+                                return (
+                                  <div
+                                    key={inv.code}
+                                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 text-xs"
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <span className="font-mono-code text-[11px] text-[var(--text-primary)] truncate">
+                                        {inv.code}
+                                      </span>
+                                      <span
+                                        className="px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0"
+                                        style={{
+                                          backgroundColor: perm.badgeBg,
+                                          color: perm.badgeFg,
+                                        }}
+                                      >
+                                        {isEn ? perm.labelEn : perm.labelTr}
+                                      </span>
+                                      <span className="text-[10.5px] text-[var(--text-muted)] shrink-0">
+                                        {inv.maxUses > 0
+                                          ? `${inv.uses}/${inv.maxUses}`
+                                          : `${inv.uses}/∞`}
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <button
+                                        type="button"
+                                        title={isEn ? 'Copy invite link' : 'Davet linkini kopyala'}
+                                        onClick={async () => {
+                                          try {
+                                            await navigator.clipboard.writeText(inv.joinLink);
+                                            setCopiedActiveInviteCode(inv.code);
+                                            window.setTimeout(
+                                              () => setCopiedActiveInviteCode(null),
+                                              1500
+                                            );
+                                          } catch {
+                                            // ignore
+                                          }
+                                        }}
+                                        className="p-1 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                                      >
+                                        {copiedActiveInviteCode === inv.code ? (
+                                          <Check size={11.5} className="text-[var(--sage)]" />
+                                        ) : (
+                                          <Copy size={11.5} />
+                                        )}
+                                      </button>
+                                      {onRevokeTeamspaceInvite && (
+                                        <button
+                                          type="button"
+                                          disabled={revokingInviteCode === inv.code}
+                                          title={isEn ? 'Revoke invite' : 'Daveti iptal et'}
+                                          onClick={() => void handleRevokeActiveInvite(inv.code)}
+                                          className="p-1 rounded-md hover:bg-[var(--crimson-soft)] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer transition disabled:opacity-50"
+                                        >
+                                          <Trash2 size={11.5} />
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
                       )}
                     </div>
 
