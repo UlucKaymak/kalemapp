@@ -1860,6 +1860,7 @@ function createBrowserFallbackAPI(): KalemAPI {
     },
     onUpdateProgress: () => () => {},
     onMenuAction: () => () => {},
+    onVaultProfilesChanged: () => () => {},
     onVaultChanged: (callback) => {
       listeners.add(callback);
       return () => {

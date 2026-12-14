@@ -52,6 +52,7 @@ import {
   HOMESERVER_TOKENS_SECRET_KEY,
   joinRemoteTeamspace,
   listRemoteTeamspaceInvites,
+  listRemoteTeamspaces,
   mergeRemoteMembersIntoLocalVault,
   pushRemoteFiles,
   readVaultSyncState,
@@ -90,6 +91,7 @@ import type {
   NoteFrontmatter,
   ResolvedLocale,
   SaveUserProfilePayload,
+  ServerlessTeamspaceSummary,
   TeamConfig,
   TeamspacePeer,
   TeamspaceSyncStatus,
@@ -194,6 +196,8 @@ let teamspaceWsRetryAttempt = 0;
 let teamspacePeers: TeamspacePeer[] = [];
 let teamspaceConflictCount = 0;
 let teamspaceActiveNoteId: string | undefined;
+let approvedSpacesSyncInFlight = false;
+let lastApprovedSpacesCheckAt = 0;
 const pendingSyncPushes = new Map<string, { deleted: boolean }>();
 let rendererReadyForOpenTargets = false;
 const pendingOsPaths: string[] = [];
@@ -204,6 +208,7 @@ interface AppConfig {
   vaultPath?: string;
   vaultKind?: VaultKind;
   recentVaults?: VaultProfile[];
+  dismissedSpaceIds?: string[];
   authApiUrl?: string;
   cachedAuthUser?: AuthUser | null;
 }
@@ -365,30 +370,41 @@ async function saveConfig(config: AppConfig): Promise<void> {
 
 async function recordVaultProfile(
   vaultPath: string,
-  kind?: VaultKind
-): Promise<void> {
+  kind?: VaultKind,
+  options?: { setAsActive?: boolean; preferredName?: string }
+): Promise<VaultProfile[]> {
   const cfg = await loadConfig();
   const existing = Array.isArray(cfg.recentVaults) ? cfg.recentVaults : [];
   const prev = existing.find((p) => p.path === vaultPath);
   const resolvedKind: VaultKind = kind ?? prev?.kind ?? 'personal';
+  const setAsActive = options?.setAsActive !== false;
   const profile: VaultProfile = {
     id: `${resolvedKind}:${vaultPath}`,
-    name: prev?.name || path.basename(vaultPath) || 'Kalemlique Vault',
+    name:
+      prev?.name ||
+      options?.preferredName?.trim() ||
+      path.basename(vaultPath) ||
+      'Kalemlique Vault',
     kind: resolvedKind,
     path: vaultPath,
-    lastOpenedAt: Date.now(),
+    lastOpenedAt: setAsActive ? Date.now() : prev?.lastOpenedAt || Date.now(),
   };
-  const nextRecent = [
-    profile,
-    ...existing.filter((p) => p.path !== vaultPath),
-  ].slice(0, 20);
+  const nextRecent = setAsActive
+    ? [profile, ...existing.filter((p) => p.path !== vaultPath)].slice(0, 20)
+    : existing.some((p) => p.path === vaultPath)
+      ? existing.map((p) => (p.path === vaultPath ? profile : p))
+      : [...existing, profile].slice(0, 20);
 
   await saveConfig({
     ...cfg,
-    vaultPath,
-    vaultKind: resolvedKind,
+    ...(setAsActive ? { vaultPath, vaultKind: resolvedKind } : {}),
     recentVaults: nextRecent,
   });
+
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('vault:profiles-changed', nextRecent);
+  }
+  return nextRecent;
 }
 
 async function loadSecretsMap(): Promise<Record<string, string>> {
@@ -1054,13 +1070,160 @@ function scheduleTeamspaceFilePush(relPath: string, deleted = false): void {
   }, 900);
 }
 
+async function materializeApprovedTeamspaceVault(
+  apiUrl: string,
+  token: string,
+  space: ServerlessTeamspaceSummary,
+  options?: { switchToIt?: boolean }
+): Promise<string> {
+  const cfg = await loadConfig();
+  let targetVaultPath: string | null = null;
+  for (const prof of cfg.recentVaults || []) {
+    try {
+      const tc = await readTeamConfig(prof.path, activeLocale);
+      if (tc.spaceId === space.spaceId) {
+        await fs.access(prof.path);
+        targetVaultPath = prof.path;
+        break;
+      }
+    } catch {
+      // ignore missing/unreadable vault
+    }
+  }
+
+  const parsed = parseTeamspaceAddress(space.spaceId);
+  const localId = parsed?.localId || space.localId || 'space';
+
+  if (!targetVaultPath) {
+    const safeFolder =
+      space.name
+        .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim() || localId;
+    const baseDir = path.join(app.getPath('documents'), 'Kalemlique Teamspaces');
+    targetVaultPath = path.join(baseDir, `${safeFolder} (${localId.slice(-6)})`);
+    await fs.mkdir(targetVaultPath, { recursive: true });
+  }
+
+  if (path.resolve(targetVaultPath) === path.resolve(activeVaultPath)) {
+    suppressWatchBriefly(1200);
+  }
+  await writeTeamConfig(
+    targetVaultPath,
+    {
+      enabled: true,
+      teamName: space.name,
+      spaceId: space.spaceId,
+      homeserverUrl: apiUrl,
+      joinPolicy: space.joinPolicy,
+    },
+    activeLocale
+  );
+
+  // Pull initial snapshot + member roster from Durable Object & D1
+  const [snap, details] = await Promise.all([
+    fetchRemoteSnapshot(apiUrl, token, space.spaceId),
+    fetchRemoteSpaceDetails(apiUrl, token, space.spaceId),
+  ]);
+  const syncState = await readVaultSyncState(targetVaultPath);
+  let nextHashes = { ...syncState.lastSyncedHashes };
+  if (snap.ok && snap.files.length > 0) {
+    const applied = await applyRemoteSyncFiles(targetVaultPath, snap.files, nextHashes);
+    nextHashes = applied.updatedHashes;
+  }
+  if (details.ok && details.members && details.members.length > 0) {
+    await mergeRemoteMembersIntoLocalVault(targetVaultPath, details.members);
+  }
+  await writeVaultSyncState(targetVaultPath, {
+    ...syncState,
+    lastSyncedHashes: nextHashes,
+    updatedAt: Date.now(),
+  });
+  await writeTeamConfig(
+    targetVaultPath,
+    { lastSyncedRev: snap.ok ? snap.rev : 0, lastSyncedAt: Date.now() },
+    activeLocale
+  );
+
+  await recordVaultProfile(targetVaultPath, 'team', {
+    setAsActive: Boolean(options?.switchToIt),
+    preferredName: space.name,
+  });
+
+  return targetVaultPath;
+}
+
+async function syncApprovedTeamspacesToSavedVaults(options?: {
+  force?: boolean;
+}): Promise<boolean> {
+  if (approvedSpacesSyncInFlight) return false;
+  const now = Date.now();
+  if (!options?.force && now - lastApprovedSpacesCheckAt < 4_000) {
+    return false;
+  }
+  approvedSpacesSyncInFlight = true;
+  lastApprovedSpacesCheckAt = now;
+
+  let addedAny = false;
+  try {
+    const cfg = await loadConfig();
+    const dismissed = new Set(cfg.dismissedSpaceIds || []);
+    const existingSpaceIds = new Set<string>();
+    for (const prof of cfg.recentVaults || []) {
+      try {
+        const tc = await readTeamConfig(prof.path, activeLocale);
+        if (tc.spaceId) existingSpaceIds.add(tc.spaceId);
+      } catch {
+        // ignore
+      }
+    }
+
+    const defaultHs = await getResolvedAuthApiUrl();
+    const storedTokens = await loadHomeserverTokens();
+    const serverUrls = Array.from(
+      new Set([defaultHs, ...Object.keys(storedTokens)].filter(Boolean))
+    );
+
+    for (const apiUrl of serverUrls) {
+      const tokenRes = await ensureHomeserverToken(apiUrl);
+      if (!tokenRes.ok || !tokenRes.token) continue;
+      let listRes = await listRemoteTeamspaces(apiUrl, tokenRes.token);
+      if (!listRes.ok && listRes.error?.includes('401')) {
+        const fresh = await ensureHomeserverToken(apiUrl, true);
+        if (fresh.ok && fresh.token) {
+          listRes = await listRemoteTeamspaces(apiUrl, fresh.token);
+        }
+      }
+      if (!listRes.ok) continue;
+
+      for (const space of listRes.spaces) {
+        if (space.myStatus !== 'active') continue;
+        if (dismissed.has(space.spaceId)) continue;
+        if (existingSpaceIds.has(space.spaceId)) continue;
+        await materializeApprovedTeamspaceVault(apiUrl, tokenRes.token, space, {
+          switchToIt: false,
+        });
+        existingSpaceIds.add(space.spaceId);
+        addedAny = true;
+      }
+    }
+  } catch {
+    // offline safe
+  } finally {
+    approvedSpacesSyncInFlight = false;
+  }
+  return addedAny;
+}
+
 function startTeamspaceBackgroundSync(): void {
   if (teamspaceSyncTimer) {
     clearInterval(teamspaceSyncTimer);
     teamspaceSyncTimer = null;
   }
   void connectTeamspaceWebSocket();
+  void syncApprovedTeamspacesToSavedVaults();
   teamspaceSyncTimer = setInterval(() => {
+    void syncApprovedTeamspacesToSavedVaults();
     if (activeVaultKind === 'team' && activeVaultPath && !teamspaceSyncInFlight) {
       if (!teamspaceWsConnected) {
         void connectTeamspaceWebSocket();
@@ -1395,6 +1558,7 @@ function registerIpcHandlers() {
   }));
 
   ipcMain.handle('vault:get-profiles', async () => {
+    await syncApprovedTeamspacesToSavedVaults();
     const cfg = await loadConfig();
     return Array.isArray(cfg.recentVaults) ? cfg.recentVaults : [];
   });
@@ -1492,9 +1656,17 @@ function registerIpcHandlers() {
     const cfg = await loadConfig();
     const list = Array.isArray(cfg.recentVaults) ? cfg.recentVaults : [];
     const next = list.filter((p) => p.path !== targetPath);
+    const dismissed = new Set(cfg.dismissedSpaceIds || []);
+    try {
+      const tc = await readTeamConfig(targetPath, activeLocale);
+      if (tc.spaceId) dismissed.add(tc.spaceId);
+    } catch {
+      // ignore
+    }
     await saveConfig({
       ...cfg,
       recentVaults: next,
+      dismissedSpaceIds: Array.from(dismissed),
     });
     return next;
   });
@@ -1936,6 +2108,8 @@ function registerIpcHandlers() {
         }
       }
 
+      void syncApprovedTeamspacesToSavedVaults({ force: true });
+
       return {
         ok: true,
         profile: nextProfile,
@@ -2071,6 +2245,14 @@ function registerIpcHandlers() {
       }
 
       if (joinRes.status === 'pending') {
+        // Clear any prior dismissal so once approved, it appears automatically in Saved Vaults
+        const cfg = await loadConfig();
+        if (cfg.dismissedSpaceIds?.includes(parsed.spaceId)) {
+          await saveConfig({
+            ...cfg,
+            dismissedSpaceIds: cfg.dismissedSpaceIds.filter((id) => id !== parsed.spaceId),
+          });
+        }
         return {
           ok: true,
           status: 'pending',
@@ -2078,70 +2260,25 @@ function registerIpcHandlers() {
         };
       }
 
-      // Active membership! Create or reuse local Vault folder for this Teamspace
-      const cfg = await loadConfig();
-      let targetVaultPath: string | null = null;
-      for (const prof of cfg.recentVaults || []) {
-        try {
-          const tc = await readTeamConfig(prof.path, activeLocale);
-          if (tc.spaceId === parsed.spaceId) {
-            targetVaultPath = prof.path;
-            break;
-          }
-        } catch {
-          // ignore
-        }
+      // Clear any prior dismissal and materialize + activate the joined Teamspace
+      const cfgBefore = await loadConfig();
+      if (cfgBefore.dismissedSpaceIds?.includes(parsed.spaceId)) {
+        await saveConfig({
+          ...cfgBefore,
+          dismissedSpaceIds: cfgBefore.dismissedSpaceIds.filter((id) => id !== parsed.spaceId),
+        });
       }
 
-      if (!targetVaultPath) {
-        const safeFolder =
-          joinRes.space.name
-            .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
-            .replace(/\s+/g, ' ')
-            .trim() || parsed.localId;
-        const baseDir = path.join(
-          app.getPath('documents'),
-          'Kalemlique Teamspaces'
-        );
-        targetVaultPath = path.join(baseDir, `${safeFolder} (${parsed.localId.slice(-6)})`);
-        await fs.mkdir(targetVaultPath, { recursive: true });
-      }
-
-      suppressWatchBriefly(1200);
-      await writeTeamConfig(
-        targetVaultPath,
-        {
-          enabled: true,
-          teamName: joinRes.space.name,
-          spaceId: parsed.spaceId,
-          homeserverUrl: parsed.apiUrl,
-          joinPolicy: joinRes.space.joinPolicy,
-          lastSyncedRev: 0,
-        },
-        activeLocale
-      );
-
-      // Pull full snapshot + member roster from Durable Object & D1
-      const [snap, details] = await Promise.all([
-        fetchRemoteSnapshot(parsed.apiUrl, tokenRes.token, parsed.spaceId),
-        fetchRemoteSpaceDetails(parsed.apiUrl, tokenRes.token, parsed.spaceId),
-      ]);
-      if (snap.ok && snap.files.length > 0) {
-        await applyRemoteSyncFiles(targetVaultPath, snap.files);
-      }
-      if (details.ok && details.members && details.members.length > 0) {
-        await mergeRemoteMembersIntoLocalVault(targetVaultPath, details.members);
-      }
-      await writeTeamConfig(
-        targetVaultPath,
-        { lastSyncedRev: snap.ok ? snap.rev : 0, lastSyncedAt: Date.now() },
-        activeLocale
+      const targetVaultPath = await materializeApprovedTeamspaceVault(
+        parsed.apiUrl,
+        tokenRes.token,
+        joinRes.space,
+        { switchToIt: true }
       );
 
       // Switch active vault to the newly joined Teamspace
       activeVaultPath = targetVaultPath;
       activeVaultKind = 'team';
-      await recordVaultProfile(activeVaultPath, 'team');
       await startWatcher(activeVaultPath);
       startTeamspaceBackgroundSync();
       clearVaultCache(activeVaultPath);

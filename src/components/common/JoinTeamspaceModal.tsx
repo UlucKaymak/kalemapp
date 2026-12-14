@@ -188,8 +188,8 @@ export const JoinTeamspaceModal: React.FC<JoinTeamspaceModalProps> = ({
                 </div>
                 <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
                   {isEn
-                    ? `Once an owner or admin approves your request for "${pendingSpaceName}", connect again with the same Teamspace ID.`
-                    : `"${pendingSpaceName}" yöneticisi isteğini onayladıktan sonra aynı Teamspace ID ile bağlanabilirsin.`}
+                    ? `Once an owner or admin approves your request for "${pendingSpaceName}", it will automatically appear in your Saved Vaults.`
+                    : `"${pendingSpaceName}" yöneticisi isteğini onayladığında otomatik olarak Kayıtlı Vaultlar listene eklenecek.`}
                 </div>
               </div>
             </div>

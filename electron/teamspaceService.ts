@@ -252,6 +252,30 @@ export async function createRemoteTeamspace(
   return { ok: true, space: res.data.space };
 }
 
+export async function listRemoteTeamspaces(
+  apiUrl: string,
+  token: string
+): Promise<{
+  ok: boolean;
+  spaces: ServerlessTeamspaceSummary[];
+  error?: string;
+}> {
+  const res = await hsFetchJson<{
+    ok?: boolean;
+    spaces?: ServerlessTeamspaceSummary[];
+  }>(`${apiUrl}/v1/spaces`, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    return { ok: false, spaces: [], error: res.error };
+  }
+  return {
+    ok: true,
+    spaces: Array.isArray(res.data?.spaces) ? res.data.spaces : [],
+  };
+}
+
 export async function joinRemoteTeamspace(
   apiUrl: string,
   token: string,

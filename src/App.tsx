@@ -2213,13 +2213,30 @@ export const App: React.FC = () => {
 
   // Subscribe to live WebSocket sync status & presence updates from Electron main
   useEffect(() => {
-    const unsub = client.onTeamspaceStatusChanged?.((nextStatus) => {
+    const unsubStatus = client.onTeamspaceStatusChanged?.((nextStatus) => {
       setTeamspaceStatus(nextStatus);
     });
+    const unsubProfiles = client.onVaultProfilesChanged?.((profiles) => {
+      setVaultProfiles(profiles);
+    });
     return () => {
-      unsub?.();
+      unsubStatus?.();
+      unsubProfiles?.();
     };
   }, [client]);
+
+  const handleRefreshVaultProfiles = useCallback(() => {
+    void client
+      .getVaultProfiles()
+      .then((profiles) => setVaultProfiles(profiles))
+      .catch(() => {});
+  }, [client]);
+
+  // Refresh Saved Vaults (and discover newly approved Teamspaces) when opening Settings -> Vaults
+  useEffect(() => {
+    if (activeTabId !== 'settings' || settingsCategory !== 'vaults') return;
+    handleRefreshVaultProfiles();
+  }, [activeTabId, settingsCategory, handleRefreshVaultProfiles]);
 
   useEffect(() => {
     if (!vault || vaultKind !== 'team') {
@@ -3417,6 +3434,7 @@ export const App: React.FC = () => {
                       void handleCreateNoteFromTemplate(tplId, { group: 'primary' })
                     }
                     onSwitchVault={handleSwitchVault}
+                    onRefreshVaultProfiles={handleRefreshVaultProfiles}
                     onOpenVaultProfile={handleOpenVaultProfile}
                     onUpdateVaultProfile={handleUpdateVaultProfile}
                     onRemoveVaultProfile={handleRemoveVaultProfile}
@@ -3732,6 +3750,7 @@ export const App: React.FC = () => {
                             void handleCreateNoteFromTemplate(tplId, { group: 'split' })
                           }
                           onSwitchVault={handleSwitchVault}
+                          onRefreshVaultProfiles={handleRefreshVaultProfiles}
                           onOpenVaultProfile={handleOpenVaultProfile}
                           onUpdateVaultProfile={handleUpdateVaultProfile}
                           onRemoveVaultProfile={handleRemoveVaultProfile}

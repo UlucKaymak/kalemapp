@@ -118,6 +118,7 @@ interface SettingsViewProps {
   onResetTemplateSettings: () => void;
   onCreateNoteFromTemplate?: (templateId: string) => void;
   onSwitchVault: () => void;
+  onRefreshVaultProfiles?: () => void;
   onOpenVaultProfile: (path: string) => void;
   onUpdateVaultProfile?: (payload: {
     path: string;
@@ -229,6 +230,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onResetTemplateSettings,
   onCreateNoteFromTemplate,
   onSwitchVault,
+  onRefreshVaultProfiles,
   onOpenVaultProfile,
   onUpdateVaultProfile,
   onRemoveVaultProfile,
@@ -308,6 +310,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setCategory('vaults');
     }
   }, [category]);
+
+  useEffect(() => {
+    if (category === 'vaults') {
+      onRefreshVaultProfiles?.();
+    }
+  }, [category, onRefreshVaultProfiles]);
 
   useEffect(() => {
     if (!q) return;

@@ -917,6 +917,9 @@ export interface KalemAPI {
   openExternalUrl?: (url: string) => Promise<boolean>;
   onUpdateProgress?: (callback: (progress: UpdateProgressEvent) => void) => () => void;
   onMenuAction?: (callback: (action: string) => void) => () => void;
+  onVaultProfilesChanged?: (
+    callback: (profiles: VaultProfile[]) => void
+  ) => () => void;
   onVaultChanged: (callback: () => void) => () => void;
 }
 

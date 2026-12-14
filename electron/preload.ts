@@ -4,6 +4,7 @@ import type {
   KalemAPI,
   TeamspaceSyncStatus,
   UpdateProgressEvent,
+  VaultProfile,
 } from '../shared/types';
 
 const api: KalemAPI = {
@@ -162,6 +163,16 @@ const api: KalemAPI = {
     ipcRenderer.on('menu:action', listener);
     return () => {
       ipcRenderer.removeListener('menu:action', listener);
+    };
+  },
+  onVaultProfilesChanged: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      profiles: VaultProfile[]
+    ) => callback(profiles);
+    ipcRenderer.on('vault:profiles-changed', listener);
+    return () => {
+      ipcRenderer.removeListener('vault:profiles-changed', listener);
     };
   },
   onVaultChanged: (callback) => {

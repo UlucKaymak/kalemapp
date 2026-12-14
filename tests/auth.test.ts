@@ -885,6 +885,69 @@ describe('Serverless Ed25519 + Matrix-Style Teamspace Sync API', () => {
       env
     );
     expect(removedSnap.status).toBe(403);
+
+    // 11. Pending join request -> Owner approves -> GET /v1/spaces surfaces it as active for Saved Vaults
+    await handleServerlessRequest(
+      makeReq(`/v1/spaces/${encodeURIComponent(space.spaceId)}`, {
+        method: 'PATCH',
+        token: ownerAuth.token,
+        body: { joinPolicy: 'request_approval' },
+      }),
+      env
+    );
+    const pendingUserAuth = await signInWithSeed(env, generateEd25519Seed(), {
+      displayName: 'Deniz Kaya',
+      username: 'denizkaya',
+      color: 'blue',
+    });
+    const reqJoin = await handleServerlessRequest(
+      makeReq('/v1/spaces/join', {
+        method: 'POST',
+        token: pendingUserAuth.token,
+        body: { spaceId: space.spaceId },
+      }),
+      env
+    );
+    expect(reqJoin.status).toBe(200);
+    expect(await reqJoin.json()).toMatchObject({ ok: true, status: 'pending' });
+
+    const beforeApprove = (await (
+      await handleServerlessRequest(
+        makeReq('/v1/spaces', { token: pendingUserAuth.token }),
+        env
+      )
+    ).json()) as { spaces: Array<{ spaceId: string; myStatus: string }> };
+    expect(beforeApprove.spaces[0]).toMatchObject({
+      spaceId: space.spaceId,
+      myStatus: 'pending',
+    });
+
+    const approveRes = await handleServerlessRequest(
+      makeReq(
+        `/v1/spaces/${encodeURIComponent(space.spaceId)}/members/${encodeURIComponent(pendingUserAuth.identity.userId)}`,
+        {
+          method: 'PATCH',
+          token: ownerAuth.token,
+          body: { status: 'active', permission: 'editor' },
+        }
+      ),
+      env
+    );
+    expect(approveRes.status).toBe(200);
+
+    const afterApprove = (await (
+      await handleServerlessRequest(
+        makeReq('/v1/spaces', { token: pendingUserAuth.token }),
+        env
+      )
+    ).json()) as {
+      spaces: Array<{ spaceId: string; myStatus: string; myPermission: string }>;
+    };
+    expect(afterApprove.spaces[0]).toMatchObject({
+      spaceId: space.spaceId,
+      myStatus: 'active',
+      myPermission: 'editor',
+    });
   });
 
   it('preserves local edits via conflict copies, syncs ink/asset paths, and drops deleted remote members', async () => {
