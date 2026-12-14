@@ -100,6 +100,28 @@ export interface BaseOption {
   group?: BaseStatusGroup;
 }
 
+export type BaseRollupCalculation =
+  | 'show_original'
+  | 'show_unique'
+  | 'count_all'
+  | 'count_values'
+  | 'count_unique'
+  | 'count_empty'
+  | 'count_not_empty'
+  | 'percent_empty'
+  | 'percent_not_empty'
+  | 'count_checked'
+  | 'percent_checked'
+  | 'sum'
+  | 'avg'
+  | 'median'
+  | 'min'
+  | 'max'
+  | 'range'
+  | 'earliest_date'
+  | 'latest_date'
+  | 'date_range';
+
 export interface BasePropertyDef {
   key: string;
   label: string;
@@ -109,8 +131,12 @@ export interface BasePropertyDef {
   numberFormat?: BaseNumberFormat;
   numberDisplay?: BaseNumberDisplay;
   progressTarget?: number;
-  relationTarget?: string; // Target Base folder ID (empty = any vault note or same Base)
+  relationTarget?: string; // Target Base file ID / folder ID (empty = any vault note or same Base)
   multiRelation?: boolean;
+  pairedRelationKey?: string; // Reciprocal relation key on target Base (or same Base) for Two-Way sync
+  rollupRelationKey?: string; // Relation property key on this Base to roll up through
+  rollupTargetProperty?: string; // Property key on target records to aggregate (default: 'title')
+  rollupCalculation?: BaseRollupCalculation; // Aggregation mode (default: 'show_original')
   formulaExpr?: string; // e.g. "adet * fiyat"
   idPrefix?: string; // e.g. "KLM" for ID properties
   buttonLabel?: string; // Custom label for button properties

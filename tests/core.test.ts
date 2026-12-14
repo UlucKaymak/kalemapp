@@ -17,10 +17,13 @@ import path from 'node:path';
 import type { BaseConfig, NoteSummary } from '../shared/types';
 import {
   evaluateFormula,
+  evaluateRollup,
   applyBaseFiltersAndSorts,
   buildBaseHierarchy,
   collectSubtreeRecords,
   computeColumnCalculation,
+  computeTwoWayRelationSyncPatches,
+  findPairedRelation,
   getBaseSourceFolder,
   noteMatchesBase,
   parseBaseFileContent,
@@ -1727,5 +1730,179 @@ describe('Base Table View — Hierarchical Sub-Items Engine', () => {
     const tree = buildBaseHierarchy([a, b, c], [a, b, c], subConfig);
     const flattened = collectSubtreeRecords(tree.rootRecords, tree.childrenByParent);
     expect(flattened.map((r) => r.name).sort()).toEqual(['Task A', 'Task B', 'Task C']);
+  });
+});
+
+describe('Base Two-Way Relations & Real Rollup Engine', () => {
+  const makeNote = (
+    folder: string,
+    name: string,
+    frontmatter: NoteSummary['frontmatter'] = {}
+  ): NoteSummary => ({
+    id: `${folder}/${name}.md`,
+    path: `${folder}/${name}.md`,
+    folder,
+    name,
+    title: name,
+    frontmatter: { title: name, ...frontmatter },
+    tags: [],
+    outgoingLinks: [],
+    headings: [],
+    excerpt: '',
+    wordCount: 0,
+    updatedAt: 1,
+    createdAt: 1,
+  });
+
+  const projectsBase: BaseConfig = {
+    id: 'Projects.base',
+    filePath: 'Projects.base',
+    sourceFolder: 'Projects',
+    name: 'Projects',
+    icon: '🎮',
+    properties: [
+      {
+        key: 'tasks',
+        label: 'Tasks',
+        type: 'relation',
+        relationTarget: 'Tasks.base',
+        multiRelation: true,
+        pairedRelationKey: 'project',
+      },
+      {
+        key: 'progress',
+        label: 'Progress',
+        type: 'rollup',
+        rollupRelationKey: 'tasks',
+        rollupTargetProperty: 'status',
+        rollupCalculation: 'percent_checked',
+      },
+      {
+        key: 'total_hours',
+        label: 'Total Hours',
+        type: 'rollup',
+        rollupRelationKey: 'tasks',
+        rollupTargetProperty: 'hours',
+        rollupCalculation: 'sum',
+      },
+    ],
+    views: [],
+  };
+
+  const tasksBase: BaseConfig = {
+    id: 'Tasks.base',
+    filePath: 'Tasks.base',
+    sourceFolder: 'Tasks',
+    name: 'Tasks',
+    icon: '🧠',
+    properties: [
+      {
+        key: 'project',
+        label: 'Project',
+        type: 'relation',
+        relationTarget: 'Projects.base',
+        multiRelation: false,
+        pairedRelationKey: 'tasks',
+      },
+      {
+        key: 'parent_task',
+        label: 'Parent task',
+        type: 'relation',
+        relationTarget: 'Tasks.base',
+        multiRelation: true,
+      },
+      {
+        key: 'sub_task',
+        label: 'Sub-task',
+        type: 'relation',
+        relationTarget: 'Tasks.base',
+        multiRelation: true,
+      },
+      {
+        key: 'status',
+        label: 'Status',
+        type: 'status',
+        options: [
+          { value: 'Not started', color: 'slate', group: 'not_started' },
+          { value: 'In progress', color: 'blue', group: 'in_progress' },
+          { value: 'Done', color: 'sage', group: 'finished' },
+        ],
+      },
+      {
+        key: 'hours',
+        label: 'Hours',
+        type: 'number',
+        numberFormat: 'plain',
+      },
+    ],
+    views: [],
+  };
+
+  it('computes reciprocal two-way relation patches across Bases and for self-relations', () => {
+    const kardiya = makeNote('Projects', 'Kardiya', { tasks: ['Task 1'] });
+    const voidle = makeNote('Projects', 'Voidle', {});
+    const epic = makeNote('Tasks', 'Epic', {});
+    const task1 = makeNote('Tasks', 'Task 1', { project: 'Kardiya' });
+    const allBases = [projectsBase, tasksBase];
+    const allNotes = [kardiya, voidle, epic, task1];
+
+    // Switch Task 1 from Kardiya -> Voidle AND attach parent_task -> Epic
+    const patches = computeTwoWayRelationSyncPatches(
+      task1,
+      { project: 'Kardiya' },
+      { project: 'Voidle', parent_task: ['Epic'] },
+      allBases,
+      allNotes
+    );
+
+    const byId = new Map(patches.map((p) => [p.noteId, p.patch]));
+    expect(byId.get(kardiya.id)).toEqual({ tasks: null });
+    expect(byId.get(voidle.id)).toEqual({ tasks: ['Task 1'] });
+    expect(byId.get(epic.id)).toEqual({ sub_task: ['Task 1'] });
+
+    // Confirm auto-pairing for parent_task <-> sub_task
+    const paired = findPairedRelation(tasksBase, tasksBase.properties[1], allBases);
+    expect(paired?.pairedProp.key).toBe('sub_task');
+  });
+
+  it('evaluates Rollups over linked records (percent_checked, sum, show_unique, count_all)', () => {
+    const t1 = makeNote('Tasks', 'T1', { status: 'Done', hours: 4 });
+    const t2 = makeNote('Tasks', 'T2', { status: 'In progress', hours: 6 });
+    const t3 = makeNote('Tasks', 'T3', { status: 'Done', hours: 2 });
+    const proj = makeNote('Projects', 'Kardiya', { tasks: ['T1', 'T2', 'T3'] });
+    const allBases = [projectsBase, tasksBase];
+    const allNotes = [proj, t1, t2, t3];
+
+    const pct = evaluateRollup(proj, projectsBase.properties[1], projectsBase, allBases, allNotes);
+    expect(pct.kind).toBe('percent');
+    expect(pct.numeric).toBe(67);
+    expect(pct.display).toBe('%67');
+
+    const totalHours = evaluateRollup(
+      proj,
+      projectsBase.properties[2],
+      projectsBase,
+      allBases,
+      allNotes
+    );
+    expect(totalHours.kind).toBe('scalar');
+    expect(totalHours.numeric).toBe(12);
+
+    const uniqueStatuses = evaluateRollup(
+      proj,
+      {
+        key: 'st_rollup',
+        label: 'Statuses',
+        type: 'rollup',
+        rollupRelationKey: 'tasks',
+        rollupTargetProperty: 'status',
+        rollupCalculation: 'show_unique',
+      },
+      projectsBase,
+      allBases,
+      allNotes
+    );
+    expect(uniqueStatuses.kind).toBe('values');
+    expect(uniqueStatuses.values).toEqual(['Done', 'In progress']);
   });
 });

@@ -6,9 +6,11 @@ import type {
   BaseFilterRule,
   BaseNumberFormat,
   BasePropertyDef,
+  BaseRollupCalculation,
   BaseSortRule,
   BaseViewConfig,
   BaseViewType,
+  NoteFrontmatter,
   NoteSummary,
   ResolvedLocale,
 } from './types';
@@ -1091,4 +1093,413 @@ export function collectSubtreeRecords(
   };
   for (const r of roots) visit(r);
   return out;
+}
+
+// ============================================================================
+// Two-Way Relation Sync & Real Notion Rollup Engine
+// ============================================================================
+
+export function resolveRelationTargetBase<
+  T extends Pick<BaseConfig, 'id' | 'name' | 'sourceFolder'>,
+>(relationTarget: string | undefined, allBases: T[]): T | undefined {
+  if (!relationTarget || !relationTarget.trim()) return undefined;
+  const lower = relationTarget.trim().toLowerCase();
+  const noExt = lower.replace(/\.base$/i, '');
+  return allBases.find((b) => {
+    const idLower = b.id.toLowerCase();
+    const idNoExt = idLower.replace(/\.base$/i, '');
+    const folderLower = getBaseSourceFolder(b).toLowerCase();
+    return (
+      idLower === lower ||
+      idNoExt === noExt ||
+      b.name.toLowerCase() === lower ||
+      (folderLower !== '' && folderLower === noExt)
+    );
+  });
+}
+
+export function resolveRelationTargetNote(
+  rawRef: string,
+  allNotes: NoteSummary[],
+  targetFolder?: string
+): NoteSummary | undefined {
+  const refKey = normalizeNoteMatchKey(
+    rawRef
+      .trim()
+      .replace(/^\[\[/, '')
+      .replace(/\]\]$/, '')
+      .split('|')[0]
+      .trim()
+  );
+  if (!refKey) return undefined;
+
+  const matches = (n: NoteSummary) =>
+    normalizeNoteMatchKey(n.id) === refKey ||
+    normalizeNoteMatchKey(n.name) === refKey ||
+    normalizeNoteMatchKey(n.title) === refKey;
+
+  if (targetFolder) {
+    const inTarget = allNotes.find(
+      (n) =>
+        (n.folder === targetFolder || n.folder.startsWith(`${targetFolder}/`)) &&
+        matches(n)
+    );
+    if (inTarget) return inTarget;
+  }
+  return allNotes.find(matches);
+}
+
+export function resolveLinkedNotes(
+  note: NoteSummary,
+  relationProp: BasePropertyDef,
+  allBases: Pick<BaseConfig, 'id' | 'name' | 'sourceFolder'>[],
+  allNotes: NoteSummary[]
+): NoteSummary[] {
+  const rawList = toStringList(note.frontmatter[relationProp.key]);
+  if (rawList.length === 0) return [];
+  const targetFolder = relationProp.relationTarget
+    ? resolveRelationFolder(relationProp.relationTarget, allBases)
+    : '';
+  const resolved: NoteSummary[] = [];
+  const seen = new Set<string>();
+  for (const ref of rawList) {
+    const match = resolveRelationTargetNote(ref, allNotes, targetFolder);
+    if (match && match.id !== note.id && !seen.has(match.id)) {
+      seen.add(match.id);
+      resolved.push(match);
+    }
+  }
+  return resolved;
+}
+
+export interface PairedRelationTarget {
+  targetBase: BaseConfig;
+  pairedProp: BasePropertyDef;
+}
+
+/**
+ * Finds the reciprocal relation property for Two-Way sync:
+ * 1. Explicit `prop.pairedRelationKey` on the target Base (or same Base for self-relations)
+ * 2. Automatic pairing for recognized self-relations (`parent_task` <-> `sub_task`) on the same Base
+ */
+export function findPairedRelation(
+  sourceBase: BaseConfig,
+  prop: BasePropertyDef,
+  allBases: BaseConfig[]
+): PairedRelationTarget | null {
+  if (prop.type !== 'relation') return null;
+
+  const isSelf = isSelfRelationProperty(prop, sourceBase, allBases);
+  const targetBase = isSelf
+    ? sourceBase
+    : resolveRelationTargetBase(prop.relationTarget, allBases);
+  if (!targetBase) return null;
+
+  if (prop.pairedRelationKey) {
+    const explicit = targetBase.properties.find(
+      (p) => p.type === 'relation' && p.key === prop.pairedRelationKey
+    );
+    if (explicit && !(isSelf && explicit.key === prop.key)) {
+      return { targetBase, pairedProp: explicit };
+    }
+  }
+
+  // Also check if target Base has a property explicitly pointing back to this property
+  const reverseExplicit = targetBase.properties.find(
+    (p) =>
+      p.type === 'relation' &&
+      p.pairedRelationKey === prop.key &&
+      !(isSelf && p.key === prop.key) &&
+      (isSelf
+        ? isSelfRelationProperty(p, sourceBase, allBases)
+        : resolveRelationTargetBase(p.relationTarget, allBases)?.id === sourceBase.id)
+  );
+  if (reverseExplicit) {
+    return { targetBase, pairedProp: reverseExplicit };
+  }
+
+  // Automatic pairing for paired self-relations (e.g. `parent_task` <-> `sub_task`)
+  if (isSelf) {
+    const dir = inferSubItemDirection(prop);
+    const companion = sourceBase.properties.find(
+      (p) =>
+        p.key !== prop.key &&
+        isSelfRelationProperty(p, sourceBase, allBases) &&
+        ((dir === 'parent' && CHILDREN_PROP_RE.test(`${p.key} ${p.label}`)) ||
+          (dir === 'children' && PARENT_PROP_RE.test(`${p.key} ${p.label}`)))
+    );
+    if (companion) {
+      return { targetBase: sourceBase, pairedProp: companion };
+    }
+  }
+
+  return null;
+}
+
+export interface TwoWayRelationSyncPatch {
+  noteId: string;
+  patch: Partial<NoteFrontmatter>;
+}
+
+/**
+ * Computes reciprocal frontmatter patches on target notes whenever a record's
+ * relation frontmatter values change (additions & removals).
+ */
+export function computeTwoWayRelationSyncPatches(
+  sourceNote: Pick<NoteSummary, 'id' | 'name' | 'title' | 'folder'>,
+  prevFrontmatter: NoteFrontmatter,
+  nextFrontmatter: NoteFrontmatter,
+  allBases: BaseConfig[],
+  allNotes: NoteSummary[]
+): TwoWayRelationSyncPatch[] {
+  const sourceBase = allBases.find(
+    (b) => getBaseSourceFolder(b) === sourceNote.folder
+  );
+  if (!sourceBase) return [];
+
+  const patchesByNoteId = new Map<string, Partial<NoteFrontmatter>>();
+
+  const queueUpdate = (
+    targetNote: NoteSummary,
+    pairedProp: BasePropertyDef,
+    action: 'add' | 'remove'
+  ) => {
+    const pending = patchesByNoteId.get(targetNote.id) || {};
+    const currentRaw =
+      pairedProp.key in pending
+        ? pending[pairedProp.key]
+        : targetNote.frontmatter[pairedProp.key];
+    const currentList = toStringList(currentRaw);
+    const sourceKeys = new Set([
+      normalizeNoteMatchKey(sourceNote.name),
+      normalizeNoteMatchKey(sourceNote.title),
+      normalizeNoteMatchKey(sourceNote.id),
+    ]);
+
+    const alreadyLinked = currentList.some((v) =>
+      sourceKeys.has(normalizeNoteMatchKey(v))
+    );
+    const isMulti = Boolean(pairedProp.multiRelation) || Array.isArray(currentRaw) || currentList.length > 1;
+
+    if (action === 'add') {
+      if (alreadyLinked) return;
+      const nextList = isMulti ? [...currentList, sourceNote.name] : [sourceNote.name];
+      pending[pairedProp.key] = isMulti ? nextList : nextList[0];
+      patchesByNoteId.set(targetNote.id, pending);
+    } else {
+      if (!alreadyLinked) return;
+      const filtered = currentList.filter(
+        (v) => !sourceKeys.has(normalizeNoteMatchKey(v))
+      );
+      if (filtered.length === 0) {
+        pending[pairedProp.key] = null;
+      } else {
+        pending[pairedProp.key] = isMulti ? filtered : filtered[0];
+      }
+      patchesByNoteId.set(targetNote.id, pending);
+    }
+  };
+
+  for (const prop of sourceBase.properties) {
+    if (prop.type !== 'relation') continue;
+    const paired = findPairedRelation(sourceBase, prop, allBases);
+    if (!paired) continue;
+
+    const prevRefs = toStringList(prevFrontmatter[prop.key]);
+    const nextRefs = toStringList(nextFrontmatter[prop.key]);
+
+    const targetFolder = getBaseSourceFolder(paired.targetBase);
+    const prevIds = new Map<string, NoteSummary>();
+    for (const ref of prevRefs) {
+      const m = resolveRelationTargetNote(ref, allNotes, targetFolder);
+      if (m && m.id !== sourceNote.id) prevIds.set(m.id, m);
+    }
+    const nextIds = new Map<string, NoteSummary>();
+    for (const ref of nextRefs) {
+      const m = resolveRelationTargetNote(ref, allNotes, targetFolder);
+      if (m && m.id !== sourceNote.id) nextIds.set(m.id, m);
+    }
+
+    for (const [id, targetNote] of nextIds) {
+      if (!prevIds.has(id)) {
+        queueUpdate(targetNote, paired.pairedProp, 'add');
+      }
+    }
+    for (const [id, targetNote] of prevIds) {
+      if (!nextIds.has(id)) {
+        queueUpdate(targetNote, paired.pairedProp, 'remove');
+      }
+    }
+  }
+
+  return Array.from(patchesByNoteId.entries()).map(([noteId, patch]) => ({
+    noteId,
+    patch,
+  }));
+}
+
+export interface RollupResult {
+  kind: 'values' | 'percent' | 'scalar' | 'empty';
+  display: string;
+  values?: string[];
+  numeric?: number;
+  targetProp?: BasePropertyDef;
+}
+
+function isStatusFinished(value: string, propDef?: BasePropertyDef): boolean {
+  const opt = propDef?.options?.find(
+    (o) => o.value.toLowerCase() === value.toLowerCase()
+  );
+  if (opt?.group) return opt.group === 'finished';
+  const v = value.toLowerCase();
+  return (
+    v.includes('done') ||
+    v.includes('finish') ||
+    v.includes('complete') ||
+    v.includes('tamam') ||
+    v.includes('bitti')
+  );
+}
+
+/**
+ * Evaluates a Notion-style Rollup property across linked records from a Relation column.
+ */
+export function evaluateRollup(
+  note: NoteSummary,
+  prop: BasePropertyDef,
+  base: BaseConfig | undefined,
+  allBases: BaseConfig[],
+  allNotes: NoteSummary[]
+): RollupResult {
+  const relProp =
+    base?.properties.find(
+      (p) => p.type === 'relation' && p.key === prop.rollupRelationKey
+    ) ||
+    base?.properties.find((p) => p.type === 'relation');
+
+  if (!relProp) {
+    return { kind: 'empty', display: '' };
+  }
+
+  const linkedNotes = resolveLinkedNotes(note, relProp, allBases, allNotes);
+  const calc: BaseRollupCalculation = prop.rollupCalculation || 'show_original';
+  const targetPropKey = prop.rollupTargetProperty || 'title';
+
+  const targetBase = isSelfRelationProperty(relProp, base || { id: '', name: '', sourceFolder: '' }, allBases)
+    ? base
+    : resolveRelationTargetBase(relProp.relationTarget, allBases);
+  const targetPropDef =
+    targetPropKey === 'title'
+      ? undefined
+      : targetBase?.properties.find((p) => p.key === targetPropKey);
+
+  if (calc === 'count_all') {
+    return {
+      kind: 'scalar',
+      display: String(linkedNotes.length),
+      numeric: linkedNotes.length,
+      targetProp: targetPropDef,
+    };
+  }
+
+  if (linkedNotes.length === 0) {
+    if (calc === 'percent_checked' || calc === 'percent_empty' || calc === 'percent_not_empty') {
+      return { kind: 'percent', display: '%0', numeric: 0, targetProp: targetPropDef };
+    }
+    if (calc === 'count_checked' || calc === 'count_values' || calc === 'count_unique' || calc === 'count_empty' || calc === 'count_not_empty') {
+      return { kind: 'scalar', display: '0', numeric: 0, targetProp: targetPropDef };
+    }
+    return { kind: 'empty', display: '', targetProp: targetPropDef };
+  }
+
+  const rawValues = linkedNotes.map((n) =>
+    getRawPropertyValue(n, targetPropKey, targetPropDef)
+  );
+  const nonEmptyValues = rawValues.filter((v) => !isRawValueEmpty(v));
+  const flatStrings: string[] = [];
+  for (const v of nonEmptyValues) {
+    if (Array.isArray(v)) {
+      for (const item of v) {
+        const s = String(item).trim();
+        if (s) flatStrings.push(s);
+      }
+    } else if (typeof v === 'boolean') {
+      flatStrings.push(v ? '✓' : '—');
+    } else {
+      const s = String(v).trim();
+      if (s) flatStrings.push(s);
+    }
+  }
+
+  if (calc === 'show_original') {
+    return {
+      kind: flatStrings.length > 0 ? 'values' : 'empty',
+      display: flatStrings.join(', '),
+      values: flatStrings,
+      targetProp: targetPropDef,
+    };
+  }
+
+  if (calc === 'show_unique') {
+    const uniq: string[] = [];
+    const seen = new Set<string>();
+    for (const s of flatStrings) {
+      const k = s.toLowerCase();
+      if (!seen.has(k)) {
+        seen.add(k);
+        uniq.push(s);
+      }
+    }
+    return {
+      kind: uniq.length > 0 ? 'values' : 'empty',
+      display: uniq.join(', '),
+      values: uniq,
+      targetProp: targetPropDef,
+    };
+  }
+
+  if (calc === 'count_checked' || calc === 'percent_checked') {
+    const checkedCount = rawValues.filter((v) => {
+      if (typeof v === 'boolean') return v === true;
+      if (targetPropDef?.type === 'status' && typeof v === 'string') {
+        return isStatusFinished(v, targetPropDef);
+      }
+      return String(v).toLowerCase() === 'true';
+    }).length;
+    if (calc === 'count_checked') {
+      return {
+        kind: 'scalar',
+        display: `${checkedCount}/${linkedNotes.length}`,
+        numeric: checkedCount,
+        targetProp: targetPropDef,
+      };
+    }
+    const pct = Math.round((checkedCount / linkedNotes.length) * 100);
+    return {
+      kind: 'percent',
+      display: `%${pct}`,
+      numeric: pct,
+      targetProp: targetPropDef,
+    };
+  }
+
+  // Delegate standard aggregations to computeColumnCalculation
+  const syntheticProp: BasePropertyDef = targetPropDef || {
+    key: targetPropKey,
+    label: targetPropKey,
+    type: targetPropKey === 'title' ? 'text' : 'text',
+  };
+  const computed = computeColumnCalculation(
+    linkedNotes,
+    syntheticProp,
+    calc as BaseCalculationType
+  );
+  const numeric = Number(computed.replace(/[^0-9.-]/g, ''));
+  const isPct = calc === 'percent_empty' || calc === 'percent_not_empty';
+  return {
+    kind: computed && computed !== '—' ? (isPct ? 'percent' : 'scalar') : 'empty',
+    display: computed === '—' ? '' : computed,
+    numeric: Number.isFinite(numeric) ? numeric : undefined,
+    targetProp: targetPropDef,
+  };
 }

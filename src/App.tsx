@@ -18,6 +18,7 @@ import type {
   MemberPermissionRole,
   NoteDocument,
   NoteFrontmatter,
+  NoteSummary,
   ResolvedLocale,
   SaveUserProfilePayload,
   TeamConfig,
@@ -53,7 +54,11 @@ import {
   resolveNoteByTarget,
   toggleMarkdownTaskAtLine,
 } from '@shared/frontmatter';
-import { evaluateFormula, noteMatchesBase } from '@shared/baseEngine';
+import {
+  computeTwoWayRelationSyncPatches,
+  evaluateFormula,
+  noteMatchesBase,
+} from '@shared/baseEngine';
 import { getVaultClient } from '@/lib/vaultClient';
 import { pickDefaultWelcomeNote } from '../electron/starterVault';
 import {
@@ -268,6 +273,8 @@ export const App: React.FC = () => {
   }, [systemPrefersDark]);
 
   const [vault, setVault] = useState<VaultIndex | null>(null);
+  const vaultRef = useRef<VaultIndex | null>(null);
+  vaultRef.current = vault;
 
   // VS Code Shell Layout State
   const [activePanel, setActivePanel] = useState<ActivityPanel>('explorer');
@@ -1888,6 +1895,46 @@ export const App: React.FC = () => {
     toggleFocusedInkMode,
   ]);
 
+  const syncTwoWayRelations = useCallback(
+    async (
+      sourceNote: Pick<NoteSummary, 'id' | 'name' | 'title' | 'folder'>,
+      prevFrontmatter: NoteFrontmatter,
+      nextFrontmatter: NoteFrontmatter
+    ) => {
+      const currentVault = vaultRef.current;
+      if (!currentVault) return;
+      const syncPatches = computeTwoWayRelationSyncPatches(
+        sourceNote,
+        prevFrontmatter,
+        nextFrontmatter,
+        currentVault.bases,
+        currentVault.notes
+      );
+      if (syncPatches.length === 0) return;
+
+      for (const { noteId: targetId, patch } of syncPatches) {
+        try {
+          const targetDoc = await client.readNote(targetId);
+          if (!targetDoc) continue;
+          const nextTargetFm: NoteFrontmatter = {
+            ...targetDoc.frontmatter,
+            ...patch,
+          };
+          const savedTarget = await client.writeNote(targetId, {
+            content: targetDoc.content,
+            frontmatter: nextTargetFm,
+          });
+          setLoadedNotes((prev) =>
+            prev[targetId] ? { ...prev, [targetId]: savedTarget } : prev
+          );
+        } catch (err) {
+          console.error('[kalem] Two-way relation sync failed for', targetId, err);
+        }
+      }
+    },
+    [client]
+  );
+
   const handleSaveNote = useCallback(
     async (
       noteId: string,
@@ -1897,6 +1944,9 @@ export const App: React.FC = () => {
     ) => {
       if (suppressedNoteSaveIdsRef.current.has(noteId)) return;
       if (!noteId.startsWith('ext::') && !canEditContentRef.current) return;
+      const prevSummary = !noteId.startsWith('ext::')
+        ? vaultRef.current?.notes.find((n) => n.id === noteId)
+        : undefined;
       const stampedFrontmatter = noteId.startsWith('ext::')
         ? frontmatter
         : applyAutoAuthorOnSave(
@@ -1919,11 +1969,18 @@ export const App: React.FC = () => {
       setOpenTabs(syncTab);
       setSplitTabs(syncTab);
       if (!noteId.startsWith('ext::')) {
+        if (prevSummary) {
+          await syncTwoWayRelations(
+            updated,
+            prevSummary.frontmatter,
+            updated.frontmatter
+          );
+        }
         const index = await client.scanVault();
         setVault(index);
       }
     },
-    [client, effectiveAuthorHandle, autoAuthorEnabled]
+    [client, effectiveAuthorHandle, autoAuthorEnabled, syncTwoWayRelations]
   );
 
   const handleSaveNoteRaw = useCallback(
@@ -2042,6 +2099,10 @@ export const App: React.FC = () => {
   const handleDeleteNote = useCallback(
     async (noteId: string) => {
       suppressStaleNoteSave(noteId);
+      const deletingSummary = vaultRef.current?.notes.find((n) => n.id === noteId);
+      if (deletingSummary) {
+        await syncTwoWayRelations(deletingSummary, deletingSummary.frontmatter, {});
+      }
       await client.deleteNote(noteId);
       closeTab(`note:${noteId}`);
       closeSplitTab(`note:${noteId}`);
@@ -2054,7 +2115,7 @@ export const App: React.FC = () => {
       const index = await client.scanVault();
       setVault(index);
     },
-    [client, closeTab, closeSplitTab]
+    [client, closeTab, closeSplitTab, syncTwoWayRelations]
   );
 
   const handleDeleteFolder = useCallback(
@@ -2153,10 +2214,11 @@ export const App: React.FC = () => {
         frontmatter: nextFm,
       });
       setLoadedNotes((prev) => (prev[noteId] ? { ...prev, [noteId]: updated } : prev));
+      await syncTwoWayRelations(updated, existing.frontmatter, updated.frontmatter);
       const index = await client.scanVault();
       setVault(index);
     },
-    [client, effectiveAuthorHandle, autoAuthorEnabled]
+    [client, effectiveAuthorHandle, autoAuthorEnabled, syncTwoWayRelations]
   );
 
   const handleCreateDatabaseRecord = useCallback(
@@ -2173,12 +2235,13 @@ export const App: React.FC = () => {
         frontmatter: stampedFrontmatter,
         content: '',
       });
+      await syncTwoWayRelations(created, {}, created.frontmatter);
       const index = await client.scanVault();
       setVault(index);
       setLoadedNotes((prev) => ({ ...prev, [created.id]: created }));
       setPeekNoteId(created.id);
     },
-    [client, effectiveAuthorHandle, autoAuthorEnabled]
+    [client, effectiveAuthorHandle, autoAuthorEnabled, syncTwoWayRelations]
   );
 
   const handleSaveCanvas = useCallback(

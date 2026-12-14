@@ -7,12 +7,19 @@ import type {
   BaseNumberFormat,
   BasePropertyDef,
   BasePropertyType,
+  BaseRollupCalculation,
   BaseViewConfig,
 } from '@shared/types';
 import { useDismissable } from '@/hooks/useDismissable';
+import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
 import { AppIcon } from '@/components/common/AppIcon';
-import { getBaseSourceFolder } from '@shared/baseEngine';
+import {
+  findPairedRelation,
+  getBaseSourceFolder,
+  isSelfRelationProperty,
+  resolveRelationTargetBase,
+} from '@shared/baseEngine';
 import { PropertyTypeIcon } from './BasePropertyCell';
 import {
   ArrowDown,
@@ -136,6 +143,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
   onChangeView,
 }) => {
   const { locale } = useI18n();
+  const { onUpdateBaseConfig } = useWorkspace();
   const isEn = locale === 'en';
   const defaultTitleLabel = isEn ? 'Note' : 'Not';
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -653,8 +661,252 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                         />
                       </button>
                     </div>
+
+                    {/* Two-Way Relation Toggle (Notion "Show on Target Base") */}
+                    {(() => {
+                      const isSelf = isSelfRelationProperty(prop, base, allBases);
+                      const targetBase = isSelf
+                        ? base
+                        : resolveRelationTargetBase(prop.relationTarget, allBases);
+                      if (!targetBase) return null;
+                      const paired = findPairedRelation(base, prop, allBases);
+                      const isTwoWay = Boolean(paired);
+
+                      const handleToggleTwoWay = () => {
+                        if (isTwoWay && paired) {
+                          // Unlink both sides
+                          if (paired.targetBase.id === base.id) {
+                            onUpdateBase({
+                              ...base,
+                              properties: base.properties.map((p) =>
+                                p.key === prop.key || p.key === paired.pairedProp.key
+                                  ? { ...p, pairedRelationKey: undefined }
+                                  : p
+                              ),
+                            });
+                          } else {
+                            updateProp({ pairedRelationKey: undefined });
+                            void onUpdateBaseConfig({
+                              ...paired.targetBase,
+                              properties: paired.targetBase.properties.map((p) =>
+                                p.key === paired.pairedProp.key
+                                  ? { ...p, pairedRelationKey: undefined }
+                                  : p
+                              ),
+                            });
+                          }
+                          return;
+                        }
+
+                        // Enable two-way: create reciprocal relation property on targetBase
+                        const baseLabel = isSelf
+                          ? isEn
+                            ? 'Related items'
+                            : 'İlişkili öğeler'
+                          : base.name;
+                        const rawKey = baseLabel
+                          .toLowerCase()
+                          .replace(/ğ/g, 'g')
+                          .replace(/ü/g, 'u')
+                          .replace(/ş/g, 's')
+                          .replace(/ı/g, 'i')
+                          .replace(/ö/g, 'o')
+                          .replace(/ç/g, 'c')
+                          .replace(/[^a-z0-9]+/g, '_')
+                          .replace(/^_+|_+$/g, '') || 'related';
+                        const existingKeys = new Set(targetBase.properties.map((p) => p.key));
+                        const reciprocalKey = existingKeys.has(rawKey)
+                          ? `${rawKey}_${Date.now().toString().slice(-3)}`
+                          : rawKey;
+
+                        const reciprocalProp: BasePropertyDef = {
+                          key: reciprocalKey,
+                          label: baseLabel,
+                          type: 'relation',
+                          relationTarget: base.id,
+                          multiRelation: true,
+                          pairedRelationKey: prop.key,
+                        };
+
+                        if (targetBase.id === base.id) {
+                          onUpdateBase({
+                            ...base,
+                            properties: [
+                              ...base.properties.map((p) =>
+                                p.key === prop.key
+                                  ? {
+                                      ...p,
+                                      relationTarget: base.id,
+                                      pairedRelationKey: reciprocalKey,
+                                    }
+                                  : p
+                              ),
+                              reciprocalProp,
+                            ],
+                          });
+                        } else {
+                          updateProp({
+                            relationTarget: targetBase.id,
+                            pairedRelationKey: reciprocalKey,
+                          });
+                          void onUpdateBaseConfig({
+                            ...targetBase,
+                            properties: [...targetBase.properties, reciprocalProp],
+                          });
+                        }
+                      };
+
+                      return (
+                        <div className="space-y-1 pt-1 border-t border-[var(--vsc-border)]/60">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-[var(--text-secondary)] truncate">
+                              {isEn
+                                ? `Two-way (${targetBase.name})`
+                                : `Çift yönlü (${targetBase.name})`}
+                            </span>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={isTwoWay}
+                              onClick={handleToggleTwoWay}
+                              className={`relative w-8 h-[18px] rounded-full transition-colors cursor-pointer shrink-0 ${
+                                isTwoWay
+                                  ? 'bg-[var(--accent)]'
+                                  : 'bg-[var(--vsc-subtle)] border border-[var(--vsc-border-strong)]'
+                              }`}
+                            >
+                              <span
+                                className={`absolute top-[2px] left-[2px] w-[14px] h-[14px] rounded-full transition-transform ${
+                                  isTwoWay
+                                    ? 'translate-x-[14px] bg-[var(--accent-fg)]'
+                                    : 'translate-x-0 bg-[var(--text-muted)]'
+                                }`}
+                              />
+                            </button>
+                          </div>
+                          {paired && (
+                            <div className="text-[10px] text-[var(--text-muted)] truncate">
+                              ↔ {paired.targetBase.name} · {paired.pairedProp.label}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
+
+                {/* Rollup Configurator (Relation -> Target Property -> Calculate) */}
+                {prop.type === 'rollup' && (() => {
+                  const relationProps = base.properties.filter((p) => p.type === 'relation');
+                  const activeRelProp =
+                    relationProps.find((p) => p.key === prop.rollupRelationKey) ||
+                    relationProps[0];
+                  const targetBase = activeRelProp
+                    ? isSelfRelationProperty(activeRelProp, base, allBases)
+                      ? base
+                      : resolveRelationTargetBase(activeRelProp.relationTarget, allBases)
+                    : undefined;
+                  const targetProps = targetBase?.properties || [];
+                  const rollupCalcs: { value: BaseRollupCalculation; label: string; enLabel: string }[] = [
+                    { value: 'show_original', label: 'Orijinali göster', enLabel: 'Show original' },
+                    { value: 'show_unique', label: 'Benzersizleri göster', enLabel: 'Show unique' },
+                    { value: 'count_all', label: 'Tümünü say', enLabel: 'Count all' },
+                    { value: 'count_values', label: 'Değerleri say', enLabel: 'Count values' },
+                    { value: 'count_unique', label: 'Benzersizleri say', enLabel: 'Count unique' },
+                    { value: 'count_checked', label: 'Tamamlananları say', enLabel: 'Count checked / done' },
+                    { value: 'percent_checked', label: '% Tamamlanan', enLabel: '% Checked / done' },
+                    { value: 'sum', label: 'Toplam (Sum)', enLabel: 'Sum' },
+                    { value: 'avg', label: 'Ortalama (Avg)', enLabel: 'Average' },
+                    { value: 'min', label: 'En küçük (Min)', enLabel: 'Min' },
+                    { value: 'max', label: 'En büyük (Max)', enLabel: 'Max' },
+                    { value: 'earliest_date', label: 'En erken tarih', enLabel: 'Earliest date' },
+                    { value: 'latest_date', label: 'En geç tarih', enLabel: 'Latest date' },
+                    { value: 'date_range', label: 'Tarih aralığı', enLabel: 'Date range' },
+                  ];
+
+                  return (
+                    <div className="space-y-2 border-t border-[var(--vsc-border)] pt-2">
+                      <div>
+                        <label className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
+                          {isEn ? 'Relation' : 'İlişki'}
+                        </label>
+                        {relationProps.length === 0 ? (
+                          <div className="text-[11px] text-[var(--text-muted)]">
+                            {isEn
+                              ? 'Add a Relation column first.'
+                              : 'Önce bir İlişki (Relation) sütunu ekleyin.'}
+                          </div>
+                        ) : (
+                          <select
+                            value={activeRelProp?.key || ''}
+                            onChange={(e) =>
+                              updateProp({
+                                rollupRelationKey: e.target.value,
+                                rollupTargetProperty: 'title',
+                              })
+                            }
+                            className="w-full px-2 py-1 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-primary)] outline-none cursor-pointer"
+                          >
+                            {relationProps.map((rp) => (
+                              <option key={rp.key} value={rp.key}>
+                                {rp.label}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+
+                      {activeRelProp && (
+                        <>
+                          <div>
+                            <label className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
+                              {isEn ? 'Property' : 'Özellik'}
+                            </label>
+                            <select
+                              value={prop.rollupTargetProperty || 'title'}
+                              onChange={(e) =>
+                                updateProp({
+                                  rollupRelationKey: activeRelProp.key,
+                                  rollupTargetProperty: e.target.value,
+                                })
+                              }
+                              className="w-full px-2 py-1 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-primary)] outline-none cursor-pointer"
+                            >
+                              <option value="title">{isEn ? 'Title' : 'Başlık'}</option>
+                              {targetProps.map((tp) => (
+                                <option key={tp.key} value={tp.key}>
+                                  {tp.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
+                              {isEn ? 'Calculate' : 'Hesapla'}
+                            </label>
+                            <select
+                              value={prop.rollupCalculation || 'show_original'}
+                              onChange={(e) =>
+                                updateProp({
+                                  rollupRelationKey: activeRelProp.key,
+                                  rollupCalculation: e.target.value as BaseRollupCalculation,
+                                })
+                              }
+                              className="w-full px-2 py-1 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-primary)] outline-none cursor-pointer"
+                            >
+                              {rollupCalcs.map((rc) => (
+                                <option key={rc.value} value={rc.value}>
+                                  {isEn ? rc.enLabel : rc.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             )}
           </div>
@@ -934,6 +1186,7 @@ export const BaseCalcPopoverButton: React.FC<{
   onChange: (next: BaseCalculationType) => void;
 }> = ({ propType, calcType, result, onChange }) => {
   const { locale } = useI18n();
+  const { onUpdateBaseConfig } = useWorkspace();
   const isEn = locale === 'en';
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });

@@ -86,6 +86,7 @@ export const BaseSubItemsTrigger: React.FC<BaseSubItemsTriggerProps> = ({
       type: 'relation',
       relationTarget: base.id,
       multiRelation: true,
+      pairedRelationKey: subKey,
     };
     const subProp: BasePropertyDef = {
       key: subKey,
@@ -93,6 +94,7 @@ export const BaseSubItemsTrigger: React.FC<BaseSubItemsTriggerProps> = ({
       type: 'relation',
       relationTarget: base.id,
       multiRelation: true,
+      pairedRelationKey: parentKey,
     };
 
     const nextViews = base.views.map((v) =>

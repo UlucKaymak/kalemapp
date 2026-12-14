@@ -203,19 +203,29 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
       buckets.set(opt.value, []);
     }
 
+    const isMultiValuedGroup =
+      tableGroupProp.type === 'multi_select' ||
+      tableGroupProp.type === 'person' ||
+      tableGroupProp.type === 'relation' ||
+      tableGroupProp.type === 'tags';
+
     for (const rec of rootRecords) {
       const raw = rec.frontmatter[tableGroupProp.key];
-      const vals = Array.isArray(raw)
+      const extracted = isMultiValuedGroup
         ? toStringList(raw)
-        : raw !== undefined && raw !== null && String(raw).trim() !== ''
-          ? [String(raw)]
-          : [EMPTY_GROUP_KEY];
-      const primary = vals[0] || EMPTY_GROUP_KEY;
-      if (!buckets.has(primary)) {
-        bucketOrder.push({ value: primary, color: 'slate' });
-        buckets.set(primary, []);
+        : Array.isArray(raw)
+          ? toStringList(raw)
+          : raw !== undefined && raw !== null && String(raw).trim() !== ''
+            ? [String(raw)]
+            : [];
+      const groupKeys = extracted.length > 0 ? extracted : [EMPTY_GROUP_KEY];
+      for (const gk of groupKeys) {
+        if (!buckets.has(gk)) {
+          bucketOrder.push({ value: gk, color: 'slate' });
+          buckets.set(gk, []);
+        }
+        buckets.get(gk)!.push(rec);
       }
-      buckets.get(primary)!.push(rec);
     }
 
     // Show non-empty groups cleanly (or all if total is 0)

@@ -25,6 +25,18 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Notion Standardında Çift Yönlü Relations, Gerçek Rollups & Çoklu Kişi Desteği
+- **İki Yönlü (Two-Way) İlişki Senkronizasyonu (`shared/types.ts`, `shared/baseEngine.ts`, `src/App.tsx`, `BaseColumnHeaderMenu.tsx`, `BaseSubItemsMenu.tsx`):**
+  - `BasePropertyDef.pairedRelationKey` eklendi; sütun menüsündeki **Çift yönlü (Hedef Base)** anahtarıyla hedef Base'de (veya aynı Base içinde self-relation olarak) karşılıklı ilişki sütunu otomatik oluşturulur.
+  - Kayıt oluşturma (`+ Alt öğe` dahil), hücre düzenleme, sayfa özellik çubuğundan kaydetme ve not silme işlemlerinde `computeTwoWayRelationSyncPatches` her iki tarafın `.md` frontmatter'ını otomatik eşzamanlı tutar (`parent_task ↔ sub_task` otomatik eşleştirilir).
+  - Relation hücrelerine çip üzeri hızlı kaldırma (`×`) ve arama kutusundan hedef Base'de doğrudan **`"<Ad>" oluştur ve bağla`** aksiyonu eklendi; Türkçe karakter/NFC eşleşmesi ve hedef klasör önceliği eklendi.
+- **Gerçek Notion Rollup Motoru (`shared/baseEngine.ts`, `BaseColumnHeaderMenu.tsx`, `BasePropertyCell.tsx`):**
+  - Eski yer tutucu `rollup` görünümü yerine gerçek `evaluateRollup` motoru (`rollupRelationKey` → `rollupTargetProperty` → `rollupCalculation`: `show_original`, `show_unique`, `count_all`, `count_checked`, `percent_checked`, `sum`, `avg`, `min`, `max`, `earliest_date`, `latest_date`, `date_range`) ve 3 adımlı sütun ayar menüsü eklendi.
+  - Yüzde hesaplamaları mini ilerleme çubuğuyla, durum/seçim özetleri hedef renkli haplarla (pills) gösterilir.
+- **Çoklu Kişi (`person`) & Çoklu Değer Gruplama (`BasePropertyCell.tsx`, `BaseTableView.tsx`):**
+  - `person` sütunları birden fazla atanan üyeyi (`Tufan İskender, UlucKaymak`) ayrı renkli avatar çipleriyle yan yana gösterir, açılır menüden çoklu seçim ve çip üzeri kaldırma destekler.
+  - Tablo gruplama (`Grupla`) `multi_select`, `person`, `relation` ve `tags` alanlarındaki çoklu değerleri her ilgili gruba yerleştirir.
+
 ### 2026-12-14 — Sağ Üst "Edited X ago" Göstergesinin Sade Metin Olarak Gösterilmesi
 - `src/components/editor/NoteEditor.tsx` güncellendi:
   - Sayfa üst sağındaki `Edited X ago` göstergesinin hap (pill) arka planı, kenarlığı, gölgesi ve iç dolgusu kaldırılarak `···` menü düğmesinin solunda yalın metin olarak hizalandı.

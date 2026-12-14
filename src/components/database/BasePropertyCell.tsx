@@ -10,10 +10,14 @@ import type {
 } from '@shared/types';
 import {
   evaluateFormula,
+  evaluateRollup,
   formatNumberValue,
+  getBaseSourceFolder,
   resolveRelationFolder,
+  resolveRelationTargetNote,
   toStringList,
 } from '@shared/baseEngine';
+import { normalizeNoteMatchKey } from '@shared/frontmatter';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
 import { useDismissable } from '@/hooks/useDismissable';
@@ -397,8 +401,15 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   onUpdateOptions,
   onOpenNote,
 }) => {
-  const { bases, members, pickAssetFile, openAsset, resolveAssetUrl, onOpenMembers } =
-    useWorkspace();
+  const {
+    bases,
+    members,
+    pickAssetFile,
+    openAsset,
+    resolveAssetUrl,
+    onOpenMembers,
+    onCreateRecord,
+  } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const [popoverOpen, setPopoverOpen] = useState(false);
@@ -1424,7 +1435,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     );
   }
 
-  // ---------- RELATION (Single & Multi-Relation) ----------
+  // ---------- RELATION (Single & Multi-Relation + Quick Remove + Create in Target) ----------
   if (prop.type === 'relation') {
     const isMulti = Boolean(prop.multiRelation) || Array.isArray(rawVal);
     const linkedList = Array.isArray(rawVal)
@@ -1446,11 +1457,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
       : allNotes.filter((n) => n.id !== note.id);
 
     const resolveTarget = (val: string) =>
-      allNotes.find(
-        (n) =>
-          n.name.toLowerCase() === val.toLowerCase() ||
-          n.title.toLowerCase() === val.toLowerCase()
-      );
+      resolveRelationTargetNote(val, allNotes, targetFolder);
 
     if (compact) {
       if (linkedList.length === 0) return null;
@@ -1476,22 +1483,62 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
 
     const q = draftInput.trim().toLowerCase();
     const filteredCandidates = candidates.filter(
-      (c) => !q || c.title.toLowerCase().includes(q)
+      (c) =>
+        !q ||
+        c.title.toLowerCase().includes(q) ||
+        c.name.toLowerCase().includes(q)
+    );
+    const hasExactMatch = Boolean(
+      q &&
+        candidates.some(
+          (c) =>
+            c.title.toLowerCase() === q || c.name.toLowerCase() === q
+        )
     );
 
-    const toggleCandidate = (candName: string) => {
+    const removeLinkedItem = (targetVal: string) => {
+      const targetKey = normalizeNoteMatchKey(targetVal);
       if (!isMulti) {
-        onUpdate({ [prop.key]: candName });
+        onUpdate({ [prop.key]: null });
+        return;
+      }
+      const next = linkedList.filter(
+        (v) => normalizeNoteMatchKey(v) !== targetKey
+      );
+      onUpdate({ [prop.key]: next.length > 0 ? next : null });
+    };
+
+    const toggleCandidate = (candName: string) => {
+      const candKey = normalizeNoteMatchKey(candName);
+      if (!isMulti) {
+        const alreadySame =
+          linkedList.length === 1 &&
+          normalizeNoteMatchKey(linkedList[0]) === candKey;
+        onUpdate({ [prop.key]: alreadySame ? null : candName });
         closePopover();
         return;
       }
       const exists = linkedList.some(
-        (v) => v.toLowerCase() === candName.toLowerCase()
+        (v) => normalizeNoteMatchKey(v) === candKey
       );
       const next = exists
-        ? linkedList.filter((v) => v.toLowerCase() !== candName.toLowerCase())
+        ? linkedList.filter((v) => normalizeNoteMatchKey(v) !== candKey)
         : [...linkedList, candName];
       onUpdate({ [prop.key]: next.length > 0 ? next : null });
+    };
+
+    const createAndLinkCandidate = async () => {
+      const cleanTitle = draftInput.trim();
+      if (!cleanTitle) return;
+      const folder = targetFolder || note.folder || '';
+      await onCreateRecord(folder, cleanTitle, { title: cleanTitle });
+      if (!isMulti) {
+        onUpdate({ [prop.key]: cleanTitle });
+        closePopover();
+      } else {
+        onUpdate({ [prop.key]: [...linkedList, cleanTitle] });
+        setDraftInput('');
+      }
     };
 
     return (
@@ -1507,27 +1554,42 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
               {linkedList.map((item) => {
                 const resolved = resolveTarget(item);
                 return (
-                  <button
+                  <span
                     key={item}
-                    type="button"
-                    onClick={() => {
-                      if (resolved && onOpenNote) onOpenNote(resolved.id);
-                      else setPopoverOpen((v) => !v);
-                    }}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--notion-hover)] hover:bg-[var(--vsc-subtle)] text-[11.5px] text-[var(--text-primary)] transition cursor-pointer max-w-[170px] outline-none"
+                    className="group/chip inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md bg-[var(--notion-hover)] hover:bg-[var(--vsc-subtle)] text-[11.5px] text-[var(--text-primary)] transition max-w-[185px]"
                   >
-                    {resolved?.icon ? (
-                      <AppIcon
-                        icon={resolved.icon}
-                        fallback="file-text"
-                        size={11}
-                        className="text-[var(--text-muted)]"
-                      />
-                    ) : (
-                      <ArrowUpRight size={11} className="text-[var(--text-muted)] shrink-0" />
-                    )}
-                    <span className="truncate">{resolved?.title || item}</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (resolved && onOpenNote) onOpenNote(resolved.id);
+                        else setPopoverOpen((v) => !v);
+                      }}
+                      className="inline-flex items-center gap-1 min-w-0 cursor-pointer outline-none"
+                    >
+                      {resolved?.icon ? (
+                        <AppIcon
+                          icon={resolved.icon}
+                          fallback="file-text"
+                          size={11}
+                          className="text-[var(--text-muted)]"
+                        />
+                      ) : (
+                        <ArrowUpRight size={11} className="text-[var(--text-muted)] shrink-0" />
+                      )}
+                      <span className="truncate">{resolved?.title || item}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removeLinkedItem(item);
+                      }}
+                      className="opacity-0 group-hover/chip:opacity-70 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0"
+                      title={isEn ? 'Unlink' : 'Bağlantıyı kaldır'}
+                    >
+                      <X size={9.5} />
+                    </button>
+                  </span>
                 );
               })}
               <button
@@ -1559,24 +1621,34 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
         </div>
 
         {popoverOpen && (
-          <FloatingPopover anchorEl={triggerRef.current} width={250} onClose={closePopover}>
+          <FloatingPopover anchorEl={triggerRef.current} width={264} onClose={closePopover}>
             <div className="px-2.5 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/70">
               <input
                 autoFocus
                 type="text"
                 value={draftInput}
                 onChange={(e) => setDraftInput(e.target.value)}
-                placeholder={isEn ? 'Search pages...' : 'Sayfa ara...'}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && draftInput.trim()) {
+                    if (filteredCandidates.length > 0 && hasExactMatch) {
+                      toggleCandidate(filteredCandidates[0].name);
+                    } else if (!hasExactMatch) {
+                      void createAndLinkCandidate();
+                    }
+                  }
+                }}
+                placeholder={isEn ? 'Search or create page...' : 'Sayfa ara veya oluştur...'}
                 className="w-full bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
               />
             </div>
-            <div className="p-1.5 max-h-52 overflow-y-auto space-y-0.5">
+            <div className="p-1.5 max-h-56 overflow-y-auto space-y-0.5">
               {filteredCandidates.map((cand) => {
-                const isSelected = linkedList.some(
-                  (v) =>
-                    cand.name.toLowerCase() === v.toLowerCase() ||
-                    cand.title.toLowerCase() === v.toLowerCase()
-                );
+                const candNameKey = normalizeNoteMatchKey(cand.name);
+                const candTitleKey = normalizeNoteMatchKey(cand.title);
+                const isSelected = linkedList.some((v) => {
+                  const vk = normalizeNoteMatchKey(v);
+                  return vk === candNameKey || vk === candTitleKey;
+                });
                 return (
                   <button
                     key={cand.id}
@@ -1597,6 +1669,20 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                   </button>
                 );
               })}
+              {draftInput.trim() && !hasExactMatch && (
+                <button
+                  type="button"
+                  onClick={() => void createAndLinkCandidate()}
+                  className="w-full text-left px-2 py-1.5 rounded-md text-xs text-[var(--accent)] hover:bg-[var(--vsc-hover)] flex items-center gap-1.5 cursor-pointer outline-none"
+                >
+                  <Plus size={12} className="shrink-0" />
+                  <span className="truncate">
+                    {isEn
+                      ? `Create "${draftInput.trim()}"`
+                      : `"${draftInput.trim()}" oluştur ve bağla`}
+                  </span>
+                </button>
+              )}
               {linkedList.length > 0 && (
                 <button
                   type="button"
@@ -1622,13 +1708,21 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     );
   }
 
-  // ---------- PERSON (Backed by Vault Members!) ----------
+  // ---------- PERSON (Multi-Person Support Backed by Vault Members!) ----------
   if (prop.type === 'person') {
-    const val = String(rawVal || '');
-    const matchedMember = resolveMemberByRef(members, val);
-    const display = matchedMember?.name || val;
-    const initials = display ? getMemberInitials(display) : '';
-    const colorStyle = matchedMember ? getMemberColorStyle(matchedMember.color) : null;
+    const selectedRaw = toStringList(rawVal);
+    const resolvedPeople = selectedRaw.map((entry) => {
+      const matched = resolveMemberByRef(members, entry);
+      const display = matched?.name || entry;
+      return {
+        raw: entry,
+        member: matched,
+        display,
+        initials: getMemberInitials(display),
+        colorStyle: matched ? getMemberColorStyle(matched.color) : null,
+      };
+    });
+
     const filteredMembers = members.filter((m) => {
       if (m.status === 'archived') return false;
       const q = draftInput.trim().toLowerCase();
@@ -1640,58 +1734,108 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
       );
     });
 
+    const commitPeopleList = (nextNames: string[]) => {
+      if (nextNames.length === 0) {
+        onUpdate({ [prop.key]: null });
+      } else if (nextNames.length === 1) {
+        onUpdate({ [prop.key]: nextNames[0] });
+      } else {
+        onUpdate({ [prop.key]: nextNames.join(', ') });
+      }
+    };
+
+    const togglePerson = (personName: string, memberId?: string) => {
+      const lower = personName.toLowerCase();
+      const existsIdx = resolvedPeople.findIndex(
+        (p) =>
+          (memberId && p.member?.id === memberId) ||
+          p.display.toLowerCase() === lower ||
+          p.raw.toLowerCase() === lower
+      );
+      if (existsIdx >= 0) {
+        const next = resolvedPeople
+          .filter((_, idx) => idx !== existsIdx)
+          .map((p) => p.display);
+        commitPeopleList(next);
+      } else {
+        commitPeopleList([...resolvedPeople.map((p) => p.display), personName]);
+      }
+    };
+
     if (compact) {
-      if (!display) return null;
+      if (resolvedPeople.length === 0) return null;
       return (
-        <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
-          <span
-            className="w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center shrink-0"
-            style={
-              colorStyle
-                ? { backgroundColor: colorStyle.bg, color: colorStyle.fg }
-                : { backgroundColor: 'var(--vsc-subtle)', color: 'var(--text-primary)' }
-            }
-          >
-            {initials}
-          </span>
-          <span>{display}</span>
-        </span>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {resolvedPeople.map((p) => (
+            <span
+              key={p.raw}
+              className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)]"
+            >
+              <span
+                className="w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center shrink-0"
+                style={
+                  p.colorStyle
+                    ? { backgroundColor: p.colorStyle.bg, color: p.colorStyle.fg }
+                    : { backgroundColor: 'var(--vsc-subtle)', color: 'var(--text-primary)' }
+                }
+              >
+                {p.initials}
+              </span>
+              <span className="truncate max-w-[110px]">{p.display}</span>
+            </span>
+          ))}
+        </div>
       );
     }
 
     return (
       <div onClick={(e) => e.stopPropagation()}>
-        <button
+        <div
           ref={(el) => {
             triggerRef.current = el;
           }}
-          type="button"
           onClick={() => setPopoverOpen((v) => !v)}
-          className="w-full flex items-center gap-1.5 rounded-md px-1 py-0.5 hover:bg-[var(--notion-hover)] cursor-pointer transition min-h-[24px] outline-none focus:outline-none text-left"
+          className="w-full flex items-center gap-1.5 flex-wrap rounded-md px-1 py-0.5 hover:bg-[var(--notion-hover)] cursor-pointer transition min-h-[24px] text-left"
         >
-          {display ? (
-            <>
+          {resolvedPeople.length > 0 ? (
+            resolvedPeople.map((p) => (
               <span
-                className="w-5 h-5 rounded-full text-[9.5px] font-bold flex items-center justify-center shrink-0"
-                style={
-                  colorStyle
-                    ? { backgroundColor: colorStyle.bg, color: colorStyle.fg }
-                    : { backgroundColor: 'var(--vsc-subtle)', color: 'var(--text-primary)' }
-                }
+                key={p.raw}
+                className="group/pchip inline-flex items-center gap-1.5 pr-1 rounded-full text-xs text-[var(--text-primary)] max-w-[165px]"
               >
-                {initials}
+                <span
+                  className="w-5 h-5 rounded-full text-[9.5px] font-bold flex items-center justify-center shrink-0"
+                  style={
+                    p.colorStyle
+                      ? { backgroundColor: p.colorStyle.bg, color: p.colorStyle.fg }
+                      : { backgroundColor: 'var(--vsc-subtle)', color: 'var(--text-primary)' }
+                  }
+                >
+                  {p.initials}
+                </span>
+                <span className="truncate">{p.display}</span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    togglePerson(p.display, p.member?.id);
+                  }}
+                  className="opacity-0 group-hover/pchip:opacity-70 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] cursor-pointer outline-none shrink-0"
+                  title={isEn ? 'Remove' : 'Kaldır'}
+                >
+                  <X size={9} />
+                </button>
               </span>
-              <span className="text-xs text-[var(--text-primary)] truncate">{display}</span>
-            </>
+            ))
           ) : (
             <span className="text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100">
               {isEn ? '@person…' : '@kişi…'}
             </span>
           )}
-        </button>
+        </div>
 
         {popoverOpen && (
-          <FloatingPopover anchorEl={triggerRef.current} width={235} onClose={closePopover}>
+          <FloatingPopover anchorEl={triggerRef.current} width={245} onClose={closePopover}>
             <div className="px-2.5 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/70">
               <input
                 autoFocus
@@ -1700,28 +1844,27 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                 onChange={(e) => setDraftInput(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && draftInput.trim()) {
-                    onUpdate({ [prop.key]: draftInput.trim() });
-                    closePopover();
+                    togglePerson(draftInput.trim());
+                    setDraftInput('');
                   }
                 }}
                 placeholder={isEn ? 'Search members or type name...' : 'Üye ara veya isim yaz...'}
                 className="w-full bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
               />
             </div>
-            <div className="p-1.5 max-h-48 overflow-y-auto space-y-0.5">
+            <div className="p-1.5 max-h-52 overflow-y-auto space-y-0.5">
               {filteredMembers.map((m) => {
-                const isSelected =
-                  matchedMember?.id === m.id ||
-                  m.name.toLowerCase() === display.toLowerCase();
+                const isSelected = resolvedPeople.some(
+                  (p) =>
+                    p.member?.id === m.id ||
+                    p.display.toLowerCase() === m.name.toLowerCase()
+                );
                 const mStyle = getMemberColorStyle(m.color);
                 return (
                   <button
                     key={m.id}
                     type="button"
-                    onClick={() => {
-                      onUpdate({ [prop.key]: m.name });
-                      closePopover();
-                    }}
+                    onClick={() => togglePerson(m.name, m.id)}
                     className="w-full text-left px-2 py-1.5 rounded-md text-xs text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] flex items-center gap-2 cursor-pointer outline-none"
                   >
                     <span
@@ -1737,11 +1880,11 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                         {m.role ? ` · ${m.role}` : ''}
                       </div>
                     </div>
-                    {isSelected && <Check size={12} className="shrink-0" />}
+                    {isSelected && <Check size={12} className="text-[var(--accent)] shrink-0" />}
                   </button>
                 );
               })}
-              {display && (
+              {resolvedPeople.length > 0 && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1750,7 +1893,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                   }}
                   className="w-full text-left px-2 py-1 rounded-md text-[11px] text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
                 >
-                  {isEn ? 'Clear' : 'Temizle'}
+                  {isEn ? 'Clear all' : 'Tümünü temizle'}
                 </button>
               )}
             </div>
@@ -2099,19 +2242,74 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     );
   }
 
-  // ---------- ROLLUP ----------
+  // ---------- ROLLUP (Real Notion Rollup over Relation Properties!) ----------
   if (prop.type === 'rollup') {
-    // Summarizes outgoing wikilinks or related notes count live
-    const relatedCount = note.outgoingLinks.length;
-    const val = rawVal !== undefined && rawVal !== null && rawVal !== ''
-      ? String(rawVal)
-      : isEn
-        ? `${relatedCount} link${relatedCount === 1 ? '' : 's'}`
-        : `${relatedCount} bağlantı`;
+    const ownerBase = bases.find((b) => getBaseSourceFolder(b) === note.folder);
+    const rollup = evaluateRollup(note, prop, ownerBase, bases, allNotes);
+
+    if (rollup.kind === 'empty') {
+      if (compact) return null;
+      return (
+        <span className="text-[11px] text-[var(--text-muted)]/60 px-1">—</span>
+      );
+    }
+
+    if (rollup.kind === 'percent' && rollup.numeric !== undefined) {
+      const pct = Math.min(100, Math.max(0, rollup.numeric));
+      return (
+        <div className="inline-flex items-center gap-2 min-w-[78px] px-1">
+          <div className="flex-1 h-1.5 rounded-full bg-[var(--vsc-subtle)] overflow-hidden min-w-[38px]">
+            <div
+              className="h-full rounded-full bg-[var(--accent)] transition-all"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+          <span className="text-[11px] font-mono-code text-[var(--text-secondary)] shrink-0">
+            {rollup.display}
+          </span>
+        </div>
+      );
+    }
+
+    if (rollup.kind === 'values' && rollup.values && rollup.values.length > 0) {
+      const tp = rollup.targetProp;
+      const isPillProp =
+        tp &&
+        (tp.type === 'status' ||
+          tp.type === 'select' ||
+          tp.type === 'multi_select' ||
+          tp.type === 'priority');
+      return (
+        <div className="flex items-center gap-1 flex-wrap px-0.5">
+          {rollup.values.slice(0, compact ? 3 : 6).map((v, idx) =>
+            isPillProp ? (
+              <TagPill
+                key={`${v}-${idx}`}
+                label={v}
+                colors={getOptionColors(tp.options, v)}
+                pill={tp.type === 'status'}
+              />
+            ) : (
+              <span
+                key={`${v}-${idx}`}
+                className="inline-flex items-center px-1.5 py-0.5 rounded bg-[var(--vsc-subtle)] text-[11px] text-[var(--text-primary)] truncate max-w-[140px]"
+              >
+                {v}
+              </span>
+            )
+          )}
+          {rollup.values.length > (compact ? 3 : 6) && (
+            <span className="text-[10px] font-mono-code text-[var(--text-muted)]">
+              +{rollup.values.length - (compact ? 3 : 6)}
+            </span>
+          )}
+        </div>
+      );
+    }
+
     return (
       <span className="inline-flex items-center gap-1 text-[11.5px] font-mono-code text-[var(--text-secondary)] px-1">
-        <Search size={11} className="opacity-60 shrink-0" />
-        <span>{val}</span>
+        <span>{rollup.display}</span>
       </span>
     );
   }
