@@ -480,8 +480,84 @@ describe('Free-Tier Realtime Yjs Collaboration Provider', () => {
 
       const filesOnDisk = await fs.readdir(tmpDir);
       expect(filesOnDisk.length).toBe(1);
+
+      // 3. Live WS push (even without source:'yjs' or skipConflictPaths) & remote delete/rename must NEVER fork Conflict pages
+      await fs.writeFile(absFile, localEdited, 'utf8');
+      const resLiveWs = await applyRemoteSyncFiles(
+        tmpDir,
+        [
+          {
+            path: nfcName,
+            content: remoteYjs + '!!',
+            hash: sha256Utf8(remoteYjs + '!!'),
+            rev: 4,
+            updatedBy: 'usr_a',
+            updatedAt: Date.now(),
+            deleted: false,
+          },
+        ],
+        resActive.updatedHashes,
+        { fromLiveWs: true }
+      );
+      expect(resLiveWs.conflicts).toEqual([]);
+
+      // 4. Remote delete (e.g. peer renamed page) must NOT leave behind a ghost Conflict duplicate
+      await fs.writeFile(absFile, localEdited, 'utf8');
+      const resDel = await applyRemoteSyncFiles(
+        tmpDir,
+        [
+          {
+            path: nfcName,
+            content: '',
+            hash: 'deleted',
+            rev: 5,
+            updatedBy: 'usr_a',
+            updatedAt: Date.now(),
+            deleted: true,
+          },
+        ],
+        resLiveWs.updatedHashes
+      );
+      expect(resDel.conflicts).toEqual([]);
+      expect((await fs.readdir(tmpDir)).length).toBe(0);
     } finally {
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  it('normalizes Turkish NFD/NFC paths and preserves content on WebSocket reconnect yjs:sync', () => {
+    const nfdPath = 'Kalemlique için yapılacaklar.md'.normalize('NFD');
+    const nfcPath = 'Kalemlique için yapılacaklar.md'.normalize('NFC');
+    const { client, emit } = createMockCollabClient();
+
+    const provider = new TeamspaceYjsProvider({
+      client,
+      notePath: nfdPath,
+      user: { userId: 'usr_a', name: 'Alice', color: 'terracotta' },
+      onSeedNeeded: () => {},
+    });
+
+    const serverDoc = new Y.Doc();
+    const p = new Y.XmlElement('paragraph');
+    p.insert(0, [new Y.XmlText('İçerik korunmalı')]);
+    serverDoc.getXmlFragment('default').insert(0, [p]);
+    const stateB64 = Buffer.from(Y.encodeStateAsUpdate(serverDoc)).toString('base64');
+
+    // First sync with NFC path matches NFD notePath
+    emit({ type: 'yjs:sync', path: nfcPath, state: stateB64 });
+    expect(provider.doc.getXmlFragment('default').toString()).toBe(
+      '<paragraph>İçerik korunmalı</paragraph>'
+    );
+
+    // Reconnect sends yjs:sync again -> must NOT wipe or double the document!
+    emit({ type: 'yjs:ws-reconnected' });
+    emit({ type: 'yjs:sync', path: nfcPath, state: stateB64 });
+    expect(provider.doc.getXmlFragment('default').length).toBe(1);
+    expect(provider.doc.getXmlFragment('default').toString()).toBe(
+      '<paragraph>İçerik korunmalı</paragraph>'
+    );
+
+    provider.destroy();
+    serverDoc.destroy();
   });
 });

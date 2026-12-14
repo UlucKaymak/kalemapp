@@ -98,7 +98,10 @@ export class TeamspaceYjsProvider {
 
   constructor(options: TeamspaceYjsProviderOptions) {
     this.client = options.client;
-    this.notePath = options.notePath;
+    this.notePath = options.notePath
+      .replace(/\\/g, '/')
+      .replace(/^\/+/, '')
+      .normalize('NFC');
     this.readOnly = Boolean(options.readOnly);
     this.onSeedNeeded = options.onSeedNeeded;
     this.onRemoteUpdate = options.onRemoteUpdate;
@@ -343,7 +346,11 @@ export class TeamspaceYjsProvider {
       return;
     }
 
-    if (event.path !== this.notePath) return;
+    const eventPath = event.path
+      .replace(/\\/g, '/')
+      .replace(/^\/+/, '')
+      .normalize('NFC');
+    if (eventPath !== this.notePath) return;
 
     if (event.type === 'yjs:sync') {
       if (this.offlineSeedTimer !== null) {
@@ -363,14 +370,11 @@ export class TeamspaceYjsProvider {
         this._applyingRemote = true;
         try {
           const frag = this.doc.getXmlFragment('default');
-          // Guard against CRDT content duplication: if our local Y.Doc was populated
-          // by an unconfirmed local seed (e.g. lost a concurrent yjs:seed race or
-          // offline fallback fired before yjs:sync) and the server does not include our
-          // clientID, clear the unconfirmed local fragment before applying canonical state.
-          if (
-            !serverHasOurClient &&
-            (this.hasUnconfirmedLocalSeed || (!this.hasLocalEdits && frag.length > 0))
-          ) {
+          // Guard against CRDT content duplication: ONLY if our local Y.Doc was populated
+          // by an unconfirmed local seed (lost concurrent yjs:seed race or offline fallback)
+          // and the server does not include our clientID, clear that unconfirmed seed first.
+          // Never clear content that came from a previous yjs:sync on WS reconnect!
+          if (!serverHasOurClient && this.hasUnconfirmedLocalSeed) {
             if (frag.length > 0) {
               this.doc.transact(() => {
                 frag.delete(0, frag.length);

@@ -52,6 +52,7 @@ import {
   fetchRemoteSpaceDetails,
   generateEd25519Seed,
   HOMESERVER_TOKENS_SECRET_KEY,
+  isConflictCopyPath,
   isSafeTrashableVaultPath,
   joinRemoteTeamspace,
   listRemoteTeamspaceInvites,
@@ -218,7 +219,21 @@ let lastFullReconcileAt = 0;
 let wsPushSeq = 0;
 const pendingSyncPushes = new Map<string, { deleted: boolean; source?: 'yjs' }>();
 const activeYjsPaths = new Set<string>();
+const recentlyLeftYjsPaths = new Map<string, number>();
 let syncStateLockChain: Promise<void> = Promise.resolve();
+
+function getYjsManagedPaths(): Set<string> {
+  const now = Date.now();
+  const out = new Set<string>(activeYjsPaths);
+  for (const [p, leftAt] of recentlyLeftYjsPaths.entries()) {
+    if (now - leftAt <= 15_000) {
+      out.add(p);
+    } else {
+      recentlyLeftYjsPaths.delete(p);
+    }
+  }
+  return out;
+}
 
 function withSyncStateLock<T>(fn: () => Promise<T>): Promise<T> {
   const run = syncStateLockChain.then(fn, fn);
@@ -696,6 +711,7 @@ function disconnectTeamspaceWebSocket(): void {
   }
   clearPendingWsPushAcks(true);
   activeYjsPaths.clear();
+  recentlyLeftYjsPaths.clear();
   teamspaceWsConnected = false;
   teamspaceWsSpaceId = '';
   teamspacePeers = [];
@@ -722,12 +738,16 @@ async function applyInlineWsFiles(
     const applied = await withSyncStateLock(async () => {
       const syncState = await readVaultSyncState(targetVault);
       const nextHashes = { ...syncState.lastSyncedHashes };
-      // Skip overwriting a local file that has an in-flight Yjs push queued on this client
+      const yjsManaged = getYjsManagedPaths();
+      // Skip overwriting a local Markdown file that has an in-flight local push queued on this client
       const filesToApply: RemoteSyncedFile[] = [];
       for (const f of files) {
         const cleanPath = normalizeTeamspacePath(f.path);
-        const isYjsManaged = f.source === 'yjs' || activeYjsPaths.has(cleanPath);
-        if (!f.deleted && isYjsManaged && pendingSyncPushes.has(cleanPath)) {
+        const isMdOrYjs =
+          /\.(md|markdown)$/i.test(cleanPath) ||
+          f.source === 'yjs' ||
+          yjsManaged.has(cleanPath);
+        if (!f.deleted && isMdOrYjs && pendingSyncPushes.has(cleanPath)) {
           nextHashes[cleanPath] = f.hash || sha256Utf8(f.content);
           continue;
         }
@@ -735,13 +755,12 @@ async function applyInlineWsFiles(
       }
       suppressWatchBriefly(700);
       const res = await applyRemoteSyncFiles(targetVault, filesToApply, nextHashes, {
-        skipConflictPaths: activeYjsPaths,
+        skipConflictPaths: yjsManaged,
+        fromLiveWs: true,
       });
       if (res.conflicts.length > 0) {
         teamspaceConflictCount += res.conflicts.length;
-        for (const conflictRel of res.conflicts) {
-          pendingSyncPushes.set(normalizeTeamspacePath(conflictRel), { deleted: false });
-        }
+        // Keep any local conflict backup strictly local — NEVER auto-push conflict copies back to teammates!
       }
       await writeVaultSyncState(targetVault, {
         ...syncState,
@@ -781,10 +800,6 @@ async function applyInlineWsFiles(
         'vault:changed',
         files.map((f) => f.path)
       );
-    }
-
-    if (applied.conflicts.length > 0) {
-      void flushTeamspacePushes();
     }
   } catch {
     // Fallback to HTTP pull if inline apply fails
@@ -1328,7 +1343,7 @@ async function syncActiveTeamspace(options?: {
           activeVaultPath,
           changesRes.files,
           nextHashes,
-          { skipConflictPaths: activeYjsPaths }
+          { skipConflictPaths: getYjsManagedPaths() }
         );
         localFilesTouched += applied.changed;
         if (applied.changed > 0) {
@@ -1337,9 +1352,7 @@ async function syncActiveTeamspace(options?: {
         nextHashes = applied.updatedHashes;
         if (applied.conflicts.length > 0) {
           teamspaceConflictCount += applied.conflicts.length;
-          for (const conflictRel of applied.conflicts) {
-            pendingSyncPushes.set(conflictRel, { deleted: false });
-          }
+          // Keep local conflict backups strictly local — never replicate conflict copies across the team!
         }
       }
       if (changesRes.rev > currentRev) {
@@ -1385,6 +1398,7 @@ async function syncActiveTeamspace(options?: {
     ) {
       const localFiles = await collectVaultSyncFiles(activeVaultPath);
       for (const f of localFiles) {
+        if (isConflictCopyPath(f.path)) continue;
         const localHash = sha256Utf8(f.content);
         if (nextHashes[f.path] !== localHash && !pendingSyncPushes.has(f.path)) {
           pendingSyncPushes.set(f.path, { deleted: false });
@@ -2096,6 +2110,7 @@ function resetTeamspaceSessionForVaultSwitch(): void {
   disconnectTeamspaceWebSocket();
   pendingSyncPushes.clear();
   activeYjsPaths.clear();
+  recentlyLeftYjsPaths.clear();
   teamspaceConflictCount = 0;
 }
 
@@ -3205,8 +3220,10 @@ function resetTeamspaceSessionForVaultSwitch(): void {
           : '';
       if (message.type === 'yjs:join' && cleanPath) {
         activeYjsPaths.add(cleanPath);
+        recentlyLeftYjsPaths.delete(cleanPath);
       } else if (message.type === 'yjs:leave' && cleanPath) {
         activeYjsPaths.delete(cleanPath);
+        recentlyLeftYjsPaths.set(cleanPath, Date.now());
       }
       if (!teamspaceWs || !teamspaceWsConnected || teamspaceWs.readyState !== 1) {
         return false;

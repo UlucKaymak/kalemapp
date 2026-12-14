@@ -766,7 +766,7 @@ export async function writeVaultSyncState(
   );
 }
 
-function isConflictCopyPath(relPath: string): boolean {
+export function isConflictCopyPath(relPath: string): boolean {
   return /\s+\(Conflict \d{4}-\d{2}-\d{2} \d{2}-\d{2}\)(?:\.[^./]+)?$/i.test(relPath);
 }
 
@@ -920,11 +920,16 @@ export async function syncVaultAssets(params: {
  * If both local and remote changed since `lastSyncedHashes`, saves a non-destructive
  * conflict copy of the local file before applying the remote content.
  */
+function stripFrontmatterBody(raw: string): string {
+  const m = raw.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/);
+  return (m ? raw.slice(m[0].length) : raw).trim();
+}
+
 export async function applyRemoteSyncFiles(
   vaultPath: string,
   files: RemoteSyncedFile[],
   lastSyncedHashes?: Record<string, string>,
-  options?: { skipConflictPaths?: Set<string> }
+  options?: { skipConflictPaths?: Set<string>; fromLiveWs?: boolean }
 ): Promise<{
   changed: number;
   conflicts: string[];
@@ -944,17 +949,21 @@ export async function applyRemoteSyncFiles(
     const existing = await fs.readFile(abs, 'utf8').catch(() => null);
     const localHash = existing !== null ? sha256Utf8(existing) : null;
     const baseHash = updatedHashes[filePath];
-    // Never fork duplicate "(Conflict ...)" pages for live Yjs-managed notes (CRDT already merges them),
-    // internal .kalem metadata, or files that are already conflict copies.
+    const isMarkdownNote = /\.(md|markdown)$/i.test(filePath);
+    // Never fork duplicate "(Conflict ...)" pages for:
+    // - live Yjs-managed notes or Markdown notes synced over live WebSocket (CRDT merges them!)
+    // - remote deletes/renames of Markdown notes (prevents ghost duplicates of renamed pages!)
+    // - internal .kalem metadata or files that are already conflict copies.
     const skipConflict =
       file.source === 'yjs' ||
       Boolean(options?.skipConflictPaths?.has(filePath)) ||
+      (isMarkdownNote && (Boolean(options?.fromLiveWs) || file.deleted)) ||
       filePath.startsWith('.kalem/') ||
       isConflictCopyPath(filePath);
 
     if (file.deleted) {
       if (existing !== null) {
-        // Preserve local unsynced edits if file was modified locally before remote delete
+        // Preserve local unsynced edits only for non-Markdown files modified locally before remote delete
         if (baseHash && localHash && localHash !== baseHash && !skipConflict) {
           const conflictRel = buildConflictFilePath(filePath);
           const conflictAbs = path.resolve(rootResolved, conflictRel);
@@ -982,14 +991,21 @@ export async function applyRemoteSyncFiles(
         continue;
       }
 
-      // Non-destructive conflict protection for non-Yjs notes/bases/canvases
+      // Skip conflict copy if two Markdown files have identical body and only differ in frontmatter metadata (e.g. last_edited_by)
+      const sameMarkdownBody =
+        isMarkdownNote &&
+        existing !== null &&
+        stripFrontmatterBody(existing) === stripFrontmatterBody(file.content);
+
+      // Non-destructive conflict protection for genuinely offline-diverged non-Yjs files
       if (
         existing !== null &&
         baseHash &&
         localHash &&
         localHash !== baseHash &&
         localHash !== remoteHash &&
-        !skipConflict
+        !skipConflict &&
+        !sameMarkdownBody
       ) {
         const conflictRel = buildConflictFilePath(filePath);
         const conflictAbs = path.resolve(rootResolved, conflictRel);
