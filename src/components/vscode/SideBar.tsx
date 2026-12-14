@@ -104,7 +104,7 @@ interface SideBarProps {
     section?: 'workbench' | 'interface' | 'templates' | 'vaults' | 'team' | 'shortcuts'
   ) => void;
   onOpenMembers?: (highlightMemberId?: string) => void;
-  onQuickCreateMember?: (name: string, role?: string) => Promise<void>;
+  onQuickInviteMember?: (email: string) => Promise<void>;
   showNewPageButton?: boolean;
   showNewCanvasButton?: boolean;
   showNewBaseButton?: boolean;
@@ -162,7 +162,7 @@ export const SideBar: React.FC<SideBarProps> = ({
   onOpenVaultProfile,
   onOpenSettings,
   onOpenMembers,
-  onQuickCreateMember,
+  onQuickInviteMember,
   showNewPageButton = true,
   showNewCanvasButton = true,
   showNewBaseButton = true,
@@ -174,8 +174,7 @@ export const SideBar: React.FC<SideBarProps> = ({
 }) => {
   const [vaultMenuOpen, setVaultMenuOpen] = useState(false);
   const [quickAddMemberOpen, setQuickAddMemberOpen] = useState(false);
-  const [quickMemberName, setQuickMemberName] = useState('');
-  const [quickMemberRole, setQuickMemberRole] = useState('');
+  const [quickInviteEmail, setQuickInviteEmail] = useState('');
   const [quickMemberSaving, setQuickMemberSaving] = useState(false);
   const vaultMenuRef = useRef<HTMLDivElement | null>(null);
   const closeVaultMenu = useCallback(() => setVaultMenuOpen(false), []);
@@ -759,14 +758,14 @@ export const SideBar: React.FC<SideBarProps> = ({
                     </span>
                   </button>
                   <div className="flex items-center gap-0.5 shrink-0">
-                    {canManageMembers && onQuickCreateMember && (
+                    {canManageMembers && onQuickInviteMember && (
                       <button
                         type="button"
                         onClick={() => {
                           setSecMembers(true);
                           setExplorerQuickAddOpen((v) => !v);
                         }}
-                        title={isEn ? 'Quick add member' : 'Hızlı üye ekle'}
+                        title={isEn ? 'Invite member by email' : 'E-posta ile üye davet et'}
                         className="p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                       >
                         <Plus size={12} />
@@ -787,20 +786,16 @@ export const SideBar: React.FC<SideBarProps> = ({
 
                 {secMembers && (
                   <div className="max-h-52 overflow-y-auto px-2 py-1.5 space-y-1">
-                    {explorerQuickAddOpen && onQuickCreateMember && (
+                    {explorerQuickAddOpen && onQuickInviteMember && (
                       <form
                         onSubmit={async (e) => {
                           e.preventDefault();
-                          const clean = quickMemberName.trim();
+                          const clean = quickInviteEmail.trim();
                           if (!clean || quickMemberSaving) return;
                           setQuickMemberSaving(true);
                           try {
-                            await onQuickCreateMember(
-                              clean,
-                              quickMemberRole.trim() || undefined
-                            );
-                            setQuickMemberName('');
-                            setQuickMemberRole('');
+                            await onQuickInviteMember(clean);
+                            setQuickInviteEmail('');
                             setExplorerQuickAddOpen(false);
                           } finally {
                             setQuickMemberSaving(false);
@@ -810,17 +805,11 @@ export const SideBar: React.FC<SideBarProps> = ({
                       >
                         <input
                           autoFocus
-                          type="text"
-                          value={quickMemberName}
-                          onChange={(e) => setQuickMemberName(e.target.value)}
-                          placeholder={isEn ? 'Member name...' : 'Üye adı...'}
-                          className="w-full px-2 py-1 rounded border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-sidebar-bg)] text-[11.5px] text-[var(--text-primary)] outline-none"
-                        />
-                        <input
-                          type="text"
-                          value={quickMemberRole}
-                          onChange={(e) => setQuickMemberRole(e.target.value)}
-                          placeholder={isEn ? 'Title (optional)' : 'Ünvan (isteğe bağlı)'}
+                          type="email"
+                          required
+                          value={quickInviteEmail}
+                          onChange={(e) => setQuickInviteEmail(e.target.value)}
+                          placeholder={isEn ? 'teammate@company.com' : 'davet@ekip.com'}
                           className="w-full px-2 py-1 rounded border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-sidebar-bg)] text-[11.5px] text-[var(--text-primary)] outline-none"
                         />
                         <div className="flex items-center justify-end gap-1">
@@ -828,8 +817,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                             type="button"
                             onClick={() => {
                               setExplorerQuickAddOpen(false);
-                              setQuickMemberName('');
-                              setQuickMemberRole('');
+                              setQuickInviteEmail('');
                             }}
                             className="px-1.5 py-0.5 rounded text-[10.5px] text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] cursor-pointer"
                           >
@@ -837,10 +825,10 @@ export const SideBar: React.FC<SideBarProps> = ({
                           </button>
                           <button
                             type="submit"
-                            disabled={quickMemberSaving || !quickMemberName.trim()}
+                            disabled={quickMemberSaving || !quickInviteEmail.includes('@')}
                             className="px-2 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-50 text-[10.5px] font-medium cursor-pointer"
                           >
-                            {isEn ? 'Add' : 'Ekle'}
+                            {isEn ? 'Invite' : 'Davet Et'}
                           </button>
                         </div>
                       </form>
@@ -990,11 +978,11 @@ export const SideBar: React.FC<SideBarProps> = ({
                 {isEn ? 'Local Identity (Who am I?)' : 'Yerel Profil (Ben Kimim?)'}
               </label>
               <div className="flex items-center gap-1">
-                {onQuickCreateMember && (
+                {canManageMembers && onQuickInviteMember && (
                   <button
                     type="button"
                     onClick={() => setQuickAddMemberOpen((v) => !v)}
-                    title={isEn ? 'Quick add member' : 'Hızlı üye ekle'}
+                    title={isEn ? 'Invite member by email' : 'E-posta ile davet et'}
                     className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer"
                   >
                     <UserPlus size={12} />
@@ -1037,30 +1025,29 @@ export const SideBar: React.FC<SideBarProps> = ({
                     ? 'No team members yet. Add yourself to use @mentions, Inbox, and auto author tracking.'
                     : 'Henüz kayıtlı üye yok. @mention, Gelen Kutusu ve otomatik yazarlık için kendini ekle.'}
                 </p>
-                {onQuickCreateMember && !quickAddMemberOpen && (
+                {canManageMembers && onQuickInviteMember && !quickAddMemberOpen && (
                   <button
                     type="button"
                     onClick={() => setQuickAddMemberOpen(true)}
                     className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer transition"
                   >
                     <UserPlus size={11} />
-                    <span>{isEn ? 'Add First Member' : 'İlk Üyeyi Ekle'}</span>
+                    <span>{isEn ? 'Invite by Email' : 'E-posta ile Davet Et'}</span>
                   </button>
                 )}
               </div>
             )}
 
-            {quickAddMemberOpen && onQuickCreateMember && (
+            {quickAddMemberOpen && onQuickInviteMember && (
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  const clean = quickMemberName.trim();
+                  const clean = quickInviteEmail.trim();
                   if (!clean || quickMemberSaving) return;
                   setQuickMemberSaving(true);
                   try {
-                    await onQuickCreateMember(clean, quickMemberRole.trim() || undefined);
-                    setQuickMemberName('');
-                    setQuickMemberRole('');
+                    await onQuickInviteMember(clean);
+                    setQuickInviteEmail('');
                     setQuickAddMemberOpen(false);
                   } finally {
                     setQuickMemberSaving(false);
@@ -1070,17 +1057,11 @@ export const SideBar: React.FC<SideBarProps> = ({
               >
                 <input
                   autoFocus
-                  type="text"
-                  value={quickMemberName}
-                  onChange={(e) => setQuickMemberName(e.target.value)}
-                  placeholder={isEn ? 'Full name (e.g. Alex)' : 'Ad soyad (örn. Uluç)'}
-                  className="w-full px-2 py-1 rounded border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)] outline-none"
-                />
-                <input
-                  type="text"
-                  value={quickMemberRole}
-                  onChange={(e) => setQuickMemberRole(e.target.value)}
-                  placeholder={isEn ? 'Role (optional)' : 'Rol (isteğe bağlı)'}
+                  type="email"
+                  required
+                  value={quickInviteEmail}
+                  onChange={(e) => setQuickInviteEmail(e.target.value)}
+                  placeholder={isEn ? 'teammate@company.com' : 'davet@ekip.com'}
                   className="w-full px-2 py-1 rounded border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-sidebar-bg)] text-xs text-[var(--text-primary)] outline-none"
                 />
                 <div className="flex items-center justify-end gap-1 pt-0.5">
@@ -1088,8 +1069,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                     type="button"
                     onClick={() => {
                       setQuickAddMemberOpen(false);
-                      setQuickMemberName('');
-                      setQuickMemberRole('');
+                      setQuickInviteEmail('');
                     }}
                     className="px-2 py-0.5 rounded text-[11px] text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] cursor-pointer"
                   >
@@ -1097,10 +1077,10 @@ export const SideBar: React.FC<SideBarProps> = ({
                   </button>
                   <button
                     type="submit"
-                    disabled={quickMemberSaving || !quickMemberName.trim()}
+                    disabled={quickMemberSaving || !quickInviteEmail.includes('@')}
                     className="px-2.5 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] disabled:opacity-50 text-[11px] font-medium cursor-pointer"
                   >
-                    {isEn ? 'Add' : 'Ekle'}
+                    {isEn ? 'Invite' : 'Davet Et'}
                   </button>
                 </div>
               </form>

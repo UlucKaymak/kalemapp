@@ -45,6 +45,8 @@ const api: KalemAPI = {
   saveTeamConfig: (patch) => ipcRenderer.invoke('team:save-config', patch),
   listMembers: (vaultPath) => ipcRenderer.invoke('team:list-members', vaultPath),
   createMember: (payload) => ipcRenderer.invoke('team:create-member', payload),
+  inviteMember: (payload) => ipcRenderer.invoke('team:invite-member', payload),
+  acceptInvite: (inviteToken) => ipcRenderer.invoke('team:accept-invite', inviteToken),
   updateMember: (payload) => ipcRenderer.invoke('team:update-member', payload),
   deleteMember: (memberId, vaultPath) =>
     ipcRenderer.invoke('team:delete-member', memberId, vaultPath),

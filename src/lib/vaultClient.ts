@@ -46,6 +46,8 @@ import {
 } from '@shared/baseEngine';
 import {
   createDefaultMembersBaseConfig,
+  deriveNameFromEmail,
+  isValidEmail,
   MEMBERS_BASE_ID,
   MEMBERS_BASE_SOURCE_FOLDER,
 } from '@shared/membersBase';
@@ -1395,6 +1397,92 @@ function createBrowserFallbackAPI(): KalemAPI {
       localStorage.setItem('kalem_browser_members', JSON.stringify(list));
       return created;
     },
+    inviteMember: async (payload) => {
+      const cleanEmail = payload.email.trim().toLowerCase();
+      if (!isValidEmail(cleanEmail)) {
+        throw new Error('Please enter a valid email address.');
+      }
+      const list = [...scan().members];
+      const existingIdx = list.findIndex(
+        (m) => m.email && m.email.trim().toLowerCase() === cleanEmail
+      );
+      const token = `inv_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
+      const now = Date.now();
+      if (existingIdx !== -1) {
+        const cur = list[existingIdx];
+        if (cur.status === 'active' || cur.status === 'invited') {
+          throw new Error(`"${cleanEmail}" is already a member or has a pending invite.`);
+        }
+        const reinvited: MemberProfile = {
+          ...cur,
+          name: payload.name?.trim() || cur.name,
+          permission: payload.permission || 'editor',
+          status: 'invited',
+          inviteToken: token,
+          invitedAt: now,
+        };
+        list[existingIdx] = reinvited;
+        localStorage.setItem('kalem_browser_members', JSON.stringify(list));
+        return reinvited;
+      }
+      const existingHandles = new Set(list.map((m) => m.handle.toLowerCase()));
+      const baseHandle =
+        slugifyHandle(payload.name?.trim() || cleanEmail.split('@')[0] || 'member') ||
+        'member';
+      let handle = baseHandle;
+      let i = 2;
+      while (existingHandles.has(handle)) {
+        handle = `${baseHandle}${i}`;
+        i += 1;
+      }
+      const colors = ['terracotta', 'sage', 'ochre', 'blue', 'plum', 'rose', 'slate'];
+      const invited: MemberProfile = {
+        id: `mem_${Math.random().toString(36).slice(2, 10)}${now.toString(36).slice(-4)}`,
+        handle,
+        name: payload.name?.trim() || deriveNameFromEmail(cleanEmail),
+        permission: payload.permission || 'editor',
+        email: cleanEmail,
+        color: colors[list.length % colors.length],
+        status: 'invited',
+        joinedAt: now,
+        inviteToken: token,
+        invitedAt: now,
+      };
+      list.push(invited);
+      localStorage.setItem('kalem_browser_members', JSON.stringify(list));
+      return invited;
+    },
+    acceptInvite: async (inviteToken) => {
+      const rawProf = localStorage.getItem('kalem_local_user_profile');
+      if (!rawProf) return null;
+      const prof = JSON.parse(rawProf) as LocalUserProfile;
+      const list = [...scan().members];
+      const cleanToken = inviteToken?.trim();
+      const cleanEmail = prof.email?.trim().toLowerCase();
+      const idx = cleanToken
+        ? list.findIndex((m) => m.status === 'invited' && m.inviteToken === cleanToken)
+        : list.findIndex(
+            (m) =>
+              m.status === 'invited' &&
+              ((m.userId && m.userId === prof.userId) ||
+                (cleanEmail && m.email && m.email.trim().toLowerCase() === cleanEmail))
+          );
+      if (idx === -1) return null;
+      const cur = list[idx];
+      const activated: MemberProfile = {
+        ...cur,
+        userId: prof.userId,
+        name: prof.displayName,
+        email: prof.email || cur.email,
+        color: prof.color || cur.color,
+        status: 'active',
+        joinedAt: Date.now(),
+        inviteToken: undefined,
+      };
+      list[idx] = activated;
+      localStorage.setItem('kalem_browser_members', JSON.stringify(list));
+      return activated;
+    },
     updateMember: async (payload) => {
       const list = [...scan().members];
       const idx = list.findIndex((m) => m.id === payload.id);
@@ -1452,7 +1540,7 @@ function createBrowserFallbackAPI(): KalemAPI {
       return true;
     },
     openExternalUrl: async (url) => {
-      if (typeof window !== 'undefined' && /^https?:\/\//i.test(url)) {
+      if (typeof window !== 'undefined' && /^(https?:\/\/|mailto:)/i.test(url)) {
         window.open(url, '_blank', 'noopener,noreferrer');
         return true;
       }

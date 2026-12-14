@@ -25,6 +25,16 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — E-posta ile Üye Daveti (`mailto:`, Davet Kodu `inv_*` & Daveti Kabul Et Akışı) (`feat/team-collaboration`)
+- **E-posta Davet Motoru (`shared/types.ts`, `shared/membersBase.ts`, `electron/vaultService.ts`, `electron/main.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
+  - `team:invite-member` ve `team:accept-invite` IPC uçları ile `app:open-external-url` içinde güvenli `mailto:` desteği eklendi.
+  - E-posta ile davet edilen her üye `.kalem/members.json` içinde `status: 'invited'` ve tek kullanımlık kriptografik `inv_*` davet koduyla kaydedilir; yinelenen e-postalar engellenir, arşivlenmiş üyeler yeniden davet edilebilir.
+  - `buildInviteEmailContent` ile varsayılan e-posta uygulamasında (`mailto:`) konu, yetki rolü, kişisel not, davet kodu ve katılım adımları hazır doldurulmuş davet e-postası oluşturulur.
+- **Davet Etme & Kabul Etme Arayüzü (`MembersView.tsx`, `SideBar.tsx`, `App.tsx`):**
+  - `MembersView` (`Üye Davet Et` + Base `+ Yeni`) ve sol Gezgin/Inbox hızlı ekleme formu doğrudan **E-posta ile Davet** akışına geçirildi: e-posta + yetki rolü + isteğe bağlı isim/not girilerek tek tıkla Mail uygulamasında açma, davet mesajını veya `inv_*` kodunu kopyalama ve bekleyen davetler için **Maili Tekrar Aç (`Resend`)** eklendi.
+  - Davetli e-postayla Vault'u açan kullanıcıya üst şeritte **"Daveti Kabul Et"** düğmesi, farklı e-postayla açan misafirlere ise **"Davet Kodu Gir (`inv_*`)"** girişi eklendi; kabul edildiğinde kullanıcının sabit `userId`, Display Name, Username ve İmleç Rengi otomatik bağlanıp `status: 'active'` olur.
+- **Testler (`tests/team.test.ts`):** E-posta doğrulama, `mailto:` içerik üretimi, yinelenen davet koruması ve tek kullanımlık davet koduyla kabul akışı doğrulandı (62/62 test geçti).
+
 ### 2026-12-14 — Vault'a Özel Sistem Üyeler Base'i (`.kalem/members.base` + `BaseView`) (`feat/team-collaboration`)
 - **Vault'a Özel Üyeler Base Motoru (`shared/membersBase.ts`, `shared/types.ts`, `electron/vaultService.ts`, `electron/main.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
   - Bir Vault Ekip Vault yapıldığında kendi içine otomatik olarak **`.kalem/members.base`** YAML Base şeması üretilir (`Tüm Üyeler` Tablo, `Yetkiye Göre` Kanban, `Duruma Göre` Kanban, `Galeri` ve `Liste` görünümleriyle; Markdown dosya ağacını kirletmez).

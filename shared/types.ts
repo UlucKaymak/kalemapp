@@ -368,6 +368,9 @@ export interface MemberProfile {
   icon?: string;
   status: MemberStatus;
   joinedAt: number;
+  inviteToken?: string;
+  invitedBy?: string;
+  invitedAt?: number;
   noteId?: string; // optional linked markdown profile note
   customFields?: Record<string, FrontmatterValue>; // user-added custom columns in Members Base
 }
@@ -386,6 +389,14 @@ export interface TeamConfig {
   membersFolder?: string;
   autoAuthorMetadata: boolean;
   updatedAt: number;
+}
+
+export interface InviteMemberPayload {
+  email: string;
+  permission?: MemberPermissionRole;
+  name?: string;
+  message?: string;
+  vaultPath?: string;
 }
 
 export interface CreateMemberPayload {
@@ -629,6 +640,8 @@ export interface KalemAPI {
   saveTeamConfig?: (patch: Partial<TeamConfig>) => Promise<TeamConfig>;
   listMembers?: (vaultPath?: string) => Promise<MemberProfile[]>;
   createMember?: (payload: CreateMemberPayload) => Promise<MemberProfile>;
+  inviteMember?: (payload: InviteMemberPayload) => Promise<MemberProfile>;
+  acceptInvite?: (inviteToken?: string) => Promise<MemberProfile | null>;
   updateMember?: (payload: UpdateMemberPayload) => Promise<MemberProfile | null>;
   deleteMember?: (memberId: string, vaultPath?: string) => Promise<boolean>;
   requestJoinTeam?: () => Promise<MemberProfile>;

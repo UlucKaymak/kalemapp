@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type {
   BaseConfig,
-  CreateMemberPayload,
+  InviteMemberPayload,
   LocalUserProfile,
   MemberPermissionRole,
   MemberProfile,
@@ -18,8 +18,10 @@ import {
   type EffectiveVaultIdentity,
 } from '@shared/permissions';
 import {
+  buildInviteEmailContent,
   createDefaultMembersBaseConfig,
   frontmatterPatchToMemberUpdate,
+  isValidEmail,
   memberToVirtualNote,
 } from '@shared/membersBase';
 import {
@@ -46,9 +48,10 @@ import {
   Eye,
   Fingerprint,
   ImagePlus,
+  Mail,
   MousePointer2,
   Pencil,
-  Plus,
+  Send,
   Settings,
   Trash2,
   UserCircle2,
@@ -71,11 +74,12 @@ interface MembersViewProps {
   currentUserHandle: string;
   highlightedMemberId?: string | null;
   onSelectCurrentUser: (handle: string) => void;
-  onCreateMember: (payload: CreateMemberPayload) => Promise<MemberProfile | null>;
+  onInviteMember: (payload: InviteMemberPayload) => Promise<MemberProfile | null>;
   onUpdateMember: (payload: UpdateMemberPayload) => Promise<MemberProfile | null>;
   onDeleteMember: (memberId: string) => Promise<boolean>;
   onSaveMembersBase: (config: BaseConfig) => Promise<void>;
   onRequestJoinTeam?: () => Promise<MemberProfile | null>;
+  onOpenExternalUrl?: (url: string) => Promise<boolean> | void;
   onOpenProfileSettings?: () => void;
   onOpenTeamSettings?: () => void;
   onOpenNote?: (noteId: string) => void;
@@ -104,9 +108,11 @@ const EMPTY_FORM: MemberFormState = {
 };
 
 export const MembersView: React.FC<MembersViewProps> = ({
+  vaultName,
   teamConfig,
   membersBase,
   allBases,
+  userProfile,
   vaultIdentity,
   rolePreview,
   onChangeRolePreview,
@@ -114,11 +120,12 @@ export const MembersView: React.FC<MembersViewProps> = ({
   currentUserHandle,
   highlightedMemberId,
   onSelectCurrentUser,
-  onCreateMember,
+  onInviteMember,
   onUpdateMember,
   onDeleteMember,
   onSaveMembersBase,
   onRequestJoinTeam,
+  onOpenExternalUrl,
   onOpenProfileSettings,
   onOpenTeamSettings,
 }) => {
@@ -126,13 +133,26 @@ export const MembersView: React.FC<MembersViewProps> = ({
   const isEn = locale === 'en';
   const { pickAssetFile, resolveAssetUrl } = useWorkspace();
 
-  const [modalMode, setModalMode] = useState<'create' | 'edit' | null>(null);
+  const [modalMode, setModalMode] = useState<'invite' | 'invite-sent' | 'edit' | null>(null);
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [form, setForm] = useState<MemberFormState>(EMPTY_FORM);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteName, setInviteName] = useState('');
+  const [invitePermission, setInvitePermission] = useState<MemberPermissionRole>('editor');
+  const [inviteMessage, setInviteMessage] = useState('');
+  const [lastInvited, setLastInvited] = useState<{
+    member: MemberProfile;
+    subject: string;
+    body: string;
+    mailtoUrl: string;
+  } | null>(null);
+  const [copiedInvitePart, setCopiedInvitePart] = useState<'code' | 'body' | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [copiedUserId, setCopiedUserId] = useState(false);
+
+  const teamDisplayName = teamConfig?.teamName?.trim() || vaultName;
 
   const canManage = vaultIdentity.canManageMembers;
   const canManageOwners = vaultIdentity.canManageOwners;
@@ -161,7 +181,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
   );
 
   const canEditModalTarget =
-    modalMode === 'create'
+    modalMode === 'invite' || modalMode === 'invite-sent'
       ? canManage
       : Boolean(
           editingMember &&
@@ -188,37 +208,25 @@ export const MembersView: React.FC<MembersViewProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [modalMode]);
 
-  const openCreateModal = (initialOverrides?: Partial<NoteFrontmatter>) => {
+  const openInviteModal = (initialOverrides?: Partial<NoteFrontmatter>) => {
     if (!canManage) return;
     setActionError(null);
     setConfirmDelete(false);
     setEditingMemberId(null);
-    const hasOwner = members.some(
-      (m) => m.permission === 'owner' && m.status !== 'archived'
-    );
+    setLastInvited(null);
+    setCopiedInvitePart(null);
     const overridePerm = String(initialOverrides?.permission || '') as MemberPermissionRole;
-    const overrideStatus = String(initialOverrides?.status || '') as MemberStatus;
-    const overrideColor = String(initialOverrides?.color || '');
-    setForm({
-      ...EMPTY_FORM,
-      permission:
-        overridePerm &&
+    setInviteEmail('');
+    setInviteName('');
+    setInviteMessage('');
+    setInvitePermission(
+      overridePerm &&
         ['owner', 'admin', 'editor', 'viewer'].includes(overridePerm) &&
         (overridePerm !== 'owner' || canManageOwners)
-          ? overridePerm
-          : hasOwner
-            ? 'editor'
-            : 'owner',
-      status:
-        overrideStatus &&
-        ['active', 'invited', 'pending', 'archived'].includes(overrideStatus)
-          ? overrideStatus
-          : 'active',
-      color:
-        overrideColor ||
-        MEMBER_COLOR_OPTIONS[members.length % MEMBER_COLOR_OPTIONS.length].id,
-    });
-    setModalMode('create');
+        ? overridePerm
+        : 'editor'
+    );
+    setModalMode('invite');
   };
 
   const openMemberModal = (m: MemberProfile) => {
@@ -243,6 +251,8 @@ export const MembersView: React.FC<MembersViewProps> = ({
     setModalMode(null);
     setEditingMemberId(null);
     setConfirmDelete(false);
+    setLastInvited(null);
+    setCopiedInvitePart(null);
     setForm(EMPTY_FORM);
   };
 
@@ -292,13 +302,13 @@ export const MembersView: React.FC<MembersViewProps> = ({
     }
   };
 
-  // BaseView "+ Yeni" (e.g. from Kanban column or Table) -> opens Add Member Modal prefilled with column group!
+  // BaseView "+ Yeni" (e.g. from Kanban column or Table) -> opens Invite Member Modal prefilled with column group!
   const handleBaseCreateRecord = async (
     _folder: string,
     _title: string,
     frontmatter: NoteFrontmatter
   ) => {
-    openCreateModal(frontmatter);
+    openInviteModal(frontmatter);
   };
 
   const handleBaseUpdateConfig = async (nextConfig: BaseConfig) => {
@@ -314,9 +324,67 @@ export const MembersView: React.FC<MembersViewProps> = ({
     }
   };
 
+  const handleSubmitInvite = async (e: React.FormEvent, openMailClient: boolean) => {
+    e.preventDefault();
+    if (!canManage) return;
+    const cleanEmail = inviteEmail.trim().toLowerCase();
+    if (!isValidEmail(cleanEmail)) {
+      setActionError(
+        isEn ? 'Please enter a valid email address.' : 'Lütfen geçerli bir e-posta adresi gir.'
+      );
+      return;
+    }
+    setSubmitting(true);
+    setActionError(null);
+    try {
+      const invited = await onInviteMember({
+        email: cleanEmail,
+        permission: invitePermission,
+        name: inviteName.trim() || undefined,
+        message: inviteMessage.trim() || undefined,
+      });
+      if (invited) {
+        const mail = buildInviteEmailContent({
+          email: cleanEmail,
+          permission: invited.permission,
+          inviteToken: invited.inviteToken,
+          teamName: teamDisplayName,
+          inviterName: userProfile?.displayName || vaultIdentity.member?.name,
+          message: inviteMessage.trim() || undefined,
+          locale,
+        });
+        setLastInvited({ member: invited, ...mail });
+        setModalMode('invite-sent');
+        if (openMailClient && onOpenExternalUrl) {
+          void onOpenExternalUrl(mail.mailtoUrl);
+        }
+      }
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Could not create invite.'
+            : 'Davet oluşturulamadı.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCopyText = async (text: string, part: 'code' | 'body') => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedInvitePart(part);
+      window.setTimeout(() => setCopiedInvitePart(null), 1600);
+    } catch {
+      // ignore
+    }
+  };
+
   const handleSubmitModal = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canEditModalTarget) return;
+    if (!canEditModalTarget || modalMode !== 'edit' || !editingMemberId) return;
     const cleanName = form.name.trim();
     const cleanHandle = sanitizeUsernameInput(form.handle);
     if (!cleanName) {
@@ -334,38 +402,23 @@ export const MembersView: React.FC<MembersViewProps> = ({
     setSubmitting(true);
     setActionError(null);
     try {
-      if (modalMode === 'edit' && editingMemberId) {
-        const prevMember = members.find((x) => x.id === editingMemberId);
-        const updated = await onUpdateMember({
-          id: editingMemberId,
-          name: cleanName,
-          handle: cleanHandle || slugifyHandle(cleanName),
-          permission: form.permission,
-          status: form.status,
-          email: form.email.trim(),
-          color: form.color,
-          avatar: form.avatar.trim(),
-        });
-        if (
-          updated &&
-          prevMember &&
-          currentUserHandle.toLowerCase() === prevMember.handle.toLowerCase()
-        ) {
-          onSelectCurrentUser(updated.handle);
-        }
-      } else {
-        const created = await onCreateMember({
-          name: cleanName,
-          handle: cleanHandle || slugifyHandle(cleanName),
-          permission: form.permission,
-          status: form.status,
-          email: form.email.trim() || undefined,
-          color: form.color,
-          avatar: form.avatar.trim() || undefined,
-        });
-        if (created && !currentUserHandle && created.status !== 'archived') {
-          onSelectCurrentUser(created.handle);
-        }
+      const prevMember = members.find((x) => x.id === editingMemberId);
+      const updated = await onUpdateMember({
+        id: editingMemberId,
+        name: cleanName,
+        handle: cleanHandle || slugifyHandle(cleanName),
+        permission: form.permission,
+        status: form.status,
+        email: form.email.trim(),
+        color: form.color,
+        avatar: form.avatar.trim(),
+      });
+      if (
+        updated &&
+        prevMember &&
+        currentUserHandle.toLowerCase() === prevMember.handle.toLowerCase()
+      ) {
+        onSelectCurrentUser(updated.handle);
       }
       closeModal();
     } catch (err) {
@@ -523,11 +576,11 @@ export const MembersView: React.FC<MembersViewProps> = ({
           {canManage && (
             <button
               type="button"
-              onClick={() => openCreateModal()}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11.5px] font-medium cursor-pointer transition"
+              onClick={() => openInviteModal()}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11.5px] font-medium cursor-pointer transition"
             >
-              <Plus size={12} />
-              <span>{isEn ? 'Add Member' : 'Üye Ekle'}</span>
+              <Mail size={12} />
+              <span>{isEn ? 'Invite Member' : 'Üye Davet Et'}</span>
             </button>
           )}
         </div>
@@ -621,7 +674,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
           allBases={[resolvedBase, ...allBases]}
           allNotes={virtualNotes}
           readOnlyOverride={!canManage}
-          onQuickAddOverride={() => openCreateModal()}
+          onQuickAddOverride={() => openInviteModal()}
           onOpenNote={(memberId) => {
             const found = members.find((m) => m.id === memberId);
             if (found) openMemberModal(found);
@@ -632,8 +685,272 @@ export const MembersView: React.FC<MembersViewProps> = ({
         />
       </div>
 
-      {/* Member Create / Edit Modal */}
-      {modalMode &&
+      {/* Invite Member by Email Modal */}
+      {modalMode === 'invite' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[210] flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-4"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) closeModal();
+            }}
+          >
+            <form
+              onSubmit={(e) => void handleSubmitInvite(e, true)}
+              style={{ boxShadow: 'var(--shadow-lg)' }}
+              className="w-full max-w-[460px] rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-[var(--text-primary)] overflow-hidden"
+            >
+              <div className="px-5 py-3.5 border-b border-[var(--vsc-border)] flex items-center justify-between gap-2">
+                <div className="text-sm font-semibold flex items-center gap-2">
+                  <Mail size={15} className="text-[var(--accent)]" />
+                  <span>{isEn ? 'Invite Member by Email' : 'E-posta ile Üye Davet Et'}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-3.5">
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                    {isEn ? 'Email Address *' : 'E-posta Adresi *'}
+                  </label>
+                  <input
+                    autoFocus
+                    type="email"
+                    required
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    placeholder="teammate@company.com"
+                    className="w-full px-3 py-2 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                      {isEn ? 'Permission Role' : 'Yetki Rolü'}
+                    </label>
+                    <select
+                      value={invitePermission}
+                      onChange={(e) =>
+                        setInvitePermission(e.target.value as MemberPermissionRole)
+                      }
+                      className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none cursor-pointer"
+                    >
+                      {MEMBER_PERMISSION_ROLES.filter(
+                        (r) => r.id !== 'owner' || canManageOwners
+                      ).map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {isEn ? r.labelEn : r.labelTr}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                      {isEn ? 'Name (optional)' : 'İsim (isteğe bağlı)'}
+                    </label>
+                    <input
+                      type="text"
+                      value={inviteName}
+                      onChange={(e) => setInviteName(e.target.value)}
+                      placeholder={isEn ? 'Auto-filled from email' : 'E-postadan otomatik'}
+                      className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none"
+                    />
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  {isEn
+                    ? getPermissionMeta(invitePermission).descEn
+                    : getPermissionMeta(invitePermission).descTr}
+                </p>
+
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                    {isEn ? 'Personal Note (optional)' : 'Davet Notu (isteğe bağlı)'}
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={inviteMessage}
+                    onChange={(e) => setInviteMessage(e.target.value)}
+                    placeholder={
+                      isEn
+                        ? 'Add a short note to include in the invite email...'
+                        : 'Davet e-postasına eklenecek kısa bir not yazabilirsin...'
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none resize-none"
+                  />
+                </div>
+              </div>
+
+              <div className="px-5 py-3 border-t border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  className="px-3 py-1.5 rounded-md border border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-secondary)] cursor-pointer transition"
+                >
+                  {isEn ? 'Cancel' : 'İptal'}
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting || !isValidEmail(inviteEmail)}
+                  onClick={(e) => void handleSubmitInvite(e, false)}
+                  className="px-3 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] disabled:opacity-55 text-xs text-[var(--text-primary)] cursor-pointer transition"
+                >
+                  {isEn ? 'Create Invite Only' : 'Sadece Davet Oluştur'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting || !isValidEmail(inviteEmail)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-55 text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
+                >
+                  <Send size={12.5} />
+                  <span>{isEn ? 'Send Email Invite' : 'Mail ile Davet Et'}</span>
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
+
+      {/* Invite Sent / Share Confirmation Modal */}
+      {modalMode === 'invite-sent' &&
+        lastInvited &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[210] flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-4"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) closeModal();
+            }}
+          >
+            <div
+              style={{ boxShadow: 'var(--shadow-lg)' }}
+              className="w-full max-w-[460px] rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-[var(--text-primary)] overflow-hidden"
+            >
+              <div className="px-5 py-3.5 border-b border-[var(--vsc-border)] flex items-center justify-between gap-2">
+                <div className="text-sm font-semibold flex items-center gap-2">
+                  <Check size={15} className="text-[var(--sage)]" />
+                  <span>{isEn ? 'Invitation Created' : 'Davet Oluşturuldu'}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] cursor-pointer"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-3.5">
+                <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/65 p-3 space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[var(--text-primary)] truncate">
+                      {lastInvited.member.email}
+                    </span>
+                    <span
+                      className="px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0"
+                      style={{
+                        backgroundColor: getPermissionMeta(
+                          lastInvited.member.permission
+                        ).badgeBg,
+                        color: getPermissionMeta(lastInvited.member.permission)
+                          .badgeFg,
+                      }}
+                    >
+                      {isEn
+                        ? getPermissionMeta(lastInvited.member.permission).labelEn
+                        : getPermissionMeta(lastInvited.member.permission).labelTr}
+                    </span>
+                  </div>
+                  {lastInvited.member.inviteToken && (
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <span className="text-[11px] text-[var(--text-muted)]">
+                        {isEn ? 'Invite Code:' : 'Davet Kodu:'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopyText(lastInvited.member.inviteToken!, 'code')
+                        }
+                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] font-mono-code text-[11px] text-[var(--accent)] cursor-pointer"
+                      >
+                        <span>{lastInvited.member.inviteToken}</span>
+                        {copiedInvitePart === 'code' ? (
+                          <Check size={11} className="text-[var(--sage)]" />
+                        ) : (
+                          <Copy size={11} />
+                        )}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onOpenExternalUrl?.(lastInvited.mailtoUrl)}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
+                  >
+                    <Mail size={13} />
+                    <span>{isEn ? 'Open Email App' : 'E-posta Uygulamasında Aç'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleCopyText(
+                        `${lastInvited.subject}\n\n${lastInvited.body}`,
+                        'body'
+                      )
+                    }
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-primary)] cursor-pointer transition"
+                  >
+                    {copiedInvitePart === 'body' ? (
+                      <Check size={13} className="text-[var(--sage)]" />
+                    ) : (
+                      <Copy size={13} />
+                    )}
+                    <span>
+                      {copiedInvitePart === 'body'
+                        ? isEn
+                          ? 'Copied!'
+                          : 'Kopyalandı!'
+                        : isEn
+                          ? 'Copy Message'
+                          : 'Mesajı Kopyala'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="px-5 py-3 border-t border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => openInviteModal()}
+                  className="text-xs text-[var(--accent)] hover:underline cursor-pointer"
+                >
+                  {isEn ? '+ Invite another member' : '+ Başka üye davet et'}
+                </button>
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  className="px-3.5 py-1.5 rounded-md bg-[var(--vsc-hover)] hover:bg-[var(--vsc-subtle)] text-xs font-medium text-[var(--text-primary)] cursor-pointer transition"
+                >
+                  {isEn ? 'Done' : 'Tamam'}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Member Edit Modal */}
+      {modalMode === 'edit' &&
         createPortal(
           <div
             className="fixed inset-0 z-[210] flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-4"
@@ -648,23 +965,15 @@ export const MembersView: React.FC<MembersViewProps> = ({
             >
               <div className="px-5 py-3.5 border-b border-[var(--vsc-border)] flex items-center justify-between gap-2">
                 <div className="text-sm font-semibold flex items-center gap-2">
-                  {modalMode === 'create' ? (
-                    <UserPlus size={15} className="text-[var(--accent)]" />
-                  ) : (
-                    <Pencil size={14} className="text-[var(--accent)]" />
-                  )}
+                  <Pencil size={14} className="text-[var(--accent)]" />
                   <span>
-                    {modalMode === 'create'
+                    {canEditModalTarget
                       ? isEn
-                        ? 'Add Member'
-                        : 'Üye Ekle'
-                      : canEditModalTarget
-                        ? isEn
-                          ? 'Edit Member'
-                          : 'Üyeyi Düzenle'
-                        : isEn
-                          ? 'Member Details'
-                          : 'Üye Bilgileri'}
+                        ? 'Edit Member'
+                        : 'Üyeyi Düzenle'
+                      : isEn
+                        ? 'Member Details'
+                        : 'Üye Bilgileri'}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
@@ -702,6 +1011,59 @@ export const MembersView: React.FC<MembersViewProps> = ({
               </div>
 
               <div className="p-5 space-y-4">
+                {/* Pending Invite Resend Strip */}
+                {editingMember?.status === 'invited' && editingMember.email && (
+                  <div className="rounded-lg border border-[var(--accent)]/40 bg-[var(--accent-soft)]/35 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Mail size={12.5} className="text-[var(--accent)] shrink-0" />
+                      <span className="truncate">
+                        {isEn ? 'Pending email invite' : 'Bekleyen e-posta daveti'}
+                        {editingMember.inviteToken ? ` · ${editingMember.inviteToken}` : ''}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {editingMember.inviteToken && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleCopyText(editingMember.inviteToken!, 'code')
+                          }
+                          className="px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11px] cursor-pointer"
+                        >
+                          {copiedInvitePart === 'code'
+                            ? isEn
+                              ? 'Copied'
+                              : 'Kopyalandı'
+                            : isEn
+                              ? 'Copy Code'
+                              : 'Kodu Kopyala'}
+                        </button>
+                      )}
+                      {onOpenExternalUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const mail = buildInviteEmailContent({
+                              email: editingMember.email!,
+                              permission: editingMember.permission,
+                              inviteToken: editingMember.inviteToken,
+                              teamName: teamDisplayName,
+                              inviterName:
+                                userProfile?.displayName || vaultIdentity.member?.name,
+                              locale,
+                            });
+                            void onOpenExternalUrl(mail.mailtoUrl);
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer"
+                        >
+                          <Send size={10.5} />
+                          <span>{isEn ? 'Resend Email' : 'Maili Tekrar Aç'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {/* Avatar + Cursor Color + Live Display Name Cursor Preview */}
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--vsc-border)]">
                   <div className="flex items-center gap-3">
@@ -1015,15 +1377,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-55 text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
                     >
                       <Check size={13} />
-                      <span>
-                        {modalMode === 'create'
-                          ? isEn
-                            ? 'Add Member'
-                            : 'Üyeyi Ekle'
-                          : isEn
-                            ? 'Save'
-                            : 'Kaydet'}
-                      </span>
+                      <span>{isEn ? 'Save' : 'Kaydet'}</span>
                     </button>
                   )}
                 </div>

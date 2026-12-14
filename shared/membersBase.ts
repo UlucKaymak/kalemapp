@@ -275,3 +275,96 @@ export function frontmatterPatchToMemberUpdate(
 
   return payload;
 }
+
+export function isValidEmail(raw: string): boolean {
+  const clean = raw.trim();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean);
+}
+
+export function deriveNameFromEmail(email: string): string {
+  const local = email.trim().split('@')[0] || 'member';
+  const words = local
+    .replace(/[._+-]+/g, ' ')
+    .replace(/\d+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return local;
+  return words
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(' ');
+}
+
+export function buildInviteEmailContent(params: {
+  email: string;
+  permission: MemberPermissionRole;
+  inviteToken?: string;
+  teamName: string;
+  inviterName?: string;
+  message?: string;
+  locale: ResolvedLocale;
+}): { subject: string; body: string; mailtoUrl: string } {
+  const isEn = params.locale === 'en';
+  const roleLabel = isEn
+    ? params.permission === 'owner'
+      ? 'Owner'
+      : params.permission === 'admin'
+        ? 'Admin'
+        : params.permission === 'viewer'
+          ? 'Viewer'
+          : 'Editor'
+    : params.permission === 'owner'
+      ? 'Sahip (Owner)'
+      : params.permission === 'admin'
+        ? 'Yönetici (Admin)'
+        : params.permission === 'viewer'
+          ? 'İzleyici (Viewer)'
+          : 'Düzenleyici (Editor)';
+
+  const subject = isEn
+    ? `Kalemlique — You're invited to "${params.teamName}" Team Vault`
+    : `Kalemlique — "${params.teamName}" Ekip Vault Daveti`;
+
+  const lines: string[] = isEn
+    ? [
+        `Hi,`,
+        ``,
+        `${params.inviterName ? `${params.inviterName} has invited` : 'You have been invited'} you to join the "${params.teamName}" Team Vault in Kalemlique as ${roleLabel}.`,
+      ]
+    : [
+        `Merhaba,`,
+        ``,
+        `${params.inviterName ? `${params.inviterName} seni` : 'Seni'} Kalemlique üzerindeki "${params.teamName}" Ekip Vault'una ${roleLabel} rolüyle davet etti.`,
+      ];
+
+  if (params.message?.trim()) {
+    lines.push('', `"${params.message.trim()}"`);
+  }
+
+  if (params.inviteToken) {
+    lines.push(
+      '',
+      isEn
+        ? `Invite Code: ${params.inviteToken}`
+        : `Davet Kodu: ${params.inviteToken}`
+    );
+  }
+
+  lines.push(
+    '',
+    isEn ? 'How to join:' : 'Nasıl katılırsın:',
+    isEn
+      ? `1. Open the shared "${params.teamName}" Vault folder in Kalemlique.`
+      : `1. Paylaşılan "${params.teamName}" Vault klasörünü Kalemlique ile aç.`,
+    isEn
+      ? `2. Make sure your email (${params.email}) is set in Settings -> My Profile, or click "Accept Invite" / enter your Invite Code.`
+      : `2. Ayarlar -> Profilim kısmında e-posta adresinin (${params.email}) kayıtlı olduğundan emin ol veya üst çubuktan "Daveti Kabul Et" / Davet Kodunu gir.`
+  );
+
+  const body = lines.join('\n');
+  const mailtoUrl = `mailto:${encodeURIComponent(params.email.trim())}?subject=${encodeURIComponent(
+    subject
+  )}&body=${encodeURIComponent(body)}`;
+
+  return { subject, body, mailtoUrl };
+}

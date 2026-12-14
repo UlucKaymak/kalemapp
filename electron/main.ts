@@ -31,6 +31,7 @@ import type {
   DatabaseConfig,
   EmbeddedBuildMeta,
   ExternalOpenTarget,
+  InviteMemberPayload,
   LocalUserProfile,
   NoteFrontmatter,
   ResolvedLocale,
@@ -56,6 +57,7 @@ import {
   writeExternalNoteRaw,
 } from './openWith';
 import {
+  acceptTeamInvite,
   clearVaultCache,
   createCanvas,
   createDatabase,
@@ -69,6 +71,7 @@ import {
   deleteNote,
   ensureBootstrapOwner,
   ensureStarterVault,
+  inviteMemberByEmail,
   listMembers,
   moveNote,
   readCanvas,
@@ -1020,6 +1023,27 @@ function registerIpcHandlers() {
   );
 
   ipcMain.handle(
+    'team:invite-member',
+    async (_event, payload: InviteMemberPayload) => {
+      const resolved = await resolveAuthorizedVaultPath(payload.vaultPath);
+      if (path.resolve(resolved) === path.resolve(activeVaultPath)) {
+        suppressWatchBriefly();
+      }
+      const inviter = await getOrCreateLocalUserProfile();
+      return inviteMemberByEmail(resolved, payload, inviter);
+    }
+  );
+
+  ipcMain.handle(
+    'team:accept-invite',
+    async (_event, inviteToken?: string) => {
+      suppressWatchBriefly();
+      const profile = await getOrCreateLocalUserProfile();
+      return acceptTeamInvite(activeVaultPath, profile, inviteToken);
+    }
+  );
+
+  ipcMain.handle(
     'team:update-member',
     async (_event, payload: UpdateMemberPayload) => {
       const resolved = await resolveAuthorizedVaultPath(payload.vaultPath);
@@ -1297,7 +1321,7 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('app:open-external-url', async (_event, rawUrl: string) => {
-    if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return false;
+    if (!rawUrl || !/^(https?:\/\/|mailto:)/i.test(rawUrl)) return false;
     try {
       await shell.openExternal(rawUrl);
       return true;

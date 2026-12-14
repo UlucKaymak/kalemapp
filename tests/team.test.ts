@@ -3,11 +3,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  acceptTeamInvite,
   clearVaultCache,
   createMember,
   createNote,
   deleteMember,
   ensureBootstrapOwner,
+  inviteMemberByEmail,
   listMembers,
   readMembersBase,
   readMembersFile,
@@ -22,7 +24,10 @@ import {
 import { getRawPropertyValue } from '../shared/baseEngine';
 import { isValidUsername, sanitizeUsernameInput } from '../shared/frontmatter';
 import {
+  buildInviteEmailContent,
+  deriveNameFromEmail,
   frontmatterPatchToMemberUpdate,
+  isValidEmail,
   MEMBERS_BASE_ID,
   MEMBERS_BASE_SOURCE_FOLDER,
   memberToVirtualNote,
@@ -289,6 +294,81 @@ describe('Per-Vault .kalem/members.json & Team Config', () => {
 
     const virtualAfter = memberToVirtualNote(updated!);
     expect(virtualAfter.frontmatter.departman).toBe('Tasarım');
+  });
+
+  it('invites members by email, builds mailto content, rejects duplicates, and activates on acceptInvite', async () => {
+    const vault = await makeTempVault();
+    const inviter = {
+      userId: 'usr_owner99',
+      username: 'uluc',
+      displayName: 'Uluç Kaymak',
+      email: 'uluc@studio.dev',
+      color: 'terracotta',
+      createdAt: 1000,
+      updatedAt: 1000,
+    };
+
+    expect(isValidEmail('deniz.kaya@studio.dev')).toBe(true);
+    expect(isValidEmail('not-an-email')).toBe(false);
+    expect(deriveNameFromEmail('deniz.kaya@studio.dev')).toBe('Deniz Kaya');
+
+    // Invalid email rejected
+    await expect(
+      inviteMemberByEmail(vault, { email: 'invalid' }, inviter)
+    ).rejects.toThrow(/valid email/i);
+
+    // Valid invite creates status: 'invited' with single-use inv_* token
+    const invited = await inviteMemberByEmail(
+      vault,
+      { email: 'Deniz.Kaya@Studio.dev', permission: 'editor' },
+      inviter
+    );
+    expect(invited.status).toBe('invited');
+    expect(invited.email).toBe('deniz.kaya@studio.dev');
+    expect(invited.name).toBe('Deniz Kaya');
+    expect(invited.permission).toBe('editor');
+    expect(invited.inviteToken?.startsWith('inv_')).toBe(true);
+
+    // Duplicate email invite rejected while pending/invited
+    await expect(
+      inviteMemberByEmail(vault, { email: 'deniz.kaya@studio.dev' }, inviter)
+    ).rejects.toThrow(/already/i);
+
+    // Builds valid mailto URL with subject, invite code, and instructions
+    const mail = buildInviteEmailContent({
+      email: invited.email!,
+      permission: invited.permission,
+      inviteToken: invited.inviteToken,
+      teamName: 'Studio',
+      inviterName: inviter.displayName,
+      message: 'Hoş geldin!',
+      locale: 'tr',
+    });
+    expect(mail.mailtoUrl.startsWith('mailto:deniz.kaya%40studio.dev?subject=')).toBe(true);
+    expect(mail.body).toContain(invited.inviteToken!);
+    expect(mail.body).toContain('Hoş geldin!');
+
+    // Teammate accepts invite via Invite Code even with a different profile email
+    const teammate = {
+      userId: 'usr_deniz01',
+      username: 'denizk',
+      displayName: 'Deniz K.',
+      email: 'personal@gmail.com',
+      color: 'blue',
+      createdAt: 2000,
+      updatedAt: 2000,
+    };
+    const activated = await acceptTeamInvite(vault, teammate, invited.inviteToken);
+    expect(activated).not.toBeNull();
+    expect(activated?.status).toBe('active');
+    expect(activated?.userId).toBe('usr_deniz01');
+    expect(activated?.name).toBe('Deniz K.');
+    expect(activated?.handle).toBe('denizk');
+    expect(activated?.inviteToken).toBeUndefined();
+
+    // Reusing the same invite code fails (single-use)
+    const reused = await acceptTeamInvite(vault, teammate, invited.inviteToken);
+    expect(reused).toBeNull();
   });
 });
 

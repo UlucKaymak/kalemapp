@@ -8,6 +8,7 @@ import type {
   CreateMemberPayload,
   DatabaseConfig,
   ExternalOpenTarget,
+  InviteMemberPayload,
   LocaleSetting,
   LocalUserProfile,
   MemberPermissionRole,
@@ -33,6 +34,7 @@ import {
   getPermissionMeta,
 } from '@/lib/memberUtils';
 import { resolveVaultIdentity } from '@shared/permissions';
+import { buildInviteEmailContent } from '@shared/membersBase';
 import {
   decodeHtmlEntities,
   getBaseMatchKeys,
@@ -251,6 +253,9 @@ export const App: React.FC = () => {
   const [vaultKind, setVaultKind] = useState<VaultKind>('personal');
   const [userProfile, setUserProfile] = useState<LocalUserProfile | null>(null);
   const [rolePreview, setRolePreview] = useState<MemberPermissionRole | null>(null);
+  const [inviteCodeOpen, setInviteCodeOpen] = useState(false);
+  const [inviteCodeDraft, setInviteCodeDraft] = useState('');
+  const [inviteCodeError, setInviteCodeError] = useState<string | null>(null);
   const [showStatusBar, setShowStatusBar] = useState<boolean>(() => {
     return localStorage.getItem('terracota_show_status_bar') === 'true';
   });
@@ -2107,14 +2112,65 @@ export const App: React.FC = () => {
     [client]
   );
 
-  const handleQuickCreateMember = useCallback(
-    async (name: string, role?: string) => {
-      const created = await handleCreateMember({ name, role });
-      if (created && !currentUserHandle) {
-        handleSelectCurrentUser(created.handle);
+  const handleInviteMember = useCallback(
+    async (payload: InviteMemberPayload) => {
+      if (!client.inviteMember) return null;
+      const invited = await client.inviteMember(payload);
+      const index = await client.scanVault();
+      setVault(index);
+      return invited;
+    },
+    [client]
+  );
+
+  const handleAcceptInvite = useCallback(
+    async (inviteToken?: string) => {
+      if (!client.acceptInvite) return null;
+      setInviteCodeError(null);
+      const activated = await client.acceptInvite(inviteToken);
+      if (!activated) {
+        if (inviteToken) {
+          setInviteCodeError(
+            locale === 'en'
+              ? 'Invalid or already used invite code.'
+              : 'Geçersiz veya kullanılmış davet kodu.'
+          );
+        }
+        return null;
+      }
+      setInviteCodeOpen(false);
+      setInviteCodeDraft('');
+      const index = await client.scanVault();
+      setVault(index);
+      return activated;
+    },
+    [client, locale]
+  );
+
+  const handleQuickInviteMember = useCallback(
+    async (email: string) => {
+      const invited = await handleInviteMember({ email, permission: 'editor' });
+      if (invited && client.openExternalUrl) {
+        const mail = buildInviteEmailContent({
+          email: invited.email || email,
+          permission: invited.permission,
+          inviteToken: invited.inviteToken,
+          teamName: vault?.teamConfig?.teamName || vault?.vaultName || 'Kalemlique',
+          inviterName: userProfile?.displayName || vaultIdentity.member?.name,
+          locale,
+        });
+        void client.openExternalUrl(mail.mailtoUrl);
       }
     },
-    [handleCreateMember, currentUserHandle, handleSelectCurrentUser]
+    [
+      handleInviteMember,
+      client,
+      vault?.teamConfig?.teamName,
+      vault?.vaultName,
+      userProfile?.displayName,
+      vaultIdentity.member?.name,
+      locale,
+    ]
   );
 
   // Native Electron Application Menu IPC Actions
@@ -2661,43 +2717,58 @@ export const App: React.FC = () => {
             onOpenVaultProfile={handleOpenVaultProfile}
             onOpenSettings={openSettingsTab}
             onOpenMembers={(id) => openMembersTab(id)}
-            onQuickCreateMember={handleQuickCreateMember}
+            onQuickInviteMember={handleQuickInviteMember}
             onStartResize={handleStartResize}
           />
         )}
 
         {/* Main Editor Group + Optional Split Editor Group + Collapsible Bottom Panel */}
         <main className="relative flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--vsc-editor-bg)]">
-          {/* Team Vault Read-Only / Guest / Pending / Role Preview Banner */}
+          {/* Team Vault Invited / Read-Only / Guest / Pending / Role Preview Banner */}
           {vaultKind === 'team' &&
-            (vaultIdentity.isReadOnly || vaultIdentity.isPreviewingRole) && (
+            (vaultIdentity.member?.status === 'invited' ||
+              vaultIdentity.isReadOnly ||
+              vaultIdentity.isPreviewingRole) && (
               <div className="shrink-0 px-4 py-1.5 border-b border-[var(--vsc-border)] bg-[var(--accent-soft)]/55 text-[11.5px] text-[var(--text-primary)] flex flex-wrap items-center justify-between gap-2">
                 <span className="truncate">
-                  {vaultIdentity.isPreviewingRole
+                  {vaultIdentity.member?.status === 'invited'
                     ? locale === 'en'
-                      ? `Role Preview Active: ${getPermissionMeta(vaultIdentity.effectivePermission).labelEn}${
-                          vaultIdentity.isReadOnly ? ' (Read-Only)' : ''
-                        }`
-                      : `Rol Önizleme Aktif: ${getPermissionMeta(vaultIdentity.effectivePermission).labelTr}${
-                          vaultIdentity.isReadOnly ? ' (Salt Okunur)' : ''
-                        }`
-                    : vaultIdentity.mode === 'guest'
+                      ? `You've been invited to this Team Vault as ${getPermissionMeta(vaultIdentity.member.permission).labelEn}.`
+                      : `Bu Ekip Vault'una ${getPermissionMeta(vaultIdentity.member.permission).labelTr} olarak davet edildin.`
+                    : vaultIdentity.isPreviewingRole
                       ? locale === 'en'
-                        ? 'Read-Only Guest — Your User ID is not a member of this Team Vault yet.'
-                        : 'Salt Okunur (Misafir) — User ID\'in bu Ekip Vault\'unda henüz üye değil.'
-                      : vaultIdentity.mode === 'pending'
+                        ? `Role Preview Active: ${getPermissionMeta(vaultIdentity.effectivePermission).labelEn}${
+                            vaultIdentity.isReadOnly ? ' (Read-Only)' : ''
+                          }`
+                        : `Rol Önizleme Aktif: ${getPermissionMeta(vaultIdentity.effectivePermission).labelTr}${
+                            vaultIdentity.isReadOnly ? ' (Salt Okunur)' : ''
+                          }`
+                      : vaultIdentity.mode === 'guest'
                         ? locale === 'en'
-                          ? 'Read-Only — Your join request is awaiting Owner/Admin approval.'
-                          : 'Salt Okunur — Katılım isteğin Sahip/Yönetici onayı bekliyor.'
-                        : vaultIdentity.mode === 'archived'
+                          ? 'Read-Only Guest — Your User ID is not a member of this Team Vault yet.'
+                          : 'Salt Okunur (Misafir) — User ID\'in bu Ekip Vault\'unda henüz üye değil.'
+                        : vaultIdentity.mode === 'pending'
                           ? locale === 'en'
-                            ? 'Read-Only — Your membership in this Vault is archived.'
-                            : 'Salt Okunur — Bu Vault\'taki üyeliğin arşivlenmiş durumda.'
-                          : locale === 'en'
-                            ? 'Read-Only (Viewer) — You have view-only permission in this Team Vault.'
-                            : 'Salt Okunur (İzleyici) — Bu Ekip Vault\'unda yalnızca okuma yetkin var.'}
+                            ? 'Read-Only — Your join request is awaiting Owner/Admin approval.'
+                            : 'Salt Okunur — Katılım isteğin Sahip/Yönetici onayı bekliyor.'
+                          : vaultIdentity.mode === 'archived'
+                            ? locale === 'en'
+                              ? 'Read-Only — Your membership in this Vault is archived.'
+                              : 'Salt Okunur — Bu Vault\'taki üyeliğin arşivlenmiş durumda.'
+                            : locale === 'en'
+                              ? 'Read-Only (Viewer) — You have view-only permission in this Team Vault.'
+                              : 'Salt Okunur (İzleyici) — Bu Ekip Vault\'unda yalnızca okuma yetkin var.'}
                 </span>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                  {vaultIdentity.member?.status === 'invited' && (
+                    <button
+                      type="button"
+                      onClick={() => void handleAcceptInvite()}
+                      className="px-2.5 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer"
+                    >
+                      {locale === 'en' ? 'Accept Invite' : 'Daveti Kabul Et'}
+                    </button>
+                  )}
                   {vaultIdentity.isPreviewingRole && (
                     <button
                       type="button"
@@ -2708,13 +2779,57 @@ export const App: React.FC = () => {
                     </button>
                   )}
                   {vaultIdentity.mode === 'guest' && (
-                    <button
-                      type="button"
-                      onClick={() => void handleRequestJoinTeam()}
-                      className="px-2.5 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer"
-                    >
-                      {locale === 'en' ? 'Request to Join' : 'Katılım İsteği Gönder'}
-                    </button>
+                    <>
+                      {inviteCodeOpen ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            if (inviteCodeDraft.trim()) {
+                              void handleAcceptInvite(inviteCodeDraft.trim());
+                            }
+                          }}
+                          className="inline-flex items-center gap-1"
+                        >
+                          <input
+                            autoFocus
+                            type="text"
+                            value={inviteCodeDraft}
+                            onChange={(e) => {
+                              setInviteCodeDraft(e.target.value);
+                              setInviteCodeError(null);
+                            }}
+                            placeholder="inv_..."
+                            className="w-32 px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] font-mono-code text-[11px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                          />
+                          <button
+                            type="submit"
+                            className="px-2 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer"
+                          >
+                            {locale === 'en' ? 'Join' : 'Katıl'}
+                          </button>
+                          {inviteCodeError && (
+                            <span className="text-[10.5px] text-[var(--crimson)]">
+                              {inviteCodeError}
+                            </span>
+                          )}
+                        </form>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setInviteCodeOpen(true)}
+                          className="px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]/80 hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer"
+                        >
+                          {locale === 'en' ? 'Enter Invite Code' : 'Davet Kodu Gir'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void handleRequestJoinTeam()}
+                        className="px-2.5 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer"
+                      >
+                        {locale === 'en' ? 'Request to Join' : 'Katılım İsteği Gönder'}
+                      </button>
+                    </>
                   )}
                   <button
                     type="button"
@@ -2917,11 +3032,12 @@ export const App: React.FC = () => {
                     currentUserHandle={effectiveAuthorHandle}
                     highlightedMemberId={highlightedMemberId}
                     onSelectCurrentUser={handleSelectCurrentUser}
-                    onCreateMember={handleCreateMember}
+                    onInviteMember={handleInviteMember}
                     onUpdateMember={handleUpdateMember}
                     onDeleteMember={handleDeleteMember}
                     onSaveMembersBase={handleSaveMembersBase}
                     onRequestJoinTeam={handleRequestJoinTeam}
+                    onOpenExternalUrl={(url) => client.openExternalUrl?.(url)}
                     onOpenProfileSettings={() => openSettingsTab('profile', 'primary')}
                     onOpenTeamSettings={() => openSettingsTab('team', 'primary')}
                     onOpenNote={openNote}
@@ -3209,11 +3325,12 @@ export const App: React.FC = () => {
                           currentUserHandle={effectiveAuthorHandle}
                           highlightedMemberId={highlightedMemberId}
                           onSelectCurrentUser={handleSelectCurrentUser}
-                          onCreateMember={handleCreateMember}
+                          onInviteMember={handleInviteMember}
                           onUpdateMember={handleUpdateMember}
                           onDeleteMember={handleDeleteMember}
                           onSaveMembersBase={handleSaveMembersBase}
                           onRequestJoinTeam={handleRequestJoinTeam}
+                          onOpenExternalUrl={(url) => client.openExternalUrl?.(url)}
                           onOpenProfileSettings={() => openSettingsTab('profile', 'split')}
                           onOpenTeamSettings={() => openSettingsTab('team', 'split')}
                           onOpenNote={(id) => openNote(id, 'split')}

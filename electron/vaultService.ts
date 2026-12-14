@@ -10,6 +10,7 @@ import type {
   CanvasSummary,
   CreateMemberPayload,
   InkDocument,
+  InviteMemberPayload,
   LocalUserProfile,
   MemberPermissionRole,
   MemberProfile,
@@ -48,6 +49,8 @@ import {
 } from '../shared/baseEngine';
 import {
   createDefaultMembersBaseConfig,
+  deriveNameFromEmail,
+  isValidEmail,
   MEMBERS_BASE_ID,
   MEMBERS_BASE_SOURCE_FOLDER,
 } from '../shared/membersBase';
@@ -1350,6 +1353,18 @@ function normalizeMemberEntry(raw: unknown, index: number): MemberProfile | null
       typeof obj.joinedAt === 'number' && Number.isFinite(obj.joinedAt)
         ? obj.joinedAt
         : Date.now(),
+    inviteToken:
+      typeof obj.inviteToken === 'string' && obj.inviteToken.trim()
+        ? obj.inviteToken.trim()
+        : undefined,
+    invitedBy:
+      typeof obj.invitedBy === 'string' && obj.invitedBy.trim()
+        ? obj.invitedBy.trim()
+        : undefined,
+    invitedAt:
+      typeof obj.invitedAt === 'number' && Number.isFinite(obj.invitedAt)
+        ? obj.invitedAt
+        : undefined,
     noteId: typeof obj.noteId === 'string' && obj.noteId.trim() ? obj.noteId.trim() : undefined,
     customFields:
       obj.customFields &&
@@ -1815,6 +1830,127 @@ export async function deleteMember(
   const next = members.filter((m) => m.id !== memberId);
   await writeMembersFile(vaultPath, next);
   return true;
+}
+
+export async function inviteMemberByEmail(
+  vaultPath: string,
+  payload: InviteMemberPayload,
+  inviter?: LocalUserProfile | null
+): Promise<MemberProfile> {
+  const cleanEmail = payload.email.trim().toLowerCase();
+  if (!isValidEmail(cleanEmail)) {
+    throw new Error('Please enter a valid email address.');
+  }
+
+  const members = await loadMembersForMutation(vaultPath);
+  const existingIdx = members.findIndex(
+    (m) => m.email && m.email.trim().toLowerCase() === cleanEmail
+  );
+
+  const permission = normalizePermission(payload.permission, 'editor');
+  const inviteToken = `inv_${crypto.randomBytes(6).toString('hex')}`;
+  const invitedBy = inviter?.displayName || inviter?.username || undefined;
+  const now = Date.now();
+
+  if (existingIdx !== -1) {
+    const existing = members[existingIdx];
+    if (existing.status === 'active' || existing.status === 'invited') {
+      throw new Error(`"${cleanEmail}" is already a member or has a pending invite.`);
+    }
+    const reinvited: MemberProfile = {
+      ...existing,
+      name: payload.name?.trim() || existing.name,
+      email: cleanEmail,
+      permission,
+      status: 'invited',
+      inviteToken,
+      invitedBy,
+      invitedAt: now,
+    };
+    members[existingIdx] = reinvited;
+    await writeMembersFile(vaultPath, members);
+    return reinvited;
+  }
+
+  const displayName = payload.name?.trim() || deriveNameFromEmail(cleanEmail);
+  const existingHandles = new Set(members.map((m) => m.handle.toLowerCase()));
+  const baseHandle =
+    slugifyHandle(payload.name?.trim() || cleanEmail.split('@')[0] || 'member') ||
+    'member';
+  let handle = baseHandle;
+  let suffix = 2;
+  while (existingHandles.has(handle)) {
+    handle = `${baseHandle}${suffix}`;
+    suffix += 1;
+  }
+
+  const color =
+    MEMBER_COLOR_PALETTE[members.length % MEMBER_COLOR_PALETTE.length];
+
+  const invited: MemberProfile = {
+    id: `mem_${crypto.randomBytes(6).toString('hex')}`,
+    handle,
+    name: displayName,
+    permission,
+    email: cleanEmail,
+    color,
+    status: 'invited',
+    joinedAt: now,
+    inviteToken,
+    invitedBy,
+    invitedAt: now,
+  };
+
+  members.push(invited);
+  await writeMembersFile(vaultPath, members);
+  return invited;
+}
+
+export async function acceptTeamInvite(
+  vaultPath: string,
+  user: LocalUserProfile,
+  inviteToken?: string
+): Promise<MemberProfile | null> {
+  const members = await loadMembersForMutation(vaultPath);
+  const cleanToken = inviteToken?.trim();
+  const cleanEmail = user.email?.trim().toLowerCase();
+
+  let idx = -1;
+  if (cleanToken) {
+    idx = members.findIndex(
+      (m) => m.status === 'invited' && m.inviteToken === cleanToken
+    );
+  } else {
+    idx = members.findIndex(
+      (m) =>
+        m.status === 'invited' &&
+        ((m.userId && m.userId === user.userId) ||
+          (cleanEmail && m.email && m.email.trim().toLowerCase() === cleanEmail))
+    );
+  }
+  if (idx === -1) return null;
+
+  const target = members[idx];
+  const candidateHandle = slugifyHandle(user.username || user.displayName) || target.handle;
+  const handleCollision = members.some(
+    (m) => m.id !== target.id && m.handle.toLowerCase() === candidateHandle.toLowerCase()
+  );
+
+  const activated: MemberProfile = {
+    ...target,
+    userId: user.userId,
+    name: user.displayName,
+    handle: handleCollision ? target.handle : candidateHandle,
+    email: user.email || target.email,
+    color: user.color || target.color,
+    avatar: user.avatar ?? target.avatar,
+    status: 'active',
+    joinedAt: Date.now(),
+    inviteToken: undefined,
+  };
+  members[idx] = activated;
+  await writeMembersFile(vaultPath, members);
+  return activated;
 }
 
 export async function ensureBootstrapOwner(
