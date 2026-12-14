@@ -1570,7 +1570,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                     {prof.name}
                                   </span>
                                   <span
-                                    className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-medium shrink-0 ${
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 ${
                                       prof.kind === 'team'
                                         ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                                         : 'bg-[var(--vsc-subtle)] text-[var(--text-muted)]'
@@ -1579,7 +1579,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                     {prof.kind === 'team' ? t('common.team') : t('common.personal')}
                                   </span>
                                   {isCurrent && (
-                                    <span className="px-1.5 py-0.2 rounded-full text-[9.5px] bg-[var(--accent)] text-[var(--accent-fg)] font-medium shrink-0">
+                                    <span className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--accent)] text-[var(--accent-fg)] font-medium shrink-0">
                                       {t('common.active')}
                                     </span>
                                   )}
@@ -1646,7 +1646,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => onOpenMembers()}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[var(--accent)]/45 bg-[var(--accent-soft)]/70 hover:bg-[var(--accent-soft)] text-[11px] font-medium text-[var(--accent)] cursor-pointer transition"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[var(--accent)]/45 bg-[var(--accent-soft)]/60 hover:bg-[var(--accent-soft)] text-[11px] font-medium text-[var(--accent)] cursor-pointer transition"
                                 >
                                   <Users size={11} />
                                   <span>
@@ -1660,7 +1660,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => onOpenVaultProfile(prof.path)}
-                                  className="px-2.5 py-1 rounded border border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer transition"
+                                  className="px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer transition"
                                 >
                                   {t('common.open')}
                                 </button>
@@ -1674,7 +1674,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   setEditingProfileKind(prof.kind || 'personal');
                                 }}
                                 title={t('vaultSwitcher.edit')}
-                                className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition"
+                                className="p-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition"
                               >
                                 <Pencil size={12} />
                               </button>
@@ -1683,7 +1683,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   type="button"
                                   onClick={() => onRemoveVaultProfile?.(prof.path)}
                                   title={t('common.delete')}
-                                  className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer transition"
+                                  className="p-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer transition"
                                 >
                                   <Trash2 size={12} />
                                 </button>

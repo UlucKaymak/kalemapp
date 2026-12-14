@@ -133,17 +133,15 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
                     autoAuthorMetadata: !teamConfig.autoAuthorMetadata,
                   })
                 }
-                className={`relative w-9 h-5 rounded-full transition cursor-pointer shrink-0 ${
+                className={`relative w-9 h-5 rounded-full transition-colors cursor-pointer shrink-0 ${
                   teamConfig.autoAuthorMetadata
                     ? 'bg-[var(--accent)]'
-                    : 'bg-[var(--vsc-subtle)] border border-[var(--vsc-border-strong)]'
+                    : 'bg-[var(--vsc-border-strong)]'
                 }`}
               >
                 <span
-                  className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full transition-transform ${
-                    teamConfig.autoAuthorMetadata
-                      ? 'translate-x-4 bg-[var(--accent-fg)]'
-                      : 'translate-x-0 bg-[var(--text-primary)]'
+                  className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                    teamConfig.autoAuthorMetadata ? 'translate-x-4' : 'translate-x-0'
                   }`}
                 />
               </button>

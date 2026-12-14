@@ -159,11 +159,11 @@ export const VaultKindConfirmModal: React.FC<VaultKindConfirmModalProps> = ({
         aria-modal="true"
         aria-labelledby="vault-kind-modal-title"
         style={{ boxShadow: 'var(--shadow-lg)' }}
-        className="w-full max-w-[400px] rounded-2xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-[var(--text-primary)] p-5"
+        className="w-full max-w-[400px] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-[var(--text-primary)] p-5"
       >
-        {/* Top bar: Mode transition pill + Close */}
+        {/* Top bar: Mode transition tag + Close */}
         <div className="flex items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[11px]">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[11px]">
             <span className="inline-flex items-center gap-1 text-[var(--text-muted)]">
               {toTeam ? <HardDrive size={11} /> : <Users size={11} />}
               <span>
@@ -270,14 +270,14 @@ export const VaultKindConfirmModal: React.FC<VaultKindConfirmModalProps> = ({
           <button
             type="button"
             onClick={onCancel}
-            className="px-3.5 py-1.5 rounded-lg text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+            className="px-3.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
           >
             {isEn ? 'Cancel' : 'Vazgeç'}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className="px-4 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[12px] font-medium transition cursor-pointer"
+            className="px-4 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium transition cursor-pointer"
           >
             {toTeam
               ? isEn

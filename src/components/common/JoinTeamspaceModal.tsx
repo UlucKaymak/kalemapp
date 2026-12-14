@@ -112,7 +112,7 @@ export const JoinTeamspaceModal: React.FC<JoinTeamspaceModalProps> = ({
       <form
         onSubmit={handleSubmit}
         style={{ boxShadow: 'var(--shadow-lg)' }}
-        className="w-full max-w-[470px] rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-[var(--text-primary)] overflow-hidden"
+        className="w-full max-w-[470px] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-[var(--text-primary)] overflow-hidden"
       >
         <div className="px-5 py-3.5 border-b border-[var(--vsc-border)] flex items-center justify-between gap-2">
           <div className="text-sm font-semibold flex items-center gap-2">

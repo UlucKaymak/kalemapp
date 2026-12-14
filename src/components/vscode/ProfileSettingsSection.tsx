@@ -302,7 +302,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
       </div>
 
       {/* Profile Preview + Avatar Upload Card */}
-      <div className="rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-4 flex items-center justify-between gap-3 flex-wrap">
+      <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-4 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3.5 min-w-0">
           <button
             type="button"
@@ -347,7 +347,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleRemoveAvatar()}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--vsc-border)] hover:bg-[var(--crimson-soft)] text-[11px] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer transition"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border)] hover:bg-[var(--crimson-soft)] text-[11px] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer transition"
                 >
                   <Trash2 size={10.5} />
                   <span>{isEn ? 'Remove Photo' : 'Fotoğrafı Kaldır'}</span>
@@ -361,7 +361,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
       {/* Edit Global Profile Form */}
       <form
         onSubmit={handleSubmitProfile}
-        className="rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/45 p-4 space-y-4"
+        className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-4 space-y-4"
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div className="space-y-1">
@@ -411,7 +411,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
                       : 'Uygulama Vurgu Rengini (Accent) kullan'
                   }
                   onClick={() => setColor('accent')}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10.5px] font-medium transition cursor-pointer ${
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-medium transition cursor-pointer ${
                     color === 'accent'
                       ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'border-[var(--vsc-border-strong)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
@@ -512,7 +512,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
       </form>
 
       {/* Unified Identity & Recovery Card */}
-      <div className="rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/45 p-4 space-y-3">
+      <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-4 space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
             <ShieldCheck size={14} className="text-[var(--sage)]" />
@@ -547,7 +547,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
               type="button"
               onClick={() => void handleCopyUserId()}
               title={isEn ? 'Copy User ID' : 'User ID kopyala'}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--vsc-border)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition shrink-0"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition shrink-0"
             >
               {copiedId ? (
                 <>
@@ -671,11 +671,11 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
       </div>
 
       {/* User Settings Folder */}
-      <div className="pt-1 space-y-2.5">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] border-b border-[var(--vsc-border)] pb-1.5">
+      <div className="pt-1 space-y-3">
+        <h2 className="text-sm font-semibold text-[var(--text-primary)] border-b border-[var(--vsc-border)] pb-2">
           {t('settings.userData.title')}
-        </h3>
-        <div className="rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 px-3.5 py-3 flex items-center justify-between gap-3">
+        </h2>
+        <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 px-4 py-3 flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="text-xs text-[var(--text-secondary)]">
               {t('settings.userData.desc')}

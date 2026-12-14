@@ -83,7 +83,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       <div className="flex items-center gap-1.5 pl-[68px] min-w-[140px]">
         <KalemLogo size={16} />
         <span className="text-[12px] font-semibold tracking-tight text-[var(--text-secondary)] truncate">
-          Kalem
+          Kalemlique
         </span>
         {hasQuickButtons && (
           <div className="titlebar-no-drag ml-2 flex items-center gap-0.5 px-1 py-0.5 rounded-md bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border-strong)]/70">
@@ -170,7 +170,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
                   ? `Team Members (${activeMembers.length}) — Click to manage`
                   : `Ekip Üyeleri (${activeMembers.length}) — Yönetmek için tıkla`
               }
-              className="mr-1.5 inline-flex items-center gap-1.5 h-[24px] px-2 rounded-full border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+              className="mr-1 inline-flex items-center gap-1.5 h-[24px] px-2 rounded-md border border-[var(--vsc-border-strong)]/70 bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
             >
               {visible.length > 0 ? (
                 <>
@@ -197,8 +197,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
                 </>
               ) : (
                 <>
-                  <Users size={11.5} className="text-[var(--accent)]" />
-                  <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+                  <Users size={12.5} className="shrink-0" />
+                  <span className="text-[11.5px] font-medium">
                     {locale === 'en' ? 'Members' : 'Üyeler'}
                   </span>
                 </>

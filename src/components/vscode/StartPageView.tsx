@@ -90,7 +90,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
         <button
           type="button"
           onClick={onQuickOpen}
-          className="group w-full flex items-center justify-between gap-3 px-4 py-2.5 mb-5 rounded-xl border border-[var(--vsc-border-strong)]/70 bg-[var(--vsc-sidebar-bg)]/85 hover:bg-[var(--vsc-elevated)] hover:border-[var(--vsc-border-strong)] transition-all cursor-pointer text-left"
+          className="group w-full flex items-center justify-between gap-3 px-4 py-2.5 mb-5 rounded-lg border border-[var(--vsc-border-strong)]/70 bg-[var(--vsc-sidebar-bg)]/85 hover:bg-[var(--vsc-elevated)] hover:border-[var(--vsc-border-strong)] transition-all cursor-pointer text-left"
           style={{ boxShadow: 'var(--shadow-sm)' }}
         >
           <span className="flex items-center gap-2.5 min-w-0">
@@ -120,7 +120,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
           <button
             type="button"
             onClick={onNewNote}
-            className="group relative flex flex-col justify-between p-4 rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/75 hover:bg-[var(--vsc-elevated)] hover:border-[var(--accent)]/45 transition-all cursor-pointer text-left"
+            className="group relative flex flex-col justify-between p-4 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/75 hover:bg-[var(--vsc-elevated)] hover:border-[var(--accent)]/45 transition-all cursor-pointer text-left"
           >
             <div className="flex items-start justify-between gap-2 mb-3">
               <span className="w-9 h-9 rounded-lg flex items-center justify-center bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]/50 group-hover:scale-[1.03] transition-transform">
@@ -148,7 +148,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
           <button
             type="button"
             onClick={onNewCanvas}
-            className="group relative flex flex-col justify-between p-4 rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/75 hover:bg-[var(--vsc-elevated)] hover:border-[var(--vsc-border-strong)] transition-all cursor-pointer text-left"
+            className="group relative flex flex-col justify-between p-4 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/75 hover:bg-[var(--vsc-elevated)] hover:border-[var(--vsc-border-strong)] transition-all cursor-pointer text-left"
           >
             <div className="flex items-start justify-between gap-2 mb-3">
               <span className="w-9 h-9 rounded-lg flex items-center justify-center bg-[var(--vsc-subtle)]/90 text-[var(--text-secondary)] group-hover:text-[var(--accent)] group-hover:bg-[var(--accent-soft)] border border-[var(--vsc-border)] transition-colors">
@@ -173,7 +173,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
           <button
             type="button"
             onClick={onNewBase}
-            className="group relative flex flex-col justify-between p-4 rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/75 hover:bg-[var(--vsc-elevated)] hover:border-[var(--vsc-border-strong)] transition-all cursor-pointer text-left"
+            className="group relative flex flex-col justify-between p-4 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/75 hover:bg-[var(--vsc-elevated)] hover:border-[var(--vsc-border-strong)] transition-all cursor-pointer text-left"
           >
             <div className="flex items-start justify-between gap-2 mb-3">
               <span className="w-9 h-9 rounded-lg flex items-center justify-center bg-[var(--vsc-subtle)]/90 text-[var(--text-secondary)] group-hover:text-[var(--accent)] group-hover:bg-[var(--accent-soft)] border border-[var(--vsc-border)] transition-colors">

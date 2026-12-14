@@ -548,7 +548,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       onMouseDown={onClose}
     >
       <div
-        className="w-full max-w-xl rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] overflow-hidden"
+        className="w-full max-w-xl rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] overflow-hidden"
         style={{ boxShadow: 'var(--shadow-lg)' }}
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
@@ -582,13 +582,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   type="button"
                   onClick={item.run}
                   onMouseEnter={() => setSelectedIndex(idx)}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition cursor-pointer ${
+                  className={`w-full flex items-center gap-3 px-3 py-2 rounded-md text-left transition cursor-pointer ${
                     active
                       ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
                   }`}
                 >
-                  <span className="w-7 h-7 rounded-lg bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
+                  <span className="w-7 h-7 rounded-md bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
                     {item.icon}
                   </span>
                   <div className="min-w-0 flex-1">
@@ -610,7 +610,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
         <div className="px-4 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)]/60 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
           <span>{locale === 'en' ? '↑↓ navigate · Enter open' : '↑↓ gezin · Enter aç'}</span>
-          <span>{locale === 'en' ? 'Kalem Command Palette' : 'Kalem Hızlı Komut Paleti'}</span>
+          <span>{locale === 'en' ? 'Kalemlique Command Palette' : 'Kalemlique Hızlı Komut Paleti'}</span>
         </div>
       </div>
     </div>

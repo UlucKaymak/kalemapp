@@ -651,7 +651,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
                   }
                 }}
                 title={isEn ? 'Copy Teamspace ID' : 'Teamspace ID kopyala'}
-                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] font-mono-code text-[10.5px] text-[var(--accent)] cursor-pointer transition max-w-[320px]"
+                className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] font-mono-code text-[11px] text-[var(--accent)] cursor-pointer transition max-w-[320px]"
               >
                 <Cloud size={11} className="shrink-0" />
                 <span className="truncate">{teamConfig.spaceId}</span>
@@ -667,7 +667,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
                   disabled={syncingSpace}
                   onClick={() => void handleSyncNow()}
                   title={isEn ? 'Sync Teamspace now' : 'Şimdi senkronize et'}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[10.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition"
                 >
                   <RefreshCw size={10.5} className={syncingSpace ? 'animate-spin' : ''} />
                   <span>
@@ -685,7 +685,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
               type="button"
               disabled={publishingSpace}
               onClick={() => void handlePublishSpace()}
-              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded border border-[var(--accent)]/45 bg-[var(--accent-soft)]/50 hover:bg-[var(--accent-soft)] text-[11px] font-medium text-[var(--accent)] cursor-pointer transition"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--accent)]/45 bg-[var(--accent-soft)]/60 hover:bg-[var(--accent-soft)] text-[11.5px] font-medium text-[var(--accent)] cursor-pointer transition"
             >
               {publishingSpace ? (
                 <Loader2 size={11} className="animate-spin" />
@@ -901,7 +901,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
           >
             <div
               style={{ boxShadow: 'var(--shadow-lg)' }}
-              className="w-full max-w-[480px] rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-[var(--text-primary)] overflow-hidden"
+              className="w-full max-w-[480px] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-[var(--text-primary)] overflow-hidden"
             >
               <div className="px-5 py-3.5 border-b border-[var(--vsc-border)] flex items-center justify-between gap-2">
                 <div className="text-sm font-semibold flex items-center gap-2">
@@ -1212,7 +1212,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
           >
             <div
               style={{ boxShadow: 'var(--shadow-lg)' }}
-              className="w-full max-w-[460px] rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-[var(--text-primary)] overflow-hidden"
+              className="w-full max-w-[460px] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-[var(--text-primary)] overflow-hidden"
             >
               <div className="px-5 py-3.5 border-b border-[var(--vsc-border)] flex items-center justify-between gap-2">
                 <div className="text-sm font-semibold flex items-center gap-2">
@@ -1355,7 +1355,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
             <form
               onSubmit={handleSubmitModal}
               style={{ boxShadow: 'var(--shadow-lg)' }}
-              className="w-full max-w-[520px] rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-[var(--text-primary)] overflow-hidden"
+              className="w-full max-w-[520px] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-[var(--text-primary)] overflow-hidden"
             >
               <div className="px-5 py-3.5 border-b border-[var(--vsc-border)] flex items-center justify-between gap-2">
                 <div className="text-sm font-semibold flex items-center gap-2">
