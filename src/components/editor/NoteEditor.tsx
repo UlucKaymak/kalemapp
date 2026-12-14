@@ -77,7 +77,7 @@ import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { InkLayer } from '@/components/common/InkLayer';
 import { useI18n } from '@/lib/i18n';
 import { formatEditedAgo, formatEditedTooltip } from '@/lib/timeFormat';
-import { getVaultClient } from '@/lib/vaultClient';
+import { getVaultClient, openExternalHref } from '@/lib/vaultClient';
 import {
   resolveCollaboratorHex,
   TeamspaceYjsProvider,
@@ -864,7 +864,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       KalemTableRow,
       KalemTableHeader,
       KalemTableCell,
-      Link.configure({ openOnClick: false }),
+      Link.configure({ openOnClick: false, autolink: true }),
       Highlight,
       TextColorMark,
       TextBgMark,
@@ -1164,6 +1164,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           if (tag) {
             event.preventDefault();
             onSelectTag(tag);
+            return true;
+          }
+        }
+        const anchorEl = targetEl?.closest?.('a[href]') as HTMLAnchorElement | null;
+        if (
+          anchorEl &&
+          !event.altKey &&
+          !event.shiftKey &&
+          window.getSelection()?.isCollapsed !== false
+        ) {
+          const href = anchorEl.getAttribute('href');
+          if (openExternalHref(href)) {
+            event.preventDefault();
             return true;
           }
         }

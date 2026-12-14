@@ -1928,3 +1928,44 @@ export function getVaultClient(): KalemAPI {
   }
   return cachedClient;
 }
+
+/**
+ * Safely normalizes and opens a clicked editor link (`http://`, `https://`, `mailto:`,
+ * bare domain like `example.com`, or local `_assets/...`) in the default system browser
+ * (or OS file handler for local assets).
+ */
+export function openExternalHref(
+  rawHref: string | null | undefined,
+  openAsset?: (rel: string) => void
+): boolean {
+  const trimmed = (rawHref || '').trim();
+  if (!trimmed || trimmed.startsWith('#')) return false;
+
+  if (trimmed.startsWith('_assets/')) {
+    if (openAsset) openAsset(trimmed);
+    else void getVaultClient().openAsset(trimmed);
+    return true;
+  }
+
+  let normalized = trimmed;
+  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(normalized)) {
+    // Bare web domain like "github.com/..." or "www.example.com"
+    if (/^(?:www\.|[a-zA-Z0-9-]+\.[a-zA-Z]{2,})(?:[/?#]|$)/.test(normalized)) {
+      normalized = `https://${normalized}`;
+    } else {
+      return false;
+    }
+  }
+
+  if (!/^(https?:\/\/|mailto:)/i.test(normalized)) {
+    return false;
+  }
+
+  const client = getVaultClient();
+  if (client.openExternalUrl) {
+    void client.openExternalUrl(normalized);
+  } else if (typeof window !== 'undefined') {
+    window.open(normalized, '_blank', 'noopener,noreferrer');
+  }
+  return true;
+}

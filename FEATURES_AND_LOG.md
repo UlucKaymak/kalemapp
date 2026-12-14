@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Editör ve Canvas Linklerinin Tarayıcıda Açılması
+- **Harici Bağlantı Açma (`src/lib/vaultClient.ts`, `src/components/editor/NoteEditor.tsx`, `src/components/canvas/CanvasRichTextEditor.tsx`, `src/styles/terracotta.css`):**
+  - `openExternalHref` yardımcısı eklendi (`http://`, `https://`, `mailto:`, şemasız alan adları ve yerel `_assets/...` dosyalarını güvenli şekilde normalize edip Electron `shell.openExternal` veya sistem tarayıcısında açar).
+  - Not editörü ve Canvas kartlarındaki `a[href]` bağlantıları tek tıkla varsayılan tarayıcıda açılacak şekilde bağlandı; TipTap `Link` eklentisinde `autolink: true` etkinleştirildi ve metin düzenleme için `Alt+Tık` / sürükleyerek metin seçimi korundu.
+
 ### 2026-12-14 — Tüm Uygulamada Bütünleşik VS Code Tasarım Dili
 - **Keskin VS Code Geometri & Yüzey Birliği (`NoteEditor`, `ImageBlockNode`, `CanvasView`, `GraphView`, `BaseView`, `InspectorPanel`, `BottomPanel`, `SideBar`, `StartPageView`, `InkToolbar`, `CommandPalette`, `Settings` & tüm popover menüler):**
   - Uygulama genelindeki yuvarlatılmış SaaS tarzı `rounded-2xl` / `rounded-xl` / `rounded-full` buton, rozet, etiket, yüzer araç çubuğu ve popover bileşenleri VS Code kabuğuyla birebir uyumlu `rounded-[4px]` / `rounded-md` geometrisine çekildi.

@@ -8,6 +8,7 @@ import Link from '@tiptap/extension-link';
 import Highlight from '@tiptap/extension-highlight';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
+import { openExternalHref } from '@/lib/vaultClient';
 import { WikilinkNode } from '@/components/editor/extensions/WikilinkNode';
 import { CalloutNode } from '@/components/editor/extensions/CalloutNode';
 import { ToggleNode } from '@/components/editor/extensions/ToggleNode';
@@ -317,6 +318,19 @@ const CanvasActiveRichEditor: React.FC<{
           } else if (kind === 'base' && id) {
             event.preventDefault();
             onOpenBase(id);
+            return true;
+          }
+        }
+        const anchorEl = targetEl?.closest?.('a[href]') as HTMLAnchorElement | null;
+        if (
+          anchorEl &&
+          !event.altKey &&
+          !event.shiftKey &&
+          window.getSelection()?.isCollapsed !== false
+        ) {
+          const href = anchorEl.getAttribute('href');
+          if (openExternalHref(href)) {
+            event.preventDefault();
             return true;
           }
         }
@@ -1021,6 +1035,15 @@ export const CanvasRichText: React.FC<CanvasRichTextProps> = ({
           } else if (kind === 'base' && id) {
             e.stopPropagation();
             onOpenBase(id);
+          }
+          return;
+        }
+        const anchorEl = el?.closest?.('a[href]') as HTMLAnchorElement | null;
+        if (anchorEl) {
+          const href = anchorEl.getAttribute('href');
+          if (openExternalHref(href)) {
+            e.preventDefault();
+            e.stopPropagation();
           }
         }
       }}

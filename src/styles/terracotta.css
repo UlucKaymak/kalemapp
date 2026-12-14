@@ -912,15 +912,19 @@ body,
   text-decoration-thickness: 1.25px;
 }
 
-.terracota-editor .ProseMirror a {
+.terracota-editor .ProseMirror a,
+.terracota-canvas-richtext a {
   color: var(--text-secondary);
   text-decoration: underline;
   text-decoration-color: var(--border-strong);
   text-underline-offset: 3px;
+  cursor: pointer;
 }
 
-.terracota-editor .ProseMirror a:hover {
+.terracota-editor .ProseMirror a:hover,
+.terracota-canvas-richtext a:hover {
   color: var(--text-primary);
+  text-decoration-color: var(--accent);
 }
 
 /* Pure Notion-style inline linked page (no boxy pill, real icon + clean underline) */
