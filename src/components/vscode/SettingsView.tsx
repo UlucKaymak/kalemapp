@@ -15,11 +15,14 @@ import type {
   JoinTeamspaceResult,
   LocaleSetting,
   LocalUserProfile,
+  MemberPermissionRole,
   MemberProfile,
   NoteSummary,
   ResolvedLocale,
   SaveUserProfilePayload,
+  ServerlessTeamspaceSummary,
   TeamConfig,
+  TeamspaceSyncStatus,
   ThemeMode,
   ThemeStyleId,
   UpdateApplyOptions,
@@ -205,13 +208,23 @@ interface SettingsViewProps {
   teamConfig?: TeamConfig;
   members?: MemberProfile[];
   currentUserHandle?: string;
+  rolePreview?: MemberPermissionRole | null;
+  onChangeRolePreview?: (role: MemberPermissionRole | null) => void;
   onSelectCurrentUser?: (handle: string) => void;
   onSaveTeamConfig?: (patch: Partial<TeamConfig>) => Promise<void> | void;
+  onPublishTeamspace?: () => Promise<{
+    ok: boolean;
+    space?: ServerlessTeamspaceSummary;
+    teamConfig?: TeamConfig;
+    error?: string;
+  }>;
+  onSyncTeamspaceNow?: () => Promise<TeamspaceSyncStatus>;
   onLeaveTeamspace?: () => Promise<{ ok: boolean; error?: string }>;
   onDeleteTeamspace?: (options?: {
     deleteLocalFolder?: boolean;
   }) => Promise<{ ok: boolean; error?: string }>;
   onOpenMembers?: (highlightMemberId?: string) => void;
+  onOpenInviteMembers?: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -295,11 +308,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   teamConfig,
   members = [],
   currentUserHandle = '',
+  rolePreview = null,
+  onChangeRolePreview,
   onSelectCurrentUser,
   onSaveTeamConfig,
+  onPublishTeamspace,
+  onSyncTeamspaceNow,
   onLeaveTeamspace,
   onDeleteTeamspace,
   onOpenMembers,
+  onOpenInviteMembers,
 }) => {
   const { t, locale, localeSetting, setLocaleSetting } = useI18n();
   const [category, setCategory] = useState<SettingsCategory>(
@@ -372,7 +390,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setCategory('profile');
     } else if (
       (vaultKind === 'team' &&
-        'ekip team üye member kimlik identity handle mention yazarlık author created_by last_edited_by'.includes(
+        'ekip team üye member kimlik identity handle mention yazarlık author created_by last_edited_by spaceid sync senkron preview rol davet invite'.includes(
           q
         )) ||
       'vault kişisel personal klasör folder teamspace'.includes(q)
@@ -1919,11 +1937,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     }
                     members={members}
                     currentUserHandle={currentUserHandle}
+                    rolePreview={rolePreview}
+                    onChangeRolePreview={onChangeRolePreview}
                     onSelectCurrentUser={(h) => onSelectCurrentUser?.(h)}
                     onSaveTeamConfig={(patch) => onSaveTeamConfig?.(patch)}
+                    onPublishTeamspace={onPublishTeamspace}
+                    onSyncTeamspaceNow={onSyncTeamspaceNow}
                     onLeaveTeamspace={onLeaveTeamspace}
                     onDeleteTeamspace={onDeleteTeamspace}
                     onOpenMembers={onOpenMembers}
+                    onOpenInviteMembers={onOpenInviteMembers}
                   />
                 </div>
               )}

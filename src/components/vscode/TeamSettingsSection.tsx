@@ -1,18 +1,27 @@
 import React, { useMemo, useState } from 'react';
 import type {
+  MemberPermissionRole,
   MemberProfile,
   ResolvedLocale,
+  ServerlessTeamspaceSummary,
   TeamConfig,
+  TeamspaceSyncStatus,
   VaultKind,
 } from '@shared/types';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { MemberAvatar } from '@/components/common/MemberAvatar';
-import { getPermissionMeta } from '@/lib/memberUtils';
+import { getPermissionMeta, MEMBER_PERMISSION_ROLES } from '@/lib/memberUtils';
 import {
   AlertTriangle,
   ArrowUpRight,
   Check,
+  Cloud,
+  Copy,
+  Eye,
+  Link2,
+  Loader2,
   LogOut,
+  RefreshCw,
   Sparkles,
   Trash2,
   UserCheck,
@@ -26,13 +35,23 @@ interface TeamSettingsSectionProps {
   teamConfig: TeamConfig;
   members: MemberProfile[];
   currentUserHandle: string;
+  rolePreview?: MemberPermissionRole | null;
+  onChangeRolePreview?: (role: MemberPermissionRole | null) => void;
   onSelectCurrentUser: (handle: string) => void;
   onSaveTeamConfig: (patch: Partial<TeamConfig>) => Promise<void> | void;
+  onPublishTeamspace?: () => Promise<{
+    ok: boolean;
+    space?: ServerlessTeamspaceSummary;
+    teamConfig?: TeamConfig;
+    error?: string;
+  }>;
+  onSyncTeamspaceNow?: () => Promise<TeamspaceSyncStatus>;
   onLeaveTeamspace?: () => Promise<{ ok: boolean; error?: string }>;
   onDeleteTeamspace?: (options?: {
     deleteLocalFolder?: boolean;
   }) => Promise<{ ok: boolean; error?: string }>;
   onOpenMembers?: (highlightMemberId?: string) => void;
+  onOpenInviteMembers?: () => void;
 }
 
 export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
@@ -42,16 +61,25 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
   teamConfig,
   members,
   currentUserHandle,
+  rolePreview = null,
+  onChangeRolePreview,
   onSelectCurrentUser,
   onSaveTeamConfig,
+  onPublishTeamspace,
+  onSyncTeamspaceNow,
   onLeaveTeamspace,
   onDeleteTeamspace,
   onOpenMembers,
+  onOpenInviteMembers,
 }) => {
   const isEn = locale === 'en';
   const { resolveAssetUrl, vaultIdentity } = useWorkspace();
   const [teamNameDraft, setTeamNameDraft] = useState(teamConfig.teamName || '');
   const [configSavedNotice, setConfigSavedNotice] = useState(false);
+  const [copiedSpaceId, setCopiedSpaceId] = useState(false);
+  const [syncingSpace, setSyncingSpace] = useState(false);
+  const [publishingSpace, setPublishingSpace] = useState(false);
+  const [spaceActionError, setSpaceActionError] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
@@ -76,11 +104,57 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
   const isOwner =
     vaultIdentity?.actualPermission === 'owner' ||
     activeMember?.permission === 'owner';
+  const canManageMembers = Boolean(vaultIdentity?.canManageMembers);
+  const effectivePermMeta = vaultIdentity
+    ? getPermissionMeta(vaultIdentity.effectivePermission)
+    : null;
 
   const handleSaveTeamName = async () => {
     await onSaveTeamConfig({ teamName: teamNameDraft.trim() });
     setConfigSavedNotice(true);
     window.setTimeout(() => setConfigSavedNotice(false), 1800);
+  };
+
+  const handleCopySpaceId = async () => {
+    if (!teamConfig.spaceId) return;
+    try {
+      await navigator.clipboard.writeText(teamConfig.spaceId);
+      setCopiedSpaceId(true);
+      window.setTimeout(() => setCopiedSpaceId(false), 1600);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSyncNow = async () => {
+    if (!onSyncTeamspaceNow) return;
+    setSyncingSpace(true);
+    setSpaceActionError(null);
+    try {
+      const status = await onSyncTeamspaceNow();
+      if (status.error) {
+        setSpaceActionError(status.error);
+      }
+    } finally {
+      setSyncingSpace(false);
+    }
+  };
+
+  const handlePublishSpace = async () => {
+    if (!onPublishTeamspace) return;
+    setPublishingSpace(true);
+    setSpaceActionError(null);
+    try {
+      const res = await onPublishTeamspace();
+      if (!res.ok) {
+        setSpaceActionError(
+          res.error ||
+            (isEn ? 'Could not create Teamspace ID.' : 'Teamspace ID oluşturulamadı.')
+        );
+      }
+    } finally {
+      setPublishingSpace(false);
+    }
   };
 
   if (vaultKind !== 'team') return null;
@@ -94,6 +168,17 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
             <Users size={14} className="text-[var(--accent)]" />
             <span>{isEn ? 'Team & Identity' : 'Ekip & Kimlik'}</span>
           </h2>
+          {effectivePermMeta && (
+            <span
+              className="px-2 py-0.5 rounded text-[10.5px] font-semibold"
+              style={{
+                backgroundColor: effectivePermMeta.badgeBg,
+                color: effectivePermMeta.badgeFg,
+              }}
+            >
+              {isEn ? effectivePermMeta.labelEn : effectivePermMeta.labelTr}
+            </span>
+          )}
         </div>
 
         {/* Team Metadata Card */}
@@ -130,6 +215,125 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
                 )}
               </button>
             </div>
+
+            {/* Serverless Teamspace ID & Sync */}
+            {(teamConfig.spaceId || (canManageMembers && onPublishTeamspace)) && (
+              <div className="pt-2.5 border-t border-[var(--vsc-border)] space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium text-[var(--text-primary)]">
+                      {isEn ? 'Serverless Teamspace & Sync' : 'Teamspace ID & Senkronizasyon'}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)]">
+                      {teamConfig.spaceId
+                        ? isEn
+                          ? 'Share this ID or invite code so teammates can join and sync this Teamspace.'
+                          : 'Ekip arkadaşlarının bu Teamspace’e katılıp senkronize olması için bu ID’yi paylaşabilirsin.'
+                        : isEn
+                          ? 'Publish this Team Vault to get a shareable Teamspace ID and cloud sync.'
+                          : 'Paylaşılabilir Teamspace ID ve senkronizasyon için bu Ekip Vault’unu yayınla.'}
+                    </div>
+                  </div>
+
+                  {teamConfig.spaceId ? (
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopySpaceId()}
+                        title={isEn ? 'Copy Teamspace ID' : 'Teamspace ID kopyala'}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] font-mono-code text-[11px] text-[var(--accent)] cursor-pointer transition max-w-[300px]"
+                      >
+                        <Cloud size={11.5} className="shrink-0" />
+                        <span className="truncate">{teamConfig.spaceId}</span>
+                        {copiedSpaceId ? (
+                          <Check size={11} className="text-[var(--sage)] shrink-0" />
+                        ) : (
+                          <Copy size={11} className="opacity-70 shrink-0" />
+                        )}
+                      </button>
+                      {onSyncTeamspaceNow && (
+                        <button
+                          type="button"
+                          disabled={syncingSpace}
+                          onClick={() => void handleSyncNow()}
+                          title={isEn ? 'Sync Teamspace now' : 'Şimdi senkronize et'}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition disabled:opacity-60"
+                        >
+                          <RefreshCw size={11} className={syncingSpace ? 'animate-spin' : ''} />
+                          <span>
+                            {typeof teamConfig.lastSyncedRev === 'number'
+                              ? `rev #${teamConfig.lastSyncedRev}`
+                              : isEn
+                                ? 'Sync Now'
+                                : 'Şimdi Senkronize Et'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={publishingSpace}
+                      onClick={() => void handlePublishSpace()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--accent)]/45 bg-[var(--accent-soft)]/60 hover:bg-[var(--accent-soft)] text-xs font-medium text-[var(--accent)] cursor-pointer transition shrink-0 disabled:opacity-60"
+                    >
+                      {publishingSpace ? (
+                        <Loader2 size={12} className="animate-spin" />
+                      ) : (
+                        <Cloud size={12} />
+                      )}
+                      <span>
+                        {isEn
+                          ? 'Create Serverless Teamspace ID'
+                          : 'Teamspace ID Oluştur (Serverless)'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+                {spaceActionError && (
+                  <div className="text-[11px] text-[var(--crimson)]">
+                    {spaceActionError}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Role Preview (Owners & Admins) */}
+            {vaultIdentity?.canPreviewRoles && onChangeRolePreview && (
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-[var(--vsc-border)]">
+                <div>
+                  <div className="text-xs font-medium text-[var(--text-primary)] flex items-center gap-1.5">
+                    <Eye size={12.5} className="text-[var(--accent)]" />
+                    <span>{isEn ? 'Role Preview' : 'Rol Önizleme'}</span>
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)]">
+                    {isEn
+                      ? 'Temporarily preview this Teamspace with another permission role to test access.'
+                      : 'Yetki sınırlarını test etmek için bu Teamspace’i geçici olarak başka bir rolle önizle.'}
+                  </div>
+                </div>
+                <select
+                  value={rolePreview || ''}
+                  onChange={(e) =>
+                    onChangeRolePreview(
+                      e.target.value
+                        ? (e.target.value as MemberPermissionRole)
+                        : null
+                    )
+                  }
+                  className="px-2.5 py-1.5 rounded-md bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)] cursor-pointer"
+                >
+                  <option value="">
+                    {isEn ? 'My Role (Actual)' : 'Gerçek Rolüm'}
+                  </option>
+                  {MEMBER_PERMISSION_ROLES.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {isEn ? r.labelEn : r.labelTr}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <div className="flex items-center justify-between gap-3 pt-2 border-t border-[var(--vsc-border)]">
               <div>
@@ -470,16 +674,28 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
                   ? `Vault Members (${activeMembers.length})`
                   : `Vault Üyeleri (${activeMembers.length})`}
               </h2>
-              {onOpenMembers && (
-                <button
-                  type="button"
-                  onClick={() => onOpenMembers()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
-                >
-                  <span>{isEn ? 'Open Members Page' : 'Üyeler Sayfasını Aç'}</span>
-                  <ArrowUpRight size={13} />
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {canManageMembers && onOpenInviteMembers && (
+                  <button
+                    type="button"
+                    onClick={onOpenInviteMembers}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-xs font-medium text-[var(--text-primary)] cursor-pointer transition"
+                  >
+                    <Link2 size={12} className="text-[var(--accent)]" />
+                    <span>{isEn ? 'Invite by ID' : 'ID ile Davet Et'}</span>
+                  </button>
+                )}
+                {onOpenMembers && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenMembers()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
+                  >
+                    <span>{isEn ? 'Open Members Page' : 'Üyeler Sayfasını Aç'}</span>
+                    <ArrowUpRight size={13} />
+                  </button>
+                )}
+              </div>
             </div>
 
             {activeMembers.length > 0 && (

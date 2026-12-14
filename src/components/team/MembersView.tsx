@@ -15,7 +15,6 @@ import type {
   TeamConfig,
   TeamspaceInviteCodeResult,
   TeamspaceInviteInfo,
-  TeamspaceSyncStatus,
   UpdateMemberPayload,
 } from '@shared/types';
 import {
@@ -52,9 +51,7 @@ import {
   ArchiveRestore,
   Check,
   Clock,
-  Cloud,
   Copy,
-  Eye,
   Fingerprint,
   ImagePlus,
   KeyRound,
@@ -63,11 +60,8 @@ import {
   Mail,
   MousePointer2,
   Pencil,
-  RefreshCw,
   Send,
-  Settings,
   Trash2,
-  UserCircle2,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -80,8 +74,6 @@ interface MembersViewProps {
   userProfile: LocalUserProfile | null;
   authState?: AuthState | null;
   vaultIdentity: EffectiveVaultIdentity;
-  rolePreview: MemberPermissionRole | null;
-  onChangeRolePreview: (role: MemberPermissionRole | null) => void;
   members: MemberProfile[];
   mentions: Record<string, MentionEntry[]>;
   notes: NoteSummary[];
@@ -92,7 +84,6 @@ interface MembersViewProps {
   onUpdateMember: (payload: UpdateMemberPayload) => Promise<MemberProfile | null>;
   onDeleteMember: (memberId: string) => Promise<boolean>;
   onSaveMembersBase: (config: BaseConfig) => Promise<void>;
-  onRequestJoinTeam?: () => Promise<MemberProfile | null>;
   onPublishTeamspace?: () => Promise<{
     ok: boolean;
     space?: ServerlessTeamspaceSummary;
@@ -115,10 +106,7 @@ interface MembersViewProps {
     userId: string,
     permission?: MemberPermissionRole
   ) => Promise<{ ok: boolean; error?: string }>;
-  onSyncTeamspaceNow?: () => Promise<TeamspaceSyncStatus>;
   onOpenExternalUrl?: (url: string) => Promise<boolean> | void;
-  onOpenProfileSettings?: () => void;
-  onOpenTeamSettings?: () => void;
   onOpenNote?: (noteId: string) => void;
 }
 
@@ -152,8 +140,6 @@ export const MembersView: React.FC<MembersViewProps> = ({
   userProfile,
   authState,
   vaultIdentity,
-  rolePreview,
-  onChangeRolePreview,
   members,
   notes,
   currentUserHandle,
@@ -163,16 +149,12 @@ export const MembersView: React.FC<MembersViewProps> = ({
   onUpdateMember,
   onDeleteMember,
   onSaveMembersBase,
-  onRequestJoinTeam,
   onPublishTeamspace,
   onCreateTeamspaceInvite,
   onListTeamspaceInvites,
   onRevokeTeamspaceInvite,
   onAddTeamspaceMemberById,
-  onSyncTeamspaceNow,
   onOpenExternalUrl,
-  onOpenProfileSettings,
-  onOpenTeamSettings,
   onOpenNote,
 }) => {
   const { locale } = useI18n();
@@ -202,9 +184,6 @@ export const MembersView: React.FC<MembersViewProps> = ({
   const [loadingInvites, setLoadingInvites] = useState(false);
   const [revokingInviteCode, setRevokingInviteCode] = useState<string | null>(null);
   const [copiedActiveInviteCode, setCopiedActiveInviteCode] = useState<string | null>(null);
-  const [publishingSpace, setPublishingSpace] = useState(false);
-  const [syncingSpace, setSyncingSpace] = useState(false);
-  const [copiedSpaceId, setCopiedSpaceId] = useState(false);
   const [lastInvited, setLastInvited] = useState<{
     member: MemberProfile;
     subject: string;
@@ -255,9 +234,13 @@ export const MembersView: React.FC<MembersViewProps> = ({
             canManageTargetMember(vaultIdentity.effectivePermission, editingMember)
         );
 
-  // Open member page automatically if navigated directly to a specific member
+  // Open member page (or Invite modal) automatically if navigated directly
   useEffect(() => {
     if (!highlightedMemberId) return;
+    if (highlightedMemberId.startsWith('__invite__')) {
+      openInviteModal();
+      return;
+    }
     const found = members.find((m) => m.id === highlightedMemberId);
     if (found) {
       void handleOpenMemberPage(found);
@@ -541,37 +524,6 @@ export const MembersView: React.FC<MembersViewProps> = ({
     }
   };
 
-  const handlePublishSpace = async () => {
-    if (!onPublishTeamspace) return;
-    setPublishingSpace(true);
-    setActionError(null);
-    try {
-      const res = await onPublishTeamspace();
-      if (!res.ok) {
-        setActionError(
-          res.error ||
-            (isEn ? 'Could not create Teamspace ID.' : 'Teamspace ID oluşturulamadı.')
-        );
-      }
-    } finally {
-      setPublishingSpace(false);
-    }
-  };
-
-  const handleSyncNow = async () => {
-    if (!onSyncTeamspaceNow) return;
-    setSyncingSpace(true);
-    setActionError(null);
-    try {
-      const status = await onSyncTeamspaceNow();
-      if (status.error) {
-        setActionError(status.error);
-      }
-    } finally {
-      setSyncingSpace(false);
-    }
-  };
-
   const handleGenerateSpaceInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canManage || !onCreateTeamspaceInvite) return;
@@ -767,175 +719,6 @@ export const MembersView: React.FC<MembersViewProps> = ({
 
   return (
     <div className="flex-1 flex flex-col h-full min-w-0 bg-[var(--vsc-editor-bg)] overflow-hidden">
-      {/* Compact Team Utility Strip */}
-      <div className="shrink-0 px-6 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/45 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-[11.5px] text-[var(--text-muted)] flex-wrap">
-          <span
-            className="px-1.5 py-0.5 rounded text-[10px] font-semibold"
-            style={{
-              backgroundColor: getPermissionMeta(vaultIdentity.effectivePermission)
-                .badgeBg,
-              color: getPermissionMeta(vaultIdentity.effectivePermission).badgeFg,
-            }}
-          >
-            {isEn
-              ? getPermissionMeta(vaultIdentity.effectivePermission).labelEn
-              : getPermissionMeta(vaultIdentity.effectivePermission).labelTr}
-          </span>
-          {teamConfig?.spaceId ? (
-            <div className="inline-flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(teamConfig.spaceId!);
-                    setCopiedSpaceId(true);
-                    window.setTimeout(() => setCopiedSpaceId(false), 1600);
-                  } catch {
-                    // ignore
-                  }
-                }}
-                title={isEn ? 'Copy Teamspace ID' : 'Teamspace ID kopyala'}
-                className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] font-mono-code text-[11px] text-[var(--accent)] cursor-pointer transition max-w-[320px]"
-              >
-                <Cloud size={11} className="shrink-0" />
-                <span className="truncate">{teamConfig.spaceId}</span>
-                {copiedSpaceId ? (
-                  <Check size={10.5} className="text-[var(--sage)] shrink-0" />
-                ) : (
-                  <Copy size={10.5} className="opacity-70 shrink-0" />
-                )}
-              </button>
-              {onSyncTeamspaceNow && (
-                <button
-                  type="button"
-                  disabled={syncingSpace}
-                  onClick={() => void handleSyncNow()}
-                  title={isEn ? 'Sync Teamspace now' : 'Şimdi senkronize et'}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition"
-                >
-                  <RefreshCw size={10.5} className={syncingSpace ? 'animate-spin' : ''} />
-                  <span>
-                    {typeof teamConfig.lastSyncedRev === 'number'
-                      ? `rev #${teamConfig.lastSyncedRev}`
-                      : isEn
-                        ? 'Sync'
-                        : 'Senkron'}
-                  </span>
-                </button>
-              )}
-            </div>
-          ) : canManage && onPublishTeamspace ? (
-            <button
-              type="button"
-              disabled={publishingSpace}
-              onClick={() => void handlePublishSpace()}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--accent)]/45 bg-[var(--accent-soft)]/60 hover:bg-[var(--accent-soft)] text-[11.5px] font-medium text-[var(--accent)] cursor-pointer transition"
-            >
-              {publishingSpace ? (
-                <Loader2 size={11} className="animate-spin" />
-              ) : (
-                <Cloud size={11} />
-              )}
-              <span>
-                {isEn ? 'Create Serverless Teamspace ID' : 'Teamspace ID Oluştur (Serverless)'}
-              </span>
-            </button>
-          ) : (
-            <span className="font-mono-code text-[10.5px] opacity-80">
-              .kalem/members.base
-            </span>
-          )}
-          {!canManage && (
-            <span className="text-[11px] opacity-80">
-              · {isEn ? 'Read-only directory' : 'Salt okunur üye listesi'}
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          {vaultIdentity.mode === 'guest' && onRequestJoinTeam && (
-            <button
-              type="button"
-              onClick={() => void onRequestJoinTeam()}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11.5px] font-medium cursor-pointer transition"
-            >
-              <UserPlus size={12} />
-              <span>{isEn ? 'Request to Join' : 'Katılım İsteği Gönder'}</span>
-            </button>
-          )}
-
-          {vaultIdentity.canPreviewRoles && (
-            <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11px]">
-              <Eye size={11.5} className="text-[var(--accent)] shrink-0" />
-              <span className="text-[var(--text-muted)]">
-                {isEn ? 'Preview:' : 'Rol Önizle:'}
-              </span>
-              <select
-                value={rolePreview || ''}
-                onChange={(e) =>
-                  onChangeRolePreview(
-                    e.target.value
-                      ? (e.target.value as MemberPermissionRole)
-                      : null
-                  )
-                }
-                className="bg-transparent text-[var(--text-primary)] font-medium outline-none cursor-pointer"
-              >
-                <option value="">
-                  {isEn ? 'My Role' : 'Gerçek Rolüm'}
-                </option>
-                {MEMBER_PERMISSION_ROLES.map((r) => (
-                  <option
-                    key={r.id}
-                    value={r.id}
-                    style={{
-                      backgroundColor: 'var(--vsc-elevated)',
-                      color: 'var(--text-primary)',
-                    }}
-                  >
-                    {isEn ? r.labelEn : r.labelTr}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {onOpenProfileSettings && (
-            <button
-              type="button"
-              onClick={onOpenProfileSettings}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition"
-            >
-              <UserCircle2 size={12} />
-              <span>{isEn ? 'My Profile' : 'Profilim'}</span>
-            </button>
-          )}
-
-          {vaultIdentity.canEditTeamSettings && onOpenTeamSettings && (
-            <button
-              type="button"
-              onClick={onOpenTeamSettings}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition"
-            >
-              <Settings size={12} />
-              <span>{isEn ? 'Team Settings' : 'Ekip Ayarları'}</span>
-            </button>
-          )}
-
-          {canManage && (
-            <button
-              type="button"
-              onClick={() => openInviteModal()}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11.5px] font-medium cursor-pointer transition"
-            >
-              <Link2 size={12} />
-              <span>{isEn ? 'Invite by ID' : 'ID ile Davet Et'}</span>
-            </button>
-          )}
-        </div>
-      </div>
-
       {/* Pending Join Requests Banner (Owners & Admins) */}
       {canApprove && pendingRequests.length > 0 && (
         <div className="shrink-0 px-6 py-2.5 border-b border-[var(--vsc-border)] bg-[var(--accent-soft)]/35 space-y-2">

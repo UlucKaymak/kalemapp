@@ -4654,8 +4654,6 @@ export const App: React.FC = () => {
                     userProfile={userProfile}
                     authState={authState}
                     vaultIdentity={vaultIdentity}
-                    rolePreview={rolePreview}
-                    onChangeRolePreview={setRolePreview}
                     members={vault.members}
                     mentions={vault.mentions}
                     notes={vault.notes}
@@ -4666,16 +4664,12 @@ export const App: React.FC = () => {
                     onUpdateMember={handleUpdateMember}
                     onDeleteMember={handleDeleteMember}
                     onSaveMembersBase={handleSaveMembersBase}
-                    onRequestJoinTeam={handleRequestJoinTeam}
                     onPublishTeamspace={handlePublishTeamspace}
                     onCreateTeamspaceInvite={handleCreateTeamspaceInvite}
                     onListTeamspaceInvites={handleListTeamspaceInvites}
                     onRevokeTeamspaceInvite={handleRevokeTeamspaceInvite}
                     onAddTeamspaceMemberById={handleAddTeamspaceMemberById}
-                    onSyncTeamspaceNow={handleSyncTeamspaceNow}
                     onOpenExternalUrl={(url) => client.openExternalUrl?.(url)}
-                    onOpenProfileSettings={() => openSettingsTab('profile', 'primary')}
-                    onOpenTeamSettings={() => openSettingsTab('team', 'primary')}
                     onOpenNote={openNote}
                   />
                 )}
@@ -4769,11 +4763,18 @@ export const App: React.FC = () => {
                     teamConfig={vault.teamConfig}
                     members={vault.members}
                     currentUserHandle={effectiveAuthorHandle}
+                    rolePreview={rolePreview}
+                    onChangeRolePreview={setRolePreview}
                     onSelectCurrentUser={handleSelectCurrentUser}
                     onSaveTeamConfig={handleSaveTeamConfig}
+                    onPublishTeamspace={handlePublishTeamspace}
+                    onSyncTeamspaceNow={handleSyncTeamspaceNow}
                     onLeaveTeamspace={handleLeaveTeamspace}
                     onDeleteTeamspace={handleDeleteTeamspace}
                     onOpenMembers={(id) => openMembersTab(id, 'primary')}
+                    onOpenInviteMembers={() =>
+                      openMembersTab(`__invite__:${Date.now()}`, 'primary')
+                    }
                   />
                 )}
 
@@ -4985,8 +4986,6 @@ export const App: React.FC = () => {
                           userProfile={userProfile}
                           authState={authState}
                           vaultIdentity={vaultIdentity}
-                          rolePreview={rolePreview}
-                          onChangeRolePreview={setRolePreview}
                           members={vault.members}
                           mentions={vault.mentions}
                           notes={vault.notes}
@@ -4997,16 +4996,12 @@ export const App: React.FC = () => {
                           onUpdateMember={handleUpdateMember}
                           onDeleteMember={handleDeleteMember}
                           onSaveMembersBase={handleSaveMembersBase}
-                          onRequestJoinTeam={handleRequestJoinTeam}
                           onPublishTeamspace={handlePublishTeamspace}
                           onCreateTeamspaceInvite={handleCreateTeamspaceInvite}
                           onListTeamspaceInvites={handleListTeamspaceInvites}
                           onRevokeTeamspaceInvite={handleRevokeTeamspaceInvite}
                           onAddTeamspaceMemberById={handleAddTeamspaceMemberById}
-                          onSyncTeamspaceNow={handleSyncTeamspaceNow}
                           onOpenExternalUrl={(url) => client.openExternalUrl?.(url)}
-                          onOpenProfileSettings={() => openSettingsTab('profile', 'split')}
-                          onOpenTeamSettings={() => openSettingsTab('team', 'split')}
                           onOpenNote={(id) => openNote(id, 'split')}
                         />
                       )}
@@ -5099,11 +5094,18 @@ export const App: React.FC = () => {
                           teamConfig={vault.teamConfig}
                           members={vault.members}
                           currentUserHandle={effectiveAuthorHandle}
+                          rolePreview={rolePreview}
+                          onChangeRolePreview={setRolePreview}
                           onSelectCurrentUser={handleSelectCurrentUser}
                           onSaveTeamConfig={handleSaveTeamConfig}
+                          onPublishTeamspace={handlePublishTeamspace}
+                          onSyncTeamspaceNow={handleSyncTeamspaceNow}
                           onLeaveTeamspace={handleLeaveTeamspace}
                           onDeleteTeamspace={handleDeleteTeamspace}
                           onOpenMembers={(id) => openMembersTab(id, 'split')}
+                          onOpenInviteMembers={() =>
+                            openMembersTab(`__invite__:${Date.now()}`, 'split')
+                          }
                         />
                       )}
                       {splitTab.kind === 'home' && (

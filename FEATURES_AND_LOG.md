@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Members Sayfası Sadeleştirildi, Teamspace Kontrolleri Team Settings'e Taşındı
+- **`MembersView.tsx`:**
+  - Members sayfasının üstündeki özel araç çubuğu (`Owner` rozeti, `!spc_...` Space ID kopyalama, `rev #...` senkronizasyon, `Preview: My Role`, `My Profile`, `Team Settings`, `Invite by ID`) kaldırıldı. Members sayfası artık doğrudan saf, sade bir **Base** görünümü olarak açılıyor (üye davet etmek için Base içindeki `+ New Note` / `+ New` akışı aynen çalışıyor; bekleyen katılım isteği olduğunda yalnızca ilgili onay şeridi gösteriliyor).
+- **`TeamSettingsSection.tsx`, `SettingsView.tsx`, `App.tsx`:**
+  - Kaldırılan Teamspace kontrolleri **Settings → Vaults & Teamspace (Team & Identity)** bölümüne temiz şekilde taşındı: efektif rol rozeti, kopyalanabilir **Teamspace ID**, manuel **Sync Now (`rev #...`)** veya **Create Serverless Teamspace ID**, yönetici **Role Preview** seçicisi ve doğrudan **Invite by ID** kısayolu artık Team Settings altında yer alıyor.
+
 ### 2026-12-14 — Üye Sayfası Özellikleri (PropertiesBar) Doğrudan `Members` Base Şemasına ve Verisine Bağlandı
 - **`PropertiesBar.tsx`:**
   - Bir üye sayfası (`Members/Uluckaymak.md` vb.) açıldığında `findMemberForNote` ile eşleşen üye ve `membersBase` otomatik tespit edilerek sayfa artık bağımsız (standalone) sayfa yerine doğrudan **Members Base kaydı** olarak açılıyor.
