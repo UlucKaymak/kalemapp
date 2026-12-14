@@ -129,21 +129,22 @@ export async function sendOtpEmail(
   const appName = env.APP_NAME || 'Kalemlique';
   const isEn = params.locale === 'en';
   const subject = isEn
-    ? `${params.code} is your ${appName} sign-in code`
-    : `${params.code} — ${appName} giriş doğrulama kodun`;
+    ? `${params.code} is your ${appName} verification code`
+    : `${params.code} — ${appName} giriş doğrulama kodunuz`;
 
   const text = isEn
-    ? `Your ${appName} verification code is: ${params.code}\n\nThis code expires in 10 minutes. If you didn't request this, you can safely ignore this email.`
-    : `${appName} giriş doğrulama kodun: ${params.code}\n\nBu kod 10 dakika boyunca geçerlidir. Bu isteği sen yapmadıysan bu e-postayı görmezden gelebilirsin.`;
+    ? `Your ${appName} verification code is: ${params.code}\n\nThis code expires in 10 minutes. If you did not request this, you may safely ignore this email.`
+    : `${appName} giriş doğrulama kodunuz: ${params.code}\n\nBu kod 10 dakika boyunca geçerlidir. Bu talebi siz oluşturmadıysanız bu e-postayı göz ardı edebilirsiniz.`;
 
   const html = `
     <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;max-width:460px;margin:0 auto;padding:24px;color:#1f1c14;">
-      <h2 style="margin:0 0 12px;font-size:18px;">${escapeHtml(appName)}</h2>
+      <h2 style="margin:0 0 4px;font-size:18px;">${escapeHtml(appName)}</h2>
+      <p style="margin:0 0 16px;font-size:12px;color:#7c7468;">Local-First Collaborative Workspace</p>
       <p style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#4a453c;">
         ${
           isEn
-            ? 'Enter the 6-digit verification code below to sign in:'
-            : 'Giriş yapmak için aşağıdaki 6 haneli doğrulama kodunu gir:'
+            ? 'Enter the 6-digit verification code below to complete sign-in:'
+            : 'Oturum açma işlemini tamamlamak için aşağıdaki 6 haneli doğrulama kodunu girin:'
         }
       </p>
       <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:28px;font-weight:700;letter-spacing:0.25em;padding:16px 20px;background:#f5efe8;border:1px solid #e2d5c7;border-radius:10px;text-align:center;color:#b85332;">
@@ -152,8 +153,8 @@ export async function sendOtpEmail(
       <p style="margin:16px 0 0;font-size:12px;color:#7c7468;">
         ${
           isEn
-            ? 'Valid for 10 minutes. Never share this code with anyone.'
-            : '10 dakika boyunca geçerlidir. Bu kodu kimseyle paylaşma.'
+            ? 'Valid for 10 minutes. Do not share this code with anyone.'
+            : '10 dakika boyunca geçerlidir. Bu kodu kimseyle paylaşmayın.'
         }
       </p>
     </div>
@@ -177,25 +178,26 @@ export async function sendVaultInviteEmail(
   const appName = env.APP_NAME || 'Kalemlique';
   const isEn = params.locale === 'en';
   const subject = isEn
-    ? `${params.inviterName} invited you to "${params.vaultName}" on ${appName}`
-    : `${params.inviterName} seni ${appName} üzerindeki "${params.vaultName}" Ekip Vault'una davet etti`;
+    ? `${params.inviterName} invited you to "${params.vaultName}" Teamspace on ${appName}`
+    : `${params.inviterName} sizi ${appName} üzerindeki "${params.vaultName}" Teamspace alanına davet etti`;
 
   const text = isEn
-    ? `${params.inviterName} invited you to join "${params.vaultName}" as ${params.permission}.${
+    ? `${params.inviterName} invited you to join the "${params.vaultName}" local-first Teamspace as ${params.permission}.${
         params.message ? `\n\n"${params.message}"` : ''
-      }\n\nInvite Code: ${params.inviteToken}\n\nSign in to ${appName} with ${params.email} to accept this invitation.`
-    : `${params.inviterName} seni "${params.vaultName}" Ekip Vault'una ${params.permission} yetkisiyle davet etti.${
+      }\n\nInvite Code: ${params.inviteToken}\n\nOpen ${appName} with ${params.email} to accept this invitation.`
+    : `${params.inviterName} sizi "${params.vaultName}" yerel öncelikli Teamspace çalışma alanına ${params.permission} yetkisiyle davet etti.${
         params.message ? `\n\n"${params.message}"` : ''
-      }\n\nDavet Kodu: ${params.inviteToken}\n\n${appName} uygulamasında ${params.email} ile giriş yaparak daveti tek tıkla kabul edebilirsin.`;
+      }\n\nDavet Kodu: ${params.inviteToken}\n\n${appName} uygulamasında ${params.email} ile oturum açarak daveti tek tıkla kabul edebilirsiniz.`;
 
   const html = `
     <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#1f1c14;">
-      <h2 style="margin:0 0 10px;font-size:18px;">${escapeHtml(appName)}</h2>
+      <h2 style="margin:0 0 4px;font-size:18px;">${escapeHtml(appName)}</h2>
+      <p style="margin:0 0 14px;font-size:12px;color:#7c7468;">Local-First Collaborative Workspace</p>
       <p style="margin:0 0 12px;font-size:14px;line-height:1.5;color:#4a453c;">
         ${
           isEn
-            ? `<strong>${escapeHtml(params.inviterName)}</strong> invited you to join <strong>${escapeHtml(params.vaultName)}</strong> as <strong>${escapeHtml(params.permission)}</strong>.`
-            : `<strong>${escapeHtml(params.inviterName)}</strong> seni <strong>${escapeHtml(params.vaultName)}</strong> Ekip Vault'una <strong>${escapeHtml(params.permission)}</strong> rolüyle davet etti.`
+            ? `<strong>${escapeHtml(params.inviterName)}</strong> invited you to join <strong>${escapeHtml(params.vaultName)}</strong> Teamspace as <strong>${escapeHtml(params.permission)}</strong>.`
+            : `<strong>${escapeHtml(params.inviterName)}</strong> sizi <strong>${escapeHtml(params.vaultName)}</strong> Teamspace çalışma alanına <strong>${escapeHtml(params.permission)}</strong> yetkisiyle davet etti.`
         }
       </p>
       ${
@@ -209,8 +211,8 @@ export async function sendVaultInviteEmail(
       <p style="margin:14px 0 0;font-size:12px;color:#7c7468;">
         ${
           isEn
-            ? `Open ${escapeHtml(appName)} and sign in with ${escapeHtml(params.email)} to accept.`
-            : `${escapeHtml(appName)} uygulamasında ${escapeHtml(params.email)} ile giriş yaparak daveti kabul et.`
+            ? `Open ${escapeHtml(appName)} and sign in with ${escapeHtml(params.email)} to accept this invitation.`
+            : `${escapeHtml(appName)} uygulamasında ${escapeHtml(params.email)} ile oturum açarak daveti kabul edebilirsiniz.`
         }
       </p>
     </div>

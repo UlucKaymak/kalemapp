@@ -514,7 +514,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
 
                     <div>
                       <label className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
-                        {isEn ? 'Display (Notion Pro)' : 'Görünüm (Notion Pro)'}
+                        {isEn ? 'Display Style' : 'Görünüm Biçimi'}
                       </label>
                       <div className="grid grid-cols-3 gap-1">
                         {(

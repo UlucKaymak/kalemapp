@@ -1,6 +1,6 @@
 # Kalemlique — Özellikler ve Geliştirme Günlüğü (Features & Log)
 
-**Kalemlique**, Obsidian.md'nin yerel Markdown Vault + `[[Wikilink]]` + Graph View felsefesini, Notion'ın blok tabanlı editör (`/`) ve Bases (Tablo, Kanban, Takvim, Galeri, Liste) gücünü ve Miro tarzı sonsuz Canvas deneyimini tek diskte birleştiren **Electron** tabanlı masaüstü bilgi çalışma alanıdır.
+**Kalemlique**, veri egemenliğini merkeze alan **Local-First Collaborative Workspace** (yerel öncelikli iş birliği çalışma alanı) masaüstü uygulamasıdır. Standart yerel Markdown (`.md`), yapılandırılmış veritabanları (`.base`), sonsuz görsel panolar (`.canvas`), her görünümde serbest çizim (Kalem) ve gerçek zamanlı **Yjs CRDT + Ed25519 Teamspace** senkronizasyonunu tek çalışma alanında birleştirir.
 
 ---
 
@@ -24,6 +24,16 @@
 ---
 
 ## Geliştirme Günlüğü
+
+### 2026-12-14 — Kurumsal Kimlik & Local-First Collaboration Konumlandırması
+- **Marka Konumlandırması & Dokümantasyon (`README.md`, `package.json`, `electron/main.ts`, `electron/starterVault.ts`, `shared/membersBase.ts`, `workers/auth-api/src/email.ts`):**
+  - Uygulama **Kalemlique — Local-First Collaborative Workspace** konumlandırmasıyla kurumsal/B2B ekip odaklı (veri egemenliği, sıfır satıcı kilidi, Yjs CRDT, e-postasız Ed25519 kimlik, RBAC, self-hostable Homeserver) bir dille yeniden yapılandırıldı.
+  - Electron Hakkında paneli, ilk açılış notları (`Giriş.md` / `Introduction.md`) ve ekip davet / OTP doğrulama e-postaları kurumsal üslupla güncellendi.
+- **Arayüz Temizliği & Kurumsal Dil Birliği (`src/lib/i18n.tsx`, `BaseColumnHeaderMenu.tsx`, `SideBar.tsx`, `CommandPalette.tsx`, `TitleBar.tsx`, `StatusBar.tsx`, `JoinTeamspaceModal.tsx`, `VaultKindConfirmModal.tsx`, `ProfileSettingsSection.tsx`, `TeamSettingsSection.tsx`, `SettingsView.tsx`):**
+  - Kullanıcıya görünen rakip/üçüncü parti ürün ifadeleri (`Notion Pro`, `Obsidian`, `Miro`, `VS Code`) ve eski `Faz 3 Planlı` ibareleri temizlendi; Türkçe arayüzde kurumsal "siz" hitap birliği sağlandı.
+- **Uygulama İçi Kimlik & İş Birliği Vitrini (`src/components/vscode/StartPageView.tsx`, `src/components/vscode/AboutSettingsSection.tsx`, `src/components/vscode/SettingsView.tsx`, `src/App.tsx`):**
+  - Başlangıç Ekranı'na sade **Kalemlique** marka başlığı, aktif Vault/Teamspace durum rozeti ve **Local-First Teamspaces** iş birliği çubuğu (Teamspace'e Katıl / Üyeler / Vaultlar) eklendi.
+  - Ayarlar altına mimari ve kurumsal güvenceleri (Veri Egemenliği, Yjs CRDT, Ed25519 & `safeStorage`, Self-Hostable Homeserver, uyumluluk ve açık kaynak lisansları) özetleyen **Kalemlique Hakkında (`About`)** bölümü eklendi.
 
 ### 2026-12-14 — Başlık Çubuğu Sadeleştirme (Explorer Üstü Marka Yazısı Kaldırıldı)
 - **Üst Başlık Çubuğu (`src/components/vscode/TitleBar.tsx`):** Explorer üzerindeki `[ikon] Kalemlique` marka metni kaldırıldı (Windows satır içi menü çubuğu açıkken menü ikonu korunur).

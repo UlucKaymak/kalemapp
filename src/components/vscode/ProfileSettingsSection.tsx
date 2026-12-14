@@ -238,7 +238,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
         type: 'ok',
         text: isEn
           ? 'Recovery key copied. Keep it private — use it to restore this ID on another device.'
-          : 'Kurtarma anahtarı kopyalandı. Gizli tut — başka bir cihazda bu kimliği geri yüklemek için kullanabilirsin.',
+          : 'Kurtarma anahtarı kopyalandı. Güvenli bir yerde saklayın — bu kimliği başka bir cihazda geri yüklemek için kullanabilirsiniz.',
       });
       window.setTimeout(() => setCopiedRecoveryKey(false), 2000);
     } catch {
@@ -517,7 +517,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
           <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
             <ShieldCheck size={14} className="text-[var(--sage)]" />
             <span>
-              {isEn ? 'Identity & Recovery' : 'Kimlik ve Kurtarma'}
+              {isEn ? 'Cryptographic Identity & Self-Hosted Homeserver' : 'Kriptografik Kimlik & Homeserver'}
             </span>
           </div>
           {onSetDefaultHomeserver && (
@@ -531,6 +531,12 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
             </button>
           )}
         </div>
+
+        <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+          {isEn
+            ? 'Passwordless Ed25519 device identity stored in your OS keychain. Export your Recovery Key to restore access on another workstation, or point Kalemlique to a self-hosted homeserver.'
+            : 'Parolasız Ed25519 cihaz kimliğiniz işletim sistemi anahtar deposunda şifrelenir. Başka bir bilgisayarda erişimi geri yüklemek için Kurtarma Anahtarınızı yedekleyebilir veya kurum içi (self-hosted) Homeserver adresinizi tanımlayabilirsiniz.'}
+        </p>
 
         {effectiveUserId && (
           <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]">

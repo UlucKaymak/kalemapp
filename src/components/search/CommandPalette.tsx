@@ -311,7 +311,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               title: locale === 'en' ? 'Create New Canvas' : 'Yeni Canvas Oluştur',
               subtitle:
                 locale === 'en'
-                  ? 'Infinite Obsidian/Miro board (.canvas) with cards, stickies, shapes, and embedded notes'
+                  ? 'Infinite visual board (.canvas) with cards, sticky notes, shapes, and embedded notes'
                   : 'Kartlar, yapışkan notlar, şekiller ve gömülü notlarla sonsuz Canvas (.canvas)',
               icon: <LayoutDashboard size={14} className="text-[var(--accent)]" />,
               run: () => {

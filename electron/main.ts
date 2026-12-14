@@ -4177,7 +4177,7 @@ if (!gotSingleInstanceLock) {
       applicationName: 'Kalemlique',
       applicationVersion: app.getVersion(),
       version: embeddedBuild?.shortHash || '',
-      copyright: 'Kalemlique — Local-First Spatial Workspace',
+      copyright: 'Kalemlique — Local-First Collaborative Workspace',
     });
 
     Menu.setApplicationMenu(

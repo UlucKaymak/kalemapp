@@ -1,26 +1,43 @@
-import React, { useEffect, useMemo } from 'react';
-import type { NoteSummary } from '@shared/types';
+import React, { useEffect, useMemo, useState } from 'react';
+import type {
+  JoinTeamspaceResult,
+  NoteSummary,
+  TeamspaceSyncStatus,
+  VaultKind,
+} from '@shared/types';
 import type { CmdNAction } from '@/lib/interfacePrefs';
 import type { NoteTemplate } from '@/lib/noteTemplates';
+import type { SettingsCategory } from '@/components/vscode/SettingsView';
 import { useI18n } from '@/lib/i18n';
 import { AppIcon } from '@/components/common/AppIcon';
+import { KalemLogo } from '@/components/common/KalemLogo';
+import { JoinTeamspaceModal } from '@/components/common/JoinTeamspaceModal';
 import {
   ArrowUpRight,
   Clock,
   FolderOpen,
+  HardDrive,
   LayoutDashboard,
+  Link2,
   Network,
   Search,
   Settings,
+  ShieldCheck,
   SlidersHorizontal,
   SquarePen,
   TableProperties,
+  Users,
 } from 'lucide-react';
 
 interface StartPageViewProps {
   notes: NoteSummary[];
   quickTemplates: NoteTemplate[];
   cmdNAction: CmdNAction;
+  vaultName?: string;
+  vaultKind?: VaultKind;
+  teamName?: string;
+  memberCount?: number;
+  teamspaceStatus?: TeamspaceSyncStatus | null;
   compact?: boolean;
   shortcutsEnabled?: boolean;
   onNewNote: () => void;
@@ -31,7 +48,12 @@ interface StartPageViewProps {
   onOpenFile: () => void;
   onOpenNote: (noteId: string) => void;
   onCreateFromTemplate: (templateId: string) => void;
-  onOpenSettings: (section?: 'workbench' | 'interface' | 'templates' | 'shortcuts') => void;
+  onOpenMembers?: () => void;
+  onJoinTeamspaceById?: (
+    input: string,
+    inviteCode?: string
+  ) => Promise<JoinTeamspaceResult>;
+  onOpenSettings: (section?: SettingsCategory) => void;
 }
 
 function formatRelativeTime(timestamp: number, isEn: boolean): string {
@@ -54,6 +76,11 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
   notes,
   quickTemplates,
   cmdNAction,
+  vaultName,
+  vaultKind = 'personal',
+  teamName,
+  memberCount = 0,
+  teamspaceStatus = null,
   compact = false,
   shortcutsEnabled = true,
   onNewNote,
@@ -64,14 +91,17 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
   onOpenFile,
   onOpenNote,
   onCreateFromTemplate,
+  onOpenMembers,
+  onJoinTeamspaceById,
   onOpenSettings,
 }) => {
   const { t, locale } = useI18n();
   const isEn = locale === 'en';
+  const [joinModalOpen, setJoinModalOpen] = useState(false);
 
   // Quick-launch shortcuts on Start Screen: 1 = New Page, 2 = New Canvas, 3 = New Base
   useEffect(() => {
-    if (!shortcutsEnabled) return;
+    if (!shortcutsEnabled || joinModalOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (
         e.defaultPrevented ||
@@ -84,7 +114,9 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
       ) {
         return;
       }
-      const target = (e.target as HTMLElement | null) || (document.activeElement as HTMLElement | null);
+      const target =
+        (e.target as HTMLElement | null) ||
+        (document.activeElement as HTMLElement | null);
       if (
         target &&
         (target.tagName === 'INPUT' ||
@@ -110,7 +142,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [shortcutsEnabled, onNewNote, onNewCanvas, onNewBase]);
+  }, [shortcutsEnabled, joinModalOpen, onNewNote, onNewCanvas, onNewBase]);
 
   const recentNotes = useMemo(() => {
     return [...notes]
@@ -124,6 +156,11 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
     return isEn ? 'New Note' : 'Yeni Not';
   }, [cmdNAction, isEn]);
 
+  const isTeam = vaultKind === 'team';
+  const onlineCount = teamspaceStatus?.peers?.length || 0;
+  const isLiveConnected = Boolean(teamspaceStatus?.spaceId && teamspaceStatus.wsConnected);
+  const workspaceTitle = (isTeam && teamName?.trim()) || vaultName || 'Kalemlique';
+
   return (
     <div className="relative flex-1 h-full min-w-0 overflow-y-auto select-none bg-[var(--vsc-editor-bg)]">
       <div
@@ -131,6 +168,68 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
           compact ? 'max-w-[520px] px-5 py-8' : 'max-w-[660px] px-7 py-10'
         }`}
       >
+        {/* Corporate Brand & Active Workspace Header */}
+        <div className="flex items-center justify-between gap-3 mb-5 flex-wrap">
+          <button
+            type="button"
+            onClick={() => onOpenSettings('about')}
+            title={isEn ? 'About Kalemlique' : 'Kalemlique Hakkında'}
+            className="group flex items-center gap-2.5 text-left cursor-pointer focus:outline-none"
+          >
+            <KalemLogo size={compact ? 26 : 30} />
+            <div className="min-w-0">
+              <div className="text-[14.5px] font-semibold tracking-[-0.02em] text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors leading-tight">
+                Kalemlique
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)] leading-tight mt-0.5">
+                {isEn
+                  ? 'Local-First Collaborative Workspace'
+                  : 'Local-First Collaborative Workspace'}
+              </div>
+            </div>
+          </button>
+
+          {vaultName && (
+            <button
+              type="button"
+              onClick={() => onOpenSettings('vaults')}
+              title={
+                isEn
+                  ? 'Manage Vaults & Teamspaces'
+                  : 'Vault ve Teamspace ayarlarını yönetin'
+              }
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/80 hover:bg-[var(--vsc-elevated)] hover:border-[var(--vsc-border-strong)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer max-w-[240px]"
+            >
+              {isTeam ? (
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    isLiveConnected
+                      ? 'bg-[var(--sage)]'
+                      : teamspaceStatus?.spaceId
+                        ? 'bg-[var(--ochre)]'
+                        : 'bg-[var(--accent)]'
+                  }`}
+                />
+              ) : (
+                <HardDrive size={11} className="text-[var(--text-muted)] shrink-0" />
+              )}
+              <span className="font-medium truncate">{workspaceTitle}</span>
+              <span className="text-[10px] text-[var(--text-muted)] shrink-0">
+                ·{' '}
+                {isTeam
+                  ? isLiveConnected
+                    ? isEn
+                      ? 'Live'
+                      : 'Canlı'
+                    : 'Teamspace'
+                  : isEn
+                    ? 'Local'
+                    : 'Yerel'}
+              </span>
+            </button>
+          )}
+        </div>
+
         {/* Spotlight Quick-Open Bar */}
         <button
           type="button"
@@ -244,6 +343,96 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
               </div>
             </div>
           </button>
+        </div>
+
+        {/* Local-First Collaboration Bar */}
+        <div className="mt-4 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 px-3.5 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-7 h-7 rounded-md bg-[var(--accent-soft)]/80 text-[var(--accent)] border border-[var(--accent-border)]/40 flex items-center justify-center shrink-0">
+              {isTeam ? <Users size={13.5} /> : <ShieldCheck size={13.5} />}
+            </span>
+            <div className="min-w-0">
+              <div className="text-[12px] font-semibold text-[var(--text-primary)] flex items-center gap-1.5 flex-wrap">
+                <span className="truncate">
+                  {isTeam
+                    ? workspaceTitle
+                    : isEn
+                      ? 'Local-First Teamspaces'
+                      : 'Yerel Öncelikli Teamspaces'}
+                </span>
+                {isTeam && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
+                      isLiveConnected
+                        ? 'bg-[var(--sage)]/15 text-[var(--sage)]'
+                        : 'bg-[var(--vsc-subtle)] text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {isLiveConnected
+                      ? isEn
+                        ? `Live CRDT${onlineCount > 0 ? ` · ${onlineCount} online` : ''}`
+                        : `Canlı CRDT${onlineCount > 0 ? ` · ${onlineCount} çevrimiçi` : ''}`
+                      : isEn
+                        ? `${memberCount} member${memberCount === 1 ? '' : 's'}`
+                        : `${memberCount} üye`}
+                  </span>
+                )}
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)] truncate">
+                {isTeam
+                  ? isEn
+                    ? 'Disk-native files synchronized with Yjs CRDT, Ed25519 identity & RBAC.'
+                    : 'Disk tabanlı dosyalar; Yjs CRDT, Ed25519 kimlik ve RBAC ile senkronize.'
+                  : isEn
+                    ? 'Real-time CRDT collaboration & self-hostable sync — your files stay on disk.'
+                    : 'Gerçek zamanlı CRDT ekip iş birliği ve self-host senkronizasyon — verileriniz diskte kalır.'}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isTeam ? (
+              <>
+                {onOpenMembers && (
+                  <button
+                    type="button"
+                    onClick={onOpenMembers}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11px] font-medium text-[var(--text-primary)] transition cursor-pointer"
+                  >
+                    <Users size={11.5} />
+                    <span>{isEn ? 'Members' : 'Üyeler'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onOpenSettings('vaults')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[var(--vsc-border)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
+                >
+                  <span>{isEn ? 'Manage' : 'Yönet'}</span>
+                </button>
+              </>
+            ) : (
+              <>
+                {onJoinTeamspaceById && (
+                  <button
+                    type="button"
+                    onClick={() => setJoinModalOpen(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[var(--accent)]/45 bg-[var(--accent-soft)]/50 hover:bg-[var(--accent-soft)] text-[11px] font-medium text-[var(--accent)] transition cursor-pointer"
+                  >
+                    <Link2 size={11} />
+                    <span>{isEn ? 'Join Teamspace' : 'Teamspace’e Katıl'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onOpenSettings('vaults')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer"
+                >
+                  <span>{isEn ? 'Vaults' : 'Vaultlar'}</span>
+                </button>
+              </>
+            )}
+          </div>
         </div>
 
         {/* Templates Strip */}
@@ -383,7 +572,7 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
             title={
               isEn
                 ? 'Change what ⌘N opens in Settings'
-                : '⌘N kısayolunun ne açacağını Ayarlardan değiştir'
+                : '⌘N kısayolunun ne açacağını Ayarlardan değiştirin'
             }
             className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] transition cursor-pointer"
           >
@@ -393,6 +582,15 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
           </button>
         </div>
       </div>
+
+      {onJoinTeamspaceById && (
+        <JoinTeamspaceModal
+          open={joinModalOpen}
+          locale={locale}
+          onClose={() => setJoinModalOpen(false)}
+          onJoinTeamspaceById={onJoinTeamspaceById}
+        />
+      )}
     </div>
   );
 };

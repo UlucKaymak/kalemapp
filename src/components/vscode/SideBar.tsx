@@ -600,7 +600,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                 type="button"
                 onClick={() => onCreateCanvas('')}
                 className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                title={isEn ? 'New Canvas (Obsidian / Miro)' : 'Yeni Canvas (Obsidian / Miro)'}
+                title={isEn ? 'New Canvas (.canvas)' : 'Yeni Canvas (.canvas)'}
               >
                 <LayoutDashboard size={14} />
               </button>

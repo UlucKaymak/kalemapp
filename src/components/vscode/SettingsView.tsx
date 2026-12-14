@@ -37,6 +37,7 @@ import {
   type NewPageButtonSlot,
 } from '@/lib/interfacePrefs';
 import type { NoteTemplateSettings } from '@/lib/noteTemplates';
+import { AboutSettingsSection } from './AboutSettingsSection';
 import { ProfileSettingsSection } from './ProfileSettingsSection';
 import { TeamSettingsSection } from './TeamSettingsSection';
 import { TemplateSettingsSection } from './TemplateSettingsSection';
@@ -59,6 +60,7 @@ import {
   FolderOpen,
   Globe,
   HardDrive,
+  Info,
   Keyboard,
   Link2,
   Monitor,
@@ -84,7 +86,8 @@ export type SettingsCategory =
   | 'interface'
   | 'templates'
   | 'shortcuts'
-  | 'updates';
+  | 'updates'
+  | 'about';
 
 interface SettingsViewProps {
   initialCategory?: SettingsCategory;
@@ -492,6 +495,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     },
     { id: 'shortcuts', label: t('settings.cat.shortcuts'), icon: Keyboard },
     { id: 'updates', label: t('settings.cat.updates'), icon: RefreshCw },
+    {
+      id: 'about',
+      label: locale === 'en' ? 'About Kalemlique' : 'Kalemlique Hakkında',
+      icon: Info,
+    },
   ];
 
   const hasAvailableUpdate =
@@ -1037,7 +1045,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   description={
                     isEn
                       ? 'Choose which workbench regions display a New Page button.'
-                      : 'Yeni Sayfa butonunun arayüzde hangi alanlarda görüneceğini seç.'
+                      : 'Yeni Sayfa butonunun arayüzde hangi alanlarda görüneceğini seçin.'
                   }
                   control={
                     <SettingsMultiDropdown
@@ -1059,7 +1067,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   description={
                     isEn
                       ? 'Choose which workbench regions display a New Canvas button.'
-                      : 'Yeni Canvas butonunun arayüzde hangi alanlarda görüneceğini seç.'
+                      : 'Yeni Canvas butonunun arayüzde hangi alanlarda görüneceğini seçin.'
                   }
                   control={
                     <SettingsMultiDropdown
@@ -1081,7 +1089,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   description={
                     isEn
                       ? 'Choose which workbench regions display a New Base button.'
-                      : 'Yeni Base (Veritabanı) butonunun arayüzde hangi alanlarda görüneceğini seç.'
+                      : 'Yeni Base (Veritabanı) butonunun arayüzde hangi alanlarda görüneceğini seçin.'
                   }
                   control={
                     <SettingsMultiDropdown
@@ -1103,7 +1111,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   description={
                     isEn
                       ? 'Choose which workbench regions display a New Folder button.'
-                      : 'Yeni Klasör butonunun arayüzde hangi alanlarda görüneceğini seç.'
+                      : 'Yeni Klasör butonunun arayüzde hangi alanlarda görüneceğini seçin.'
                   }
                   control={
                     <SettingsMultiDropdown
@@ -1125,7 +1133,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   description={
                     isEn
                       ? 'Choose what opens when you press ⌘N (or Ctrl+N). On the Start Screen, pressing ⌘N again creates a new note.'
-                      : '⌘N (veya Ctrl+N) tuşuna basıldığında ne açılacağını seç. Başlangıç ekranındayken ⌘N tekrar basıldığında yeni not oluşturur.'
+                      : '⌘N (veya Ctrl+N) tuşuna basıldığında ne açılacağını seçin. Başlangıç ekranındayken ⌘N tekrar basıldığında yeni not oluşturur.'
                   }
                   control={
                     <SettingsDropdown
@@ -1162,7 +1170,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   description={
                     isEn
                       ? 'Choose what happens when you click any New Page button.'
-                      : 'Herhangi bir Yeni Sayfa butonuna tıklandığında ne oluşturulacağını seç.'
+                      : 'Herhangi bir Yeni Sayfa butonuna tıklandığında ne oluşturulacağını seçin.'
                   }
                   control={
                     <SettingsDropdown
@@ -1201,7 +1209,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   description={
                     isEn
                       ? 'Place the tab bar New Page button right after tabs, in right actions, or both.'
-                      : 'Sekme çubuğundaki yeni sayfa butonunu sekmelerin hemen yanına veya sağ aksiyonlara yerleştir.'
+                      : 'Sekme çubuğundaki yeni sayfa butonunu sekmelerin hemen yanına veya sağ aksiyonlara yerleştirin.'
                   }
                   control={
                     <SettingsDropdown
@@ -1243,7 +1251,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   description={
                     isEn
                       ? 'Hidden by default for a clean title bar. Enable Full or Compact style if desired.'
-                      : 'Sade bir üst çubuk için varsayılan olarak gizlidir. İstersen Tam veya Kompakt görünümü açabilirsin.'
+                      : 'Sade bir üst çubuk için varsayılan olarak gizlidir. İsterseniz Tam veya Kompakt görünümü açabilirsiniz.'
                   }
                   control={
                     <SettingsDropdown
@@ -1274,7 +1282,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   description={
                     isEn
                       ? 'Choose which action buttons appear on the right side of each tab bar.'
-                      : 'Sekme çubuğunun sağındaki araç düğmelerini (Markdown, Kalem, Split) belirle.'
+                      : 'Sekme çubuğunun sağındaki araç düğmelerini (Markdown, Kalem, Split) belirleyin.'
                   }
                   control={
                     <SettingsDropdown
@@ -1307,7 +1315,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   description={
                     isEn
                       ? 'Display folder and document path inside the bottom Status Bar (visible when Status Bar is enabled).'
-                      : 'Alt durum çubuğunda (Status Bar) klasör ve sayfa yolunu göster veya gizle (Status Bar açıkken görünür).'
+                      : 'Alt durum çubuğunda (Status Bar) klasör ve sayfa yolunu gösterin veya gizleyin (Status Bar açıkken görünür).'
                   }
                   control={
                     <SettingsDropdown
@@ -1328,7 +1336,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   description={
                     isEn
                       ? 'Show or hide the Open Editors accordion above the Vault tree.'
-                      : 'Sol Gezginde Vault ağacının üstündeki Açık Sekmeler listesini yönet.'
+                      : 'Sol Gezginde Vault ağacının üstündeki Açık Sekmeler listesini yönetin.'
                   }
                   control={
                     <SettingsDropdown
@@ -1349,7 +1357,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   description={
                     isEn
                       ? 'Keep the far-left icon rail visible or hide it for focus mode.'
-                      : 'En soldaki ikon çubuğunu görünür tut veya odak modu için gizle.'
+                      : 'En soldaki ikon çubuğunu görünür tutun veya odak modu için gizleyin.'
                   }
                   control={
                     <SettingsDropdown
@@ -1370,7 +1378,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   description={
                     isEn
                       ? 'Adjust vertical spacing of tabs and file tree rows.'
-                      : 'Sekme çubuğu ve dosya ağacı satırlarının dikey sıkılığını ayarla.'
+                      : 'Sekme çubuğu ve dosya ağacı satırlarının dikey sıkılığını ayarlayın.'
                   }
                   control={
                     <SettingsDropdown
@@ -1857,6 +1865,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onApplyUpdate={(opts) => onApplyUpdate?.(opts)}
               onRelaunchApp={() => onRelaunchApp?.()}
               onOpenExternalUrl={(url) => onOpenExternalUrl?.(url)}
+            />
+          )}
+
+          {category === 'about' && (
+            <AboutSettingsSection
+              locale={locale}
+              buildInfo={buildInfo}
+              vaultName={vaultName}
+              vaultKind={vaultKind}
+              secretStorageAvailable={secretStorageAvailable}
+              deviceIdentity={deviceIdentity}
+              onOpenUpdates={() => setCategory('updates')}
+              onOpenExternalUrl={onOpenExternalUrl}
             />
           )}
         </div>

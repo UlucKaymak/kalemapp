@@ -73,7 +73,7 @@ export const JoinTeamspaceModal: React.FC<JoinTeamspaceModalProps> = ({
       setError(
         isEn
           ? 'Enter a valid Teamspace ID (e.g. !spc_...:server) or join link.'
-          : 'Geçerli bir Teamspace ID (!spc_...:sunucu) veya davet linki gir.'
+          : 'Geçerli bir Teamspace ID (!spc_...:sunucu) veya davet bağlantısı girin.'
       );
       return;
     }
@@ -189,11 +189,17 @@ export const JoinTeamspaceModal: React.FC<JoinTeamspaceModalProps> = ({
                 <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
                   {isEn
                     ? `Once an owner or admin approves your request for "${pendingSpaceName}", it will automatically appear in your Saved Vaults.`
-                    : `"${pendingSpaceName}" yöneticisi isteğini onayladığında otomatik olarak Kayıtlı Vaultlar listene eklenecek.`}
+                    : `"${pendingSpaceName}" yöneticisi isteğinizi onayladığında çalışma alanı otomatik olarak Vault & Teamspace listenize eklenecektir.`}
                 </div>
               </div>
             </div>
           )}
+
+          <div className="rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 px-3 py-2 text-[11px] text-[var(--text-muted)] leading-relaxed">
+            {isEn
+              ? 'Local-first sync: All workspace documents are stored directly on your local disk and authenticated with your Ed25519 device identity.'
+              : 'Yerel öncelikli senkronizasyon: Tüm belgeler doğrudan kendi diskinizde saklanır ve Ed25519 cihaz kimliğinizle doğrulanır.'}
+          </div>
 
           {error && (
             <div className="flex items-center gap-1.5 text-xs text-[var(--crimson)]">

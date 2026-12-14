@@ -287,8 +287,8 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
                     </div>
                     <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
                       {isEn
-                        ? 'Wipes all synced notes, invites, and members from Cloudflare for everyone. Teammates keep their local offline copies.'
-                        : 'Tüm senkronize notları, davetleri ve üyeleri Cloudflare sunucusundan herkes için siler. Ekip üyelerinin yerel kopyaları disklerinde kalır.'}
+                        ? 'Wipes all synced notes, invites, and members from the homeserver for everyone. Teammates retain their local offline copies on disk.'
+                        : 'Tüm senkronize notları, davetleri ve üyeleri Homeserver üzerinden herkes için siler. Ekip üyelerinin yerel kopyaları kendi disklerinde korunur.'}
                     </div>
                     {deleteError && (
                       <div className="text-[11px] text-[var(--crimson)] mt-1">
@@ -398,8 +398,8 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
                 <UserCheck size={14} className="text-[var(--accent)]" />
                 <span>
                   {isEn
-                    ? 'My Local Identity (This Device)'
-                    : 'Bu Cihazdaki Kimliğim (Ben Kimim?)'}
+                    ? 'Device Identity & Active Member'
+                    : 'Cihaz Kimliği & Aktif Üye'}
                 </span>
               </h2>
             </div>
@@ -435,10 +435,10 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
                     {activeMembers.length === 0
                       ? isEn
                         ? 'Add your first member from the Members page.'
-                        : 'İlk üyeyi Üyeler sayfasından ekle.'
+                        : 'İlk üyeyi Üyeler sayfasından ekleyin.'
                       : isEn
                         ? 'Select your profile on the right.'
-                        : 'Sağdaki listeden bu cihazdaki profilini seç.'}
+                        : 'Sağdaki listeden bu cihazdaki profilinizi seçin.'}
                   </div>
                 )}
               </div>
@@ -534,8 +534,8 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
           </div>
           <p>
             {isEn
-              ? 'Each Team Vault stores its roster in .kalem/members.json with stable IDs, permission roles, and archive history — keeping your Markdown tree clean and ready for Git Sync and Yjs.'
-              : 'Her Ekip Vault\'u üyelerini sabit ID\'ler, yetki rolleri ve arşiv geçmişiyle kendi .kalem/members.json dosyasında tutar — Markdown klasörlerin temiz kalır ve Git Sync / Yjs ile doğrudan uyumludur.'}
+              ? 'Each Teamspace stores its member directory in .kalem/members.json with stable IDs, RBAC roles, and archive history — keeping your Markdown tree clean and compatible with local Git workflows and Yjs CRDT sync.'
+              : 'Her Teamspace üye dizinini sabit kimlikler, RBAC yetki rolleri ve arşiv geçmişiyle kendi .kalem/members.json dosyasında tutar — Markdown klasörleriniz temiz kalır ve yerel Git iş akışları ile Yjs CRDT senkronizasyonuyla tam uyumludur.'}
           </p>
         </div>
       </div>

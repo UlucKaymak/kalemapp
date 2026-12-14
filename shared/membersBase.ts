@@ -322,19 +322,19 @@ export function buildInviteEmailContent(params: {
           : 'Düzenleyici (Editor)';
 
   const subject = isEn
-    ? `Kalemlique — You're invited to "${params.teamName}" Team Vault`
-    : `Kalemlique — "${params.teamName}" Ekip Vault Daveti`;
+    ? `Kalemlique — Invitation to "${params.teamName}" Teamspace`
+    : `Kalemlique — "${params.teamName}" Teamspace Daveti`;
 
   const lines: string[] = isEn
     ? [
-        `Hi,`,
+        `Hello,`,
         ``,
-        `${params.inviterName ? `${params.inviterName} has invited` : 'You have been invited'} you to join the "${params.teamName}" Team Vault in Kalemlique as ${roleLabel}.`,
+        `${params.inviterName ? `${params.inviterName} has invited` : 'You have been invited'} you to join the "${params.teamName}" local-first Teamspace in Kalemlique as ${roleLabel}.`,
       ]
     : [
         `Merhaba,`,
         ``,
-        `${params.inviterName ? `${params.inviterName} seni` : 'Seni'} Kalemlique üzerindeki "${params.teamName}" Ekip Vault'una ${roleLabel} rolüyle davet etti.`,
+        `${params.inviterName ? `${params.inviterName} sizi` : 'Kalemlique üzerinden'} "${params.teamName}" yerel öncelikli Teamspace çalışma alanına ${roleLabel} yetkisiyle davet etti.`,
       ];
 
   if (params.message?.trim()) {
@@ -352,13 +352,13 @@ export function buildInviteEmailContent(params: {
 
   lines.push(
     '',
-    isEn ? 'How to join:' : 'Nasıl katılırsın:',
+    isEn ? 'How to join:' : 'Katılım adımları:',
     isEn
-      ? `1. Open the shared "${params.teamName}" Vault folder in Kalemlique.`
-      : `1. Paylaşılan "${params.teamName}" Vault klasörünü Kalemlique ile aç.`,
+      ? `1. Open Kalemlique and navigate to Settings -> Saved Vaults -> Join Teamspace (ID), or open the shared "${params.teamName}" folder.`
+      : `1. Kalemlique uygulamasını açın ve Ayarlar -> Kayıtlı Vaultlar -> Teamspace ID ile Katıl yolunu izleyin veya paylaşılan "${params.teamName}" klasörünü açın.`,
     isEn
-      ? `2. Make sure your email (${params.email}) is set in Settings -> My Profile, or click "Accept Invite" / enter your Invite Code.`
-      : `2. Ayarlar -> Profilim kısmında e-posta adresinin (${params.email}) kayıtlı olduğundan emin ol veya üst çubuktan "Daveti Kabul Et" / Davet Kodunu gir.`
+      ? `2. Enter your Invite Code or verify that your email (${params.email}) is configured in Settings -> My Profile.`
+      : `2. Davet Kodunuzu girin veya Ayarlar -> Profilim bölümünde e-posta adresinizin (${params.email}) tanımlı olduğunu doğrulayın.`
   );
 
   const body = lines.join('\n');

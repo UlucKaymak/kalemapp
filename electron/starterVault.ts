@@ -87,13 +87,14 @@ icon: pen-line
 created: ${created}
 ---
 
-Lokal öncelikli Markdown editörü. Tüm notlar doğrudan diskte standart \`.md\` dosyaları olarak saklanır.
+**Kalemlique**, veri egemenliğini merkeze alan **yerel öncelikli iş birliği çalışma alanıdır (Local-First Collaborative Workspace)**. Tüm belgeler doğrudan diskinizde standart \`.md\`, \`.base\` ve \`.canvas\` dosyaları olarak saklanır.
 
-- \`/\` — Blok ekleme: başlık, liste, kod, çağrı kutusu ve gömülü Base.
-- \`[[Not]]\` — Çift yönlü bağlantılar ve **Graph View** (\`⌘G\`).
-- \`#etiket\` ve \`@\` — Etiket, tarih ve kişi referansları.
-- **Bases & Canvas** — \`.base\` veritabanı dosyaları (Tablo, Pano, Takvim) ve \`.canvas\` çalışma tahtaları.
-- **Kalem Modu** (\`CMD + SHIFT + D\`) — Herhangi bir belge veya görünüm üzerinde serbest çizim.
+- **Local-First Teamspaces** — Ayarlar → Kayıtlı Vaultlar üzerinden bir kasayı Ekip Vault'una dönüştürün veya Teamspace ID ile bağlanın; Yjs CRDT canlı düzenleme, Ed25519 kriptografik kimlik ve rol bazlı yetkilendirme (RBAC) ile ekibinizle eşzamanlı çalışın.
+- \`/\` — Blok ekleme: başlık, bağımsız liste, kod bloğu, çağrı kutusu ve gömülü Base.
+- \`[[Not]]\` — Çift yönlü bağlantılar ve etkileşimli **Graph View** (\`⌘G\`).
+- \`#etiket\` ve \`@\` — Etiketler, tarihler ve ekip üyesi bahsetmeleri.
+- **Bases & Canvas** — Yapılandırılmış \`.base\` veritabanları (Tablo, Pano, Galeri, Liste, Takvim) ve canlı imleç destekli sonsuz \`.canvas\` tahtaları.
+- **Kalem Modu** (\`⇧⌘D\`) — Belge dosyalarını kirletmeden her görünüm üzerinde serbest çizim ve işaretleme.
 `,
       },
     ];
@@ -108,13 +109,14 @@ icon: pen-line
 created: ${created}
 ---
 
-Local-first Markdown editor. Every note is stored directly on disk as a plain \`.md\` file.
+**Kalemlique** is a **Local-First Collaborative Workspace** built for data sovereignty. Every document lives directly on your disk as a standard \`.md\`, \`.base\`, or \`.canvas\` file.
 
-- \`/\` — Insert blocks: headings, lists, code, callouts, and embedded bases.
-- \`[[Note]]\` — Bidirectional links and **Graph View** (\`⌘G\`).
-- \`#tag\` and \`@\` — Tags, dates, and references.
-- **Bases & Canvas** — \`.base\` database files (Table, Board, Calendar) and \`.canvas\` boards.
-- **Ink Mode** (\`CMD + SHIFT + D\`) — Freehand annotation over any document or view.
+- **Local-First Teamspaces** — Convert any vault to a Team Vault or join via Teamspace ID in Settings → Saved Vaults for real-time Yjs CRDT collaboration, Ed25519 cryptographic identity, and role-based access control (RBAC).
+- \`/\` — Insert blocks: headings, independent lists, code blocks, callouts, and embedded bases.
+- \`[[Note]]\` — Bidirectional links and interactive **Graph View** (\`⌘G\`).
+- \`#tag\` and \`@\` — Tags, dates, and team member mentions.
+- **Bases & Canvas** — Structured \`.base\` databases (Table, Board, Gallery, List, Calendar) and infinite \`.canvas\` boards with live multi-user cursors.
+- **Ink Mode** (\`⇧⌘D\`) — Freehand annotation over any view without modifying your Markdown files.
 `,
     },
   ];

@@ -86,10 +86,10 @@ export const StatusBar: React.FC<StatusBarProps> = ({
                 : teamspaceStatus.wsConnected
                   ? isEn
                     ? `Live WebSocket connected (${teamspaceStatus.host || ''}) · Click to sync`
-                    : `Canlı WebSocket bağlı (${teamspaceStatus.host || ''}) · Senkronize etmek için tıkla`
+                    : `Canlı WebSocket bağlı (${teamspaceStatus.host || ''}) · Senkronize etmek için tıklayın`
                   : isEn
                     ? 'Teamspace connected · Click to sync now'
-                    : 'Teamspace bağlı · Şimdi senkronize et'
+                    : 'Teamspace bağlı · Şimdi senkronize edin'
             }
             className={`inline-flex items-center gap-1.5 px-1.5 h-[22px] hover:bg-[var(--vsc-hover)] transition cursor-pointer ${
               teamspaceStatus.error

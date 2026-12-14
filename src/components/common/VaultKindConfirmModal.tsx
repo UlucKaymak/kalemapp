@@ -85,20 +85,20 @@ export const VaultKindConfirmModal: React.FC<VaultKindConfirmModalProps> = ({
       : [
           {
             icon: <Users size={13} />,
-            title: 'Ekip çalışma alanı',
-            description: 'Üyeler, @Ekip Gelen Kutusu, avatarlar ve rol yetkileri açılır.',
+            title: 'Ekip çalışma alanı (Teamspace)',
+            description: 'Üyeler, @Ekip Gelen Kutusu, canlı imleçler ve rol bazlı yetkiler (RBAC) etkinleştirilir.',
           },
           {
             icon: <UserCheck size={13} />,
-            title: 'İlk Sahip ataması',
-            description: 'Aktif üye yoksa profilin otomatik Sahip olarak eklenir.',
+            title: 'İlk sahip ataması',
+            description: 'Aktif üye bulunmuyorsa profiliniz otomatik olarak Sahip (Owner) atanır.',
           },
           {
             icon: <FileCheck2 size={13} />,
-            title: 'Notlarına dokunulmaz',
+            title: 'Dosyalarınıza dokunulmaz',
             description: (
               <>
-                Ekip verileri yalnızca <InlineCode>.kalem/</InlineCode> içinde tutulur.
+                Ekip üst verileri yalnızca <InlineCode>.kalem/</InlineCode> klasöründe tutulur; belgeleriniz yerel diskinizde kalır.
               </>
             ),
           },
@@ -228,8 +228,8 @@ export const VaultKindConfirmModal: React.FC<VaultKindConfirmModalProps> = ({
                 </>
               ) : (
                 <>
-                  <span className="text-[var(--text-secondary)] font-medium">{vaultName}</span> ekip
-                  iş birliği için yapılandırılacak.
+                  <span className="text-[var(--text-secondary)] font-medium">{vaultName}</span> yerel
+                  öncelikli ekip iş birliği (Teamspace) için yapılandırılacaktır.
                 </>
               )
             ) : isEn ? (

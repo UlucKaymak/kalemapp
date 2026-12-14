@@ -778,7 +778,7 @@ describe('Notion Pro Base Column Calculations', () => {
     expect(trStarter[0].relativePath).toBe('Giriş.md');
     const trParsed = parseFrontmatter(trStarter[0].content);
     expect(trParsed.frontmatter.title).toBe('Giriş');
-    expect(trParsed.content).toContain('Lokal öncelikli Markdown editörü');
+    expect(trParsed.content).toContain('yerel öncelikli iş birliği çalışma alanıdır');
     expect(extractWikilinks(trParsed.content)).toEqual([]);
     expect(extractTags(trParsed.content, trParsed.frontmatter)).toEqual([]);
 

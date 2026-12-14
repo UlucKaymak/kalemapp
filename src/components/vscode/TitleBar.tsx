@@ -209,7 +209,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
               title={
                 locale === 'en'
                   ? `Team Members (${activeMembers.length})${onlineNames.length > 0 ? ` · Online: ${onlineNames.join(', ')}` : ''} — Click to manage`
-                  : `Ekip Üyeleri (${activeMembers.length})${onlineNames.length > 0 ? ` · Çevrimiçi: ${onlineNames.join(', ')}` : ''} — Yönetmek için tıkla`
+                  : `Ekip Üyeleri (${activeMembers.length})${onlineNames.length > 0 ? ` · Çevrimiçi: ${onlineNames.join(', ')}` : ''} — Yönetmek için tıklayın`
               }
               className="mr-1 inline-flex items-center gap-1.5 h-[24px] px-2 rounded-md border border-[var(--vsc-border-strong)]/70 bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
             >
