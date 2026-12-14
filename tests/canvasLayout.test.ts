@@ -2,10 +2,15 @@ import { describe, expect, it } from 'vitest';
 import type { CanvasEdge, CanvasNode } from '../shared/types';
 import {
   alignNodes,
+  cloneSelectionWithOffset,
+  computeArrayPreviewBoxes,
   computeSmartGuides,
   createArrayDuplicates,
   distributeNodes,
+  findNearestAnchorSide,
   matchNodeSizes,
+  nudgeNodes,
+  reorderNodesZOrder,
   tidyUpNodes,
   wrapSelectionInGroup,
 } from '../src/lib/canvasLayout';
@@ -190,5 +195,97 @@ describe('Canvas Layout Engine (Align, Distribute, Tidy Up, Array, Smart Guides)
     expect(far.dx).toBe(50);
     expect(far.dy).toBe(50);
     expect(far.guides).toHaveLength(0);
+  });
+
+  it('reorders z-order (front, back, forward, backward) while keeping groups behind regular nodes', () => {
+    const g1: CanvasNode = { id: 'g1', type: 'group', x: 0, y: 0, width: 300, height: 300 };
+    const g2: CanvasNode = { id: 'g2', type: 'group', x: 50, y: 50, width: 300, height: 300 };
+    const a = makeNode('a', 0, 0);
+    const b = makeNode('b', 10, 10);
+    const c = makeNode('c', 20, 20);
+    const nodes = [g1, g2, a, b, c];
+
+    expect(reorderNodesZOrder(nodes, ['a'], 'front').map((n) => n.id)).toEqual([
+      'g1',
+      'g2',
+      'b',
+      'c',
+      'a',
+    ]);
+    expect(reorderNodesZOrder(nodes, ['c'], 'back').map((n) => n.id)).toEqual([
+      'g1',
+      'g2',
+      'c',
+      'a',
+      'b',
+    ]);
+    expect(reorderNodesZOrder(nodes, ['a'], 'forward').map((n) => n.id)).toEqual([
+      'g1',
+      'g2',
+      'b',
+      'a',
+      'c',
+    ]);
+    expect(reorderNodesZOrder(nodes, ['c'], 'backward').map((n) => n.id)).toEqual([
+      'g1',
+      'g2',
+      'a',
+      'c',
+      'b',
+    ]);
+    expect(reorderNodesZOrder(nodes, ['g1'], 'front').map((n) => n.id)).toEqual([
+      'g2',
+      'g1',
+      'a',
+      'b',
+      'c',
+    ]);
+  });
+
+  it('computes live Figma array preview boxes with independent gapX and gapY', () => {
+    const nodes: CanvasNode[] = [makeNode('card', 10, 20, 100, 50)];
+    const boxes = computeArrayPreviewBoxes(nodes, ['card'], {
+      rows: 2,
+      cols: 3,
+      gapX: 20,
+      gapY: 40,
+    });
+    // 2x3 - 1 original = 5 preview boxes
+    expect(boxes).toHaveLength(5);
+    expect(boxes[0]).toMatchObject({ x: 130, y: 20, width: 100, height: 50 });
+    expect(boxes[1]).toMatchObject({ x: 250, y: 20, width: 100, height: 50 });
+    expect(boxes[2]).toMatchObject({ x: 10, y: 110, width: 100, height: 50 });
+  });
+
+  it('clones selection with offset and remaps internal edges for Smart Duplicate & Clipboard', () => {
+    let seq = 0;
+    const genId = (p: string) => `${p}-${++seq}`;
+    const nodes: CanvasNode[] = [makeNode('a', 0, 0, 100, 60), makeNode('b', 150, 0, 100, 60)];
+    const edges: CanvasEdge[] = [
+      { id: 'e1', fromNode: 'a', toNode: 'b', toEnd: 'arrow' },
+    ];
+    const res = cloneSelectionWithOffset(nodes, edges, ['a', 'b'], 280, 40, genId);
+    expect(res.clonedNodes).toHaveLength(2);
+    expect(res.clonedNodes[0]).toMatchObject({ x: 280, y: 40 });
+    expect(res.clonedNodes[1]).toMatchObject({ x: 430, y: 40 });
+    expect(res.clonedEdges).toHaveLength(1);
+    expect(res.clonedEdges[0].fromNode).toBe(res.clonedNodes[0].id);
+    expect(res.clonedEdges[0].toNode).toBe(res.clonedNodes[1].id);
+  });
+
+  it('snaps connector to nearest anchor port and nudges groups with contained children', () => {
+    const target = makeNode('t', 100, 100, 200, 100);
+    expect(findNearestAnchorSide(target, { x: 95, y: 150 })).toBe('left');
+    expect(findNearestAnchorSide(target, { x: 305, y: 150 })).toBe('right');
+    expect(findNearestAnchorSide(target, { x: 200, y: 92 })).toBe('top');
+    expect(findNearestAnchorSide(target, { x: 200, y: 210 })).toBe('bottom');
+
+    const grp: CanvasNode = { id: 'grp', type: 'group', x: 0, y: 0, width: 300, height: 200 };
+    const inside = makeNode('in', 40, 40, 100, 80);
+    const outside = makeNode('out', 500, 500, 100, 80);
+    const nudged = nudgeNodes([grp, inside, outside], ['grp'], 10, -10);
+    expect(nudged.find((n) => n.id === 'grp')).toMatchObject({ x: 10, y: -10 });
+    expect(nudged.find((n) => n.id === 'in')).toMatchObject({ x: 50, y: 30 });
+    expect(nudged.find((n) => n.id === 'out')).toMatchObject({ x: 500, y: 500 });
   });
 });

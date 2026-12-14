@@ -1563,10 +1563,10 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     [saveAsset, resolveAssetUrl, commitData]
   );
 
-  // Cmd+V / Ctrl+V image paste directly onto the Canvas!
+  // Cmd+V / Ctrl+V: Paste OS image files OR copied Canvas nodes/edges
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      if (editingNodeId) return; // let active TipTap card handle its own paste
+      if (readOnly || editingNodeId || editingEdgeId) return; // let active editor handle its own paste
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -1577,29 +1577,35 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         return;
       }
       const imageFiles = extractClipboardFiles(e.clipboardData, { imagesOnly: true });
-      if (imageFiles.length === 0) return;
-      e.preventDefault();
-      imageFiles.forEach((file, idx) => {
-        const basePt = lastCursorWorldRef.current;
-        addImageFileToCanvas(
-          file,
-          basePt ? { x: basePt.x + idx * 28, y: basePt.y + idx * 28 } : undefined
-        );
-      });
+      if (imageFiles.length > 0) {
+        e.preventDefault();
+        imageFiles.forEach((file, idx) => {
+          const basePt = lastCursorWorldRef.current;
+          addImageFileToCanvas(
+            file,
+            basePt ? { x: basePt.x + idx * 28, y: basePt.y + idx * 28 } : undefined
+          );
+        });
+        return;
+      }
+      if (sharedCanvasClipboard && sharedCanvasClipboard.nodes.length > 0) {
+        e.preventDefault();
+        pasteFromCanvasClipboard();
+      }
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [editingNodeId, addImageFileToCanvas]);
+  }, [readOnly, editingNodeId, editingEdgeId, addImageFileToCanvas, pasteFromCanvasClipboard]);
 
   // Drag-and-drop notes from SideBar OR image files from Finder onto Canvas!
   const handleCanvasDragOver = (e: React.DragEvent<HTMLDivElement>) => {
-    if (e.dataTransfer.types.includes('application/x-terracota-tab')) return;
+    if (readOnly || e.dataTransfer.types.includes('application/x-terracota-tab')) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
   };
 
   const handleCanvasDrop = (e: React.DragEvent<HTMLDivElement>) => {
-    if (e.dataTransfer.types.includes('application/x-terracota-tab')) return;
+    if (readOnly || e.dataTransfer.types.includes('application/x-terracota-tab')) return;
     const files = e.dataTransfer.files;
     if (files && files.length > 0) {
       const imgs = Array.from(files).filter((f) => f.type.startsWith('image/'));
@@ -1627,6 +1633,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   // Canvas Background PointerDown (Pan, Marquee Select, Draw Stroke, or Drop New Tool Node)
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     setToolbarPopover(null);
+    setContextMenu(null);
     if (e.button === 1 || tool === 'pan' || spacePressed) {
       e.preventDefault();
       const startX = e.clientX;
@@ -1654,18 +1661,18 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
     const world = screenToWorld(e.clientX, e.clientY);
 
-    if (tool === 'text' || tool === 'sticky' || tool === 'shape' || tool === 'group' || tool === 'link') {
+    if (!readOnly && (tool === 'text' || tool === 'sticky' || tool === 'shape' || tool === 'group' || tool === 'link')) {
       createNodeAt(tool, world.x, world.y);
       return;
     }
 
-    if (tool === 'note') {
+    if (!readOnly && tool === 'note') {
       setNotePickerPos({ x: world.x, y: world.y });
       setNotePickerQuery('');
       return;
     }
 
-    if (tool === 'draw') {
+    if (!readOnly && tool === 'draw') {
       e.preventDefault();
       if (!inkSettings.visible) {
         updateInkSettings({ visible: true });
@@ -1778,7 +1785,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     }
 
     // Default Select tool: click clears selection, drag draws Marquee Box
-    setEditingNodeId(null);
+    exitInlineEdit();
     setSelectedEdgeId(null);
 
     const startWorld = world;
@@ -1827,14 +1834,17 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     node: CanvasNode
   ) => {
     if (tool === 'pan' || spacePressed || tool === 'draw') return;
+    if (e.button !== 0) return;
     e.stopPropagation();
+    setContextMenu(null);
 
     if (tool === 'connect') {
-      startEdgeDrag(e, node, 'right');
+      if (!readOnly) startEdgeDrag(e, node, 'right');
       return;
     }
 
     if (editingNodeId === node.id) return;
+    exitInlineEdit();
 
     setToolbarPopover(null);
     setSelectedEdgeId(null);
@@ -1854,29 +1864,13 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     if (readOnly) return;
 
     // If dragging a Group/Frame, automatically carry all nodes inside its bounds!
-    const carryIds = new Set(activeIds);
-    for (const id of activeIds) {
-      const grp = data.nodes.find((n) => n.id === id && n.type === 'group');
-      if (!grp) continue;
-      for (const candidate of data.nodes) {
-        if (candidate.id === grp.id) continue;
-        const cx = candidate.x + candidate.width / 2;
-        const cy = candidate.y + candidate.height / 2;
-        if (
-          cx >= grp.x &&
-          cx <= grp.x + grp.width &&
-          cy >= grp.y &&
-          cy <= grp.y + grp.height
-        ) {
-          carryIds.add(candidate.id);
-        }
-      }
-    }
+    const carryIds = new Set(expandIdsWithGroupChildren(data.nodes, activeIds));
 
     const startX = e.clientX;
     const startY = e.clientY;
     const altDuplicate = e.altKey;
     let duplicated = false;
+    let clonedActiveIds: string[] = activeIds;
     let activeMovingIds = new Set(carryIds);
     let workingNodes = data.nodes;
     let initialPositions = new Map(
@@ -1885,6 +1879,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         .map((n) => [n.id, { x: n.x, y: n.y }])
     );
     let moved = false;
+    let lastDx = 0;
+    let lastDy = 0;
     const snapshotBefore = data;
 
     const onMove = (ev: PointerEvent) => {
@@ -1899,37 +1895,20 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       // Alt/Option + Drag: clone selection in place once drag threshold is crossed
       if (altDuplicate && !duplicated) {
         duplicated = true;
-        const idMap = new Map<string, string>();
-        const clonedNodes: CanvasNode[] = [];
-        for (const origNode of snapshotBefore.nodes) {
-          if (!carryIds.has(origNode.id)) continue;
-          const nextId = genId(origNode.type);
-          idMap.set(origNode.id, nextId);
-          clonedNodes.push({
-            ...origNode,
-            crop: origNode.crop ? { ...origNode.crop } : undefined,
-            id: nextId,
-          });
-        }
-        const clonedEdges: CanvasEdge[] = [];
-        for (const ed of snapshotBefore.edges) {
-          const nf = idMap.get(ed.fromNode);
-          const nt = idMap.get(ed.toNode);
-          if (nf && nt) {
-            clonedEdges.push({
-              ...ed,
-              id: genId('edge'),
-              fromNode: nf,
-              toNode: nt,
-            });
-          }
-        }
+        const { clonedNodes, clonedEdges, idMap } = cloneSelectionWithOffset(
+          snapshotBefore.nodes,
+          snapshotBefore.edges,
+          Array.from(carryIds),
+          0,
+          0,
+          genId
+        );
         activeMovingIds = new Set(clonedNodes.map((n) => n.id));
         initialPositions = new Map(
           clonedNodes.map((n) => [n.id, { x: n.x, y: n.y }])
         );
         workingNodes = [...snapshotBefore.nodes, ...clonedNodes];
-        const clonedActiveIds = activeIds
+        clonedActiveIds = activeIds
           .map((id) => idMap.get(id))
           .filter((id): id is string => Boolean(id));
         setSelectedNodeIds(clonedActiveIds);
@@ -1953,6 +1932,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
             cameraRef.current.zoom
           );
 
+      lastDx = Math.round(dx);
+      lastDy = Math.round(dy);
       setSmartGuides(guides);
 
       setData((prev) => ({
@@ -1974,6 +1955,33 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       window.removeEventListener('pointerup', onUp);
       setSmartGuides([]);
       if (moved) {
+        // Teach Figma Smart Duplicate (Cmd+D) the exact delta!
+        if (duplicated && (lastDx !== 0 || lastDy !== 0)) {
+          const movedNodes = dataRef.current.nodes.filter((n) =>
+            activeMovingIds.has(n.id)
+          );
+          const box = getNodesBoundingBox(movedNodes);
+          smartDupRef.current = {
+            lastClonedIds: clonedActiveIds,
+            originX: box ? box.minX : 0,
+            originY: box ? box.minY : 0,
+            deltaX: lastDx,
+            deltaY: lastDy,
+          };
+        } else if (
+          smartDupRef.current &&
+          smartDupRef.current.lastClonedIds.length === activeIds.length &&
+          smartDupRef.current.lastClonedIds.every((id) => activeIds.includes(id))
+        ) {
+          smartDupRef.current = {
+            ...smartDupRef.current,
+            originX: smartDupRef.current.originX + lastDx,
+            originY: smartDupRef.current.originY + lastDy,
+            deltaX: smartDupRef.current.deltaX + lastDx,
+            deltaY: smartDupRef.current.deltaY + lastDy,
+          };
+        }
+
         historyRef.current.past = [...historyRef.current.past.slice(-49), snapshotBefore];
         historyRef.current.future = [];
         setHistoryVersion((v) => v + 1);
@@ -1988,31 +1996,65 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     window.addEventListener('pointerup', onUp);
   };
 
-  // Resizing a node from bottom-right corner handle
+  // Resizing a node from any of the 4 corners (with aspect-ratio lock & live size badge)
   const handleResizePointerDown = (
     e: React.PointerEvent,
-    node: CanvasNode
+    node: CanvasNode,
+    corner: ResizeCorner = 'se'
   ) => {
     e.stopPropagation();
     e.preventDefault();
-    const startX = e.clientX;
-    const startY = e.clientY;
+    if (readOnly) return;
+
+    const startClientX = e.clientX;
+    const startClientY = e.clientY;
+    const startX = node.x;
+    const startY = node.y;
     const startW = node.width;
     const startH = node.height;
+    const aspect = startW / Math.max(1, startH);
+    const isImageNode = node.type === 'image';
+    const minW = 110;
+    const minH = 64;
     const snapshotBefore = data;
     let moved = false;
 
     const onMove = (ev: PointerEvent) => {
-      const dx = (ev.clientX - startX) / cameraRef.current.zoom;
-      const dy = (ev.clientY - startY) / cameraRef.current.zoom;
+      const dx = (ev.clientX - startClientX) / cameraRef.current.zoom;
+      const dy = (ev.clientY - startClientY) / cameraRef.current.zoom;
       if (!moved && Math.hypot(dx, dy) < 2) return;
       moved = true;
-      const nextW = Math.max(110, Math.round(startW + dx));
-      const nextH = Math.max(64, Math.round(startH + dy));
+
+      const signX = corner === 'ne' || corner === 'se' ? 1 : -1;
+      const signY = corner === 'sw' || corner === 'se' ? 1 : -1;
+
+      let nextW = Math.max(minW, Math.round(startW + signX * dx));
+      let nextH = Math.max(minH, Math.round(startH + signY * dy));
+
+      // Image cards lock aspect ratio by default (Shift frees); other cards lock with Shift
+      const lockAspect = isImageNode ? !ev.shiftKey : ev.shiftKey;
+      if (lockAspect) {
+        if (Math.abs(dx) >= Math.abs(dy)) {
+          nextH = Math.max(minH, Math.round(nextW / aspect));
+          nextW = Math.max(minW, Math.round(nextH * aspect));
+        } else {
+          nextW = Math.max(minW, Math.round(nextH * aspect));
+          nextH = Math.max(minH, Math.round(nextW / aspect));
+        }
+      }
+
+      const nextX =
+        corner === 'nw' || corner === 'sw' ? Math.round(startX + (startW - nextW)) : startX;
+      const nextY =
+        corner === 'nw' || corner === 'ne' ? Math.round(startY + (startH - nextH)) : startY;
+
+      setResizingDim({ nodeId: node.id, width: nextW, height: nextH });
       setData((prev) => ({
         ...prev,
         nodes: prev.nodes.map((n) =>
-          n.id === node.id ? { ...n, width: nextW, height: nextH } : n
+          n.id === node.id
+            ? { ...n, x: nextX, y: nextY, width: nextW, height: nextH }
+            : n
         ),
       }));
     };
@@ -2020,6 +2062,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      setResizingDim(null);
       if (moved) {
         historyRef.current.past = [...historyRef.current.past.slice(-49), snapshotBefore];
         historyRef.current.future = [];
@@ -2035,7 +2078,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     window.addEventListener('pointerup', onUp);
   };
 
-  // Dragging a connector arrow from any node anchor handle to another node
+  // Dragging a connector arrow from any node port to another node OR empty space (auto-spawns connected card!)
   const startEdgeDrag = (
     e: React.PointerEvent,
     fromNode: CanvasNode,
@@ -2043,7 +2086,24 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   ) => {
     e.stopPropagation();
     e.preventDefault();
+    if (readOnly) return;
+
     const anchor = getAnchorPoint(fromNode, fromSide);
+
+    const findTargetUnderPoint = (pt: { x: number; y: number }) => {
+      const candidates = [...dataRef.current.nodes]
+        .reverse()
+        .filter(
+          (n) =>
+            n.id !== fromNode.id &&
+            pt.x >= n.x - 16 &&
+            pt.x <= n.x + n.width + 16 &&
+            pt.y >= n.y - 16 &&
+            pt.y <= n.y + n.height + 16
+        );
+      return candidates.find((n) => n.type !== 'group') || candidates[0] || null;
+    };
+
     setConnecting({
       fromNodeId: fromNode.id,
       fromSide,
@@ -2053,11 +2113,15 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
     const onMove = (ev: PointerEvent) => {
       const pt = screenToWorld(ev.clientX, ev.clientY);
+      const hovered = findTargetUnderPoint(pt);
+      const hoveredSide = hovered ? findNearestAnchorSide(hovered, pt) : undefined;
       setConnecting({
         fromNodeId: fromNode.id,
         fromSide,
         cursorX: pt.x,
         cursorY: pt.y,
+        hoveredTargetId: hovered?.id,
+        hoveredTargetSide: hoveredSide,
       });
     };
 
@@ -2067,36 +2131,88 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       const pt = screenToWorld(ev.clientX, ev.clientY);
       setConnecting(null);
 
-      // Find topmost target node under cursor (excluding self)
-      const candidates = [...data.nodes]
-        .reverse()
-        .filter(
-          (n) =>
-            n.id !== fromNode.id &&
-            pt.x >= n.x - 14 &&
-            pt.x <= n.x + n.width + 14 &&
-            pt.y >= n.y - 14 &&
-            pt.y <= n.y + n.height + 14
-        );
-      const target = candidates.find((n) => n.type !== 'group') || candidates[0];
-      if (!target) return;
+      const target = findTargetUnderPoint(pt);
+      if (target) {
+        const toSide = findNearestAnchorSide(target, pt);
+        const newEdge: CanvasEdge = {
+          id: genId('edge'),
+          fromNode: fromNode.id,
+          fromSide,
+          toNode: target.id,
+          toSide,
+          toEnd: 'arrow',
+          fromEnd: 'none',
+        };
+        commitData((prev) => ({
+          ...prev,
+          edges: [...prev.edges, newEdge],
+        }));
+        setSelectedEdgeId(newEdge.id);
+        setSelectedNodeIds([]);
+        if (tool === 'connect') setTool('select');
+        return;
+      }
 
-      const { toSide } = pickBestSides(fromNode, target);
+      // Dropped on empty canvas (> 40px from port) -> auto-create connected card (Figma/Miro flow!)
+      if (Math.hypot(pt.x - anchor.x, pt.y - anchor.y) < 40) return;
+
+      const isStickySource = Boolean(fromNode.sticky);
+      const isShapeSource = fromNode.type === 'shape';
+      const w = isStickySource ? 190 : isShapeSource ? Math.max(160, fromNode.width) : 240;
+      const h = isStickySource ? 190 : isShapeSource ? Math.max(88, fromNode.height) : 130;
+      const spawnedNode: CanvasNode = isShapeSource
+        ? {
+            id: genId('shape'),
+            type: 'shape',
+            shape: fromNode.shape || 'rounded',
+            x: Math.round(pt.x - w / 2),
+            y: Math.round(pt.y - h / 2),
+            width: w,
+            height: h,
+            color: fromNode.color || '5',
+            text: '',
+          }
+        : isStickySource
+          ? {
+              id: genId('sticky'),
+              type: 'text',
+              sticky: true,
+              x: Math.round(pt.x - w / 2),
+              y: Math.round(pt.y - h / 2),
+              width: w,
+              height: h,
+              color: fromNode.color || '3',
+              text: '',
+            }
+          : {
+              id: genId('text'),
+              type: 'text',
+              x: Math.round(pt.x - w / 2),
+              y: Math.round(pt.y - h / 2),
+              width: w,
+              height: h,
+              color: fromNode.color || 'default',
+              text: '',
+            };
+
+      const { toSide } = pickBestSides(fromNode, spawnedNode);
       const newEdge: CanvasEdge = {
         id: genId('edge'),
         fromNode: fromNode.id,
         fromSide,
-        toNode: target.id,
+        toNode: spawnedNode.id,
         toSide,
         toEnd: 'arrow',
         fromEnd: 'none',
       };
       commitData((prev) => ({
         ...prev,
+        nodes: [...prev.nodes, spawnedNode],
         edges: [...prev.edges, newEdge],
       }));
-      setSelectedEdgeId(newEdge.id);
-      setSelectedNodeIds([]);
+      setSelectedNodeIds([spawnedNode.id]);
+      setSelectedEdgeId(null);
+      beginInlineEdit('node', spawnedNode.id);
       if (tool === 'connect') setTool('select');
     };
 
@@ -2177,10 +2293,101 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       .slice(0, 12);
   }, [allNotes, notePickerQuery]);
 
+  // Canvas search matches (Cmd+F)
+  const searchMatches = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [] as CanvasNode[];
+    return data.nodes.filter((n) => {
+      if (n.text && n.text.toLowerCase().includes(q)) return true;
+      if (n.label && n.label.toLowerCase().includes(q)) return true;
+      if (n.url && n.url.toLowerCase().includes(q)) return true;
+      if (n.caption && n.caption.toLowerCase().includes(q)) return true;
+      if (n.type === 'file' && n.file) {
+        const linked = noteLookup.get(n.file);
+        if (linked && linked.title.toLowerCase().includes(q)) return true;
+        if (n.file.toLowerCase().includes(q)) return true;
+      }
+      return false;
+    });
+  }, [data.nodes, searchQuery, noteLookup]);
+
+  const searchMatchIdSet = useMemo(
+    () => new Set(searchMatches.map((n) => n.id)),
+    [searchMatches]
+  );
+
+  const focusNodeInViewport = useCallback((target: CanvasNode) => {
+    const rect = viewportRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const zoom = Math.max(0.65, Math.min(1.2, cameraRef.current.zoom));
+    const cx = target.x + target.width / 2;
+    const cy = target.y + target.height / 2;
+    setCamera({
+      x: rect.width / 2 - cx * zoom,
+      y: rect.height / 2 - cy * zoom,
+      zoom,
+    });
+    setSelectedNodeIds([target.id]);
+    setSelectedEdgeId(null);
+  }, []);
+
+  const stepSearchMatch = useCallback(
+    (delta: 1 | -1) => {
+      if (searchMatches.length === 0) return;
+      const nextIdx = (searchMatchIdx + delta + searchMatches.length) % searchMatches.length;
+      setSearchMatchIdx(nextIdx);
+      focusNodeInViewport(searchMatches[nextIdx]);
+    },
+    [searchMatches, searchMatchIdx, focusNodeInViewport]
+  );
+
+  useEffect(() => {
+    setSearchMatchIdx(0);
+  }, [searchQuery]);
+
+  // Live Figma-style ghost preview boxes when Array Duplicate popover is open
+  const arrayPreviewBoxes = useMemo(() => {
+    if (toolbarPopover !== 'array' || selectedNodeIds.length === 0 || readOnly) {
+      return [];
+    }
+    const expandedIds = expandIdsWithGroupChildren(data.nodes, selectedNodeIds);
+    return computeArrayPreviewBoxes(data.nodes, expandedIds, {
+      rows: arrayConfig.rows,
+      cols: arrayConfig.cols,
+      gapX: arrayConfig.gapX,
+      gapY: arrayConfig.gapY,
+    });
+  }, [
+    toolbarPopover,
+    selectedNodeIds,
+    readOnly,
+    data.nodes,
+    arrayConfig,
+    expandIdsWithGroupChildren,
+  ]);
+
+  // Edge geometry lookup (used for both SVG paths and auto-sized HTML label pills / inline editing)
+  const edgeGeometries = useMemo(() => {
+    return data.edges
+      .map((edge) => {
+        const fromNode = nodeMap.get(edge.fromNode);
+        const toNode = nodeMap.get(edge.toNode);
+        if (!fromNode || !toNode) return null;
+        const auto = pickBestSides(fromNode, toNode);
+        const fSide = edge.fromSide || auto.fromSide;
+        const tSide = edge.toSide || auto.toSide;
+        const p1 = getAnchorPoint(fromNode, fSide);
+        const p2 = getAnchorPoint(toNode, tSide);
+        const { path, midX, midY } = buildBezierEdgePath(p1, fSide, p2, tSide);
+        return { edge, path, midX, midY };
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+  }, [data.edges, nodeMap]);
+
   // Mini-map bounds
   const miniMapMetrics = useMemo(() => {
-    const mapW = 148;
-    const mapH = 92;
+    const mapW = 156;
+    const mapH = 98;
     if (data.nodes.length === 0) {
       return { mapW, mapH, minX: -400, minY: -300, scale: 0.14 };
     }
@@ -2203,6 +2410,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     return { mapW, mapH, minX, minY, scale };
   }, [data.nodes]);
 
+  const handleScale = 1 / Math.max(0.35, Math.min(1.15, camera.zoom));
+
   const gridSize = 24 * camera.zoom;
   const cursorClass =
     spacePressed || tool === 'pan'
@@ -2211,23 +2420,419 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         ? 'cursor-crosshair'
         : 'cursor-default';
 
-  const toolItems: {
-    id: CanvasTool;
-    label: string;
-    shortcut: string;
-    Icon: React.FC<{ size?: number }>;
+  const toolGroups: {
+    id: string;
+    items: {
+      id: CanvasTool | 'image';
+      label: string;
+      shortcut: string;
+      Icon: React.FC<{ size?: number }>;
+      readOnlyAllowed?: boolean;
+    }[];
   }[] = [
-    { id: 'select', label: isEn ? 'Select / Move' : 'Seç / Taşı', shortcut: 'V', Icon: MousePointer2 },
-    { id: 'pan', label: isEn ? 'Pan (Hand)' : 'Kaydır (El)', shortcut: 'H', Icon: Hand },
-    { id: 'text', label: isEn ? 'Text Card' : 'Metin Kartı', shortcut: 'T', Icon: Type },
-    { id: 'sticky', label: isEn ? 'Sticky Note' : 'Yapışkan Not', shortcut: 'S', Icon: StickyNote },
-    { id: 'shape', label: isEn ? 'Diagram Shape' : 'Diyagram Şekli', shortcut: 'R', Icon: Square },
-    { id: 'group', label: isEn ? 'Frame / Group' : 'Çerçeve / Grup', shortcut: 'G', Icon: Frame },
-    { id: 'note', label: isEn ? 'Embed Vault Note' : 'Vault Notu Göm', shortcut: 'N', Icon: FileText },
-    { id: 'link', label: isEn ? 'Web Link' : 'Web Bağlantısı', shortcut: 'L', Icon: Link2 },
-    { id: 'connect', label: isEn ? 'Connector Arrow' : 'Bağlantı Oku', shortcut: 'C', Icon: Spline },
-    { id: 'draw', label: isEn ? 'Freehand Draw' : 'Serbest Çizim', shortcut: 'P', Icon: PenTool },
+    {
+      id: 'nav',
+      items: [
+        { id: 'select', label: isEn ? 'Select / Move' : 'Seç / Taşı', shortcut: 'V', Icon: MousePointer2, readOnlyAllowed: true },
+        { id: 'pan', label: isEn ? 'Pan (Hand)' : 'Kaydır (El)', shortcut: 'H', Icon: Hand, readOnlyAllowed: true },
+      ],
+    },
+    {
+      id: 'create',
+      items: [
+        { id: 'text', label: isEn ? 'Text Card' : 'Metin Kartı', shortcut: 'T', Icon: Type },
+        { id: 'sticky', label: isEn ? 'Sticky Note' : 'Yapışkan Not', shortcut: 'S', Icon: StickyNote },
+        { id: 'shape', label: isEn ? 'Diagram Shape' : 'Diyagram Şekli', shortcut: 'R', Icon: Square },
+        { id: 'group', label: isEn ? 'Frame / Group' : 'Çerçeve / Grup', shortcut: 'G', Icon: Frame },
+      ],
+    },
+    {
+      id: 'media',
+      items: [
+        { id: 'note', label: isEn ? 'Embed Vault Note' : 'Vault Notu Göm', shortcut: 'N', Icon: FileText },
+        { id: 'image', label: isEn ? 'Insert Image' : 'Görsel Ekle', shortcut: 'I', Icon: ImagePlus },
+        { id: 'link', label: isEn ? 'Web Link' : 'Web Bağlantısı', shortcut: 'L', Icon: Link2 },
+      ],
+    },
+    {
+      id: 'flow',
+      items: [
+        { id: 'connect', label: isEn ? 'Connector Arrow' : 'Bağlantı Oku', shortcut: 'C', Icon: Spline },
+        { id: 'draw', label: isEn ? 'Freehand Draw' : 'Serbest Çizim', shortcut: 'P', Icon: PenTool },
+      ],
+    },
   ];
+
+  // Build contextual right-click menu items (Empty Canvas, Node(s), or Edge)
+  const contextMenuItems = useMemo<CanvasContextMenuItem[]>(() => {
+    if (!contextMenu) return [];
+
+    if (contextMenu.kind === 'edge' && contextMenu.targetId) {
+      const targetEdge = data.edges.find((ed) => ed.id === contextMenu.targetId);
+      if (!targetEdge) return [];
+      const isBidir = targetEdge.fromEnd === 'arrow' && targetEdge.toEnd !== 'none';
+      return [
+        {
+          id: 'edge-label',
+          label: isEn ? 'Edit label' : 'Etiketi düzenle',
+          icon: <Pencil size={12} />,
+          disabled: readOnly,
+          onClick: () => beginInlineEdit('edge', targetEdge.id),
+        },
+        {
+          id: 'edge-swap',
+          label: isEn ? 'Swap direction' : 'Yönü ters çevir',
+          icon: <ArrowLeftRight size={12} />,
+          disabled: readOnly,
+          onClick: () =>
+            commitData((prev) => ({
+              ...prev,
+              edges: prev.edges.map((ed) =>
+                ed.id === targetEdge.id
+                  ? {
+                      ...ed,
+                      fromNode: ed.toNode,
+                      toNode: ed.fromNode,
+                      fromSide: ed.toSide,
+                      toSide: ed.fromSide,
+                    }
+                  : ed
+              ),
+            })),
+        },
+        {
+          id: 'edge-bidir',
+          label: isBidir
+            ? isEn
+              ? 'Single arrow'
+              : 'Tek yönlü ok'
+            : isEn
+              ? 'Bidirectional arrow'
+              : 'Çift yönlü ok',
+          icon: <ArrowRight size={12} />,
+          disabled: readOnly,
+          onClick: () =>
+            commitData((prev) => ({
+              ...prev,
+              edges: prev.edges.map((ed) =>
+                ed.id === targetEdge.id
+                  ? isBidir
+                    ? { ...ed, fromEnd: 'none', toEnd: 'arrow' }
+                    : { ...ed, fromEnd: 'arrow', toEnd: 'arrow' }
+                  : ed
+              ),
+            })),
+        },
+        {
+          id: 'edge-dashed',
+          label: targetEdge.dashed
+            ? isEn
+              ? 'Solid line'
+              : 'Düz çizgi'
+            : isEn
+              ? 'Dashed line'
+              : 'Kesikli çizgi',
+          icon: <Spline size={12} />,
+          disabled: readOnly,
+          onClick: () =>
+            commitData((prev) => ({
+              ...prev,
+              edges: prev.edges.map((ed) =>
+                ed.id === targetEdge.id ? { ...ed, dashed: !ed.dashed } : ed
+              ),
+            })),
+        },
+        { kind: 'divider', id: 'edge-div' },
+        {
+          id: 'edge-del',
+          label: isEn ? 'Delete connection' : 'Bağlantıyı sil',
+          shortcut: '⌫',
+          icon: <Trash2 size={12} />,
+          danger: true,
+          disabled: readOnly,
+          onClick: () => {
+            commitData((prev) => ({
+              ...prev,
+              edges: prev.edges.filter((ed) => ed.id !== targetEdge.id),
+            }));
+            setSelectedEdgeId(null);
+          },
+        },
+      ];
+    }
+
+    if (contextMenu.kind === 'node') {
+      const single = selectedNodes.length === 1 ? selectedNodes[0] : null;
+      const singleLinkedNote =
+        single && single.type === 'file' && single.file
+          ? noteLookup.get(single.file)
+          : undefined;
+      const items: CanvasContextMenuItem[] = [];
+
+      if (single && single.type === 'file' && singleLinkedNote) {
+        items.push(
+          {
+            id: 'node-peek',
+            label: isEn ? 'Open in Side Peek' : 'Yan Panelde Aç',
+            shortcut: '↵',
+            icon: <Eye size={12} />,
+            onClick: () => onPeekNote(singleLinkedNote.id),
+          },
+          {
+            id: 'node-open',
+            label: isEn ? 'Open Full Page' : 'Tam Sayfa Aç',
+            icon: <ExternalLink size={12} />,
+            onClick: () => onOpenNote(singleLinkedNote.id),
+          },
+          { kind: 'divider', id: 'div-file' }
+        );
+      } else if (single && single.type === 'image') {
+        items.push(
+          {
+            id: 'node-crop',
+            label: isEn ? 'Crop image' : 'Görseli kırp',
+            icon: <Crop size={12} />,
+            disabled: readOnly,
+            onClick: () => setCroppingImageNodeId(single.id),
+          },
+          {
+            id: 'node-caption',
+            label: isEn ? 'Edit caption' : 'Alt metni düzenle',
+            icon: <Type size={12} />,
+            disabled: readOnly,
+            onClick: () => beginInlineEdit('node', single.id),
+          },
+          { kind: 'divider', id: 'div-img' }
+        );
+      } else if (single) {
+        items.push(
+          {
+            id: 'node-edit',
+            label: isEn ? 'Edit content' : 'İçeriği düzenle',
+            shortcut: '↵',
+            icon: <Pencil size={12} />,
+            disabled: readOnly,
+            onClick: () => beginInlineEdit('node', single.id),
+          },
+          { kind: 'divider', id: 'div-edit' }
+        );
+      }
+
+      items.push(
+        {
+          id: 'node-copy',
+          label: isEn ? 'Copy' : 'Kopyala',
+          shortcut: '⌘C',
+          icon: <Copy size={12} />,
+          onClick: () => {
+            copySelectionToClipboard();
+          },
+        },
+        {
+          id: 'node-cut',
+          label: isEn ? 'Cut' : 'Kes',
+          shortcut: '⌘X',
+          icon: <Scissors size={12} />,
+          disabled: readOnly,
+          onClick: () => {
+            if (copySelectionToClipboard()) deleteSelection();
+          },
+        },
+        {
+          id: 'node-dup',
+          label: isEn ? 'Duplicate' : 'Çoğalt',
+          shortcut: '⌘D',
+          icon: <Copy size={12} />,
+          disabled: readOnly,
+          onClick: duplicateSelection,
+        },
+        {
+          id: 'node-array',
+          label: isEn ? 'Array Duplicate (Grid)…' : 'Dizi Çoğalt (Izgara)…',
+          icon: <Grid2x2Plus size={12} />,
+          disabled: readOnly,
+          onClick: () => setToolbarPopover('array'),
+        },
+        {
+          id: 'node-wrap',
+          label: isEn ? 'Wrap in Frame' : 'Çerçeveye Al',
+          shortcut: '⌘G',
+          icon: <Group size={12} />,
+          disabled: readOnly,
+          onClick: handleWrapSelectionInGroup,
+        },
+        { kind: 'divider', id: 'div-z' },
+        {
+          id: 'z-front',
+          label: isEn ? 'Bring to Front' : 'En Öne Getir',
+          shortcut: '⇧]',
+          icon: <ArrowUpToLine size={12} />,
+          disabled: readOnly,
+          onClick: () => handleReorderZOrder('front'),
+        },
+        {
+          id: 'z-forward',
+          label: isEn ? 'Bring Forward' : 'Bir Öne Al',
+          shortcut: ']',
+          icon: <ArrowUp size={12} />,
+          disabled: readOnly,
+          onClick: () => handleReorderZOrder('forward'),
+        },
+        {
+          id: 'z-backward',
+          label: isEn ? 'Send Backward' : 'Bir Arkaya Al',
+          shortcut: '[',
+          icon: <ArrowDown size={12} />,
+          disabled: readOnly,
+          onClick: () => handleReorderZOrder('backward'),
+        },
+        {
+          id: 'z-back',
+          label: isEn ? 'Send to Back' : 'En Arkaya Gönder',
+          shortcut: '⇧[',
+          icon: <ArrowDownToLine size={12} />,
+          disabled: readOnly,
+          onClick: () => handleReorderZOrder('back'),
+        },
+        { kind: 'divider', id: 'div-del' },
+        {
+          id: 'node-del',
+          label:
+            selectedNodes.length > 1
+              ? isEn
+                ? `Delete ${selectedNodes.length} items`
+                : `${selectedNodes.length} öğeyi sil`
+              : isEn
+                ? 'Delete'
+                : 'Sil',
+          shortcut: '⌫',
+          icon: <Trash2 size={12} />,
+          danger: true,
+          disabled: readOnly,
+          onClick: deleteSelection,
+        }
+      );
+
+      return items;
+    }
+
+    // Empty Canvas right-click menu
+    const { x, y } = contextMenu.world;
+    const hasClip = Boolean(sharedCanvasClipboard && sharedCanvasClipboard.nodes.length > 0);
+    return [
+      {
+        id: 'add-text',
+        label: isEn ? 'Add Text Card' : 'Metin Kartı Ekle',
+        shortcut: 'T',
+        icon: <Type size={12} />,
+        disabled: readOnly,
+        onClick: () => createNodeAt('text', x, y),
+      },
+      {
+        id: 'add-sticky',
+        label: isEn ? 'Add Sticky Note' : 'Yapışkan Not Ekle',
+        shortcut: 'S',
+        icon: <StickyNote size={12} />,
+        disabled: readOnly,
+        onClick: () => createNodeAt('sticky', x, y),
+      },
+      {
+        id: 'add-shape',
+        label: isEn ? 'Add Shape' : 'Şekil Ekle',
+        shortcut: 'R',
+        icon: <Square size={12} />,
+        disabled: readOnly,
+        onClick: () => createNodeAt('shape', x, y),
+      },
+      {
+        id: 'add-group',
+        label: isEn ? 'Add Frame / Group' : 'Çerçeve / Grup Ekle',
+        shortcut: 'G',
+        icon: <Frame size={12} />,
+        disabled: readOnly,
+        onClick: () => createNodeAt('group', x, y),
+      },
+      { kind: 'divider', id: 'div-add-media' },
+      {
+        id: 'add-note',
+        label: isEn ? 'Embed Vault Note…' : 'Vault Notu Göm…',
+        shortcut: 'N',
+        icon: <FileText size={12} />,
+        disabled: readOnly,
+        onClick: () => {
+          setNotePickerPos({ x, y });
+          setNotePickerQuery('');
+        },
+      },
+      {
+        id: 'add-image',
+        label: isEn ? 'Insert Image…' : 'Görsel Ekle…',
+        shortcut: 'I',
+        icon: <ImagePlus size={12} />,
+        disabled: readOnly,
+        onClick: () => void handlePickImageForCanvas({ x, y }),
+      },
+      {
+        id: 'add-link',
+        label: isEn ? 'Add Web Link' : 'Web Bağlantısı Ekle',
+        shortcut: 'L',
+        icon: <Link2 size={12} />,
+        disabled: readOnly,
+        onClick: () => createNodeAt('link', x, y),
+      },
+      ...(hasClip
+        ? [
+            { kind: 'divider' as const, id: 'div-paste' },
+            {
+              id: 'paste-here',
+              label: isEn ? 'Paste here' : 'Buraya yapıştır',
+              shortcut: '⌘V',
+              icon: <ClipboardPaste size={12} />,
+              disabled: readOnly,
+              onClick: () => {
+                pasteFromCanvasClipboard({ x, y });
+              },
+            },
+          ]
+        : []),
+      { kind: 'divider', id: 'div-view' },
+      {
+        id: 'view-fit',
+        label: isEn ? 'Fit all to screen' : 'Tümünü ekrana sığdır',
+        shortcut: '⇧1',
+        icon: <Maximize2 size={12} />,
+        onClick: fitAllToView,
+      },
+      {
+        id: 'view-reset',
+        label: isEn ? 'Reset zoom (100%)' : 'Yakınlaştırmayı sıfırla (%100)',
+        shortcut: '⌘0',
+        icon: <Search size={12} />,
+        onClick: () => zoomAroundViewportCenter(1, 'exact'),
+      },
+    ];
+  }, [
+    contextMenu,
+    data.edges,
+    selectedNodes,
+    noteLookup,
+    isEn,
+    readOnly,
+    beginInlineEdit,
+    commitData,
+    onPeekNote,
+    onOpenNote,
+    copySelectionToClipboard,
+    deleteSelection,
+    duplicateSelection,
+    handleWrapSelectionInGroup,
+    handleReorderZOrder,
+    createNodeAt,
+    handlePickImageForCanvas,
+    pasteFromCanvasClipboard,
+    fitAllToView,
+    zoomAroundViewportCenter,
+  ]);
 
   const flushPendingSourceSave = useCallback(() => {
     if (sourceSaveTimerRef.current) {
@@ -2342,6 +2947,22 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       <div
         ref={viewportRef}
         onPointerDown={handleCanvasPointerDown}
+        onDoubleClick={(e) => {
+          if (readOnly || tool !== 'select' || spacePressed) return;
+          if (e.target !== viewportRef.current) return;
+          const world = screenToWorld(e.clientX, e.clientY);
+          createNodeAt('text', world.x, world.y);
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setToolbarPopover(null);
+          const world = screenToWorld(e.clientX, e.clientY);
+          setContextMenu({
+            screen: { x: e.clientX, y: e.clientY },
+            world,
+            kind: 'canvas',
+          });
+        }}
         onPointerMove={(e) => {
           const pt = screenToWorld(e.clientX, e.clientY);
           lastCursorWorldRef.current = pt;
@@ -2429,34 +3050,47 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
             )}
 
             {/* Connectors (Edges) */}
-            {data.edges.map((edge) => {
-              const fromNode = nodeMap.get(edge.fromNode);
-              const toNode = nodeMap.get(edge.toNode);
-              if (!fromNode || !toNode) return null;
-              const auto = pickBestSides(fromNode, toNode);
-              const fSide = edge.fromSide || auto.fromSide;
-              const tSide = edge.toSide || auto.toSide;
-              const p1 = getAnchorPoint(fromNode, fSide);
-              const p2 = getAnchorPoint(toNode, tSide);
-              const { path, midX, midY } = buildBezierEdgePath(p1, fSide, p2, tSide);
+            {edgeGeometries.map(({ edge, path }) => {
               const isSelected = selectedEdgeId === edge.id;
               const colorMeta = getColorMeta(edge.color);
               const markerKey = isSelected ? 'accent' : colorMeta.code;
 
               return (
                 <g key={edge.id} style={{ pointerEvents: 'auto' }}>
-                  {/* Wide invisible hit target for easy clicking */}
+                  {/* Wide invisible hit target for easy clicking & double-click label editing */}
                   <path
                     d={path}
                     fill="none"
                     stroke="transparent"
-                    strokeWidth={14}
+                    strokeWidth={16}
                     className="cursor-pointer"
                     onPointerDown={(e) => {
                       e.stopPropagation();
+                      setContextMenu(null);
+                      setToolbarPopover(null);
+                      exitInlineEdit();
                       setSelectedEdgeId(edge.id);
                       setSelectedNodeIds([]);
-                      setEditingNodeId(null);
+                    }}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      if (readOnly) return;
+                      setSelectedEdgeId(edge.id);
+                      setSelectedNodeIds([]);
+                      beginInlineEdit('edge', edge.id);
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setSelectedEdgeId(edge.id);
+                      setSelectedNodeIds([]);
+                      setToolbarPopover(null);
+                      setContextMenu({
+                        screen: { x: e.clientX, y: e.clientY },
+                        world: screenToWorld(e.clientX, e.clientY),
+                        kind: 'edge',
+                        targetId: edge.id,
+                      });
                     }}
                   />
                   <path
@@ -2473,37 +3107,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                     }
                     className="pointer-events-none"
                   />
-                  {edge.label && (
-                    <g
-                      transform={`translate(${midX}, ${midY})`}
-                      className="cursor-pointer"
-                      onPointerDown={(e) => {
-                        e.stopPropagation();
-                        setSelectedEdgeId(edge.id);
-                        setSelectedNodeIds([]);
-                      }}
-                    >
-                      <rect
-                        x={-(edge.label.length * 3.8 + 10)}
-                        y={-11}
-                        width={edge.label.length * 7.6 + 20}
-                        height={22}
-                        rx={6}
-                        fill="var(--vsc-elevated)"
-                        stroke={isSelected ? 'var(--accent)' : 'var(--vsc-border-strong)'}
-                        strokeWidth={1}
-                      />
-                      <text
-                        textAnchor="middle"
-                        dominantBaseline="central"
-                        fill="var(--text-primary)"
-                        fontSize={11}
-                        fontWeight={500}
-                      >
-                        {edge.label}
-                      </text>
-                    </g>
-                  )}
                 </g>
               );
             })}
@@ -2540,23 +3143,33 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 );
               })}
 
-            {/* Live Rubber-Band Connector Preview */}
+            {/* Live Rubber-Band Connector Preview (snaps cleanly to hovered target port!) */}
             {connecting && (() => {
               const fromNode = nodeMap.get(connecting.fromNodeId);
               if (!fromNode) return null;
               const p1 = getAnchorPoint(fromNode, connecting.fromSide);
-              const p2 = { x: connecting.cursorX, y: connecting.cursorY };
+              const hoveredTarget = connecting.hoveredTargetId
+                ? nodeMap.get(connecting.hoveredTargetId)
+                : undefined;
+              const targetSide =
+                hoveredTarget && connecting.hoveredTargetSide
+                  ? connecting.hoveredTargetSide
+                  : connecting.fromSide === 'right'
+                    ? 'left'
+                    : connecting.fromSide === 'left'
+                      ? 'right'
+                      : connecting.fromSide === 'bottom'
+                        ? 'top'
+                        : 'bottom';
+              const p2 =
+                hoveredTarget && connecting.hoveredTargetSide
+                  ? getAnchorPoint(hoveredTarget, connecting.hoveredTargetSide)
+                  : { x: connecting.cursorX, y: connecting.cursorY };
               const { path } = buildBezierEdgePath(
                 p1,
                 connecting.fromSide,
                 p2,
-                connecting.fromSide === 'right'
-                  ? 'left'
-                  : connecting.fromSide === 'left'
-                    ? 'right'
-                    : connecting.fromSide === 'bottom'
-                      ? 'top'
-                      : 'bottom'
+                targetSide
               );
               return (
                 <path
@@ -2564,17 +3177,120 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   fill="none"
                   stroke="var(--accent)"
                   strokeWidth={2}
-                  strokeDasharray="5 4"
+                  strokeDasharray={hoveredTarget ? undefined : '5 4'}
                   markerEnd="url(#canvas-arrow-accent)"
                 />
               );
             })()}
           </svg>
 
+          {/* Auto-sized HTML Edge Labels & Inline Edge Label Editors (world-space) */}
+          {edgeGeometries.map(({ edge, midX, midY }) => {
+            const isEditingThisEdge = editingEdgeId === edge.id;
+            if (!edge.label && !isEditingThisEdge) return null;
+            const isSelected = selectedEdgeId === edge.id;
+            return (
+              <div
+                key={`edge-lbl-${edge.id}`}
+                style={{
+                  left: midX,
+                  top: midY,
+                  transform: 'translate(-50%, -50%)',
+                }}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  setContextMenu(null);
+                  setSelectedEdgeId(edge.id);
+                  setSelectedNodeIds([]);
+                }}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  if (readOnly) return;
+                  setSelectedEdgeId(edge.id);
+                  setSelectedNodeIds([]);
+                  beginInlineEdit('edge', edge.id);
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setSelectedEdgeId(edge.id);
+                  setSelectedNodeIds([]);
+                  setContextMenu({
+                    screen: { x: e.clientX, y: e.clientY },
+                    world: screenToWorld(e.clientX, e.clientY),
+                    kind: 'edge',
+                    targetId: edge.id,
+                  });
+                }}
+                className="absolute pointer-events-auto z-20"
+              >
+                {isEditingThisEdge ? (
+                  <input
+                    autoFocus
+                    type="text"
+                    value={edge.label || ''}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onChange={(e) =>
+                      commitData(
+                        (prev) => ({
+                          ...prev,
+                          edges: prev.edges.map((ed) =>
+                            ed.id === edge.id ? { ...ed, label: e.target.value } : ed
+                          ),
+                        }),
+                        false
+                      )
+                    }
+                    onBlur={exitInlineEdit}
+                    onKeyDown={(e) => {
+                      e.stopPropagation();
+                      if (e.key === 'Enter' || e.key === 'Escape') {
+                        exitInlineEdit();
+                      }
+                    }}
+                    placeholder={isEn ? 'Label…' : 'Etiket…'}
+                    className="min-w-[84px] max-w-[200px] px-2 py-0.5 rounded-md bg-[var(--vsc-elevated)] border border-[var(--accent)] text-[11px] font-medium text-center text-[var(--text-primary)] outline-none shadow-sm"
+                  />
+                ) : (
+                  <span
+                    className={`inline-block max-w-[220px] truncate px-2 py-0.5 rounded-md border text-[11px] font-medium cursor-pointer shadow-xs transition ${
+                      isSelected
+                        ? 'bg-[var(--vsc-elevated)] border-[var(--accent)] text-[var(--text-primary)]'
+                        : 'bg-[var(--vsc-elevated)]/95 border-[var(--vsc-border-strong)] text-[var(--text-primary)] hover:border-[var(--accent)]'
+                    }`}
+                  >
+                    {edge.label}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+
+          {/* Figma-Style Live Ghost Preview Boxes for Array Duplicate */}
+          {arrayPreviewBoxes.length > 0 &&
+            arrayPreviewBoxes.map((box, idx) => (
+              <div
+                key={`arr-preview-${idx}`}
+                style={{
+                  left: box.x,
+                  top: box.y,
+                  width: box.width,
+                  height: box.height,
+                  backgroundColor: 'var(--accent-soft)',
+                }}
+                className={`absolute pointer-events-none border-[1.5px] border-dashed border-[var(--accent)]/80 ${
+                  box.isGroup ? 'rounded-xl opacity-55' : 'rounded-xl opacity-75'
+                }`}
+              />
+            ))}
+
           {/* Nodes Layer */}
           {sortedNodes.map((node) => {
             const isSelected = selectedNodeIds.includes(node.id);
             const isEditing = editingNodeId === node.id;
+            const isConnectTarget = connecting?.hoveredTargetId === node.id;
+            const isSearchHit = Boolean(searchQuery.trim()) && searchMatchIdSet.has(node.id);
+            const isResizingThis = resizingDim?.nodeId === node.id;
             const colorMeta = getColorMeta(node.color);
             const isGroup = node.type === 'group';
             const isShape = node.type === 'shape';
@@ -2604,12 +3320,31 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
               <div
                 key={node.id}
                 onPointerDown={(e) => handleNodePointerDown(e, node)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setToolbarPopover(null);
+                  setSelectedEdgeId(null);
+                  if (!selectedNodeIds.includes(node.id)) {
+                    setSelectedNodeIds([node.id]);
+                  }
+                  setContextMenu({
+                    screen: { x: e.clientX, y: e.clientY },
+                    world: screenToWorld(e.clientX, e.clientY),
+                    kind: 'node',
+                    targetId: node.id,
+                  });
+                }}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
                   if (isFile && linkedNote) {
-                    onOpenNote(linkedNote.id);
-                  } else if (!isImage) {
-                    setEditingNodeId(node.id);
+                    if (e.metaKey || e.ctrlKey) {
+                      onOpenNote(linkedNote.id);
+                    } else {
+                      onPeekNote(linkedNote.id);
+                    }
+                  } else if (!isImage && !readOnly) {
+                    beginInlineEdit('node', node.id);
                     setSelectedNodeIds([node.id]);
                   }
                 }}
@@ -2628,14 +3363,15 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                           ? colorMeta.bg
                           : 'var(--vsc-sidebar-bg)'
                         : colorMeta.bg,
-                  borderColor: isSelected
-                    ? 'var(--accent)'
-                    : remoteColor || colorMeta.border,
+                  borderColor:
+                    isSelected || isConnectTarget
+                      ? 'var(--accent)'
+                      : remoteColor || colorMeta.border,
                   boxShadow: isSticky
                     ? remoteColor && !isSelected
                       ? `0 0 0 2px ${remoteColor}`
                       : undefined
-                    : isSelected
+                    : isSelected || isConnectTarget
                       ? '0 0 0 1px var(--accent)'
                       : remoteColor
                         ? `0 0 0 2px ${remoteColor}`
@@ -2644,7 +3380,13 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 className={`group/node absolute pointer-events-auto border transition-shadow ${
                   isSticky ? 'terracota-sticky-note' : ''
                 } ${isGroup ? 'border-dashed opacity-90' : 'border-solid'} ${
-                  isSelected ? 'ring-2 ring-[var(--accent)]/45' : ''
+                  isSelected
+                    ? 'ring-2 ring-[var(--accent)]/45'
+                    : isConnectTarget
+                      ? 'ring-2 ring-[var(--accent)]/70'
+                      : isSearchHit
+                        ? 'ring-2 ring-amber-400/80'
+                        : ''
                 }`}
               >
                 {/* Remote Collaborator Selection Badge */}
@@ -2687,9 +3429,9 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                             false
                           )
                         }
-                        onBlur={() => setEditingNodeId(null)}
+                        onBlur={exitInlineEdit}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === 'Escape') setEditingNodeId(null);
+                          if (e.key === 'Enter' || e.key === 'Escape') exitInlineEdit();
                         }}
                         className="px-2 py-0.5 rounded bg-[var(--vsc-elevated)] border border-[var(--accent)] text-xs font-semibold text-[var(--text-primary)] outline-none"
                       />
@@ -2717,18 +3459,32 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         </span>
                       </div>
                       {linkedNote && (
-                        <button
-                          type="button"
-                          onPointerDown={(e) => e.stopPropagation()}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onOpenNote(linkedNote.id);
-                          }}
-                          className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer outline-none shrink-0"
-                          title={isEn ? 'Open note' : 'Notu aç'}
-                        >
-                          <ExternalLink size={11} />
-                        </button>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <button
+                            type="button"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onPeekNote(linkedNote.id);
+                            }}
+                            className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer outline-none"
+                            title={isEn ? 'Open in Side Peek' : 'Yan panelde aç'}
+                          >
+                            <Eye size={11} />
+                          </button>
+                          <button
+                            type="button"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenNote(linkedNote.id);
+                            }}
+                            className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer outline-none"
+                            title={isEn ? 'Open full page' : 'Tam sayfa aç'}
+                          >
+                            <ExternalLink size={11} />
+                          </button>
+                        </div>
                       )}
                     </div>
                     <div className="flex-1 p-3 overflow-hidden flex flex-col justify-between gap-2">
@@ -2797,16 +3553,18 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                             onKeyDown={(e) => {
                               e.stopPropagation();
                               if (e.key === 'Enter' || e.key === 'Escape') {
-                                setEditingNodeId(null);
+                                exitInlineEdit();
                               }
                             }}
-                            onBlur={() => setEditingNodeId(null)}
+                            onBlur={exitInlineEdit}
                             placeholder={isEn ? 'Write a caption...' : 'Alt metin yaz...'}
                             className="w-full bg-transparent text-center text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
                           />
                         ) : (
                           <div
-                            onClick={() => setEditingNodeId(node.id)}
+                            onClick={() => {
+                              if (!readOnly) beginInlineEdit('node', node.id);
+                            }}
                             className="text-center text-[11.5px] text-[var(--text-secondary)] truncate cursor-text hover:text-[var(--text-primary)]"
                             title={isEn ? 'Click to edit caption' : 'Alt metni düzenlemek için tıkla'}
                           >
@@ -2865,9 +3623,9 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                             false
                           )
                         }
-                        onBlur={() => setEditingNodeId(null)}
+                        onBlur={exitInlineEdit}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === 'Escape') setEditingNodeId(null);
+                          if (e.key === 'Enter' || e.key === 'Escape') exitInlineEdit();
                         }}
                         placeholder="https://..."
                         className="w-full px-2 py-1 rounded bg-[var(--vsc-bg)]/60 border border-[var(--accent)] text-xs text-[var(--text-primary)] outline-none"
@@ -2921,14 +3679,14 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                           false
                         )
                       }
-                      onExitEdit={() => setEditingNodeId(null)}
+                      onExitEdit={exitInlineEdit}
                       onTurnIntoPage={onTurnIntoPage}
                     />
                   </div>
                 )}
 
-                {/* 4 Connection Anchor Handles (Miro & Obsidian style) */}
-                {!isGroup && (
+                {/* 4 Connection Anchor Handles (zoom-invariant, snaps & glows when targeted) */}
+                {!isGroup && !readOnly && (
                   <>
                     {(
                       [
@@ -2937,28 +3695,79 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         { side: 'bottom' as const, cls: '-bottom-1.5 left-1/2 -translate-x-1/2' },
                         { side: 'left' as const, cls: 'top-1/2 -left-1.5 -translate-y-1/2' },
                       ] as const
-                    ).map(({ side, cls }) => (
-                      <button
-                        key={side}
-                        type="button"
-                        onPointerDown={(e) => startEdgeDrag(e, node, side)}
-                        title={isEn ? 'Drag to connect' : 'Bağlantı çek'}
-                        className={`absolute ${cls} w-3 h-3 rounded-full bg-[var(--vsc-elevated)] border-2 border-[var(--accent)] opacity-0 group-hover/node:opacity-100 ${
-                          isSelected ? '!opacity-100' : ''
-                        } hover:scale-125 transition cursor-crosshair z-20 outline-none`}
+                    ).map(({ side, cls }) => {
+                      const isSnappedPort =
+                        isConnectTarget && connecting?.hoveredTargetSide === side;
+                      return (
+                        <button
+                          key={side}
+                          type="button"
+                          onPointerDown={(e) => startEdgeDrag(e, node, side)}
+                          title={isEn ? 'Drag to connect (drop on empty space to spawn card)' : 'Bağlantı çek (boş alana bırakınca yeni kart oluşur)'}
+                          style={{
+                            transform: `scale(${isSnappedPort ? handleScale * 1.35 : handleScale})`,
+                          }}
+                          className={`absolute ${cls} w-3 h-3 rounded-full border-2 border-[var(--accent)] transition cursor-crosshair z-20 outline-none ${
+                            isSnappedPort
+                              ? 'bg-[var(--accent)] opacity-100 ring-4 ring-[var(--accent)]/35'
+                              : `bg-[var(--vsc-elevated)] opacity-0 group-hover/node:opacity-100 ${
+                                  isSelected || isConnectTarget ? '!opacity-100' : ''
+                                } hover:bg-[var(--accent)]`
+                          }`}
+                        />
+                      );
+                    })}
+                  </>
+                )}
+
+                {/* 4-Corner Figma Resize Handles (zoom-invariant, Shift toggles aspect lock) */}
+                {!readOnly && (
+                  <>
+                    {(
+                      [
+                        { corner: 'nw' as const, cls: '-top-1.5 -left-1.5 cursor-nwse-resize' },
+                        { corner: 'ne' as const, cls: '-top-1.5 -right-1.5 cursor-nesw-resize' },
+                        { corner: 'sw' as const, cls: '-bottom-1.5 -left-1.5 cursor-nesw-resize' },
+                        { corner: 'se' as const, cls: '-bottom-1.5 -right-1.5 cursor-nwse-resize' },
+                      ] as const
+                    ).map(({ corner, cls }) => (
+                      <div
+                        key={corner}
+                        onPointerDown={(e) => handleResizePointerDown(e, node, corner)}
+                        title={
+                          isImage
+                            ? isEn
+                              ? 'Resize (aspect locked — hold Shift to free resize)'
+                              : 'Boyutlandır (orantılı — serbest için Shift basılı tut)'
+                            : isEn
+                              ? 'Resize (hold Shift to lock aspect ratio)'
+                              : 'Boyutlandır (orantılı için Shift basılı tut)'
+                        }
+                        style={{ transform: `scale(${handleScale})` }}
+                        className={`absolute ${cls} w-2.5 h-2.5 rounded-[2px] bg-[var(--vsc-elevated)] border-[1.5px] border-[var(--accent)] z-20 transition-opacity ${
+                          isSelected
+                            ? 'opacity-100'
+                            : corner === 'se'
+                              ? 'opacity-0 group-hover/node:opacity-75'
+                              : 'opacity-0'
+                        }`}
                       />
                     ))}
                   </>
                 )}
 
-                {/* Bottom-Right Resize Handle */}
-                <div
-                  onPointerDown={(e) => handleResizePointerDown(e, node)}
-                  title={isEn ? 'Resize' : 'Boyutlandır'}
-                  className={`absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 rounded-sm bg-[var(--vsc-elevated)] border-[1.5px] border-[var(--accent)] cursor-nwse-resize z-20 transition-opacity ${
-                    isSelected ? 'opacity-100' : 'opacity-0 group-hover/node:opacity-70'
-                  }`}
-                />
+                {/* Live Figma Dimension Pill while resizing */}
+                {isResizingThis && resizingDim && (
+                  <div
+                    style={{
+                      transform: `translateX(-50%) scale(${handleScale})`,
+                      transformOrigin: 'top center',
+                    }}
+                    className="absolute -bottom-7 left-1/2 z-30 px-1.5 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-[10px] font-mono-code font-semibold whitespace-nowrap pointer-events-none shadow-sm"
+                  >
+                    {resizingDim.width} × {resizingDim.height}
+                  </div>
+                )}
               </div>
             );
           })}
@@ -3016,6 +3825,134 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           })}
         </div>
 
+        {/* Empty Canvas Onboarding Hint */}
+        {data.nodes.length === 0 && (data.strokes?.length ?? 0) === 0 && !readOnly && (
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-10">
+            <div className="px-5 py-4 rounded-xl border border-dashed border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/75 backdrop-blur-xs text-center max-w-xs space-y-1.5">
+              <div className="text-xs font-semibold text-[var(--text-primary)]">
+                {isEn ? 'Infinite Prototyping Canvas' : 'Sonsuz Prototipleme Kanvası'}
+              </div>
+              <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+                {isEn
+                  ? 'Double-click anywhere to add a card, drag notes from the sidebar, paste images, or right-click for quick actions.'
+                  : 'Kart eklemek için boş alana çift tıkla, yan panelden not sürükle, görsel yapıştır veya sağ tıkla.'}
+              </p>
+              <div className="pt-1 flex items-center justify-center gap-2 text-[10px] font-mono-code text-[var(--text-muted)]">
+                <span>Alt+Drag {isEn ? 'Clone' : 'Klonla'}</span>
+                <span>·</span>
+                <span>⌘D {isEn ? 'Repeat' : 'Tekrarla'}</span>
+                <span>·</span>
+                <span>⌘F {isEn ? 'Find' : 'Ara'}</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Top-Left Utility Pill: Undo / Redo + Canvas Search (Cmd+F) */}
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          style={{ boxShadow: 'var(--shadow-sm)' }}
+          className="absolute top-3.5 left-3.5 z-30 flex items-center gap-0.5 p-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]"
+        >
+          {!readOnly && (
+            <>
+              <button
+                type="button"
+                disabled={historyRef.current.past.length === 0}
+                onClick={handleUndo}
+                className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer outline-none"
+                title={isEn ? 'Undo (⌘Z)' : 'Geri al (⌘Z)'}
+              >
+                <Undo2 size={12.5} />
+              </button>
+              <button
+                type="button"
+                disabled={historyRef.current.future.length === 0}
+                onClick={handleRedo}
+                className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer outline-none"
+                title={isEn ? 'Redo (⌘⇧Z)' : 'Yinele (⌘⇧Z)'}
+              >
+                <Redo2 size={12.5} />
+              </button>
+              <span className="w-px h-3.5 bg-[var(--vsc-border)] mx-0.5" />
+            </>
+          )}
+
+          {searchOpen ? (
+            <div className="flex items-center gap-1 pl-1.5 pr-0.5">
+              <Search size={11.5} className="text-[var(--text-muted)] shrink-0" />
+              <input
+                ref={searchInputRef}
+                autoFocus
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setSearchOpen(false);
+                    setSearchQuery('');
+                  } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    stepSearchMatch(e.shiftKey ? -1 : 1);
+                  }
+                }}
+                placeholder={isEn ? 'Find on canvas…' : 'Kanvasta ara…'}
+                className="w-36 bg-transparent text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+              />
+              {searchQuery.trim() && (
+                <span className="text-[10px] font-mono-code text-[var(--text-muted)] px-1 shrink-0">
+                  {searchMatches.length > 0
+                    ? `${Math.min(searchMatchIdx + 1, searchMatches.length)}/${searchMatches.length}`
+                    : '0/0'}
+                </span>
+              )}
+              {searchMatches.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => stepSearchMatch(-1)}
+                    className="w-5 h-5 rounded flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                    title={isEn ? 'Previous match' : 'Önceki eşleşme'}
+                  >
+                    <ChevronUp size={11} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => stepSearchMatch(1)}
+                    className="w-5 h-5 rounded flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                    title={isEn ? 'Next match' : 'Sonraki eşleşme'}
+                  >
+                    <ChevronDown size={11} />
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchOpen(false);
+                  setSearchQuery('');
+                }}
+                className="w-5 h-5 rounded flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                title={isEn ? 'Close search' : 'Aramayı kapat'}
+              >
+                <X size={11} />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen(true);
+                window.setTimeout(() => searchInputRef.current?.focus(), 20);
+              }}
+              className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+              title={isEn ? 'Find on canvas (⌘F)' : 'Kanvasta ara (⌘F)'}
+            >
+              <Search size={12.5} />
+            </button>
+          )}
+        </div>
+
         {/* Top-Right Active Canvas Collaborators Pill (click to jump to peer cursor) */}
         {remotePeers.length > 0 && (
           <div
@@ -3057,46 +3994,62 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           </div>
         )}
 
-        {/* Miro-Style Left Vertical Floating Tool Dock */}
+        {/* Miro/Figma-Style Grouped Left Vertical Floating Tool Dock */}
         <div
           onPointerDown={(e) => e.stopPropagation()}
           style={{ boxShadow: 'var(--shadow-md)' }}
           className="absolute left-3.5 top-1/2 -translate-y-1/2 z-30 flex flex-col gap-0.5 p-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]"
         >
-          {toolItems.map((item) => {
-            const active = tool === item.id;
-            const Icon = item.Icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setTool(item.id);
-                  if (item.id === 'note') {
-                    const rect = viewportRef.current?.getBoundingClientRect();
-                    if (rect) {
-                      const center = screenToWorld(
-                        rect.left + rect.width / 2,
-                        rect.top + rect.height / 2
-                      );
-                      setNotePickerPos(center);
-                      setNotePickerQuery('');
-                    }
-                  } else {
-                    setNotePickerPos(null);
-                  }
-                }}
-                title={`${item.label} (${item.shortcut})`}
-                className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer outline-none ${
-                  active
-                    ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-                }`}
-              >
-                <Icon size={15} />
-              </button>
-            );
-          })}
+          {toolGroups
+            .map((grp) => ({
+              ...grp,
+              items: grp.items.filter((it) => !readOnly || it.readOnlyAllowed),
+            }))
+            .filter((grp) => grp.items.length > 0)
+            .map((grp, gIdx) => (
+              <React.Fragment key={grp.id}>
+                {gIdx > 0 && <div className="h-px bg-[var(--vsc-border)] my-0.5 mx-1" />}
+                {grp.items.map((item) => {
+                  const active = item.id !== 'image' && tool === item.id;
+                  const Icon = item.Icon;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        if (item.id === 'image') {
+                          setNotePickerPos(null);
+                          void handlePickImageForCanvas();
+                          return;
+                        }
+                        setTool(item.id);
+                        if (item.id === 'note') {
+                          const rect = viewportRef.current?.getBoundingClientRect();
+                          if (rect) {
+                            const center = screenToWorld(
+                              rect.left + rect.width / 2,
+                              rect.top + rect.height / 2
+                            );
+                            setNotePickerPos(center);
+                            setNotePickerQuery('');
+                          }
+                        } else {
+                          setNotePickerPos(null);
+                        }
+                      }}
+                      title={`${item.label} (${item.shortcut})`}
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center transition cursor-pointer outline-none ${
+                        active
+                          ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                      }`}
+                    >
+                      <Icon size={15} />
+                    </button>
+                  );
+                })}
+              </React.Fragment>
+            ))}
         </div>
 
         {/* Unified Floating Ink Toolbar when Draw Tool is Active */}
@@ -3119,11 +4072,11 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         )}
 
         {/* Contextual Selection Toolbar (Nodes OR Edge) */}
-        {tool !== 'draw' && (selectedNodes.length > 0 || selectedEdge) && (
+        {!readOnly && tool !== 'draw' && (selectedNodes.length > 0 || selectedEdge) && (
           <div
             onPointerDown={(e) => e.stopPropagation()}
             style={{ boxShadow: 'var(--shadow-lg)' }}
-            className="absolute top-3.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs"
+            className="absolute top-3.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs max-w-[calc(100%-220px)]"
           >
             {selectedNodes.length > 0 ? (
               <>
@@ -3217,7 +4170,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setEditingNodeId(selectedNodes[0].id)}
+                      onClick={() => beginInlineEdit('node', selectedNodes[0].id)}
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition outline-none"
                       title={isEn ? 'Edit image caption' : 'Görsel altı metnini düzenle'}
                     >
@@ -3232,94 +4185,95 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   <>
                     <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
 
-                    {/* Align & Match Size Popover Trigger */}
-                    <div className="relative">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setToolbarPopover((curr) => (curr === 'align' ? null : 'align'))
-                        }
-                        className={`inline-flex items-center gap-0.5 px-1.5 py-1 rounded transition cursor-pointer outline-none ${
-                          toolbarPopover === 'align'
-                            ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-                        }`}
-                        title={isEn ? 'Align & Match Size' : 'Hizala & Boyut Eşitle'}
+                    {/* Align & Match Size ViewportPopover Trigger */}
+                    <button
+                      ref={alignBtnRef}
+                      type="button"
+                      onClick={() =>
+                        setToolbarPopover((curr) => (curr === 'align' ? null : 'align'))
+                      }
+                      className={`inline-flex items-center gap-0.5 px-1.5 py-1 rounded transition cursor-pointer outline-none ${
+                        toolbarPopover === 'align'
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                      }`}
+                      title={isEn ? 'Align & Match Size' : 'Hizala & Boyut Eşitle'}
+                    >
+                      <AlignStartVertical size={13} />
+                      <ChevronDown size={10} />
+                    </button>
+
+                    {toolbarPopover === 'align' && (
+                      <ViewportPopover
+                        anchorEl={alignBtnRef.current}
+                        width={228}
+                        zIndex={260}
+                        onClose={() => setToolbarPopover(null)}
+                        className="p-2 space-y-2"
                       >
-                        <AlignStartVertical size={13} />
-                        <ChevronDown size={10} />
-                      </button>
-
-                      {toolbarPopover === 'align' && (
-                        <div
-                          onPointerDown={(e) => e.stopPropagation()}
-                          style={{ boxShadow: 'var(--shadow-lg)' }}
-                          className="absolute left-0 top-full mt-1.5 z-40 w-56 p-2 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] space-y-2"
-                        >
-                          <div>
-                            <div className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)] px-1 mb-1">
-                              {isEn ? 'Align' : 'Hizala'}
-                            </div>
-                            <div className="grid grid-cols-6 gap-0.5">
-                              {(
-                                [
-                                  { id: 'left' as const, label: isEn ? 'Align left' : 'Sola hizala', Icon: AlignStartVertical },
-                                  { id: 'center' as const, label: isEn ? 'Align horizontal centers' : 'Yatay ortala', Icon: AlignCenterVertical },
-                                  { id: 'right' as const, label: isEn ? 'Align right' : 'Sağa hizala', Icon: AlignEndVertical },
-                                  { id: 'top' as const, label: isEn ? 'Align top' : 'Üste hizala', Icon: AlignStartHorizontal },
-                                  { id: 'middle' as const, label: isEn ? 'Align vertical centers' : 'Dikey ortala', Icon: AlignCenterHorizontal },
-                                  { id: 'bottom' as const, label: isEn ? 'Align bottom' : 'Alta hizala', Icon: AlignEndHorizontal },
-                                ] as const
-                              ).map(({ id, label, Icon }) => (
-                                <button
-                                  key={id}
-                                  type="button"
-                                  onClick={() => handleAlignSelection(id)}
-                                  title={label}
-                                  className="h-7 rounded-md flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-                                >
-                                  <Icon size={14} />
-                                </button>
-                              ))}
-                            </div>
+                        <div>
+                          <div className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)] px-1 mb-1">
+                            {isEn ? 'Align' : 'Hizala'}
                           </div>
-
-                          <div className="border-t border-[var(--vsc-border)] pt-2">
-                            <div className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)] px-1 mb-1">
-                              {isEn ? 'Match Size' : 'Boyut Eşitle'}
-                            </div>
-                            <div className="grid grid-cols-2 gap-1">
+                          <div className="grid grid-cols-6 gap-0.5">
+                            {(
+                              [
+                                { id: 'left' as const, label: isEn ? 'Align left' : 'Sola hizala', Icon: AlignStartVertical },
+                                { id: 'center' as const, label: isEn ? 'Align horizontal centers' : 'Yatay ortala', Icon: AlignCenterVertical },
+                                { id: 'right' as const, label: isEn ? 'Align right' : 'Sağa hizala', Icon: AlignEndVertical },
+                                { id: 'top' as const, label: isEn ? 'Align top' : 'Üste hizala', Icon: AlignStartHorizontal },
+                                { id: 'middle' as const, label: isEn ? 'Align vertical centers' : 'Dikey ortala', Icon: AlignCenterHorizontal },
+                                { id: 'bottom' as const, label: isEn ? 'Align bottom' : 'Alta hizala', Icon: AlignEndHorizontal },
+                              ] as const
+                            ).map(({ id, label, Icon }) => (
                               <button
+                                key={id}
                                 type="button"
-                                onClick={() => handleMatchSizeSelection('width')}
-                                className="inline-flex items-center justify-center gap-1.5 px-2 py-1 rounded-md text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-                                title={
-                                  isEn
-                                    ? 'Match all selected cards to widest'
-                                    : 'Tüm seçili kartları en geniş karta eşitle'
-                                }
+                                onClick={() => handleAlignSelection(id)}
+                                title={label}
+                                className="h-7 rounded-md flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
                               >
-                                <MoveHorizontal size={12} />
-                                <span>{isEn ? 'Width' : 'Genişlik'}</span>
+                                <Icon size={14} />
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => handleMatchSizeSelection('height')}
-                                className="inline-flex items-center justify-center gap-1.5 px-2 py-1 rounded-md text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-                                title={
-                                  isEn
-                                    ? 'Match all selected cards to tallest'
-                                    : 'Tüm seçili kartları en yüksek karta eşitle'
-                                }
-                              >
-                                <MoveVertical size={12} />
-                                <span>{isEn ? 'Height' : 'Yükseklik'}</span>
-                              </button>
-                            </div>
+                            ))}
                           </div>
                         </div>
-                      )}
-                    </div>
+
+                        <div className="border-t border-[var(--vsc-border)] pt-2">
+                          <div className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)] px-1 mb-1">
+                            {isEn ? 'Match Size' : 'Boyut Eşitle'}
+                          </div>
+                          <div className="grid grid-cols-2 gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleMatchSizeSelection('width')}
+                              className="inline-flex items-center justify-center gap-1.5 px-2 py-1 rounded-md text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+                              title={
+                                isEn
+                                  ? 'Match all selected cards to widest'
+                                  : 'Tüm seçili kartları en geniş karta eşitle'
+                              }
+                            >
+                              <MoveHorizontal size={12} />
+                              <span>{isEn ? 'Width' : 'Genişlik'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleMatchSizeSelection('height')}
+                              className="inline-flex items-center justify-center gap-1.5 px-2 py-1 rounded-md text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+                              title={
+                                isEn
+                                  ? 'Match all selected cards to tallest'
+                                  : 'Tüm seçili kartları en yüksek karta eşitle'
+                              }
+                            >
+                              <MoveVertical size={12} />
+                              <span>{isEn ? 'Height' : 'Yükseklik'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      </ViewportPopover>
+                    )}
 
                     {/* Distribute Horizontal & Vertical (3+ nodes) */}
                     <button
@@ -3379,170 +4333,236 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
                 <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
 
-                {/* Array / Matrix Duplicate Popover */}
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setToolbarPopover((curr) => (curr === 'array' ? null : 'array'))
-                    }
-                    className={`p-1 rounded transition cursor-pointer outline-none ${
-                      toolbarPopover === 'array'
-                        ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-                    }`}
-                    title={isEn ? 'Array duplicate (Grid)' : 'Dizi halinde çoğalt (Array / Izgara)'}
-                  >
-                    <Grid2x2Plus size={13} />
-                  </button>
+                {/* Figma Array / Matrix Duplicate ViewportPopover (with Live Ghost Preview) */}
+                <button
+                  ref={arrayBtnRef}
+                  type="button"
+                  onClick={() =>
+                    setToolbarPopover((curr) => (curr === 'array' ? null : 'array'))
+                  }
+                  className={`p-1 rounded transition cursor-pointer outline-none ${
+                    toolbarPopover === 'array'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                  }`}
+                  title={isEn ? 'Array duplicate (Live grid preview)' : 'Dizi halinde çoğalt (Canlı ızgara önizleme)'}
+                >
+                  <Grid2x2Plus size={13} />
+                </button>
 
-                  {toolbarPopover === 'array' && (() => {
-                    const totalTiles = Math.max(
-                      1,
-                      Math.min(12, Math.floor(arrayConfig.rows || 1))
-                    ) *
-                      Math.max(1, Math.min(12, Math.floor(arrayConfig.cols || 1)));
-                    const extraCount = (totalTiles - 1) * selectedNodes.length;
-                    return (
-                      <div
-                        onPointerDown={(e) => e.stopPropagation()}
-                        style={{ boxShadow: 'var(--shadow-lg)' }}
-                        className="absolute right-0 top-full mt-1.5 z-40 w-60 p-2.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] space-y-2.5"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                            {isEn ? 'Array Duplicate' : 'Dizi Çoğalt (Array)'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setToolbarPopover(null)}
-                            className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                          >
-                            <X size={12} />
-                          </button>
-                        </div>
-
-                        {/* Quick Presets */}
-                        <div className="flex items-center gap-1">
-                          {(
-                            [
-                              { label: '1×3', rows: 1, cols: 3 },
-                              { label: '3×1', rows: 3, cols: 1 },
-                              { label: '2×2', rows: 2, cols: 2 },
-                              { label: '2×3', rows: 2, cols: 3 },
-                              { label: '3×3', rows: 3, cols: 3 },
-                            ] as const
-                          ).map((preset) => {
-                            const active =
-                              arrayConfig.rows === preset.rows &&
-                              arrayConfig.cols === preset.cols;
-                            return (
-                              <button
-                                key={preset.label}
-                                type="button"
-                                onClick={() =>
-                                  setArrayConfig((prev) => ({
-                                    ...prev,
-                                    rows: preset.rows,
-                                    cols: preset.cols,
-                                  }))
-                                }
-                                className={`flex-1 py-1 rounded text-[10.5px] font-mono-code transition cursor-pointer outline-none ${
-                                  active
-                                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
-                                    : 'bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-                                }`}
-                              >
-                                {preset.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        {/* Rows / Cols / Gap Numeric Controls */}
-                        <div className="grid grid-cols-3 gap-1.5">
-                          <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-muted)]">
-                            <span>{isEn ? 'Rows' : 'Satır'}</span>
-                            <input
-                              type="number"
-                              min={1}
-                              max={12}
-                              value={arrayConfig.rows}
-                              onChange={(e) =>
-                                setArrayConfig((prev) => ({
-                                  ...prev,
-                                  rows: Math.max(1, Math.min(12, Number(e.target.value) || 1)),
-                                }))
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') handleApplyArrayDuplicate();
-                              }}
-                              className="w-full px-1.5 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs font-mono-code text-[var(--text-primary)] outline-none"
-                            />
-                          </label>
-                          <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-muted)]">
-                            <span>{isEn ? 'Cols' : 'Sütun'}</span>
-                            <input
-                              type="number"
-                              min={1}
-                              max={12}
-                              value={arrayConfig.cols}
-                              onChange={(e) =>
-                                setArrayConfig((prev) => ({
-                                  ...prev,
-                                  cols: Math.max(1, Math.min(12, Number(e.target.value) || 1)),
-                                }))
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') handleApplyArrayDuplicate();
-                              }}
-                              className="w-full px-1.5 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs font-mono-code text-[var(--text-primary)] outline-none"
-                            />
-                          </label>
-                          <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-muted)]">
-                            <span>{isEn ? 'Gap' : 'Boşluk'}</span>
-                            <input
-                              type="number"
-                              min={0}
-                              max={400}
-                              step={4}
-                              value={arrayConfig.gap}
-                              onChange={(e) =>
-                                setArrayConfig((prev) => ({
-                                  ...prev,
-                                  gap: Math.max(0, Math.min(400, Number(e.target.value) || 0)),
-                                }))
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') handleApplyArrayDuplicate();
-                              }}
-                              className="w-full px-1.5 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs font-mono-code text-[var(--text-primary)] outline-none"
-                            />
-                          </label>
-                        </div>
-
+                {toolbarPopover === 'array' && (() => {
+                  const rows = Math.max(1, Math.min(12, Math.floor(arrayConfig.rows || 1)));
+                  const cols = Math.max(1, Math.min(12, Math.floor(arrayConfig.cols || 1)));
+                  const extraCount = (rows * cols - 1) * selectedNodes.length;
+                  return (
+                    <ViewportPopover
+                      anchorEl={arrayBtnRef.current}
+                      width={256}
+                      align="right"
+                      zIndex={260}
+                      onClose={() => setToolbarPopover(null)}
+                      className="p-2.5 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                          {isEn ? 'Array Duplicate' : 'Dizi Çoğalt (Array)'}
+                        </span>
                         <button
                           type="button"
-                          disabled={extraCount <= 0}
-                          onClick={() => handleApplyArrayDuplicate()}
-                          className={`w-full py-1.5 rounded-lg text-xs font-medium transition outline-none ${
-                            extraCount > 0
-                              ? 'bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-95 cursor-pointer'
-                              : 'bg-[var(--vsc-sidebar-bg)] text-[var(--text-muted)] cursor-not-allowed'
-                          }`}
+                          onClick={() => setToolbarPopover(null)}
+                          className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
                         >
-                          {extraCount > 0
-                            ? isEn
-                              ? `Create +${extraCount} ${extraCount === 1 ? 'copy' : 'copies'}`
-                              : `+${extraCount} kopya oluştur`
-                            : isEn
-                              ? 'Select at least 2 cells'
-                              : 'En az 2 hücre seçin'}
+                          <X size={12} />
                         </button>
                       </div>
-                    );
-                  })()}
-                </div>
+
+                      {/* Quick Presets */}
+                      <div className="grid grid-cols-6 gap-1">
+                        {(
+                          [
+                            { label: '1×3', rows: 1, cols: 3 },
+                            { label: '1×4', rows: 1, cols: 4 },
+                            { label: '3×1', rows: 3, cols: 1 },
+                            { label: '2×2', rows: 2, cols: 2 },
+                            { label: '2×3', rows: 2, cols: 3 },
+                            { label: '3×3', rows: 3, cols: 3 },
+                          ] as const
+                        ).map((preset) => {
+                          const active =
+                            arrayConfig.rows === preset.rows &&
+                            arrayConfig.cols === preset.cols;
+                          return (
+                            <button
+                              key={preset.label}
+                              type="button"
+                              onClick={() =>
+                                setArrayConfig((prev) => ({
+                                  ...prev,
+                                  rows: preset.rows,
+                                  cols: preset.cols,
+                                }))
+                              }
+                              className={`py-1 rounded text-[10px] font-mono-code transition cursor-pointer outline-none ${
+                                active
+                                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                                  : 'bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Rows & Cols */}
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-muted)]">
+                          <span>{isEn ? 'Rows' : 'Satır'}</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={12}
+                            value={arrayConfig.rows}
+                            onChange={(e) =>
+                              setArrayConfig((prev) => ({
+                                ...prev,
+                                rows: Math.max(1, Math.min(12, Number(e.target.value) || 1)),
+                              }))
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleApplyArrayDuplicate();
+                            }}
+                            className="w-full px-2 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs font-mono-code text-[var(--text-primary)] outline-none"
+                          />
+                        </label>
+                        <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-muted)]">
+                          <span>{isEn ? 'Cols' : 'Sütun'}</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={12}
+                            value={arrayConfig.cols}
+                            onChange={(e) =>
+                              setArrayConfig((prev) => ({
+                                ...prev,
+                                cols: Math.max(1, Math.min(12, Number(e.target.value) || 1)),
+                              }))
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleApplyArrayDuplicate();
+                            }}
+                            className="w-full px-2 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs font-mono-code text-[var(--text-primary)] outline-none"
+                          />
+                        </label>
+                      </div>
+
+                      {/* Gap X / Gap Y (Independent or Linked) */}
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-muted)]">
+                          <span>{isEn ? 'Gap X (px)' : 'Yatay Boşluk'}</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={400}
+                            step={4}
+                            value={arrayConfig.gapX}
+                            onChange={(e) => {
+                              const next = Math.max(0, Math.min(400, Number(e.target.value) || 0));
+                              setArrayConfig((prev) => ({
+                                ...prev,
+                                gapX: next,
+                                gapY: prev.linkedGap ? next : prev.gapY,
+                              }));
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleApplyArrayDuplicate();
+                            }}
+                            className="w-full px-2 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs font-mono-code text-[var(--text-primary)] outline-none"
+                          />
+                        </label>
+                        <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-muted)]">
+                          <span className="flex items-center justify-between">
+                            <span>{isEn ? 'Gap Y (px)' : 'Dikey Boşluk'}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setArrayConfig((prev) => ({
+                                  ...prev,
+                                  linkedGap: !prev.linkedGap,
+                                  gapY: !prev.linkedGap ? prev.gapX : prev.gapY,
+                                }))
+                              }
+                              className={`text-[9.5px] cursor-pointer ${
+                                arrayConfig.linkedGap
+                                  ? 'text-[var(--accent)]'
+                                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                              }`}
+                              title={isEn ? 'Link X & Y gap' : 'Yatay/dikey boşluğu kilitle'}
+                            >
+                              {arrayConfig.linkedGap ? (isEn ? 'Linked' : 'Kilitli') : (isEn ? 'Free' : 'Serbest')}
+                            </button>
+                          </span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={400}
+                            step={4}
+                            value={arrayConfig.gapY}
+                            onChange={(e) => {
+                              const next = Math.max(0, Math.min(400, Number(e.target.value) || 0));
+                              setArrayConfig((prev) => ({
+                                ...prev,
+                                gapY: next,
+                                linkedGap: false,
+                              }));
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleApplyArrayDuplicate();
+                            }}
+                            className="w-full px-2 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs font-mono-code text-[var(--text-primary)] outline-none"
+                          />
+                        </label>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={extraCount <= 0}
+                        onClick={() => handleApplyArrayDuplicate()}
+                        className={`w-full py-1.5 rounded-lg text-xs font-medium transition outline-none ${
+                          extraCount > 0
+                            ? 'bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-95 cursor-pointer'
+                            : 'bg-[var(--vsc-sidebar-bg)] text-[var(--text-muted)] cursor-not-allowed'
+                        }`}
+                      >
+                        {extraCount > 0
+                          ? isEn
+                            ? `Create +${extraCount} ${extraCount === 1 ? 'copy' : 'copies'}`
+                            : `+${extraCount} kopya oluştur`
+                          : isEn
+                            ? 'Select at least 2 cells'
+                            : 'En az 2 hücre seçin'}
+                      </button>
+                    </ViewportPopover>
+                  );
+                })()}
+
+                {/* Z-Order Quick Buttons (Bring to Front / Send to Back) */}
+                <button
+                  type="button"
+                  onClick={() => handleReorderZOrder('front')}
+                  className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+                  title={isEn ? 'Bring to front (⇧])' : 'En öne getir (⇧])'}
+                >
+                  <ArrowUpToLine size={13} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleReorderZOrder('back')}
+                  className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+                  title={isEn ? 'Send to back (⇧[)' : 'En arkaya gönder (⇧[)'}
+                >
+                  <ArrowDownToLine size={13} />
+                </button>
 
                 {/* Wrap Selection in Group / Frame */}
                 {(selectedNodes.length >= 2 || selectedNodes[0]?.type !== 'group') && (
@@ -3550,7 +4570,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                     type="button"
                     onClick={handleWrapSelectionInGroup}
                     className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-                    title={isEn ? 'Wrap selection in frame (Group)' : 'Seçimi çerçeveye al (Grup)'}
+                    title={isEn ? 'Wrap selection in frame (⌘G)' : 'Seçimi çerçeveye al (⌘G)'}
                   >
                     <Group size={13} />
                   </button>
@@ -3560,7 +4580,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   type="button"
                   onClick={duplicateSelection}
                   className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
-                  title={isEn ? 'Duplicate (⌘D / Alt+Drag)' : 'Çoğalt (⌘D / Alt+Sürükle)'}
+                  title={isEn ? 'Smart Duplicate (⌘D / Alt+Drag)' : 'Akıllı Çoğalt (⌘D / Alt+Sürükle)'}
                 >
                   <Copy size={13} />
                 </button>
@@ -3578,6 +4598,12 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 <input
                   type="text"
                   value={selectedEdge.label || ''}
+                  onFocus={() => {
+                    if (!editSnapshotRef.current) {
+                      editSnapshotRef.current = dataRef.current;
+                    }
+                  }}
+                  onBlur={commitInlineEditHistory}
                   onChange={(e) =>
                     commitData(
                       (prev) => ({
@@ -3591,6 +4617,11 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                       false
                     )
                   }
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === 'Escape') {
+                      (e.currentTarget as HTMLInputElement).blur();
+                    }
+                  }}
                   placeholder={isEn ? 'Edge label...' : 'Bağ etiketi...'}
                   className="w-28 px-2 py-0.5 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] outline-none"
                 />
@@ -3629,13 +4660,79 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   }
                   className={`px-1.5 py-0.5 rounded text-[11px] cursor-pointer outline-none ${
                     selectedEdge.dashed
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
                   }`}
                   title={isEn ? 'Dashed line' : 'Kesikli çizgi'}
                 >
                   {isEn ? 'Dashed' : 'Kesikli'}
                 </button>
+                {/* Arrowhead Mode: Forward / Bidirectional / Line */}
+                <div className="flex items-center rounded bg-[var(--vsc-sidebar-bg)] p-0.5 border border-[var(--vsc-border)]">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      commitData((prev) => ({
+                        ...prev,
+                        edges: prev.edges.map((ed) =>
+                          ed.id === selectedEdge.id
+                            ? { ...ed, fromEnd: 'none', toEnd: 'arrow' }
+                            : ed
+                        ),
+                      }))
+                    }
+                    className={`p-0.5 rounded cursor-pointer outline-none transition ${
+                      selectedEdge.fromEnd !== 'arrow' && selectedEdge.toEnd !== 'none'
+                        ? 'bg-[var(--vsc-elevated)] text-[var(--accent)] shadow-xs'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                    title={isEn ? 'Single arrow' : 'Tek yönlü ok'}
+                  >
+                    <ArrowRight size={11.5} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      commitData((prev) => ({
+                        ...prev,
+                        edges: prev.edges.map((ed) =>
+                          ed.id === selectedEdge.id
+                            ? { ...ed, fromEnd: 'arrow', toEnd: 'arrow' }
+                            : ed
+                        ),
+                      }))
+                    }
+                    className={`p-0.5 rounded cursor-pointer outline-none transition ${
+                      selectedEdge.fromEnd === 'arrow' && selectedEdge.toEnd !== 'none'
+                        ? 'bg-[var(--vsc-elevated)] text-[var(--accent)] shadow-xs'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                    title={isEn ? 'Bidirectional arrow' : 'Çift yönlü ok'}
+                  >
+                    <ArrowLeftRight size={11.5} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      commitData((prev) => ({
+                        ...prev,
+                        edges: prev.edges.map((ed) =>
+                          ed.id === selectedEdge.id
+                            ? { ...ed, fromEnd: 'none', toEnd: 'none' }
+                            : ed
+                        ),
+                      }))
+                    }
+                    className={`p-0.5 rounded cursor-pointer outline-none transition ${
+                      selectedEdge.fromEnd !== 'arrow' && selectedEdge.toEnd === 'none'
+                        ? 'bg-[var(--vsc-elevated)] text-[var(--accent)] shadow-xs'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                    title={isEn ? 'Line (no arrows)' : 'Oksız düz çizgi'}
+                  >
+                    <Minus size={11.5} />
+                  </button>
+                </div>
                 <button
                   type="button"
                   onClick={() =>
@@ -3645,20 +4742,19 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         ed.id === selectedEdge.id
                           ? {
                               ...ed,
-                              toEnd: ed.toEnd === 'none' ? 'arrow' : 'none',
+                              fromNode: ed.toNode,
+                              toNode: ed.fromNode,
+                              fromSide: ed.toSide,
+                              toSide: ed.fromSide,
                             }
                           : ed
                       ),
                     }))
                   }
-                  className={`p-1 rounded cursor-pointer outline-none ${
-                    selectedEdge.toEnd !== 'none'
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                      : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
-                  }`}
-                  title={isEn ? 'Arrowhead' : 'Ok ucu'}
+                  className="px-1.5 py-0.5 rounded text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                  title={isEn ? 'Swap edge direction' : 'Ok yönünü ters çevir'}
                 >
-                  <ArrowRight size={12} />
+                  {isEn ? 'Swap' : 'Çevir'}
                 </button>
                 <button
                   type="button"
@@ -3749,88 +4845,123 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           </div>
         )}
 
-        {/* Bottom-Right Miro Interactive Mini-Map + Zoom Pill */}
+        {/* Bottom-Right Draggable Mini-Map (with Live Viewport Rect) + Centered Zoom Pill */}
         <div
           onPointerDown={(e) => e.stopPropagation()}
           className="absolute bottom-3.5 right-3.5 z-30 flex flex-col items-end gap-2"
         >
-          {/* Mini-Map */}
-          {data.nodes.length > 0 && (
-            <div
-              onClick={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                const vp = viewportRef.current?.getBoundingClientRect();
-                if (!vp) return;
-                const mx = e.clientX - rect.left;
-                const my = e.clientY - rect.top;
-                const wx = miniMapMetrics.minX + mx / miniMapMetrics.scale;
-                const wy = miniMapMetrics.minY + my / miniMapMetrics.scale;
-                setCamera((prev) => ({
-                  ...prev,
-                  x: vp.width / 2 - wx * prev.zoom,
-                  y: vp.height / 2 - wy * prev.zoom,
-                }));
-              }}
-              style={{
-                width: miniMapMetrics.mapW,
-                height: miniMapMetrics.mapH,
-                boxShadow: 'var(--shadow-sm)',
-              }}
-              className="relative rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] overflow-hidden cursor-pointer"
-              title={isEn ? 'Click minimap to navigate' : 'Mini haritaya tıklayarak gezin'}
-            >
-              {data.nodes.map((n) => {
-                const c = getColorMeta(n.color);
-                return (
-                  <div
-                    key={n.id}
-                    style={{
-                      left: (n.x - miniMapMetrics.minX) * miniMapMetrics.scale,
-                      top: (n.y - miniMapMetrics.minY) * miniMapMetrics.scale,
-                      width: Math.max(4, n.width * miniMapMetrics.scale),
-                      height: Math.max(3, n.height * miniMapMetrics.scale),
-                      backgroundColor:
-                        n.type === 'group'
-                          ? 'transparent'
-                          : selectedNodeIds.includes(n.id)
-                            ? 'var(--accent)'
-                            : c.swatch,
-                      borderColor: c.swatch,
-                    }}
-                    className={`absolute rounded-[1.5px] ${
-                      n.type === 'group' ? 'border border-dashed opacity-50' : 'opacity-80'
-                    }`}
-                  />
-                );
-              })}
-            </div>
-          )}
+          {/* Draggable Mini-Map with Live Viewport Frame */}
+          {data.nodes.length > 0 && miniMapOpen && (() => {
+            const vp = viewportRef.current?.getBoundingClientRect();
+            const vpWorldX = -camera.x / camera.zoom;
+            const vpWorldY = -camera.y / camera.zoom;
+            const vpWorldW = (vp?.width || 900) / camera.zoom;
+            const vpWorldH = (vp?.height || 600) / camera.zoom;
+            const viewLeft = (vpWorldX - miniMapMetrics.minX) * miniMapMetrics.scale;
+            const viewTop = (vpWorldY - miniMapMetrics.minY) * miniMapMetrics.scale;
+            const viewW = vpWorldW * miniMapMetrics.scale;
+            const viewH = vpWorldH * miniMapMetrics.scale;
 
-          {/* Compact Zoom Controls */}
+            const navigateMiniMap = (clientX: number, clientY: number, el: HTMLDivElement) => {
+              const rect = el.getBoundingClientRect();
+              const viewportRect = viewportRef.current?.getBoundingClientRect();
+              if (!viewportRect) return;
+              const mx = clientX - rect.left;
+              const my = clientY - rect.top;
+              const wx = miniMapMetrics.minX + mx / miniMapMetrics.scale;
+              const wy = miniMapMetrics.minY + my / miniMapMetrics.scale;
+              setCamera((prev) => ({
+                ...prev,
+                x: viewportRect.width / 2 - wx * prev.zoom,
+                y: viewportRect.height / 2 - wy * prev.zoom,
+              }));
+            };
+
+            return (
+              <div
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  const el = e.currentTarget;
+                  el.setPointerCapture(e.pointerId);
+                  navigateMiniMap(e.clientX, e.clientY, el);
+                }}
+                onPointerMove={(e) => {
+                  if (e.buttons !== 1) return;
+                  navigateMiniMap(e.clientX, e.clientY, e.currentTarget);
+                }}
+                style={{
+                  width: miniMapMetrics.mapW,
+                  height: miniMapMetrics.mapH,
+                  boxShadow: 'var(--shadow-sm)',
+                }}
+                className="relative rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] overflow-hidden cursor-grab active:cursor-grabbing touch-none"
+                title={isEn ? 'Click or drag minimap to pan' : 'Gezinmek için mini haritaya tıkla veya sürükle'}
+              >
+                {data.nodes.map((n) => {
+                  const c = getColorMeta(n.color);
+                  return (
+                    <div
+                      key={n.id}
+                      style={{
+                        left: (n.x - miniMapMetrics.minX) * miniMapMetrics.scale,
+                        top: (n.y - miniMapMetrics.minY) * miniMapMetrics.scale,
+                        width: Math.max(4, n.width * miniMapMetrics.scale),
+                        height: Math.max(3, n.height * miniMapMetrics.scale),
+                        backgroundColor:
+                          n.type === 'group'
+                            ? 'transparent'
+                            : selectedNodeIds.includes(n.id)
+                              ? 'var(--accent)'
+                              : c.swatch,
+                        borderColor: c.swatch,
+                      }}
+                      className={`absolute rounded-[1.5px] pointer-events-none ${
+                        n.type === 'group' ? 'border border-dashed opacity-50' : 'opacity-80'
+                      }`}
+                    />
+                  );
+                })}
+                {/* Live Viewport Rect */}
+                <div
+                  style={{
+                    left: viewLeft,
+                    top: viewTop,
+                    width: Math.max(10, viewW),
+                    height: Math.max(8, viewH),
+                    backgroundColor: 'var(--accent-soft)',
+                  }}
+                  className="absolute border border-[var(--accent)] rounded-[2px] pointer-events-none"
+                />
+              </div>
+            );
+          })()}
+
+          {/* Compact Viewport-Centered Zoom Controls */}
           <div
             style={{ boxShadow: 'var(--shadow-sm)' }}
             className="flex items-center gap-0.5 p-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]"
           >
             <button
               type="button"
-              onClick={() =>
-                setCamera((p) => ({ ...p, zoom: Math.max(0.2, p.zoom * 0.85) }))
-              }
+              onClick={() => zoomAroundViewportCenter(0.85, 'multiply')}
               className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-              title={isEn ? 'Zoom out' : 'Uzaklaştır'}
+              title={isEn ? 'Zoom out (⌘-)' : 'Uzaklaştır (⌘-)'}
             >
               <Minus size={12} />
             </button>
-            <span className="px-1.5 text-[10.5px] font-mono-code text-[var(--text-muted)] min-w-[40px] text-center">
-              {Math.round(camera.zoom * 100)}%
-            </span>
             <button
               type="button"
-              onClick={() =>
-                setCamera((p) => ({ ...p, zoom: Math.min(3, p.zoom * 1.18) }))
-              }
+              onClick={() => zoomAroundViewportCenter(1, 'exact')}
+              className="px-1.5 h-6 rounded text-[10.5px] font-mono-code text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] min-w-[42px] text-center transition cursor-pointer outline-none"
+              title={isEn ? 'Reset zoom to 100% (⌘0)' : 'Yakınlaştırmayı %100 yap (⌘0)'}
+            >
+              {Math.round(camera.zoom * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={() => zoomAroundViewportCenter(1.18, 'multiply')}
               className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-              title={isEn ? 'Zoom in' : 'Yakınlaştır'}
+              title={isEn ? 'Zoom in (⌘+)' : 'Yakınlaştır (⌘+)'}
             >
               <Plus size={12} />
             </button>
@@ -3843,9 +4974,30 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
             >
               <Maximize2 size={11} />
             </button>
+            {data.nodes.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setMiniMapOpen((v) => !v)}
+                className={`w-6 h-6 rounded flex items-center justify-center transition cursor-pointer outline-none ${
+                  miniMapOpen
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                }`}
+                title={isEn ? 'Toggle mini-map' : 'Mini haritayı göster/gizle'}
+              >
+                <MapIcon size={11.5} />
+              </button>
+            )}
           </div>
         </div>
       </div>
+
+      {/* Right-Click Context Menu (Canvas / Node / Edge) */}
+      <CanvasContextMenu
+        position={contextMenu ? contextMenu.screen : null}
+        items={contextMenuItems}
+        onClose={() => setContextMenu(null)}
+      />
 
       {/* Interactive Crop Modal for Canvas Image Nodes */}
       {croppingImageNodeId && (() => {

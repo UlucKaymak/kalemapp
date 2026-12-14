@@ -25,6 +25,17 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Canvas Figma-Tarzı Prototipleme & UX İyileştirmeleri
+- **`src/lib/canvasLayout.ts`, `src/components/canvas/CanvasContextMenu.tsx`, `src/components/canvas/CanvasView.tsx`, `src/components/canvas/CanvasRichTextEditor.tsx`, `tests/canvasLayout.test.ts`:**
+  - **Trackpad & Zoom Düzeltmesi:** İki parmakla kaydırma artık akıcı 2B pan yapar; pinch (`ctrlKey`) / `⌘+Tekerlek` imlece doğru yakınlaştırır. `+` / `-` zoom butonları ve `⌘+` / `⌘-` / `⌘0` (%100 sıfırlama) / `Shift+1` (tümü) / `Shift+2` (seçime odaklan) artık ekranın tam merkezine göre yakınlaştırır.
+  - **Figma Prototipleme Araçları:**
+    - **Smart Duplicate (`⌘D` + `Alt+Sürükle`):** Bir öğeyi `Alt+Sürükle` ile klonladıktan veya `⌘D` kopyasını taşıdıktan sonra tekrar `⌘D` basınca aynı `(dx, dy)` aralığını otomatik tekrarlar; iç bağlantıları ve grup çocuklarını korur.
+    - **Canlı Hayalet Önizlemeli Array Duplicate:** Dizi çoğaltma menüsü açıkken seçimin yerleşeceği tüm satır/sütun hücreleri kanvas üzerinde kesikli hayalet önizleme olarak canlı gösterilir; bağımsız/kilitli Yatay (`Gap X`) & Dikey (`Gap Y`) boşluk ve `1×3`, `1×4`, `3×1`, `2×2`, `2×3`, `3×3` hazır şablonları eklendi.
+    - **4 Köşeden Boyutlandırma + Oran Kilidi + Canlı Boyut Rozeti:** Görsellerde varsayılan oran kilidi (`Shift` ile serbest), diğer kartlarda `Shift` ile oran kilidi, düşük zoom'da dahi kolay yakalanan ölçek-duyarlı tutamaçlar ve anlık `W × H` rozeti eklendi.
+  - **Gelişmiş Bağlantılar (Connectors):** Hedef kart ve en yakın port otomatik vurgulanıp mıknatıslanır; boş alana bırakılan ok otomatik yeni bağlı kart oluşturup yazma moduna geçer. Çift tıkla ok üzerinde etiket düzenleme, otomatik genişleyen HTML etiket hapları, tek yönlü / çift yönlü / oksız mod ve yön ters çevirme (`Swap`) eklendi.
+  - **Sağ Tık Menüsü, Z-Order, Pano & Refleksler:** Boş alan, kart ve ok için ekran kenarından taşmayan bağlam menüsü (`CanvasContextMenu`), katman sıralaması (`[` / `]` / `⇧[` / `⇧]`), kanvaslar arası `⌘C`/`⌘X`/`⌘V` kopyala-yapıştır, `⌘A`, yön tuşlarıyla (`1px` / `Shift+10px`) ince taşıma, `Enter` ile düzenleme, `⌘G` çerçeveye sarma ve boş alana çift tıkla kart oluşturma eklendi.
+  - **Üst Araç Çubuğu, Arama (`⌘F`), Mini-Map & Hata Düzeltmeleri:** Sol üstte görünür Undo/Redo ve `⌘F` kanvas içi kart arama, satır içi metin/etiket/URL düzenlemeleri için gerçek `⌘Z` geçmişi, canlı görünüm çerçeveli sürüklenebilir/gizlenebilir mini-map, gruplu sol araç çubuğu + Görsel Ekle (`I`), gömülü notlarda Side Peek (`Eye`), uzun metinli kartlarda dikey kaydırma, boş kanvas rehberi, tam `readOnly` koruması ve `CanvasRichTextEditor` `@mention` yerel ayar hatası giderildi.
+
 ### 2026-12-15 — Uygulama Genelinde Tüm Native Form Kontrolleri Özel Tasarım Bileşenlerine Taşındı
 - **`src/components/common/AppFormControls.tsx`:**
   - Kalemlique tasarım diline uyumlu, klavye navigasyonlu ve ekran kenarından taşmayan ortak form kontrolleri oluşturuldu: **`AppSelect`** (arama destekli, ikon/renk noktası/alt açıklama destekli açılır menü), **`AppCheckbox`** (`accent` ve `danger` tonlu özel onay kutusu) ve **`AppColorPicker`** (2B doygunluk/parlaklık alanı, renk tonu çubuğu, hazır renk paleti, hex girişi ve destekleyen sistemlerde ekran damlalığı sunan özel renk seçici).

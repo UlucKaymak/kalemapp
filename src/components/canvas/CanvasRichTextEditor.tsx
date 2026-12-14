@@ -408,7 +408,7 @@ const CanvasActiveRichEditor: React.FC<{
                     membersRef.current,
                     basesRef.current,
                     active.query,
-                    'tr',
+                    locale,
                     notesRef.current
                   ).length
                 : active.type === 'tag'
@@ -439,7 +439,7 @@ const CanvasActiveRichEditor: React.FC<{
                   membersRef.current,
                   basesRef.current,
                   active.query,
-                  'tr',
+                  locale,
                   notesRef.current
                 );
                 if (choices[idx]) applyMentionChoice(editor, choices[idx]);
@@ -1100,7 +1100,19 @@ export const CanvasRichText: React.FC<CanvasRichTextProps> = ({
 
   return (
     <div
-      className={`terracota-canvas-richtext w-full h-full overflow-hidden text-[13px] leading-snug text-[var(--text-primary)] ${
+      onWheel={(e) => {
+        if (e.ctrlKey || e.metaKey) return;
+        const el = e.currentTarget;
+        const canScrollY = el.scrollHeight > el.clientHeight + 2;
+        if (!canScrollY) return;
+        const atTop = el.scrollTop <= 0 && e.deltaY < 0;
+        const atBottom =
+          el.scrollTop + el.clientHeight >= el.scrollHeight - 1 && e.deltaY > 0;
+        if (!atTop && !atBottom) {
+          e.stopPropagation();
+        }
+      }}
+      className={`terracota-canvas-richtext w-full h-full overflow-y-auto overflow-x-hidden text-[13px] leading-snug text-[var(--text-primary)] ${
         centered ? 'flex flex-col items-center justify-center text-center font-medium' : ''
       }`}
       onClick={(e) => {

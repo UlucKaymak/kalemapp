@@ -1,4 +1,4 @@
-import type { CanvasEdge, CanvasNode } from '@shared/types';
+import type { CanvasEdge, CanvasEdgeSide, CanvasNode } from '@shared/types';
 
 export type CanvasAlignment =
   | 'left'
@@ -539,4 +539,221 @@ export function computeSmartGuides(
   }
 
   return { dx: finalDx, dy: finalDy, guides };
+}
+
+export type CanvasZOrderAction = 'front' | 'back' | 'forward' | 'backward';
+
+/**
+ * Reorders selected nodes in z-order while keeping groups ordered among groups
+ * and regular cards ordered among regular cards (since groups always render behind).
+ */
+export function reorderNodesZOrder(
+  nodes: CanvasNode[],
+  selectedIds: string[],
+  action: CanvasZOrderAction
+): CanvasNode[] {
+  if (selectedIds.length === 0 || nodes.length < 2) return nodes;
+  const selSet = new Set(selectedIds);
+
+  const reorderBucket = (bucket: CanvasNode[]): CanvasNode[] => {
+    const hasSelected = bucket.some((n) => selSet.has(n.id));
+    if (!hasSelected || bucket.length < 2) return bucket;
+
+    if (action === 'front') {
+      const rest = bucket.filter((n) => !selSet.has(n.id));
+      const picked = bucket.filter((n) => selSet.has(n.id));
+      return [...rest, ...picked];
+    }
+    if (action === 'back') {
+      const picked = bucket.filter((n) => selSet.has(n.id));
+      const rest = bucket.filter((n) => !selSet.has(n.id));
+      return [...picked, ...rest];
+    }
+    if (action === 'forward') {
+      const next = [...bucket];
+      for (let i = next.length - 2; i >= 0; i--) {
+        if (selSet.has(next[i].id) && !selSet.has(next[i + 1].id)) {
+          const tmp = next[i];
+          next[i] = next[i + 1];
+          next[i + 1] = tmp;
+        }
+      }
+      return next;
+    }
+    // backward
+    const next = [...bucket];
+    for (let i = 1; i < next.length; i++) {
+      if (selSet.has(next[i].id) && !selSet.has(next[i - 1].id)) {
+        const tmp = next[i];
+        next[i] = next[i - 1];
+        next[i - 1] = tmp;
+      }
+    }
+    return next;
+  };
+
+  const groups = reorderBucket(nodes.filter((n) => n.type === 'group'));
+  const regular = reorderBucket(nodes.filter((n) => n.type !== 'group'));
+  return [...groups, ...regular];
+}
+
+export interface ArrayPreviewBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  isGroup: boolean;
+}
+
+/**
+ * Computes live ghost preview rectangles for Figma-style Array Duplicate
+ * before the user commits the operation.
+ */
+export function computeArrayPreviewBoxes(
+  nodes: CanvasNode[],
+  selectedIds: string[],
+  options: ArrayDuplicateOptions
+): ArrayPreviewBox[] {
+  const rows = Math.max(1, Math.min(12, Math.floor(options.rows || 1)));
+  const cols = Math.max(1, Math.min(12, Math.floor(options.cols || 1)));
+  const gapX = Math.max(0, Math.min(400, Math.round(options.gapX || 0)));
+  const gapY = Math.max(0, Math.min(400, Math.round(options.gapY || 0)));
+  if (rows === 1 && cols === 1) return [];
+
+  const selSet = new Set(selectedIds);
+  const selected = nodes.filter((n) => selSet.has(n.id));
+  const box = getNodesBoundingBox(selected);
+  if (!box) return [];
+
+  const previews: ArrayPreviewBox[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (r === 0 && c === 0) continue;
+      const offsetX = Math.round(c * (box.width + gapX));
+      const offsetY = Math.round(r * (box.height + gapY));
+      for (const n of selected) {
+        previews.push({
+          x: Math.round(n.x + offsetX),
+          y: Math.round(n.y + offsetY),
+          width: n.width,
+          height: n.height,
+          isGroup: n.type === 'group',
+        });
+      }
+    }
+  }
+  return previews;
+}
+
+/**
+ * Clones selected nodes (plus any internal edges between them) shifted by (offsetX, offsetY).
+ * Used by Smart Duplicate (Cmd+D), Clipboard Paste (Cmd+V), and prototyping workflows.
+ */
+export function cloneSelectionWithOffset(
+  nodes: CanvasNode[],
+  edges: CanvasEdge[],
+  selectedIds: string[],
+  offsetX: number,
+  offsetY: number,
+  genId: (prefix: string) => string
+): {
+  clonedNodes: CanvasNode[];
+  clonedEdges: CanvasEdge[];
+  idMap: Map<string, string>;
+} {
+  const selSet = new Set(selectedIds);
+  const selected = nodes.filter((n) => selSet.has(n.id));
+  if (selected.length === 0) {
+    return { clonedNodes: [], clonedEdges: [], idMap: new Map() };
+  }
+
+  const idMap = new Map<string, string>();
+  const clonedNodes: CanvasNode[] = [];
+
+  for (const n of selected) {
+    const nextId = genId(n.type);
+    idMap.set(n.id, nextId);
+    clonedNodes.push({
+      ...n,
+      crop: n.crop ? { ...n.crop } : undefined,
+      id: nextId,
+      x: Math.round(n.x + offsetX),
+      y: Math.round(n.y + offsetY),
+    });
+  }
+
+  const clonedEdges: CanvasEdge[] = [];
+  for (const e of edges) {
+    const mappedFrom = idMap.get(e.fromNode);
+    const mappedTo = idMap.get(e.toNode);
+    if (!mappedFrom || !mappedTo) continue;
+    clonedEdges.push({
+      ...e,
+      id: genId('edge'),
+      fromNode: mappedFrom,
+      toNode: mappedTo,
+    });
+  }
+
+  return { clonedNodes, clonedEdges, idMap };
+}
+
+/**
+ * Picks the closest of the 4 cardinal anchor ports (top/right/bottom/left)
+ * on a target node to a given world point.
+ */
+export function findNearestAnchorSide(
+  node: CanvasNode,
+  point: { x: number; y: number }
+): CanvasEdgeSide {
+  const candidates: { side: CanvasEdgeSide; x: number; y: number }[] = [
+    { side: 'top', x: node.x + node.width / 2, y: node.y },
+    { side: 'right', x: node.x + node.width, y: node.y + node.height / 2 },
+    { side: 'bottom', x: node.x + node.width / 2, y: node.y + node.height },
+    { side: 'left', x: node.x, y: node.y + node.height / 2 },
+  ];
+  let best: CanvasEdgeSide = 'left';
+  let bestDist = Infinity;
+  for (const c of candidates) {
+    const d = Math.hypot(point.x - c.x, point.y - c.y);
+    if (d < bestDist) {
+      bestDist = d;
+      best = c.side;
+    }
+  }
+  return best;
+}
+
+/**
+ * Nudges selected nodes (plus any nodes visually contained inside selected groups)
+ * by (dx, dy) pixels.
+ */
+export function nudgeNodes(
+  nodes: CanvasNode[],
+  selectedIds: string[],
+  dx: number,
+  dy: number
+): CanvasNode[] {
+  if (selectedIds.length === 0 || (dx === 0 && dy === 0)) return nodes;
+  const carryIds = new Set(selectedIds);
+  for (const id of selectedIds) {
+    const grp = nodes.find((n) => n.id === id && n.type === 'group');
+    if (!grp) continue;
+    for (const c of nodes) {
+      if (c.id === grp.id) continue;
+      const cx = c.x + c.width / 2;
+      const cy = c.y + c.height / 2;
+      if (
+        cx >= grp.x &&
+        cx <= grp.x + grp.width &&
+        cy >= grp.y &&
+        cy <= grp.y + grp.height
+      ) {
+        carryIds.add(c.id);
+      }
+    }
+  }
+  return nodes.map((n) =>
+    carryIds.has(n.id) ? { ...n, x: Math.round(n.x + dx), y: Math.round(n.y + dy) } : n
+  );
 }
