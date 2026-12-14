@@ -1609,7 +1609,10 @@ async function prepareAsarInPlaceUpdate(params: {
 
   const resourcesDir = path.dirname(targetAsarPath);
   const stamp = Date.now();
-  const tempExtractedAsar = path.join(params.stageDir, 'app.asar');
+  // IMPORTANT: Never use a `.asar` extension for temporary/staged files inside Electron's
+  // main process — Electron's built-in ASAR fs patch treats any `.asar` path as a virtual
+  // archive and throws `Invalid package .../app.asar` on fs.stat/open/copyFile!
+  const tempExtractedAsar = path.join(params.stageDir, 'app-update.stage');
 
   if (params.downloadedPath.toLowerCase().endsWith('.asar.gz')) {
     params.emit('extracting', 'Extracting app bundle (app.asar)…', 72);
@@ -1637,9 +1640,9 @@ async function prepareAsarInPlaceUpdate(params: {
     // Stage next to resources/app.asar if writable (instant same-volume atomic Move-Item),
     // otherwise stage in temp and elevate ONLY the tiny file swap script if installed in Program Files.
     const stagedAsarPath = resourcesWritable
-      ? path.join(resourcesDir, `.app-update-${stamp}.asar`)
+      ? path.join(resourcesDir, `.app-update-${stamp}.stage`)
       : tempExtractedAsar;
-    const backupAsarPath = path.join(resourcesDir, `.app-backup-${stamp}.asar`);
+    const backupAsarPath = path.join(resourcesDir, `.app-backup-${stamp}.bak`);
     if (resourcesWritable) {
       params.emit('installing', 'Staging updated app files in place…', 90);
       await fs.copyFile(tempExtractedAsar, stagedAsarPath);
@@ -1707,8 +1710,8 @@ async function prepareAsarInPlaceUpdate(params: {
   }
 
   params.emit('installing', 'Staging updated app files in place…', 90);
-  const stagedAsarPath = path.join(resourcesDir, `.app-update-${stamp}.asar`);
-  const backupAsarPath = path.join(resourcesDir, `.app-backup-${stamp}.asar`);
+  const stagedAsarPath = path.join(resourcesDir, `.app-update-${stamp}.stage`);
+  const backupAsarPath = path.join(resourcesDir, `.app-backup-${stamp}.bak`);
   await fs.copyFile(tempExtractedAsar, stagedAsarPath);
 
   const appBundlePath =
@@ -1934,7 +1937,11 @@ export async function applyGitHubUpdate(options: {
       ? path.join(options.tempDir || os.tmpdir(), 'kalemlique-updater', `upd-${Date.now()}`)
       : options.downloadsDir;
     await fs.mkdir(stageDir, { recursive: true });
-    const targetPath = path.join(stageDir, safeName);
+    const downloadFileName =
+      inPlaceEligible && safeName.toLowerCase().endsWith('.asar')
+        ? `${safeName}.download`
+        : safeName;
+    const targetPath = path.join(stageDir, downloadFileName);
 
     const fileStream = createWriteStream(targetPath);
     const reader = res.body.getReader();
