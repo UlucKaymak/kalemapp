@@ -25,6 +25,13 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Sayfa & Base Hero İkon ve Başlık (Header) Tasarımı Yenilendi
+- **Çerçevesiz Büyük Hero İkon (`AppIcon.tsx`, `NoteEditor.tsx`, `BaseView.tsx`):**
+  - Sayfa üst ikonu 46px küçük kutulu görünümden çıkarılıp Notion oranlarına uygun **`96px × 96px`** (Side Peek'te `72px × 72px`, kapaklı Base'lerde `88px × 88px`) **çerçevesiz/kutusuz** hero ikona yükseltildi.
+  - Kapak görseli varken ikon tam `%50` oranında kapağın alt kenarına biner (`-mt-[48px]` / `-mt-[44px]`), kapak altındaki sert çizgi kaldırıldı.
+  - `AppIcon` büyük hero boyutlarda (`size >= 48`) görsel ikonları `object-contain rounded-xl` ile kenarları kırpmadan (şeffaf dairesel/özel PNG logoları bozmadan) ve emojileri tam orantılı render eder.
+  - Hover kontrolleri (`Change icon` / `Change cover` / `Add property`) ikonun sağından alınıp ikon ile başlık arasındaki temiz satıra taşındı; böylece ikon + başlık hiyerarşisi netleşti ve layout kayması kalmadı.
+
 ### 2026-12-14 — Link Tiplerine Göre Semantik İkon Sistemi ve Sayfa İçi Bölüm/TOC Yönlendirmesi
 - **Link Sınıflandırıcı & İkon Bileşeni (`shared/linkKind.ts`, `src/components/common/LinkTypeIcon.tsx`):**
   - `classifyHrefKind` ile tüm bağlantılar otomatik sınıflandırılır:

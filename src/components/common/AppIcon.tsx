@@ -233,21 +233,28 @@ export const AppIcon: React.FC<AppIconProps> = ({
 
   if (isImageIconPath(icon)) {
     const src = resolveAssetUrl(icon!);
+    const isHero = size >= 48;
     return (
       <img
         src={src}
         alt=""
         style={{ width: size, height: size }}
-        className={`rounded-sm object-cover shrink-0 ${className}`}
+        className={`${isHero ? 'object-contain rounded-xl' : 'rounded-sm object-cover'} shrink-0 ${className}`}
       />
     );
   }
 
   if (isUserEmojiIcon(icon)) {
+    const isHero = size >= 48;
     return (
       <span
         aria-hidden="true"
-        style={{ fontSize: size, lineHeight: 1 }}
+        style={{
+          fontSize: isHero ? Math.round(size * 0.86) : size,
+          width: isHero ? size : undefined,
+          height: isHero ? size : undefined,
+          lineHeight: 1,
+        }}
         className={`inline-flex items-center justify-center shrink-0 select-none ${className}`}
       >
         {icon!.trim()}

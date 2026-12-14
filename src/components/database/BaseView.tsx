@@ -462,7 +462,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
               window.addEventListener('pointermove', onMove);
               window.addEventListener('pointerup', onUp);
             }}
-            className={`group/cover w-full relative overflow-hidden border-b border-[var(--vsc-border)] shrink-0 ${
+            className={`group/cover w-full relative overflow-hidden shrink-0 ${
               isImgCover ? 'bg-[var(--vsc-sidebar-bg)]' : `cover-${coverVal}`
             } ${repositioningCover ? 'cursor-ns-resize select-none' : ''}`}
           >
@@ -703,163 +703,223 @@ export const BaseView: React.FC<BaseViewProps> = ({
       {/* Notion-style Base Header */}
       <div
         className={`group/header relative px-8 pb-0 border-b border-[var(--vsc-border)] shrink-0 ${
-          base.cover ? 'pt-3' : 'pt-5'
+          base.cover ? 'pt-0' : 'pt-6'
         }`}
       >
-        {/* Subtle Notion-style hover controls (Icon / Cover) */}
-        {!readOnly && (
-          <div
-            className={`flex items-center gap-1 mb-1.5 text-[11.5px] leading-none text-[var(--text-muted)] opacity-0 group-hover/header:opacity-100 focus-within:opacity-100 transition-opacity ${
-              base.cover ? 'pl-14' : ''
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setIconPickerOpen((v) => !v);
-                setShowCoverPicker(false);
-              }}
-              className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition outline-none"
-            >
-              <Smile size={12} />
-              <span>{isEn ? 'Change icon' : 'İkonu değiştir'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setShowCoverPicker((v) => !v);
-                setIconPickerOpen(false);
-              }}
-              className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition outline-none"
-            >
-              <ImageIcon size={12} />
-              <span>
-                {base.cover
-                  ? isEn
-                    ? 'Change cover'
-                    : 'Kapağı değiştir'
-                  : isEn
-                    ? 'Add cover'
-                    : 'Kapak ekle'}
-              </span>
-            </button>
-          </div>
-        )}
+        {(() => {
+          const iconStr = base.icon ? String(base.icon) : '';
+          const isImageIcon =
+            iconStr.startsWith('_assets/') ||
+            iconStr.startsWith('http://') ||
+            iconStr.startsWith('https://') ||
+            iconStr.startsWith('data:') ||
+            iconStr.startsWith('kalem-asset:') ||
+            iconStr.startsWith('terracota-asset:');
+          const isEmojiIcon =
+            Boolean(iconStr) &&
+            !isImageIcon &&
+            !iconStr.startsWith('ms:') &&
+            /\p{Extended_Pictographic}/u.test(iconStr);
 
-        {/* Cover Picker Popover */}
-        {showCoverPicker && !readOnly && (
-          <div ref={coverPickerRef} className="absolute left-8 top-11 z-50">
-            <CoverPickerPopover
-              currentCover={base.cover || null}
-              onSelect={(coverValue) => {
-                void onUpdateBaseConfig({
-                  ...base,
-                  cover: coverValue,
-                  coverPosition: 50,
-                });
-                setShowCoverPicker(false);
-              }}
-              onClear={() => {
-                const next = { ...base };
-                delete next.cover;
-                delete next.coverPosition;
-                delete next.coverHeight;
-                void onUpdateBaseConfig(next);
-                setShowCoverPicker(false);
-              }}
-            />
-          </div>
-        )}
-
-        <div className="flex items-start justify-between gap-4 flex-wrap mb-4">
-          <div className="flex items-start gap-3 flex-1 min-w-0">
-            <div ref={iconPickerRef} className="relative shrink-0">
+          const hoverControls = !readOnly && (
+            <div className="flex items-center gap-0.5 h-6 text-[11.5px] leading-none text-[var(--text-muted)] opacity-0 group-hover/header:opacity-100 focus-within:opacity-100 transition-opacity">
               <button
                 type="button"
                 onClick={() => {
                   setIconPickerOpen((v) => !v);
                   setShowCoverPicker(false);
                 }}
-                style={base.cover ? { boxShadow: 'var(--shadow-sm)' } : undefined}
-                className={
-                  base.cover
-                    ? '-mt-9 relative z-10 w-[46px] h-[46px] rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)]/70 hover:bg-[var(--vsc-subtle)]/70 transition-colors cursor-pointer outline-none flex items-center justify-center text-[var(--text-primary)] overflow-hidden'
-                    : 'mt-0.5 p-1.5 -m-1 rounded-lg hover:bg-[var(--notion-hover)] text-[var(--text-primary)] transition cursor-pointer outline-none flex items-center justify-center'
-                }
-                title={isEn ? 'Change base icon' : 'Base ikonunu değiştir'}
+                className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition outline-none"
               >
-                <AppIcon icon={base.icon} fallback="database" size={26} strokeWidth={1.6} />
+                <Smile size={12} />
+                <span>{isEn ? 'Change icon' : 'İkonu değiştir'}</span>
               </button>
-              {iconPickerOpen && (
-                <div className="absolute left-0 top-12 z-50">
-                  <IconPickerPopover
-                    currentIcon={base.icon}
-                    onSelect={(iconValue) => {
-                      onUpdateBaseConfig({ ...base, icon: iconValue });
-                      setIconPickerOpen(false);
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCoverPicker((v) => !v);
+                  setIconPickerOpen(false);
+                }}
+                className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition outline-none"
+              >
+                <ImageIcon size={12} />
+                <span>
+                  {base.cover
+                    ? isEn
+                      ? 'Change cover'
+                      : 'Kapağı değiştir'
+                    : isEn
+                      ? 'Add cover'
+                      : 'Kapak ekle'}
+                </span>
+              </button>
+            </div>
+          );
+
+          const heroBoxSize = 88;
+          const heroGlyphSize = isImageIcon ? 88 : isEmojiIcon ? 78 : 68;
+
+          return (
+            <>
+              {/* Hero overlapping Icon when Base has a Cover */}
+              {base.cover ? (
+                <div className="relative z-10 -mt-[44px]">
+                  <div ref={iconPickerRef} className="relative inline-block">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIconPickerOpen((v) => !v);
+                        setShowCoverPicker(false);
+                      }}
+                      style={{ width: heroBoxSize, height: heroBoxSize }}
+                      className="rounded-xl bg-transparent hover:bg-[var(--notion-hover)]/45 transition cursor-pointer select-none outline-none inline-flex items-center justify-center text-[var(--text-primary)] overflow-hidden"
+                      title={isEn ? 'Change base icon' : 'Base ikonunu değiştir'}
+                    >
+                      <AppIcon
+                        icon={base.icon}
+                        fallback="database"
+                        size={heroGlyphSize}
+                        strokeWidth={1.5}
+                        className={isImageIcon ? 'drop-shadow-sm' : ''}
+                      />
+                    </button>
+                    {iconPickerOpen && (
+                      <div className="absolute left-0 top-full mt-1 z-50">
+                        <IconPickerPopover
+                          currentIcon={base.icon}
+                          onSelect={(iconValue) => {
+                            onUpdateBaseConfig({ ...base, icon: iconValue });
+                            setIconPickerOpen(false);
+                          }}
+                          onClear={() => {
+                            onUpdateBaseConfig({ ...base, icon: 'ms:database' });
+                            setIconPickerOpen(false);
+                          }}
+                          clearLabel={isEn ? 'Reset' : 'Sıfırla'}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <div className="mt-1.5 mb-1">{hoverControls}</div>
+                </div>
+              ) : (
+                <div className="mb-1.5">{hoverControls}</div>
+              )}
+
+              {/* Cover Picker Popover */}
+              {showCoverPicker && !readOnly && (
+                <div ref={coverPickerRef} className="absolute left-8 top-14 z-50">
+                  <CoverPickerPopover
+                    currentCover={base.cover || null}
+                    onSelect={(coverValue) => {
+                      void onUpdateBaseConfig({
+                        ...base,
+                        cover: coverValue,
+                        coverPosition: 50,
+                      });
+                      setShowCoverPicker(false);
                     }}
                     onClear={() => {
-                      onUpdateBaseConfig({ ...base, icon: 'ms:database' });
-                      setIconPickerOpen(false);
+                      const next = { ...base };
+                      delete next.cover;
+                      delete next.coverPosition;
+                      delete next.coverHeight;
+                      void onUpdateBaseConfig(next);
+                      setShowCoverPicker(false);
                     }}
-                    clearLabel={isEn ? 'Reset' : 'Sıfırla'}
                   />
                 </div>
               )}
-            </div>
 
-            <div className="flex-1 min-w-0">
-              <div className="flex items-start gap-2">
-                <textarea
-                  ref={baseTitleRef}
-                  rows={1}
-                  value={nameDraft}
-                  onChange={(e) => setNameDraft(e.target.value.replace(/\r?\n/g, ' '))}
-                  onBlur={commitName}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      e.currentTarget.blur();
-                    }
-                    if (e.key === 'Escape') {
-                      setNameDraft(base.name);
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  placeholder={isEn ? 'Base name...' : 'Base adı...'}
-                  className="block flex-1 min-w-0 bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words text-3xl font-bold tracking-[-0.025em] leading-[1.28] pt-[0.04em] pb-[0.12em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
-                />
-                <span className="mt-2.5 text-[10px] font-mono-code uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold shrink-0">
-                  Base
-                </span>
+              <div className="flex items-start justify-between gap-4 flex-wrap mb-4">
+                <div className="flex items-start gap-3 flex-1 min-w-0">
+                  {!base.cover && (
+                    <div ref={iconPickerRef} className="relative shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIconPickerOpen((v) => !v);
+                          setShowCoverPicker(false);
+                        }}
+                        className="mt-0.5 p-1 -m-1 rounded-xl hover:bg-[var(--notion-hover)] text-[var(--text-primary)] transition cursor-pointer outline-none flex items-center justify-center"
+                        title={isEn ? 'Change base icon' : 'Base ikonunu değiştir'}
+                      >
+                        <AppIcon icon={base.icon} fallback="database" size={34} strokeWidth={1.6} />
+                      </button>
+                      {iconPickerOpen && (
+                        <div className="absolute left-0 top-12 z-50">
+                          <IconPickerPopover
+                            currentIcon={base.icon}
+                            onSelect={(iconValue) => {
+                              onUpdateBaseConfig({ ...base, icon: iconValue });
+                              setIconPickerOpen(false);
+                            }}
+                            onClear={() => {
+                              onUpdateBaseConfig({ ...base, icon: 'ms:database' });
+                              setIconPickerOpen(false);
+                            }}
+                            clearLabel={isEn ? 'Reset' : 'Sıfırla'}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-start gap-2">
+                      <textarea
+                        ref={baseTitleRef}
+                        rows={1}
+                        value={nameDraft}
+                        onChange={(e) => setNameDraft(e.target.value.replace(/\r?\n/g, ' '))}
+                        onBlur={commitName}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            e.currentTarget.blur();
+                          }
+                          if (e.key === 'Escape') {
+                            setNameDraft(base.name);
+                            e.currentTarget.blur();
+                          }
+                        }}
+                        placeholder={isEn ? 'Base name...' : 'Base adı...'}
+                        className="block flex-1 min-w-0 bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words text-[36px] font-bold tracking-[-0.03em] leading-[1.18] pt-[0.04em] pb-[0.12em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                      />
+                      <span className="mt-2.5 text-[10px] font-mono-code uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold shrink-0">
+                        Base
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      value={descDraft}
+                      onChange={(e) => setDescDraft(e.target.value)}
+                      onBlur={commitDescription}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') e.currentTarget.blur();
+                        if (e.key === 'Escape') {
+                          setDescDraft(base.description || '');
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      placeholder={isEn ? 'Add a description...' : 'Açıklama ekle...'}
+                      className="w-full max-w-3xl bg-transparent border-none outline-none text-xs text-[var(--text-muted)] focus:text-[var(--text-secondary)] placeholder:text-[var(--text-muted)]/50 mt-1 transition-colors"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleQuickAdd()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-semibold transition cursor-pointer"
+                >
+                  <Plus size={14} />
+                  {isEn ? 'New Note' : 'Yeni Not'}
+                </button>
               </div>
-              <input
-                type="text"
-                value={descDraft}
-                onChange={(e) => setDescDraft(e.target.value)}
-                onBlur={commitDescription}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') e.currentTarget.blur();
-                  if (e.key === 'Escape') {
-                    setDescDraft(base.description || '');
-                    e.currentTarget.blur();
-                  }
-                }}
-                placeholder={isEn ? 'Add a description...' : 'Açıklama ekle...'}
-                className="w-full max-w-3xl bg-transparent border-none outline-none text-xs text-[var(--text-muted)] focus:text-[var(--text-secondary)] placeholder:text-[var(--text-muted)]/50 mt-1 transition-colors"
-              />
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => handleQuickAdd()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-semibold transition cursor-pointer"
-          >
-            <Plus size={14} />
-            {isEn ? 'New Note' : 'Yeni Not'}
-          </button>
-        </div>
+            </>
+          );
+        })()}
 
         {/* Saved Views Tabs + Database Toolbar */}
         <div className="flex items-center justify-between gap-3 flex-wrap">

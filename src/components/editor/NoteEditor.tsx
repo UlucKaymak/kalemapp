@@ -3248,7 +3248,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   window.addEventListener('pointermove', onMove);
                   window.addEventListener('pointerup', onUp);
                 }}
-                className={`group/cover w-full relative overflow-hidden border-b border-[var(--vsc-border)] ${
+                className={`group/cover w-full relative overflow-hidden ${
                   isImgCover ? 'bg-[var(--vsc-sidebar-bg)]' : `cover-${coverVal}`
                 } ${repositioningCover ? 'cursor-ns-resize select-none' : ''}`}
               >
@@ -3498,7 +3498,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 : `px-12 sm:px-20 ${fullWidth ? 'max-w-[1140px]' : 'max-w-[780px]'}`
             } ${frontmatter.cover ? 'pt-0' : compact ? 'pt-8' : 'pt-14'}`}
           >
-            {/* Page Header Block (Tactile Framed Icon Badge + Zero-Gap Hover Actions + Bold Title) */}
+            {/* Page Header Block (Pure Notion Hero Icon + Hover Actions + Bold Title) */}
             <div ref={headerRef} className="group/header relative">
               {(() => {
                 const iconStr = frontmatter.icon ? String(frontmatter.icon) : '';
@@ -3506,10 +3506,28 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   iconStr.startsWith('_assets/') ||
                   iconStr.startsWith('http://') ||
                   iconStr.startsWith('https://') ||
-                  iconStr.startsWith('data:');
+                  iconStr.startsWith('data:') ||
+                  iconStr.startsWith('kalem-asset:') ||
+                  iconStr.startsWith('terracota-asset:');
+                const isEmojiIcon =
+                  Boolean(iconStr) &&
+                  !isImageIcon &&
+                  !iconStr.startsWith('ms:') &&
+                  /\p{Extended_Pictographic}/u.test(iconStr);
+
+                const heroBoxSize = compact ? 72 : 96;
+                const heroGlyphSize = isImageIcon
+                  ? heroBoxSize
+                  : isEmojiIcon
+                    ? compact
+                      ? 66
+                      : 86
+                    : compact
+                      ? 56
+                      : 74;
 
                 const headerControls = (
-                  <div className="flex items-center gap-0.5 text-[11.5px] leading-none text-[var(--text-muted)] opacity-0 group-hover/header:opacity-100 transition-opacity">
+                  <div className="flex items-center gap-0.5 h-6 text-[11.5px] leading-none text-[var(--text-muted)] opacity-0 group-hover/header:opacity-100 focus-within:opacity-100 transition-opacity">
                     <button
                       type="button"
                       onClick={() => {
@@ -3522,8 +3540,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       <span>
                         {frontmatter.icon
                           ? isEn
-                            ? 'Icon'
-                            : 'İkon'
+                            ? 'Change icon'
+                            : 'İkonu değiştir'
                           : isEn
                             ? 'Add icon'
                             : 'İkon ekle'}
@@ -3541,8 +3559,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       <span>
                         {frontmatter.cover
                           ? isEn
-                            ? 'Cover'
-                            : 'Kapak'
+                            ? 'Change cover'
+                            : 'Kapağı değiştir'
                           : isEn
                             ? 'Add cover'
                             : 'Kapak ekle'}
@@ -3559,7 +3577,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
                     >
                       <Plus size={12} />
-                      <span>{isEn ? 'Property' : 'Özellik'}</span>
+                      <span>{isEn ? 'Add property' : 'Özellik ekle'}</span>
                     </button>
                   </div>
                 );
@@ -3567,8 +3585,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 if (frontmatter.icon) {
                   return (
                     <div
-                      className={`flex items-end gap-2.5 relative z-10 ${
-                        frontmatter.cover ? '-mt-7 mb-3' : 'mb-3'
+                      className={`relative z-10 ${
+                        frontmatter.cover
+                          ? compact
+                            ? '-mt-[36px]'
+                            : '-mt-[48px]'
+                          : ''
                       }`}
                     >
                       <button
@@ -3577,27 +3599,25 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           setShowEmojiPicker((v) => !v);
                           setShowCoverPicker(false);
                         }}
-                        style={{ boxShadow: 'var(--shadow-sm)' }}
-                        className={`w-[46px] h-[46px] rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)]/70 hover:bg-[var(--vsc-subtle)]/70 transition-colors cursor-pointer select-none inline-flex items-center justify-center text-[var(--text-primary)] overflow-hidden shrink-0 ${
-                          isImageIcon ? 'p-0' : 'p-2'
-                        }`}
+                        style={{ width: heroBoxSize, height: heroBoxSize }}
+                        className="rounded-xl bg-transparent hover:bg-[var(--notion-hover)]/45 transition cursor-pointer select-none inline-flex items-center justify-center text-[var(--text-primary)] overflow-hidden shrink-0"
                         title={isEn ? 'Change icon' : 'İkonu değiştir'}
                       >
                         <AppIcon
                           icon={iconStr}
                           fallback="file-text"
-                          size={isImageIcon ? 46 : 24}
-                          strokeWidth={1.6}
-                          className={isImageIcon ? 'rounded-md' : 'rounded-[4px]'}
+                          size={heroGlyphSize}
+                          strokeWidth={1.5}
+                          className={isImageIcon ? 'drop-shadow-sm' : ''}
                         />
                       </button>
-                      <div>{headerControls}</div>
+                      <div className="mt-2 mb-1">{headerControls}</div>
                     </div>
                   );
                 }
 
                 return (
-                  <div className={frontmatter.cover ? 'mt-4 mb-1' : '-mt-6 mb-1'}>
+                  <div className={frontmatter.cover ? 'mt-5 mb-1' : '-mt-6 mb-1'}>
                     {headerControls}
                   </div>
                 );
