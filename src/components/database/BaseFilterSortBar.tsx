@@ -31,6 +31,7 @@ import {
   Calendar,
   Check,
   ChevronDown,
+  ChevronUp,
   Filter,
   GripVertical,
   MoreHorizontal,
@@ -1156,6 +1157,7 @@ interface FilterSortPillBarProps {
   openRequest?: FilterSortBarRequest | null;
   onChangeView: (patch: Partial<BaseViewConfig>) => void;
   onHideBar?: () => void;
+  onCollapseBar?: () => void;
 }
 
 export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
@@ -1165,6 +1167,7 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
   openRequest,
   onChangeView,
   onHideBar,
+  onCollapseBar,
 }) => {
   const { notes, members } = useWorkspace();
   const { locale } = useI18n();
@@ -1181,10 +1184,10 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
   const [expandedAdvRuleId, setExpandedAdvRuleId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
 
-  const sortPillRef = useRef<HTMLButtonElement | null>(null);
-  const advPillRef = useRef<HTMLButtonElement | null>(null);
+  const sortPillRef = useRef<HTMLDivElement | null>(null);
+  const advPillRef = useRef<HTMLDivElement | null>(null);
   const addFilterBtnRef = useRef<HTMLButtonElement | null>(null);
-  const rulePillRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const rulePillRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   const propByKey = useCallback(
     (key: string) => base.properties.find((p) => p.key === key),
@@ -1361,48 +1364,64 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
 
   return (
     <div className="flex items-center gap-1.5 flex-wrap py-1.5 px-0.5 text-xs select-none">
-      {/* 1. Notion Sort Pill */}
+      {/* 1. Notion Sort Pill (with quick X close button) */}
       {hasSorts && (
-        <button
+        <div
           ref={sortPillRef}
-          type="button"
-          onClick={() =>
-            setActivePopover((curr) => (curr?.kind === 'sort' ? null : { kind: 'sort' }))
-          }
-          className={`inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-full border text-[11.5px] transition cursor-pointer outline-none ${
+          className={`inline-flex items-center h-[26px] rounded-full border text-[11.5px] transition overflow-hidden ${
             activePopover?.kind === 'sort'
               ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
               : 'border-[var(--accent)]/40 bg-[var(--accent-soft)]/55 text-[var(--accent)] hover:bg-[var(--accent-soft)] font-medium'
           }`}
         >
-          {view.sorts.length === 1 ? (
-            <>
-              {view.sorts[0].direction === 'asc' ? (
-                <ArrowUp size={11} />
-              ) : (
-                <ArrowDown size={11} />
-              )}
-              <span className="truncate max-w-[140px]">
-                {getPropLabel(view.sorts[0].property)}
-              </span>
-            </>
-          ) : (
-            <>
-              <ArrowUpDown size={11} />
-              <span>
-                {view.sorts.length} {isEn ? 'sorts' : 'sıralama'}
-              </span>
-            </>
-          )}
-          <ChevronDown size={11} className="opacity-75 shrink-0" />
-        </button>
+          <button
+            type="button"
+            onClick={() =>
+              setActivePopover((curr) => (curr?.kind === 'sort' ? null : { kind: 'sort' }))
+            }
+            className="inline-flex items-center gap-1.5 h-full pl-2.5 pr-1 cursor-pointer outline-none"
+          >
+            {view.sorts.length === 1 ? (
+              <>
+                {view.sorts[0].direction === 'asc' ? (
+                  <ArrowUp size={11} />
+                ) : (
+                  <ArrowDown size={11} />
+                )}
+                <span className="truncate max-w-[140px]">
+                  {getPropLabel(view.sorts[0].property)}
+                </span>
+              </>
+            ) : (
+              <>
+                <ArrowUpDown size={11} />
+                <span>
+                  {view.sorts.length} {isEn ? 'sorts' : 'sıralama'}
+                </span>
+              </>
+            )}
+            <ChevronDown size={11} className="opacity-75 shrink-0" />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onChangeView({ sorts: [] });
+              if (activePopover?.kind === 'sort') setActivePopover(null);
+            }}
+            className="inline-flex items-center justify-center h-full pl-0.5 pr-2 opacity-65 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 transition cursor-pointer outline-none"
+            title={isEn ? 'Remove sort' : 'Sıralamayı kapat'}
+          >
+            <X size={10.5} />
+          </button>
+        </div>
       )}
 
       {hasSorts && (hasSimpleFilters || hasAdvanced) && (
         <span className="h-4 w-px bg-[var(--vsc-border-strong)] mx-0.5" />
       )}
 
-      {/* 2. Individual Notion Simple Filter Pills */}
+      {/* 2. Individual Notion Simple Filter Pills (each with quick X close button) */}
       {view.filters.map((rule) => {
         const prop = propByKey(rule.property);
         const configured = isRuleConfigured(rule, prop);
@@ -1416,22 +1435,13 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
         const opSym = opShortBadge(rule.operator, isEn);
 
         return (
-          <button
+          <div
             key={rule.id}
             ref={(el) => {
               if (el) rulePillRefs.current.set(rule.id, el);
               else rulePillRefs.current.delete(rule.id);
             }}
-            type="button"
-            onClick={() => {
-              setRuleMoreOpen(false);
-              setActivePopover((curr) =>
-                curr?.kind === 'rule' && curr.ruleId === rule.id
-                  ? null
-                  : { kind: 'rule', ruleId: rule.id }
-              );
-            }}
-            className={`inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-full border text-[11.5px] transition cursor-pointer outline-none max-w-[260px] ${
+            className={`inline-flex items-center h-[26px] rounded-full border text-[11.5px] transition max-w-[280px] overflow-hidden ${
               configured
                 ? isOpen
                   ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
@@ -1441,55 +1451,96 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
                   : 'border-dashed border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)]/60 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
             }`}
           >
-            <PropertyTypeIcon type={prop?.type || 'title'} size={11} />
-            <span className="truncate">
-              {getPropLabel(rule.property)}
-              {configured && (
-                <>
-                  {showOp ? (opSym === ':' ? ': ' : ` ${opSym} `) : ': '}
-                  <span className="font-normal opacity-95">{valDisplay}</span>
-                </>
-              )}
-            </span>
-            <ChevronDown size={11} className="opacity-75 shrink-0" />
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRuleMoreOpen(false);
+                setActivePopover((curr) =>
+                  curr?.kind === 'rule' && curr.ruleId === rule.id
+                    ? null
+                    : { kind: 'rule', ruleId: rule.id }
+                );
+              }}
+              className="inline-flex items-center gap-1.5 h-full pl-2.5 pr-1 min-w-0 cursor-pointer outline-none"
+            >
+              <PropertyTypeIcon type={prop?.type || 'title'} size={11} />
+              <span className="truncate">
+                {getPropLabel(rule.property)}
+                {configured && (
+                  <>
+                    {showOp ? (opSym === ':' ? ': ' : ` ${opSym} `) : ': '}
+                    <span className="font-normal opacity-95">{valDisplay}</span>
+                  </>
+                )}
+              </span>
+              <ChevronDown size={11} className="opacity-75 shrink-0" />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                removeSimpleRule(rule.id);
+              }}
+              className="inline-flex items-center justify-center h-full pl-0.5 pr-2 opacity-65 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 transition cursor-pointer outline-none shrink-0"
+              title={isEn ? 'Remove filter' : 'Filtreyi kapat'}
+            >
+              <X size={10.5} />
+            </button>
+          </div>
         );
       })}
 
-      {/* 3. Notion Advanced Filter Pill (AND / OR Group) */}
+      {/* 3. Notion Advanced Filter Pill (AND / OR Group — with quick X close button) */}
       {hasAdvanced && advGroup && (
-        <button
+        <div
           ref={advPillRef}
-          type="button"
-          onClick={() =>
-            setActivePopover((curr) =>
-              curr?.kind === 'advanced' ? null : { kind: 'advanced' }
-            )
-          }
-          className={`inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-full border text-[11.5px] transition cursor-pointer outline-none ${
+          className={`inline-flex items-center h-[26px] rounded-full border text-[11.5px] transition overflow-hidden ${
             activePopover?.kind === 'advanced'
               ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
               : 'border-[var(--accent)]/40 bg-[var(--accent-soft)]/55 text-[var(--accent)] hover:bg-[var(--accent-soft)] font-medium'
           }`}
         >
-          <Sparkles size={11} />
-          <span>
-            {advGroup.rules.length}{' '}
-            {advGroup.rules.length === 1
-              ? isEn
-                ? 'rule'
-                : 'kural'
-              : isEn
-                ? 'rules'
-                : 'kural'}
-            {advGroup.rules.length > 1 && (
-              <span className="ml-1 uppercase text-[10px] opacity-85">
-                ({advGroup.combinator === 'or' ? (isEn ? 'OR' : 'VEYA') : isEn ? 'AND' : 'VE'})
-              </span>
-            )}
-          </span>
-          <ChevronDown size={11} className="opacity-75 shrink-0" />
-        </button>
+          <button
+            type="button"
+            onClick={() =>
+              setActivePopover((curr) =>
+                curr?.kind === 'advanced' ? null : { kind: 'advanced' }
+              )
+            }
+            className="inline-flex items-center gap-1.5 h-full pl-2.5 pr-1 cursor-pointer outline-none"
+          >
+            <Sparkles size={11} />
+            <span>
+              {advGroup.rules.length}{' '}
+              {advGroup.rules.length === 1
+                ? isEn
+                  ? 'rule'
+                  : 'kural'
+                : isEn
+                  ? 'rules'
+                  : 'kural'}
+              {advGroup.rules.length > 1 && (
+                <span className="ml-1 uppercase text-[10px] opacity-85">
+                  ({advGroup.combinator === 'or' ? (isEn ? 'OR' : 'VEYA') : isEn ? 'AND' : 'VE'})
+                </span>
+              )}
+            </span>
+            <ChevronDown size={11} className="opacity-75 shrink-0" />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onChangeView({ advancedFilters: undefined });
+              setExpandedAdvRuleId(null);
+              if (activePopover?.kind === 'advanced') setActivePopover(null);
+            }}
+            className="inline-flex items-center justify-center h-full pl-0.5 pr-2 opacity-65 hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 transition cursor-pointer outline-none shrink-0"
+            title={isEn ? 'Remove advanced filter' : 'Gelişmiş filtreyi kapat'}
+          >
+            <X size={10.5} />
+          </button>
+        </div>
       )}
 
       {/* 4. "+ Filter" Button at the end of the pill bar */}
@@ -1507,53 +1558,74 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
         <span>{isEn ? 'Filter' : 'Filtre'}</span>
       </button>
 
-      {/* Quick Clear All with 2-click safety confirmation when multiple rules exist */}
-      {(view.filters.length + view.sorts.length + (advGroup?.rules.length || 0)) > 0 && (
-        confirmReset ? (
-          <div className="ml-auto inline-flex items-center gap-1">
+      {/* Right Side Controls: Reset All + Collapse Pill Bar */}
+      <div className="ml-auto inline-flex items-center gap-1">
+        {(view.filters.length + view.sorts.length + (advGroup?.rules.length || 0)) > 0 && (
+          confirmReset ? (
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  onChangeView({ filters: [], advancedFilters: undefined, sorts: [] });
+                  setActivePopover(null);
+                  setConfirmReset(false);
+                  onHideBar?.();
+                }}
+                className="inline-flex items-center gap-1 h-[24px] px-2 rounded bg-[var(--crimson)] text-white text-[11px] font-medium cursor-pointer outline-none"
+              >
+                <X size={11} />
+                <span>{isEn ? 'Confirm reset' : 'Temizlemeyi onayla'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="h-[24px] px-1.5 rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+              >
+                {isEn ? 'Cancel' : 'İptal'}
+              </button>
+            </div>
+          ) : (
             <button
               type="button"
               onClick={() => {
-                onChangeView({ filters: [], advancedFilters: undefined, sorts: [] });
-                setActivePopover(null);
-                setConfirmReset(false);
-                onHideBar?.();
+                const total =
+                  view.filters.length + view.sorts.length + (advGroup?.rules.length || 0);
+                if (total <= 1) {
+                  onChangeView({ filters: [], advancedFilters: undefined, sorts: [] });
+                  setActivePopover(null);
+                  onHideBar?.();
+                } else {
+                  setConfirmReset(true);
+                }
               }}
-              className="inline-flex items-center gap-1 h-[24px] px-2 rounded bg-[var(--crimson)] text-white text-[11px] font-medium cursor-pointer outline-none"
+              className="inline-flex items-center gap-1 h-[24px] px-2 rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-soft)]/50 transition cursor-pointer outline-none"
+              title={isEn ? 'Clear all filters & sorts' : 'Tüm filtre ve sıralamaları temizle'}
             >
               <X size={11} />
-              <span>{isEn ? 'Confirm reset' : 'Temizlemeyi onayla'}</span>
+              <span>{isEn ? 'Reset' : 'Temizle'}</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setConfirmReset(false)}
-              className="h-[24px] px-1.5 rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
-            >
-              {isEn ? 'Cancel' : 'İptal'}
-            </button>
-          </div>
-        ) : (
+          )
+        )}
+
+        {onCollapseBar && (
           <button
             type="button"
             onClick={() => {
-              const total =
-                view.filters.length + view.sorts.length + (advGroup?.rules.length || 0);
-              if (total <= 1) {
-                onChangeView({ filters: [], advancedFilters: undefined, sorts: [] });
-                setActivePopover(null);
-                onHideBar?.();
-              } else {
-                setConfirmReset(true);
-              }
+              setActivePopover(null);
+              setConfirmReset(false);
+              onCollapseBar();
             }}
-            className="ml-auto inline-flex items-center gap-1 h-[24px] px-2 rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-soft)]/50 transition cursor-pointer outline-none"
-            title={isEn ? 'Clear all filters & sorts' : 'Tüm filtre ve sıralamaları temizle'}
+            className="inline-flex items-center justify-center w-6 h-6 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+            title={
+              isEn
+                ? 'Hide filter bar (filters stay active)'
+                : 'Filtre çubuğunu gizle (filtreler aktif kalır)'
+            }
           >
-            <X size={11} />
-            <span>{isEn ? 'Reset' : 'Temizle'}</span>
+            <ChevronUp size={13} />
           </button>
-        )
-      )}
+        )}
+      </div>
 
       {/* ==================== POPOVER: SORT ==================== */}
       {activePopover?.kind === 'sort' && (

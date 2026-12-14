@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Base Filtre ve Sıralama Pill'lerine Tek Tıkla Kapatma (`X`) & Çubuğu Gizleme (`ChevronUp`) Eklendi
+- **`BaseFilterSortBar.tsx`, `BaseView.tsx`, `InlineBaseNode.tsx`:**
+  - Hem tam sayfa Base'lerde hem gömülü Inline Base'lerde her basit filtre çipine, gelişmiş filtre çipine (`AND / OR`) ve sıralama çipine tek tıkla kaldırma (`X`) düğmesi eklendi.
+  - Filtre çubuğunun sağ ucuna, aktif filtreleri silmeden tüm çubuğu katlayıp gizleyen `ChevronUp` düğmesi eklendi (gizliyken araç çubuğundaki `Filtrele` veya `Sırala` düğmesine tıklayınca çubuk tekrar açılır).
+
 ### 2026-12-15 — Kalan Tüm Ham Unicode Sembol İkonları Lucide Vektör İkonlarıyla Değiştirildi
 - **`BasePropertyCell.tsx`, `BaseColumnHeaderMenu.tsx`, `CanvasRichTextEditor.tsx`, `NoteEditor.tsx`, `StartPageView.tsx`, `MembersView.tsx`:**
   - Tüm `src/` taranarak UI içinde ikon yerine kullanılan ham Unicode glifler temizlendi: `№` → `IdCard`, `↔` → `ArrowLeftRight`, `∅` (renk sıfırlama) → `Ban`, `→` (`⌘N` kısayol satırı) → `ArrowRight`, `∞` (sınırsız davet sayacı) → `Infinity`.

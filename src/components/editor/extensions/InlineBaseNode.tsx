@@ -839,6 +839,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                 openRequest={filterBarRequest}
                 onChangeView={patchActiveView}
                 onHideBar={() => setFilterBarHidden(false)}
+                onCollapseBar={() => setFilterBarHidden(true)}
               />
             </div>
           )}

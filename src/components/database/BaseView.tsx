@@ -1021,6 +1021,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
           openRequest={filterBarRequest}
           onChangeView={patchActiveView}
           onHideBar={() => setFilterBarHidden(false)}
+          onCollapseBar={() => setFilterBarHidden(true)}
         />
       </div>
 
