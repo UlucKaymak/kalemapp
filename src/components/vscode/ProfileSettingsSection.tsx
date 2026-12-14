@@ -6,7 +6,11 @@ import type {
   VaultKind,
 } from '@shared/types';
 import type { EffectiveVaultIdentity } from '@shared/permissions';
-import { slugifyHandle } from '@shared/frontmatter';
+import {
+  isValidUsername,
+  sanitizeUsernameInput,
+  slugifyHandle,
+} from '@shared/frontmatter';
 import { MemberAvatar } from '@/components/common/MemberAvatar';
 import {
   getMemberColorStyle,
@@ -66,15 +70,18 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!displayName.trim()) return;
+    const cleanDisplayName = displayName.trim();
+    const cleanUsername = sanitizeUsernameInput(username);
+    if (!cleanDisplayName || !isValidUsername(cleanUsername)) return;
     setSaving(true);
     try {
       await onSaveUserProfile({
-        displayName: displayName.trim(),
-        username: slugifyHandle(username.trim() || displayName.trim()),
+        displayName: cleanDisplayName,
+        username: cleanUsername || slugifyHandle(cleanDisplayName),
         email: email.trim(),
         color,
       });
+      setUsername(cleanUsername);
       setSavedNotice(true);
       window.setTimeout(() => setSavedNotice(false), 1800);
     } finally {
@@ -161,7 +168,9 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
 
           <div className="space-y-1">
             <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-              {isEn ? 'Username (@handle)' : 'Kullanıcı Adı (@username)'}
+              {isEn
+                ? 'Username (English letters, no spaces)'
+                : 'Kullanıcı Adı (İngilizce karakter, boşluksuz)'}
             </label>
             <div className="relative">
               <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--text-muted)] select-none">
@@ -170,8 +179,10 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
               <input
                 type="text"
                 value={username}
-                onChange={(e) => setUsername(slugifyHandle(e.target.value))}
-                placeholder="uluc"
+                onChange={(e) => setUsername(sanitizeUsernameInput(e.target.value))}
+                placeholder="uluckaymak"
+                autoComplete="off"
+                spellCheck={false}
                 className="w-full pl-6 pr-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] font-mono-code text-xs text-[var(--text-primary)] outline-none"
               />
             </div>
@@ -258,7 +269,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
         <div className="flex items-center justify-end pt-2 border-t border-[var(--vsc-border)]">
           <button
             type="submit"
-            disabled={saving || !displayName.trim()}
+            disabled={saving || !displayName.trim() || !isValidUsername(username)}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-55 text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
           >
             <Check size={13} />

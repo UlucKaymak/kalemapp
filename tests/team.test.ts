@@ -18,6 +18,7 @@ import {
   writeTeamConfig,
 } from '../electron/vaultService';
 import { getRawPropertyValue } from '../shared/baseEngine';
+import { isValidUsername, sanitizeUsernameInput } from '../shared/frontmatter';
 import type { BasePropertyDef, MemberProfile, NoteSummary } from '../shared/types';
 import {
   applyAutoAuthorOnCreate,
@@ -308,5 +309,16 @@ describe('Automatic Author Metadata & Member Resolution', () => {
 
     expect(getRawPropertyValue(summary, 'olusturan', createdByProp)).toBe('uluc');
     expect(getRawPropertyValue(summary, 'son_duzenleyen', lastEditedByProp)).toBe('deniz');
+  });
+
+  it('enforces space-free English ASCII usernames while allowing free-form display names', () => {
+    expect(sanitizeUsernameInput('Uluç Kaymak')).toBe('uluckaymak');
+    expect(sanitizeUsernameInput('İsmail Şahin ÖZTÜRK')).toBe('ismailsahinozturk');
+    expect(sanitizeUsernameInput('René_12-dev!')).toBe('rene_12-dev');
+    expect(sanitizeUsernameInput('   ')).toBe('');
+    expect(isValidUsername('uluc_kaymak-1')).toBe(true);
+    expect(isValidUsername('uluç')).toBe(false);
+    expect(isValidUsername('uluc kaymak')).toBe(false);
+    expect(isValidUsername('')).toBe(false);
   });
 });

@@ -390,18 +390,37 @@ export function findBacklinkContext(markdown: string, targetName: string): strin
   return extractExcerpt(markdown, 120);
 }
 
-export function slugifyHandle(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/ğ/g, 'g')
-    .replace(/ü/g, 'u')
-    .replace(/ş/g, 's')
+/**
+ * Sanitizes a username / @handle into space-free lowercase English ASCII (`a-z`, `0-9`, `_`, `-`).
+ * Returns empty string while the input is empty so form fields can be cleared cleanly.
+ */
+export function sanitizeUsernameInput(raw: string): string {
+  return raw
+    .replace(/İ/g, 'i')
+    .replace(/I/g, 'i')
     .replace(/ı/g, 'i')
+    .replace(/Ğ/g, 'g')
+    .replace(/ğ/g, 'g')
+    .replace(/Ü/g, 'u')
+    .replace(/ü/g, 'u')
+    .replace(/Ş/g, 's')
+    .replace(/ş/g, 's')
+    .replace(/Ö/g, 'o')
     .replace(/ö/g, 'o')
+    .replace(/Ç/g, 'c')
     .replace(/ç/g, 'c')
-    .replace(/[^a-z0-9_-]+/g, '')
-    || 'uye';
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '');
+}
+
+export function isValidUsername(raw: string): boolean {
+  return /^[a-z0-9_-]+$/.test(raw);
+}
+
+export function slugifyHandle(name: string): string {
+  return sanitizeUsernameInput(name) || 'uye';
 }
 
 export interface ExtractedMention {

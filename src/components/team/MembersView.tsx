@@ -14,7 +14,7 @@ import {
   canManageTargetMember,
   type EffectiveVaultIdentity,
 } from '@shared/permissions';
-import { slugifyHandle } from '@shared/frontmatter';
+import { sanitizeUsernameInput, slugifyHandle } from '@shared/frontmatter';
 import { useI18n } from '@/lib/i18n';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { MemberAvatar } from '@/components/common/MemberAvatar';
@@ -493,7 +493,9 @@ export const MembersView: React.FC<MembersViewProps> = ({
               setForm((prev) => ({
                 ...prev,
                 name: val,
-                handle: prev.handleTouched ? prev.handle : slugifyHandle(val),
+                handle: prev.handleTouched
+                  ? prev.handle
+                  : sanitizeUsernameInput(val),
               }));
             }}
             className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none"
@@ -502,7 +504,9 @@ export const MembersView: React.FC<MembersViewProps> = ({
 
         <div className="space-y-1">
           <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-            {isEn ? 'Handle (@mention)' : 'Kullanıcı Adı (@mention)'}
+            {isEn
+              ? 'Username (English letters, no spaces)'
+              : 'Kullanıcı Adı (İngilizce karakter, boşluksuz)'}
           </label>
           <div className="relative">
             <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[var(--text-muted)] select-none">
@@ -511,11 +515,13 @@ export const MembersView: React.FC<MembersViewProps> = ({
             <input
               type="text"
               value={form.handle}
-              placeholder={isEn ? 'alex' : 'uluc'}
+              placeholder={isEn ? 'alexrivera' : 'uluckaymak'}
+              autoComplete="off"
+              spellCheck={false}
               onChange={(e) =>
                 setForm((prev) => ({
                   ...prev,
-                  handle: slugifyHandle(e.target.value),
+                  handle: sanitizeUsernameInput(e.target.value),
                   handleTouched: true,
                 }))
               }
@@ -756,7 +762,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                    {activeMember?.name || userProfile?.displayName || 'Kalem User'}
+                    {activeMember?.name || userProfile?.displayName || 'Kalemlique User'}
                   </span>
                   <span className="text-[11px] font-mono-code text-[var(--accent)]">
                     @{activeMember?.handle || userProfile?.username || 'user'}
