@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Galeri Görünümünde Kapak (Cover) Görseli Düzeltmesi
+- `src/components/database/BaseView.tsx` ve `src/components/editor/extensions/InlineBaseNode.tsx` güncellendi:
+  - Galeri (Gallery) kartlarında yalnızca CSS gradyan sınıfları (`cover-*`) uygulanıyor, URL (`https://...`), The Met koleksiyonu, `data:` veya yerel `_assets/...` kapak görselleri için `<img>` etiketi render edilmiyordu.
+  - Her iki Galeri görünümünde de (tam sayfa Base ve gömülü Inline Base) görsel kapaklar artık `resolveAssetUrl` ve sayfanın `coverPosition` dikey konumlandırması ile tam çerçeve (`object-cover`) olarak gösteriliyor; gradyan kapaklar ise eskisi gibi `cover-*` sınıfıyla çalışmaya devam ediyor.
+
 ### 2026-12-14 — Base Kapak (Cover) Görseli Desteği
 - **`.base` Şeması & YAML Kalıcılığı (`shared/types.ts`, `shared/baseEngine.ts`):**
   - `BaseConfig` arayüzüne `cover`, `coverPosition` ve `coverHeight` alanları eklendi; `serializeBaseFileContent` ve `normalizeBaseConfig` bu alanları `.base` YAML dosyalarına kayıpsız yazıp okuyor.

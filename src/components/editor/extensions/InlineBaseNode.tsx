@@ -28,6 +28,8 @@ import { BaseSubItemsTrigger } from '@/components/database/BaseSubItemsMenu';
 import { BaseTableView } from '@/components/database/BaseTableView';
 import { BaseListView } from '@/components/database/BaseListView';
 import { AppIcon } from '@/components/common/AppIcon';
+import { InlineLinkedText } from '@/components/common/InlineLinkedText';
+import { stripInlineLinksToPlainText } from '@shared/frontmatter';
 import {
   ChevronLeft,
   ChevronRight,
@@ -83,6 +85,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     onCreateRecord,
     onUpdateBaseConfig,
     onCreateBase,
+    resolveAssetUrl,
   } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
@@ -607,25 +610,47 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
         <div className={activeView?.type === 'table' || !activeView ? 'p-0' : 'p-3'}>
           {activeView?.type === 'gallery' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-              {records.map((rec) => (
+              {records.map((rec) => {
+                const coverVal = String(rec.cover || rec.frontmatter.cover || '').trim();
+                const isImgCover =
+                  Boolean(coverVal) &&
+                  (coverVal.includes('/') ||
+                    coverVal.startsWith('http') ||
+                    coverVal.startsWith('data:'));
+                const coverPos =
+                  typeof rec.frontmatter.coverPosition === 'number'
+                    ? Math.min(100, Math.max(0, rec.frontmatter.coverPosition))
+                    : 50;
+
+                return (
                 <div
                   key={rec.id}
                   onClick={(e) => openRecord(rec.id, e)}
                   className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] overflow-hidden hover:border-[var(--accent)] transition cursor-pointer group"
                 >
                   <div
-                    className={`h-16 w-full flex items-center justify-center ${
-                      rec.cover ? `cover-${rec.cover}` : 'bg-[var(--vsc-sidebar-bg)]'
+                    className={`h-24 w-full relative overflow-hidden flex items-center justify-center ${
+                      coverVal && !isImgCover
+                        ? `cover-${coverVal}`
+                        : 'bg-[var(--vsc-sidebar-bg)]'
                     }`}
                   >
-                    {!rec.cover && (
+                    {isImgCover ? (
+                      <img
+                        src={resolveAssetUrl(coverVal)}
+                        alt={stripInlineLinksToPlainText(rec.title)}
+                        draggable={false}
+                        style={{ objectPosition: `center ${coverPos}%` }}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : !coverVal ? (
                       <AppIcon
                         icon={rec.icon}
                         fallback="file-text"
                         size={24}
                         className="text-[var(--text-muted)]"
                       />
-                    )}
+                    ) : null}
                   </div>
                   <div className="p-2.5">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] mb-1.5 truncate">
@@ -635,7 +660,9 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                         size={13}
                         className="text-[var(--text-muted)]"
                       />
-                      <span className="truncate">{rec.title}</span>
+                      <span className="truncate">
+                        <InlineLinkedText text={rec.title} iconSize={12} />
+                      </span>
                     </div>
                     <div className="flex flex-wrap gap-1">
                       {visibleProps.slice(0, 3).map((p) => (
@@ -651,7 +678,8 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           ) : activeView?.type === 'list' && inlineBaseConfig ? (
             <BaseListView

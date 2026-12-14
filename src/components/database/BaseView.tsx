@@ -1366,7 +1366,19 @@ export const BaseView: React.FC<BaseViewProps> = ({
         {/* ---------- 3. GALLERY VIEW ---------- */}
         {activeView.type === 'gallery' && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {visibleRecords.map((card) => (
+            {visibleRecords.map((card) => {
+              const coverVal = String(card.cover || card.frontmatter.cover || '').trim();
+              const isImgCover =
+                Boolean(coverVal) &&
+                (coverVal.includes('/') ||
+                  coverVal.startsWith('http') ||
+                  coverVal.startsWith('data:'));
+              const coverPos =
+                typeof card.frontmatter.coverPosition === 'number'
+                  ? Math.min(100, Math.max(0, card.frontmatter.coverPosition))
+                  : 50;
+
+              return (
               <div
                 key={card.id}
                 onClick={() => onOpenNote(card.id)}
@@ -1375,11 +1387,21 @@ export const BaseView: React.FC<BaseViewProps> = ({
               >
                 {/* Cover Preview Strip */}
                 <div
-                  className={`h-28 w-full relative flex items-center justify-center ${
-                    card.cover ? `cover-${card.cover}` : 'bg-[var(--vsc-sidebar-bg)]'
+                  className={`h-32 w-full relative overflow-hidden flex items-center justify-center ${
+                    coverVal && !isImgCover
+                      ? `cover-${coverVal}`
+                      : 'bg-[var(--vsc-sidebar-bg)]'
                   }`}
                 >
-                  {!card.cover && (
+                  {isImgCover ? (
+                    <img
+                      src={resolveAssetUrl(coverVal)}
+                      alt={stripInlineLinksToPlainText(card.title)}
+                      draggable={false}
+                      style={{ objectPosition: `center ${coverPos}%` }}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : !coverVal ? (
                     <AppIcon
                       icon={card.icon}
                       fallback="file-text"
@@ -1387,7 +1409,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                       strokeWidth={1.5}
                       className="text-[var(--text-muted)] opacity-75"
                     />
-                  )}
+                  ) : null}
                 </div>
 
                 <div className="p-3.5 flex-1 flex flex-col">
@@ -1425,7 +1447,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
 
             <button
               type="button"
