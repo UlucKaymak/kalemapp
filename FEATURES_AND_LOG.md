@@ -25,6 +25,14 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Tüm Özelliklerde "Edit property" (Özelliği Düzenle) Desteği
+- **Ortak `PropertyEditPopover` & `EditPropertyFooterButton` (`src/components/database/PropertyEditPopover.tsx`):**
+  - Tüm özellik türlerini (ad, tür değiştirme, seçenek yönetimi, sayı biçimi/çubuk/halka, formül, ilişki hedef Base + çoklu ilişki, rollup ilişki/özellik/hesaplama, ID öneki, düğme etiketi, açıklama, çoğaltma ve silme) destekleyen ortak özellik düzenleme penceresi ve Notion tarzı alt **Özelliği düzenle (Edit property)** çubuğu oluşturuldu.
+- **Her Hücrede ve Her Menüde "Edit property" (`BasePropertyCell.tsx`, `BasePropertiesMenu.tsx`, `BaseTableView.tsx`, `BaseListView.tsx`, `PropertiesBar.tsx`):**
+  - Açılır menüye sahip tüm hücrelerin (`Status`, `Select`, `Priority`, `Multi-select`, `Tags`, `Relation`, `Person`, `Date`) en altına sabit `Edit property` / `Özelliği düzenle` düğmesi eklendi.
+  - Satır içi ve salt-okunur tüm diğer hücrelere (`Text`, `Number`, `Checkbox`, `URL`, `Email`, `Phone`, `Place`, `Formula`, `Rollup`, `ID`, `Button`, `Files`, `Created/Last Edited`) hover üzerinde `Özelliği düzenle` düğmesi ve her hücrede sağ tıkla doğrudan özellik düzenleyici açma eklendi.
+  - Base üst araç çubuğundaki **Özellikler (`BasePropertiesMenu`)** listesinde de her özelliğin satırına tıklayarak veya `SlidersHorizontal` düğmesiyle doğrudan `PropertyEditPopover` açılabiliyor.
+
 ### 2026-12-14 — Seçenek (Option) Yeniden Adlandırma & Tüm Kayıtlara Yayılım
 - **Motor Yardımcıları (`shared/baseEngine.ts`):**
   - `renameOptionInList` (tekrarlı adları birleştirerek güvenli yeniden adlandırma), `renameOptionInBaseConfig` (`.base` özellik seçeneklerini ve ilgili görünüm filtrelerini birlikte güncelleme) ve `computeOptionRenameNotePatches` (tekli `select`/`status`/`priority` ile çoklu `multi_select` alanlarındaki mevcut kayıt değerlerini otomatik güncelleme) eklendi.

@@ -27,7 +27,8 @@ import {
   getOptionColors,
 } from './BasePropertyCell';
 import { reorderBaseProperties } from './BasePropertiesMenu';
-import { AddPropertyPopover } from './AddPropertyPopover';
+import { AddPropertyPopover, slugifyPropertyKey } from './AddPropertyPopover';
+import { PropertyEditPopover } from './PropertyEditPopover';
 import { AppIcon } from '@/components/common/AppIcon';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import { InlineLinkInput } from '@/components/common/InlineLinkAutocomplete';
@@ -151,6 +152,10 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   const [titleWidth, setTitleWidth] = useState<number>(inline ? 280 : 310);
   const [liveColWidths, setLiveColWidths] = useState<Record<string, number>>({});
   const [colMenuTarget, setColMenuTarget] = useState<ColumnMenuTarget | null>(null);
+  const [editingPropAnchor, setEditingPropAnchor] = useState<{
+    key: string;
+    anchorEl: HTMLElement | null;
+  } | null>(null);
   const resizingRef = useRef(false);
 
   const openColumnMenu = (
@@ -700,6 +705,9 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                       onUpdateNoteFrontmatter(noteId, patch);
                     }
                   }}
+                  onEditProperty={(p, anchorEl) => {
+                    setEditingPropAnchor({ key: p.key, anchorEl });
+                  }}
                   onOpenNote={(id) => onOpenRecord(id)}
                 />
               </td>
@@ -1038,17 +1046,93 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     );
   };
 
-  const columnHeaderMenuEl = colMenuTarget ? (
-    <BaseColumnHeaderMenu
-      target={colMenuTarget}
-      base={base}
-      allBases={allBases}
-      view={view}
-      onClose={() => setColMenuTarget(null)}
-      onUpdateBase={onUpdateBase}
-      onChangeView={onChangeView}
-    />
-  ) : null;
+  const activeEditProp = editingPropAnchor
+    ? base.properties.find((p) => p.key === editingPropAnchor.key) || null
+    : null;
+
+  const columnHeaderMenuEl = (
+    <>
+      {colMenuTarget && (
+        <BaseColumnHeaderMenu
+          target={colMenuTarget}
+          base={base}
+          allBases={allBases}
+          view={view}
+          onClose={() => setColMenuTarget(null)}
+          onUpdateBase={onUpdateBase}
+          onChangeView={onChangeView}
+        />
+      )}
+      {editingPropAnchor && activeEditProp && (
+        <PropertyEditPopover
+          prop={activeEditProp}
+          anchorEl={editingPropAnchor.anchorEl}
+          bases={allBases}
+          ownerBase={base}
+          isBaseProperty
+          onUpdate={(updated) => {
+            onUpdateBase({
+              ...base,
+              properties: base.properties.map((p) =>
+                p.key === updated.key ? updated : p
+              ),
+            });
+          }}
+          onRenameOption={(oldVal, newVal, nextOptions) => {
+            onUpdateBase(
+              renameOptionInBaseConfig(
+                base,
+                activeEditProp.key,
+                nextOptions,
+                oldVal,
+                newVal
+              )
+            );
+            const scopedNotes = allNotes.filter((n) => noteMatchesBase(n, base));
+            const patches = computeOptionRenameNotePatches(
+              scopedNotes,
+              activeEditProp.key,
+              activeEditProp.type,
+              oldVal,
+              newVal
+            );
+            for (const { noteId, patch } of patches) {
+              void onUpdateNoteFrontmatter(noteId, patch);
+            }
+          }}
+          onDuplicate={() => {
+            const newLabel = isEn
+              ? `${activeEditProp.label} copy`
+              : `${activeEditProp.label} kopyası`;
+            const newKey = slugifyPropertyKey(
+              newLabel,
+              base.properties.map((p) => p.key)
+            );
+            const copyDef: BasePropertyDef = {
+              ...activeEditProp,
+              key: newKey,
+              label: newLabel,
+            };
+            const idx = base.properties.findIndex(
+              (p) => p.key === activeEditProp.key
+            );
+            const nextProps = [...base.properties];
+            nextProps.splice(idx + 1, 0, copyDef);
+            onUpdateBase({ ...base, properties: nextProps });
+          }}
+          onDelete={() => {
+            onUpdateBase({
+              ...base,
+              properties: base.properties.filter(
+                (p) => p.key !== activeEditProp.key
+              ),
+            });
+          }}
+          onClose={() => setEditingPropAnchor(null)}
+        />
+      )}
+    </>
+  );
 
   const rootPromoteDropBar = isDraggingNestedRow ? (
     <div

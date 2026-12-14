@@ -21,6 +21,8 @@ import {
   TagPill,
   getOptionColors,
 } from './BasePropertyCell';
+import { PropertyEditPopover } from './PropertyEditPopover';
+import { slugifyPropertyKey } from './AddPropertyPopover';
 import { AppIcon } from '@/components/common/AppIcon';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import { useI18n } from '@/lib/i18n';
@@ -72,6 +74,10 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
   const [expandedParents, setExpandedParents] = useState<Record<string, boolean>>({});
   const [addingSubForId, setAddingSubForId] = useState<string | null>(null);
   const [subItemDraft, setSubItemDraft] = useState('');
+  const [editingPropAnchor, setEditingPropAnchor] = useState<{
+    key: string;
+    anchorEl: HTMLElement | null;
+  } | null>(null);
 
   const subConfig = useMemo(
     () => resolveSubItemConfig(base, view, allBases),
@@ -313,6 +319,9 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
                   onAddOption={onAddOption}
                   onUpdateOptions={handleUpdateOptions}
                   onRenameOption={handleRenameOption}
+                  onEditProperty={(p, anchorEl) => {
+                    setEditingPropAnchor({ key: p.key, anchorEl });
+                  }}
                   onOpenNote={(id) => onOpenRecord(id)}
                 />
               </div>
@@ -377,6 +386,61 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
       </React.Fragment>
     );
   };
+
+  const activeEditProp = editingPropAnchor
+    ? base.properties.find((p) => p.key === editingPropAnchor.key) || null
+    : null;
+
+  const propertyEditPopoverEl =
+    editingPropAnchor && activeEditProp ? (
+      <PropertyEditPopover
+        prop={activeEditProp}
+        anchorEl={editingPropAnchor.anchorEl}
+        bases={allBases}
+        ownerBase={base}
+        isBaseProperty
+        onUpdate={(updated) => {
+          onUpdateBase({
+            ...base,
+            properties: base.properties.map((p) =>
+              p.key === updated.key ? updated : p
+            ),
+          });
+        }}
+        onRenameOption={(oldVal, newVal, nextOptions) => {
+          handleRenameOption(activeEditProp.key, oldVal, newVal, nextOptions);
+        }}
+        onDuplicate={() => {
+          const newLabel = isEn
+            ? `${activeEditProp.label} copy`
+            : `${activeEditProp.label} kopyası`;
+          const newKey = slugifyPropertyKey(
+            newLabel,
+            base.properties.map((p) => p.key)
+          );
+          const copyDef: BasePropertyDef = {
+            ...activeEditProp,
+            key: newKey,
+            label: newLabel,
+          };
+          const idx = base.properties.findIndex(
+            (p) => p.key === activeEditProp.key
+          );
+          const nextProps = [...base.properties];
+          nextProps.splice(idx + 1, 0, copyDef);
+          onUpdateBase({ ...base, properties: nextProps });
+        }}
+        onDelete={() => {
+          onUpdateBase({
+            ...base,
+            properties: base.properties.filter(
+              (p) => p.key !== activeEditProp.key
+            ),
+          });
+        }}
+        onClose={() => setEditingPropAnchor(null)}
+      />
+    ) : null;
 
   if (groupProp && groupedSections) {
     return (
@@ -446,6 +510,7 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
             );
           })
         )}
+        {propertyEditPopoverEl}
       </div>
     );
   }
@@ -467,6 +532,7 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
       >
         <Plus size={12} /> {isEn ? 'New' : 'Yeni'}
       </button>
+      {propertyEditPopoverEl}
     </div>
   );
 };

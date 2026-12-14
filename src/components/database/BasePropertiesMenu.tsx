@@ -8,7 +8,15 @@ import type {
   BaseViewConfig,
 } from '@shared/types';
 import { useDismissable } from '@/hooks/useDismissable';
+import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
+import {
+  computeOptionRenameNotePatches,
+  noteMatchesBase,
+  renameOptionInBaseConfig,
+} from '@shared/baseEngine';
+import { PropertyEditPopover } from './PropertyEditPopover';
+import { slugifyPropertyKey } from './AddPropertyPopover';
 import { Eye, EyeOff, GripVertical, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react';
 
 export function reorderBaseProperties(
@@ -71,8 +79,13 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
   onChangeView,
 }) => {
   const { locale } = useI18n();
+  const { notes: allNotes, onUpdateNoteFrontmatter } = useWorkspace();
   const isEn = locale === 'en';
   const [panel, setPanel] = useState<null | 'list' | 'add'>(null);
+  const [editingProp, setEditingProp] = useState<{
+    key: string;
+    anchorEl: HTMLElement;
+  } | null>(null);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
   const btnRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -278,14 +291,35 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
                         >
                           <GripVertical size={12} />
                         </span>
-                        <div className="min-w-0 flex-1">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingProp({ key: p.key, anchorEl: e.currentTarget });
+                            setPanel(null);
+                          }}
+                          className="min-w-0 flex-1 text-left cursor-pointer outline-none"
+                          title={isEn ? 'Edit property' : 'Özelliği düzenle'}
+                        >
                           <div className="truncate text-[var(--text-primary)]">
                             {p.label}
                           </div>
                           <div className="text-[10px] text-[var(--text-muted)]">
                             {p.type}
                           </div>
-                        </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingProp({ key: p.key, anchorEl: e.currentTarget });
+                            setPanel(null);
+                          }}
+                          className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                          title={isEn ? 'Edit property' : 'Özelliği düzenle'}
+                        >
+                          <SlidersHorizontal size={12} />
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -446,6 +480,70 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
           </div>,
           document.body
         )}
+
+      {editingProp && (() => {
+        const activeProp = base.properties.find((p) => p.key === editingProp.key);
+        if (!activeProp) return null;
+        return (
+          <PropertyEditPopover
+            prop={activeProp}
+            anchorEl={editingProp.anchorEl}
+            bases={allBases}
+            ownerBase={base}
+            isBaseProperty
+            onUpdate={(updated) => {
+              onUpdateBase({
+                ...base,
+                properties: base.properties.map((p) =>
+                  p.key === updated.key ? updated : p
+                ),
+              });
+            }}
+            onRenameOption={(oldVal, newVal, nextOptions) => {
+              onUpdateBase(
+                renameOptionInBaseConfig(
+                  base,
+                  activeProp.key,
+                  nextOptions,
+                  oldVal,
+                  newVal
+                )
+              );
+              const baseNotes = allNotes.filter((n) => noteMatchesBase(n, base));
+              const patches = computeOptionRenameNotePatches(
+                baseNotes,
+                activeProp.key,
+                activeProp.type,
+                oldVal,
+                newVal
+              );
+              for (const { noteId, patch } of patches) {
+                void onUpdateNoteFrontmatter(noteId, patch);
+              }
+            }}
+            onDuplicate={() => {
+              const newLabel = isEn
+                ? `${activeProp.label} copy`
+                : `${activeProp.label} kopyası`;
+              const newKey = slugifyPropertyKey(
+                newLabel,
+                base.properties.map((p) => p.key)
+              );
+              const copyDef: BasePropertyDef = {
+                ...activeProp,
+                key: newKey,
+                label: newLabel,
+              };
+              const idx = base.properties.findIndex((p) => p.key === activeProp.key);
+              const nextProps = [...base.properties];
+              nextProps.splice(idx + 1, 0, copyDef);
+              onUpdateBase({ ...base, properties: nextProps });
+            }}
+            onDelete={() => handleDeleteProperty(activeProp.key)}
+            onClose={() => setEditingProp(null)}
+          />
+        );
+      })()}
     </>
   );
 };

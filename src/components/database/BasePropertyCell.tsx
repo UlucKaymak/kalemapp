@@ -35,6 +35,11 @@ import {
   resolveMemberByRef,
 } from '@/lib/memberUtils';
 import { DatePickerCalendar } from './DatePickerCalendar';
+import {
+  EditPropertyFooterButton,
+  PropertyEditPopover,
+} from './PropertyEditPopover';
+import { slugifyPropertyKey } from './AddPropertyPopover';
 import { AppIcon } from '@/components/common/AppIcon';
 import { MemberAvatar } from '@/components/common/MemberAvatar';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
@@ -67,6 +72,7 @@ import {
   Plus,
   Search,
   Sigma,
+  SlidersHorizontal,
   Trash2,
   Type,
   Users,
@@ -760,8 +766,20 @@ interface BasePropertyCellProps {
     newValue: string,
     nextOptions: BaseOption[]
   ) => void;
+  onEditProperty?: (prop: BasePropertyDef, anchorEl: HTMLElement | null) => void;
   onOpenNote?: (noteId: string) => void;
 }
+
+const POPOVER_PROP_TYPES = new Set<BasePropertyType>([
+  'select',
+  'status',
+  'priority',
+  'multi_select',
+  'tags',
+  'relation',
+  'person',
+  'date',
+]);
 
 export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   note,
@@ -772,6 +790,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   onAddOption,
   onUpdateOptions,
   onRenameOption,
+  onEditProperty,
   onOpenNote,
 }) => {
   const {
@@ -796,8 +815,13 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   const [overOptVal, setOverOptVal] = useState<string | null>(null);
   const [overStatusGroup, setOverStatusGroup] = useState<BaseStatusGroup | null>(null);
   const [editingOptVal, setEditingOptVal] = useState<string | null>(null);
+  const [localEditPropAnchor, setLocalEditPropAnchor] = useState<{
+    el: HTMLElement | null;
+    rect?: { top: number; bottom: number; left: number; right: number };
+  } | null>(null);
 
   const triggerRef = useRef<HTMLElement | null>(null);
+  const cellWrapperRef = useRef<HTMLDivElement | null>(null);
   const closePopover = useCallback(() => {
     setPopoverOpen(false);
     setDraftInput('');
@@ -806,6 +830,36 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     setOverOptVal(null);
     setOverStatusGroup(null);
   }, []);
+
+  const ownerBase = bases.find(
+    (b) => noteMatchesBase(note, b) && b.properties.some((p) => p.key === prop.key)
+  );
+  const canEditProperty = Boolean(onEditProperty || ownerBase);
+
+  const openEditProperty = (
+    anchorEl?: HTMLElement | null,
+    mouseEvent?: React.MouseEvent
+  ) => {
+    closePopover();
+    const resolvedAnchor = anchorEl || triggerRef.current || cellWrapperRef.current;
+    if (onEditProperty) {
+      onEditProperty(prop, resolvedAnchor);
+      return;
+    }
+    if (ownerBase) {
+      setLocalEditPropAnchor({
+        el: resolvedAnchor,
+        rect: mouseEvent
+          ? {
+              top: mouseEvent.clientY,
+              bottom: mouseEvent.clientY + 4,
+              left: mouseEvent.clientX,
+              right: mouseEvent.clientX + 4,
+            }
+          : undefined,
+      });
+    }
+  };
 
   const reorderOption = (options: BaseOption[], fromVal: string, toVal: string) => {
     if (!onUpdateOptions || fromVal === toVal) return;
@@ -926,6 +980,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
 
   const rawVal = note.frontmatter[prop.key];
 
+  const renderCellBody = (): React.ReactNode => {
   // ---------- CHECKBOX ----------
   if (prop.type === 'checkbox') {
     const checked = Boolean(rawVal);
@@ -1544,6 +1599,11 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                 </div>
               )}
             </div>
+            {canEditProperty && (
+              <EditPropertyFooterButton
+                onClick={(e) => openEditProperty(triggerRef.current || e.currentTarget)}
+              />
+            )}
           </FloatingPopover>
         )}
       </div>
@@ -1807,6 +1867,11 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                 </button>
               )}
             </div>
+            {canEditProperty && (
+              <EditPropertyFooterButton
+                onClick={(e) => openEditProperty(triggerRef.current || e.currentTarget)}
+              />
+            )}
           </FloatingPopover>
         )}
       </div>
@@ -2080,6 +2145,11 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                 </button>
               )}
             </div>
+            {canEditProperty && (
+              <EditPropertyFooterButton
+                onClick={(e) => openEditProperty(triggerRef.current || e.currentTarget)}
+              />
+            )}
           </FloatingPopover>
         )}
       </div>
@@ -2275,6 +2345,11 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                 </button>
               )}
             </div>
+            {canEditProperty && (
+              <EditPropertyFooterButton
+                onClick={(e) => openEditProperty(triggerRef.current || e.currentTarget)}
+              />
+            )}
           </FloatingPopover>
         )}
       </div>
@@ -2349,6 +2424,11 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                 closePopover();
               }}
             />
+            {canEditProperty && (
+              <EditPropertyFooterButton
+                onClick={(e) => openEditProperty(triggerRef.current || e.currentTarget)}
+              />
+            )}
           </FloatingPopover>
         )}
       </div>
@@ -2860,5 +2940,117 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
       compact={compact}
       onCommit={(nextVal) => onUpdate({ [prop.key]: nextVal })}
     />
+  );
+  };
+
+  const cellContent = renderCellBody();
+  if (cellContent === null) return null;
+
+  if (compact) {
+    return <>{cellContent}</>;
+  }
+
+  const showInlineEditBtn =
+    canEditProperty && !POPOVER_PROP_TYPES.has(prop.type);
+  const liveOwnerProp = ownerBase?.properties.find((p) => p.key === prop.key) || prop;
+
+  return (
+    <div
+      ref={cellWrapperRef}
+      onContextMenu={
+        canEditProperty
+          ? (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              openEditProperty(e.currentTarget, e);
+            }
+          : undefined
+      }
+      className="group/cell relative w-full min-w-0 flex items-center gap-1"
+    >
+      <div className="flex-1 min-w-0">{cellContent}</div>
+      {showInlineEditBtn && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            openEditProperty(e.currentTarget, e);
+          }}
+          className="opacity-0 group-hover/cell:opacity-65 hover:!opacity-100 p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition shrink-0 outline-none"
+          title={isEn ? 'Edit property' : 'Özelliği düzenle'}
+        >
+          <SlidersHorizontal size={11} />
+        </button>
+      )}
+      {localEditPropAnchor && ownerBase && (
+        <PropertyEditPopover
+          prop={liveOwnerProp}
+          anchorEl={localEditPropAnchor.el}
+          anchorRect={localEditPropAnchor.rect}
+          bases={bases}
+          ownerBase={ownerBase}
+          isBaseProperty
+          onUpdate={(updated) => {
+            void onUpdateBaseConfig({
+              ...ownerBase,
+              properties: ownerBase.properties.map((p) =>
+                p.key === updated.key ? updated : p
+              ),
+            });
+          }}
+          onRenameOption={(oldVal, newVal, nextOptions) => {
+            void onUpdateBaseConfig(
+              renameOptionInBaseConfig(
+                ownerBase,
+                liveOwnerProp.key,
+                nextOptions,
+                oldVal,
+                newVal
+              )
+            );
+            const baseNotes = allNotes.filter((n) => noteMatchesBase(n, ownerBase));
+            const patches = computeOptionRenameNotePatches(
+              baseNotes,
+              liveOwnerProp.key,
+              liveOwnerProp.type,
+              oldVal,
+              newVal
+            );
+            for (const { noteId, patch } of patches) {
+              void onUpdateNoteFrontmatter(noteId, patch);
+            }
+          }}
+          onDuplicate={() => {
+            const newLabel = isEn
+              ? `${liveOwnerProp.label} copy`
+              : `${liveOwnerProp.label} kopyası`;
+            const newKey = slugifyPropertyKey(
+              newLabel,
+              ownerBase.properties.map((p) => p.key)
+            );
+            const copyDef: BasePropertyDef = {
+              ...liveOwnerProp,
+              key: newKey,
+              label: newLabel,
+            };
+            const idx = ownerBase.properties.findIndex(
+              (p) => p.key === liveOwnerProp.key
+            );
+            const nextProps = [...ownerBase.properties];
+            nextProps.splice(idx + 1, 0, copyDef);
+            void onUpdateBaseConfig({ ...ownerBase, properties: nextProps });
+          }}
+          onDelete={() => {
+            void onUpdateBaseConfig({
+              ...ownerBase,
+              properties: ownerBase.properties.filter(
+                (p) => p.key !== liveOwnerProp.key
+              ),
+            });
+          }}
+          onClose={() => setLocalEditPropAnchor(null)}
+        />
+      )}
+    </div>
   );
 };

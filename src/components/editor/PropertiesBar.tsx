@@ -38,6 +38,7 @@ import {
   PropertyOptionsEditor,
   PropertyTypeIcon,
 } from '@/components/database/BasePropertyCell';
+import { PropertyEditPopover as SharedPropertyEditPopover } from '@/components/database/PropertyEditPopover';
 import { reorderBaseProperties } from '@/components/database/BasePropertiesMenu';
 import {
   AddPropertyPopover,
@@ -1040,6 +1041,9 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
                   onAddOption={handleAddOption}
                   onUpdateOptions={handleUpdateOptions}
                   onRenameOption={handleRenameOption}
+                  onEditProperty={(p, anchorEl) => {
+                    if (anchorEl) setEditingPropMenu({ key: p.key, anchorEl });
+                  }}
                   onOpenNote={(id) => onPeekNote(id)}
                 />
               </div>
@@ -1240,10 +1244,11 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
 
         {/* Property Edit & Delete Popover (Base Page) */}
         {editingPropMenu && activeEditProp && (
-          <PropertyEditPopover
+          <SharedPropertyEditPopover
             prop={activeEditProp}
             anchorEl={editingPropMenu.anchorEl}
             bases={bases}
+            ownerBase={ownerBase}
             isBaseProperty
             onUpdate={(updated) => {
               void onUpdateBaseConfig({
@@ -1484,6 +1489,9 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
                   onAddOption={handleStandaloneAddOption}
                   onUpdateOptions={handleStandaloneUpdateOptions}
                   onRenameOption={handleStandaloneRenameOption}
+                  onEditProperty={(p, anchorEl) => {
+                    if (anchorEl) setEditingPropMenu({ key: p.key, anchorEl });
+                  }}
                   onOpenNote={(id) => onOpenNote(id)}
                 />
               </div>
@@ -1520,7 +1528,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
 
       {/* Property Edit & Delete Popover (Standalone Page) */}
       {editingPropMenu && activeStandaloneEditProp && (
-        <PropertyEditPopover
+        <SharedPropertyEditPopover
           prop={activeStandaloneEditProp}
           anchorEl={editingPropMenu.anchorEl}
           bases={bases}
