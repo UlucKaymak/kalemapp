@@ -343,7 +343,10 @@ function createMockTeamspaceEnv(): {
               });
             return { results: rows as T[] };
           }
-          if (s === 'SELECT * FROM identities WHERE LOWER(username) = ?') {
+          if (
+            s === 'SELECT * FROM identities WHERE LOWER(username) = ?' ||
+            s === 'SELECT user_id FROM identities WHERE LOWER(username) = ?'
+          ) {
             const handle = String(p[0]).toLowerCase();
             const rows = identities.filter(
               (i) => i.username.toLowerCase() === handle

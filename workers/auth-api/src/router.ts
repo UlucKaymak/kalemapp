@@ -225,22 +225,21 @@ async function readJsonBody<T>(request: Request): Promise<T> {
 async function allocateUniqueUsername(
   db: D1Database,
   seed: string,
-  excludeUserId?: string
+  forUserId: string
 ): Promise<string> {
   const base = sanitizeUsername(seed) || 'user';
+  const myTag = deriveUserDiscriminator(forUserId);
   let candidate = base.length >= 2 ? base : `${base}user`;
   let suffix = 2;
   while (true) {
-    const existing = excludeUserId
-      ? await db
-          .prepare('SELECT user_id FROM identities WHERE username = ? AND user_id != ? LIMIT 1')
-          .bind(candidate, excludeUserId)
-          .first<{ user_id: string }>()
-      : await db
-          .prepare('SELECT user_id FROM identities WHERE username = ? LIMIT 1')
-          .bind(candidate)
-          .first<{ user_id: string }>();
-    if (!existing) return candidate;
+    const existing = await db
+      .prepare('SELECT user_id FROM identities WHERE LOWER(username) = ?')
+      .bind(candidate.toLowerCase())
+      .all<{ user_id: string }>();
+    const hasExactTagCollision = (existing.results || []).some(
+      (row) => row.user_id !== forUserId && deriveUserDiscriminator(row.user_id) === myTag
+    );
+    if (!hasExactTagCollision) return candidate;
     candidate = `${base}${suffix}`;
     suffix += 1;
   }
@@ -700,7 +699,8 @@ export async function handleServerlessRequest(
           String(body.displayName || '').trim().slice(0, 64) || 'Kalemlique User';
         const username = await allocateUniqueUsername(
           env.DB,
-          String(body.username || displayName || userId.slice(4))
+          String(body.username || displayName || userId.slice(4)),
+          userId
         );
         const color =
           String(body.color || '').trim().slice(0, 24) ||
@@ -869,13 +869,19 @@ export async function handleServerlessRequest(
             'INVALID_USERNAME'
           );
         }
-        const collision = await env.DB.prepare(
-          'SELECT user_id FROM identities WHERE username = ? AND user_id != ? LIMIT 1'
+        const myTag = deriveUserDiscriminator(auth.identity.user_id);
+        const existing = await env.DB.prepare(
+          'SELECT user_id FROM identities WHERE LOWER(username) = ?'
         )
-          .bind(clean, auth.identity.user_id)
-          .first<{ user_id: string }>();
+          .bind(clean.toLowerCase())
+          .all<{ user_id: string }>();
+        const collision = (existing.results || []).find(
+          (row) =>
+            row.user_id !== auth.identity.user_id &&
+            deriveUserDiscriminator(row.user_id) === myTag
+        );
         if (collision) {
-          return errorJson(`Username "@${clean}" is already taken.`, 409, 'USERNAME_TAKEN');
+          return errorJson(`User tag "${clean}#${myTag}" is already taken.`, 409, 'USERNAME_TAKEN');
         }
         nextUsername = clean;
       }
