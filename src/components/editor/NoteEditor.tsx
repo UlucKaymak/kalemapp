@@ -2789,11 +2789,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
           {/* Top-right subtle VS Code "Edited X ago" + Page Style Menu (···) */}
           <div className="sticky top-2.5 right-3 z-20 flex justify-end items-start px-4 pointer-events-none h-0">
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-2">
               {lastEditedAt > 0 && (
                 <span
-                  style={{ boxShadow: 'var(--shadow-sm)' }}
-                  className="pointer-events-auto h-7 inline-flex items-center px-2 rounded-[4px] border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 text-[11.5px] font-normal text-[var(--text-secondary)] select-none whitespace-nowrap tabular-nums leading-none"
+                  className="pointer-events-auto h-7 inline-flex items-center text-[11.5px] font-normal text-[var(--text-secondary)] select-none whitespace-nowrap tabular-nums leading-none"
                   title={formatEditedTooltip(
                     lastEditedAt,
                     locale,
