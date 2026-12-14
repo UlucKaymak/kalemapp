@@ -100,6 +100,12 @@ export const GoogleCalendarSettingsSection: React.FC<
     setBusy(true);
     setError(null);
     try {
+      if (clientIdInput.trim() && !status?.hasCustomClientId && !status?.hasDefaultClientId) {
+        await api.saveClientConfig({
+          clientId: clientIdInput.trim(),
+          clientSecret: clientSecretInput.trim() || undefined,
+        });
+      }
       const next = await api.connect();
       setStatus(next);
     } catch (err) {
