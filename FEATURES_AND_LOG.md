@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Inline Base & Kart Blokları Seçim Kutusu (Overlay) Geometrisi Düzeltildi
+- **`NoteEditor.tsx`:**
+  - `resolveBlockVisualBox` eklendi: tam genişlikli breakout Inline Base (`.terracota-inline-base-breakout > div`), Markdown tablo, Callout ve medya/kart blokları seçildiğinde seçim overlay'i artık dar dış ProseMirror sarmalayıcısı yerine doğrudan kartın gerçek sınırlarına milimetrik oturuyor (üstten/alttan taşmıyor ve tam genişliği kaplıyor).
+  - `ResizeObserver` ile pencere/kenar çubuğu genişliği değiştiğinde seçim kutusu anında güncellenir; 2D marquee sürükleyerek seçim testi de gerçek kart sınırları üzerinden çalışır.
+
 ### 2026-12-14 — `@` ve `[[]]` ile Doğrudan Inline Base Gömme (Members Dahil)
 - **`MentionPopup.tsx`, `WikilinkPopup.tsx`, `NoteEditor.tsx`, `WikilinkNode.tsx`, `App.tsx`:**
   - Hem `@` (`MentionPopup`) hem `[[` (`WikilinkPopup`) açılır listelerine **Members** veritabanı da dahil edildi; her Base satırının sağında doğrudan **`Inline`** aksiyon düğmesi eklendi.

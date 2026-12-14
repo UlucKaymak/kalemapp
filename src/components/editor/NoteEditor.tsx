@@ -327,7 +327,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [dragState, setDragState] = useState<DragBlockState | null>(null);
   const [selectedBlockIndices, setSelectedBlockIndices] = useState<number[]>([]);
   const [selectedBlockOverlays, setSelectedBlockOverlays] = useState<
-    { index: number; top: number; left: number; width: number; height: number }[]
+    {
+      index: number;
+      top: number;
+      left: number;
+      width: number;
+      height: number;
+      isCard?: boolean;
+    }[]
   >([]);
   const [marqueeRect, setMarqueeRect] = useState<{
     left: number;
@@ -2058,6 +2065,28 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     }
   };
 
+  const resolveBlockVisualBox = useCallback(
+    (child: HTMLElement): { el: HTMLElement; isCard: boolean } => {
+      const inlineBaseCard = (
+        child.matches('.terracota-inline-base-breakout')
+          ? child.firstElementChild
+          : child.querySelector('.terracota-inline-base-breakout > div')
+      ) as HTMLElement | null;
+      if (inlineBaseCard) return { el: inlineBaseCard, isCard: true };
+      if (child.classList.contains('tableWrapper')) {
+        return { el: child, isCard: true };
+      }
+      const calloutBox = child.querySelector('.terracota-callout') as HTMLElement | null;
+      if (calloutBox) return { el: calloutBox, isCard: true };
+      const nodeCard = child.querySelector(
+        '[data-node-view-wrapper] > div'
+      ) as HTMLElement | null;
+      if (nodeCard) return { el: nodeCard, isCard: true };
+      return { el: child, isCard: false };
+    },
+    []
+  );
+
   // Sync visual `data-block-selected="true"` attribute & Notion-style translucent overlay boxes
   useLayoutEffect(() => {
     const container = editorContainerRef.current;
@@ -2077,12 +2106,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         left: number;
         width: number;
         height: number;
+        isCard?: boolean;
       }[] = [];
 
       children.forEach((child, idx) => {
         if (selectedSet.has(idx)) {
           child.setAttribute('data-block-selected', 'true');
-          const r = child.getBoundingClientRect();
+          const { el, isCard } = resolveBlockVisualBox(child);
+          const r = el.getBoundingClientRect();
           if (r.width > 0 && r.height > 0) {
             nextOverlays.push({
               index: idx,
@@ -2090,6 +2121,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               left: r.left - containerRect.left,
               width: r.width,
               height: r.height,
+              isCard,
             });
           }
         } else {
@@ -2101,12 +2133,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
     computeOverlays();
     window.addEventListener('resize', computeOverlays);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(computeOverlays);
+      ro.observe(container);
+      if (scrollerRef.current) ro.observe(scrollerRef.current);
+    }
     return () => {
       window.removeEventListener('resize', computeOverlays);
+      ro?.disconnect();
       const children = Array.from(proseEl.children) as HTMLElement[];
       children.forEach((child) => child.removeAttribute('data-block-selected'));
     };
-  }, [selectedBlockIndices, editor, mode, fullWidth, smallText]);
+  }, [selectedBlockIndices, editor, mode, fullWidth, smallText, resolveBlockVisualBox]);
 
   // Multi-block batch operations (Delete, Duplicate, Copy Markdown, Color, Group Reorder)
   const getTopLevelOffsets = useCallback(() => {
@@ -2682,11 +2721,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       const rawTop = Math.min(currentAnchorY, curY);
       const rawBottom = Math.max(currentAnchorY, curY);
 
-      // True 2D Notion-style intersection against each top-level block's bounding rect
+      // True 2D Notion-style intersection against each top-level block's visual bounding rect
       const children = Array.from(proseEl.children) as HTMLElement[];
       const hit: number[] = [];
       for (let i = 0; i < children.length; i++) {
-        const r = children[i].getBoundingClientRect();
+        const { el } = resolveBlockVisualBox(children[i]);
+        const r = el.getBoundingClientRect();
         if (
           r.right >= left - 6 &&
           r.left <= right + 6 &&
@@ -3901,10 +3941,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       key={box.index}
                       className="absolute rounded-[6px] transition-[opacity,background-color] duration-75"
                       style={{
-                        top: box.top - 2,
-                        left: box.left - 8,
-                        width: box.width + 16,
-                        height: box.height + 4,
+                        top: box.isCard ? box.top : box.top - 2,
+                        left: box.isCard ? box.left : box.left - 8,
+                        width: box.isCard ? box.width : box.width + 16,
+                        height: box.isCard ? box.height : box.height + 4,
                         backgroundColor:
                           'color-mix(in srgb, var(--accent) 20%, transparent)',
                         boxShadow:
