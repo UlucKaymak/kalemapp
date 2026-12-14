@@ -3141,37 +3141,11 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           }}
           className="absolute inset-0 pointer-events-none"
         >
-          {/* SVG Layer: Edges + Live Connecting Line + Freehand Miro Strokes */}
+          {/* SVG Layer (Base): Freehand Miro Strokes */}
           <svg
             className="overflow-visible absolute top-0 left-0 w-1 h-1"
             style={{ pointerEvents: 'none' }}
           >
-            <defs>
-              {CANVAS_COLORS.map((c) => (
-                <marker
-                  key={c.code}
-                  id={`canvas-arrow-${c.code}`}
-                  markerWidth="8"
-                  markerHeight="8"
-                  refX="7"
-                  refY="4"
-                  orient="auto"
-                >
-                  <path d="M 0 1 L 7 4 L 0 7 z" fill={c.stroke} />
-                </marker>
-              ))}
-              <marker
-                id="canvas-arrow-accent"
-                markerWidth="8"
-                markerHeight="8"
-                refX="7"
-                refY="4"
-                orient="auto"
-              >
-                <path d="M 0 1 L 7 4 L 0 7 z" fill="var(--accent)" />
-              </marker>
-            </defs>
-
             {/* Saved Freehand Strokes (Highlighters first, then Pen strokes) */}
             {inkSettings.visible && (
               <>
@@ -3196,223 +3170,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 {activeStroke && <InkStrokePath stroke={activeStroke} />}
               </>
             )}
-
-            {/* Connectors (Edges) */}
-            {edgeGeometries.map(({ edge, path }) => {
-              const isSelected = selectedEdgeId === edge.id;
-              const colorMeta = getColorMeta(edge.color);
-              const markerKey = isSelected ? 'accent' : colorMeta.code;
-
-              return (
-                <g key={edge.id} style={{ pointerEvents: 'auto' }}>
-                  {/* Wide invisible hit target for easy clicking & double-click label editing */}
-                  <path
-                    d={path}
-                    fill="none"
-                    stroke="transparent"
-                    strokeWidth={16}
-                    className="cursor-pointer"
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      setContextMenu(null);
-                      setToolbarPopover(null);
-                      exitInlineEdit();
-                      setSelectedEdgeId(edge.id);
-                      setSelectedNodeIds([]);
-                    }}
-                    onDoubleClick={(e) => {
-                      e.stopPropagation();
-                      if (readOnly) return;
-                      setSelectedEdgeId(edge.id);
-                      setSelectedNodeIds([]);
-                      beginInlineEdit('edge', edge.id);
-                    }}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setSelectedEdgeId(edge.id);
-                      setSelectedNodeIds([]);
-                      setToolbarPopover(null);
-                      setContextMenu({
-                        screen: { x: e.clientX, y: e.clientY },
-                        world: screenToWorld(e.clientX, e.clientY),
-                        kind: 'edge',
-                        targetId: edge.id,
-                      });
-                    }}
-                  />
-                  <path
-                    d={path}
-                    fill="none"
-                    stroke={isSelected ? 'var(--accent)' : colorMeta.stroke}
-                    strokeWidth={isSelected ? 2.4 : 1.7}
-                    strokeDasharray={edge.dashed ? '6 5' : undefined}
-                    markerEnd={
-                      edge.toEnd !== 'none' ? `url(#canvas-arrow-${markerKey})` : undefined
-                    }
-                    markerStart={
-                      edge.fromEnd === 'arrow' ? `url(#canvas-arrow-${markerKey})` : undefined
-                    }
-                    className="pointer-events-none"
-                  />
-                </g>
-              );
-            })}
-
-            {/* Smart Alignment Guides while dragging nodes */}
-            {smartGuides.length > 0 &&
-              smartGuides.map((g, idx) => {
-                const sw = 1.25 / Math.max(0.25, camera.zoom);
-                const dash = `${4 / Math.max(0.25, camera.zoom)} ${3 / Math.max(0.25, camera.zoom)}`;
-                return g.orientation === 'vertical' ? (
-                  <line
-                    key={`sg-v-${idx}`}
-                    x1={g.pos}
-                    y1={g.from}
-                    x2={g.pos}
-                    y2={g.to}
-                    stroke="var(--accent)"
-                    strokeWidth={sw}
-                    strokeDasharray={dash}
-                    opacity={0.85}
-                  />
-                ) : (
-                  <line
-                    key={`sg-h-${idx}`}
-                    x1={g.from}
-                    y1={g.pos}
-                    x2={g.to}
-                    y2={g.pos}
-                    stroke="var(--accent)"
-                    strokeWidth={sw}
-                    strokeDasharray={dash}
-                    opacity={0.85}
-                  />
-                );
-              })}
-
-            {/* Live Rubber-Band Connector Preview (snaps cleanly to hovered target port!) */}
-            {connecting && (() => {
-              const fromNode = nodeMap.get(connecting.fromNodeId);
-              if (!fromNode) return null;
-              const p1 = getAnchorPoint(fromNode, connecting.fromSide);
-              const hoveredTarget = connecting.hoveredTargetId
-                ? nodeMap.get(connecting.hoveredTargetId)
-                : undefined;
-              const targetSide =
-                hoveredTarget && connecting.hoveredTargetSide
-                  ? connecting.hoveredTargetSide
-                  : connecting.fromSide === 'right'
-                    ? 'left'
-                    : connecting.fromSide === 'left'
-                      ? 'right'
-                      : connecting.fromSide === 'bottom'
-                        ? 'top'
-                        : 'bottom';
-              const p2 =
-                hoveredTarget && connecting.hoveredTargetSide
-                  ? getAnchorPoint(hoveredTarget, connecting.hoveredTargetSide)
-                  : { x: connecting.cursorX, y: connecting.cursorY };
-              const { path } = buildBezierEdgePath(
-                p1,
-                connecting.fromSide,
-                p2,
-                targetSide
-              );
-              return (
-                <path
-                  d={path}
-                  fill="none"
-                  stroke="var(--accent)"
-                  strokeWidth={2}
-                  strokeDasharray={hoveredTarget ? undefined : '5 4'}
-                  markerEnd="url(#canvas-arrow-accent)"
-                />
-              );
-            })()}
           </svg>
-
-          {/* Auto-sized HTML Edge Labels & Inline Edge Label Editors (world-space) */}
-          {edgeGeometries.map(({ edge, midX, midY }) => {
-            const isEditingThisEdge = editingEdgeId === edge.id;
-            if (!edge.label && !isEditingThisEdge) return null;
-            const isSelected = selectedEdgeId === edge.id;
-            return (
-              <div
-                key={`edge-lbl-${edge.id}`}
-                style={{
-                  left: midX,
-                  top: midY,
-                  transform: 'translate(-50%, -50%)',
-                }}
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  setContextMenu(null);
-                  setSelectedEdgeId(edge.id);
-                  setSelectedNodeIds([]);
-                }}
-                onDoubleClick={(e) => {
-                  e.stopPropagation();
-                  if (readOnly) return;
-                  setSelectedEdgeId(edge.id);
-                  setSelectedNodeIds([]);
-                  beginInlineEdit('edge', edge.id);
-                }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setSelectedEdgeId(edge.id);
-                  setSelectedNodeIds([]);
-                  setContextMenu({
-                    screen: { x: e.clientX, y: e.clientY },
-                    world: screenToWorld(e.clientX, e.clientY),
-                    kind: 'edge',
-                    targetId: edge.id,
-                  });
-                }}
-                className="absolute pointer-events-auto z-20"
-              >
-                {isEditingThisEdge ? (
-                  <input
-                    autoFocus
-                    type="text"
-                    value={edge.label || ''}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onChange={(e) =>
-                      commitData(
-                        (prev) => ({
-                          ...prev,
-                          edges: prev.edges.map((ed) =>
-                            ed.id === edge.id ? { ...ed, label: e.target.value } : ed
-                          ),
-                        }),
-                        false
-                      )
-                    }
-                    onBlur={exitInlineEdit}
-                    onKeyDown={(e) => {
-                      e.stopPropagation();
-                      if (e.key === 'Enter' || e.key === 'Escape') {
-                        exitInlineEdit();
-                      }
-                    }}
-                    placeholder={isEn ? 'Label…' : 'Etiket…'}
-                    className="min-w-[84px] max-w-[200px] px-2 py-0.5 rounded-md bg-[var(--vsc-elevated)] border border-[var(--accent)] text-[11px] font-medium text-center text-[var(--text-primary)] outline-none shadow-sm"
-                  />
-                ) : (
-                  <span
-                    className={`inline-block max-w-[220px] truncate px-2 py-0.5 rounded-md border text-[11px] font-medium cursor-pointer shadow-xs transition ${
-                      isSelected
-                        ? 'bg-[var(--vsc-elevated)] border-[var(--accent)] text-[var(--text-primary)]'
-                        : 'bg-[var(--vsc-elevated)]/95 border-[var(--vsc-border-strong)] text-[var(--text-primary)] hover:border-[var(--accent)]'
-                    }`}
-                  >
-                    {edge.label}
-                  </span>
-                )}
-              </div>
-            );
-          })}
 
           {/* Nodes Layer */}
           {sortedNodes.map((node) => {
@@ -3948,6 +3706,254 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   >
                     {resizingDim.width} × {resizingDim.height}
                   </div>
+                )}
+              </div>
+            );
+          })}
+
+          {/* Top SVG Layer: Connectors (Arrows) + Smart Guides + Live Connecting Line (always above nodes!) */}
+          <svg
+            className="overflow-visible absolute top-0 left-0 w-1 h-1 z-20"
+            style={{ pointerEvents: 'none' }}
+          >
+            <defs>
+              {CANVAS_COLORS.map((c) => (
+                <marker
+                  key={c.code}
+                  id={`canvas-arrow-${c.code}`}
+                  markerWidth="8"
+                  markerHeight="8"
+                  refX="7"
+                  refY="4"
+                  orient="auto"
+                >
+                  <path d="M 0 1 L 7 4 L 0 7 z" fill={c.stroke} />
+                </marker>
+              ))}
+              <marker
+                id="canvas-arrow-accent"
+                markerWidth="8"
+                markerHeight="8"
+                refX="7"
+                refY="4"
+                orient="auto"
+              >
+                <path d="M 0 1 L 7 4 L 0 7 z" fill="var(--accent)" />
+              </marker>
+            </defs>
+
+            {/* Connectors (Edges) */}
+            {edgeGeometries.map(({ edge, path }) => {
+              const isSelected = selectedEdgeId === edge.id;
+              const colorMeta = getColorMeta(edge.color);
+              const markerKey = isSelected ? 'accent' : colorMeta.code;
+
+              return (
+                <g key={edge.id} style={{ pointerEvents: 'auto' }}>
+                  {/* Wide invisible hit target for easy clicking & double-click label editing */}
+                  <path
+                    d={path}
+                    fill="none"
+                    stroke="transparent"
+                    strokeWidth={16}
+                    className="cursor-pointer"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      setContextMenu(null);
+                      setToolbarPopover(null);
+                      exitInlineEdit();
+                      setSelectedEdgeId(edge.id);
+                      setSelectedNodeIds([]);
+                    }}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      if (readOnly) return;
+                      setSelectedEdgeId(edge.id);
+                      setSelectedNodeIds([]);
+                      beginInlineEdit('edge', edge.id);
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setSelectedEdgeId(edge.id);
+                      setSelectedNodeIds([]);
+                      setToolbarPopover(null);
+                      setContextMenu({
+                        screen: { x: e.clientX, y: e.clientY },
+                        world: screenToWorld(e.clientX, e.clientY),
+                        kind: 'edge',
+                        targetId: edge.id,
+                      });
+                    }}
+                  />
+                  <path
+                    d={path}
+                    fill="none"
+                    stroke={isSelected ? 'var(--accent)' : colorMeta.stroke}
+                    strokeWidth={isSelected ? 2.4 : 1.7}
+                    strokeDasharray={edge.dashed ? '6 5' : undefined}
+                    markerEnd={
+                      edge.toEnd !== 'none' ? `url(#canvas-arrow-${markerKey})` : undefined
+                    }
+                    markerStart={
+                      edge.fromEnd === 'arrow' ? `url(#canvas-arrow-${markerKey})` : undefined
+                    }
+                    className="pointer-events-none"
+                  />
+                </g>
+              );
+            })}
+
+            {/* Smart Alignment Guides while dragging nodes */}
+            {smartGuides.length > 0 &&
+              smartGuides.map((g, idx) => {
+                const sw = 1.25 / Math.max(0.25, camera.zoom);
+                const dash = `${4 / Math.max(0.25, camera.zoom)} ${3 / Math.max(0.25, camera.zoom)}`;
+                return g.orientation === 'vertical' ? (
+                  <line
+                    key={`sg-v-${idx}`}
+                    x1={g.pos}
+                    y1={g.from}
+                    x2={g.pos}
+                    y2={g.to}
+                    stroke="var(--accent)"
+                    strokeWidth={sw}
+                    strokeDasharray={dash}
+                    opacity={0.85}
+                  />
+                ) : (
+                  <line
+                    key={`sg-h-${idx}`}
+                    x1={g.from}
+                    y1={g.pos}
+                    x2={g.to}
+                    y2={g.pos}
+                    stroke="var(--accent)"
+                    strokeWidth={sw}
+                    strokeDasharray={dash}
+                    opacity={0.85}
+                  />
+                );
+              })}
+
+            {/* Live Rubber-Band Connector Preview (snaps cleanly to hovered target port!) */}
+            {connecting && (() => {
+              const fromNode = nodeMap.get(connecting.fromNodeId);
+              if (!fromNode) return null;
+              const p1 = getAnchorPoint(fromNode, connecting.fromSide);
+              const hoveredTarget = connecting.hoveredTargetId
+                ? nodeMap.get(connecting.hoveredTargetId)
+                : undefined;
+              const targetSide =
+                hoveredTarget && connecting.hoveredTargetSide
+                  ? connecting.hoveredTargetSide
+                  : connecting.fromSide === 'right'
+                    ? 'left'
+                    : connecting.fromSide === 'left'
+                      ? 'right'
+                      : connecting.fromSide === 'bottom'
+                        ? 'top'
+                        : 'bottom';
+              const p2 =
+                hoveredTarget && connecting.hoveredTargetSide
+                  ? getAnchorPoint(hoveredTarget, connecting.hoveredTargetSide)
+                  : { x: connecting.cursorX, y: connecting.cursorY };
+              const { path } = buildBezierEdgePath(
+                p1,
+                connecting.fromSide,
+                p2,
+                targetSide
+              );
+              return (
+                <path
+                  d={path}
+                  fill="none"
+                  stroke="var(--accent)"
+                  strokeWidth={2}
+                  strokeDasharray={hoveredTarget ? undefined : '5 4'}
+                  markerEnd="url(#canvas-arrow-accent)"
+                />
+              );
+            })()}
+          </svg>
+
+          {/* Auto-sized HTML Edge Labels & Inline Edge Label Editors (above connectors) */}
+          {edgeGeometries.map(({ edge, midX, midY }) => {
+            const isEditingThisEdge = editingEdgeId === edge.id;
+            if (!edge.label && !isEditingThisEdge) return null;
+            const isSelected = selectedEdgeId === edge.id;
+            return (
+              <div
+                key={`edge-lbl-${edge.id}`}
+                style={{
+                  left: midX,
+                  top: midY,
+                  transform: 'translate(-50%, -50%)',
+                }}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  setContextMenu(null);
+                  setSelectedEdgeId(edge.id);
+                  setSelectedNodeIds([]);
+                }}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  if (readOnly) return;
+                  setSelectedEdgeId(edge.id);
+                  setSelectedNodeIds([]);
+                  beginInlineEdit('edge', edge.id);
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setSelectedEdgeId(edge.id);
+                  setSelectedNodeIds([]);
+                  setContextMenu({
+                    screen: { x: e.clientX, y: e.clientY },
+                    world: screenToWorld(e.clientX, e.clientY),
+                    kind: 'edge',
+                    targetId: edge.id,
+                  });
+                }}
+                className="absolute pointer-events-auto z-30"
+              >
+                {isEditingThisEdge ? (
+                  <input
+                    autoFocus
+                    type="text"
+                    value={edge.label || ''}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onChange={(e) =>
+                      commitData(
+                        (prev) => ({
+                          ...prev,
+                          edges: prev.edges.map((ed) =>
+                            ed.id === edge.id ? { ...ed, label: e.target.value } : ed
+                          ),
+                        }),
+                        false
+                      )
+                    }
+                    onBlur={exitInlineEdit}
+                    onKeyDown={(e) => {
+                      e.stopPropagation();
+                      if (e.key === 'Enter' || e.key === 'Escape') {
+                        exitInlineEdit();
+                      }
+                    }}
+                    placeholder={isEn ? 'Label…' : 'Etiket…'}
+                    className="min-w-[84px] max-w-[200px] px-2 py-0.5 rounded-md bg-[var(--vsc-elevated)] border border-[var(--accent)] text-[11px] font-medium text-center text-[var(--text-primary)] outline-none shadow-sm"
+                  />
+                ) : (
+                  <span
+                    className={`inline-block max-w-[220px] truncate px-2 py-0.5 rounded-md border text-[11px] font-medium cursor-pointer shadow-xs transition ${
+                      isSelected
+                        ? 'bg-[var(--vsc-elevated)] border-[var(--accent)] text-[var(--text-primary)]'
+                        : 'bg-[var(--vsc-elevated)]/95 border-[var(--vsc-border-strong)] text-[var(--text-primary)] hover:border-[var(--accent)]'
+                    }`}
+                  >
+                    {edge.label}
+                  </span>
                 )}
               </div>
             );

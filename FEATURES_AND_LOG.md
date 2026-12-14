@@ -25,6 +25,10 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Canvas Bağlantı Okları ve Etiketleri Daima En Üst Katmana Alındı
+- **`src/components/canvas/CanvasView.tsx`:**
+  - Bağlantı okları (`edges`), canlı çekilen ok, akıllı hizalama kılavuzları ve ok etiketleri tüm düğümlerin (Çerçeve, Şekil, Post-it, Kart) üzerine (`z-20` / `z-30`) taşındı; böylece oklar hiçbir zaman kartların arkasında kaybolmaz.
+
 ### 2026-12-15 — Frame Stack & Çerçeveye Sarma Üst Boşluğu Tüm 4 Kenarda Eşitlendi
 - **`src/lib/canvasLayout.ts`, `src/components/canvas/CanvasView.tsx`, `tests/canvasLayout.test.ts`:**
   - Çerçeve başlığı zaten çerçevenin dışında üstte durduğu için iç üst boşluktaki fazladan `44px` kaldırıldı; artık üst, alt, sol ve sağ iç boşluklar (`padding`) birebir simetrik uygulanır. Frame Stack popover'ındaki `Gap` ve `Padding` alanları açık etiketlerle ayrıştırıldı.
