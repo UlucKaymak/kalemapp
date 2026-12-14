@@ -25,6 +25,10 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Sub-items Tek Tıkla Toggle Haline Getirildi
+- **`src/components/database/BaseSubItemsMenu.tsx`:**
+  - `Sub-items` (`Alt öğeler`) araç çubuğu düğmesindeki ek açılır panel kaldırıldı; düğmeye tıklandığında doğrudan açılıp kapanan tek tık toggle olarak çalışır (henüz alt öğe ilişkisi yoksa ilk açılışta otomatik oluşturur).
+
 ### 2026-12-15 — Base Sütun Menüsü (`Edit property`, `Insert left/right`) ve Seçenekler Düzenleyicisi İyileştirildi
 - **`BaseColumnHeaderMenu.tsx`, `BaseTableView.tsx`, `BaseView.tsx`, `InlineBaseNode.tsx`:**
   - Sütun menüsü düğmelerindeki istenmeyen tarayıcı odak halkaları (`outline-none`) temizlendi.
