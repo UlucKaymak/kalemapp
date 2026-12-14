@@ -2593,32 +2593,33 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   </div>
                 )}
 
-                {/* Subtle Met Museum Artwork Attribution on Hover */}
-                {metArtwork && !repositioningCover && (
-                  <div className="absolute bottom-3 left-6 max-w-[55%] px-2.5 py-1 rounded-md bg-black/55 text-white/95 text-[11px] backdrop-blur-sm opacity-0 group-hover/cover:opacity-100 transition truncate pointer-events-none">
-                    <span className="font-medium">{metArtwork.title}</span>
-                    {metArtwork.artist && (
-                      <span className="text-white/75">
-                        {' '}· {metArtwork.artist}
-                        {(isEn ? metArtwork.dateEn || metArtwork.date : metArtwork.date)
-                          ? ` (${isEn ? metArtwork.dateEn || metArtwork.date : metArtwork.date})`
-                          : ''}
-                      </span>
-                    )}
-                    <span className="text-white/55"> · The Met</span>
-                  </div>
-                )}
-
-                {/* Cover Action Controls (Unified Frosted Glass Pill) */}
+                {/* Bottom-Right Stack: Artwork Info directly above Cover Action Controls */}
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
                   onMouseDown={(e) => e.stopPropagation()}
-                  className={`absolute bottom-3 right-5 inline-flex items-center gap-0.5 p-1 rounded-lg bg-black/60 border border-white/15 backdrop-blur-md transition ${
+                  className={`absolute bottom-3 right-5 flex flex-col items-end gap-1.5 max-w-[min(85%,560px)] transition ${
                     repositioningCover
                       ? 'opacity-100'
                       : 'opacity-0 group-hover/cover:opacity-100'
                   }`}
                 >
+                  {metArtwork && !repositioningCover && (
+                    <div className="max-w-full px-2.5 py-1 rounded-md bg-black/55 border border-white/10 text-white/95 text-[11px] backdrop-blur-md truncate pointer-events-none">
+                      <span className="font-medium">{metArtwork.title}</span>
+                      {metArtwork.artist && (
+                        <span className="text-white/75">
+                          {' '}· {metArtwork.artist}
+                          {(isEn ? metArtwork.dateEn || metArtwork.date : metArtwork.date)
+                            ? ` (${isEn ? metArtwork.dateEn || metArtwork.date : metArtwork.date})`
+                            : ''}
+                        </span>
+                      )}
+                      <span className="text-white/55"> · The Met</span>
+                    </div>
+                  )}
+
+                  {/* Cover Action Controls (Unified Frosted Glass Pill) */}
+                  <div className="inline-flex items-center gap-0.5 p-1 rounded-lg bg-black/60 border border-white/15 backdrop-blur-md">
                   {repositioningCover ? (
                     <>
                       <button
@@ -2711,6 +2712,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       </button>
                     </>
                   )}
+                  </div>
                 </div>
 
                 {/* Bottom-edge vertical resize handle for Hero Cover */}
@@ -2789,16 +2791,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   iconStr.startsWith('data:');
 
                 const headerControls = (
-                  <div className="flex items-center gap-0.5 text-xs text-[var(--text-muted)] opacity-0 group-hover/header:opacity-100 transition-opacity">
+                  <div className="flex items-center gap-0.5 text-[11.5px] leading-none text-[var(--text-muted)] opacity-0 group-hover/header:opacity-100 transition-opacity">
                     <button
                       type="button"
                       onClick={() => {
                         setShowEmojiPicker((v) => !v);
                         setShowCoverPicker(false);
                       }}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                      className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
                     >
-                      <Smile size={12.5} />
+                      <Smile size={12} />
                       <span>
                         {frontmatter.icon
                           ? isEn
@@ -2815,9 +2817,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         setShowCoverPicker((v) => !v);
                         setShowEmojiPicker(false);
                       }}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                      className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
                     >
-                      <ImageIcon size={12.5} />
+                      <ImageIcon size={12} />
                       <span>
                         {frontmatter.cover
                           ? isEn
@@ -2835,9 +2837,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         setShowEmojiPicker(false);
                         setShowCoverPicker(false);
                       }}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                      className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
                     >
-                      <Plus size={12.5} />
+                      <Plus size={12} />
                       <span>{isEn ? 'Property' : 'Özellik'}</span>
                     </button>
                   </div>
@@ -2846,7 +2848,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 if (frontmatter.icon) {
                   return (
                     <div
-                      className={`flex items-end justify-between gap-3 relative z-10 ${
+                      className={`flex items-end gap-2.5 relative z-10 ${
                         frontmatter.cover ? '-mt-7 mb-3' : 'mb-3'
                       }`}
                     >
@@ -2870,7 +2872,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           className={isImageIcon ? 'rounded-2xl' : 'rounded-xl'}
                         />
                       </button>
-                      <div className="pb-0.5">{headerControls}</div>
+                      <div>{headerControls}</div>
                     </div>
                   );
                 }
