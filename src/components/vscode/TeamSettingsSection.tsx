@@ -7,6 +7,7 @@ import type {
 } from '@shared/types';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { MemberAvatar } from '@/components/common/MemberAvatar';
+import { VaultKindConfirmModal } from '@/components/common/VaultKindConfirmModal';
 import { getPermissionMeta } from '@/lib/memberUtils';
 import {
   ArrowUpRight,
@@ -44,6 +45,7 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
   const { resolveAssetUrl } = useWorkspace();
   const [teamNameDraft, setTeamNameDraft] = useState(teamConfig.teamName || '');
   const [configSavedNotice, setConfigSavedNotice] = useState(false);
+  const [pendingKind, setPendingKind] = useState<VaultKind | null>(null);
 
   const activeMembers = useMemo(
     () => members.filter((m) => m.status !== 'archived'),
@@ -58,8 +60,16 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
     [activeMembers, currentUserHandle]
   );
 
-  const handleToggleVaultKind = async (nextKind: VaultKind) => {
-    await onSaveTeamConfig({ enabled: nextKind === 'team' });
+  const handleToggleVaultKind = (nextKind: VaultKind) => {
+    if (nextKind === vaultKind) return;
+    setPendingKind(nextKind);
+  };
+
+  const handleConfirmVaultKind = async () => {
+    if (!pendingKind) return;
+    const target = pendingKind;
+    setPendingKind(null);
+    await onSaveTeamConfig({ enabled: target === 'team' });
   };
 
   const handleSaveTeamName = async () => {
@@ -379,6 +389,15 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
           </p>
         </div>
       </div>
+
+      <VaultKindConfirmModal
+        open={pendingKind !== null}
+        locale={locale}
+        vaultName={vaultName}
+        targetKind={pendingKind || 'personal'}
+        onCancel={() => setPendingKind(null)}
+        onConfirm={() => void handleConfirmVaultKind()}
+      />
     </div>
   );
 };

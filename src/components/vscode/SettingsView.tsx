@@ -31,6 +31,7 @@ import { ProfileSettingsSection } from './ProfileSettingsSection';
 import { TeamSettingsSection } from './TeamSettingsSection';
 import { TemplateSettingsSection } from './TemplateSettingsSection';
 import { UpdateSettingsSection } from './UpdateSettingsSection';
+import { VaultKindConfirmModal } from '@/components/common/VaultKindConfirmModal';
 import {
   ACCENT_PRESETS,
   getRelativeLuminance,
@@ -212,14 +213,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [editingProfileName, setEditingProfileName] = useState('');
   const [editingProfileNewPath, setEditingProfileNewPath] = useState('');
   const [editingProfileKind, setEditingProfileKind] = useState<VaultKind>('personal');
+  const [pendingKindChange, setPendingKindChange] = useState<{
+    path: string;
+    vaultName: string;
+    targetKind: VaultKind;
+    nextName?: string;
+    nextPath?: string;
+    closeEditAfter?: boolean;
+  } | null>(null);
   const langMenuRef = useRef<HTMLDivElement | null>(null);
   const closeLangMenu = useCallback(() => setLangMenuOpen(false), []);
   useDismissable(langMenuOpen, closeLangMenu, langMenuRef);
   const q = query.trim().toLowerCase();
 
   useEffect(() => {
-    setCategory(initialCategory);
-  }, [initialCategory]);
+    setCategory(initialCategory === 'team' && vaultKind !== 'team' ? 'vaults' : initialCategory);
+  }, [initialCategory, vaultKind]);
+
+  useEffect(() => {
+    if (vaultKind !== 'team' && category === 'team') {
+      setCategory('vaults');
+    }
+  }, [vaultKind, category]);
 
   useEffect(() => {
     if (!q) return;
@@ -248,6 +263,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     ) {
       setCategory('profile');
     } else if (
+      vaultKind === 'team' &&
       'ekip team üye member kimlik identity handle mention yazarlık author created_by last_edited_by'.includes(
         q
       )
@@ -345,11 +361,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       icon: UserCircle2,
     },
     { id: 'vaults', label: t('settings.cat.vaults'), icon: HardDrive },
-    {
-      id: 'team',
-      label: locale === 'en' ? 'Team & Identity' : 'Ekip & Kimlik',
-      icon: Users,
-    },
+    ...(vaultKind === 'team'
+      ? [
+          {
+            id: 'team' as const,
+            label: locale === 'en' ? 'Team & Identity' : 'Ekip & Kimlik',
+            icon: Users,
+          },
+        ]
+      : []),
     {
       id: 'interface',
       label: locale === 'en' ? 'Interface Layout' : 'Arayüz Düzenleme',
@@ -1330,6 +1350,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     const commitEdit = () => {
                       const nextName = editingProfileName.trim() || prof.name;
                       const nextPath = editingProfileNewPath.trim() || prof.path;
+                      if (editingProfileKind !== prof.kind) {
+                        setPendingKindChange({
+                          path: prof.path,
+                          vaultName: nextName,
+                          targetKind: editingProfileKind,
+                          nextName,
+                          nextPath,
+                          closeEditAfter: true,
+                        });
+                        return;
+                      }
                       onUpdateVaultProfile?.({
                         path: prof.path,
                         name: nextName,
@@ -1494,7 +1525,58 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-1.5 shrink-0">
+                            <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                              {/* Direct Personal <-> Team Vault Switcher (Confirmation-Gated) */}
+                              <div
+                                className="inline-flex rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] p-0.5 gap-0.5"
+                                title={
+                                  isEn
+                                    ? 'Switch between Personal and Team Vault'
+                                    : 'Kişisel ve Ekip Vault arasında geçiş yap'
+                                }
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (prof.kind !== 'personal') {
+                                      setPendingKindChange({
+                                        path: prof.path,
+                                        vaultName: prof.name,
+                                        targetKind: 'personal',
+                                      });
+                                    }
+                                  }}
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] transition cursor-pointer ${
+                                    prof.kind !== 'team'
+                                      ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-semibold'
+                                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                  }`}
+                                >
+                                  <HardDrive size={10} />
+                                  <span>{t('common.personal')}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (prof.kind !== 'team') {
+                                      setPendingKindChange({
+                                        path: prof.path,
+                                        vaultName: prof.name,
+                                        targetKind: 'team',
+                                      });
+                                    }
+                                  }}
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] transition cursor-pointer ${
+                                    prof.kind === 'team'
+                                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-semibold'
+                                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                  }`}
+                                >
+                                  <Users size={10} />
+                                  <span>{t('common.team')}</span>
+                                </button>
+                              </div>
+
                               {isCurrent && prof.kind === 'team' && onOpenMembers && (
                                 <button
                                   type="button"
@@ -1654,6 +1736,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
         </div>
       </div>
+
+      <VaultKindConfirmModal
+        open={pendingKindChange !== null}
+        locale={locale}
+        vaultName={pendingKindChange?.vaultName || vaultName}
+        targetKind={pendingKindChange?.targetKind || 'team'}
+        onCancel={() => setPendingKindChange(null)}
+        onConfirm={() => {
+          if (!pendingKindChange) return;
+          const change = pendingKindChange;
+          setPendingKindChange(null);
+          onUpdateVaultProfile?.({
+            path: change.path,
+            ...(change.nextName ? { name: change.nextName } : {}),
+            ...(change.nextPath ? { newPath: change.nextPath } : {}),
+            kind: change.targetKind,
+          });
+          if (change.closeEditAfter) {
+            setEditingProfilePath(null);
+          }
+        }}
+      />
     </div>
   );
 };

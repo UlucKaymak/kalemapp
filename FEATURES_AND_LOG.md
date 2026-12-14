@@ -1,12 +1,12 @@
-# Kalem — Özellikler ve Geliştirme Günlüğü (Features & Log)
+# Kalemlique — Özellikler ve Geliştirme Günlüğü (Features & Log)
 
-**Kalem**, Obsidian.md'nin yerel Markdown Vault + `[[Wikilink]]` + Graph View felsefesini, Notion'ın blok tabanlı editör (`/`) ve Bases (Tablo, Kanban, Takvim, Galeri, Liste) gücünü ve Miro tarzı sonsuz Canvas deneyimini tek diskte birleştiren **Electron** tabanlı masaüstü bilgi çalışma alanıdır.
+**Kalemlique**, Obsidian.md'nin yerel Markdown Vault + `[[Wikilink]]` + Graph View felsefesini, Notion'ın blok tabanlı editör (`/`) ve Bases (Tablo, Kanban, Takvim, Galeri, Liste) gücünü ve Miro tarzı sonsuz Canvas deneyimini tek diskte birleştiren **Electron** tabanlı masaüstü bilgi çalışma alanıdır.
 
 ---
 
 ## Mimari Kararlar
 - **Platform:** Electron + React 19 + TypeScript + Vite + Tailwind CSS v4
-- **Depolama (Local-First Vault):** Tüm notlar standart `.md` + YAML frontmatter dosyaları olarak yerel klasörde saklanır (`~/Documents/Kalem Vault` varsayılan, kullanıcı istediği klasörü seçebilir). Veritabanları doğrudan diskte okunabilir YAML biçiminde **`.base`** dosyaları olarak saklanır (eski klasör tabanlı `.kalem-base.json` / `.terracota-base.json` / `.terracota-db.json` yapılarıyla %100 geriye uyumludur); her satır/kart/etkinlik aynı zamanda gerçek bir `.md` notudur.
+- **Depolama (Local-First Vault):** Tüm notlar standart `.md` + YAML frontmatter dosyaları olarak yerel klasörde saklanır (`~/Documents/Kalemlique Vault` varsayılan, kullanıcı istediği klasörü seçebilir). Veritabanları doğrudan diskte okunabilir YAML biçiminde **`.base`** dosyaları olarak saklanır (eski klasör tabanlı `.kalem-base.json` / `.terracota-base.json` / `.terracota-db.json` yapılarıyla %100 geriye uyumludur); her satır/kart/etkinlik aynı zamanda gerçek bir `.md` notudur.
 - **Editör:** TipTap (ProseMirror) tabanlı hibrit blok editör — Slash (`/`) komut menüsü, Callout blokları (`> [!note|tip|info|warning]`), katlanabilir Toggle blokları (`<details>`), görev listeleri, tablolar, `[[Wikilink]]` otomatik tamamlama/tıklanabilir çipler ve ham Markdown + YAML kaynak modu.
 - **Tasarım Sistemi:** Sıcak pişmiş toprak / kil (**Terracotta**) renk paleti, Açık (Warm Parchment) ve Koyu (Kiln Charcoal) tema desteği.
 
@@ -24,6 +24,20 @@
 ---
 
 ## Geliştirme Günlüğü
+
+### 2026-12-14 — Kişisel ↔ Ekip Vault Geçiş Onay Penceresi ("Emin misin?") & Yalnızca Ekip Vault'ta Açılan Ekip Özellikleri (`feat/team-collaboration`)
+- **Onay Penceresi (`src/components/common/VaultKindConfirmModal.tsx`):**
+  - Hem **Ayarlar → Vaultlar** kartlarındaki doğrudan `Kişisel | Ekip` anahtarı ve profil düzenleme formu, hem de **Ekip & Kimlik** içindeki mod geçişi artık uygulamadan önce **"Emin misin?"** onay penceresi açar ve hangi ayar/özelliklerin değişeceğini (`.kalem/team.json` & `.kalem/members.json`, otomatik Sahip kaydı, yetki kilitleri ve disk koruma bilgisi) açıkça listeler.
+- **Kişisel Vault'larda Sıfır Ekip Karmaşası (`SettingsView.tsx`, `TeamSettingsSection.tsx`, `ActivityBar.tsx`, `App.tsx`):**
+  - `Ekip & Kimlik` ayar sekmesi, sol aktivite çubuğundaki `@Ekip Gelen Kutusu` & `Üyeler` kısayolları, Gezgin `ÜYELER` bölümü ve üst bar avatar yığını yalnızca **Ekip Vault**'larda görünür; bir Kişisel Vault onaylanarak Ekip Vault yapıldığında tüm bu özellikler anında açılır.
+  - Ekip Vault'tan Kişisel Vault'a geçildiğinde `Üyeler` sekmesi, `Rol Önizleme`, `@Gelen Kutusu` ve `Ekip & Kimlik` görünümü otomatik olarak güvenli şekilde kapanır/gezgine döner.
+
+### 2026-12-14 — Marka Güncellemesi: Kalem → Kalemlique
+- **Uygulama Kimliği & Paketleme (`package.json`, `.github/workflows/release.yml`, `scripts/patch-macos-dev-bundle.mjs`, `index.html`, `electron/main.ts`, `electron/appMenu.ts`, `electron/updaterService.ts`):**
+  - Uygulama adı **Kalemlique** (`app.kalemlique.desktop`, `Kalemlique.app`, `Kalemlique-*` dağıtım paketleri) olarak güncellendi; macOS yerel geliştirme betiği `Electron.app` veya `Kalem.app` paketini otomatik olarak `Kalemlique.app`'e taşır.
+  - Eski `Kalem` ve `Terracota` `userData` klasörlerindeki `kalem-config.json`, `kalem-secrets.json` ve `user-profile.json` dosyaları için kesintisiz geriye uyumlu okuma desteği eklendi; mevcut `.kalem/` Vault meta dosyaları ve `UlucKaymak/kalemapp` GitHub güncelleyici bağlantısı korunur.
+- **Arayüz & Belgeler (`TitleBar.tsx`, `KalemLogo.tsx`, `CommandPalette.tsx`, `UpdateSettingsSection.tsx`, `ProfileSettingsSection.tsx`, `MembersView.tsx`, `i18n.tsx`, `vaultClient.ts`, `README.md`):**
+  - Üst çubuk, komut paleti, güncelleme ayarları, yükleme/hata ekranları ve README **Kalemlique** olarak güncellendi ("Kalem Modu" çizim aracı adı korunarak).
 
 ### 2026-12-14 — Global Kullanıcı Profili (`userId` + `@username`), RBAC Yetki Kilidi & Katılım İsteği Akışı (`feat/team-collaboration`)
 - **2 Katmanlı Kimlik Modeli (`shared/types.ts`, `electron/main.ts`, `electron/vaultService.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**

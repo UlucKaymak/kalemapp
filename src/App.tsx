@@ -596,6 +596,16 @@ export const App: React.FC = () => {
     }
   }, [vault?.vaultPath, vault?.members.length]);
 
+  // When switching back to a Personal Vault, close Team-only views cleanly
+  useEffect(() => {
+    if (vaultKind !== 'team') {
+      setRolePreview(null);
+      setActivePanel((prev) => (prev === 'inbox' ? 'explorer' : prev));
+      setOpenTabs((prev) => prev.filter((tab) => tab.kind !== 'members'));
+      setSplitTabs((prev) => prev.filter((tab) => tab.kind !== 'members'));
+    }
+  }, [vaultKind]);
+
   const vaultIdentity = useMemo(
     () =>
       resolveVaultIdentity(vaultKind, userProfile, vault?.members || [], {

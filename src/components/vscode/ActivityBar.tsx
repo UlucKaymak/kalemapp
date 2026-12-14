@@ -103,12 +103,16 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
   }[] = [
     { id: 'explorer', label: t('activity.explorer'), icon: Files },
     { id: 'search', label: t('activity.search'), icon: Search },
-    {
-      id: 'inbox',
-      label: t('activity.inbox'),
-      icon: AtSign,
-      badge: unreadMentionsCount,
-    },
+    ...(vaultKind === 'team'
+      ? [
+          {
+            id: 'inbox' as const,
+            label: t('activity.inbox'),
+            icon: AtSign,
+            badge: unreadMentionsCount,
+          },
+        ]
+      : []),
     { id: 'tags', label: t('activity.tags'), icon: Hash },
     { id: 'databases', label: t('activity.bases'), icon: Database },
   ];
