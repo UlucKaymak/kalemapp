@@ -33,7 +33,12 @@ import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import { InkLayer } from '@/components/common/InkLayer';
 import { CoverPickerPopover } from '@/components/editor/CoverPickerPopover';
-import { findMetCoverByUrl, MET_MUSEUM_TOP_100 } from '@/components/editor/metMuseumCovers';
+import {
+  findMetCoverByUrl,
+  getFallbackCoverUrl,
+  MET_MUSEUM_TOP_100,
+  resolveHdCoverUrl,
+} from '@/components/editor/metMuseumCovers';
 import { stripInlineLinksToPlainText } from '@shared/frontmatter';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
@@ -468,7 +473,13 @@ export const BaseView: React.FC<BaseViewProps> = ({
           >
             {isImgCover && (
               <img
-                src={resolveAssetUrl(coverVal)}
+                src={resolveHdCoverUrl(resolveAssetUrl(coverVal))}
+                onError={(e) => {
+                  const fallback = getFallbackCoverUrl(e.currentTarget.src);
+                  if (fallback && e.currentTarget.src !== fallback) {
+                    e.currentTarget.src = fallback;
+                  }
+                }}
                 alt={
                   metArtwork
                     ? `${metArtwork.title} — ${metArtwork.artist}`

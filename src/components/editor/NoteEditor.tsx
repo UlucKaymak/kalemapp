@@ -91,7 +91,12 @@ import {
 } from './MentionPopup';
 import { TagPopup, getTagChoices, type TagChoice } from './TagPopup';
 import { CoverPickerPopover } from './CoverPickerPopover';
-import { findMetCoverByUrl, MET_MUSEUM_TOP_100 } from './metMuseumCovers';
+import {
+  findMetCoverByUrl,
+  getFallbackCoverUrl,
+  MET_MUSEUM_TOP_100,
+  resolveHdCoverUrl,
+} from './metMuseumCovers';
 import { PropertiesBar } from './PropertiesBar';
 import { AppIcon } from '@/components/common/AppIcon';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
@@ -3258,7 +3263,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               >
                 {isImgCover && (
                   <img
-                    src={resolveAssetUrl(coverVal)}
+                    src={resolveHdCoverUrl(resolveAssetUrl(coverVal))}
+                    onError={(e) => {
+                      const fallback = getFallbackCoverUrl(e.currentTarget.src);
+                      if (fallback && e.currentTarget.src !== fallback) {
+                        e.currentTarget.src = fallback;
+                      }
+                    }}
                     alt={
                       metArtwork
                         ? `${metArtwork.title} — ${metArtwork.artist}`

@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   MET_COVER_CATEGORIES,
   MET_MUSEUM_TOP_100,
+  resolveHdCoverUrl,
   type MetCoverCategory,
   type MetMuseumCover,
 } from './metMuseumCovers';
@@ -221,7 +222,10 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
             ) : (
               <div className="grid grid-cols-3 gap-1.5">
                 {filteredArtworks.map((art: MetMuseumCover) => {
-                  const isActive = currentCover === art.imageUrl;
+                  const isActive =
+                    currentCover === art.imageUrl ||
+                    (Boolean(currentCover) &&
+                      resolveHdCoverUrl(currentCover!) === art.imageUrl);
                   const displayDate = isEn ? art.dateEn || art.date : art.date;
                   return (
                     <button

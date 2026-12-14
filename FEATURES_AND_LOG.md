@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — The Met Top 100 Kapak Görselleri Tam HD Çözünürlüğe Yükseltildi
+- **`metMuseumCovers.ts`, `NoteEditor.tsx`, `BaseView.tsx`, `CoverPickerPopover.tsx`:**
+  - 68 The Met Museum eserinin `imageUrl` bağlantısı düşük çözünürlüklü `/web-large/` (~120 KB) yerine tam HD orijinal müze taraması olan `/original/` (~1.5–4 MB, 68/68 canlı 200 OK doğrulandı) sürümüne, 32 Wikimedia Commons eseri ise `?width=2560` HD sürümüne yükseltildi; seçici ızgarasının hızlı açılması için `thumbUrl` hafif önizleme olarak korundu.
+  - `resolveHdCoverUrl` ve `getFallbackCoverUrl` yardımcıları sayesinde daha önce kaydedilmiş not ve Base kapakları da otomatik olarak HD sürümüyle render edilir (ağ/fallback korumalı).
+
 ### 2026-12-14 — Pinned Pages → `FAVORITES` (Favoriler) Olarak Yeniden Adlandırıldı
 - `Pin` kavramı başka bir özellik için ayrıldığından tüm arayüz, ikonlar ve veri modeli **`Favorites` (`favoriteNoteIds`, `Star` ikonu)** olarak güncellendi (`shared/types.ts`, `electron/main.ts`, `vaultClient.ts`, `WorkspaceContext.tsx`, `App.tsx`, `SideBar.tsx`, `NoteEditor.tsx`, `SettingsView.tsx`, `CommandPalette.tsx`):
   - Explorer üst paneli **`FAVORITES` / `FAVORİLER`** (`Star` ikonu, katlanabilir, sürükle-bırak sıralamalı).
