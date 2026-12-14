@@ -25,6 +25,10 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Frame Stack & Çerçeveye Sarma Üst Boşluğu Tüm 4 Kenarda Eşitlendi
+- **`src/lib/canvasLayout.ts`, `src/components/canvas/CanvasView.tsx`, `tests/canvasLayout.test.ts`:**
+  - Çerçeve başlığı zaten çerçevenin dışında üstte durduğu için iç üst boşluktaki fazladan `44px` kaldırıldı; artık üst, alt, sol ve sağ iç boşluklar (`padding`) birebir simetrik uygulanır. Frame Stack popover'ındaki `Gap` ve `Padding` alanları açık etiketlerle ayrıştırıldı.
+
 ### 2026-12-15 — Frame Stack İçin Öğe Boyutlarını Otomatik Düzenleme Toggle'ı Eklendi
 - **`src/lib/canvasLayout.ts`, `src/components/canvas/CanvasView.tsx`, `tests/canvasLayout.test.ts`:**
   - Frame Stack (Auto Layout) menüsüne **"Öğeleri çerçeveye otomatik sığdır / Auto-size items to fill frame"** anahtarı (toggle switch) eklendi.

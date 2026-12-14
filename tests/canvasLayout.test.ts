@@ -127,10 +127,10 @@ describe('Canvas Layout Engine (Align, Distribute, Tidy Up, Array, Smart Guides)
     expect(wrapped!.groupNode).toMatchObject({
       type: 'group',
       label: 'Akış',
-      x: 100 - 32,
-      y: 100 - 44,
-      width: 400 + 64,
-      height: 200 + 76,
+      x: 100 - 28,
+      y: 100 - 28,
+      width: 400 + 56,
+      height: 200 + 56,
     });
   });
 
@@ -157,12 +157,12 @@ describe('Canvas Layout Engine (Align, Distribute, Tidy Up, Array, Smart Guides)
       fitFrame: true,
     });
     const vById = new Map(vert.map((n) => [n.id, n]));
-    // padTop = max(44, 24+12) = 44; originX = 124, originY = 144
-    expect(vById.get('a')).toMatchObject({ x: 124, y: 144, width: 200, height: 60 });
-    expect(vById.get('b')).toMatchObject({ x: 124, y: 220, width: 200, height: 80 });
+    // Symmetric padding = 24 on all 4 sides -> originX = 124, originY = 124
+    expect(vById.get('a')).toMatchObject({ x: 124, y: 124, width: 200, height: 60 });
+    expect(vById.get('b')).toMatchObject({ x: 124, y: 200, width: 200, height: 80 });
     expect(vById.get('frm')).toMatchObject({
       width: 200 + 48,
-      height: 60 + 16 + 80 + 44 + 24,
+      height: 60 + 16 + 80 + 48,
     });
     expect(vById.get('out')).toMatchObject({ x: 900, y: 900 });
 
@@ -176,11 +176,11 @@ describe('Canvas Layout Engine (Align, Distribute, Tidy Up, Array, Smart Guides)
     });
     const hById = new Map(horiz.map((n) => [n.id, n]));
     // Sorted by x: b (x=140, w=200, h=80), then a (x=180, w=140, h=60)
-    expect(hById.get('b')).toMatchObject({ x: 124, y: 144, width: 200, height: 80 });
-    expect(hById.get('a')).toMatchObject({ x: 344, y: 154, width: 140, height: 60 });
+    expect(hById.get('b')).toMatchObject({ x: 124, y: 124, width: 200, height: 80 });
+    expect(hById.get('a')).toMatchObject({ x: 344, y: 134, width: 140, height: 60 });
     expect(hById.get('frm')).toMatchObject({
       width: 200 + 20 + 140 + 48,
-      height: 80 + 44 + 24,
+      height: 80 + 48,
     });
   });
 
@@ -211,7 +211,7 @@ describe('Canvas Layout Engine (Align, Distribute, Tidy Up, Array, Smart Guides)
     const c2 = makeNode('c2', 180, 60, 120, 80);
     const c3 = makeNode('c3', 320, 60, 90, 50);
 
-    // Horizontal auto-size: innerW = 600 - 48 = 552, gaps = 32 -> 520 / 3 = 173, 173, 174; innerH = 300 - 44 - 24 = 232
+    // Horizontal auto-size: innerW = 600 - 48 = 552, gaps = 32 -> 520 / 3 = 173, 173, 174; innerH = 300 - 48 = 252
     const horiz = applyAutoLayout([frame, c1, c2, c3], ['frm'], {
       direction: 'horizontal',
       gap: 16,
@@ -220,9 +220,9 @@ describe('Canvas Layout Engine (Align, Distribute, Tidy Up, Array, Smart Guides)
     });
     const hMap = new Map(horiz.map((n) => [n.id, n]));
     expect(hMap.get('frm')).toMatchObject({ width: 600, height: 300 });
-    expect(hMap.get('c1')).toMatchObject({ x: 24, y: 44, width: 173, height: 232 });
-    expect(hMap.get('c2')).toMatchObject({ x: 24 + 173 + 16, y: 44, width: 173, height: 232 });
-    expect(hMap.get('c3')).toMatchObject({ x: 24 + 173 + 16 + 173 + 16, y: 44, width: 174, height: 232 });
+    expect(hMap.get('c1')).toMatchObject({ x: 24, y: 24, width: 173, height: 252 });
+    expect(hMap.get('c2')).toMatchObject({ x: 24 + 173 + 16, y: 24, width: 173, height: 252 });
+    expect(hMap.get('c3')).toMatchObject({ x: 24 + 173 + 16 + 173 + 16, y: 24, width: 174, height: 252 });
   });
 
   it('computes smart alignment guides and snaps dragged node edges/centers within threshold', () => {

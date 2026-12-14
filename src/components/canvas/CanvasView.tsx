@@ -4719,40 +4719,43 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                               autoLayoutMeta.isFrame ? 'grid-cols-2' : 'grid-cols-1'
                             }`}
                           >
-                            <input
-                              type="number"
-                              min={0}
-                              max={240}
-                              step={4}
-                              value={autoLayoutConfig.gap}
-                              onChange={(e) => {
-                                const nextGap = Math.max(
-                                  0,
-                                  Math.min(240, Number(e.target.value) || 0)
-                                );
-                                handleApplyAutoLayout({ gap: nextGap });
-                              }}
-                              className="w-full px-2 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs font-mono-code text-[var(--text-primary)] outline-none"
-                              title={isEn ? 'Spacing between items (px)' : 'Öğeler arası boşluk (px)'}
-                            />
-                            {autoLayoutMeta.isFrame && (
+                            <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-muted)]">
+                              <span>{isEn ? 'Gap' : 'Aralık'}</span>
                               <input
                                 type="number"
                                 min={0}
-                                max={120}
+                                max={240}
                                 step={4}
-                                value={autoLayoutConfig.padding}
+                                value={autoLayoutConfig.gap}
                                 onChange={(e) => {
-                                  const nextPad = Math.max(
+                                  const nextGap = Math.max(
                                     0,
-                                    Math.min(120, Number(e.target.value) || 0)
+                                    Math.min(240, Number(e.target.value) || 0)
                                   );
-                                  handleApplyAutoLayout({ padding: nextPad });
+                                  handleApplyAutoLayout({ gap: nextGap });
                                 }}
                                 className="w-full px-2 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs font-mono-code text-[var(--text-primary)] outline-none"
-                                title={isEn ? 'Frame inner padding (px)' : 'Çerçeve iç boşluğu (px)'}
-                                placeholder={isEn ? 'Padding' : 'İç boşluk'}
                               />
+                            </label>
+                            {autoLayoutMeta.isFrame && (
+                              <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-muted)]">
+                                <span>{isEn ? 'Padding' : 'İç boşluk'}</span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={120}
+                                  step={4}
+                                  value={autoLayoutConfig.padding}
+                                  onChange={(e) => {
+                                    const nextPad = Math.max(
+                                      0,
+                                      Math.min(120, Number(e.target.value) || 0)
+                                    );
+                                    handleApplyAutoLayout({ padding: nextPad });
+                                  }}
+                                  className="w-full px-2 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs font-mono-code text-[var(--text-primary)] outline-none"
+                                />
+                              </label>
                             )}
                           </div>
                         </div>

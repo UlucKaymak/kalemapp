@@ -291,10 +291,10 @@ export function wrapSelectionInGroup(
   const box = getNodesBoundingBox(selected);
   if (!box) return null;
 
-  const padLeft = 32;
-  const padRight = 32;
-  const padTop = 44;
-  const padBottom = 32;
+  const padLeft = 28;
+  const padRight = 28;
+  const padTop = 28;
+  const padBottom = 28;
 
   const groupNode: CanvasNode = {
     id: genId('group'),
@@ -373,7 +373,7 @@ export function applyAutoLayout(
   const maxW = Math.max(...ordered.map((n) => n.width));
   const maxH = Math.max(...ordered.map((n) => n.height));
 
-  const padTop = hostGroup ? Math.max(44, padding + 12) : 0;
+  const padTop = hostGroup ? padding : 0;
   const padX = hostGroup ? padding : 0;
   const padBottom = hostGroup ? padding : 0;
 
