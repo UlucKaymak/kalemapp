@@ -28,6 +28,8 @@ import {
   extractUserMentions,
   extractWikilinks,
   findBacklinkContext,
+  getNoteMatchKeys,
+  normalizeNoteMatchKey,
   parseFrontmatter,
   serializeFrontmatter,
   slugifyHandle,
@@ -366,16 +368,16 @@ function createBrowserFallbackAPI(): KalemAPI {
 
     const lookup = new Map<string, NoteSummary>();
     for (const n of notes) {
-      lookup.set(n.name.toLowerCase(), n);
-      lookup.set(n.title.toLowerCase(), n);
-      lookup.set(n.id.replace(/\.md$/i, '').toLowerCase(), n);
+      for (const key of getNoteMatchKeys(n)) {
+        lookup.set(key, n);
+      }
     }
 
     const backlinks: Record<string, BacklinkEntry[]> = {};
     for (const src of notes) {
       const body = bodies.get(src.id) || '';
       for (const target of src.outgoingLinks) {
-        const dest = lookup.get(target.toLowerCase());
+        const dest = lookup.get(normalizeNoteMatchKey(target));
         if (!dest || dest.id === src.id) continue;
         if (!backlinks[dest.id]) backlinks[dest.id] = [];
         if (!backlinks[dest.id].some((b) => b.sourceId === src.id)) {

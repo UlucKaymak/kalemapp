@@ -25,6 +25,16 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Wikilink HTML Entity Çift Kaçış (`&amp;`) ve macOS NFD/NFC Çözümleme Düzeltmesi
+- **Markdown → HTML Dönüşümü (`src/lib/markdown.ts`):**
+  - `[[Wikilink]]` ve `@[Mention]` ifadeleri `marked.parse` öncesinde (kod blokları ve satır içi kod aralıkları korunarak) işlenecek şekilde güncellendi; son işleme adımına da HTML entity çözümleme (`decodeHtmlEntities`) eklenerek `&` → `&amp;amp;` çift kaçış hatası ve tırnak/kesme (`&#39;`) kırılmaları tamamen giderildi.
+  - Tablo içi kaçışlı alias sözdizimi (`[[Hedef\|Etiket]]`) desteği eklendi.
+- **Unicode NFC/NFD & Alt Klasör Wikilink Çözümlemesi (`shared/frontmatter.ts`, `electron/vaultService.ts`, `src/lib/vaultClient.ts`, `src/App.tsx`, `WikilinkNode.tsx`, `InspectorPanel.tsx`, `GraphView.tsx`, `CanvasRichTextEditor.tsx`, `WikilinkPopup.tsx`):**
+  - Ortak `decodeHtmlEntities`, `parseWikilinkInner`, `normalizeNoteMatchKey`, `resolveNoteByTarget` ve `resolveBaseByTarget` yardımcıları eklendi; macOS dosya sisteminden gelen NFD Türkçe dosya adları (`ş`, `ç`, `ğ`, `ö`, `ü`, `İ`) ile NFC wikilink'ler ve alt klasörlerdeki mevcut sayfalar tüm görünümlerde (Editör, Backlinks, Problems, Graph, Inspector, Canvas, Wikilink Popup) tutarlı biçimde eşleştirildi.
+  - `handleNavigateWikilink` ve Problems panelindeki `onCreateMissingNote` akışı, yeni sayfa oluşturmadan önce Vault'u tazeleyip mevcut bir sayfa varsa yenisini oluşturmak yerine var olanı açacak şekilde sertleştirildi.
+- **Testler (`tests/core.test.ts`):**
+  - `&`, `'`, `"`, tablo alias'ları, macOS NFD/NFC Türkçe adları ve alt klasör backlink çözümlemesi için regresyon testleri eklendi.
+
 ### 2026-12-14 — Ayarlar Kategori Sıralaması & Tekilleştirme Güncellemesi
 - **Ayarlar Arayüzü (`src/components/vscode/SettingsView.tsx`, `src/lib/i18n.tsx`):**
   - Ayarlar sekmesindeki kategori sırası `Workbench` → `Vault` → `Interface` → `Templates` → `Shortcuts` → `Updates` olacak şekilde güncellendi.

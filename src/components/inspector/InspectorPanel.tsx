@@ -1,5 +1,6 @@
 import React from 'react';
 import type { BacklinkEntry, NoteDocument, NoteSummary } from '@shared/types';
+import { resolveNoteByTarget } from '@shared/frontmatter';
 import { AppIcon } from '@/components/common/AppIcon';
 import {
   ArrowDownLeft,
@@ -26,15 +27,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onNavigateWikilink,
   onOpenLocalGraph,
 }) => {
-  const resolveTarget = (target: string) => {
-    const lower = target.toLowerCase();
-    return allNotes.find(
-      (n) =>
-        n.name.toLowerCase() === lower ||
-        n.title.toLowerCase() === lower ||
-        n.id.replace(/\.md$/i, '').toLowerCase() === lower
-    );
-  };
+  const resolveTarget = (target: string) => resolveNoteByTarget(allNotes, target);
 
   return (
     <aside className="w-[260px] shrink-0 h-full border-l border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] overflow-y-auto select-none hidden xl:flex flex-col">

@@ -27,6 +27,8 @@ import {
   extractUserMentions,
   extractWikilinks,
   findBacklinkContext,
+  getNoteMatchKeys,
+  normalizeNoteMatchKey,
   parseFrontmatter,
   serializeFrontmatter,
   slugifyHandle,
@@ -148,6 +150,7 @@ function toPosix(relPath: string): string {
 
 function sanitizeFileName(title: string): string {
   const cleaned = title
+    .normalize('NFC')
     .trim()
     .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
     .replace(/\s+/g, ' ');
@@ -203,10 +206,10 @@ async function parseNoteFile(
   const { frontmatter, content } = parseFrontmatter(raw);
   const folderRaw = path.posix.dirname(relPosixPath);
   const folder = folderRaw === '.' ? '' : folderRaw;
-  const name = path.posix.basename(relPosixPath, '.md');
+  const name = path.posix.basename(relPosixPath, '.md').normalize('NFC');
   const title =
     typeof frontmatter.title === 'string' && frontmatter.title.trim()
-      ? frontmatter.title.trim()
+      ? frontmatter.title.trim().normalize('NFC')
       : name;
 
   return {
@@ -431,16 +434,16 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
 
   const targetLookup = new Map<string, NoteSummary>();
   for (const note of notes) {
-    targetLookup.set(note.name.toLowerCase(), note);
-    targetLookup.set(note.title.toLowerCase(), note);
-    targetLookup.set(note.id.replace(/\.md$/i, '').toLowerCase(), note);
+    for (const key of getNoteMatchKeys(note)) {
+      targetLookup.set(key, note);
+    }
   }
 
   const backlinks: Record<string, BacklinkEntry[]> = {};
   for (const source of notes) {
     const sourceBody = noteContents.get(source.id) || '';
     for (const linkTarget of source.outgoingLinks) {
-      const targetNote = targetLookup.get(linkTarget.toLowerCase());
+      const targetNote = targetLookup.get(normalizeNoteMatchKey(linkTarget));
       if (!targetNote || targetNote.id === source.id) continue;
       if (!backlinks[targetNote.id]) backlinks[targetNote.id] = [];
       if (!backlinks[targetNote.id].some((b) => b.sourceId === source.id)) {
@@ -721,12 +724,12 @@ export async function renameNote(
     title: cleanTitle,
   };
 
-  if (newRelPath === noteId) {
+  if (newRelPath.normalize('NFC') === noteId.normalize('NFC')) {
     const updated = await writeNote(vaultPath, noteId, {
       content: existing.content,
       frontmatter: updatedFrontmatter,
     });
-    if (existing.title.toLowerCase() !== cleanTitle.toLowerCase()) {
+    if (normalizeNoteMatchKey(existing.title) !== normalizeNoteMatchKey(cleanTitle)) {
       await propagateNoteRename(vaultPath, noteId, [existing.title], cleanTitle);
     }
     return updated;

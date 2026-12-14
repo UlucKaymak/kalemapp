@@ -21,6 +21,14 @@ import type {
   VaultKind,
   VaultProfile,
 } from '@shared/types';
+import {
+  decodeHtmlEntities,
+  getBaseMatchKeys,
+  getNoteMatchKeys,
+  normalizeNoteMatchKey,
+  resolveBaseByTarget,
+  resolveNoteByTarget,
+} from '@shared/frontmatter';
 import { getVaultClient } from '@/lib/vaultClient';
 import {
   applyThemeAndAccentToDom,
@@ -1536,32 +1544,44 @@ export const App: React.FC = () => {
   const handleNavigateWikilink = useCallback(
     async (target: string) => {
       if (!vault) return;
-      const lower = target.toLowerCase();
-      const lowerNoExt = lower.replace(/\.base$/i, '');
-      const foundBase = vault.bases.find(
-        (b) =>
-          b.id.toLowerCase() === lower ||
-          b.id.replace(/\.base$/i, '').toLowerCase() === lowerNoExt ||
-          b.name.toLowerCase() === lower
-      );
+      const cleanTarget = decodeHtmlEntities(target).trim().normalize('NFC');
+      if (!cleanTarget) return;
+
+      const foundBase = resolveBaseByTarget(vault.bases, cleanTarget);
       if (foundBase) {
         openDatabase(foundBase.id, foundBase);
         return;
       }
 
-      const found = vault.notes.find(
-        (n) =>
-          n.name.toLowerCase() === lower ||
-          n.title.toLowerCase() === lower ||
-          n.id.replace(/\.md$/i, '').toLowerCase() === lower
-      );
+      const found = resolveNoteByTarget(vault.notes, cleanTarget);
       if (found) {
         await openNote(found.id);
-      } else {
-        await handleCreateNote('', target);
+        return;
       }
+
+      // Re-scan vault before creating a new note to prevent duplicates when a page
+      // already exists in any folder or was recently synced externally (e.g. iCloud).
+      const freshVault = await client.scanVault();
+      setVault(freshVault);
+
+      const freshBase = resolveBaseByTarget(freshVault.bases, cleanTarget);
+      if (freshBase) {
+        openDatabase(freshBase.id, freshBase);
+        return;
+      }
+
+      const freshNote = resolveNoteByTarget(freshVault.notes, cleanTarget);
+      if (freshNote) {
+        await openNote(freshNote.id);
+        return;
+      }
+
+      const hashIdx = cleanTarget.indexOf('#');
+      const createTitle = (hashIdx > 0 ? cleanTarget.slice(0, hashIdx) : cleanTarget).trim();
+      if (!createTitle) return;
+      await handleCreateNote('', createTitle);
     },
-    [vault, openDatabase, openNote, handleCreateNote]
+    [vault, client, openDatabase, openNote, handleCreateNote]
   );
 
   const handleUpdateRecordFrontmatter = useCallback(
@@ -2042,18 +2062,19 @@ export const App: React.FC = () => {
     if (!vault) return [];
     const validTargets = new Set<string>();
     for (const n of vault.notes) {
-      validTargets.add(n.name.toLowerCase());
-      validTargets.add(n.title.toLowerCase());
-      validTargets.add(n.id.replace(/\.md$/i, '').toLowerCase());
+      for (const key of getNoteMatchKeys(n)) {
+        validTargets.add(key);
+      }
     }
     for (const b of vault.bases) {
-      validTargets.add(b.name.toLowerCase());
-      validTargets.add(b.id.toLowerCase());
+      for (const key of getBaseMatchKeys(b)) {
+        validTargets.add(key);
+      }
     }
     const problems: VaultProblem[] = [];
     for (const n of vault.notes) {
       for (const link of n.outgoingLinks) {
-        if (!validTargets.has(link.toLowerCase())) {
+        if (!validTargets.has(normalizeNoteMatchKey(link))) {
           problems.push({
             id: `broken:${n.id}:${link}`,
             kind: 'broken-link',
@@ -3028,7 +3049,7 @@ export const App: React.FC = () => {
               onResize={setBottomPanelHeight}
               onClose={() => setBottomPanelOpen(false)}
               onOpenNote={openNote}
-              onCreateMissingNote={(title) => handleCreateNote('', title)}
+              onCreateMissingNote={(title) => handleNavigateWikilink(title)}
               onClearLogs={() => setOutputLogs([])}
             />
           )}

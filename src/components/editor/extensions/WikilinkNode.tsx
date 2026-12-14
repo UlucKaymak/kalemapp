@@ -5,6 +5,11 @@ import {
   type NodeViewProps,
 } from '@tiptap/react';
 import React from 'react';
+import {
+  decodeHtmlEntities,
+  resolveBaseByTarget,
+  resolveNoteByTarget,
+} from '@shared/frontmatter';
 import { AppIcon } from '@/components/common/AppIcon';
 import { useWorkspace } from '@/context/WorkspaceContext';
 
@@ -22,21 +27,11 @@ declare module '@tiptap/core' {
 
 const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
   const { notes, bases } = useWorkspace();
-  const target = String(node.attrs.target || '');
-  const label = String(node.attrs.label || target);
+  const target = decodeHtmlEntities(String(node.attrs.target || ''));
+  const label = decodeHtmlEntities(String(node.attrs.label || target));
 
-  const lower = target.toLowerCase();
-  const resolvedBase = bases.find(
-    (b) => b.id.toLowerCase() === lower || b.name.toLowerCase() === lower
-  );
-  const resolvedNote = resolvedBase
-    ? undefined
-    : notes.find(
-        (n) =>
-          n.name.toLowerCase() === lower ||
-          n.title.toLowerCase() === lower ||
-          n.id.replace(/\.md$/i, '').toLowerCase() === lower
-      );
+  const resolvedBase = resolveBaseByTarget(bases, target);
+  const resolvedNote = resolvedBase ? undefined : resolveNoteByTarget(notes, target);
 
   const resolved = resolvedBase || resolvedNote;
   const displayTitle =
@@ -98,16 +93,19 @@ export const WikilinkNode = Node.create<WikilinkOptions>({
     return {
       target: {
         default: '',
-        parseHTML: (el) => el.getAttribute('data-target') || el.textContent || '',
+        parseHTML: (el) =>
+          decodeHtmlEntities(el.getAttribute('data-target') || el.textContent || ''),
         renderHTML: (attrs) => ({ 'data-target': attrs.target }),
       },
       label: {
         default: '',
         parseHTML: (el) =>
-          el.getAttribute('data-label') ||
-          el.getAttribute('data-target') ||
-          el.textContent ||
-          '',
+          decodeHtmlEntities(
+            el.getAttribute('data-label') ||
+              el.getAttribute('data-target') ||
+              el.textContent ||
+              ''
+          ),
         renderHTML: (attrs) => ({ 'data-label': attrs.label || attrs.target }),
       },
     };
