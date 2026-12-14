@@ -22,15 +22,11 @@ import {
   MEMBER_COLOR_OPTIONS,
 } from '@/lib/memberUtils';
 import { useI18n } from '@/lib/i18n';
-import {
-  extractClipboardFiles,
-  readImageFromClipboard,
-} from '@/lib/clipboardImage';
+import { extractClipboardFiles } from '@/lib/clipboardImage';
 import {
   AlertCircle,
   Camera,
   Check,
-  ClipboardPaste,
   Copy,
   Eye,
   EyeOff,
@@ -220,12 +216,6 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
     await handleApplyAvatarFile(file);
   };
 
-  const handlePasteAvatar = async () => {
-    const img = await readImageFromClipboard('avatar');
-    if (!img) return;
-    await handleApplyAvatarFile(img);
-  };
-
   const handleRemoveAvatar = async () => {
     setAvatar('');
     await onSaveUserProfile({
@@ -410,17 +400,8 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
                 )}
               </button>
             </div>
-            <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
-              <button
-                type="button"
-                onClick={() => void handlePasteAvatar()}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border)] hover:border-[var(--accent)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition"
-                title={isEn ? 'Paste profile photo from clipboard' : 'Panodan profil fotoğrafı yapıştır'}
-              >
-                <ClipboardPaste size={10.5} className="text-[var(--accent)]" />
-                <span>{isEn ? 'Paste Photo' : 'Panodan Yapıştır'}</span>
-              </button>
-              {avatar && (
+            {avatar && (
+              <div className="mt-1.5">
                 <button
                   type="button"
                   onClick={() => void handleRemoveAvatar()}
@@ -429,8 +410,8 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
                   <Trash2 size={10.5} />
                   <span>{isEn ? 'Remove Photo' : 'Fotoğrafı Kaldır'}</span>
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
