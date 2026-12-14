@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import path from 'node:path';
 import {
+  buildLinuxAppImageSwapScript,
+  buildMacSwapScript,
+  buildWindowsSilentUpdateScript,
+  canSelfUpdateInPlace,
   compareSemver,
   getAppBuildInfo,
   inferDefaultChannel,
@@ -11,6 +15,7 @@ import {
   parseReleasesAtomFeed,
   pickRecommendedReleaseAsset,
   resolveEffectiveChannel,
+  resolveMacAppBundlePath,
   selectReleaseForChannel,
   shouldRunNpmInstall,
   type GitHubReleaseApiItem,
@@ -258,5 +263,132 @@ describe('GitHub Release Channel & Self-Updater Service', () => {
     expect(packagedInfo.canUseDevChannel).toBe(false);
     expect(packagedInfo.defaultChannel).toBe('beta');
     expect(packagedInfo.shortHash).toBe('1234567');
+  });
+
+  it('prefers macOS .zip over .dmg for silent in-place self-updates when both exist', () => {
+    const assets = [
+      { name: 'Kalemlique-0.5.0-mac-arm64.dmg', downloadUrl: 'https://github.com/dmg', size: 128_000_000 },
+      { name: 'Kalemlique-0.5.0-mac-arm64.zip', downloadUrl: 'https://github.com/zip', size: 123_000_000 },
+      { name: 'Kalemlique-0.5.0-mac-x64.zip', downloadUrl: 'https://github.com/x64zip', size: 125_000_000 },
+    ];
+    expect(pickRecommendedReleaseAsset(assets, 'darwin', 'arm64')?.name).toBe(
+      'Kalemlique-0.5.0-mac-arm64.zip'
+    );
+    expect(pickRecommendedReleaseAsset(assets, 'darwin', 'x64')?.name).toBe(
+      'Kalemlique-0.5.0-mac-x64.zip'
+    );
+  });
+
+  it('resolves macOS .app bundle paths and evaluates in-place self-update eligibility', () => {
+    expect(
+      resolveMacAppBundlePath('/Applications/Kalemlique.app/Contents/MacOS/Kalemlique')
+    ).toBe('/Applications/Kalemlique.app');
+    expect(
+      resolveMacAppBundlePath('/Users/test/My Apps/Kalem.app/Contents/MacOS/Kalem')
+    ).toBe('/Users/test/My Apps/Kalem.app');
+    expect(resolveMacAppBundlePath('/usr/local/bin/node')).toBeNull();
+
+    // Unpackaged dev builds must never overwrite node_modules/electron in place
+    expect(
+      canSelfUpdateInPlace({
+        isPackaged: false,
+        platform: 'darwin',
+        execPath: '/Applications/Kalemlique.app/Contents/MacOS/Kalemlique',
+        assetName: 'Kalemlique-0.5.0-mac-arm64.zip',
+      })
+    ).toBe(false);
+
+    // Packaged macOS (.zip or .dmg)
+    expect(
+      canSelfUpdateInPlace({
+        isPackaged: true,
+        platform: 'darwin',
+        execPath: '/Applications/Kalemlique.app/Contents/MacOS/Kalemlique',
+        assetName: 'Kalemlique-0.5.0-mac-arm64.zip',
+      })
+    ).toBe(true);
+    expect(
+      canSelfUpdateInPlace({
+        isPackaged: true,
+        platform: 'darwin',
+        execPath: '/Applications/Kalemlique.app/Contents/MacOS/Kalemlique',
+        assetName: 'Kalemlique-0.5.0-mac-arm64.dmg',
+      })
+    ).toBe(true);
+    expect(
+      canSelfUpdateInPlace({
+        isPackaged: true,
+        platform: 'darwin',
+        execPath: '/Applications/Kalemlique.app/Contents/MacOS/Kalemlique',
+        assetName: 'Kalemlique-0.5.0-mac-arm64.zip',
+        manualDownloadOnly: true,
+      })
+    ).toBe(false);
+
+    // Packaged Windows (.exe NSIS silent)
+    expect(
+      canSelfUpdateInPlace({
+        isPackaged: true,
+        platform: 'win32',
+        execPath: 'C:\\Program Files\\Kalemlique\\Kalemlique.exe',
+        assetName: 'Kalemlique-0.5.0-win-x64.exe',
+      })
+    ).toBe(true);
+
+    // Packaged Linux AppImage
+    expect(
+      canSelfUpdateInPlace({
+        isPackaged: true,
+        platform: 'linux',
+        execPath: '/tmp/.mount_Kalem/kalemlique',
+        appImagePath: '/home/user/Apps/Kalemlique.AppImage',
+        assetName: 'Kalemlique-0.5.0-linux-x64.AppImage',
+      })
+    ).toBe(true);
+    expect(
+      canSelfUpdateInPlace({
+        isPackaged: true,
+        platform: 'linux',
+        execPath: '/usr/bin/kalemlique',
+        assetName: 'Kalemlique-0.5.0-linux-x64.deb',
+      })
+    ).toBe(false);
+  });
+
+  it('generates safe atomic swap and auto-relaunch scripts for macOS, Windows, and Linux', () => {
+    const macScript = buildMacSwapScript({
+      pid: 4242,
+      targetAppPath: "/Applications/Uluc's Apps/Kalemlique.app",
+      stagedAppPath: "/Applications/Uluc's Apps/.Kalemlique-update-1.app",
+      backupAppPath: "/Applications/Uluc's Apps/.Kalemlique-backup-1.app",
+      stageDir: '/tmp/kalemlique-updater/upd-1',
+    });
+    expect(macScript).toContain('OLD_PID=4242');
+    expect(macScript).toContain(`'/Applications/Uluc'\\''s Apps/Kalemlique.app'`);
+    expect(macScript).toContain('mv "$TARGET_APP" "$BACKUP_APP"');
+    expect(macScript).toContain('mv "$STAGED_APP" "$TARGET_APP"');
+    expect(macScript).toContain('xattr -cr "$TARGET_APP"');
+    expect(macScript).toContain('open -n "$TARGET_APP"');
+
+    const winScript = buildWindowsSilentUpdateScript({
+      pid: 5150,
+      installerPath: 'C:\\Temp\\Kalemlique-0.5.0-win-x64.exe',
+      installDir: 'C:\\Program Files\\Kalemlique',
+      execPath: 'C:\\Program Files\\Kalemlique\\Kalemlique.exe',
+      stageDir: 'C:\\Temp\\upd-1',
+    });
+    expect(winScript).toContain('$oldPid = 5150');
+    expect(winScript).toContain('"/S /D=$installDir"');
+    expect(winScript).toContain('Start-Process -FilePath $execPath');
+
+    const linuxScript = buildLinuxAppImageSwapScript({
+      pid: 9001,
+      targetAppImagePath: '/home/user/Kalemlique.AppImage',
+      stagedAppImagePath: '/home/user/.kalemlique-update-1.AppImage',
+      stageDir: '/tmp/upd-1',
+    });
+    expect(linuxScript).toContain('OLD_PID=9001');
+    expect(linuxScript).toContain('mv -f "$STAGED" "$TARGET"');
+    expect(linuxScript).toContain('"$TARGET" >/dev/null 2>&1 &');
   });
 });

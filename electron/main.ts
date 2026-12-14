@@ -22,6 +22,8 @@ import {
   checkForGitHubUpdates,
   getAppBuildInfo,
   GITHUB_TOKEN_SECRET_KEY,
+  launchPreparedInPlaceUpdate,
+  type PreparedInPlaceUpdate,
 } from './updaterService';
 import type {
   DatabaseConfig,
@@ -1116,11 +1118,15 @@ function registerIpcHandlers() {
   ipcMain.handle(
     'updater:apply',
     async (_event, applyOptions?: UpdateApplyOptions) => {
+      let pendingInPlaceUpdate: PreparedInPlaceUpdate | null = null;
       const result = await applyGitHubUpdate({
         appRoot: app.getAppPath(),
         isPackaged: app.isPackaged,
         appVersion: app.getVersion(),
         downloadsDir: path.join(app.getPath('downloads'), 'Kalemlique Updates'),
+        tempDir: app.getPath('temp'),
+        execPath: process.execPath,
+        appImagePath: process.env.APPIMAGE,
         githubToken: await readSavedGitHubToken(),
         embedded: getEmbeddedMeta(),
         applyOptions,
@@ -1129,10 +1135,25 @@ function registerIpcHandlers() {
             mainWindow.webContents.send('updater:progress', progress);
           }
         },
+        onScheduleInPlaceRestart: (prepared) => {
+          pendingInPlaceUpdate = prepared;
+        },
       });
 
       if (result.ok && result.mode === 'release') {
-        if (result.downloadedFilePath) {
+        if (result.installedInPlace && pendingInPlaceUpdate) {
+          const toRun = pendingInPlaceUpdate;
+          setTimeout(() => {
+            void (async () => {
+              if (vaultWatcher) {
+                await vaultWatcher.close().catch(() => {});
+                vaultWatcher = null;
+              }
+              launchPreparedInPlaceUpdate(toRun);
+              app.exit(0);
+            })();
+          }, 650);
+        } else if (result.downloadedFilePath) {
           await shell.openPath(result.downloadedFilePath);
         } else if (result.openedReleaseUrl) {
           const info = await getAppBuildInfo({

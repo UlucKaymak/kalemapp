@@ -25,6 +25,16 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Kurulumsuz Yerinde Öz-Güncelleme (In-Place Self-Update & Auto-Restart)
+- **Çapraz Platform Yerinde Güncelleme Motoru (`electron/updaterService.ts`, `electron/main.ts`, `shared/types.ts`):**
+  - Paketlenmiş uygulamalarda artık yeni kurulum sihirbazı veya DMG penceresi açılmaz; uygulama kendini doğrudan yerinde günceller ve otomatik yeniden başlatır.
+  - **macOS:** `.zip` (öncelikli, `ditto -xk`) veya `.dmg` (`hdiutil attach -nobrowse`) paketini arka planda açar, `xattr -cr` ile karantina bayrağını temizler, mevcut `.app` klasörünün yanına hazırlar, uygulama kapandığında geri alma (rollback) korumalı atomik `mv` ile mevcut `.app` ile değiştirir ve `open -n` ile yeni sürümü otomatik başlatır.
+  - **Windows:** NSIS paketini kurulum sihirbazı olmadan `/S /D=<mevcut_dizin>` sessiz yerinde güncelleme moduyla çalıştırır, bittiğinde `Kalemlique.exe`’yi otomatik yeniden başlatır.
+  - **Linux (AppImage):** Yeni `.AppImage` dosyasını aynı dizine hazırlayıp atomik `mv -f` ile değiştirir ve otomatik yeniden başlatır.
+- **Güncelleme Arayüzü & Testler (`src/components/vscode/UpdateSettingsSection.tsx`, `tests/updater.test.ts`):**
+  - Paketlenmiş modda ana aksiyon düğmesi **`Güncelle ve Yeniden Başlat`** olarak güncellendi; indirme → çıkarma (`extracting`) → kurma (`installing`) → otomatik yeniden başlatma (`restarting`) aşamaları canlı ilerleme çubuğunda gösterilir.
+  - macOS `.zip` önceliği, `.app` yolu çözümleme, platform bazlı yerinde güncelleme uygunluğu ve tırnak/boşluk güvenli macOS/Windows/Linux swap betikleri için birim testleri eklendi.
+
 ### 2026-12-14 — Windows İçin VS Code Tarzı Tek Satırlı Pencere Başlık Çubuğu (TitleBarOverlay & Inline MenuBar)
 - **Electron Windows Frameless + WCO (`electron/main.ts`, `electron/preload.ts`, `shared/types.ts`):**
   - Windows (`win32`) üzerinde üst üste binen yerel OS başlık çubuğu ve yerel menü şeridi kaldırılarak `titleBarStyle: 'hidden'`, `autoHideMenuBar: true`, `setMenuBarVisibility(false)` ve yerel Windows 10/11 pencere kontrolleri + Snap Layouts destekli `titleBarOverlay` (`height: 35`) etkinleştirildi (macOS `hiddenInset` trafik ışıkları korundu).

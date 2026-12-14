@@ -170,7 +170,10 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
   const isWrongBranchBlocked = Boolean(
     lastApplyResult?.error?.startsWith('NOT_ON_MAIN_BRANCH:')
   );
-  const readyToRestart = Boolean(lastApplyResult?.ok && lastApplyResult.requiresRestart);
+  const autoRestarting = Boolean(lastApplyResult?.ok && lastApplyResult.autoRestarting);
+  const readyToRestart = Boolean(
+    lastApplyResult?.ok && lastApplyResult.requiresRestart && !lastApplyResult.autoRestarting
+  );
 
   const channelOptions = useMemo(() => {
     const list: {
@@ -221,9 +224,14 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
       stashing: { tr: 'Yerel değişiklikler saklanıyor…', en: 'Stashing local changes…' },
       fetching: { tr: "GitHub origin/main commit'leri alınıyor…", en: 'Fetching origin/main from GitHub…' },
       pulling: { tr: 'origin/main değişiklikleri çekiliyor…', en: 'Pulling origin/main…' },
-      installing: { tr: 'Bağımlılıklar güncelleniyor…', en: 'Installing dependencies…' },
+      installing: { tr: 'Güncelleme uygulanıyor…', en: 'Installing update…' },
+      extracting: { tr: 'Güncelleme paketi açılıyor…', en: 'Extracting update package…' },
       building: { tr: 'Kalemlique yeniden derleniyor…', en: 'Rebuilding Kalemlique…' },
-      downloading: { tr: 'Sürüm paketi indiriliyor…', en: 'Downloading release package…' },
+      downloading: { tr: 'Güncelleme paketi indiriliyor…', en: 'Downloading update package…' },
+      restarting: {
+        tr: 'Güncelleme kuruldu — Kalemlique yeniden başlatılıyor…',
+        en: 'Update installed — restarting Kalemlique…',
+      },
       ready: { tr: 'Güncelleme tamamlandı', en: 'Update ready' },
       error: { tr: 'Güncelleme başarısız oldu', en: 'Update failed' },
     };
@@ -231,6 +239,17 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
   }, [locale, updateProgress]);
 
   const statusMeta = useMemo(() => {
+    if (autoRestarting) {
+      return {
+        tone: 'success' as const,
+        title: isEn
+          ? 'Update installed — restarting Kalemlique…'
+          : 'Güncelleme kuruldu — Kalemlique yeniden başlatılıyor…',
+        subtitle: isEn
+          ? `Applying ${lastApplyResult?.installedVersion || 'the new release'} in place. Kalemlique will reopen automatically.`
+          : `${lastApplyResult?.installedVersion || 'Yeni sürüm'} doğrudan mevcut uygulamanın üzerine kuruluyor. Kalemlique otomatik olarak yeniden açılacak.`,
+      };
+    }
     if (readyToRestart) {
       return {
         tone: 'success' as const,
@@ -364,6 +383,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
         updateCheck.error || (isEn ? 'Network or GitHub API error.' : 'Ağ veya GitHub API hatası.'),
     };
   }, [
+    autoRestarting,
     readyToRestart,
     lastApplyResult,
     checkingUpdates,
@@ -464,7 +484,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-start gap-2.5 min-w-0">
             <div className="mt-0.5 shrink-0">
-              {checkingUpdates || applyingUpdate ? (
+              {checkingUpdates || applyingUpdate || autoRestarting ? (
                 <Loader2 size={16} className="animate-spin text-[var(--accent)]" />
               ) : statusMeta.tone === 'success' ? (
                 <CheckCircle2 size={16} className="text-emerald-500" />
@@ -500,7 +520,12 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
-            {readyToRestart ? (
+            {autoRestarting ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-500/15 text-emerald-500 text-xs font-medium">
+                <Loader2 size={13} className="animate-spin" />
+                <span>{isEn ? 'Restarting…' : 'Yeniden başlatılıyor…'}</span>
+              </span>
+            ) : readyToRestart ? (
               <button
                 type="button"
                 onClick={() => onRelaunchApp()}
@@ -547,6 +572,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
                               assetUrl: recommendedAsset.downloadUrl,
                               assetApiUrl: recommendedAsset.apiUrl,
                               assetName: recommendedAsset.name,
+                              targetVersion: latestRelease.tagName,
                             })
                           : onOpenExternalUrl(latestRelease.htmlUrl)
                       }
@@ -555,9 +581,13 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
                       <Download size={12} />
                       <span>
                         {recommendedAsset
-                          ? isEn
-                            ? `Download ${latestRelease.tagName} (${formatBytes(recommendedAsset.size)})`
-                            : `${latestRelease.tagName} İndir (${formatBytes(recommendedAsset.size)})`
+                          ? effectiveInfo?.isPackaged
+                            ? isEn
+                              ? `Update & Restart (${latestRelease.tagName})`
+                              : `${latestRelease.tagName} Güncelle ve Yeniden Başlat`
+                            : isEn
+                              ? `Download ${latestRelease.tagName} (${formatBytes(recommendedAsset.size)})`
+                              : `${latestRelease.tagName} İndir (${formatBytes(recommendedAsset.size)})`
                           : isEn
                             ? 'Open Release on GitHub'
                             : "Sürümü GitHub'da Aç"}
@@ -772,6 +802,8 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
                               assetUrl: asset.downloadUrl,
                               assetApiUrl: asset.apiUrl,
                               assetName: asset.name,
+                              targetVersion: latestRelease.tagName,
+                              manualDownloadOnly: !isRec,
                             })
                           }
                           className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] transition cursor-pointer disabled:opacity-50 ${
