@@ -1,23 +1,33 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import { TextSelection } from '@tiptap/pm/state';
-import { deleteTopLevelBlocks } from './blockOps';
+import {
+  deleteTopLevelBlocks,
+  moveTopLevelBlocks,
+} from './blockOps';
 import StarterKit from '@tiptap/starter-kit';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCursor from '@tiptap/extension-collaboration-cursor';
 import Placeholder from '@tiptap/extension-placeholder';
-import TaskList from '@tiptap/extension-task-list';
-import TaskItem from '@tiptap/extension-task-item';
 import Link from '@tiptap/extension-link';
 import Highlight from '@tiptap/extension-highlight';
 import type { NoteDocument, NoteFrontmatter, NoteSummary } from '@shared/types';
 import { parseFrontmatter, serializeFrontmatter } from '@shared/frontmatter';
 import {
   containsMarkdownTable,
-  markdownToHtml,
+  flattenListsToBlocksHtml,
+  markdownToNotionHtml,
   parseMarkdownTableHeaderPair,
   tiptapDocToMarkdown,
 } from '@/lib/markdown';
+import {
+  BulletItemNode,
+  NotionListCommandsExtension,
+  OrderedItemNode,
+  TodoItemNode,
+} from './extensions/NotionListBlocks';
+import { AutoPairsExtension } from './extensions/AutoPairsExtension';
+import { NotionShortcutsExtension, UnderlineMark } from './extensions/NotionShortcuts';
 import {
   KalemTable,
   KalemTableCell,
@@ -88,10 +98,12 @@ import {
   Check,
   CheckSquare,
   ChevronRight,
+  ChevronRightSquare,
   Code,
   Columns3,
   Copy,
   FilePlus2,
+  Flame,
   GripVertical,
   Heading1,
   Heading2,
@@ -101,6 +113,7 @@ import {
   Italic,
   Link2,
   List,
+  ListOrdered,
   MoreHorizontal,
   MoveVertical,
   Palette,
@@ -115,6 +128,7 @@ import {
   TableCellsSplit,
   Trash2,
   Type,
+  Underline,
   Unlink,
   X,
 } from 'lucide-react';
@@ -356,6 +370,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const bubbleRef = useRef<HTMLDivElement | null>(null);
   const linkInputOpenRef = useRef(false);
   const linkRangeRef = useRef<{ from: number; to: number } | null>(null);
+  const lastColorRef = useRef<{ kind: 'text' | 'bg'; color: NotionColorId } | null>(null);
   linkInputOpenRef.current = linkInputOpen;
 
   const closeHeaderPickers = useCallback(() => {
@@ -451,7 +466,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         }
         provider.runSeedTransaction(() => {
           suppressEditorChangeRef.current = true;
-          ed.commands.setContent(markdownToHtml(noteContentRef.current), false);
+          ed.commands.setContent(markdownToNotionHtml(noteContentRef.current), false);
           suppressEditorChangeRef.current = false;
         });
       },
@@ -603,9 +618,23 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     (ed: ReturnType<typeof useEditor>, choice: WikilinkChoice) => {
       const active = triggerRef.current;
       if (!ed || !active) return;
+      // Consume trailing auto-closed `]]` or `]` inserted by AutoPairsExtension
+      let deleteTo = active.rangeTo;
+      const docSize = ed.state.doc.content.size;
+      const afterTwo = ed.state.doc.textBetween(
+        active.rangeTo,
+        Math.min(active.rangeTo + 2, docSize),
+        '',
+        ''
+      );
+      if (afterTwo === ']]') {
+        deleteTo = active.rangeTo + 2;
+      } else if (afterTwo.startsWith(']')) {
+        deleteTo = active.rangeTo + 1;
+      }
       ed.chain()
         .focus()
-        .deleteRange({ from: active.rangeFrom, to: active.rangeTo })
+        .deleteRange({ from: active.rangeFrom, to: deleteTo })
         .insertWikilink({ target: choice.target, label: choice.target })
         .run();
       setTrigger(null);
@@ -660,6 +689,95 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     }
   }, []);
 
+  const openLinkPopoverForSelection = useCallback((): boolean => {
+    const ed = editorRef.current;
+    if (!ed || ed.isDestroyed || readOnly) return false;
+    const { from, to } = ed.state.selection;
+    if (from === to && !ed.isActive('link')) return false;
+    linkRangeRef.current = { from, to };
+    const existingHref = (ed.getAttributes('link')?.href as string | undefined) || '';
+    setLinkUrlInput(existingHref);
+    setBubbleColorOpen(false);
+    try {
+      const fromCoords = ed.view.coordsAtPos(from);
+      const toCoords = ed.view.coordsAtPos(to);
+      const midX = (fromCoords.left + toCoords.right) / 2;
+      setBubble({
+        top: Math.max(48, fromCoords.top - 46),
+        left: Math.min(Math.max(180, midX), window.innerWidth - 180),
+      });
+    } catch {
+      setBubble({ top: 96, left: Math.round(window.innerWidth / 2) });
+    }
+    setLinkInputOpen(true);
+    return true;
+  }, [readOnly]);
+
+  const openBlockMenuForCursor = useCallback((): boolean => {
+    const ed = editorRef.current;
+    const container = editorContainerRef.current;
+    if (!ed || ed.isDestroyed || !container || readOnly) return false;
+    const { selection, doc } = ed.state;
+    if (selection.$from.depth < 1) return false;
+    const idx = selection.$from.index(0);
+    if (idx < 0 || idx >= doc.childCount) return false;
+    const proseEl = container.querySelector('.ProseMirror');
+    const childEl = proseEl?.children[idx] as HTMLElement | undefined;
+    if (!childEl) return false;
+    let blockPos = 0;
+    for (let i = 0; i < idx; i++) blockPos += doc.child(i).nodeSize;
+    const node = doc.child(idx);
+    const containerRect = container.getBoundingClientRect();
+    const targetRect = childEl.getBoundingClientRect();
+    const scrollerRect = scrollerRef.current?.getBoundingClientRect();
+    const minLeft = scrollerRect ? scrollerRect.left - containerRect.left + 6 : -46;
+    const rawLeft = targetRect.left - containerRect.left - 46;
+    setHoveredBlock({
+      top: targetRect.top - containerRect.top + 3,
+      left: Math.max(minLeft, rawLeft),
+      pos: blockPos,
+      nodeSize: node.nodeSize,
+      index: idx,
+    });
+    setSelectedBlockIndices([idx]);
+    setBlockMenuOpen(true);
+    setTurnIntoOpen(false);
+    setBlockColorOpen(false);
+    return true;
+  }, [readOnly]);
+
+  const applyLastUsedColor = useCallback((): boolean => {
+    const ed = editorRef.current;
+    const last = lastColorRef.current;
+    if (!ed || ed.isDestroyed || readOnly || !last) return false;
+    const { selection, doc } = ed.state;
+    if (!selection.empty) {
+      if (last.kind === 'text') {
+        return ed.chain().focus().setTextColor(last.color).run();
+      }
+      return ed.chain().focus().setTextBg(last.color).run();
+    }
+    if (selection.$from.depth >= 1) {
+      const idx = selection.$from.index(0);
+      if (idx >= 0 && idx < doc.childCount) {
+        let blockPos = 0;
+        for (let i = 0; i < idx; i++) blockPos += doc.child(i).nodeSize;
+        if (last.kind === 'text') {
+          return ed.chain().focus().setBlockColorAtPos(blockPos, last.color).run();
+        }
+        return ed.chain().focus().setBlockBgAtPos(blockPos, last.color).run();
+      }
+    }
+    return false;
+  }, [readOnly]);
+
+  const openLinkPopoverRef = useRef(openLinkPopoverForSelection);
+  openLinkPopoverRef.current = openLinkPopoverForSelection;
+  const openBlockMenuRef = useRef(openBlockMenuForCursor);
+  openBlockMenuRef.current = openBlockMenuForCursor;
+  const applyLastColorRef = useRef(applyLastUsedColor);
+  applyLastColorRef.current = applyLastUsedColor;
+
   const editor = useEditor(
     {
       editable: !readOnly,
@@ -667,6 +785,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         StarterKit.configure({
           heading: { levels: [1, 2, 3] },
           codeBlock: false,
+          bulletList: false,
+          orderedList: false,
+          listItem: false,
           ...(activeCollabProvider ? { history: false } : {}),
         }),
         ...(activeCollabProvider
@@ -684,10 +805,37 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             ]
           : []),
         CodeBlockNode,
+        BulletItemNode,
+        OrderedItemNode,
+        TodoItemNode,
+        NotionListCommandsExtension,
+        UnderlineMark,
+        AutoPairsExtension,
+        NotionShortcutsExtension.configure({
+          onOpenLinkPopover: () => openLinkPopoverRef.current(),
+          onOpenBlockMenu: () => openBlockMenuRef.current(),
+          onApplyLastColor: () => applyLastColorRef.current(),
+          isPopupOpen: () => Boolean(triggerRef.current),
+          onSelectCurrentBlock: (blockIndex) => {
+            if (selectedBlockIndicesRef.current.length > 0) return false;
+            setSelectedBlockIndices([blockIndex]);
+            editorRef.current?.commands.blur();
+            return true;
+          },
+        }),
       Placeholder.configure({
         placeholder: ({ node, pos, editor: ed }) => {
           const en = localeRef.current === 'en';
-          if (node.type.name === 'heading') return en ? 'Heading' : 'Başlık';
+          if (node.type.name === 'heading') {
+            const lvl = Number(node.attrs?.level) || 1;
+            return en ? `Heading ${lvl}` : `Başlık ${lvl}`;
+          }
+          if (node.type.name === 'bulletItem' || node.type.name === 'orderedItem') {
+            return en ? 'List' : 'Liste';
+          }
+          if (node.type.name === 'todoItem') {
+            return en ? 'To-do' : 'Yapılacak';
+          }
           if (node.type.name !== 'paragraph') return '';
           try {
             const $pos = ed.state.doc.resolve(pos);
@@ -709,8 +857,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         },
         includeChildren: true,
       }),
-      TaskList,
-      TaskItem.configure({ nested: true }),
       KalemTable,
       KalemTableRow,
       KalemTableHeader,
@@ -731,8 +877,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       ColumnsNode,
       ColumnNode,
     ],
-    content: activeCollabProvider ? undefined : markdownToHtml(note.content),
+    content: activeCollabProvider ? undefined : markdownToNotionHtml(note.content),
     editorProps: {
+      transformPastedHTML: (html) => flattenListsToBlocksHtml(html),
       handleKeyDown: (view, event) => {
         const active = triggerRef.current;
         if (!active) {
@@ -762,13 +909,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             return true;
           }
 
-          // 2. Backspace at start of a block right below an Inline Base / Table / Image / File -> NEVER delete that block above!
+          // 2. Backspace at start of a paragraph right below an Inline Base / Table / Image / File -> NEVER delete that block above!
           if (
             event.key === 'Backspace' &&
             selection.empty &&
             $from.parentOffset === 0 &&
             $from.depth === 1 &&
-            $from.index(0) > 0
+            $from.index(0) > 0 &&
+            $from.parent.type.name === 'paragraph'
           ) {
             const curIdx = $from.index(0);
             const prevNode = doc.child(curIdx - 1);
@@ -1056,7 +1204,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           containsMarkdownTable(plainText)
         ) {
           event.preventDefault();
-          const html = markdownToHtml(plainText);
+          const html = markdownToNotionHtml(plainText);
           currentEditor.chain().focus().insertContent(html).run();
           return true;
         }
@@ -1246,7 +1394,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     if (activeCollabProvider.needsSeed) {
       activeCollabProvider.runSeedTransaction(() => {
         suppressEditorChangeRef.current = true;
-        editor.commands.setContent(markdownToHtml(noteContentRef.current), false);
+        editor.commands.setContent(markdownToNotionHtml(noteContentRef.current), false);
         suppressEditorChangeRef.current = false;
       });
     }
@@ -1316,7 +1464,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       const nextMd = note.content.trim();
       if (currentMd !== nextMd) {
         suppressEditorChangeRef.current = true;
-        editor.commands.setContent(markdownToHtml(note.content), false);
+        editor.commands.setContent(markdownToNotionHtml(note.content), false);
         suppressEditorChangeRef.current = false;
       }
     }
@@ -1347,7 +1495,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       const nextMd = note.content.trim();
       if (currentMd !== nextMd) {
         suppressEditorChangeRef.current = true;
-        editor.commands.setContent(markdownToHtml(note.content), false);
+        editor.commands.setContent(markdownToNotionHtml(note.content), false);
         suppressEditorChangeRef.current = false;
         setRawText(note.raw);
       }
@@ -1386,7 +1534,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       const currentMd = tiptapDocToMarkdown(editor.state.doc).trim();
       if (currentMd !== parsed.content.trim()) {
         suppressEditorChangeRef.current = true;
-        editor.commands.setContent(markdownToHtml(parsed.content), false);
+        editor.commands.setContent(markdownToNotionHtml(parsed.content), false);
         suppressEditorChangeRef.current = false;
       }
     }
@@ -1766,6 +1914,20 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         e.preventDefault();
         e.stopPropagation();
         handleDuplicateSelectedBlocks();
+      } else if (
+        (e.metaKey || e.ctrlKey) &&
+        e.shiftKey &&
+        (e.key === 'ArrowUp' || e.key === 'ArrowDown')
+      ) {
+        if (!editor || selectedBlockIndicesRef.current.length === 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const dir = e.key === 'ArrowUp' ? 'up' : 'down';
+        const res = moveTopLevelBlocks(editor.state, selectedBlockIndicesRef.current, dir);
+        if (res) {
+          editor.view.dispatch(res.tr.scrollIntoView());
+          setSelectedBlockIndices(res.newIndices);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
@@ -1952,11 +2114,34 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       }
     };
 
-    const onPointerUp = () => {
+    const onPointerUp = (ev: PointerEvent) => {
       const didMarquee = isMarquee;
       cleanup();
       if (!didMarquee && selectedBlockIndicesRef.current.length > 0) {
         clearBlockSelection();
+        return;
+      }
+      // Notion comfort: clicking empty canvas space below the last block focuses or appends a paragraph
+      if (!didMarquee && !readOnly && editor && !editor.isDestroyed) {
+        const lastChild = proseEl.lastElementChild as HTMLElement | null;
+        if (lastChild) {
+          const lastRect = lastChild.getBoundingClientRect();
+          if (ev.clientY > lastRect.bottom + 8) {
+            const doc = editor.state.doc;
+            const lastNode = doc.lastChild;
+            if (lastNode && lastNode.type.name === 'paragraph' && lastNode.content.size === 0) {
+              editor.chain().focus('end').run();
+            } else {
+              const endPos = doc.content.size;
+              editor
+                .chain()
+                .focus()
+                .insertContentAt(endPos, { type: 'paragraph' })
+                .setTextSelection(endPos + 1)
+                .run();
+            }
+          }
+        }
       }
     };
 
@@ -2141,27 +2326,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   const handleMoveBlock = (direction: 'up' | 'down') => {
     if (!editor || !hoveredBlock) return;
-    const doc = editor.state.doc;
-    const blocks: { pos: number; size: number; json: ReturnType<typeof doc.toJSON> }[] = [];
-    doc.forEach((child, offset) => {
-      blocks.push({ pos: offset, size: child.nodeSize, json: child.toJSON() });
-    });
-    const idx = blocks.findIndex((b) => b.pos === hoveredBlock.pos);
-    if (idx === -1) return;
-    const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
-    if (swapIdx < 0 || swapIdx >= blocks.length) return;
-
-    const reordered = [...blocks];
-    const [moved] = reordered.splice(idx, 1);
-    reordered.splice(swapIdx, 0, moved);
-
-    editor.commands.setContent(
-      {
-        type: 'doc',
-        content: reordered.map((b) => b.json),
-      },
-      true
-    );
+    const result = moveTopLevelBlocks(editor.state, [hoveredBlock.index], direction);
+    if (result) {
+      editor.view.dispatch(result.tr.scrollIntoView());
+    }
     closeBlockMenu();
   };
 
@@ -2889,7 +3057,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
                           {turnIntoOpen && (
                             <div
-                              className="absolute left-full top-0 ml-1 w-44 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-xs z-50"
+                              className="absolute left-full top-0 ml-1 w-52 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-xs z-50"
                               style={{ boxShadow: 'var(--shadow-lg)' }}
                             >
                               <button
@@ -2900,10 +3068,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                                     closeBlockMenu();
                                   }
                                 }}
-                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
                               >
-                                <Type size={13} className="text-[var(--text-secondary)]" />{' '}
-                                {isEn ? 'Text' : 'Metin'}
+                                <span className="flex items-center gap-2">
+                                  <Type size={13} className="text-[var(--text-secondary)]" />
+                                  {isEn ? 'Text' : 'Metin'}
+                                </span>
+                                <span className="text-[10px] opacity-55 font-mono">⌘⌥0</span>
                               </button>
                               <button
                                 type="button"
@@ -2913,10 +3084,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                                     closeBlockMenu();
                                   }
                                 }}
-                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
                               >
-                                <Heading1 size={13} className="text-[var(--text-secondary)]" />{' '}
-                                {isEn ? 'Heading 1' : 'Başlık 1'}
+                                <span className="flex items-center gap-2">
+                                  <Heading1 size={13} className="text-[var(--text-secondary)]" />
+                                  {isEn ? 'Heading 1' : 'Başlık 1'}
+                                </span>
+                                <span className="text-[10px] opacity-55 font-mono">⌘⌥1</span>
                               </button>
                               <button
                                 type="button"
@@ -2926,10 +3100,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                                     closeBlockMenu();
                                   }
                                 }}
-                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
                               >
-                                <Heading2 size={13} className="text-[var(--text-secondary)]" />{' '}
-                                {isEn ? 'Heading 2' : 'Başlık 2'}
+                                <span className="flex items-center gap-2">
+                                  <Heading2 size={13} className="text-[var(--text-secondary)]" />
+                                  {isEn ? 'Heading 2' : 'Başlık 2'}
+                                </span>
+                                <span className="text-[10px] opacity-55 font-mono">⌘⌥2</span>
                               </button>
                               <button
                                 type="button"
@@ -2939,10 +3116,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                                     closeBlockMenu();
                                   }
                                 }}
-                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
                               >
-                                <Heading3 size={13} className="text-[var(--text-secondary)]" />{' '}
-                                {isEn ? 'Heading 3' : 'Başlık 3'}
+                                <span className="flex items-center gap-2">
+                                  <Heading3 size={13} className="text-[var(--text-secondary)]" />
+                                  {isEn ? 'Heading 3' : 'Başlık 3'}
+                                </span>
+                                <span className="text-[10px] opacity-55 font-mono">⌘⌥3</span>
                               </button>
                               <button
                                 type="button"
@@ -2952,10 +3132,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                                     closeBlockMenu();
                                   }
                                 }}
-                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
                               >
-                                <CheckSquare size={13} className="text-[var(--text-secondary)]" />{' '}
-                                {isEn ? 'To-do list' : 'Yapılacaklar'}
+                                <span className="flex items-center gap-2">
+                                  <CheckSquare size={13} className="text-[var(--text-secondary)]" />
+                                  {isEn ? 'To-do list' : 'Yapılacaklar'}
+                                </span>
+                                <span className="text-[10px] opacity-55 font-mono">⌘⌥4</span>
                               </button>
                               <button
                                 type="button"
@@ -2965,23 +3148,45 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                                     closeBlockMenu();
                                   }
                                 }}
-                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
                               >
-                                <List size={13} className="text-[var(--text-secondary)]" />{' '}
-                                {isEn ? 'Bulleted list' : 'Madde Listesi'}
+                                <span className="flex items-center gap-2">
+                                  <List size={13} className="text-[var(--text-secondary)]" />
+                                  {isEn ? 'Bulleted list' : 'Madde Listesi'}
+                                </span>
+                                <span className="text-[10px] opacity-55 font-mono">⌘⌥5</span>
                               </button>
                               <button
                                 type="button"
                                 onClick={() => {
                                   if (focusHoveredBlock()) {
-                                    editor.chain().focus().toggleBlockquote().run();
+                                    editor.chain().focus().toggleOrderedList().run();
                                     closeBlockMenu();
                                   }
                                 }}
-                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
                               >
-                                <Quote size={13} className="text-[var(--text-secondary)]" />{' '}
-                                {isEn ? 'Quote' : 'Alıntı'}
+                                <span className="flex items-center gap-2">
+                                  <ListOrdered size={13} className="text-[var(--text-secondary)]" />
+                                  {isEn ? 'Numbered list' : 'Numaralı Liste'}
+                                </span>
+                                <span className="text-[10px] opacity-55 font-mono">⌘⌥6</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (focusHoveredBlock()) {
+                                    editor.chain().focus().turnIntoToggle().run();
+                                    closeBlockMenu();
+                                  }
+                                }}
+                                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                              >
+                                <span className="flex items-center gap-2">
+                                  <ChevronRightSquare size={13} className="text-[var(--text-secondary)]" />
+                                  {isEn ? 'Toggle list' : 'Toggle Bloğu'}
+                                </span>
+                                <span className="text-[10px] opacity-55 font-mono">⌘⌥7</span>
                               </button>
                               <button
                                 type="button"
@@ -2991,10 +3196,44 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                                     closeBlockMenu();
                                   }
                                 }}
-                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
                               >
-                                <Code size={13} className="text-[var(--text-secondary)]" />{' '}
-                                {isEn ? 'Code block' : 'Kod Bloğu'}
+                                <span className="flex items-center gap-2">
+                                  <Code size={13} className="text-[var(--text-secondary)]" />
+                                  {isEn ? 'Code block' : 'Kod Bloğu'}
+                                </span>
+                                <span className="text-[10px] opacity-55 font-mono">⌘⌥8</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (focusHoveredBlock()) {
+                                    editor.chain().focus().toggleBlockquote().run();
+                                    closeBlockMenu();
+                                  }
+                                }}
+                                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                              >
+                                <span className="flex items-center gap-2">
+                                  <Quote size={13} className="text-[var(--text-secondary)]" />
+                                  {isEn ? 'Quote' : 'Alıntı'}
+                                </span>
+                                <span className="text-[10px] opacity-55 font-mono">⌘⌥9</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (focusHoveredBlock()) {
+                                    editor.chain().focus().setCallout({ calloutType: 'note', title: '' }).run();
+                                    closeBlockMenu();
+                                  }
+                                }}
+                                className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                              >
+                                <span className="flex items-center gap-2">
+                                  <Flame size={13} className="text-[var(--text-secondary)]" />
+                                  Callout
+                                </span>
                               </button>
                             </div>
                           )}
@@ -3035,6 +3274,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                                     activeTextColor={activeFg}
                                     activeBgColor={activeBg}
                                     onPickText={(c) => {
+                                      lastColorRef.current = { kind: 'text', color: c };
                                       editor
                                         .chain()
                                         .focus()
@@ -3043,6 +3283,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                                       closeBlockMenu();
                                     }}
                                     onPickBg={(bg) => {
+                                      lastColorRef.current = { kind: 'bg', color: bg };
                                       editor
                                         .chain()
                                         .focus()
@@ -3061,26 +3302,35 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         <button
                           type="button"
                           onClick={() => handleMoveBlock('up')}
-                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
                         >
-                          <ArrowUp size={13} className="text-[var(--text-secondary)]" />{' '}
-                          {isEn ? 'Move up' : 'Yukarı Taşı'}
+                          <span className="flex items-center gap-2">
+                            <ArrowUp size={13} className="text-[var(--text-secondary)]" />
+                            {isEn ? 'Move up' : 'Yukarı Taşı'}
+                          </span>
+                          <span className="text-[10px] opacity-55 font-mono">⌘⇧↑</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => handleMoveBlock('down')}
-                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
                         >
-                          <ArrowDown size={13} className="text-[var(--text-secondary)]" />{' '}
-                          {isEn ? 'Move down' : 'Aşağı Taşı'}
+                          <span className="flex items-center gap-2">
+                            <ArrowDown size={13} className="text-[var(--text-secondary)]" />
+                            {isEn ? 'Move down' : 'Aşağı Taşı'}
+                          </span>
+                          <span className="text-[10px] opacity-55 font-mono">⌘⇧↓</span>
                         </button>
                         <button
                           type="button"
                           onClick={handleDuplicateBlock}
-                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
                         >
-                          <Copy size={13} className="text-[var(--text-secondary)]" />{' '}
-                          {isEn ? 'Duplicate' : 'Çoğalt'}
+                          <span className="flex items-center gap-2">
+                            <Copy size={13} className="text-[var(--text-secondary)]" />
+                            {isEn ? 'Duplicate' : 'Çoğalt'}
+                          </span>
+                          <span className="text-[10px] opacity-55 font-mono">⌘D</span>
                         </button>
                         <div className="my-1 border-t border-[var(--vsc-border)]" />
                         <button
@@ -3549,13 +3799,25 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => editor.chain().focus().toggleUnderline().run()}
+                className={`p-1.5 rounded cursor-pointer ${
+                  editor.isActive('underline')
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                }`}
+                title={isEn ? 'Underline (⌘U)' : 'Altı Çizili (⌘U)'}
+              >
+                <Underline size={13} />
+              </button>
+              <button
+                type="button"
                 onClick={() => editor.chain().focus().toggleStrike().run()}
                 className={`p-1.5 rounded cursor-pointer ${
                   editor.isActive('strike')
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
                 }`}
-                title={isEn ? 'Strikethrough' : 'Üstü Çizili'}
+                title={isEn ? 'Strikethrough (⌘⇧S)' : 'Üstü Çizili (⌘⇧S)'}
               >
                 <Strikethrough size={13} />
               </button>
@@ -3567,7 +3829,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
                 }`}
-                title={isEn ? 'Inline Code' : 'Satır İçi Kod'}
+                title={isEn ? 'Inline Code (⌘E)' : 'Satır İçi Kod (⌘E)'}
               >
                 <Code size={13} />
               </button>
@@ -3614,10 +3876,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                             activeTextColor={activeTextColor}
                             activeBgColor={activeBgColor}
                             onPickText={(c) => {
+                              lastColorRef.current = { kind: 'text', color: c };
                               editor.chain().focus().setTextColor(c).run();
                               setBubbleColorOpen(false);
                             }}
                             onPickBg={(bg) => {
+                              lastColorRef.current = { kind: 'bg', color: bg };
                               editor.chain().focus().setTextBg(bg).run();
                               setBubbleColorOpen(false);
                             }}
@@ -3648,8 +3912,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
                 }`}
-                title={isEn ? 'Add Link' : 'Link Ekle'}
-                aria-label={isEn ? 'Add Link' : 'Link Ekle'}
+                title={isEn ? 'Add Link (⌘K)' : 'Link Ekle (⌘K)'}
+                aria-label={isEn ? 'Add Link (⌘K)' : 'Link Ekle (⌘K)'}
               >
                 <Link2 size={13} />
               </button>

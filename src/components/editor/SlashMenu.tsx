@@ -33,6 +33,7 @@ export interface SlashCommandItem {
   keywords: string[];
   group: string;
   groupEn: string;
+  shortcut?: string;
   icon: React.ComponentType<{ size?: number }>;
   run: (editor: Editor, locale?: ResolvedLocale) => void;
 }
@@ -47,6 +48,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     keywords: ['h1', 'heading', 'heading 1', 'baslik', 'title'],
     group: 'Temel Bloklar',
     groupEn: 'Basic Blocks',
+    shortcut: '#',
     icon: Heading1,
     run: (editor) => editor.chain().focus().toggleHeading({ level: 1 }).run(),
   },
@@ -59,6 +61,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     keywords: ['h2', 'heading', 'heading 2', 'baslik', 'alt', 'subheading'],
     group: 'Temel Bloklar',
     groupEn: 'Basic Blocks',
+    shortcut: '##',
     icon: Heading2,
     run: (editor) => editor.chain().focus().toggleHeading({ level: 2 }).run(),
   },
@@ -71,6 +74,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     keywords: ['h3', 'heading', 'heading 3', 'baslik', 'subheading'],
     group: 'Temel Bloklar',
     groupEn: 'Basic Blocks',
+    shortcut: '###',
     icon: Heading3,
     run: (editor) => editor.chain().focus().toggleHeading({ level: 3 }).run(),
   },
@@ -83,6 +87,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     keywords: ['todo', 'to-do', 'task', 'checklist', 'gorev', 'check', 'yapilacak'],
     group: 'Listeler',
     groupEn: 'Lists',
+    shortcut: '[]',
     icon: CheckSquare,
     run: (editor) => editor.chain().focus().toggleTaskList().run(),
   },
@@ -95,6 +100,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     keywords: ['ul', 'bullet', 'bulleted', 'list', 'liste', 'madde'],
     group: 'Listeler',
     groupEn: 'Lists',
+    shortcut: '-',
     icon: List,
     run: (editor) => editor.chain().focus().toggleBulletList().run(),
   },
@@ -107,6 +113,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     keywords: ['ol', 'number', 'numbered', 'ordered', 'list', 'numara', 'sirali'],
     group: 'Listeler',
     groupEn: 'Lists',
+    shortcut: '1.',
     icon: ListOrdered,
     run: (editor) => editor.chain().focus().toggleOrderedList().run(),
   },
@@ -132,6 +139,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     keywords: ['toggle', 'details', 'collapsible', 'dropdown', 'katlanabilir', 'acilir', 'collapse'],
     group: 'Gelişmiş Bloklar',
     groupEn: 'Advanced Blocks',
+    shortcut: '>>',
     icon: ChevronRightSquare,
     run: (editor, locale) =>
       editor
@@ -258,6 +266,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     keywords: ['quote', 'alinti', 'blockquote'],
     group: 'Biçimlendirme',
     groupEn: 'Formatting',
+    shortcut: '>',
     icon: Quote,
     run: (editor) => editor.chain().focus().toggleBlockquote().run(),
   },
@@ -270,6 +279,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     keywords: ['code', 'kod', 'snippet', 'pre'],
     group: 'Biçimlendirme',
     groupEn: 'Formatting',
+    shortcut: '```',
     icon: Code2,
     run: (editor) => editor.chain().focus().toggleCodeBlock().run(),
   },
@@ -282,6 +292,7 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     keywords: ['hr', 'divider', 'line', 'separator', 'cizgi', 'ayirici'],
     group: 'Biçimlendirme',
     groupEn: 'Formatting',
+    shortcut: '---',
     icon: Minus,
     run: (editor) => editor.chain().focus().setHorizontalRule().run(),
   },
@@ -381,8 +392,15 @@ export const SlashMenu: React.FC<SlashMenuProps> = ({
                   <Icon size={15} />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                    {isEn ? item.labelEn : item.label}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                      {isEn ? item.labelEn : item.label}
+                    </span>
+                    {item.shortcut && (
+                      <span className="text-[10px] font-mono-code text-[var(--text-muted)] opacity-75 shrink-0">
+                        {item.shortcut}
+                      </span>
+                    )}
                   </div>
                   <div className="text-[11px] text-[var(--text-muted)] truncate">
                     {isEn ? item.descriptionEn : item.description}

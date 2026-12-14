@@ -1,4 +1,159 @@
-import { Selection, type EditorState, type Transaction } from '@tiptap/pm/state';
+import { Selection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
+
+/**
+ * Returns the top-level doc child index offsets `{ index, pos, size }[]`.
+ */
+export function getTopLevelBlockOffsets(
+  doc: EditorState['doc']
+): { index: number; pos: number; size: number }[] {
+  const out: { index: number; pos: number; size: number }[] = [];
+  let cursor = 0;
+  for (let i = 0; i < doc.childCount; i++) {
+    const size = doc.child(i).nodeSize;
+    out.push({ index: i, pos: cursor, size });
+    cursor += size;
+  }
+  return out;
+}
+
+/**
+ * Returns the sorted top-level block indices touched by the current selection.
+ */
+export function getSelectedTopLevelBlockIndices(state: EditorState): number[] {
+  const { doc, selection } = state;
+  if (doc.childCount === 0) return [];
+  const startIdx = selection.$from.depth >= 1 ? selection.$from.index(0) : 0;
+  const endIdx = selection.$to.depth >= 1 ? selection.$to.index(0) : startIdx;
+  const from = Math.max(0, Math.min(startIdx, endIdx));
+  const to = Math.min(doc.childCount - 1, Math.max(startIdx, endIdx));
+  const out: number[] = [];
+  for (let i = from; i <= to; i++) out.push(i);
+  return out;
+}
+
+/**
+ * Moves one or more top-level blocks up or down by one slot, preserving the relative
+ * caret offset when a single block is moved via keyboard (`Cmd+Shift+Up/Down`).
+ */
+export function moveTopLevelBlocks(
+  state: EditorState,
+  indices: number[],
+  direction: 'up' | 'down'
+): { tr: Transaction; newIndices: number[] } | null {
+  const { doc, selection } = state;
+  const count = doc.childCount;
+  if (count <= 1 || indices.length === 0) return null;
+
+  const sorted = Array.from(new Set(indices))
+    .filter((i) => Number.isInteger(i) && i >= 0 && i < count)
+    .sort((a, b) => a - b);
+
+  if (sorted.length === 0) return null;
+
+  const first = sorted[0];
+  const last = sorted[sorted.length - 1];
+  if (direction === 'up' && first <= 0) return null;
+  if (direction === 'down' && last >= count - 1) return null;
+
+  const offsets = getTopLevelBlockOffsets(doc);
+  const targetSlot = direction === 'up' ? first - 1 : last + 2;
+  const movingNodes = sorted.map((i) => doc.child(i));
+  const removedBefore = sorted.filter((i) => i < targetSlot).length;
+  const adjustedSlot = targetSlot - removedBefore;
+
+  // Capture relative caret offset inside the anchor block before mutating
+  const anchorBlockIndex =
+    selection.$from.depth >= 1 ? selection.$from.index(0) : sorted[0];
+  const anchorInMoving = sorted.indexOf(anchorBlockIndex);
+  const anchorRelOffset =
+    anchorInMoving !== -1
+      ? Math.max(0, selection.from - offsets[anchorBlockIndex].pos)
+      : 1;
+  const selectionSpan = Math.max(0, selection.to - selection.from);
+
+  const tr = state.tr;
+  for (let k = sorted.length - 1; k >= 0; k--) {
+    const entry = offsets[sorted[k]];
+    tr.delete(entry.pos, entry.pos + entry.size);
+  }
+
+  let insertPos = 0;
+  for (let i = 0; i < adjustedSlot && i < tr.doc.childCount; i++) {
+    insertPos += tr.doc.child(i).nodeSize;
+  }
+
+  for (let k = movingNodes.length - 1; k >= 0; k--) {
+    tr.insert(insertPos, movingNodes[k]);
+  }
+
+  const newIndices = movingNodes.map((_n, idx) => adjustedSlot + idx);
+
+  // Restore cursor inside the moved block so repeated Cmd+Shift+Up/Down works smoothly
+  try {
+    const newOffsets = getTopLevelBlockOffsets(tr.doc);
+    const targetNewIdx =
+      anchorInMoving !== -1 ? newIndices[anchorInMoving] : newIndices[0];
+    const targetEntry = newOffsets[targetNewIdx];
+    if (targetEntry) {
+      const nextFrom = Math.min(
+        targetEntry.pos + anchorRelOffset,
+        targetEntry.pos + targetEntry.size - 1
+      );
+      const nextTo = Math.min(nextFrom + selectionSpan, tr.doc.content.size);
+      if (selectionSpan > 0 && nextTo > nextFrom) {
+        tr.setSelection(TextSelection.create(tr.doc, nextFrom, nextTo));
+      } else {
+        tr.setSelection(Selection.near(tr.doc.resolve(Math.max(0, nextFrom))));
+      }
+    }
+  } catch {
+    // keep ProseMirror fallback selection
+  }
+
+  return { tr, newIndices };
+}
+
+/**
+ * Duplicates one or more top-level blocks immediately after the last block in `indices`.
+ * Places cursor cleanly inside the duplicated copy (Notion `Cmd+D` behavior).
+ */
+export function duplicateTopLevelBlocks(
+  state: EditorState,
+  indices: number[]
+): { tr: Transaction; newIndices: number[] } | null {
+  const { doc } = state;
+  const count = doc.childCount;
+  if (count === 0 || indices.length === 0) return null;
+
+  const sorted = Array.from(new Set(indices))
+    .filter((i) => Number.isInteger(i) && i >= 0 && i < count)
+    .sort((a, b) => a - b);
+
+  if (sorted.length === 0) return null;
+
+  const offsets = getTopLevelBlockOffsets(doc);
+  const nodes = sorted.map((i) => doc.child(i));
+  const lastEntry = offsets[sorted[sorted.length - 1]];
+  if (!lastEntry) return null;
+
+  const insertPos = lastEntry.pos + lastEntry.size;
+  const tr = state.tr;
+  for (let k = nodes.length - 1; k >= 0; k--) {
+    tr.insert(insertPos, nodes[k]);
+  }
+
+  const startNew = sorted[sorted.length - 1] + 1;
+  const newIndices = nodes.map((_n, idx) => startNew + idx);
+
+  try {
+    const safePos = Math.min(insertPos + 1, tr.doc.content.size);
+    tr.setSelection(Selection.near(tr.doc.resolve(safePos)));
+  } catch {
+    // ignore
+  }
+
+  return { tr, newIndices };
+}
 
 /**
  * Deletes one or more top-level blocks from a ProseMirror document by child index.

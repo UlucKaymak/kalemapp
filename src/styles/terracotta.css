@@ -525,6 +525,106 @@ body,
   margin: 0.15rem 0;
 }
 
+/* ========================================================
+   NOTION INDEPENDENT FLAT LIST BLOCKS (Bullet, Numbered, To-do)
+   Each item is a standalone top-level ProseMirror block with
+   per-item drag handle, selection, color, and indentation.
+   ======================================================== */
+.terracota-editor .ProseMirror .notion-list-block {
+  position: relative;
+  min-height: 1.65em;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  margin-top: 1px;
+  margin-bottom: 1px;
+  border-radius: 4px;
+}
+
+.terracota-editor .ProseMirror .notion-bullet-item,
+.terracota-editor .ProseMirror .notion-ordered-item {
+  padding-left: calc(1.55rem + var(--list-indent, 0) * 1.5rem);
+}
+
+.terracota-editor .ProseMirror .notion-bullet-item::before {
+  content: '•';
+  position: absolute;
+  left: calc(0.18rem + var(--list-indent, 0) * 1.5rem);
+  top: 1px;
+  width: 1.2rem;
+  text-align: center;
+  font-size: 1.2em;
+  line-height: 1.32;
+  color: var(--text-primary);
+  pointer-events: none;
+  user-select: none;
+}
+
+.terracota-editor .ProseMirror .notion-bullet-item[data-bullet-level="1"]::before {
+  content: '◦';
+  font-size: 1.15em;
+}
+
+.terracota-editor .ProseMirror .notion-bullet-item[data-bullet-level="2"]::before {
+  content: '▪';
+  font-size: 0.9em;
+  top: 3px;
+}
+
+.terracota-editor .ProseMirror .notion-ordered-item::before {
+  content: attr(data-list-marker);
+  position: absolute;
+  left: calc(var(--list-indent, 0) * 1.5rem);
+  top: 2px;
+  min-width: 1.3rem;
+  padding-right: 0.18rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.96em;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  pointer-events: none;
+  user-select: none;
+}
+
+.terracota-editor .ProseMirror .notion-todo-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding-left: calc(var(--list-indent, 0) * 1.5rem);
+}
+
+.terracota-editor .ProseMirror .notion-todo-check-wrap {
+  flex: 0 0 auto;
+  margin-top: 0.24rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+}
+
+.terracota-editor .ProseMirror .notion-todo-content {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.terracota-editor .ProseMirror .notion-todo-item[data-checked="true"] .notion-todo-content {
+  text-decoration: line-through;
+  text-decoration-color: var(--text-muted);
+  color: var(--text-muted);
+  transition: color 0.14s ease;
+}
+
+.terracota-editor .ProseMirror .notion-list-block.is-empty::after {
+  content: attr(data-placeholder);
+  position: absolute;
+  left: calc(1.55rem + var(--list-indent, 0) * 1.5rem);
+  top: 2px;
+  color: var(--text-muted);
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.72;
+}
+
 .terracota-editor .ProseMirror ul[data-type="taskList"] {
   list-style: none;
   padding-left: 0;
@@ -708,6 +808,12 @@ body,
   color: inherit;
   padding: 0.05em 0.2em;
   border-radius: 3px;
+}
+
+.terracota-editor .ProseMirror u {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1.25px;
 }
 
 .terracota-editor .ProseMirror a {

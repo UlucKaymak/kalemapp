@@ -1,6 +1,11 @@
 import { marked } from 'marked';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import { decodeHtmlEntities, parseWikilinkInner } from '@shared/frontmatter';
+import {
+  clampListIndent,
+  computeOrderedNumbersForSiblings,
+  isNotionListBlockName,
+} from '../components/editor/extensions/NotionListBlocks';
 
 marked.setOptions({
   gfm: true,
@@ -308,13 +313,288 @@ function applyBlockStyleCommentsInHtml(html: string): string {
   );
 }
 
-export function markdownToHtml(markdown: string): string {
+function flattenListsWithDom(html: string): string {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(html, 'text/html');
+
+  const flattenListEl = (listEl: Element, indent: number, out: HTMLElement[]) => {
+    const isOrdered = listEl.tagName === 'OL';
+    const isTaskList = listEl.getAttribute('data-type') === 'taskList';
+    const startAttr = isOrdered ? Number(listEl.getAttribute('start') || '1') : 1;
+    const startVal = Number.isFinite(startAttr) && startAttr > 1 ? Math.floor(startAttr) : null;
+    let isFirstLi = true;
+
+    const outerColor = listEl.getAttribute('data-block-color');
+    const outerBg = listEl.getAttribute('data-block-bg');
+
+    for (const child of Array.from(listEl.children)) {
+      if (child.tagName !== 'LI') continue;
+      const li = child;
+
+      let isTodo = isTaskList || li.getAttribute('data-type') === 'taskItem';
+      let checked = li.getAttribute('data-checked') === 'true';
+
+      const directCheckbox = li.querySelector(
+        ':scope > input[type="checkbox"], :scope > p > input[type="checkbox"]'
+      );
+      if (directCheckbox) {
+        isTodo = true;
+        checked = directCheckbox.hasAttribute('checked');
+        directCheckbox.remove();
+      }
+
+      const nestedLists: Element[] = [];
+      const inlineFrag = doc.createDocumentFragment();
+      let firstParagraphConsumed = false;
+
+      for (const node of Array.from(li.childNodes)) {
+        if (node.nodeType === Node.ELEMENT_NODE) {
+          const el = node as Element;
+          if (el.tagName === 'UL' || el.tagName === 'OL') {
+            nestedLists.push(el);
+            continue;
+          }
+          if (el.tagName === 'P') {
+            if (firstParagraphConsumed) {
+              inlineFrag.appendChild(doc.createElement('br'));
+            }
+            firstParagraphConsumed = true;
+            while (el.firstChild) {
+              inlineFrag.appendChild(el.firstChild);
+            }
+            continue;
+          }
+          if (el.tagName === 'LABEL' && isTodo && el.querySelector('input[type="checkbox"]')) {
+            continue;
+          }
+          if (el.tagName === 'DIV' && isTodo && li.getAttribute('data-type') === 'taskItem') {
+            for (const inner of Array.from(el.childNodes)) {
+              if (
+                inner.nodeType === Node.ELEMENT_NODE &&
+                ((inner as Element).tagName === 'UL' || (inner as Element).tagName === 'OL')
+              ) {
+                nestedLists.push(inner as Element);
+              } else if (inner.nodeType === Node.ELEMENT_NODE && (inner as Element).tagName === 'P') {
+                if (firstParagraphConsumed) inlineFrag.appendChild(doc.createElement('br'));
+                firstParagraphConsumed = true;
+                while (inner.firstChild) inlineFrag.appendChild(inner.firstChild);
+              } else {
+                inlineFrag.appendChild(inner);
+              }
+            }
+            continue;
+          }
+        }
+        inlineFrag.appendChild(node);
+      }
+
+      // Extract optional leading <!-- block-style: color=... bg=... --> comment inside the list item
+      let itemColor = li.getAttribute('data-block-color') || outerColor;
+      let itemBg = li.getAttribute('data-block-bg') || outerBg;
+      for (const n of Array.from(inlineFrag.childNodes)) {
+        if (n.nodeType === Node.TEXT_NODE && !(n.textContent || '').trim()) {
+          continue;
+        }
+        if (n.nodeType === Node.COMMENT_NODE) {
+          const spec = (n.textContent || '').trim();
+          const m = spec.match(/^block-style:\s*(.+)$/i);
+          if (m) {
+            const cMatch = m[1].match(/\bcolor=([a-z]+)\b/i);
+            const bMatch = m[1].match(/\bbg=([a-z]+)\b/i);
+            if (cMatch) itemColor = cMatch[1].toLowerCase();
+            if (bMatch) itemBg = bMatch[1].toLowerCase();
+            n.parentNode?.removeChild(n);
+          }
+        }
+        break;
+      }
+
+      if (inlineFrag.firstChild && inlineFrag.firstChild.nodeType === Node.TEXT_NODE) {
+        inlineFrag.firstChild.textContent = (inlineFrag.firstChild.textContent || '').replace(
+          /^\s+/,
+          ''
+        );
+      }
+      if (inlineFrag.lastChild && inlineFrag.lastChild.nodeType === Node.TEXT_NODE) {
+        inlineFrag.lastChild.textContent = (inlineFrag.lastChild.textContent || '').replace(
+          /\n+$/,
+          ''
+        );
+      }
+
+      const clampedIndent = clampListIndent(indent);
+      const itemDiv = doc.createElement('div');
+      if (isTodo) {
+        itemDiv.setAttribute('data-type', 'todo-item');
+        itemDiv.setAttribute('data-checked', checked ? 'true' : 'false');
+        itemDiv.setAttribute('data-indent', String(clampedIndent));
+      } else if (isOrdered) {
+        itemDiv.setAttribute('data-type', 'ordered-item');
+        itemDiv.setAttribute('data-indent', String(clampedIndent));
+        if (isFirstLi && startVal !== null) {
+          itemDiv.setAttribute('data-start', String(startVal));
+        }
+      } else {
+        itemDiv.setAttribute('data-type', 'bullet-item');
+        itemDiv.setAttribute('data-indent', String(clampedIndent));
+      }
+      if (itemColor) itemDiv.setAttribute('data-block-color', itemColor);
+      if (itemBg) itemDiv.setAttribute('data-block-bg', itemBg);
+      itemDiv.appendChild(inlineFrag);
+      out.push(itemDiv);
+
+      isFirstLi = false;
+
+      for (const nested of nestedLists) {
+        flattenListEl(nested, clampedIndent + 1, out);
+      }
+    }
+  };
+
+  const walkContainer = (container: Element) => {
+    for (const child of Array.from(container.children)) {
+      if (child.tagName === 'PRE' || child.tagName === 'CODE') continue;
+      if (child.tagName === 'UL' || child.tagName === 'OL') {
+        const flatNodes: HTMLElement[] = [];
+        flattenListEl(child, 0, flatNodes);
+        const frag = doc.createDocumentFragment();
+        for (const el of flatNodes) frag.appendChild(el);
+        child.replaceWith(frag);
+      } else {
+        walkContainer(child);
+      }
+    }
+  };
+
+  walkContainer(doc.body);
+  return doc.body.innerHTML;
+}
+
+/**
+ * Pure string fallback for environments without DOMParser (e.g. Node unit tests).
+ * Converts standard `<ul>`, `<ol>`, and `<li>` structures into flat Notion list block divs.
+ */
+function flattenListsPure(html: string): string {
+  const tokenRe = /(<\/?(?:ul|ol|li)\b[^>]*>)/gi;
+  const parts = html.split(tokenRe);
+  const stack: { kind: 'ul' | 'ol'; start: number | null; firstUsed: boolean }[] = [];
+  let inLi = false;
+  let liBuf = '';
+  let liAttrs = '';
+  let liIndent = 0;
+  let liKind: 'ul' | 'ol' = 'ul';
+  let liStart: number | null = null;
+  let out = '';
+
+  const flushLi = () => {
+    if (!inLi) return;
+    inLi = false;
+    let body = liBuf.trim();
+    // Unwrap single outer <p>...</p>
+    body = body.replace(/^<p>([\s\S]*)<\/p>$/i, '$1');
+    let isTodo = /data-type="taskItem"/i.test(liAttrs);
+    let checked = /data-checked="true"/i.test(liAttrs);
+    const cbMatch = body.match(/^<input\b([^>]*type="checkbox"[^>]*)>\s*/i);
+    if (cbMatch) {
+      isTodo = true;
+      checked = /\bchecked\b/i.test(cbMatch[1]);
+      body = body.slice(cbMatch[0].length);
+    }
+    let extraAttrs = '';
+    const styleMatch = body.match(/^<!--\s*block-style:\s*([^>]+?)\s*-->\s*/i);
+    if (styleMatch) {
+      const cMatch = styleMatch[1].match(/\bcolor=([a-z]+)\b/i);
+      const bMatch = styleMatch[1].match(/\bbg=([a-z]+)\b/i);
+      if (cMatch) extraAttrs += ` data-block-color="${escapeAttr(cMatch[1].toLowerCase())}"`;
+      if (bMatch) extraAttrs += ` data-block-bg="${escapeAttr(bMatch[1].toLowerCase())}"`;
+      body = body.slice(styleMatch[0].length);
+    }
+    const clamped = clampListIndent(liIndent);
+    if (isTodo) {
+      out += `<div data-type="todo-item" data-checked="${checked ? 'true' : 'false'}" data-indent="${clamped}"${extraAttrs}>${body}</div>`;
+    } else if (liKind === 'ol') {
+      const startPart = liStart && liStart > 1 ? ` data-start="${liStart}"` : '';
+      out += `<div data-type="ordered-item" data-indent="${clamped}"${startPart}${extraAttrs}>${body}</div>`;
+    } else {
+      out += `<div data-type="bullet-item" data-indent="${clamped}"${extraAttrs}>${body}</div>`;
+    }
+    liBuf = '';
+    liAttrs = '';
+  };
+
+  for (const part of parts) {
+    if (!part) continue;
+    const openList = part.match(/^<(ul|ol)\b([^>]*)>$/i);
+    if (openList) {
+      flushLi();
+      const kind = openList[1].toLowerCase() as 'ul' | 'ol';
+      const startMatch = openList[2].match(/\bstart="(\d+)"/i);
+      const start = startMatch ? Number(startMatch[1]) : null;
+      stack.push({ kind, start, firstUsed: false });
+      continue;
+    }
+    if (/^<\/(?:ul|ol)>$/i.test(part)) {
+      flushLi();
+      stack.pop();
+      continue;
+    }
+    const openLi = part.match(/^<li\b([^>]*)>$/i);
+    if (openLi) {
+      flushLi();
+      inLi = true;
+      liBuf = '';
+      liAttrs = openLi[1] || '';
+      const top = stack[stack.length - 1];
+      liIndent = Math.max(0, stack.length - 1);
+      liKind = top?.kind || 'ul';
+      liStart = top && !top.firstUsed ? top.start : null;
+      if (top) top.firstUsed = true;
+      continue;
+    }
+    if (/^<\/li>$/i.test(part)) {
+      flushLi();
+      continue;
+    }
+    if (inLi) {
+      liBuf += part;
+    } else {
+      out += part;
+    }
+  }
+  flushLi();
+  return out;
+}
+
+/**
+ * Flattens nested `<ul>`, `<ol>`, and task lists in HTML into independent Notion-style
+ * flat list block divs (`bullet-item`, `ordered-item`, `todo-item`) preserving nesting depth.
+ */
+export function flattenListsToBlocksHtml(html: string): string {
+  if (!html || (!/<ul\b/i.test(html) && !/<ol\b/i.test(html))) {
+    return html;
+  }
+  if (typeof DOMParser !== 'undefined') {
+    return flattenListsWithDom(html);
+  }
+  return flattenListsPure(html);
+}
+
+export function markdownToHtml(
+  markdown: string,
+  options?: { flatLists?: boolean }
+): string {
   if (!markdown || !markdown.trim()) return '<p></p>';
   const preprocessed = preprocessObsidianSyntax(markdown);
   const rawHtml = marked.parse(preprocessed) as string;
   const withInline = transformInlineTokensInHtml(rawHtml);
-  const withTasks = convertMarkedTaskListsToTipTap(withInline);
-  return applyBlockStyleCommentsInHtml(withTasks);
+  const withStyled = applyBlockStyleCommentsInHtml(
+    options?.flatLists ? withInline : convertMarkedTaskListsToTipTap(withInline)
+  );
+  return options?.flatLists ? flattenListsToBlocksHtml(withStyled) : withStyled;
+}
+
+export function markdownToNotionHtml(markdown: string): string {
+  return markdownToHtml(markdown, { flatLists: true });
 }
 
 // ---------- ProseMirror Document -> Clean Markdown Serializer ----------
@@ -343,6 +623,9 @@ function serializeInlineContent(node: PMNode): string {
             break;
           case 'strike':
             text = `~~${text}~~`;
+            break;
+          case 'underline':
+            text = `<u>${text}</u>`;
             break;
           case 'highlight':
             text = `==${text}==`;
@@ -393,16 +676,81 @@ function formatBlockStylePrefix(node: PMNode, indent: string): string {
   return `${indent}<!-- block-style: ${parts.join(' ')} -->\n`;
 }
 
-function serializeBlocks(node: PMNode, indent = ''): string {
-  const blocks: string[] = [];
+function formatInlineBlockStyleComment(node: PMNode): string {
+  const parts: string[] = [];
+  if (node.attrs?.blockColor) parts.push(`color=${String(node.attrs.blockColor)}`);
+  if (node.attrs?.blockBg) parts.push(`bg=${String(node.attrs.blockBg)}`);
+  if (parts.length === 0) return '';
+  return `<!-- block-style: ${parts.join(' ')} --> `;
+}
 
-  node.forEach((child) => {
+function serializeBlocks(node: PMNode, indent = ''): string {
+  const children: PMNode[] = [];
+  node.forEach((child) => children.push(child));
+
+  const orderedNumbers = computeOrderedNumbersForSiblings(
+    children.map((child) => ({
+      typeName: child.type.name,
+      indent: child.attrs?.indent,
+      start: child.attrs?.start,
+    }))
+  );
+
+  // Track exact CommonMark indentation prefixes per nesting level for flat list runs
+  const listIndentPrefixes: string[] = [indent];
+  const entries: { body: string; isFlatList: boolean }[] = [];
+
+  children.forEach((child, idx) => {
     const stylePrefix = formatBlockStylePrefix(child, indent);
-    const pushBlock = (body: string) => {
-      blocks.push(stylePrefix ? `${stylePrefix}${body}` : body);
+    const pushBlock = (body: string, isFlatList = false) => {
+      entries.push({
+        body: !isFlatList && stylePrefix ? `${stylePrefix}${body}` : body,
+        isFlatList,
+      });
     };
 
+    if (!isNotionListBlockName(child.type.name)) {
+      listIndentPrefixes.length = 1;
+      listIndentPrefixes[0] = indent;
+    }
+
     switch (child.type.name) {
+      case 'bulletItem': {
+        const level = clampListIndent(child.attrs?.indent);
+        const itemIndent =
+          listIndentPrefixes[level] ?? `${indent}${'  '.repeat(level)}`;
+        listIndentPrefixes[level + 1] = `${itemIndent}  `;
+        listIndentPrefixes.length = level + 2;
+        const inlineStyle = formatInlineBlockStyleComment(child);
+        const text = serializeInlineContent(child);
+        pushBlock(`${itemIndent}- ${inlineStyle}${text}`, true);
+        break;
+      }
+      case 'orderedItem': {
+        const level = clampListIndent(child.attrs?.indent);
+        const itemIndent =
+          listIndentPrefixes[level] ?? `${indent}${'  '.repeat(level)}`;
+        const num = orderedNumbers[idx] ?? 1;
+        const marker = `${num}. `;
+        listIndentPrefixes[level + 1] = `${itemIndent}${' '.repeat(marker.length)}`;
+        listIndentPrefixes.length = level + 2;
+        const inlineStyle = formatInlineBlockStyleComment(child);
+        const text = serializeInlineContent(child);
+        pushBlock(`${itemIndent}${marker}${inlineStyle}${text}`, true);
+        break;
+      }
+      case 'todoItem': {
+        const level = clampListIndent(child.attrs?.indent);
+        const itemIndent =
+          listIndentPrefixes[level] ?? `${indent}${'  '.repeat(level)}`;
+        listIndentPrefixes[level + 1] = `${itemIndent}  `;
+        listIndentPrefixes.length = level + 2;
+        const check = child.attrs?.checked ? 'x' : ' ';
+        const inlineStyle = formatInlineBlockStyleComment(child);
+        const text = serializeInlineContent(child);
+        pushBlock(`${itemIndent}- [${check}] ${inlineStyle}${text}`, true);
+        break;
+      }
       case 'paragraph': {
         const text = serializeInlineContent(child);
         pushBlock(indent + text);
@@ -473,7 +821,7 @@ function serializeBlocks(node: PMNode, indent = ''): string {
             colBlocks.push(`:::column\n${inner}`);
           }
         });
-        blocks.push(`:::columns\n${colBlocks.join('\n')}\n:::`);
+        entries.push({ body: `:::columns\n${colBlocks.join('\n')}\n:::`, isFlatList: false });
         break;
       }
       case 'toggle': {
@@ -485,15 +833,15 @@ function serializeBlocks(node: PMNode, indent = ''): string {
       case 'codeBlock': {
         const lang = String(child.attrs.language || '');
         const code = child.textContent;
-        blocks.push(`${indent}\`\`\`${lang}\n${code}\n${indent}\`\`\``);
+        entries.push({ body: `${indent}\`\`\`${lang}\n${code}\n${indent}\`\`\``, isFlatList: false });
         break;
       }
       case 'horizontalRule': {
-        blocks.push(`${indent}---`);
+        entries.push({ body: `${indent}---`, isFlatList: false });
         break;
       }
       case 'table': {
-        blocks.push(serializeTable(child));
+        entries.push({ body: serializeTable(child), isFlatList: false });
         break;
       }
       case 'inlineBase': {
@@ -502,33 +850,47 @@ function serializeBlocks(node: PMNode, indent = ''): string {
         if (child.attrs.viewId) lines.push(`view: ${child.attrs.viewId}`);
         if (child.attrs.filter) lines.push(`filter: ${child.attrs.filter}`);
         if (child.attrs.viewsJson) lines.push(`views: ${child.attrs.viewsJson}`);
-        blocks.push(`${indent}\`\`\`kalem-base\n${lines.join('\n')}\n${indent}\`\`\``);
+        entries.push({
+          body: `${indent}\`\`\`kalem-base\n${lines.join('\n')}\n${indent}\`\`\``,
+          isFlatList: false,
+        });
         break;
       }
       case 'imageBlock': {
         const src = String(child.attrs.src || '');
         const alt = String(child.attrs.alt || '');
         const crop = String(child.attrs.crop || '').trim();
-        blocks.push(
-          crop ? `${indent}![${alt}](${src} "crop=${crop}")` : `${indent}![${alt}](${src})`
-        );
+        entries.push({
+          body: crop ? `${indent}![${alt}](${src} "crop=${crop}")` : `${indent}![${alt}](${src})`,
+          isFlatList: false,
+        });
         break;
       }
       case 'fileAttachment': {
         const src = String(child.attrs.src || '');
         const name = String(child.attrs.name || 'Dosya');
-        blocks.push(`${indent}[file: ${name}](${src})`);
+        entries.push({ body: `${indent}[file: ${name}](${src})`, isFlatList: false });
         break;
       }
       default: {
         const fallback = serializeInlineContent(child);
-        if (fallback) blocks.push(indent + fallback);
+        if (fallback) entries.push({ body: indent + fallback, isFlatList: false });
         break;
       }
     }
   });
 
-  return blocks.join('\n\n').replace(/\n{3,}/g, '\n\n').trim();
+  // Join consecutive flat list blocks tightly with `\n`, and separate other blocks with `\n\n`
+  let out = '';
+  for (let i = 0; i < entries.length; i += 1) {
+    if (i > 0) {
+      const sep = entries[i - 1].isFlatList && entries[i].isFlatList ? '\n' : '\n\n';
+      out += sep;
+    }
+    out += entries[i].body;
+  }
+
+  return out.replace(/\n{3,}/g, '\n\n').trim();
 }
 
 function serializeListItem(li: PMNode, prefix: string, nestedIndent: string): string {

@@ -46,6 +46,9 @@ export const COLORABLE_BLOCK_TYPES = [
   'bulletList',
   'orderedList',
   'taskList',
+  'bulletItem',
+  'orderedItem',
+  'todoItem',
 ];
 
 declare module '@tiptap/core' {

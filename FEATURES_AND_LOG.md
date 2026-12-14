@@ -25,6 +25,18 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Notion Tarzı Bağımsız Liste Blokları, Otomatik Parantez/Tırnak Kapatma & Tam Yazım Kısayolları
+- **Bağımsız Düz Liste Blokları (`src/components/editor/extensions/NotionListBlocks.ts`, `src/lib/markdown.ts`, `src/styles/terracotta.css`):**
+  - Madde işaretli (`bulletItem`), numaralı (`orderedItem`) ve yapılacaklar (`todoItem`) listelerinin her bir maddesi artık tek bir `<ul>`/`<ol>` sarmalayıcısı yerine bağımsız üst düzey ProseMirror bloğu olarak çalışır; her madde kendi `+`/`⋮⋮` tutamacına, sürükle-bırak sırasına, marquee çoklu seçimine, blok rengine ve *Dönüştür (Turn into)* desteğine sahiptir.
+  - Numaralı liste blokları ProseMirror Node Decoration ile anlık olarak `1. 2. 3.` → `a. b. c.` → `i. ii. iii.` şeklinde otomatik numaralanır; sürükleyip bırakınca veya `Tab`/`Shift+Tab` ile girintileyince anında güncellenir.
+  - Markdown içe/dışa aktarım (`markdownToNotionHtml`, `flattenListsToBlocksHtml`, `tiptapDocToMarkdown`) iç içe listeleri, `start` değerlerini, madde bazlı `<!-- block-style: ... -->` renklerini ve harici yapıştırmaları CommonMark uyumlu olarak kayıpsız dönüştürür (`CanvasRichTextEditor` uyumluluğu korunur).
+- **Otomatik Parantez / Tırnak Kapatma ve Akıllı Sarma (`src/components/editor/extensions/AutoPairsExtension.ts`):**
+  - `()`, `[]`, `{}`, `""`, `''` ve `` `` `` otomatik kapatma, kapanış karakterinin üzerinden atlama (overtype), boş çifti tek `Backspace` ile silme, seçili metni parantez/tırnak ile sarma (veya `` ` `` ile satır içi koda çevirme) ve kod bloğu içinde `{|}` + `Enter` akıllı girintileme eklendi.
+  - Türkçe/İngilizce kesme işaretleri (`Notion'daki`, `don't`), `[[Wikilink]]` çift köşeli parantez tamamlama, `[] ` To-do ve ```` ``` ```` kod bloğu tetikleyicileriyle tam uyumludur.
+- **Tam Notion Yazım Kısayolları & Editör Rahatlığı (`src/components/editor/extensions/NotionShortcuts.ts`, `blockOps.ts`, `NoteEditor.tsx`, `SlashMenu.tsx`, `SettingsView.tsx`, `electron/appMenu.ts`, `App.tsx`):**
+  - `⌘B` (Electron menü çakışması giderilerek editör içinde Kalın, dışarıda Kenar Çubuğu), `⌘I`, `⌘U` (yeni `UnderlineMark` + `<u>` Markdown desteği), `⌘⇧S` (Üstü Çizili), `⌘E` (Satır İçi Kod), `⌘⇧H` (Son Kullanılan Renk / Vurgu), `⌘K` (Seçili metne Link Ekle / boşken Hızlı Aç), `⌘⌥0–9` (Metin, H1–H3, To-do, Madde, Numaralı, Toggle, Kod, Alıntı — macOS Option karakterlerinden bağımsız `event.code` uyumlu), `⌘⇧↑/↓` (Blok Taşı), `⌘D` (Blok Çoğalt), `⌘/` (Blok Menüsü), `⌘↵` (To-do işaretle / Callout-Toggle-Kod bloğundan çık), `Esc` (Aktif bloğu seç), akıllı çift `⌘A`, `>> ` Toggle kısayolu ve sayfa altına tıklayınca otomatik yeni paragraf eklendi.
+  - **Doğrulama (`tests/notionEditor.test.ts`):** Düz liste blokları, otomatik numaralama, Markdown gidiş-dönüş, otomatik parantez/tırnak kapatma ve blok taşıma/çoğaltma için 12 yeni birim testi eklendi (`120/120` test, `tsc --noEmit` ve `npm run build` geçti).
+
 ### 2026-12-14 — Tam İngilizce / Türkçe (i18n) Arayüz Yerelleştirme Denetimi ve Düzeltmesi
 - **Gezgin, Kabuk & Pencereler (`SideBar.tsx`, `CommandPalette.tsx`, `InspectorPanel.tsx`, `TemplateSettingsSection.tsx`, `IconPickerPopover.tsx`, `ImageCropModal.tsx`, `ErrorBoundary.tsx`, `App.tsx`):**
   - `AÇIK SEKMELER` → `OPEN EDITORS` dahil tüm gezgin başlıkları, ipuçları, arama/etiket boş durumları, sağ tık menüleri, ikon/kırpma pencereleri, hata sınırı ekranı ve aktivite günlükleri `useI18n()` / `locale === 'en'` ile tam uyumlu hale getirildi.

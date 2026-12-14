@@ -345,6 +345,8 @@ export function buildApplicationMenu(options: {
         {
           label: m.toggleSidebar,
           accelerator: 'CmdOrCtrl+B',
+          // Let renderer decide: Cmd+B inside the editor toggles Bold (Notion UX); outside it toggles Sidebar
+          registerAccelerator: false,
           click: () => sendAction('toggle-sidebar'),
         },
         {

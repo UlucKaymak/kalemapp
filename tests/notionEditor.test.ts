@@ -1,0 +1,356 @@
+import { describe, expect, it } from 'vitest';
+import { Schema } from '@tiptap/pm/model';
+import { EditorState, TextSelection } from '@tiptap/pm/state';
+import {
+  computeOrderedNumbersForSiblings,
+  formatAlphaIndex,
+  formatOrderedListMarker,
+  formatRomanIndex,
+} from '../src/components/editor/extensions/NotionListBlocks';
+import {
+  decideAutoPairAction,
+  shouldDeleteEmptyPair,
+} from '../src/components/editor/extensions/AutoPairsExtension';
+import {
+  duplicateTopLevelBlocks,
+  getSelectedTopLevelBlockIndices,
+  moveTopLevelBlocks,
+} from '../src/components/editor/blockOps';
+import {
+  flattenListsToBlocksHtml,
+  markdownToNotionHtml,
+  tiptapDocToMarkdown,
+} from '../src/lib/markdown';
+
+const flatBlockSchema = new Schema({
+  nodes: {
+    doc: { content: 'block+' },
+    paragraph: {
+      group: 'block',
+      content: 'inline*',
+      attrs: { blockColor: { default: null }, blockBg: { default: null } },
+      toDOM: () => ['p', 0],
+    },
+    bulletItem: {
+      group: 'block',
+      content: 'inline*',
+      attrs: {
+        indent: { default: 0 },
+        blockColor: { default: null },
+        blockBg: { default: null },
+      },
+      toDOM: () => ['div', { 'data-type': 'bullet-item' }, 0],
+    },
+    orderedItem: {
+      group: 'block',
+      content: 'inline*',
+      attrs: {
+        indent: { default: 0 },
+        start: { default: null },
+        blockColor: { default: null },
+        blockBg: { default: null },
+      },
+      toDOM: () => ['div', { 'data-type': 'ordered-item' }, 0],
+    },
+    todoItem: {
+      group: 'block',
+      content: 'inline*',
+      attrs: {
+        checked: { default: false },
+        indent: { default: 0 },
+        blockColor: { default: null },
+        blockBg: { default: null },
+      },
+      toDOM: () => ['div', { 'data-type': 'todo-item' }, 0],
+    },
+    text: { group: 'inline' },
+  },
+  marks: {
+    bold: { toDOM: () => ['strong', 0] },
+    underline: { toDOM: () => ['u', 0] },
+  },
+});
+
+describe('Notion independent flat list blocks', () => {
+  it('computes sequential, nested, custom-start, and paragraph-reset ordered list numbers', () => {
+    const counts = computeOrderedNumbersForSiblings([
+      { typeName: 'orderedItem', indent: 0 },
+      { typeName: 'orderedItem', indent: 0 },
+      { typeName: 'orderedItem', indent: 1 },
+      { typeName: 'orderedItem', indent: 1 },
+      { typeName: 'bulletItem', indent: 2 },
+      { typeName: 'orderedItem', indent: 0 },
+      { typeName: 'paragraph' },
+      { typeName: 'orderedItem', indent: 0, start: 5 },
+      { typeName: 'orderedItem', indent: 0 },
+    ]);
+
+    expect(counts).toEqual([1, 2, 1, 2, null, 3, null, 5, 6]);
+  });
+
+  it('formats Notion numbered list markers across indent levels (1., a., i.)', () => {
+    expect(formatOrderedListMarker(0, 1)).toBe('1.');
+    expect(formatOrderedListMarker(0, 12)).toBe('12.');
+    expect(formatOrderedListMarker(1, 1)).toBe('a.');
+    expect(formatOrderedListMarker(1, 26)).toBe('z.');
+    expect(formatAlphaIndex(27)).toBe('aa');
+    expect(formatOrderedListMarker(2, 1)).toBe('i.');
+    expect(formatOrderedListMarker(2, 4)).toBe('iv.');
+    expect(formatRomanIndex(9)).toBe('ix');
+    expect(formatOrderedListMarker(3, 2)).toBe('2.');
+  });
+
+  it('flattens nested Markdown lists, custom start numbers, todos, and per-item colors into independent blocks', () => {
+    const md = [
+      '- First bullet',
+      '  - Nested bullet',
+      '- <!-- block-style: bg=yellow --> Highlighted bullet',
+      '',
+      '5. Fifth item',
+      '6. Sixth item',
+      '   1. Sub step',
+      '',
+      '- [ ] Open task',
+      '  - [x] Done subtask',
+    ].join('\n');
+
+    const html = markdownToNotionHtml(md);
+
+    expect(html).not.toContain('<ul>');
+    expect(html).not.toContain('<ol>');
+    expect(html).toContain('<div data-type="bullet-item" data-indent="0">First bullet</div>');
+    expect(html).toContain('<div data-type="bullet-item" data-indent="1">Nested bullet</div>');
+    expect(html).toContain(
+      '<div data-type="bullet-item" data-indent="0" data-block-bg="yellow">Highlighted bullet</div>'
+    );
+    expect(html).toContain(
+      '<div data-type="ordered-item" data-indent="0" data-start="5">Fifth item</div>'
+    );
+    expect(html).toContain('<div data-type="ordered-item" data-indent="0">Sixth item</div>');
+    expect(html).toContain('<div data-type="ordered-item" data-indent="1">Sub step</div>');
+    expect(html).toContain(
+      '<div data-type="todo-item" data-checked="false" data-indent="0">Open task</div>'
+    );
+    expect(html).toContain(
+      '<div data-type="todo-item" data-checked="true" data-indent="1">Done subtask</div>'
+    );
+
+    // Pasted external nested HTML also flattens cleanly
+    const pasted = '<ul><li>One<ul><li>Two</li></ul></li></ul>';
+    expect(flattenListsToBlocksHtml(pasted)).toBe(
+      '<div data-type="bullet-item" data-indent="0">One</div><div data-type="bullet-item" data-indent="1">Two</div>'
+    );
+  });
+
+  it('serializes flat list blocks and underline marks back to clean CommonMark Markdown', () => {
+    const { doc, paragraph, bulletItem, orderedItem, todoItem } = flatBlockSchema.nodes;
+    const { underline } = flatBlockSchema.marks;
+
+    const pmDoc = doc.create(null, [
+      paragraph.create(null, [
+        flatBlockSchema.text('Intro '),
+        flatBlockSchema.text('underlined', [underline.create()]),
+      ]),
+      bulletItem.create({ indent: 0 }, flatBlockSchema.text('Alpha')),
+      bulletItem.create({ indent: 1 }, flatBlockSchema.text('Alpha child')),
+      bulletItem.create({ indent: 0, blockBg: 'blue' }, flatBlockSchema.text('Beta')),
+      paragraph.create(null, flatBlockSchema.text('Steps:')),
+      orderedItem.create({ indent: 0 }, flatBlockSchema.text('One')),
+      orderedItem.create({ indent: 0 }, flatBlockSchema.text('Two')),
+      orderedItem.create({ indent: 1 }, flatBlockSchema.text('Sub A')),
+      orderedItem.create({ indent: 1 }, flatBlockSchema.text('Sub B')),
+      orderedItem.create({ indent: 0 }, flatBlockSchema.text('Three')),
+      paragraph.create(null, flatBlockSchema.text('Tasks:')),
+      todoItem.create({ indent: 0, checked: false }, flatBlockSchema.text('Write tests')),
+      todoItem.create({ indent: 1, checked: true }, flatBlockSchema.text('Run vitest')),
+    ]);
+
+    const md = tiptapDocToMarkdown(pmDoc);
+    expect(md).toBe(
+      [
+        'Intro <u>underlined</u>',
+        '',
+        '- Alpha',
+        '  - Alpha child',
+        '- <!-- block-style: bg=blue --> Beta',
+        '',
+        'Steps:',
+        '',
+        '1. One',
+        '2. Two',
+        '   1. Sub A',
+        '   2. Sub B',
+        '3. Three',
+        '',
+        'Tasks:',
+        '',
+        '- [ ] Write tests',
+        '  - [x] Run vitest',
+      ].join('\n')
+    );
+  });
+});
+
+describe('Auto-closing pairs & smart wrap', () => {
+  const baseCtx = {
+    prevChar: '',
+    prevTwoChars: '',
+    nextChar: '',
+    hasSelection: false,
+    sameTextblock: true,
+    inCodeBlock: false,
+    inInlineCode: false,
+  };
+
+  it('auto-closes parentheses, brackets, braces, quotes, and backticks', () => {
+    expect(decideAutoPairAction({ ...baseCtx, typed: '(' })).toEqual({
+      action: 'insert-pair',
+      open: '(',
+      close: ')',
+    });
+    expect(decideAutoPairAction({ ...baseCtx, typed: '[' })).toEqual({
+      action: 'insert-pair',
+      open: '[',
+      close: ']',
+    });
+    expect(decideAutoPairAction({ ...baseCtx, typed: '{' })).toEqual({
+      action: 'insert-pair',
+      open: '{',
+      close: '}',
+    });
+    expect(decideAutoPairAction({ ...baseCtx, typed: '"' })).toEqual({
+      action: 'insert-pair',
+      open: '"',
+      close: '"',
+    });
+    expect(decideAutoPairAction({ ...baseCtx, typed: "'" })).toEqual({
+      action: 'insert-pair',
+      open: "'",
+      close: "'",
+    });
+    expect(decideAutoPairAction({ ...baseCtx, typed: '`' })).toEqual({
+      action: 'insert-pair',
+      open: '`',
+      close: '`',
+    });
+  });
+
+  it('supports [[Wikilink]] double bracket nesting without breaking', () => {
+    expect(
+      decideAutoPairAction({ ...baseCtx, typed: '[', prevChar: '[', nextChar: ']' })
+    ).toEqual({
+      action: 'insert-pair',
+      open: '[',
+      close: ']',
+    });
+  });
+
+  it('never auto-closes single quotes on Turkish or English apostrophes', () => {
+    expect(decideAutoPairAction({ ...baseCtx, typed: "'", prevChar: 'n' })).toEqual({
+      action: 'none',
+    });
+    expect(decideAutoPairAction({ ...baseCtx, typed: "'", prevChar: 'ç' })).toEqual({
+      action: 'none',
+    });
+  });
+
+  it('does not auto-close the third backtick of a ``` code fence', () => {
+    expect(
+      decideAutoPairAction({ ...baseCtx, typed: '`', prevChar: '`', prevTwoChars: '``' })
+    ).toEqual({
+      action: 'none',
+    });
+  });
+
+  it('wraps selected text and toggles inline code on backtick outside code blocks', () => {
+    expect(
+      decideAutoPairAction({ ...baseCtx, typed: '(', hasSelection: true })
+    ).toEqual({
+      action: 'wrap',
+      open: '(',
+      close: ')',
+    });
+    expect(
+      decideAutoPairAction({ ...baseCtx, typed: '`', hasSelection: true, inCodeBlock: false })
+    ).toEqual({
+      action: 'toggle-code-mark',
+    });
+    expect(
+      decideAutoPairAction({ ...baseCtx, typed: '`', hasSelection: true, inCodeBlock: true })
+    ).toEqual({
+      action: 'wrap',
+      open: '`',
+      close: '`',
+    });
+  });
+
+  it('skips over matching closing characters and deletes empty pairs on Backspace', () => {
+    expect(decideAutoPairAction({ ...baseCtx, typed: ')', nextChar: ')' })).toEqual({
+      action: 'skip',
+    });
+    expect(decideAutoPairAction({ ...baseCtx, typed: ']', nextChar: ']' })).toEqual({
+      action: 'skip',
+    });
+    expect(shouldDeleteEmptyPair('(', ')')).toBe(true);
+    expect(shouldDeleteEmptyPair('[', ']')).toBe(true);
+    expect(shouldDeleteEmptyPair('"', '"')).toBe(true);
+    expect(shouldDeleteEmptyPair('(', ']')).toBe(false);
+  });
+});
+
+describe('Notion keyboard block operations (move & duplicate)', () => {
+  it('moves a single block up/down while preserving caret offset', () => {
+    const { doc, bulletItem } = flatBlockSchema.nodes;
+    const initialDoc = doc.create(null, [
+      bulletItem.create({ indent: 0 }, flatBlockSchema.text('First')),
+      bulletItem.create({ indent: 0 }, flatBlockSchema.text('Second')),
+      bulletItem.create({ indent: 0 }, flatBlockSchema.text('Third')),
+    ]);
+
+    // Put caret after "Sec" inside block 1 ("Second")
+    const block1Start = initialDoc.child(0).nodeSize;
+    let state = EditorState.create({
+      doc: initialDoc,
+      selection: TextSelection.create(initialDoc, block1Start + 4),
+    });
+
+    expect(getSelectedTopLevelBlockIndices(state)).toEqual([1]);
+
+    const movedUp = moveTopLevelBlocks(state, [1], 'up');
+    expect(movedUp).not.toBeNull();
+    state = state.apply(movedUp!.tr);
+    expect(movedUp!.newIndices).toEqual([0]);
+    expect(state.doc.child(0).textContent).toBe('Second');
+    expect(state.doc.child(1).textContent).toBe('First');
+    // Caret stays right after "Sec" (offset 4 from pos 0)
+    expect(state.selection.from).toBe(4);
+
+    // Moving further up from index 0 is a safe no-op
+    expect(moveTopLevelBlocks(state, [0], 'up')).toBeNull();
+
+    const movedDown = moveTopLevelBlocks(state, [0], 'down');
+    expect(movedDown).not.toBeNull();
+    state = state.apply(movedDown!.tr);
+    expect(state.doc.child(0).textContent).toBe('First');
+    expect(state.doc.child(1).textContent).toBe('Second');
+  });
+
+  it('duplicates a block immediately below and moves caret into the copy', () => {
+    const { doc, orderedItem } = flatBlockSchema.nodes;
+    const initialDoc = doc.create(null, [
+      orderedItem.create({ indent: 0 }, flatBlockSchema.text('Step A')),
+      orderedItem.create({ indent: 0 }, flatBlockSchema.text('Step B')),
+    ]);
+    const state = EditorState.create({ doc: initialDoc });
+
+    const dup = duplicateTopLevelBlocks(state, [0]);
+    expect(dup).not.toBeNull();
+    const nextState = state.apply(dup!.tr);
+    expect(nextState.doc.childCount).toBe(3);
+    expect(nextState.doc.child(0).textContent).toBe('Step A');
+    expect(nextState.doc.child(1).textContent).toBe('Step A');
+    expect(nextState.doc.child(2).textContent).toBe('Step B');
+    expect(dup!.newIndices).toEqual([1]);
+    expect(getSelectedTopLevelBlockIndices(nextState)).toEqual([1]);
+  });
+});
