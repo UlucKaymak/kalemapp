@@ -58,14 +58,21 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            platform: mac
-            builder_args: --mac dmg zip --arm64 --x64
+            platform: mac-arm64
+            builder_args: --mac dmg --arm64
+            run_tests: false
+          - os: macos-latest
+            platform: mac-x64
+            builder_args: --mac dmg --x64
+            run_tests: false
           - os: windows-latest
             platform: win
             builder_args: --win nsis --x64
+            run_tests: false
           - os: ubuntu-latest
             platform: linux
             builder_args: --linux AppImage deb --x64
+            run_tests: true
 
     runs-on: ${{ matrix.os }}
     steps:
@@ -80,6 +87,20 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Cache Electron & electron-builder binaries
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+            ~/.cache/electron
+            ~/.cache/electron-builder
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: electron-${{ runner.os }}-${{ matrix.platform }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            electron-${{ runner.os }}-${{ matrix.platform }}-
+
       - name: Install dependencies
         run: npm ci
 
@@ -88,6 +109,7 @@ jobs:
         run: npm version "${{ needs.prepare.outputs.version }}" --no-git-tag-version --allow-same-version
 
       - name: Typecheck & run tests
+        if: ${{ matrix.run_tests }}
         run: |
           npm run typecheck
           npm test
