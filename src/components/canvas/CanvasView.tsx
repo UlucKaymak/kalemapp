@@ -84,13 +84,13 @@ import {
   ArrowRight,
   ArrowUp,
   ArrowUpToLine,
+  Ban,
   ChevronDown,
   ChevronUp,
   ClipboardPaste,
   Columns3,
   Copy,
   Crop,
-  Diamond,
   ExternalLink,
   Eye,
   FileText,
@@ -160,6 +160,8 @@ const CANVAS_COLORS: {
   labelEn: string;
   swatch: string;
   bg: string;
+  flatBg: string;
+  flatFg: string;
   border: string;
   stroke: string;
 }[] = [
@@ -169,6 +171,8 @@ const CANVAS_COLORS: {
     labelEn: 'Default',
     swatch: 'var(--vsc-border-strong)',
     bg: 'var(--vsc-elevated)',
+    flatBg: 'var(--vsc-subtle)',
+    flatFg: 'var(--text-primary)',
     border: 'var(--vsc-border-strong)',
     stroke: 'var(--text-secondary)',
   },
@@ -178,6 +182,8 @@ const CANVAS_COLORS: {
     labelEn: 'Red',
     swatch: 'var(--notion-fg-red)',
     bg: 'var(--notion-bg-red)',
+    flatBg: 'var(--pill-red-bg)',
+    flatFg: 'var(--pill-red-fg)',
     border: 'var(--notion-fg-red)',
     stroke: 'var(--notion-fg-red)',
   },
@@ -187,6 +193,8 @@ const CANVAS_COLORS: {
     labelEn: 'Orange',
     swatch: 'var(--notion-fg-orange)',
     bg: 'var(--notion-bg-orange)',
+    flatBg: 'var(--pill-orange-bg)',
+    flatFg: 'var(--pill-orange-fg)',
     border: 'var(--notion-fg-orange)',
     stroke: 'var(--notion-fg-orange)',
   },
@@ -196,6 +204,8 @@ const CANVAS_COLORS: {
     labelEn: 'Yellow',
     swatch: 'var(--notion-fg-yellow)',
     bg: 'var(--notion-bg-yellow)',
+    flatBg: 'var(--pill-yellow-bg)',
+    flatFg: 'var(--pill-yellow-fg)',
     border: 'var(--notion-fg-yellow)',
     stroke: 'var(--notion-fg-yellow)',
   },
@@ -205,6 +215,8 @@ const CANVAS_COLORS: {
     labelEn: 'Green',
     swatch: 'var(--notion-fg-green)',
     bg: 'var(--notion-bg-green)',
+    flatBg: 'var(--pill-green-bg)',
+    flatFg: 'var(--pill-green-fg)',
     border: 'var(--notion-fg-green)',
     stroke: 'var(--notion-fg-green)',
   },
@@ -214,6 +226,8 @@ const CANVAS_COLORS: {
     labelEn: 'Blue',
     swatch: 'var(--notion-fg-blue)',
     bg: 'var(--notion-bg-blue)',
+    flatBg: 'var(--pill-blue-bg)',
+    flatFg: 'var(--pill-blue-fg)',
     border: 'var(--notion-fg-blue)',
     stroke: 'var(--notion-fg-blue)',
   },
@@ -223,6 +237,8 @@ const CANVAS_COLORS: {
     labelEn: 'Purple',
     swatch: 'var(--notion-fg-purple)',
     bg: 'var(--notion-bg-purple)',
+    flatBg: 'var(--pill-purple-bg)',
+    flatFg: 'var(--pill-purple-fg)',
     border: 'var(--notion-fg-purple)',
     stroke: 'var(--notion-fg-purple)',
   },
@@ -1421,10 +1437,10 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         node = {
           id: genId('text'),
           type: 'text',
-          x: Math.round(wx - 120),
-          y: Math.round(wy - 65),
-          width: 240,
-          height: 130,
+          x: Math.round(wx - 110),
+          y: Math.round(wy - 38),
+          width: 220,
+          height: 76,
           color: 'default',
           text: '',
         };
@@ -3293,6 +3309,12 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
             const isLink = node.type === 'link';
             const isImage = node.type === 'image';
             const isSticky = Boolean(node.sticky);
+            const isPlainText = node.type === 'text' && !isSticky;
+            const isTransparentText =
+              isPlainText && (!node.color || node.color === 'default');
+            const isTintedText = isPlainText && !isTransparentText;
+            const isDiamondShape = isShape && node.shape === 'diamond';
+            const isFlatFilled = isShape || isTintedText;
             const linkedNote = isFile && node.file ? noteLookup.get(node.file) : undefined;
             const remoteSelectors = remoteSelectionByNodeId.get(node.id);
             const remoteColor = remoteSelectors?.[0]?.color;
@@ -3306,10 +3328,30 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                     ? '4px'
                     : isSticky
                       ? '2px'
-                      : '12px';
+                      : isPlainText
+                        ? '8px'
+                        : '10px';
 
             const stickyBg =
               STICKY_PAPER_COLORS[node.color || '3'] || STICKY_PAPER_COLORS['3'];
+
+            const nodeBg = isSticky
+              ? stickyBg
+              : isDiamondShape || isTransparentText
+                ? 'transparent'
+                : isShape || isTintedText
+                  ? colorMeta.flatBg
+                  : isImage
+                    ? 'var(--vsc-elevated)'
+                    : isGroup
+                      ? node.color && node.color !== 'default'
+                        ? colorMeta.bg
+                        : 'var(--vsc-sidebar-bg)'
+                      : colorMeta.bg;
+
+            const hasSurfaceBorder = isGroup || isFile || isLink || isImage;
+            const showHighlightRing =
+              isSelected || isConnectTarget || isSearchHit || Boolean(remoteColor);
 
             return (
               <div
@@ -3348,40 +3390,36 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   top: node.y,
                   width: node.width,
                   height: node.height,
-                  borderRadius: isShape && node.shape === 'diamond' ? '10px' : shapeRadius,
-                  backgroundColor: isSticky
-                    ? stickyBg
-                    : isImage
-                      ? 'var(--vsc-elevated)'
-                      : isGroup
-                        ? node.color && node.color !== 'default'
-                          ? colorMeta.bg
-                          : 'var(--vsc-sidebar-bg)'
-                        : colorMeta.bg,
-                  borderColor:
-                    isSelected || isConnectTarget
+                  borderRadius: isDiamondShape ? '4px' : shapeRadius,
+                  backgroundColor: nodeBg,
+                  color: isFlatFilled ? colorMeta.flatFg : undefined,
+                  borderColor: hasSurfaceBorder
+                    ? isSelected || isConnectTarget
                       ? 'var(--accent)'
-                      : remoteColor || colorMeta.border,
+                      : remoteColor || 'var(--vsc-border)'
+                    : 'transparent',
                   boxShadow: isSticky
                     ? remoteColor && !isSelected
                       ? `0 0 0 2px ${remoteColor}`
                       : undefined
-                    : isSelected || isConnectTarget
-                      ? '0 0 0 1px var(--accent)'
-                      : remoteColor
-                        ? `0 0 0 2px ${remoteColor}`
-                        : 'var(--shadow-sm)',
+                    : remoteColor && !isSelected
+                      ? `0 0 0 2px ${remoteColor}`
+                      : undefined,
                 }}
-                className={`group/node absolute pointer-events-auto border transition-shadow ${
-                  isSticky ? 'terracota-sticky-note' : ''
-                } ${isGroup ? 'border-dashed opacity-90' : 'border-solid'} ${
+                className={`group/node absolute pointer-events-auto transition-shadow ${
+                  hasSurfaceBorder ? 'border border-solid' : 'border-0'
+                } ${isSticky ? 'terracota-sticky-note' : ''} ${
+                  isFlatFilled ? 'terracota-miro-flat-fill' : ''
+                } ${isGroup ? 'opacity-95' : ''} ${
                   isSelected
-                    ? 'ring-2 ring-[var(--accent)]/45'
+                    ? 'ring-2 ring-[var(--accent)]'
                     : isConnectTarget
-                      ? 'ring-2 ring-[var(--accent)]/70'
+                      ? 'ring-2 ring-[var(--accent)]/80'
                       : isSearchHit
                         ? 'ring-2 ring-amber-400/80'
-                        : ''
+                        : !showHighlightRing && isTransparentText
+                          ? 'hover:ring-1 hover:ring-[var(--vsc-border-strong)]/70'
+                          : ''
                 }`}
               >
                 {/* Remote Collaborator Selection Badge */}
@@ -3431,7 +3469,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         className="px-2 py-0.5 rounded bg-[var(--vsc-elevated)] border border-[var(--accent)] text-xs font-semibold text-[var(--text-primary)] outline-none"
                       />
                     ) : (
-                      <span className="px-2 py-0.5 rounded bg-[var(--vsc-elevated)]/90 border border-[var(--vsc-border)] text-[11.5px] font-semibold text-[var(--text-secondary)]">
+                      <span className="px-1 py-0.5 text-[11.5px] font-semibold text-[var(--text-secondary)]">
                         {node.label || (isEn ? 'Frame' : 'Çerçeve')}
                       </span>
                     )}
@@ -3633,51 +3671,65 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   </div>
                 )}
 
-                {/* TEXT CARD / MIRO STICKY NOTE / MIRO DIAGRAM SHAPE (Rich TipTap + Selection Bubble) */}
+                {/* TEXT / MIRO STICKY NOTE / MIRO FLAT DIAGRAM SHAPE */}
                 {(node.type === 'text' || isShape) && (
-                  <div
-                    className={`w-full h-full flex ${
-                      isSticky ? 'px-3.5 pt-5 pb-4' : 'p-3'
-                    } ${
-                      isShape
-                        ? 'items-center justify-center text-center'
-                        : 'flex-col items-stretch'
-                    } overflow-hidden`}
-                  >
-                    {isShape && node.shape === 'diamond' && (
-                      <Diamond
-                        size={14}
-                        className="absolute top-2 left-2 text-[var(--text-muted)] opacity-50 pointer-events-none"
-                      />
+                  <>
+                    {isDiamondShape && (
+                      <svg
+                        viewBox="0 0 100 100"
+                        preserveAspectRatio="none"
+                        className="absolute inset-0 w-full h-full pointer-events-none"
+                      >
+                        <polygon
+                          points="50,0 100,50 50,100 0,50"
+                          fill={colorMeta.flatBg}
+                        />
+                      </svg>
                     )}
-                    <CanvasRichText
-                      value={node.text || ''}
-                      isEditing={isEditing}
-                      centered={isShape}
-                      placeholder={
-                        node.sticky
-                          ? isEn
-                            ? 'Double-click to write…'
-                            : 'Çift tıkla yaz…'
-                          : isEn
-                            ? 'Double-click to write text…'
-                            : 'Metin yazmak için çift tıkla…'
-                      }
-                      onChange={(nextMd) =>
-                        commitData(
-                          (prev) => ({
-                            ...prev,
-                            nodes: prev.nodes.map((n) =>
-                              n.id === node.id ? { ...n, text: nextMd } : n
-                            ),
-                          }),
-                          false
-                        )
-                      }
-                      onExitEdit={exitInlineEdit}
-                      onTurnIntoPage={onTurnIntoPage}
-                    />
-                  </div>
+                    <div
+                      className={`relative z-10 w-full h-full flex ${
+                        isSticky
+                          ? 'px-3.5 pt-5 pb-4'
+                          : isDiamondShape
+                            ? 'px-7 py-5'
+                            : isTransparentText
+                              ? 'px-2 py-1.5'
+                              : 'p-3'
+                      } ${
+                        isShape
+                          ? 'items-center justify-center text-center'
+                          : 'flex-col items-stretch'
+                      } overflow-hidden`}
+                    >
+                      <CanvasRichText
+                        value={node.text || ''}
+                        isEditing={isEditing}
+                        centered={isShape}
+                        placeholder={
+                          node.sticky
+                            ? isEn
+                              ? 'Double-click to write…'
+                              : 'Çift tıkla yaz…'
+                            : isEn
+                              ? 'Double-click to type…'
+                              : 'Yazmak için çift tıkla…'
+                        }
+                        onChange={(nextMd) =>
+                          commitData(
+                            (prev) => ({
+                              ...prev,
+                              nodes: prev.nodes.map((n) =>
+                                n.id === node.id ? { ...n, text: nextMd } : n
+                              ),
+                            }),
+                            false
+                          )
+                        }
+                        onExitEdit={exitInlineEdit}
+                        onTurnIntoPage={onTurnIntoPage}
+                      />
+                    </div>
+                  </>
                 )}
 
                 {/* 4 Connection Anchor Handles (zoom-invariant, snaps & glows when targeted) */}
@@ -4084,10 +4136,13 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   </>
                 )}
 
-                {/* Color Swatches */}
+                {/* Color Swatches (for plain Text, 'default' = transparent / no background) */}
                 <div className="flex items-center gap-1">
                   {CANVAS_COLORS.map((c) => {
                     const current = selectedNodes[0]?.color || 'default';
+                    const isNoBgSwatch =
+                      c.code === 'default' &&
+                      selectedNodes.every((n) => n.type === 'text' && !n.sticky);
                     return (
                       <button
                         key={c.code}
@@ -4102,14 +4157,30 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                             ),
                           }))
                         }
-                        title={isEn ? c.labelEn : c.label}
-                        style={{ backgroundColor: c.swatch }}
-                        className={`w-4 h-4 rounded-full cursor-pointer transition ${
+                        title={
+                          isNoBgSwatch
+                            ? isEn
+                              ? 'No background (transparent)'
+                              : 'Arka plansız (şeffaf)'
+                            : isEn
+                              ? c.labelEn
+                              : c.label
+                        }
+                        style={{
+                          backgroundColor: isNoBgSwatch ? 'transparent' : c.swatch,
+                        }}
+                        className={`w-4 h-4 rounded-full cursor-pointer transition flex items-center justify-center ${
+                          isNoBgSwatch
+                            ? 'border border-[var(--vsc-border-strong)] text-[var(--text-muted)]'
+                            : ''
+                        } ${
                           current === c.code
                             ? 'ring-2 ring-offset-1 ring-offset-[var(--vsc-elevated)] ring-[var(--accent)] scale-110'
                             : 'opacity-80 hover:opacity-100'
                         }`}
-                      />
+                      >
+                        {isNoBgSwatch && <Ban size={10} />}
+                      </button>
                     );
                   })}
                 </div>

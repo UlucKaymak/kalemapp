@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Canvas Objeleri Miro Görünümüne Geçirildi (Arka Plansız Metin + Flat & Outlinesız Şekiller)
+- **`src/components/canvas/CanvasView.tsx`, `src/styles/terracotta.css`, `CANVAS_AI_GUIDE.md`:**
+  - **Arka Plansız Metin (`T`):** Varsayılan (`default`) metin düğümleri artık tamamen şeffaf, kenarlıksız ve gölgesiz olarak doğrudan kanvas üzerine yazılır (yalnızca hover/seçimde ince çerçeve belirir); renk seçildiğinde düz (flat) dolgulu olur ve seçim çubuğundaki `Ban` swatch'ı ile tek tıkla tekrar arka plansız yapılabilir.
+  - **Flat & Outlinesız Şekiller (`R`):** Tüm diyagram şekilleri (`Card`, `Square`, `Decision`, `Pill`, `Circle`) artık kenarlıksız, gölgesiz ve açık/koyu temaya uyumlu düz (flat) renk dolgularıyla gelir; `Decision (diamond)` gerçek düz eşkenar dörtgen SVG poligonu olarak render edilir.
+  - **Temiz Miro Çerçeveleri (`G`):** Grup/Çerçeve düğümleri kesikli ağır kenarlık yerine ince düz hairline kenarlık ve kutusuz temiz üst başlıkla sadeleştirildi.
+
 ### 2026-12-15 — Canvas Array Duplicate Kaldırıldı, Yerine Figma Auto Layout (Dikey/Yatay Dizi) Eklendi
 - **`src/lib/canvasLayout.ts`, `src/components/canvas/CanvasView.tsx`, `tests/canvasLayout.test.ts`:**
   - Çoğaltma yapan `Array Duplicate` aracı kaldırıldı; yerine bir **Çerçeve/Grup (Frame)** içindeki tüm öğeleri veya seçili 2+ öğeyi tek tıkla **Dikey (`Vertical`)** ya da **Yatay (`Horizontal`)** diziye hizalayan Figma tarzı **Auto Layout (`Stack / Dizi`)** eklendi.

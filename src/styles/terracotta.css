@@ -1556,6 +1556,22 @@ body,
   background: rgba(31, 28, 20, 0.1);
 }
 
+/* Miro-style Flat Filled Canvas Shapes & Tinted Text Blocks */
+.terracota-miro-flat-fill .terracota-canvas-richtext,
+.terracota-miro-flat-fill .terracota-canvas-richtext .ProseMirror,
+.terracota-miro-flat-fill .terracota-canvas-richtext p,
+.terracota-miro-flat-fill .terracota-canvas-richtext h1,
+.terracota-miro-flat-fill .terracota-canvas-richtext h2,
+.terracota-miro-flat-fill .terracota-canvas-richtext h3,
+.terracota-miro-flat-fill .terracota-canvas-richtext li {
+  color: inherit;
+}
+.terracota-miro-flat-fill .terracota-sticky-placeholder,
+.terracota-miro-flat-fill .terracota-canvas-richtext .is-editor-empty::before {
+  color: inherit !important;
+  opacity: 0.55;
+}
+
 /* ============================================================================
  * CodeBlockLowlight (highlight.js / lowlight) Syntax Highlighting
  * Adapts automatically to Dark & Light themes via existing semantic tokens.

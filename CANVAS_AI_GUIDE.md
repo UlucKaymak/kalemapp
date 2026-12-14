@@ -55,9 +55,9 @@ type CanvasColorCode = 'default' | '1' | '2' | '3' | '4' | '5' | '6';
 
 | Visual Element | `type` | Extra Required / Key Fields | Recommended Size (`w × h`) | Best Use Case |
 | --- | --- | --- | --- | --- |
-| **Text Card** | `"text"` | `text: string` (Markdown) | `240×130` to `340×220` | Detailed specs, bullet lists, checklists, code blocks, wikilinks. |
+| **Text (Miro Style)** | `"text"` | `text: string` (Markdown). `color: "default"` = **transparent (no background/outline)**; `"1".."6"` = flat tinted fill. | `220×76` to `340×220` | Floating headings, labels, notes, bullet lists, checklists, wikilinks. |
 | **Sticky Note** | `"text"` | `sticky: true`, `text: string`, `color: "1".."6"` | `190×190` (or `210×170`) | Brainstorming, pros/cons, retrospective notes, quick callouts. |
-| **Diagram Shape** | `"shape"` | `shape: CanvasShapeKind`, `text: string` (short, centered) | `180×96` (pill: `160×64`, circle: `110×110`) | Flowcharts, state machines, architecture nodes, UI buttons. |
+| **Diagram Shape (Flat)** | `"shape"` | `shape: CanvasShapeKind`, `text: string` (short, centered). Renders **flat & outlineless** (Miro style); `"diamond"` renders a true diamond polygon. | `180×96` (pill: `160×64`, circle: `110×110`) | Flowcharts, state machines, architecture nodes, UI buttons. |
 | **Frame / Group** | `"group"` | `label: string` (rendered as top-left pill above frame) | Encloses children + padding | Swimlanes, service boundaries, Figma-style screen mockups, phases. |
 | **Embedded Vault Note** | `"file"` | `file: string` (relative POSIX note ID, e.g. `"Projects/Spec.md"`) | `270×165` | Linking live Vault `.md` documents directly into a board. |
 | **Web Link Card** | `"link"` | `url: string` (`https://...`), `label?: string` | `250×96` | External docs, Figma/GitHub links, references. |
