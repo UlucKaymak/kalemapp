@@ -65,6 +65,8 @@ import { PropertiesBar } from './PropertiesBar';
 import { AppIcon } from '@/components/common/AppIcon';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { InkLayer } from '@/components/common/InkLayer';
+import { useI18n } from '@/lib/i18n';
+import { formatEditedAgo, formatEditedTooltip } from '@/lib/timeFormat';
 import { getVaultClient } from '@/lib/vaultClient';
 import {
   resolveCollaboratorHex,
@@ -209,10 +211,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     readOnly = false,
     teamspaceCollab = null,
   } = useWorkspace();
+  const { locale } = useI18n();
 
   const [titleInput, setTitleInput] = useState(note.title);
   const [frontmatter, setFrontmatter] = useState<NoteFrontmatter>(note.frontmatter);
   const [rawText, setRawText] = useState(note.raw);
+  const [lastEditedAt, setLastEditedAt] = useState<number>(note.updatedAt);
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showCoverPicker, setShowCoverPicker] = useState(false);
   const [repositioningCover, setRepositioningCover] = useState(false);
@@ -382,6 +387,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         });
       },
       onRemoteUpdate: () => {
+        setLastEditedAt(Date.now());
         isRemoteYjsUpdateRef.current = true;
         window.setTimeout(() => {
           isRemoteYjsUpdateRef.current = false;
@@ -420,7 +426,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       const targetId = noteIdRef.current;
       const run = () => {
         pendingSaveRef.current = null;
-        lastLocalSaveAtRef.current = Date.now();
+        const now = Date.now();
+        lastLocalSaveAtRef.current = now;
+        setLastEditedAt(now);
         void onSave(targetId, nextContent, nextFm, source);
       };
       pendingSaveRef.current = run;
@@ -1130,6 +1138,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     }
   }, [editor, readOnly]);
 
+  // Keep relative "Edited X ago" indicator fresh every 30s
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNowTick(Date.now());
+    }, 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
   // Sync editor when active note changes (flush previous note first!)
   useEffect(() => {
     if (noteIdRef.current !== note.id) {
@@ -1139,6 +1155,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setTitleInput(note.title);
     setFrontmatter(note.frontmatter);
     setRawText(note.raw);
+    setLastEditedAt(note.updatedAt);
+    setNowTick(Date.now());
     setTrigger(null);
     clearBlockSelection();
     setBubble(null);
@@ -1173,6 +1191,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   // Live sync when this same note is updated externally (e.g. Base table cell edit, WS sync, or Git pull)
   useEffect(() => {
+    if (note.updatedAt > 0) {
+      setLastEditedAt((prev) => Math.max(prev, note.updatedAt));
+      setNowTick(Date.now());
+    }
     if (pendingSaveRef.current) return;
     if (Date.now() - lastLocalSaveAtRef.current < 600) return;
 
@@ -2021,17 +2043,32 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             onStrokeCountChange={reportInkStrokeCount}
           />
 
-          {/* Top-right subtle Notion Page Style Menu (···) */}
-          <div className="sticky top-2 right-3 z-20 flex justify-end px-4 pointer-events-none h-0">
-            <div ref={pageMenuRef} className="relative pointer-events-auto">
-              <button
-                type="button"
-                onClick={() => setShowPageMenu((v) => !v)}
-                className="p-1.5 rounded-md bg-[var(--vsc-editor-bg)]/80 backdrop-blur-sm hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer"
-                title="Sayfa Stili ve Seçenekler"
-              >
-                <MoreHorizontal size={18} />
-              </button>
+          {/* Top-right subtle Notion "Edited X ago" + Page Style Menu (···) */}
+          <div className="sticky top-2 right-3 z-20 flex justify-end items-start px-4 pointer-events-none h-0">
+            <div className="flex items-center gap-1.5">
+              {lastEditedAt > 0 && (
+                <span
+                  className="pointer-events-auto px-2 py-1 rounded-md bg-[var(--vsc-editor-bg)]/80 backdrop-blur-sm text-[12px] font-normal text-[var(--text-muted)] select-none whitespace-nowrap tabular-nums leading-none"
+                  title={formatEditedTooltip(
+                    lastEditedAt,
+                    locale,
+                    typeof frontmatter.last_edited_by === 'string'
+                      ? frontmatter.last_edited_by
+                      : null
+                  )}
+                >
+                  {formatEditedAgo(lastEditedAt, nowTick, locale)}
+                </span>
+              )}
+              <div ref={pageMenuRef} className="relative pointer-events-auto">
+                <button
+                  type="button"
+                  onClick={() => setShowPageMenu((v) => !v)}
+                  className="p-1.5 rounded-md bg-[var(--vsc-editor-bg)]/80 backdrop-blur-sm hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer flex items-center justify-center"
+                  title={locale === 'en' ? 'Page Style & Options' : 'Sayfa Stili ve Seçenekler'}
+                >
+                  <MoreHorizontal size={18} />
+                </button>
 
               {showPageMenu && (
                 <div
@@ -2135,6 +2172,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   </div>
                 </div>
               )}
+              </div>
             </div>
           </div>
 

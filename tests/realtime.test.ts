@@ -9,6 +9,7 @@ import {
   resolveCollaboratorHex,
   TeamspaceYjsProvider,
 } from '../src/lib/yjsCollabProvider';
+import { formatEditedAgo, formatEditedTooltip } from '../src/lib/timeFormat';
 
 function createMockCollabClient() {
   const sent: TeamspaceYjsOutgoingMessage[] = [];
@@ -218,5 +219,31 @@ describe('Free-Tier Realtime Yjs Collaboration Provider', () => {
 
     remoteDoc.destroy();
     viewer.destroy();
+  });
+
+  it('formats Notion-style "Edited X ago" labels and tooltips accurately in EN and TR', () => {
+    const now = new Date('2026-12-14T15:00:00Z').getTime();
+
+    expect(formatEditedAgo(now - 15_000, now, 'en')).toBe('Edited just now');
+    expect(formatEditedAgo(now - 15_000, now, 'tr')).toBe('Az önce düzenlendi');
+
+    expect(formatEditedAgo(now - 5 * 60_000, now, 'en')).toBe('Edited 5m ago');
+    expect(formatEditedAgo(now - 5 * 60_000, now, 'tr')).toBe('5 dk önce düzenlendi');
+
+    expect(formatEditedAgo(now - 15 * 3600_000, now, 'en')).toBe('Edited 15h ago');
+    expect(formatEditedAgo(now - 15 * 3600_000, now, 'tr')).toBe('15 sa önce düzenlendi');
+
+    expect(formatEditedAgo(now - 3 * 86400_000, now, 'en')).toBe('Edited 3d ago');
+    expect(formatEditedAgo(now - 3 * 86400_000, now, 'tr')).toBe('3 gün önce düzenlendi');
+
+    // Older than 7 days falls back to short calendar date
+    const tenDaysAgo = now - 10 * 86400_000;
+    expect(formatEditedAgo(tenDaysAgo, now, 'en')).toMatch(/^Edited /);
+    expect(formatEditedAgo(tenDaysAgo, now, 'tr')).toMatch(/^Düzenleme: /);
+
+    // Tooltip includes optional last editor handle
+    expect(formatEditedTooltip(now, 'en', 'uluc')).toContain('@uluc');
+    expect(formatEditedTooltip(now, 'tr', '@uluc')).toContain('Son düzenleme:');
+    expect(formatEditedTooltip(now, 'tr', '@uluc')).toContain('@uluc');
   });
 });

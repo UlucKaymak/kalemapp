@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Notion Tarzı Sağ Üst "Edited X ago" Göreceli Düzenleme Göstergesi
+- **Göreceli Zaman Biçimlendirici (`src/lib/timeFormat.ts`, `src/components/editor/NoteEditor.tsx`):**
+  - Sayfa üst sağında `···` menüsünün hemen solunda Notion tarzı canlı göreceli düzenleme etiketi eklendi (`Edited just now` / `Edited 5m ago` / `Edited 15h ago` / `Edited 3d ago` ve Türkçe karşılıkları `Az önce düzenlendi`, `15 sa önce düzenlendi` vb.).
+  - Etiket her 30 saniyede bir otomatik tazelenir, yerel kayıtlarda ve canlı Yjs/WebSocket ekip güncellemelerinde anında yenilenir; üzerine gelindiğinde tam tarih-saat ve son düzenleyen (`@kullanıcı`) bilgisini tooltip olarak gösterir.
+- **Doğrulama (`tests/realtime.test.ts`):** TR/EN tüm zaman aralıkları ve tooltip biçimlendirmesi için birim testleri eklendi.
+
 ### 2026-12-14 — \$0 Bedava Gerçek Zamanlı Ekip İşbirliği (Cloudflare Free Tier WebSocket + Yjs CRDT)
 - **Cloudflare Workers Free Plan Uyumlu Durable Object (`workers/auth-api/src/teamspaceRoom.ts`, `workers/auth-api/src/router.ts`):**
   - `setWebSocketAutoResponse('ping', 'pong')` ile kenar (edge) keepalive eklendi — WebSocket bağlantısı düşmeden Durable Object'i uyandırmadan (0 istek, 0 GB-s) yaşar.
