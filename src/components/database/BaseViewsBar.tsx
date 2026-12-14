@@ -1,8 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useCallback, useRef, useState } from 'react';
 import type { BaseConfig, BaseViewConfig, BaseViewType } from '@shared/types';
-import { useDismissable } from '@/hooks/useDismissable';
 import { useI18n } from '@/lib/i18n';
+import { ViewportPopover } from './BaseDropdownSelect';
 import {
   Calendar,
   Columns3,
@@ -12,7 +11,6 @@ import {
   Plus,
   Table2,
   Trash2,
-  X,
 } from 'lucide-react';
 
 export const VIEW_TYPE_META: Record<
@@ -40,57 +38,23 @@ const PortalPopover: React.FC<PortalPopoverProps> = ({
   width,
   onClose,
   children,
-}) => {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
-
-  useDismissable(true, onClose, ref);
-
-  useEffect(() => {
-    if (!anchorEl) return;
-    const update = () => {
-      const rect = anchorEl.getBoundingClientRect();
-      const left = Math.min(
-        Math.max(10, rect.left),
-        window.innerWidth - width - 10
-      );
-      const top = Math.min(rect.bottom + 6, window.innerHeight - 260);
-      setCoords({ top: Math.max(10, top), left });
-    };
-    update();
-    window.addEventListener('scroll', update, true);
-    window.addEventListener('resize', update);
-    return () => {
-      window.removeEventListener('scroll', update, true);
-      window.removeEventListener('resize', update);
-    };
-  }, [anchorEl, width]);
-
-  if (!coords) return null;
-
-  return createPortal(
-    <div
-      ref={ref}
-      onClick={(e) => e.stopPropagation()}
-      onMouseDown={(e) => e.stopPropagation()}
-      style={{
-        top: coords.top,
-        left: coords.left,
-        width,
-        boxShadow: 'var(--shadow-lg)',
-      }}
-      className="fixed z-[130] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2.5 text-xs select-none notion-font-sans"
-    >
-      {children}
-    </div>,
-    document.body
-  );
-};
+}) => (
+  <ViewportPopover
+    anchorEl={anchorEl}
+    width={width}
+    zIndex={135}
+    onClose={onClose}
+    className="p-2.5"
+  >
+    {children}
+  </ViewportPopover>
+);
 
 interface BaseViewsBarProps {
   base: BaseConfig;
   activeViewId: string;
   variant: 'inline' | 'full';
+  readOnly?: boolean;
   onSelectView: (viewId: string) => void;
   onUpdateBase: (nextBase: BaseConfig) => void;
 }
@@ -99,6 +63,7 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
   base,
   activeViewId,
   variant,
+  readOnly = false,
   onSelectView,
   onUpdateBase,
 }) => {
@@ -115,6 +80,9 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
   const [menuViewId, setMenuViewId] = useState<string | null>(null);
   const [menuAnchorEl, setMenuAnchorEl] = useState<HTMLElement | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [dragViewId, setDragViewId] = useState<string | null>(null);
+  const [overViewId, setOverViewId] = useState<string | null>(null);
 
   const closeAdd = useCallback(() => {
     setAddOpen(false);
@@ -124,7 +92,19 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
   const closeViewMenu = useCallback(() => {
     setMenuViewId(null);
     setMenuAnchorEl(null);
+    setConfirmDeleteId(null);
   }, []);
+
+  const reorderViews = (fromId: string, toId: string) => {
+    if (readOnly || fromId === toId) return;
+    const fromIdx = base.views.findIndex((v) => v.id === fromId);
+    const toIdx = base.views.findIndex((v) => v.id === toId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const next = [...base.views];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    onUpdateBase({ ...base, views: next });
+  };
 
   const activeView =
     base.views.find((v) => v.id === activeViewId) || base.views[0];
@@ -235,25 +215,55 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
         return (
           <div
             key={v.id}
+            draggable={!readOnly && base.views.length > 1}
+            onDragStart={(e) => {
+              if (readOnly) return;
+              setDragViewId(v.id);
+              e.dataTransfer.setData('text/kalem-view-id', v.id);
+              e.dataTransfer.effectAllowed = 'move';
+            }}
+            onDragOver={(e) => {
+              if (readOnly || !dragViewId || dragViewId === v.id) return;
+              e.preventDefault();
+              setOverViewId(v.id);
+            }}
+            onDragLeave={() => {
+              if (overViewId === v.id) setOverViewId(null);
+            }}
+            onDrop={(e) => {
+              if (readOnly || !dragViewId) return;
+              e.preventDefault();
+              const fromId = dragViewId;
+              setDragViewId(null);
+              setOverViewId(null);
+              reorderViews(fromId, v.id);
+            }}
+            onDragEnd={() => {
+              setDragViewId(null);
+              setOverViewId(null);
+            }}
             onClick={(e) => {
               if (isActive) {
-                openViewMenu(v, e.currentTarget);
+                if (!readOnly) openViewMenu(v, e.currentTarget);
               } else {
                 onSelectView(v.id);
               }
             }}
             onContextMenu={(e) => {
+              if (readOnly) return;
               e.preventDefault();
               openViewMenu(v, e.currentTarget);
             }}
             title={
-              isActive
-                ? isEn
-                  ? 'Click or right-click to edit view'
-                  : 'Görünümü düzenlemek için tıkla veya sağ tıkla'
-                : isEn
-                  ? `Switch to ${v.name} view (right-click: options)`
-                  : `${v.name} görünümüne geç (sağ tık: seçenekler)`
+              readOnly
+                ? v.name
+                : isActive
+                  ? isEn
+                    ? 'Click or right-click to edit view · Drag to reorder'
+                    : 'Görünümü düzenlemek için tıkla veya sağ tıkla · Sıralamak için sürükle'
+                  : isEn
+                    ? `Switch to ${v.name} view (right-click: options)`
+                    : `${v.name} görünümüne geç (sağ tık: seçenekler)`
             }
             className={
               isInline
@@ -261,30 +271,20 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
                     isActive
                       ? 'bg-[var(--vsc-elevated)] text-[var(--text-primary)] font-medium shadow-xs border border-[var(--vsc-border)]'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] border border-transparent'
+                  } ${dragViewId === v.id ? 'opacity-45' : ''} ${
+                    overViewId === v.id ? 'ring-1 ring-[var(--accent)]' : ''
                   }`
                 : `group relative flex items-center gap-1.5 px-3 py-2 text-xs font-medium cursor-pointer transition whitespace-nowrap select-none ${
                     isActive
                       ? 'text-[var(--text-primary)]'
                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  } ${dragViewId === v.id ? 'opacity-45' : ''} ${
+                    overViewId === v.id ? 'border-l-2 border-l-[var(--accent)]' : ''
                   }`
             }
           >
             <Icon size={isInline ? 11 : 13} />
             <span>{v.name}</span>
-
-            {base.views.length > 1 && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleDeleteView(v.id);
-                }}
-                className="opacity-0 group-hover:opacity-65 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
-                title={isEn ? 'Remove view' : 'Görünümü kaldır'}
-              >
-                <X size={isInline ? 9.5 : 10.5} />
-              </button>
-            )}
 
             {!isInline && isActive && (
               <span className="absolute bottom-0 left-1 right-1 h-[2px] bg-[var(--text-primary)] rounded-t" />
@@ -294,20 +294,22 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
       })}
 
       {/* + Add New View Trigger */}
-      <button
-        ref={addBtnRef}
-        type="button"
-        onClick={() => {
-          closeViewMenu();
-          setAddOpen((v) => !v);
-        }}
-        className={`rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition shrink-0 outline-none ${
-          isInline ? 'p-1 ml-0.5' : 'p-1.5 ml-1'
-        }`}
-        title={isEn ? 'Add new view' : 'Yeni görünüm ekle'}
-      >
-        <Plus size={isInline ? 12 : 14} />
-      </button>
+      {!readOnly && (
+        <button
+          ref={addBtnRef}
+          type="button"
+          onClick={() => {
+            closeViewMenu();
+            setAddOpen((v) => !v);
+          }}
+          className={`rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition shrink-0 outline-none ${
+            isInline ? 'p-1 ml-0.5' : 'p-1.5 ml-1'
+          }`}
+          title={isEn ? 'Add new view' : 'Yeni görünüm ekle'}
+        >
+          <Plus size={isInline ? 12 : 14} />
+        </button>
+      )}
 
       {/* Add View Popover */}
       {addOpen && (
@@ -445,14 +447,34 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
               </button>
 
               {base.views.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => handleDeleteView(menuView.id)}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer outline-none"
-                >
-                  <Trash2 size={12} />
-                  <span>{isEn ? 'Delete View' : 'Görünümü Sil'}</span>
-                </button>
+                confirmDeleteId === menuView.id ? (
+                  <div className="flex items-center gap-1 px-1 py-1">
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteView(menuView.id)}
+                      className="flex-1 flex items-center justify-center gap-1.5 px-2 py-1 rounded-md bg-[var(--crimson)] text-white text-[11px] font-medium cursor-pointer outline-none"
+                    >
+                      <Trash2 size={11} />
+                      <span>{isEn ? 'Confirm delete' : 'Silmeyi onayla'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] text-[11px] cursor-pointer outline-none"
+                    >
+                      {isEn ? 'Cancel' : 'İptal'}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(menuView.id)}
+                    className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer outline-none"
+                  >
+                    <Trash2 size={12} />
+                    <span>{isEn ? 'Delete View' : 'Görünümü Sil'}</span>
+                  </button>
+                )
               )}
             </div>
           </div>

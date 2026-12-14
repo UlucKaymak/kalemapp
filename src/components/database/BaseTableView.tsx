@@ -15,6 +15,7 @@ import {
   computeColumnCalculation,
   computeOptionRenameNotePatches,
   computeSubItemProgress,
+  isStatusOptionFinished,
   noteMatchesBase,
   renameOptionInBaseConfig,
   reorderTableColumnOrder,
@@ -31,6 +32,7 @@ import {
 import { AddPropertyPopover, slugifyPropertyKey } from './AddPropertyPopover';
 import { PropertyEditPopover } from './PropertyEditPopover';
 import { BaseInlineTitleEditor } from './BaseInlineTitleEditor';
+import { BaseDropdownSelect } from './BaseDropdownSelect';
 import {
   BaseRecordContextMenu,
   type BaseRecordContextMenuTarget,
@@ -49,14 +51,20 @@ import {
 import {
   ArrowDown,
   ArrowUp,
+  Check,
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
   CornerLeftUp,
+  Eye,
+  EyeOff,
   GripVertical,
   PanelRightOpen,
+  Pencil,
   Pin,
   Plus,
+  Trash2,
+  X,
 } from 'lucide-react';
 
 const EMPTY_GROUP_KEY = '__empty__';
@@ -111,6 +119,7 @@ interface BaseTableViewProps {
   records: NoteSummary[];
   visibleProps: BasePropertyDef[];
   inline?: boolean;
+  readOnly?: boolean;
   onOpenRecord: (noteId: string, e?: React.MouseEvent) => void;
   onOpenRecordFull?: (noteId: string) => void;
   onRenameRecord?: (noteId: string, newTitle: string) => Promise<void>;
@@ -140,6 +149,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   records,
   visibleProps,
   inline = false,
+  readOnly = false,
   onOpenRecord,
   onOpenRecordFull,
   onRenameRecord,
@@ -152,7 +162,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   onChangeView,
   onFilterActivated,
 }) => {
-  const { onOpenNote: workspaceOpenNote } = useWorkspace();
+  const { onOpenNote: workspaceOpenNote, onDeleteNote } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const emptyGroupLabel = isEn ? 'Empty' : 'Boş';
@@ -169,9 +179,13 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   } | null>(null);
   const [dragRowId, setDragRowId] = useState<string | null>(null);
   const [dropTargetRowId, setDropTargetRowId] = useState<string | null>(null);
+  const [dropTargetGroupVal, setDropTargetGroupVal] = useState<string | null>(null);
   const [dropOnRootActive, setDropOnRootActive] = useState(false);
   const [addingSubForId, setAddingSubForId] = useState<string | null>(null);
   const [subItemDraft, setSubItemDraft] = useState('');
+  const [selectedRowIds, setSelectedRowIds] = useState<Set<string>>(() => new Set());
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [focusedRowId, setFocusedRowId] = useState<string | null>(null);
   const [internalEditingId, setInternalEditingId] = useState<string | null>(null);
   const activeEditingId =
     editingRecordId !== undefined ? editingRecordId : internalEditingId;
@@ -182,7 +196,14 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
       setInternalEditingId(nextId);
     }
   };
-  const [titleWidth, setTitleWidth] = useState<number>(inline ? 280 : 310);
+  const [titleWidth, setTitleWidth] = useState<number>(
+    view.titleWidth ?? (inline ? 280 : 310)
+  );
+  useEffect(() => {
+    if (typeof view.titleWidth === 'number' && view.titleWidth >= 140) {
+      setTitleWidth(view.titleWidth);
+    }
+  }, [view.titleWidth]);
   const [liveColWidths, setLiveColWidths] = useState<Record<string, number>>({});
   const [colMenuTarget, setColMenuTarget] = useState<ColumnMenuTarget | null>(null);
   const [editingPropAnchor, setEditingPropAnchor] = useState<{
@@ -190,6 +211,89 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     anchorEl: HTMLElement | null;
   } | null>(null);
   const resizingRef = useRef(false);
+
+  const canBulkMutate = !readOnly && base.systemKind !== 'members';
+
+  // Prune stale selected row IDs when records change
+  useEffect(() => {
+    setSelectedRowIds((prev) => {
+      if (prev.size === 0) return prev;
+      const validIds = new Set(records.map((r) => r.id));
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (validIds.has(id)) next.add(id);
+        else changed = true;
+      }
+      if (next.size === 0) setConfirmBulkDelete(false);
+      return changed ? next : prev;
+    });
+  }, [records]);
+
+  const toggleRowSelection = (noteId: string) => {
+    setConfirmBulkDelete(false);
+    setSelectedRowIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(noteId)) next.delete(noteId);
+      else next.add(noteId);
+      return next;
+    });
+  };
+
+  const toggleSelectAllRows = () => {
+    setConfirmBulkDelete(false);
+    if (selectedRowIds.size >= records.length && records.length > 0) {
+      setSelectedRowIds(new Set());
+    } else {
+      setSelectedRowIds(new Set(records.map((r) => r.id)));
+    }
+  };
+
+  const bulkStatusProp = useMemo(
+    () =>
+      base.properties.find((p) => p.type === 'status') ||
+      base.properties.find((p) => p.type === 'select') ||
+      base.properties.find((p) => p.type === 'priority') ||
+      null,
+    [base.properties]
+  );
+
+  const handleTableKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (activeEditingId) return;
+
+    if (e.key === 'Escape') {
+      if (selectedRowIds.size > 0 || focusedRowId) {
+        e.preventDefault();
+        setSelectedRowIds(new Set());
+        setConfirmBulkDelete(false);
+        setFocusedRowId(null);
+      }
+      return;
+    }
+
+    if (records.length === 0) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const idx = focusedRowId ? records.findIndex((r) => r.id === focusedRowId) : -1;
+      const nextIdx =
+        e.key === 'ArrowDown'
+          ? idx < records.length - 1
+            ? idx + 1
+            : 0
+          : idx > 0
+            ? idx - 1
+            : records.length - 1;
+      setFocusedRowId(records[nextIdx].id);
+    } else if (e.key === 'Enter' && focusedRowId) {
+      e.preventDefault();
+      onOpenRecord(focusedRowId);
+    } else if (e.key === 'F2' && focusedRowId && !readOnly && onRenameRecord) {
+      e.preventDefault();
+      setEditingRecordId(focusedRowId);
+    }
+  };
 
   const openColumnMenu = (
     e: React.MouseEvent,
@@ -225,7 +329,8 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   );
 
   const isSearching = Boolean(searchQuery.trim());
-  const canDragReparent = Boolean(subConfig.enabled && subConfig.parentKey);
+  const canDragReparent = !readOnly && Boolean(subConfig.enabled && subConfig.parentKey);
+  const canDragRow = canDragReparent || (!readOnly && Boolean(view.tableGroupBy));
   const isDraggingNestedRow = Boolean(dragRowId && parentByChildId.has(dragRowId));
 
   const hasAnyHierarchy = subConfig.enabled && childrenByParent.size > 0;
@@ -256,7 +361,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     return base.properties.find((p) => p.key === view.tableGroupBy) || null;
   }, [base.properties, view.tableGroupBy]);
 
-  const groupedSections = useMemo(() => {
+  const allGroupedSections = useMemo(() => {
     if (!tableGroupProp) return null;
 
     const bucketOrder: { value: string; color: string }[] = [];
@@ -292,14 +397,44 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
       }
     }
 
-    // Show non-empty groups cleanly (or all if total is 0)
-    return bucketOrder
-      .map((b) => ({
-        ...b,
-        items: buckets.get(b.value) || [],
-      }))
-      .filter((g) => g.items.length > 0);
+    return bucketOrder.map((b) => ({
+      ...b,
+      items: buckets.get(b.value) || [],
+    }));
   }, [tableGroupProp, rootRecords]);
+
+  const emptyGroupSectionCount = useMemo(
+    () => (allGroupedSections ? allGroupedSections.filter((g) => g.items.length === 0).length : 0),
+    [allGroupedSections]
+  );
+
+  const groupedSections = useMemo(() => {
+    if (!allGroupedSections) return null;
+    if (view.hideEmptyGroups) {
+      return allGroupedSections.filter((g) => g.items.length > 0);
+    }
+    return allGroupedSections;
+  }, [allGroupedSections, view.hideEmptyGroups]);
+
+  const handleDropRowIntoGroup = async (noteId: string, groupValue: string) => {
+    if (readOnly || !tableGroupProp) return;
+    const isEmpty = groupValue === EMPTY_GROUP_KEY;
+    const nextVal = isEmpty
+      ? null
+      : tableGroupProp.type === 'multi_select'
+        ? [groupValue]
+        : groupValue;
+    await onUpdateNoteFrontmatter(noteId, {
+      [tableGroupProp.key]: nextVal,
+      ...(tableGroupProp.type === 'status'
+        ? {
+            done: isEmpty
+              ? false
+              : isStatusOptionFinished(tableGroupProp.options, groupValue),
+          }
+        : {}),
+    });
+  };
 
   // If a newly created record enters inline edit inside a collapsed group, auto-expand that group
   useEffect(() => {
@@ -345,7 +480,9 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
 
-      if (propKey !== '__title__' && latestWidth !== currentWidth) {
+      if (propKey === '__title__' && latestWidth !== currentWidth) {
+        onChangeView({ titleWidth: Math.round(latestWidth) });
+      } else if (propKey !== '__title__' && latestWidth !== currentWidth) {
         onUpdateBase({
           ...base,
           properties: base.properties.map((p) =>
@@ -553,9 +690,11 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
           className={`group/row border-b border-[var(--vsc-border)]/75 transition-colors ${
             isValidDropTarget
               ? 'bg-[var(--accent-soft)] ring-1 ring-inset ring-[var(--accent)]'
-              : recordMenuTarget?.record.id === rec.id
-                ? 'bg-[var(--notion-hover)]'
-                : 'hover:bg-[var(--notion-hover)]'
+              : selectedRowIds.has(rec.id)
+                ? 'bg-[var(--accent-soft)]/50'
+                : focusedRowId === rec.id || recordMenuTarget?.record.id === rec.id
+                  ? 'bg-[var(--notion-hover)]'
+                  : 'hover:bg-[var(--notion-hover)]'
           } ${isDragSource ? 'opacity-45' : ''} ${
             isDimmed ? 'opacity-55 hover:opacity-90' : ''
           }`}
@@ -601,7 +740,29 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                     className="flex items-center gap-1 min-w-0 relative"
                     style={{ paddingLeft: indentPx }}
                   >
-                    {canDragReparent && (
+                    {canBulkMutate && (
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={selectedRowIds.has(rec.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleRowSelection(rec.id);
+                        }}
+                        className={`-ml-1 w-3.5 h-3.5 rounded-[3.5px] border flex items-center justify-center shrink-0 cursor-pointer outline-none transition ${
+                          selectedRowIds.has(rec.id)
+                            ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] opacity-100'
+                            : selectedRowIds.size > 0
+                              ? 'border-[var(--vsc-border-strong)] bg-transparent opacity-65 hover:opacity-100'
+                              : 'border-[var(--vsc-border-strong)] bg-transparent opacity-0 group-hover/row:opacity-65 hover:!opacity-100'
+                        }`}
+                        title={isEn ? 'Select row' : 'Satırı seç'}
+                      >
+                        {selectedRowIds.has(rec.id) && <Check size={9.5} strokeWidth={3} />}
+                      </button>
+                    )}
+
+                    {canDragRow && (
                       <span
                         draggable
                         onDragStart={(e) => {
@@ -613,14 +774,19 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                         onDragEnd={() => {
                           setDragRowId(null);
                           setDropTargetRowId(null);
+                          setDropTargetGroupVal(null);
                           setDropOnRootActive(false);
                         }}
                         title={
-                          isEn
-                            ? 'Drag onto a row to nest as sub-item'
-                            : 'Alt öğe yapmak için başka bir satırın üzerine sürükle'
+                          tableGroupProp
+                            ? isEn
+                              ? 'Drag to another group or row'
+                              : 'Başka gruba veya satıra sürükle'
+                            : isEn
+                              ? 'Drag onto a row to nest as sub-item'
+                              : 'Alt öğe yapmak için başka bir satırın üzerine sürükle'
                         }
-                        className="opacity-0 group-hover/row:opacity-65 hover:!opacity-100 -ml-1.5 w-3.5 h-4 flex items-center justify-center text-[var(--text-muted)] cursor-grab active:cursor-grabbing shrink-0"
+                        className="opacity-0 group-hover/row:opacity-65 hover:!opacity-100 w-3.5 h-4 flex items-center justify-center text-[var(--text-muted)] cursor-grab active:cursor-grabbing shrink-0"
                       >
                         <GripVertical size={11} />
                       </span>
@@ -691,22 +857,22 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                         <button
                           type="button"
                           onClick={(e) => {
-                            if (onRenameRecord && !e.metaKey && !e.ctrlKey) {
-                              e.stopPropagation();
-                              setEditingRecordId(rec.id);
-                              return;
-                            }
+                            setFocusedRowId(rec.id);
                             onOpenRecord(rec.id, e);
                           }}
-                          className={`flex items-center gap-1.5 text-left min-w-0 flex-1 outline-none ${
-                            onRenameRecord ? 'cursor-text' : 'cursor-pointer'
-                          }`}
+                          onDoubleClick={(e) => {
+                            if (!readOnly && onRenameRecord) {
+                              e.stopPropagation();
+                              setEditingRecordId(rec.id);
+                            }
+                          }}
+                          className="flex items-center gap-1.5 text-left min-w-0 flex-1 outline-none cursor-pointer"
                           title={
-                            onRenameRecord
+                            !readOnly && onRenameRecord
                               ? `${stripInlineLinksToPlainText(rec.title)} (${
                                   isEn
-                                    ? 'Click to rename · ⌘+Click to open'
-                                    : 'Adını düzenlemek için tıkla · Açmak için ⌘+Tık'
+                                    ? 'Click to open · Double-click to rename · ⌘+Click: full tab'
+                                    : 'Açmak için tıkla · Yeniden adlandırmak için çift tıkla · ⌘+Tık: tam sekme'
                                 })`
                               : stripInlineLinksToPlainText(rec.title)
                           }
@@ -720,7 +886,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                             />
                           )}
                           <span
-                            className={`font-medium text-[12.5px] text-[var(--text-primary)] ${
+                            className={`font-medium text-[12.5px] text-[var(--text-primary)] group-hover/row:text-[var(--accent)] transition-colors ${
                               wrapTitle ? 'whitespace-normal break-words leading-snug' : 'truncate'
                             }`}
                           >
@@ -752,9 +918,9 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                           )}
                         </button>
 
-                        {/* Signature Notion Row-Hover Promote, "+ Alt" & "AÇ" (Side Peek) Pills */}
-                        <div className="opacity-0 group-hover/row:opacity-100 flex items-center gap-1 shrink-0 transition-opacity">
-                          {subConfig.enabled && subConfig.parentKey && depth > 0 && (
+                        {/* Floating Overlay Row-Hover Actions (never shifts or squishes the title!) */}
+                        <div className="pointer-events-none opacity-0 group-hover/row:opacity-100 group-hover/row:pointer-events-auto absolute right-0 top-1/2 -translate-y-1/2 flex items-center gap-1 pl-3 bg-gradient-to-l from-[var(--vsc-sidebar-bg)] via-[var(--vsc-sidebar-bg)]/95 to-transparent transition-opacity">
+                          {!readOnly && subConfig.enabled && subConfig.parentKey && depth > 0 && (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -767,7 +933,20 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                               <CornerLeftUp size={10} />
                             </button>
                           )}
-                          {subConfig.enabled && (
+                          {!readOnly && onRenameRecord && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingRecordId(rec.id);
+                              }}
+                              className="p-1 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                              title={isEn ? 'Rename (F2)' : 'Yeniden adlandır (F2)'}
+                            >
+                              <Pencil size={10} />
+                            </button>
+                          )}
+                          {!readOnly && subConfig.enabled && (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -976,7 +1155,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   };
 
   const renderTableHeader = () => (
-    <thead>
+    <thead className="sticky top-0 z-20 bg-[var(--vsc-editor-bg)]">
       <tr className="border-b border-[var(--vsc-border)]/80 text-[var(--text-muted)] text-[12px]">
         {/* Unified Draggable Column Headers (Title + Properties — any property can be dragged left of Title!) */}
         {orderedColumns.map((col) => {
@@ -1001,10 +1180,13 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
           return (
             <th
               key={colKey}
-              draggable
-              onContextMenu={(e) => openColumnMenu(e, isTitle, colKey)}
+              draggable={!readOnly}
+              onContextMenu={(e) => {
+                if (readOnly) return;
+                openColumnMenu(e, isTitle, colKey);
+              }}
               onDragStart={(e) => {
-                if (resizingRef.current) {
+                if (readOnly || resizingRef.current) {
                   e.preventDefault();
                   return;
                 }
@@ -1014,7 +1196,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                 e.dataTransfer.effectAllowed = 'move';
               }}
               onDragOver={(e) => {
-                if (!dragColKey || dragColKey === colKey) return;
+                if (readOnly || !dragColKey || dragColKey === colKey) return;
                 e.preventDefault();
                 e.dataTransfer.dropEffect = 'move';
                 const rect = e.currentTarget.getBoundingClientRect();
@@ -1031,6 +1213,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                 setOverColTarget((curr) => (curr?.key === colKey ? null : curr));
               }}
               onDrop={(e) => {
+                if (readOnly) return;
                 const rect = e.currentTarget.getBoundingClientRect();
                 const placeAfter = e.clientX >= rect.left + rect.width / 2;
                 handleColumnDrop(e, colKey, placeAfter);
@@ -1056,12 +1239,14 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                       ? 'Click or right-click to edit / calculate · Drag to reorder (even left of Title)'
                       : 'Düzenlemek / Hesaplamak için tıkla veya sağ tıkla · Sıralamak için sürükle (Başlık soluna da taşınabilir)')
               }
-              className={`py-1.5 px-2.5 font-normal whitespace-nowrap select-none border-r border-[var(--vsc-border)]/55 relative cursor-grab active:cursor-grabbing transition-colors hover:bg-[var(--notion-hover)] ${
+              className={`py-1.5 px-2.5 font-normal whitespace-nowrap select-none border-r border-[var(--vsc-border)]/55 relative bg-[var(--vsc-editor-bg)] ${
+                readOnly ? '' : 'cursor-grab active:cursor-grabbing hover:bg-[var(--notion-hover)]'
+              } transition-colors ${
                 dragColKey === colKey ? 'opacity-40' : ''
               } ${isDropLeft ? 'border-l-2 border-l-[var(--accent)]' : ''} ${
                 isDropRight ? 'border-r-2 border-r-[var(--accent)]' : ''
               } ${
-                isFrozen ? 'sticky z-20 bg-[var(--vsc-editor-bg)]' : ''
+                isFrozen ? 'sticky z-30 bg-[var(--vsc-editor-bg)]' : ''
               } ${
                 isLastFrozen
                   ? 'border-r-[var(--accent)]/45 shadow-[2px_0_6px_rgba(0,0,0,0.12)]'
@@ -1070,10 +1255,34 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
             >
               {isTitle ? (
                 <div className="flex items-center gap-1 min-w-0">
+                  {canBulkMutate && records.length > 0 && (
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={selectedRowIds.size === records.length && records.length > 0}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleSelectAllRows();
+                      }}
+                      className={`-ml-1 mr-0.5 w-3.5 h-3.5 rounded-[3.5px] border flex items-center justify-center shrink-0 cursor-pointer outline-none transition ${
+                        selectedRowIds.size > 0
+                          ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] opacity-100'
+                          : 'border-[var(--vsc-border-strong)] bg-transparent opacity-40 hover:opacity-100'
+                      }`}
+                      title={isEn ? 'Select all rows' : 'Tüm satırları seç'}
+                    >
+                      {selectedRowIds.size > 0 && <Check size={9.5} strokeWidth={3} />}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={(e) => openColumnMenu(e, true, 'title')}
-                    className="flex-1 min-w-0 inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] cursor-pointer outline-none text-left"
+                    onClick={(e) => {
+                      if (readOnly) return;
+                      openColumnMenu(e, true, 'title');
+                    }}
+                    className={`flex-1 min-w-0 inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] outline-none text-left ${
+                      readOnly ? 'cursor-default' : 'cursor-pointer'
+                    }`}
                   >
                     <PropertyTypeIcon type="title" />
                     <span className="truncate">{base.titleLabel || (isEn ? 'Note' : 'Not')}</span>
@@ -1116,8 +1325,13 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
               ) : (
                 <button
                   type="button"
-                  onClick={(e) => openColumnMenu(e, false, col.prop.key)}
-                  className="w-full inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] cursor-pointer outline-none max-w-full text-left"
+                  onClick={(e) => {
+                    if (readOnly) return;
+                    openColumnMenu(e, false, col.prop.key);
+                  }}
+                  className={`w-full inline-flex items-center gap-1.5 hover:text-[var(--text-primary)] outline-none max-w-full text-left ${
+                    readOnly ? 'cursor-default' : 'cursor-pointer'
+                  }`}
                 >
                   <PropertyTypeIcon type={col.prop.type} />
                   <span className="truncate">{col.prop.label}</span>
@@ -1134,30 +1348,34 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
               )}
 
               {/* Column Resize Handle */}
-              <div
-                onMouseDown={(e) =>
-                  startColumnResize(e, isTitle ? '__title__' : col.prop.key, w)
-                }
-                onClick={(e) => e.stopPropagation()}
-                title={isEn ? 'Resize column width' : 'Sütun genişliğini ayarla'}
-                className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-[var(--accent)]/50 transition-colors"
-              />
+              {!readOnly && (
+                <div
+                  onMouseDown={(e) =>
+                    startColumnResize(e, isTitle ? '__title__' : col.prop.key, w)
+                  }
+                  onClick={(e) => e.stopPropagation()}
+                  title={isEn ? 'Resize column width' : 'Sütun genişliğini ayarla'}
+                  className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-[var(--accent)]/50 transition-colors"
+                />
+              )}
             </th>
           );
         })}
 
         {/* + Add Column Header */}
-        <th className="py-1.5 px-1.5 w-9 text-center">
-          <AddPropertyPopover
-            iconOnly
-            existingKeys={base.properties.map((p) => p.key)}
-            onCreateProperty={(newProp) =>
-              onUpdateBase({
-                ...base,
-                properties: [...base.properties, newProp],
-              })
-            }
-          />
+        <th className="py-1.5 px-1.5 w-9 text-center bg-[var(--vsc-editor-bg)]">
+          {!readOnly && (
+            <AddPropertyPopover
+              iconOnly
+              existingKeys={base.properties.map((p) => p.key)}
+              onCreateProperty={(newProp) =>
+                onUpdateBase({
+                  ...base,
+                  properties: [...base.properties, newProp],
+                })
+              }
+            />
+          )}
         </th>
       </tr>
     </thead>
@@ -1363,16 +1581,115 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     </div>
   ) : null;
 
+  const bulkSelectionBar =
+    canBulkMutate && selectedRowIds.size > 0 ? (
+      <div className="mb-2 px-3 py-1.5 rounded-md border border-[var(--accent)]/40 bg-[var(--accent-soft)]/55 flex items-center justify-between gap-2 flex-wrap text-xs">
+        <div className="flex items-center gap-2">
+          <span className="font-semibold text-[var(--accent)]">
+            {isEn
+              ? `${selectedRowIds.size} selected`
+              : `${selectedRowIds.size} seçili`}
+          </span>
+
+          {bulkStatusProp && (bulkStatusProp.options?.length || 0) > 0 && (
+            <BaseDropdownSelect
+              value=""
+              placeholder={
+                isEn ? `Set ${bulkStatusProp.label}` : `${bulkStatusProp.label} ata`
+              }
+              options={(bulkStatusProp.options || []).map((opt) => ({
+                value: opt.value,
+                label: opt.value,
+              }))}
+              onChange={(val) => {
+                if (!val) return;
+                const ids = Array.from(selectedRowIds);
+                for (const id of ids) {
+                  void onUpdateNoteFrontmatter(id, {
+                    [bulkStatusProp.key]: val,
+                    ...(bulkStatusProp.type === 'status'
+                      ? { done: isStatusOptionFinished(bulkStatusProp.options, val) }
+                      : {}),
+                  });
+                }
+              }}
+              triggerClassName="border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] py-0.5 text-[11.5px] text-[var(--text-primary)]"
+            />
+          )}
+
+          {onDeleteNote && (
+            confirmBulkDelete ? (
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const ids = Array.from(selectedRowIds);
+                    setSelectedRowIds(new Set());
+                    setConfirmBulkDelete(false);
+                    for (const id of ids) {
+                      void onDeleteNote(id);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--crimson)] text-white text-[11px] font-medium cursor-pointer outline-none"
+                >
+                  <Trash2 size={11} />
+                  <span>
+                    {isEn
+                      ? `Confirm delete (${selectedRowIds.size})`
+                      : `Silmeyi onayla (${selectedRowIds.size})`}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmBulkDelete(false)}
+                  className="px-1.5 py-0.5 rounded text-[11px] text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                >
+                  {isEn ? 'Cancel' : 'İptal'}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmBulkDelete(true)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--crimson)]/40 text-[var(--crimson)] hover:bg-[var(--crimson-soft)] text-[11px] font-medium cursor-pointer outline-none transition"
+              >
+                <Trash2 size={11} />
+                <span>{isEn ? 'Delete' : 'Sil'}</span>
+              </button>
+            )
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedRowIds(new Set());
+            setConfirmBulkDelete(false);
+          }}
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+        >
+          <X size={11} />
+          <span>{isEn ? 'Clear' : 'Temizle'}</span>
+        </button>
+      </div>
+    ) : null;
+
   // ---------- GROUPED TABLE RENDERING (Exact Notion Collapsible Groups) ----------
   if (tableGroupProp && groupedSections) {
     const canAddNewGroupOption =
-      tableGroupProp.type === 'select' ||
-      tableGroupProp.type === 'multi_select' ||
-      tableGroupProp.type === 'status' ||
-      tableGroupProp.type === 'priority';
+      !readOnly &&
+      (tableGroupProp.type === 'select' ||
+        tableGroupProp.type === 'multi_select' ||
+        tableGroupProp.type === 'status' ||
+        tableGroupProp.type === 'priority');
 
     return (
-      <div className={inline ? 'px-3 py-2.5 space-y-4' : 'space-y-5'}>
+      <div
+        tabIndex={-1}
+        onKeyDown={handleTableKeyDown}
+        className={`${inline ? 'px-3 py-2.5 space-y-4' : 'space-y-5'} outline-none`}
+      >
+        {bulkSelectionBar}
         {rootPromoteDropBar}
         {groupedSections.length === 0 ? (
           <div className="py-8 text-center text-xs text-[var(--text-muted)]">
@@ -1383,8 +1700,35 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
             const isCollapsed = collapsedGroups[grp.value] ?? false;
             const isEmpty = grp.value === EMPTY_GROUP_KEY;
             const colors = getOptionColors(tableGroupProp.options, grp.value);
+            const isGroupDropActive = dropTargetGroupVal === grp.value && Boolean(dragRowId);
             return (
-              <div key={grp.value} className="space-y-1">
+              <div
+                key={grp.value}
+                onDragOver={(e) => {
+                  if (readOnly || !dragRowId) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dropTargetGroupVal !== grp.value) setDropTargetGroupVal(grp.value);
+                }}
+                onDragLeave={(e) => {
+                  if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                  if (dropTargetGroupVal === grp.value) setDropTargetGroupVal(null);
+                }}
+                onDrop={(e) => {
+                  if (readOnly || !dragRowId) return;
+                  e.preventDefault();
+                  const sourceId = dragRowId;
+                  setDragRowId(null);
+                  setDropTargetRowId(null);
+                  setDropTargetGroupVal(null);
+                  void handleDropRowIntoGroup(sourceId, grp.value);
+                }}
+                className={`space-y-1 rounded-md transition ${
+                  isGroupDropActive
+                    ? 'ring-1 ring-[var(--accent)] bg-[var(--accent-soft)]/30 p-1.5 -m-1.5'
+                    : ''
+                }`}
+              >
                 <div className="flex items-center gap-2 py-0.5 select-none">
                   <button
                     type="button"
@@ -1417,32 +1761,47 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                     <table className="terracota-base-table text-left text-xs">
                       {renderTableHeader()}
                       <tbody>
-                        {grp.items.map((rec) => renderRow(rec, 0))}
-                        <tr className="border-b border-[var(--vsc-border)]/40">
-                          <td
-                            colSpan={visibleProps.length + 2}
-                            className="py-1.5 px-2.5"
-                          >
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onCreateRecord(
-                                  isEmpty
-                                    ? {}
-                                    : {
-                                        [tableGroupProp.key]:
-                                          tableGroupProp.type === 'multi_select'
-                                            ? [grp.value]
-                                            : grp.value,
-                                      }
-                                )
-                              }
-                              className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                        {grp.items.length === 0 ? (
+                          <tr className="border-b border-[var(--vsc-border)]/40">
+                            <td
+                              colSpan={visibleProps.length + 2}
+                              className="py-2 px-3 text-[11px] text-[var(--text-muted)]/75 italic"
                             >
-                              <Plus size={12} /> {isEn ? 'New record' : 'Yeni kayıt'}
-                            </button>
-                          </td>
-                        </tr>
+                              {isEn
+                                ? 'No items — drag a row here or click New record'
+                                : 'Kayıt yok — bir satırı buraya sürükleyin veya Yeni kayıt ekleyin'}
+                            </td>
+                          </tr>
+                        ) : (
+                          grp.items.map((rec) => renderRow(rec, 0))
+                        )}
+                        {!readOnly && (
+                          <tr className="border-b border-[var(--vsc-border)]/40">
+                            <td
+                              colSpan={visibleProps.length + 2}
+                              className="py-1.5 px-2.5"
+                            >
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onCreateRecord(
+                                    isEmpty
+                                      ? {}
+                                      : {
+                                          [tableGroupProp.key]:
+                                            tableGroupProp.type === 'multi_select'
+                                              ? [grp.value]
+                                              : grp.value,
+                                        }
+                                  )
+                                }
+                                className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                              >
+                                <Plus size={12} /> {isEn ? 'New record' : 'Yeni kayıt'}
+                              </button>
+                            </td>
+                          </tr>
+                        )}
                       </tbody>
                       {renderFooter(
                         collectSubtreeRecords(grp.items, childrenByParent, dimmedIds)
@@ -1455,9 +1814,9 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
           })
         )}
 
-        {canAddNewGroupOption && (
-          <div className="pt-1">
-            {addingGroup ? (
+        <div className="pt-1 flex items-center gap-2 flex-wrap">
+          {canAddNewGroupOption && (
+            addingGroup ? (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -1508,23 +1867,47 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
               >
                 <Plus size={12} /> {isEn ? 'New group' : 'Yeni grup'}
               </button>
-            )}
-          </div>
-        )}
+            )
+          )}
+
+          {emptyGroupSectionCount > 0 && (
+            <button
+              type="button"
+              onClick={() => onChangeView({ hideEmptyGroups: !view.hideEmptyGroups })}
+              className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] cursor-pointer outline-none"
+            >
+              {view.hideEmptyGroups ? <Eye size={12} /> : <EyeOff size={12} />}
+              <span>
+                {view.hideEmptyGroups
+                  ? isEn
+                    ? `Show ${emptyGroupSectionCount} empty group${emptyGroupSectionCount === 1 ? '' : 's'}`
+                    : `${emptyGroupSectionCount} boş grubu göster`
+                  : isEn
+                    ? `Hide empty (${emptyGroupSectionCount})`
+                    : `Boşları gizle (${emptyGroupSectionCount})`}
+              </span>
+            </button>
+          )}
+        </div>
         {columnHeaderMenuEl}
         <BaseRecordContextMenu
           target={recordMenuTarget}
           isMembersBase={base.systemKind === 'members'}
+          readOnly={readOnly}
           onClose={() => setRecordMenuTarget(null)}
           onOpenSidePeek={(id) => onOpenRecord(id)}
           onOpenFullPage={(id) =>
             onOpenRecordFull ? onOpenRecordFull(id) : workspaceOpenNote(id)
           }
-          onRename={onRenameRecord ? (id) => setEditingRecordId(id) : undefined}
-          onAddSubItem={subConfig.enabled ? startInlineSubItem : undefined}
-          onEditCellProperty={(p, anchorEl) => {
-            setEditingPropAnchor({ key: p.key, anchorEl });
-          }}
+          onRename={!readOnly && onRenameRecord ? (id) => setEditingRecordId(id) : undefined}
+          onAddSubItem={!readOnly && subConfig.enabled ? startInlineSubItem : undefined}
+          onEditCellProperty={
+            !readOnly
+              ? (p, anchorEl) => {
+                  setEditingPropAnchor({ key: p.key, anchorEl });
+                }
+              : undefined
+          }
         />
       </div>
     );
@@ -1532,7 +1915,12 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
 
   // ---------- FLAT NOTION TABLE RENDERING ----------
   return (
-    <div className="overflow-x-auto">
+    <div
+      tabIndex={-1}
+      onKeyDown={handleTableKeyDown}
+      className="overflow-x-auto outline-none"
+    >
+      {bulkSelectionBar}
       {rootPromoteDropBar}
       <table className="terracota-base-table text-left text-xs">
         {renderTableHeader()}
@@ -1551,17 +1939,19 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
           )}
 
           {/* Inline + New Row */}
-          <tr className="border-b border-[var(--vsc-border)]/60">
-            <td colSpan={visibleProps.length + 2} className="py-1.5 px-2.5">
-              <button
-                type="button"
-                onClick={() => onCreateRecord()}
-                className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] py-0.5 cursor-pointer outline-none"
-              >
-                <Plus size={12} /> {isEn ? 'New' : 'Yeni'}
-              </button>
-            </td>
-          </tr>
+          {!readOnly && (
+            <tr className="border-b border-[var(--vsc-border)]/60">
+              <td colSpan={visibleProps.length + 2} className="py-1.5 px-2.5">
+                <button
+                  type="button"
+                  onClick={() => onCreateRecord()}
+                  className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] py-0.5 cursor-pointer outline-none"
+                >
+                  <Plus size={12} /> {isEn ? 'New' : 'Yeni'}
+                </button>
+              </td>
+            </tr>
+          )}
         </tbody>
         {renderFooter(records)}
       </table>
@@ -1569,16 +1959,21 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
       <BaseRecordContextMenu
         target={recordMenuTarget}
         isMembersBase={base.systemKind === 'members'}
+        readOnly={readOnly}
         onClose={() => setRecordMenuTarget(null)}
         onOpenSidePeek={(id) => onOpenRecord(id)}
         onOpenFullPage={(id) =>
           onOpenRecordFull ? onOpenRecordFull(id) : workspaceOpenNote(id)
         }
-        onRename={onRenameRecord ? (id) => setEditingRecordId(id) : undefined}
-        onAddSubItem={subConfig.enabled ? startInlineSubItem : undefined}
-        onEditCellProperty={(p, anchorEl) => {
-          setEditingPropAnchor({ key: p.key, anchorEl });
-        }}
+        onRename={!readOnly && onRenameRecord ? (id) => setEditingRecordId(id) : undefined}
+        onAddSubItem={!readOnly && subConfig.enabled ? startInlineSubItem : undefined}
+        onEditCellProperty={
+          !readOnly
+            ? (p, anchorEl) => {
+                setEditingPropAnchor({ key: p.key, anchorEl });
+              }
+            : undefined
+        }
       />
     </div>
   );

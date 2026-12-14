@@ -25,6 +25,23 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Kapsamlı Base UX Yenilemesi (Ortak Görünümler, Takvim Sürükle-Bırak, Toplu İşlem, Sıfır Native `<select>` ve Güvenli Silme)
+- **Tam Sayfa & Gömülü Base Görünüm Birliği (`BaseBoardView.tsx`, `BaseGalleryView.tsx`, `BaseCalendarView.tsx`, `BaseView.tsx`, `InlineBaseNode.tsx`):**
+  - Pano (Board), Galeri (Gallery) ve Takvim (Calendar) görünümleri `BaseView` ve `InlineBaseNode` arasındaki kod kopyalarından çıkarılıp ortak bileşenlere taşındı; artık tam sayfa ve gömülü Inline Base'ler %100 aynı yeteneklere sahip (Inline Board'da Sub-items, Inline Calendar'da gün içi `+` ekleme ve tarih özelliği seçici, Inline Gallery'de `+ Yeni Kart` ve HD kapak desteği).
+  - **Takvim (Calendar):** Etkinlik çipleri günler arası **sürükle-bırak** ile taşınabilir; tarihi olmayan kayıtlar için açılır **Tarihsiz (`No date`)** çekmecesi eklendi (öğeler çekmeceden doğrudan takvim gününe sürüklenebilir); etkinlik çipleri kayıtların Durum/Öncelik/Seçim rengine göre otomatik renklendirilir.
+  - **Pano (Board) & Galeri (Gallery):** Kartlardaki sessiz `slice(0, 4)` / `slice(0, 2)` kırpması kaldırıldı, tüm görünür özellikler gösterilir ve kart üzerinde Checkbox/Durum/Seçim/Öncelik/Tarih doğrudan düzenlenebilir; Pano'ya **`+ Grup ekle`** ve **`Boşları gizle / göster`** eklendi; durum tamamlanma eşleşmesi `isStatusOptionFinished` (açık `group === 'finished'` + çok dilli yedek) üzerinden çalışır.
+- **Tablo, Liste & Hücre UX (`BaseTableView.tsx`, `BaseListView.tsx`, `BasePropertyCell.tsx`, `shared/types.ts`, `shared/baseEngine.ts`):**
+  - Tüm görünümlerde tutarlı tıklama kuralı: **tek tık** sayfayı yan panelde açar (`⌘+Tık` tam sekme), **çift tık / `F2` / hover Kalem ikonu / sağ tık** satır içi yeniden adlandırma başlatır (yeni oluşturulan kayıtlar yine otomatik yeniden adlandırma odağıyla açılır).
+  - Tablo başlığı (`<thead>`) dikey kaydırmada **`sticky top-0`** sabitlendi; Başlık (`Title`) sütunu genişliği `view.titleWidth` olarak `.base` YAML içinde kalıcı kaydedilir.
+  - Tablo satır hover aksiyonları (`↑`, `Pencil`, `+ Alt`, `Aç`) metni daraltmayan sağ kenar overlay'ine alındı; hücrelerdeki gereksiz hover `SlidersHorizontal` ikonu ve boş URL/Email/Phone/Place hücrelerindeki sahte placeholder metinleri temizlendi; raw Unicode `✎` yerine Lucide `Pencil` ikonu kondu; Sayı hücresinde `Escape` ile iptal düzeltildi.
+  - **Çoklu Satır Seçimi & Toplu İşlem Barı + Klavye Gezinme:** Tablo satırlarına seçim onay kutuları, toplu Durum/Seçim atama, 2 adımlı onaylı toplu silme ve `↑`/`↓`/`Enter`/`F2`/`Esc` klavye kontrolü eklendi.
+  - **Gruplanmış Tablo:** Gruplar arası sürükle-bırak ile kayıt taşıma ve boş grupları göster/gizle (`view.hideEmptyGroups`) desteği eklendi.
+- **Sıfır Native `<select>`, Birleşik Özellik Yönetimi & Güvenli Silme (`BaseDropdownSelect.tsx`, `BasePropertiesMenu.tsx`, `BaseColumnHeaderMenu.tsx`, `PropertyEditPopover.tsx`, `BaseFilterSortBar.tsx`, `BaseViewsBar.tsx`, `BaseSubItemsMenu.tsx`):**
+  - Gerçek DOM boyutunu ölçen `ViewportPopover` ve özel `BaseDropdownSelect` eklendi; Base modülündeki tüm native `<select>` öğeleri kaldırıldı ve ekran alt/sağ kenarında popover kesilmesi giderildi.
+  - `BasePropertiesMenu` eski form yerine 22+ tipli aranabilir Notion özellik seçicisine geçirildi; `BaseColumnHeaderMenu` 24 özelliğin tamamını kapsayacak şekilde güncellendi; `PropertyEditPopover` çoklu ilişki switch'i ve Bar/Ring `Divide by` hedefiyle hizalandı.
+  - `Filter` araç çubuğu düğmesi artık aktif filtre varken filtre çubuğunu beklenmedik biçimde gizlemek yerine yeni filtre ekleme menüsünü açar; `BaseViewsBar`'da tek tıkla silen tehlikeli hover `X` kaldırılıp sekme sürükle-bırak sıralama eklendi; Görünüm silme, Özellik silme ve çoklu Filtre/Sıralama sıfırlama için **2 adımlı onay** eklendi.
+  - `BaseSubItemsMenu` ilk aktivasyonda oluşturulan `parent_task`/`sub_task` sütunlarını varsayılan gizli (`hiddenProperties`) ekleyerek tabloyu dağıtmaz; tüm Base bileşenlerinde **Read-only (Viewer)** kısıtlamaları eksiksiz uygulandı (`172/172` test geçti).
+
 ### 2026-12-15 — Status ve Frontmatter Özellik Değişiklikleri İçin Cmd+Z / Cmd+Shift+Z (Undo / Redo) Desteği
 - **`src/lib/frontmatterUndo.ts`, `src/App.tsx`, `electron/appMenu.ts`, `NoteEditor.tsx`, `CanvasView.tsx`, `tests/core.test.ts`:**
   - Base görünümlerinde (Tablo, Kanban sürükle-bırak, Galeri, Liste, Takvim, Inline Base, Alt öğeler) ve Not / Side Peek `PropertiesBar` alanında yapılan Status ve tüm frontmatter özellik değişiklikleri için alan bazlı (`FrontmatterFieldDelta`) geri alma / yineleme yığını (`FrontmatterUndoStack`) eklendi.

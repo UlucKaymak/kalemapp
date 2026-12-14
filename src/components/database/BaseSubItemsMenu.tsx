@@ -8,6 +8,7 @@ interface BaseSubItemsTriggerProps {
   base: BaseConfig;
   allBases: BaseConfig[];
   view: BaseViewConfig;
+  readOnly?: boolean;
   onUpdateBase: (nextBase: BaseConfig) => void;
   onChangeView: (patch: Partial<BaseViewConfig>) => void;
 }
@@ -16,6 +17,7 @@ export const BaseSubItemsTrigger: React.FC<BaseSubItemsTriggerProps> = ({
   base,
   allBases,
   view,
+  readOnly = false,
   onUpdateBase,
   onChangeView,
 }) => {
@@ -53,15 +55,21 @@ export const BaseSubItemsTrigger: React.FC<BaseSubItemsTriggerProps> = ({
       pairedRelationKey: parentKey,
     };
 
+    // Keep auto-created parent/sub relation columns hidden by default so enabling Sub-items doesn't clutter the table
+    const nextHidden = Array.from(
+      new Set([...view.hiddenProperties, parentKey, subKey])
+    );
     const nextViews = base.views.map((v) =>
-      v.id === view.id ? { ...v, subItemProperty: parentKey } : v
+      v.id === view.id
+        ? { ...v, subItemProperty: parentKey, hiddenProperties: nextHidden }
+        : v
     );
     onUpdateBase({
       ...base,
       properties: [...base.properties, parentProp, subProp],
       views: nextViews,
     });
-    onChangeView({ subItemProperty: parentKey });
+    onChangeView({ subItemProperty: parentKey, hiddenProperties: nextHidden });
   };
 
   const handleToggleEnabled = () => {
@@ -73,8 +81,11 @@ export const BaseSubItemsTrigger: React.FC<BaseSubItemsTriggerProps> = ({
       onChangeView({ subItemProperty: subConfig.availableProps[0].key });
       return;
     }
+    if (readOnly) return;
     handleCreateSubItemProperties();
   };
+
+  if (readOnly && subConfig.availableProps.length === 0) return null;
 
   return (
     <button

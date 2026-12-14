@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import type {
   BaseOption,
   BasePropertyDef,
@@ -14,6 +13,7 @@ import {
   evaluateRollup,
   formatNumberValue,
   getBaseSourceFolder,
+  isStatusOptionFinished,
   noteMatchesBase,
   renameOptionInBaseConfig,
   renameOptionInList,
@@ -33,13 +33,13 @@ import {
   uploadImageFileToAsset,
 } from '@/lib/clipboardImage';
 import { useI18n } from '@/lib/i18n';
-import { useDismissable } from '@/hooks/useDismissable';
 import {
   getMemberColorStyle,
   getMemberInitials,
   resolveMemberByRef,
 } from '@/lib/memberUtils';
 import { DatePickerCalendar } from './DatePickerCalendar';
+import { ViewportPopover } from './BaseDropdownSelect';
 import {
   EditPropertyFooterButton,
   PropertyEditPopover,
@@ -75,6 +75,7 @@ import {
   MoreHorizontal,
   MousePointerClick,
   Paperclip,
+  Pencil,
   Phone,
   Plus,
   Search,
@@ -301,62 +302,25 @@ interface FloatingPopoverProps {
 }
 
 /**
- * Renders Notion-style floating cell menus in a portal at exact viewport
- * coordinates so they NEVER get clipped by table scroll containers.
+ * Renders Notion-style floating cell menus in a viewport-measured portal so they
+ * NEVER get clipped by table scroll containers or screen bottom/right edges.
  */
 const FloatingPopover: React.FC<FloatingPopoverProps> = ({
   anchorEl,
   width = 216,
   onClose,
   children,
-}) => {
-  const popRef = useRef<HTMLDivElement | null>(null);
-  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
-
-  useDismissable(true, onClose, popRef);
-
-  useEffect(() => {
-    if (!anchorEl) return;
-    const update = () => {
-      const rect = anchorEl.getBoundingClientRect();
-      const estimatedHeight = 340;
-      const spaceBelow = window.innerHeight - rect.bottom;
-      const top =
-        spaceBelow < estimatedHeight && rect.top > estimatedHeight
-          ? rect.top - estimatedHeight - 4
-          : rect.bottom + 4;
-      const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 12);
-      setCoords({ top: Math.max(8, top), left });
-    };
-    update();
-    window.addEventListener('scroll', update, true);
-    window.addEventListener('resize', update);
-    return () => {
-      window.removeEventListener('scroll', update, true);
-      window.removeEventListener('resize', update);
-    };
-  }, [anchorEl, width]);
-
-  if (!coords) return null;
-
-  return createPortal(
-    <div
-      ref={popRef}
-      onClick={(e) => e.stopPropagation()}
-      onMouseDown={(e) => e.stopPropagation()}
-      style={{
-        top: coords.top,
-        left: coords.left,
-        width,
-        boxShadow: 'var(--shadow-lg)',
-      }}
-      className="fixed z-[120] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-xs select-none notion-font-sans"
-    >
-      {children}
-    </div>,
-    document.body
-  );
-};
+}) => (
+  <ViewportPopover
+    anchorEl={anchorEl}
+    width={width}
+    zIndex={130}
+    onClose={onClose}
+    className="p-1"
+  >
+    {children}
+  </ViewportPopover>
+);
 
 /** Expressive semantic pill (Notion-calibrated soft tint + crisp dot for Status) */
 export const TagPill: React.FC<{
@@ -846,6 +810,7 @@ interface BasePropertyCellProps {
   allNotes: NoteSummary[];
   compact?: boolean;
   suppressContextMenu?: boolean;
+  hideInlineEditButton?: boolean;
   onUpdate: (patch: Partial<NoteFrontmatter>) => void;
   onAddOption?: (propKey: string, option: BaseOption) => void;
   onUpdateOptions?: (propKey: string, nextOptions: BaseOption[]) => void;
@@ -876,6 +841,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   allNotes,
   compact = false,
   suppressContextMenu = false,
+  hideInlineEditButton = true,
   onUpdate,
   onAddOption,
   onUpdateOptions,
@@ -903,6 +869,8 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   const [newStatusGroup, setNewStatusGroup] = useState<BaseStatusGroup>('in_progress');
   const [editingNumber, setEditingNumber] = useState(false);
   const [editingUrl, setEditingUrl] = useState(false);
+  const numberCancelRef = useRef(false);
+  const urlCancelRef = useRef(false);
   const [dragOptVal, setDragOptVal] = useState<string | null>(null);
   const [overOptVal, setOverOptVal] = useState<string | null>(null);
   const [overStatusGroup, setOverStatusGroup] = useState<BaseStatusGroup | null>(null);
@@ -1203,15 +1171,23 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
           defaultValue={rawVal !== undefined && rawVal !== null ? String(rawVal) : ''}
           onClick={(e) => e.stopPropagation()}
           onBlur={(e) => {
+            const cancelled = numberCancelRef.current;
+            numberCancelRef.current = false;
             setEditingNumber(false);
+            if (cancelled) return;
             const v = e.target.value.trim();
             onUpdate({ [prop.key]: v === '' ? null : Number(v) });
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') e.currentTarget.blur();
-            if (e.key === 'Escape') setEditingNumber(false);
+            if (e.key === 'Enter') {
+              e.currentTarget.blur();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              numberCancelRef.current = true;
+              setEditingNumber(false);
+            }
           }}
-          className="w-24 bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] rounded px-1.5 py-0.5 text-xs font-mono-code text-[var(--text-primary)] outline-none"
+          className="w-24 bg-[var(--vsc-editor-bg)] border border-[var(--accent)] rounded px-1.5 py-0.5 text-xs font-mono-code text-[var(--text-primary)] outline-none"
         />
       );
     }
@@ -2452,12 +2428,13 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   if (prop.type === 'date') {
     const val = String(rawVal || '');
     const formatted = val ? formatHumanDate(val, isEn) : null;
-    const statusLower = String(note.frontmatter.status || '').toLowerCase();
+    const statusProp = ownerBase?.properties.find((p) => p.type === 'status');
+    const statusStr = String(
+      (statusProp ? note.frontmatter[statusProp.key] : note.frontmatter.status) || ''
+    );
     const isFinished =
       Boolean(note.frontmatter.done) ||
-      statusLower.includes('finish') ||
-      statusLower.includes('done') ||
-      statusLower.includes('tamamland');
+      isStatusOptionFinished(statusProp?.options, statusStr);
     const overdue = Boolean(formatted?.isOverdue && !isFinished);
 
     if (compact) {
@@ -2543,35 +2520,60 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
         </a>
       );
     }
-    if (editingUrl || !val) {
+    if (editingUrl) {
       return (
         <input
           type="email"
-          autoFocus={editingUrl}
+          autoFocus
           defaultValue={val}
           onClick={(e) => e.stopPropagation()}
           onBlur={(e) => {
+            const cancelled = urlCancelRef.current;
+            urlCancelRef.current = false;
             setEditingUrl(false);
+            if (cancelled) return;
             if (e.target.value.trim() !== val) {
               onUpdate({ [prop.key]: e.target.value.trim() || null });
             }
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') e.currentTarget.blur();
-            if (e.key === 'Escape') setEditingUrl(false);
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              urlCancelRef.current = true;
+              setEditingUrl(false);
+            }
           }}
           placeholder={isEn ? 'name@example.com' : 'isim@ornek.com'}
-          className="bg-transparent text-xs text-[var(--text-primary)] outline-none w-full min-w-[110px] min-h-[24px] px-1 rounded focus:bg-[var(--vsc-elevated)] placeholder:text-[var(--text-muted)]"
+          className="bg-[var(--vsc-elevated)] border border-[var(--accent)] text-xs text-[var(--text-primary)] outline-none w-full min-w-[110px] min-h-[24px] px-1.5 rounded placeholder:text-[var(--text-muted)]"
         />
+      );
+    }
+    if (!val) {
+      return (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setEditingUrl(true);
+          }}
+          className="w-full min-h-[24px] text-left px-1 py-0.5 rounded hover:bg-[var(--notion-hover)] text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100 cursor-text outline-none transition"
+        >
+          {isEn ? 'Add email…' : 'E-posta…'}
+        </button>
       );
     }
     return (
       <div
         className="flex items-center gap-1.5 w-full min-w-0"
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          setEditingUrl(true);
+        }}
       >
         <a
           href={`mailto:${val}`}
+          onClick={(e) => e.stopPropagation()}
           className="inline-flex items-center gap-1 text-xs text-[var(--text-primary)] underline decoration-[var(--vsc-border-strong)] hover:decoration-[var(--text-primary)] truncate"
         >
           <AtSign size={11} className="shrink-0 opacity-70" />
@@ -2579,11 +2581,14 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
         </a>
         <button
           type="button"
-          onClick={() => setEditingUrl(true)}
-          className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0 outline-none"
+          onClick={(e) => {
+            e.stopPropagation();
+            setEditingUrl(true);
+          }}
+          className="opacity-0 group-hover/cell:opacity-70 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0 outline-none transition"
           title={isEn ? 'Edit' : 'Düzenle'}
         >
-          ✎
+          <Pencil size={10.5} />
         </button>
       </div>
     );
@@ -2605,35 +2610,60 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
         </a>
       );
     }
-    if (editingUrl || !val) {
+    if (editingUrl) {
       return (
         <input
           type="tel"
-          autoFocus={editingUrl}
+          autoFocus
           defaultValue={val}
           onClick={(e) => e.stopPropagation()}
           onBlur={(e) => {
+            const cancelled = urlCancelRef.current;
+            urlCancelRef.current = false;
             setEditingUrl(false);
+            if (cancelled) return;
             if (e.target.value.trim() !== val) {
               onUpdate({ [prop.key]: e.target.value.trim() || null });
             }
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') e.currentTarget.blur();
-            if (e.key === 'Escape') setEditingUrl(false);
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              urlCancelRef.current = true;
+              setEditingUrl(false);
+            }
           }}
           placeholder={isEn ? '+1 555 000 0000' : '+90 5xx xxx xx xx'}
-          className="bg-transparent text-xs text-[var(--text-primary)] outline-none w-full min-w-[110px] min-h-[24px] px-1 rounded focus:bg-[var(--vsc-elevated)] placeholder:text-[var(--text-muted)]"
+          className="bg-[var(--vsc-elevated)] border border-[var(--accent)] text-xs text-[var(--text-primary)] outline-none w-full min-w-[110px] min-h-[24px] px-1.5 rounded placeholder:text-[var(--text-muted)]"
         />
+      );
+    }
+    if (!val) {
+      return (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setEditingUrl(true);
+          }}
+          className="w-full min-h-[24px] text-left px-1 py-0.5 rounded hover:bg-[var(--notion-hover)] text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100 cursor-text outline-none transition"
+        >
+          {isEn ? 'Add phone…' : 'Telefon…'}
+        </button>
       );
     }
     return (
       <div
         className="flex items-center gap-1.5 w-full min-w-0"
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          setEditingUrl(true);
+        }}
       >
         <a
           href={`tel:${val}`}
+          onClick={(e) => e.stopPropagation()}
           className="inline-flex items-center gap-1 text-xs text-[var(--text-primary)] hover:underline truncate"
         >
           <Phone size={11} className="shrink-0 opacity-70" />
@@ -2641,11 +2671,14 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
         </a>
         <button
           type="button"
-          onClick={() => setEditingUrl(true)}
-          className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0 outline-none"
+          onClick={(e) => {
+            e.stopPropagation();
+            setEditingUrl(true);
+          }}
+          className="opacity-0 group-hover/cell:opacity-70 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0 outline-none transition"
           title={isEn ? 'Edit' : 'Düzenle'}
         >
-          ✎
+          <Pencil size={10.5} />
         </button>
       </div>
     );
@@ -2663,19 +2696,42 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
         </span>
       );
     }
+    if (!editingUrl && !val) {
+      return (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setEditingUrl(true);
+          }}
+          className="w-full min-h-[24px] text-left px-1 py-0.5 rounded hover:bg-[var(--notion-hover)] text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100 cursor-text outline-none transition"
+        >
+          {isEn ? 'Location…' : 'Konum…'}
+        </button>
+      );
+    }
     return (
       <div className="flex items-center gap-1 w-full min-w-0" onClick={(e) => e.stopPropagation()}>
         <MapPin size={11} className="text-[var(--text-muted)] shrink-0" />
         <input
           key={`${note.id}-${prop.key}-${val}`}
           type="text"
+          autoFocus={editingUrl}
           defaultValue={val}
           onBlur={(e) => {
+            setEditingUrl(false);
             if (e.target.value.trim() !== val) {
               onUpdate({ [prop.key]: e.target.value.trim() || null });
             }
           }}
-          placeholder={isEn ? 'City, address, or location...' : 'Şehir, adres veya konum...'}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+            if (e.key === 'Escape') {
+              setEditingUrl(false);
+              e.currentTarget.blur();
+            }
+          }}
+          placeholder={isEn ? 'City, address...' : 'Şehir, adres...'}
           className="bg-transparent text-xs text-[var(--text-primary)] outline-none flex-1 min-w-[80px] min-h-[24px] px-1 rounded focus:bg-[var(--vsc-elevated)] placeholder:text-[var(--text-muted)]"
         />
         {val && (
@@ -2915,38 +2971,64 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
       );
     }
 
-    if (editingUrl || !val) {
+    if (editingUrl) {
       return (
         <input
           type="url"
-          autoFocus={editingUrl}
+          autoFocus
           defaultValue={val}
           onClick={(e) => e.stopPropagation()}
           onBlur={(e) => {
+            const cancelled = urlCancelRef.current;
+            urlCancelRef.current = false;
             setEditingUrl(false);
+            if (cancelled) return;
             if (e.target.value.trim() !== val) {
               onUpdate({ [prop.key]: e.target.value.trim() || null });
             }
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') e.currentTarget.blur();
-            if (e.key === 'Escape') setEditingUrl(false);
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              urlCancelRef.current = true;
+              setEditingUrl(false);
+            }
           }}
           placeholder="https://..."
-          className="bg-transparent text-xs text-[var(--text-primary)] outline-none w-36 placeholder:text-[var(--text-muted)]"
+          className="bg-[var(--vsc-elevated)] border border-[var(--accent)] text-xs text-[var(--text-primary)] outline-none w-full min-w-[110px] min-h-[24px] px-1.5 rounded placeholder:text-[var(--text-muted)]"
         />
+      );
+    }
+
+    if (!val) {
+      return (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setEditingUrl(true);
+          }}
+          className="w-full min-h-[24px] text-left px-1 py-0.5 rounded hover:bg-[var(--notion-hover)] text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100 cursor-text outline-none transition"
+        >
+          {isEn ? 'Add URL…' : 'URL ekle…'}
+        </button>
       );
     }
 
     return (
       <div
         className={`flex items-center gap-1.5 ${prop.wrap ? 'w-full' : 'max-w-[170px]'}`}
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          setEditingUrl(true);
+        }}
       >
         <a
           href={val}
           target="_blank"
           rel="noreferrer"
+          onClick={(e) => e.stopPropagation()}
           className={`inline-flex items-center gap-1 text-xs text-[var(--text-primary)] underline decoration-[var(--vsc-border-strong)] hover:decoration-[var(--text-primary)] ${
             prop.wrap ? 'break-all whitespace-normal' : 'truncate'
           }`}
@@ -2958,11 +3040,14 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
         </a>
         <button
           type="button"
-          onClick={() => setEditingUrl(true)}
-          className="text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0 outline-none"
+          onClick={(e) => {
+            e.stopPropagation();
+            setEditingUrl(true);
+          }}
+          className="opacity-0 group-hover/cell:opacity-70 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0 outline-none transition"
           title={isEn ? 'Edit' : 'Düzenle'}
         >
-          ✎
+          <Pencil size={10.5} />
         </button>
       </div>
     );
@@ -3080,7 +3165,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   }
 
   const showInlineEditBtn =
-    canEditProperty && !POPOVER_PROP_TYPES.has(prop.type);
+    !hideInlineEditButton && canEditProperty && !POPOVER_PROP_TYPES.has(prop.type);
   const liveOwnerProp = ownerBase?.properties.find((p) => p.key === prop.key) || prop;
 
   return (

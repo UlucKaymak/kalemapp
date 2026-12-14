@@ -25,6 +25,7 @@ import {
   resolveRelationTargetBase,
 } from '@shared/baseEngine';
 import { PropertyOptionsEditor, PropertyTypeIcon } from './BasePropertyCell';
+import { BaseDropdownSelect, ViewportPopover } from './BaseDropdownSelect';
 import {
   ArrowDown,
   ArrowLeftToLine,
@@ -110,15 +111,23 @@ const PROPERTY_TYPE_LIST: { value: BasePropertyType; label: string; enLabel: str
   { value: 'multi_select', label: 'Çoklu Seçim', enLabel: 'Multi-select' },
   { value: 'status', label: 'Durum', enLabel: 'Status' },
   { value: 'priority', label: 'Öncelik', enLabel: 'Priority' },
-  { value: 'person', label: 'Kişi', enLabel: 'Person' },
   { value: 'date', label: 'Tarih', enLabel: 'Date' },
+  { value: 'person', label: 'Kişi', enLabel: 'Person' },
+  { value: 'files', label: 'Dosya & Medya', enLabel: 'Files & media' },
   { value: 'checkbox', label: 'Onay Kutusu', enLabel: 'Checkbox' },
   { value: 'url', label: 'URL', enLabel: 'URL' },
-  { value: 'files', label: 'Dosya & Medya', enLabel: 'Files & media' },
+  { value: 'email', label: 'E-posta', enLabel: 'Email' },
+  { value: 'phone', label: 'Telefon', enLabel: 'Phone' },
+  { value: 'formula', label: 'Formül', enLabel: 'Formula' },
   { value: 'relation', label: 'İlişki (Relation)', enLabel: 'Relation' },
   { value: 'rollup', label: 'Özet (Rollup)', enLabel: 'Rollup' },
-  { value: 'formula', label: 'Formül', enLabel: 'Formula' },
-  { value: 'created_time', label: 'Oluşturma Tarihi', enLabel: 'Created time' },
+  { value: 'created_time', label: 'Oluşturulma Zamanı', enLabel: 'Created time' },
+  { value: 'created_by', label: 'Oluşturan', enLabel: 'Created by' },
+  { value: 'last_edited_time', label: 'Son Düzenleme Zamanı', enLabel: 'Last edited time' },
+  { value: 'last_edited_by', label: 'Son Düzenleyen', enLabel: 'Last edited by' },
+  { value: 'button', label: 'Düğme', enLabel: 'Button' },
+  { value: 'place', label: 'Konum', enLabel: 'Place' },
+  { value: 'id', label: 'ID', enLabel: 'ID' },
   { value: 'tags', label: 'Etiketler', enLabel: 'Tags' },
 ];
 
@@ -177,6 +186,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
     null | 'sort' | 'calculate' | 'edit'
   >(null);
   const [typePickerOpen, setTypePickerOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     setNameInput(target.isTitle ? base.titleLabel || defaultTitleLabel : prop?.label || '');
@@ -185,6 +195,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
     );
     setActiveSubmenu(null);
     setTypePickerOpen(false);
+    setConfirmDelete(false);
     setShowDesc(false);
   }, [target.propKey, target.isTitle, base.titleLabel, base.titleDescription, prop?.label, prop?.description, defaultTitleLabel]);
 
@@ -975,22 +986,21 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                               : 'Önce bir İlişki (Relation) sütunu ekleyin.'}
                           </div>
                         ) : (
-                          <select
+                          <BaseDropdownSelect
                             value={activeRelProp?.key || ''}
-                            onChange={(e) =>
+                            options={relationProps.map((rp) => ({
+                              value: rp.key,
+                              label: rp.label,
+                            }))}
+                            onChange={(val) =>
                               updateProp({
-                                rollupRelationKey: e.target.value,
+                                rollupRelationKey: val,
                                 rollupTargetProperty: 'title',
                               })
                             }
-                            className="w-full px-2 py-1 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-primary)] outline-none cursor-pointer"
-                          >
-                            {relationProps.map((rp) => (
-                              <option key={rp.key} value={rp.key}>
-                                {rp.label}
-                              </option>
-                            ))}
-                          </select>
+                            menuWidth={216}
+                            triggerClassName="w-full justify-between px-2 py-1 border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-primary)]"
+                          />
                         )}
                       </div>
 
@@ -1000,45 +1010,45 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                             <label className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
                               {isEn ? 'Property' : 'Özellik'}
                             </label>
-                            <select
+                            <BaseDropdownSelect
                               value={prop.rollupTargetProperty || 'title'}
-                              onChange={(e) =>
+                              options={[
+                                { value: 'title', label: isEn ? 'Title' : 'Başlık' },
+                                ...targetProps.map((tp) => ({
+                                  value: tp.key,
+                                  label: tp.label,
+                                })),
+                              ]}
+                              onChange={(val) =>
                                 updateProp({
                                   rollupRelationKey: activeRelProp.key,
-                                  rollupTargetProperty: e.target.value,
+                                  rollupTargetProperty: val,
                                 })
                               }
-                              className="w-full px-2 py-1 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-primary)] outline-none cursor-pointer"
-                            >
-                              <option value="title">{isEn ? 'Title' : 'Başlık'}</option>
-                              {targetProps.map((tp) => (
-                                <option key={tp.key} value={tp.key}>
-                                  {tp.label}
-                                </option>
-                              ))}
-                            </select>
+                              menuWidth={216}
+                              triggerClassName="w-full justify-between px-2 py-1 border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-primary)]"
+                            />
                           </div>
 
                           <div>
                             <label className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
                               {isEn ? 'Calculate' : 'Hesapla'}
                             </label>
-                            <select
+                            <BaseDropdownSelect
                               value={prop.rollupCalculation || 'show_original'}
-                              onChange={(e) =>
+                              options={rollupCalcs.map((rc) => ({
+                                value: rc.value,
+                                label: isEn ? rc.enLabel : rc.label,
+                              }))}
+                              onChange={(val) =>
                                 updateProp({
                                   rollupRelationKey: activeRelProp.key,
-                                  rollupCalculation: e.target.value as BaseRollupCalculation,
+                                  rollupCalculation: val as BaseRollupCalculation,
                                 })
                               }
-                              className="w-full px-2 py-1 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-primary)] outline-none cursor-pointer"
-                            >
-                              {rollupCalcs.map((rc) => (
-                                <option key={rc.value} value={rc.value}>
-                                  {isEn ? rc.enLabel : rc.label}
-                                </option>
-                              ))}
-                            </select>
+                              menuWidth={216}
+                              triggerClassName="w-full justify-between px-2 py-1 border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-primary)]"
+                            />
                           </div>
                         </>
                       )}
@@ -1298,14 +1308,34 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
             <Copy size={13} className="text-[var(--text-secondary)]" />
             <span>{isEn ? 'Duplicate property' : 'Özelliği çoğalt'}</span>
           </button>
-          <button
-            type="button"
-            onClick={deleteProperty}
-            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer transition outline-none"
-          >
-            <Trash2 size={13} />
-            <span>{isEn ? 'Delete property' : 'Özelliği sil'}</span>
-          </button>
+          {confirmDelete ? (
+            <div className="flex items-center gap-1 px-1 py-1">
+              <button
+                type="button"
+                onClick={deleteProperty}
+                className="flex-1 flex items-center justify-center gap-1.5 px-2 py-1 rounded-md bg-[var(--crimson)] text-white text-[11.5px] font-medium cursor-pointer outline-none"
+              >
+                <Trash2 size={12} />
+                <span>{isEn ? 'Confirm delete' : 'Silmeyi onayla'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                className="px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] text-[11.5px] cursor-pointer outline-none"
+              >
+                {isEn ? 'Cancel' : 'İptal'}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer transition outline-none"
+            >
+              <Trash2 size={13} />
+              <span>{isEn ? 'Delete property' : 'Özelliği sil'}</span>
+            </button>
+          )}
         </>
       )}
     </div>,
@@ -1325,38 +1355,20 @@ export const BaseCalcPopoverButton: React.FC<{
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const btnRef = useRef<HTMLButtonElement | null>(null);
-  const popRef = useRef<HTMLDivElement | null>(null);
   const close = useCallback(() => setOpen(false), []);
-  useDismissable(open, close, popRef);
 
   const options = useMemo(() => getCalcOptionsForType(propType), [propType]);
-
-  const handleOpen = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (open) {
-      setOpen(false);
-      return;
-    }
-    const rect = btnRef.current?.getBoundingClientRect();
-    if (rect) {
-      const popH = 260;
-      const popW = 196;
-      const top =
-        rect.top - popH > 12 ? rect.top - popH - 6 : Math.min(rect.bottom + 6, window.innerHeight - popH - 12);
-      const left = Math.min(Math.max(10, rect.right - popW), window.innerWidth - popW - 10);
-      setPos({ top, left });
-    }
-    setOpen(true);
-  };
 
   return (
     <>
       <button
         ref={btnRef}
         type="button"
-        onClick={handleOpen}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((v) => !v);
+        }}
         className={`w-full flex items-center justify-end gap-1.5 py-0.5 rounded hover:bg-[var(--vsc-hover)] px-1 transition cursor-pointer outline-none ${
           calcType === 'none'
             ? 'opacity-0 group-hover/calc:opacity-100 focus:opacity-100'
@@ -1381,13 +1393,16 @@ export const BaseCalcPopoverButton: React.FC<{
         )}
       </button>
 
-      {open &&
-        createPortal(
-          <div
-            ref={popRef}
-            style={{ top: pos.top, left: pos.left, width: 196, boxShadow: 'var(--shadow-lg)' }}
-            className="fixed z-[130] max-h-[260px] overflow-y-auto rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1.5 text-xs select-none"
-          >
+      {open && (
+        <ViewportPopover
+          anchorEl={btnRef.current}
+          width={200}
+          align="right"
+          zIndex={135}
+          onClose={close}
+          className="p-1.5"
+        >
+          <div className="max-h-64 overflow-y-auto space-y-0.5">
             {options.map((opt) => {
               const active = calcType === opt.value;
               return (
@@ -1398,7 +1413,7 @@ export const BaseCalcPopoverButton: React.FC<{
                     onChange(opt.value);
                     setOpen(false);
                   }}
-                  className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md text-left cursor-pointer transition ${
+                  className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md text-left cursor-pointer transition outline-none ${
                     active
                       ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
@@ -1409,9 +1424,9 @@ export const BaseCalcPopoverButton: React.FC<{
                 </button>
               );
             })}
-          </div>,
-          document.body
-        )}
+          </div>
+        </ViewportPopover>
+      )}
     </>
   );
 };

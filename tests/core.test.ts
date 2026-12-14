@@ -39,6 +39,7 @@ import {
   findPairedRelation,
   getBaseSourceFolder,
   getFilterRuleValues,
+  isStatusOptionFinished,
   matchesFilterRule,
   normalizeBaseConfig,
   noteMatchesBase,
@@ -3341,5 +3342,65 @@ describe('Frontmatter Undo / Redo Stack', () => {
     expect(formatFrontmatterHistoryToast(entry, 'redo', 'en')).toBe(
       'Redone: status → Done (Release)'
     );
+  });
+});
+
+describe('Base UX Overhaul Helpers (titleWidth, hideEmptyGroups & Status Completion)', () => {
+  it('persists titleWidth and hideEmptyGroups across .base YAML serialize/parse/normalize round-trips', () => {
+    const config: BaseConfig = {
+      id: 'Tasks.base',
+      filePath: 'Tasks.base',
+      sourceFolder: 'Tasks',
+      name: 'Tasks',
+      icon: 'ms:checklist',
+      properties: [
+        {
+          key: 'status',
+          label: 'Status',
+          type: 'status',
+          options: [
+            { value: 'Backlog', color: 'slate', group: 'not_started' },
+            { value: 'Shipped', color: 'sage', group: 'finished' },
+          ],
+        },
+      ],
+      views: [
+        {
+          id: 'view-table',
+          name: 'Table',
+          type: 'table',
+          filters: [],
+          sorts: [],
+          hiddenProperties: [],
+          calculations: {},
+          titleWidth: 420,
+          hideEmptyGroups: true,
+        },
+      ],
+    };
+
+    const yaml = serializeBaseFileContent(config);
+    const parsed = parseBaseFileContent(yaml);
+    const normalized = normalizeBaseConfig(parsed, 'Tasks.base', 'Tasks', []);
+
+    expect(normalized.views[0].titleWidth).toBe(420);
+    expect(normalized.views[0].hideEmptyGroups).toBe(true);
+  });
+
+  it('detects finished status options via explicit option.group and multilingual fallback', () => {
+    const customOptions = [
+      { value: 'Backlog', color: 'slate', group: 'not_started' as const },
+      { value: 'Shipped to Prod', color: 'sage', group: 'finished' as const },
+      { value: 'In Review', color: 'blue', group: 'in_progress' as const },
+    ];
+
+    expect(isStatusOptionFinished(customOptions, 'Shipped to Prod')).toBe(true);
+    expect(isStatusOptionFinished(customOptions, 'shipped to prod')).toBe(true);
+    expect(isStatusOptionFinished(customOptions, 'In Review')).toBe(false);
+    expect(isStatusOptionFinished(customOptions, 'Backlog')).toBe(false);
+    // Fallback without option metadata
+    expect(isStatusOptionFinished(undefined, 'Tamamlandı')).toBe(true);
+    expect(isStatusOptionFinished(undefined, 'Finished')).toBe(true);
+    expect(isStatusOptionFinished(undefined, 'In progress')).toBe(false);
   });
 });

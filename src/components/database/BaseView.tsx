@@ -9,19 +9,10 @@ import type {
 } from '@shared/types';
 import {
   applyBaseFiltersAndSorts,
-  buildBaseHierarchy,
   buildNewRecordFromFilters,
-  computeSubItemProgress,
   getBaseSourceFolder,
   noteMatchesBase,
-  resolveSubItemConfig,
-  toStringList,
 } from '@shared/baseEngine';
-import {
-  BADGE_STYLES,
-  BasePropertyCell,
-  getOptionColors,
-} from './BasePropertyCell';
 import {
   FilterSortPillBar,
   FilterSortTriggers,
@@ -32,14 +23,13 @@ import { BasePropertiesTrigger } from './BasePropertiesMenu';
 import { BaseSubItemsTrigger } from './BaseSubItemsMenu';
 import { BaseTableView } from './BaseTableView';
 import { BaseListView } from './BaseListView';
-import { BaseInlineTitleEditor } from './BaseInlineTitleEditor';
-import {
-  BaseRecordContextMenu,
-  type BaseRecordContextMenuTarget,
-} from './BaseRecordContextMenu';
+import { BaseBoardView } from './BaseBoardView';
+import { BaseGalleryView } from './BaseGalleryView';
+import { BaseCalendarView } from './BaseCalendarView';
+import { BaseDropdownSelect } from './BaseDropdownSelect';
+import { PropertyTypeIcon } from './BasePropertyCell';
 import { AppIcon } from '@/components/common/AppIcon';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
-import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import { InkLayer } from '@/components/common/InkLayer';
 import { CoverPickerPopover } from '@/components/editor/CoverPickerPopover';
 import {
@@ -48,18 +38,15 @@ import {
   MET_MUSEUM_TOP_100,
   resolveHdCoverUrl,
 } from '@/components/editor/metMuseumCovers';
-import { stripInlineLinksToPlainText } from '@shared/frontmatter';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
 import {
   ChevronLeft,
   ChevronRight,
-  CornerDownRight,
   GripVertical,
   Image as ImageIcon,
-  ListTree,
+  LayoutGrid,
   MoveVertical,
-  Pencil,
   Plus,
   Search,
   Shuffle,
@@ -89,40 +76,6 @@ interface BaseViewProps {
   onUpdateBaseConfig: (config: BaseConfig) => Promise<void>;
 }
 
-const TR_MONTHS = [
-  'Ocak',
-  'Şubat',
-  'Mart',
-  'Nisan',
-  'Mayıs',
-  'Haziran',
-  'Temmuz',
-  'Ağustos',
-  'Eylül',
-  'Ekim',
-  'Kasım',
-  'Aralık',
-];
-
-const EN_MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-const TR_WEEKDAYS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
-const EN_WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const UNASSIGNED_COL_KEY = '__unassigned__';
-
 export const BaseView: React.FC<BaseViewProps> = ({
   base,
   allBases,
@@ -148,9 +101,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
   } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
-  const months = isEn ? EN_MONTHS : TR_MONTHS;
-  const weekdays = isEn ? EN_WEEKDAYS : TR_WEEKDAYS;
-  const unassignedLabel = isEn ? 'Unassigned' : 'Atanmamış';
   const readOnly = readOnlyOverride ?? workspaceReadOnly;
   const effectiveRenameNote = onRenameNote || workspaceRenameNote;
   const canRenameRecord =
@@ -160,8 +110,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
     base.activeViewId || base.views[0]?.id || 'view-table'
   );
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
-  const [recordMenuTarget, setRecordMenuTarget] =
-    useState<BaseRecordContextMenuTarget | null>(null);
 
   const openRecordFullPage = useCallback(
     (noteId: string) => {
@@ -194,7 +142,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
     setCoverHeightDraft(null);
     setShowCoverPicker(false);
     setEditingRecordId(null);
-    setRecordMenuTarget(null);
     setCoverPosDraft(
       typeof base.coverPosition === 'number'
         ? Math.min(100, Math.max(0, base.coverPosition))
@@ -247,11 +194,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const [toolsCollapsed, setToolsCollapsed] = useState<boolean>(
     () => localStorage.getItem('terracota_base_tools_collapsed') === 'true'
   );
-
-  // Kanban drag & card sub-item expand state
-  const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
-  const [dragOverCol, setDragOverCol] = useState<string | null>(null);
-  const [expandedBoardCards, setExpandedBoardCards] = useState<Record<string, boolean>>({});
 
   // Calendar month state
   const now = new Date();
@@ -374,24 +316,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
     }
   };
 
-  // Sub-item hierarchy summary for Board card badges & expandable subtask lists
-  const activeSubConfig = useMemo(
-    () => resolveSubItemConfig(base, activeView, allBases),
-    [base, activeView, allBases]
-  );
-
-  const boardHierarchy = useMemo(
-    () => buildBaseHierarchy(baseNotes, baseNotes, activeSubConfig),
-    [baseNotes, activeSubConfig]
-  );
-
-  const noteByIdMap = useMemo(() => {
-    const m = new Map<string, NoteSummary>();
-    for (const n of baseNotes) m.set(n.id, n);
-    return m;
-  }, [baseNotes]);
-
-  // Grouping logic for Board View
+  // Grouping properties for Table / List / Board toolbar dropdown
   const groupableProps = useMemo(
     () =>
       base.properties.filter((p) =>
@@ -410,77 +335,12 @@ export const BaseView: React.FC<BaseViewProps> = ({
     );
   }, [base.properties, activeView.groupBy, groupableProps]);
 
-  const boardColumns = useMemo(() => {
-    if (!activeGroupProp) return [];
-    const seen = new Map<string, { value: string; color: string }>();
-
-    for (const opt of activeGroupProp.options || []) {
-      seen.set(opt.value, opt);
-    }
-
-    for (const rec of visibleRecords) {
-      const raw = rec.frontmatter[activeGroupProp.key];
-      const vals = Array.isArray(raw)
-        ? toStringList(raw)
-        : raw
-          ? [String(raw)]
-          : [UNASSIGNED_COL_KEY];
-      for (const v of vals) {
-        if (!seen.has(v)) {
-          seen.set(v, { value: v, color: v === UNASSIGNED_COL_KEY ? 'slate' : 'terracotta' });
-        }
-      }
-    }
-
-    if (seen.size === 0) {
-      seen.set(UNASSIGNED_COL_KEY, { value: UNASSIGNED_COL_KEY, color: 'slate' });
-    }
-    return Array.from(seen.values());
-  }, [activeGroupProp, visibleRecords]);
-
-  // Calendar grid computation
   const dateProps = useMemo(
     () => base.properties.filter((p) => p.type === 'date' || p.type === 'created_time'),
     [base.properties]
   );
   const activeDateKey =
     activeView.dateProperty || dateProps[0]?.key || 'dueDate';
-
-  const calendarDays = useMemo(() => {
-    const firstDayOfMonth = new Date(calYear, calMonth, 1);
-    const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
-    const startOffset = (firstDayOfMonth.getDay() + 6) % 7;
-    const cells: { dateStr: string; dayNum: number; inCurrentMonth: boolean }[] = [];
-
-    const prevMonthDays = new Date(calYear, calMonth, 0).getDate();
-    for (let i = startOffset - 1; i >= 0; i--) {
-      const d = new Date(calYear, calMonth - 1, prevMonthDays - i);
-      cells.push({
-        dateStr: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
-        dayNum: d.getDate(),
-        inCurrentMonth: false,
-      });
-    }
-    for (let day = 1; day <= daysInMonth; day++) {
-      cells.push({
-        dateStr: `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
-        dayNum: day,
-        inCurrentMonth: true,
-      });
-    }
-    const totalNeeded = cells.length <= 35 ? 35 : 42;
-    let nextDay = 1;
-    while (cells.length < totalNeeded) {
-      const d = new Date(calYear, calMonth + 1, nextDay);
-      cells.push({
-        dateStr: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
-        dayNum: d.getDate(),
-        inCurrentMonth: false,
-      });
-      nextDay += 1;
-    }
-    return cells;
-  }, [calYear, calMonth]);
 
   const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -983,14 +843,16 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleQuickAdd()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-semibold transition cursor-pointer"
-                >
-                  <Plus size={14} />
-                  {isEn ? 'New Note' : 'Yeni Not'}
-                </button>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={() => handleQuickAdd()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-semibold transition cursor-pointer outline-none"
+                  >
+                    <Plus size={14} />
+                    {isEn ? 'New Note' : 'Yeni Not'}
+                  </button>
+                )}
               </div>
             </>
           );
@@ -1002,6 +864,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
             base={base}
             activeViewId={activeView.id}
             variant="full"
+            readOnly={readOnly}
             onSelectView={handleSelectView}
             onUpdateBase={(nextBase) => {
               if (nextBase.activeViewId) setActiveViewId(nextBase.activeViewId);
@@ -1033,44 +896,47 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   onChangeView={patchActiveView}
                 />
 
-                {/* Group By selector for Table & List view (collapsible groups) */}
+                {/* Group By selector for Table & List view (custom Notion popover) */}
                 {(activeView.type === 'table' || activeView.type === 'list') &&
                   groupableProps.length > 0 && (
-                  <select
+                  <BaseDropdownSelect
                     value={activeView.tableGroupBy || ''}
-                    onChange={(e) =>
-                      patchActiveView({ tableGroupBy: e.target.value || undefined })
+                    placeholder={isEn ? 'Group' : 'Grupla'}
+                    icon={<LayoutGrid size={12} />}
+                    active={Boolean(activeView.tableGroupBy)}
+                    align="right"
+                    title={isEn ? 'Group rows' : 'Satırları grupla'}
+                    options={[
+                      { value: '', label: isEn ? 'No grouping' : 'Gruplama yok' },
+                      ...groupableProps.map((p) => ({
+                        value: p.key,
+                        label: p.label,
+                        icon: <PropertyTypeIcon type={p.type} size={11} />,
+                      })),
+                    ]}
+                    onChange={(val) =>
+                      patchActiveView({ tableGroupBy: val || undefined })
                     }
-                    title={isEn ? 'Group table rows' : 'Tablo satırlarını grupla'}
-                    className={`rounded-md px-2 py-1 text-xs outline-none cursor-pointer transition max-w-[120px] ${
-                      activeView.tableGroupBy
-                        ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
-                        : 'bg-transparent hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <option value="">{isEn ? 'Group' : 'Grupla'}</option>
-                    {groupableProps.map((p) => (
-                      <option key={p.key} value={p.key}>
-                        {p.label}
-                      </option>
-                    ))}
-                  </select>
+                    triggerClassName="max-w-[132px]"
+                  />
                 )}
 
-                {/* Group By selector for Board view */}
+                {/* Group By selector for Board view (custom Notion popover) */}
                 {activeView.type === 'board' && groupableProps.length > 0 && (
-                  <select
+                  <BaseDropdownSelect
                     value={activeGroupProp?.key || ''}
-                    onChange={(e) => patchActiveView({ groupBy: e.target.value })}
+                    prefix={isEn ? 'Group' : 'Grup'}
+                    icon={<LayoutGrid size={12} />}
+                    align="right"
                     title={isEn ? 'Group by property' : 'Gruplama özelliği'}
-                    className="bg-transparent hover:bg-[var(--notion-hover)] rounded px-2 py-1 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] outline-none cursor-pointer max-w-[120px]"
-                  >
-                    {groupableProps.map((p) => (
-                      <option key={p.key} value={p.key}>
-                        {p.label}
-                      </option>
-                    ))}
-                  </select>
+                    options={groupableProps.map((p) => ({
+                      value: p.key,
+                      label: p.label,
+                      icon: <PropertyTypeIcon type={p.type} size={11} />,
+                    }))}
+                    onChange={(val) => patchActiveView({ groupBy: val })}
+                    triggerClassName="max-w-[152px]"
+                  />
                 )}
 
                 {/* Sub-items hierarchy configuration for Table, List & Board views */}
@@ -1081,6 +947,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     base={base}
                     allBases={allBases}
                     view={activeView}
+                    readOnly={readOnly}
                     onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
                     onChangeView={patchActiveView}
                   />
@@ -1091,6 +958,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   base={base}
                   allBases={allBases}
                   view={activeView}
+                  readOnly={readOnly}
                   onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
                   onChangeView={patchActiveView}
                 />
@@ -1184,6 +1052,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
             view={activeView}
             records={visibleRecords}
             visibleProps={visibleProps}
+            readOnly={readOnly}
             onFilterActivated={(ruleId) => {
               setFilterBarHidden(false);
               setFilterBarRequest({ type: 'rule', ruleId, nonce: Date.now() });
@@ -1204,525 +1073,54 @@ export const BaseView: React.FC<BaseViewProps> = ({
         )}
 
         {/* ---------- 2. BOARD (KANBAN) VIEW ---------- */}
-        {activeView.type === 'board' && !activeGroupProp && (
-          <div className="py-12 px-6 text-center rounded-md border border-dashed border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)]/40 space-y-3">
-            <p className="text-xs text-[var(--text-muted)]">
-              {isEn
-                ? 'Add a Status, Select, Priority, Person, or Relation property to group cards on a board.'
-                : 'Kartları panoda gruplamak için önce bir Durum, Seçim, Öncelik, Kişi veya İlişki özelliği ekleyin.'}
-            </p>
-            {!readOnly && (
-              <button
-                type="button"
-                onClick={() => {
-                  const statusProp = {
-                    key: 'status',
-                    label: isEn ? 'Status' : 'Durum',
-                    type: 'status' as const,
-                    options: isEn
-                      ? [
-                          { value: 'Not started', color: 'slate', group: 'not_started' as const },
-                          { value: 'In progress', color: 'blue', group: 'in_progress' as const },
-                          { value: 'Finished', color: 'sage', group: 'finished' as const },
-                        ]
-                      : [
-                          { value: 'Başlamadı', color: 'slate', group: 'not_started' as const },
-                          { value: 'Devam Ediyor', color: 'blue', group: 'in_progress' as const },
-                          { value: 'Tamamlandı', color: 'sage', group: 'finished' as const },
-                        ],
-                  };
-                  onUpdateBaseConfig({
-                    ...base,
-                    groupBy: 'status',
-                    properties: [...base.properties, statusProp],
-                    views: base.views.map((v) =>
-                      v.id === activeView.id ? { ...v, groupBy: 'status' } : v
-                    ),
-                  });
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
-              >
-                <Plus size={12} />
-                <span>{isEn ? 'Add Status property' : 'Durum özelliği ekle'}</span>
-              </button>
-            )}
-          </div>
-        )}
-        {activeView.type === 'board' && activeGroupProp && (
-          <div className="flex gap-4 items-start overflow-x-auto pb-4 min-h-full">
-            {boardColumns.map((col) => {
-              const isUnassigned = col.value === UNASSIGNED_COL_KEY;
-              const colCards = visibleRecords.filter((r) => {
-                const raw = r.frontmatter[activeGroupProp.key];
-                if (Array.isArray(raw)) {
-                  const list = toStringList(raw);
-                  return list.length === 0
-                    ? isUnassigned
-                    : list.includes(col.value);
-                }
-                const val = raw ? String(raw) : UNASSIGNED_COL_KEY;
-                return val === col.value;
-              });
-              const colColors = getOptionColors(activeGroupProp.options, col.value);
-              const isDropTarget = dragOverCol === col.value;
-
-              return (
-                <div
-                  key={col.value}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setDragOverCol(col.value);
-                  }}
-                  onDragLeave={() => {
-                    if (dragOverCol === col.value) setDragOverCol(null);
-                  }}
-                  onDrop={async (e) => {
-                    e.preventDefault();
-                    setDragOverCol(null);
-                    const noteId = e.dataTransfer.getData('text/plain') || draggedNoteId;
-                    setDraggedNoteId(null);
-                    if (!noteId) return;
-                    const patchValue =
-                      isUnassigned
-                        ? null
-                        : activeGroupProp.type === 'multi_select'
-                          ? [col.value]
-                          : col.value;
-                    await onUpdateNoteFrontmatter(noteId, {
-                      [activeGroupProp.key]: patchValue,
-                      ...(activeGroupProp.type === 'status'
-                        ? {
-                            done:
-                              col.value === 'Tamamlandı' ||
-                              col.value === 'Finished' ||
-                              col.value === 'Done',
-                          }
-                        : {}),
-                    });
-                  }}
-                  className={`w-[276px] shrink-0 rounded-md p-2.5 transition border ${
-                    isDropTarget
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                      : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55'
-                  }`}
-                >
-                  <div className="flex items-center justify-between px-1 mb-2.5">
-                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-primary)] text-xs font-medium">
-                      <span
-                        className="w-1.5 h-1.5 rounded-full shrink-0"
-                        style={{ backgroundColor: colColors.dot }}
-                      />
-                      {isUnassigned ? unassignedLabel : col.value}
-                    </span>
-                    <span className="text-xs font-mono-code text-[var(--text-muted)]">
-                      {colCards.length}
-                    </span>
-                  </div>
-
-                  <div className="space-y-2">
-                    {colCards.map((card) => {
-                      const cardChildren = activeSubConfig.enabled
-                        ? boardHierarchy.childrenByParent.get(card.id) || []
-                        : [];
-                      const cardParentId = activeSubConfig.enabled
-                        ? boardHierarchy.parentByChildId.get(card.id)
-                        : undefined;
-                      const cardParent = cardParentId
-                        ? noteByIdMap.get(cardParentId)
-                        : undefined;
-                      const cardProgress =
-                        cardChildren.length > 0
-                          ? computeSubItemProgress(cardChildren, base)
-                          : null;
-                      const isCardSubExpanded = Boolean(expandedBoardCards[card.id]);
-                      const isEditingCard = canRenameRecord && editingRecordId === card.id;
-
-                      return (
-                      <div
-                        key={card.id}
-                        draggable={!isEditingCard}
-                        onDragStart={(e) => {
-                          if (isEditingCard) return;
-                          setDraggedNoteId(card.id);
-                          e.dataTransfer.setData('text/plain', card.id);
-                          e.dataTransfer.effectAllowed = 'move';
-                        }}
-                        onDragEnd={() => {
-                          setDraggedNoteId(null);
-                          setDragOverCol(null);
-                        }}
-                        onClick={() => {
-                          if (isEditingCard) return;
-                          onOpenNote(card.id);
-                        }}
-                        onContextMenu={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          setRecordMenuTarget({
-                            record: card,
-                            x: e.clientX,
-                            y: e.clientY,
-                          });
-                        }}
-                        className={`rounded-lg border bg-[var(--vsc-elevated)] p-3 hover:border-[var(--accent)] transition cursor-pointer group ${
-                          recordMenuTarget?.record.id === card.id
-                            ? 'border-[var(--accent)]'
-                            : 'border-[var(--vsc-border)]'
-                        }`}
-                        style={{ boxShadow: 'var(--shadow-sm)' }}
-                      >
-                        {cardParent && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onOpenNote(cardParent.id);
-                            }}
-                            className="inline-flex items-center gap-1 text-[10.5px] text-[var(--text-muted)] hover:text-[var(--accent)] mb-1 max-w-full cursor-pointer outline-none"
-                            title={stripInlineLinksToPlainText(cardParent.title)}
-                          >
-                            <CornerDownRight size={10} className="shrink-0" />
-                            <span className="truncate">
-                              {stripInlineLinksToPlainText(cardParent.title)}
-                            </span>
-                          </button>
-                        )}
-                        <div className="flex items-start gap-2 mb-2">
-                          <AppIcon
-                            icon={card.icon}
-                            fallback="file-text"
-                            size={14}
-                            className="text-[var(--text-muted)] mt-0.5 shrink-0"
-                          />
-                          {isEditingCard ? (
-                            <div className="flex-1 min-w-0">
-                              <BaseInlineTitleEditor
-                                initialTitle={card.title}
-                                placeholder={isEn ? 'Page title...' : 'Sayfa başlığı...'}
-                                className="w-full min-w-0 px-1.5 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--accent)] text-[13px] font-semibold text-[var(--text-primary)] outline-none"
-                                onCommit={async (nextTitle) => {
-                                  setEditingRecordId(null);
-                                  await effectiveRenameNote?.(card.id, nextTitle);
-                                }}
-                                onCancel={() => setEditingRecordId(null)}
-                              />
-                            </div>
-                          ) : (
-                            <>
-                              <div className="flex-1 min-w-0 text-[13.5px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] leading-snug">
-                                <InlineLinkedText text={card.title} iconSize={13} />
-                              </div>
-                              {canRenameRecord && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setEditingRecordId(card.id);
-                                  }}
-                                  className="opacity-0 group-hover:opacity-100 p-1 -m-0.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition shrink-0"
-                                  title={isEn ? 'Rename' : 'Adını düzenle'}
-                                >
-                                  <Pencil size={11} />
-                                </button>
-                              )}
-                            </>
-                          )}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {visibleProps
-                            .filter((p) => p.key !== activeGroupProp.key)
-                            .slice(0, 4)
-                            .map((prop) => (
-                              <BasePropertyCell
-                                key={prop.key}
-                                note={card}
-                                prop={prop}
-                                allNotes={allNotes}
-                                compact
-                                onUpdate={(patch) =>
-                                  onUpdateNoteFrontmatter(card.id, patch)
-                                }
-                              />
-                            ))}
-                        </div>
-
-                        {cardChildren.length > 0 && cardProgress && (
-                          <div
-                            className="mt-2 pt-2 border-t border-[var(--vsc-border)]/60"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setExpandedBoardCards((prev) => ({
-                                  ...prev,
-                                  [card.id]: !prev[card.id],
-                                }))
-                              }
-                              className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                            >
-                              <ChevronRight
-                                size={11}
-                                className="transition-transform"
-                                style={{
-                                  transform: isCardSubExpanded
-                                    ? 'rotate(90deg)'
-                                    : 'rotate(0deg)',
-                                }}
-                              />
-                              <ListTree size={11} />
-                              <span className="font-mono-code">
-                                {cardProgress.hasCompletionProp
-                                  ? `${cardProgress.done}/${cardProgress.total}`
-                                  : cardChildren.length}
-                              </span>
-                              <span>
-                                {isEn
-                                  ? cardChildren.length === 1
-                                    ? 'sub-item'
-                                    : 'sub-items'
-                                  : 'alt öğe'}
-                              </span>
-                            </button>
-
-                            {isCardSubExpanded && (
-                              <div className="mt-1.5 space-y-1 pl-1">
-                                {cardChildren.map((sub) => {
-                                  const statusProp = base.properties.find(
-                                    (p) => p.type === 'status'
-                                  );
-                                  const subStatus = statusProp
-                                    ? String(sub.frontmatter[statusProp.key] || '')
-                                    : '';
-                                  return (
-                                    <button
-                                      key={sub.id}
-                                      type="button"
-                                      onClick={() => onOpenNote(sub.id)}
-                                      className="w-full flex items-center justify-between gap-2 px-1.5 py-1 rounded hover:bg-[var(--notion-hover)] text-left text-[11.5px] text-[var(--text-primary)] cursor-pointer outline-none"
-                                    >
-                                      <span className="flex items-center gap-1.5 min-w-0">
-                                        <AppIcon
-                                          icon={sub.icon}
-                                          fallback="file-text"
-                                          size={11}
-                                          className="text-[var(--text-muted)]"
-                                        />
-                                        <span className="truncate">
-                                          <InlineLinkedText text={sub.title} iconSize={11} />
-                                        </span>
-                                      </span>
-                                      {subStatus && statusProp && (
-                                        <span
-                                          className="w-2 h-2 rounded-full shrink-0"
-                                          style={{
-                                            backgroundColor: getOptionColors(
-                                              statusProp.options,
-                                              subStatus
-                                            ).dot,
-                                          }}
-                                          title={subStatus}
-                                        />
-                                      )}
-                                    </button>
-                                  );
-                                })}
-                                {activeSubConfig.parentKey && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const parentProp = base.properties.find(
-                                        (p) => p.key === activeSubConfig.parentKey
-                                      );
-                                      void handleQuickAdd({
-                                        [activeSubConfig.parentKey!]:
-                                          parentProp?.multiRelation
-                                            ? [card.name]
-                                            : card.name,
-                                      });
-                                    }}
-                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                                  >
-                                    <Plus size={10} />
-                                    <span>{isEn ? 'New sub-item' : 'Yeni alt öğe'}</span>
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                      );
-                    })}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleQuickAdd({
-                        [activeGroupProp.key]:
-                          isUnassigned
-                            ? null
-                            : activeGroupProp.type === 'multi_select'
-                              ? [col.value]
-                              : col.value,
-                      })
-                    }
-                    className="mt-2 w-full py-1.5 px-2 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] transition cursor-pointer flex items-center gap-1"
-                  >
-                    <Plus size={13} /> {isEn ? 'New' : 'Yeni'}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+        {activeView.type === 'board' && (
+          <BaseBoardView
+            base={base}
+            allBases={allBases}
+            allNotes={allNotes}
+            baseNotes={baseNotes}
+            view={activeView}
+            records={visibleRecords}
+            visibleProps={visibleProps}
+            readOnly={readOnly}
+            canRenameRecord={canRenameRecord}
+            editingRecordId={editingRecordId}
+            onEditingRecordChange={setEditingRecordId}
+            onOpenRecord={(id, e) => onOpenNote(id, e)}
+            onOpenRecordFull={openRecordFullPage}
+            onRenameRecord={canRenameRecord ? effectiveRenameNote : undefined}
+            onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
+            onCreateRecord={(overrides, customTitle) =>
+              handleQuickAdd(overrides, customTitle)
+            }
+            onAddOption={handleAddOptionToProperty}
+            onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
+            onChangeView={patchActiveView}
+          />
         )}
 
         {/* ---------- 3. GALLERY VIEW ---------- */}
         {activeView.type === 'gallery' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {visibleRecords.map((card) => {
-              const coverVal = String(card.cover || card.frontmatter.cover || '').trim();
-              const isImgCover =
-                Boolean(coverVal) &&
-                (coverVal.includes('/') ||
-                  coverVal.startsWith('http') ||
-                  coverVal.startsWith('data:'));
-              const coverPos =
-                typeof card.frontmatter.coverPosition === 'number'
-                  ? Math.min(100, Math.max(0, card.frontmatter.coverPosition))
-                  : 50;
-
-              const isEditingCard = canRenameRecord && editingRecordId === card.id;
-
-              return (
-              <div
-                key={card.id}
-                onClick={() => {
-                  if (isEditingCard) return;
-                  onOpenNote(card.id);
-                }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setRecordMenuTarget({
-                    record: card,
-                    x: e.clientX,
-                    y: e.clientY,
-                  });
-                }}
-                className={`rounded-md border bg-[var(--vsc-elevated)] overflow-hidden hover:border-[var(--accent)] transition cursor-pointer group flex flex-col ${
-                  recordMenuTarget?.record.id === card.id
-                    ? 'border-[var(--accent)]'
-                    : 'border-[var(--vsc-border)]'
-                }`}
-                style={{ boxShadow: 'var(--shadow-sm)' }}
-              >
-                {/* Cover Preview Strip (16:9) */}
-                <div
-                  className={`aspect-video w-full relative overflow-hidden flex items-center justify-center ${
-                    coverVal && !isImgCover
-                      ? `cover-${coverVal}`
-                      : 'bg-[var(--vsc-sidebar-bg)]'
-                  }`}
-                >
-                  {isImgCover ? (
-                    <img
-                      src={resolveAssetUrl(coverVal)}
-                      alt={stripInlineLinksToPlainText(card.title)}
-                      draggable={false}
-                      style={{ objectPosition: `center ${coverPos}%` }}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : !coverVal ? (
-                    <AppIcon
-                      icon={card.icon}
-                      fallback="file-text"
-                      size={32}
-                      strokeWidth={1.5}
-                      className="text-[var(--text-muted)] opacity-75"
-                    />
-                  ) : null}
-                </div>
-
-                <div className="p-3.5 flex-1 flex flex-col">
-                  <div className="flex items-center gap-1.5 mb-2">
-                    <AppIcon
-                      icon={card.icon}
-                      fallback="file-text"
-                      size={14}
-                      className="text-[var(--text-muted)] shrink-0"
-                    />
-                    {isEditingCard ? (
-                      <div className="flex-1 min-w-0">
-                        <BaseInlineTitleEditor
-                          initialTitle={card.title}
-                          placeholder={isEn ? 'Page title...' : 'Sayfa başlığı...'}
-                          className="w-full min-w-0 px-1.5 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--accent)] text-sm font-semibold text-[var(--text-primary)] outline-none"
-                          onCommit={async (nextTitle) => {
-                            setEditingRecordId(null);
-                            await effectiveRenameNote?.(card.id, nextTitle);
-                          }}
-                          onCancel={() => setEditingRecordId(null)}
-                        />
-                      </div>
-                    ) : (
-                      <>
-                        <div className="flex-1 min-w-0 text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] truncate">
-                          <InlineLinkedText text={card.title} iconSize={13} />
-                        </div>
-                        {canRenameRecord && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setEditingRecordId(card.id);
-                            }}
-                            className="opacity-0 group-hover:opacity-100 p-1 -m-0.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition shrink-0"
-                            title={isEn ? 'Rename' : 'Adını düzenle'}
-                          >
-                            <Pencil size={11} />
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </div>
-
-                  <div className="space-y-1.5 mt-auto">
-                    {visibleProps.slice(0, 4).map((prop) => {
-                      const cell = (
-                        <BasePropertyCell
-                          note={card}
-                          prop={prop}
-                          allNotes={allNotes}
-                          compact
-                          onUpdate={(patch) =>
-                            onUpdateNoteFrontmatter(card.id, patch)
-                          }
-                        />
-                      );
-                      return (
-                        <div key={prop.key} className="flex items-center gap-2">
-                          {cell}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-              );
-            })}
-
-            <button
-              type="button"
-              onClick={() => handleQuickAdd()}
-              className="min-h-[190px] rounded-md border border-dashed border-[var(--vsc-border-strong)] hover:border-[var(--accent)] hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex flex-col items-center justify-center gap-1.5 text-xs transition cursor-pointer"
-            >
-              <Plus size={18} />
-              {isEn ? 'New Card' : 'Yeni Kart'}
-            </button>
-          </div>
+          <BaseGalleryView
+            base={base}
+            allBases={allBases}
+            allNotes={allNotes}
+            records={visibleRecords}
+            visibleProps={visibleProps}
+            readOnly={readOnly}
+            canRenameRecord={canRenameRecord}
+            editingRecordId={editingRecordId}
+            onEditingRecordChange={setEditingRecordId}
+            onOpenRecord={(id, e) => onOpenNote(id, e)}
+            onOpenRecordFull={openRecordFullPage}
+            onRenameRecord={canRenameRecord ? effectiveRenameNote : undefined}
+            onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
+            onCreateRecord={(overrides, customTitle) =>
+              handleQuickAdd(overrides, customTitle)
+            }
+            onAddOption={handleAddOptionToProperty}
+            onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
+          />
         )}
 
         {/* ---------- 4. LIST VIEW ---------- */}
@@ -1736,6 +1134,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
             view={activeView}
             records={visibleRecords}
             visibleProps={visibleProps}
+            readOnly={readOnly}
             onOpenRecord={(id, e) => onOpenNote(id, e)}
             onOpenRecordFull={openRecordFullPage}
             onRenameRecord={canRenameRecord ? effectiveRenameNote : undefined}
@@ -1752,180 +1151,31 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
         {/* ---------- 5. CALENDAR VIEW ---------- */}
         {activeView.type === 'calendar' && (
-          <div className="rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60">
-              <div className="flex items-center gap-3">
-                <h3 className="text-lg font-bold text-[var(--text-primary)]">
-                  {months[calMonth]} {calYear}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const t = new Date();
-                    setCalYear(t.getFullYear());
-                    setCalMonth(t.getMonth());
-                  }}
-                  className="text-xs px-2 py-0.5 rounded border border-[var(--vsc-border)] hover:border-[var(--accent)] text-[var(--text-secondary)] cursor-pointer"
-                >
-                  {isEn ? 'Today' : 'Bugün'}
-                </button>
-                {dateProps.length > 1 && (
-                  <select
-                    value={activeDateKey}
-                    onChange={(e) =>
-                      patchActiveView({ dateProperty: e.target.value })
-                    }
-                    className="bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] rounded px-2 py-0.5 text-xs text-[var(--text-secondary)] outline-none"
-                  >
-                    {dateProps.map((dp) => (
-                      <option key={dp.key} value={dp.key}>
-                        {isEn ? `Date: ${dp.label}` : `Tarih: ${dp.label}`}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (calMonth === 0) {
-                      setCalMonth(11);
-                      setCalYear((y) => y - 1);
-                    } else setCalMonth((m) => m - 1);
-                  }}
-                  className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] cursor-pointer"
-                >
-                  <ChevronLeft size={16} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (calMonth === 11) {
-                      setCalMonth(0);
-                      setCalYear((y) => y + 1);
-                    } else setCalMonth((m) => m + 1);
-                  }}
-                  className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] cursor-pointer"
-                >
-                  <ChevronRight size={16} />
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-7 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/35">
-              {weekdays.map((day) => (
-                <div
-                  key={day}
-                  className="py-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] text-center"
-                >
-                  {day}
-                </div>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-7">
-              {calendarDays.map((cell) => {
-                const dayItems = visibleRecords.filter(
-                  (r) => String(r.frontmatter[activeDateKey] || '') === cell.dateStr
-                );
-                const isToday = cell.dateStr === todayStr;
-
-                return (
-                  <div
-                    key={cell.dateStr}
-                    className={`min-h-[108px] p-2 border-b border-r border-[var(--vsc-border)]/70 flex flex-col group ${
-                      cell.inCurrentMonth
-                        ? 'bg-[var(--vsc-elevated)]'
-                        : 'bg-[var(--vsc-sidebar-bg)]/40 opacity-55'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between mb-1">
-                      <span
-                        className={`text-xs font-medium w-6 h-6 rounded-full flex items-center justify-center ${
-                          isToday
-                            ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-bold'
-                            : 'text-[var(--text-secondary)]'
-                        }`}
-                      >
-                        {cell.dayNum}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleQuickAdd({ [activeDateKey]: cell.dateStr })
-                        }
-                        className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer"
-                      >
-                        <Plus size={12} />
-                      </button>
-                    </div>
-
-                    <div className="space-y-1 flex-1">
-                      {dayItems.map((item) => {
-                        const c = BADGE_STYLES.terracotta;
-                        if (canRenameRecord && editingRecordId === item.id) {
-                          return (
-                            <div key={item.id} className="w-full">
-                              <BaseInlineTitleEditor
-                                initialTitle={item.title}
-                                placeholder={isEn ? 'Page title...' : 'Sayfa başlığı...'}
-                                className="w-full min-w-0 px-1.5 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--accent)] text-[11px] font-medium text-[var(--text-primary)] outline-none"
-                                onCommit={async (nextTitle) => {
-                                  setEditingRecordId(null);
-                                  await effectiveRenameNote?.(item.id, nextTitle);
-                                }}
-                                onCancel={() => setEditingRecordId(null)}
-                              />
-                            </div>
-                          );
-                        }
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => onOpenNote(item.id)}
-                            onContextMenu={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              setRecordMenuTarget({
-                                record: item,
-                                x: e.clientX,
-                                y: e.clientY,
-                              });
-                            }}
-                            style={{ backgroundColor: c.bg, color: c.fg }}
-                            className="w-full text-left px-1.5 py-0.5 rounded text-[11px] font-medium truncate hover:brightness-95 transition cursor-pointer flex items-center gap-1"
-                          >
-                            <AppIcon
-                              icon={item.icon}
-                              fallback="file-text"
-                              size={11}
-                              className="opacity-75"
-                            />
-                            <span className="truncate">
-                              {stripInlineLinksToPlainText(item.title)}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <BaseCalendarView
+            base={base}
+            view={activeView}
+            records={visibleRecords}
+            calYear={calYear}
+            calMonth={calMonth}
+            onChangeMonth={(y, m) => {
+              setCalYear(y);
+              setCalMonth(m);
+            }}
+            readOnly={readOnly}
+            canRenameRecord={canRenameRecord}
+            editingRecordId={editingRecordId}
+            onEditingRecordChange={setEditingRecordId}
+            onOpenRecord={(id, e) => onOpenNote(id, e)}
+            onOpenRecordFull={openRecordFullPage}
+            onRenameRecord={canRenameRecord ? effectiveRenameNote : undefined}
+            onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
+            onCreateRecord={(overrides, customTitle) =>
+              handleQuickAdd(overrides, customTitle)
+            }
+            onChangeView={patchActiveView}
+          />
         )}
       </div>
-      <BaseRecordContextMenu
-        target={recordMenuTarget}
-        isMembersBase={base.systemKind === 'members'}
-        readOnly={readOnly}
-        onClose={() => setRecordMenuTarget(null)}
-        onOpenSidePeek={(id) => onOpenNote(id)}
-        onOpenFullPage={openRecordFullPage}
-        onRename={canRenameRecord ? (id) => setEditingRecordId(id) : undefined}
-      />
     </div>
   );
 };

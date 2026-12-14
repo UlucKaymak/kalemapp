@@ -1,0 +1,543 @@
+import React, { useMemo, useState } from 'react';
+import type {
+  BaseConfig,
+  BaseViewConfig,
+  NoteFrontmatter,
+  NoteSummary,
+} from '@shared/types';
+import { stripInlineLinksToPlainText } from '@shared/frontmatter';
+import { useWorkspace } from '@/context/WorkspaceContext';
+import { useI18n } from '@/lib/i18n';
+import { AppIcon } from '@/components/common/AppIcon';
+import { BaseDropdownSelect } from './BaseDropdownSelect';
+import { BaseInlineTitleEditor } from './BaseInlineTitleEditor';
+import { BADGE_STYLES, getOptionColors } from './BasePropertyCell';
+import {
+  BaseRecordContextMenu,
+  type BaseRecordContextMenuTarget,
+} from './BaseRecordContextMenu';
+import {
+  Calendar,
+  CalendarOff,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+} from 'lucide-react';
+
+const TR_MONTHS = [
+  'Ocak',
+  'Şubat',
+  'Mart',
+  'Nisan',
+  'Mayıs',
+  'Haziran',
+  'Temmuz',
+  'Ağustos',
+  'Eylül',
+  'Ekim',
+  'Kasım',
+  'Aralık',
+];
+
+const EN_MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+const TR_WEEKDAYS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+const EN_WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+export interface BaseCalendarViewProps {
+  base: BaseConfig;
+  view: BaseViewConfig;
+  records: NoteSummary[];
+  calYear: number;
+  calMonth: number;
+  onChangeMonth: (year: number, month: number) => void;
+  inline?: boolean;
+  readOnly?: boolean;
+  canRenameRecord?: boolean;
+  editingRecordId?: string | null;
+  onEditingRecordChange?: (noteId: string | null) => void;
+  onOpenRecord: (noteId: string, e?: React.MouseEvent) => void;
+  onOpenRecordFull?: (noteId: string) => void;
+  onRenameRecord?: (noteId: string, newTitle: string) => Promise<void>;
+  onUpdateNoteFrontmatter: (
+    noteId: string,
+    patch: Partial<NoteFrontmatter>
+  ) => Promise<void>;
+  onCreateRecord: (
+    overrides?: Partial<NoteFrontmatter>,
+    customTitle?: string
+  ) => Promise<void>;
+  onChangeView: (patch: Partial<BaseViewConfig>) => void;
+}
+
+export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
+  base,
+  view,
+  records,
+  calYear,
+  calMonth,
+  onChangeMonth,
+  inline = false,
+  readOnly = false,
+  canRenameRecord = false,
+  editingRecordId,
+  onEditingRecordChange,
+  onOpenRecord,
+  onOpenRecordFull,
+  onRenameRecord,
+  onUpdateNoteFrontmatter,
+  onCreateRecord,
+  onChangeView,
+}) => {
+  const { onOpenNote: workspaceOpenNote } = useWorkspace();
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  const months = isEn ? EN_MONTHS : TR_MONTHS;
+  const weekdays = isEn ? EN_WEEKDAYS : TR_WEEKDAYS;
+
+  const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
+  const [dropDateStr, setDropDateStr] = useState<string | null>(null);
+  const [showUnscheduled, setShowUnscheduled] = useState(false);
+  const [recordMenuTarget, setRecordMenuTarget] =
+    useState<BaseRecordContextMenuTarget | null>(null);
+  const [internalEditingId, setInternalEditingId] = useState<string | null>(null);
+
+  const activeEditingId =
+    editingRecordId !== undefined ? editingRecordId : internalEditingId;
+  const setEditingId = (nextId: string | null) => {
+    if (onEditingRecordChange) onEditingRecordChange(nextId);
+    else setInternalEditingId(nextId);
+  };
+
+  const dateProps = useMemo(
+    () => base.properties.filter((p) => p.type === 'date' || p.type === 'created_time'),
+    [base.properties]
+  );
+  const activeDateProp = useMemo(
+    () =>
+      dateProps.find((p) => p.key === view.dateProperty) ||
+      dateProps[0] ||
+      null,
+    [dateProps, view.dateProperty]
+  );
+  const activeDateKey = activeDateProp?.key || view.dateProperty || 'dueDate';
+  const canMutateDate = !readOnly && activeDateProp?.type !== 'created_time';
+
+  const colorSourceProp = useMemo(
+    () =>
+      base.properties.find((p) => p.type === 'status') ||
+      base.properties.find((p) => p.type === 'priority') ||
+      base.properties.find((p) => p.type === 'select') ||
+      null,
+    [base.properties]
+  );
+
+  const getEventColors = (item: NoteSummary) => {
+    if (colorSourceProp) {
+      const val = String(item.frontmatter[colorSourceProp.key] || '').trim();
+      if (val) return getOptionColors(colorSourceProp.options, val);
+    }
+    return BADGE_STYLES.terracotta;
+  };
+
+  const calendarDays = useMemo(() => {
+    const firstDayOfMonth = new Date(calYear, calMonth, 1);
+    const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+    const startOffset = (firstDayOfMonth.getDay() + 6) % 7;
+    const cells: { dateStr: string; dayNum: number; inCurrentMonth: boolean }[] = [];
+
+    const prevMonthDays = new Date(calYear, calMonth, 0).getDate();
+    for (let i = startOffset - 1; i >= 0; i--) {
+      const d = new Date(calYear, calMonth - 1, prevMonthDays - i);
+      cells.push({
+        dateStr: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+        dayNum: d.getDate(),
+        inCurrentMonth: false,
+      });
+    }
+    for (let day = 1; day <= daysInMonth; day++) {
+      cells.push({
+        dateStr: `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+        dayNum: day,
+        inCurrentMonth: true,
+      });
+    }
+    const totalNeeded = cells.length <= 35 ? 35 : 42;
+    let nextDay = 1;
+    while (cells.length < totalNeeded) {
+      const d = new Date(calYear, calMonth + 1, nextDay);
+      cells.push({
+        dateStr: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+        dayNum: d.getDate(),
+        inCurrentMonth: false,
+      });
+      nextDay += 1;
+    }
+    return cells;
+  }, [calYear, calMonth]);
+
+  const { byDate, unscheduled } = useMemo(() => {
+    const map = new Map<string, NoteSummary[]>();
+    const noDate: NoteSummary[] = [];
+    for (const rec of records) {
+      const rawVal =
+        activeDateProp?.type === 'created_time'
+          ? String(rec.frontmatter.created || new Date(rec.createdAt).toISOString())
+          : String(rec.frontmatter[activeDateKey] || '');
+      const iso = rawVal.trim().slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+        const list = map.get(iso) || [];
+        list.push(rec);
+        map.set(iso, list);
+      } else {
+        noDate.push(rec);
+      }
+    }
+    return { byDate: map, unscheduled: noDate };
+  }, [records, activeDateKey, activeDateProp?.type]);
+
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+  return (
+    <>
+      <div className="rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] overflow-hidden">
+        {/* Calendar Header */}
+        <div
+          className={`flex items-center justify-between gap-2 flex-wrap ${
+            inline ? 'px-3 py-2' : 'px-4 py-3'
+          } border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60`}
+        >
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h3
+              className={`${
+                inline ? 'text-sm' : 'text-lg'
+              } font-bold text-[var(--text-primary)]`}
+            >
+              {months[calMonth]} {calYear}
+            </h3>
+            <button
+              type="button"
+              onClick={() => {
+                const t = new Date();
+                onChangeMonth(t.getFullYear(), t.getMonth());
+              }}
+              className="text-xs px-2 py-0.5 rounded border border-[var(--vsc-border)] hover:border-[var(--accent)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none transition"
+            >
+              {isEn ? 'Today' : 'Bugün'}
+            </button>
+
+            {dateProps.length > 1 && (
+              <BaseDropdownSelect
+                value={activeDateKey}
+                prefix={isEn ? 'Date' : 'Tarih'}
+                icon={<Calendar size={11} />}
+                options={dateProps.map((dp) => ({ value: dp.key, label: dp.label }))}
+                onChange={(nextKey) => onChangeView({ dateProperty: nextKey })}
+                triggerClassName="border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] py-0.5 text-[11.5px]"
+              />
+            )}
+
+            {unscheduled.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowUnscheduled((v) => !v)}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11.5px] transition cursor-pointer outline-none ${
+                  showUnscheduled
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                    : 'border-[var(--vsc-border)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                }`}
+                title={
+                  isEn
+                    ? 'View items without a date (drag onto any day to schedule)'
+                    : 'Tarihi olmayan kayıtları göster (planlamak için güne sürükle)'
+                }
+              >
+                <CalendarOff size={11} />
+                <span>
+                  {isEn
+                    ? `No date (${unscheduled.length})`
+                    : `Tarihsiz (${unscheduled.length})`}
+                </span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                if (calMonth === 0) onChangeMonth(calYear - 1, 11);
+                else onChangeMonth(calYear, calMonth - 1);
+              }}
+              className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+              title={isEn ? 'Previous month' : 'Önceki ay'}
+            >
+              <ChevronLeft size={inline ? 14 : 16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (calMonth === 11) onChangeMonth(calYear + 1, 0);
+                else onChangeMonth(calYear, calMonth + 1);
+              }}
+              className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+              title={isEn ? 'Next month' : 'Sonraki ay'}
+            >
+              <ChevronRight size={inline ? 14 : 16} />
+            </button>
+          </div>
+        </div>
+
+        {/* Unscheduled ("No Date") Draggable Tray */}
+        {showUnscheduled && unscheduled.length > 0 && (
+          <div className="px-3 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/35 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+              <span>
+                {canMutateDate
+                  ? isEn
+                    ? 'Drag any item onto a calendar day to set its date:'
+                    : 'Tarih atamak için herhangi bir öğeyi takvimdeki bir güne sürükleyin:'
+                  : isEn
+                    ? 'Items without a date:'
+                    : 'Tarihi olmayan öğeler:'}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+              {unscheduled.map((item) => {
+                const c = getEventColors(item);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    draggable={canMutateDate}
+                    onDragStart={(e) => {
+                      if (!canMutateDate) return;
+                      setDraggedNoteId(item.id);
+                      e.dataTransfer.setData('text/kalem-cal-item', item.id);
+                      e.dataTransfer.setData('text/plain', item.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                    }}
+                    onDragEnd={() => {
+                      setDraggedNoteId(null);
+                      setDropDateStr(null);
+                    }}
+                    onClick={(e) => onOpenRecord(item.id, e)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setRecordMenuTarget({ record: item, x: e.clientX, y: e.clientY });
+                    }}
+                    style={{ backgroundColor: c.bg, color: c.fg }}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium max-w-[200px] hover:brightness-95 transition ${
+                      canMutateDate ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                    } outline-none`}
+                  >
+                    <AppIcon
+                      icon={item.icon}
+                      fallback="file-text"
+                      size={10}
+                      className="opacity-75 shrink-0"
+                    />
+                    <span className="truncate">
+                      {stripInlineLinksToPlainText(item.title)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Weekday Headers */}
+        <div className="grid grid-cols-7 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/35">
+          {weekdays.map((day) => (
+            <div
+              key={day}
+              className={`${
+                inline ? 'py-1.5 px-2 text-[10.5px]' : 'py-2 px-3 text-[11px]'
+              } font-semibold uppercase tracking-wider text-[var(--text-muted)] text-center`}
+            >
+              {day}
+            </div>
+          ))}
+        </div>
+
+        {/* Calendar Grid */}
+        <div className="grid grid-cols-7">
+          {calendarDays.map((cell) => {
+            const dayItems = byDate.get(cell.dateStr) || [];
+            const isToday = cell.dateStr === todayStr;
+            const isDropTarget = dropDateStr === cell.dateStr;
+
+            return (
+              <div
+                key={cell.dateStr}
+                onDragOver={(e) => {
+                  if (!canMutateDate || !draggedNoteId) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dropDateStr !== cell.dateStr) setDropDateStr(cell.dateStr);
+                }}
+                onDragLeave={(e) => {
+                  if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                  if (dropDateStr === cell.dateStr) setDropDateStr(null);
+                }}
+                onDrop={async (e) => {
+                  if (!canMutateDate) return;
+                  e.preventDefault();
+                  const noteId =
+                    draggedNoteId ||
+                    e.dataTransfer.getData('text/kalem-cal-item') ||
+                    e.dataTransfer.getData('text/plain');
+                  setDraggedNoteId(null);
+                  setDropDateStr(null);
+                  if (!noteId) return;
+                  await onUpdateNoteFrontmatter(noteId, {
+                    [activeDateKey]: cell.dateStr,
+                  });
+                }}
+                className={`${
+                  inline ? 'min-h-[78px] p-1.5' : 'min-h-[108px] p-2'
+                } border-b border-r border-[var(--vsc-border)]/70 flex flex-col group/day transition-colors ${
+                  isDropTarget
+                    ? 'bg-[var(--accent-soft)]/60 ring-1 ring-inset ring-[var(--accent)]'
+                    : cell.inCurrentMonth
+                      ? 'bg-[var(--vsc-elevated)]'
+                      : 'bg-[var(--vsc-sidebar-bg)]/40 opacity-55'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1">
+                  <span
+                    className={`${
+                      inline ? 'text-[11px] w-5 h-5' : 'text-xs w-6 h-6'
+                    } font-medium rounded-full flex items-center justify-center ${
+                      isToday
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-bold'
+                        : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {cell.dayNum}
+                  </span>
+                  {canMutateDate && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void onCreateRecord({ [activeDateKey]: cell.dateStr })
+                      }
+                      className="opacity-0 group-hover/day:opacity-100 p-0.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer outline-none transition"
+                      title={isEn ? `Add on ${cell.dateStr}` : `${cell.dateStr} tarihine ekle`}
+                    >
+                      <Plus size={12} />
+                    </button>
+                  )}
+                </div>
+
+                <div className="space-y-1 flex-1 min-w-0">
+                  {dayItems.map((item) => {
+                    const c = getEventColors(item);
+                    const isEditingItem = canRenameRecord && activeEditingId === item.id;
+                    if (isEditingItem) {
+                      return (
+                        <div key={item.id} className="w-full">
+                          <BaseInlineTitleEditor
+                            initialTitle={item.title}
+                            placeholder={isEn ? 'Page title...' : 'Sayfa başlığı...'}
+                            className="w-full min-w-0 px-1.5 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--accent)] text-[11px] font-medium text-[var(--text-primary)] outline-none"
+                            onCommit={async (nextTitle) => {
+                              setEditingId(null);
+                              await onRenameRecord?.(item.id, nextTitle);
+                            }}
+                            onCancel={() => setEditingId(null)}
+                          />
+                        </div>
+                      );
+                    }
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        data-inline-base-record-id={item.id}
+                        data-inline-base-record-kind="chip"
+                        draggable={canMutateDate}
+                        onDragStart={(e) => {
+                          if (!canMutateDate) return;
+                          setDraggedNoteId(item.id);
+                          e.dataTransfer.setData('text/kalem-cal-item', item.id);
+                          e.dataTransfer.setData('text/plain', item.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        onDragEnd={() => {
+                          setDraggedNoteId(null);
+                          setDropDateStr(null);
+                        }}
+                        onClick={(e) => onOpenRecord(item.id, e)}
+                        onDoubleClick={(e) => {
+                          if (!canRenameRecord) return;
+                          e.stopPropagation();
+                          setEditingId(item.id);
+                        }}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setRecordMenuTarget({
+                            record: item,
+                            x: e.clientX,
+                            y: e.clientY,
+                          });
+                        }}
+                        style={{ backgroundColor: c.bg, color: c.fg }}
+                        className={`w-full text-left px-1.5 py-0.5 rounded text-[11px] font-medium truncate hover:brightness-95 transition flex items-center gap-1 outline-none ${
+                          canMutateDate ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                        } ${draggedNoteId === item.id ? 'opacity-45' : ''} ${
+                          recordMenuTarget?.record.id === item.id
+                            ? 'ring-1 ring-[var(--accent)]'
+                            : ''
+                        }`}
+                      >
+                        <AppIcon
+                          icon={item.icon}
+                          fallback="file-text"
+                          size={10.5}
+                          className="opacity-75 shrink-0"
+                        />
+                        <span className="truncate">
+                          {stripInlineLinksToPlainText(item.title)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <BaseRecordContextMenu
+        target={recordMenuTarget}
+        isMembersBase={base.systemKind === 'members'}
+        readOnly={readOnly}
+        onClose={() => setRecordMenuTarget(null)}
+        onOpenSidePeek={(id) => onOpenRecord(id)}
+        onOpenFullPage={(id) =>
+          onOpenRecordFull ? onOpenRecordFull(id) : workspaceOpenNote(id)
+        }
+        onRename={canRenameRecord ? (id) => setEditingId(id) : undefined}
+      />
+    </>
+  );
+};

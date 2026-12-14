@@ -19,6 +19,7 @@ import {
   PropertyOptionsEditor,
   PropertyTypeIcon,
 } from './BasePropertyCell';
+import { BaseDropdownSelect } from './BaseDropdownSelect';
 import { NOTION_PROPERTY_TYPES } from './AddPropertyPopover';
 import {
   Check,
@@ -141,6 +142,7 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
   );
   const [pickingType, setPickingType] = useState(false);
   const [typeQuery, setTypeQuery] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useDismissable(true, onClose, popRef);
 
@@ -444,6 +446,25 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
                   );
                 })}
               </div>
+              {(prop.numberDisplay === 'bar' || prop.numberDisplay === 'ring') && (
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="text-[11px] text-[var(--text-secondary)]">
+                    {isEn ? 'Divide by' : 'Bölünme hedefi'}
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={prop.progressTarget ?? 100}
+                    onChange={(e) => {
+                      const n = Number(e.target.value);
+                      if (Number.isFinite(n) && n > 0) {
+                        onUpdate({ ...prop, progressTarget: n });
+                      }
+                    }}
+                    className="w-20 px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-xs text-right font-mono-code outline-none focus:border-[var(--accent)]"
+                  />
+                </div>
+              )}
             </div>
           )}
 
@@ -515,19 +536,32 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
                   </div>
                 </>
               )}
-              <label className="flex items-center justify-between gap-2 pt-1 cursor-pointer">
+              <div className="flex items-center justify-between gap-2 pt-1">
                 <span className="text-[11px] text-[var(--text-secondary)]">
                   {isEn ? 'Allow multiple pages' : 'Çoklu sayfa bağlantısı'}
                 </span>
-                <input
-                  type="checkbox"
-                  checked={Boolean(prop.multiRelation)}
-                  onChange={(e) =>
-                    onUpdate({ ...prop, multiRelation: e.target.checked })
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(prop.multiRelation)}
+                  onClick={() =>
+                    onUpdate({ ...prop, multiRelation: !prop.multiRelation })
                   }
-                  className="accent-[var(--accent)] cursor-pointer"
-                />
-              </label>
+                  className={`relative w-8 h-[18px] rounded-full transition-colors cursor-pointer outline-none ${
+                    prop.multiRelation
+                      ? 'bg-[var(--accent)]'
+                      : 'bg-[var(--vsc-subtle)] border border-[var(--vsc-border-strong)]'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-[2px] left-[2px] w-[14px] h-[14px] rounded-full transition-transform ${
+                      prop.multiRelation
+                        ? 'translate-x-[14px] bg-[var(--accent-fg)]'
+                        : 'translate-x-0 bg-[var(--text-muted)]'
+                    }`}
+                  />
+                </button>
+              </div>
             </div>
           )}
 
@@ -555,65 +589,63 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
                   </div>
                 ) : (
                   <>
-                    <select
+                    <BaseDropdownSelect
                       value={activeRelProp?.key || ''}
-                      onChange={(e) =>
+                      options={relationProps.map((rp) => ({
+                        value: rp.key,
+                        label: rp.label,
+                      }))}
+                      onChange={(val) =>
                         onUpdate({
                           ...prop,
-                          rollupRelationKey: e.target.value,
+                          rollupRelationKey: val,
                           rollupTargetProperty: 'title',
                         })
                       }
-                      className="w-full px-2 py-1 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-primary)] outline-none cursor-pointer"
-                    >
-                      {relationProps.map((rp) => (
-                        <option key={rp.key} value={rp.key}>
-                          {rp.label}
-                        </option>
-                      ))}
-                    </select>
+                      menuWidth={228}
+                      triggerClassName="w-full justify-between px-2 py-1 border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-primary)]"
+                    />
                     <div className="text-[10.5px] font-medium text-[var(--text-muted)]">
                       {isEn ? 'Property' : 'Özellik'}
                     </div>
-                    <select
+                    <BaseDropdownSelect
                       value={prop.rollupTargetProperty || 'title'}
-                      onChange={(e) =>
+                      options={[
+                        { value: 'title', label: isEn ? 'Title' : 'Başlık' },
+                        ...targetProps.map((tp) => ({
+                          value: tp.key,
+                          label: tp.label,
+                        })),
+                      ]}
+                      onChange={(val) =>
                         onUpdate({
                           ...prop,
                           rollupRelationKey: activeRelProp?.key,
-                          rollupTargetProperty: e.target.value,
+                          rollupTargetProperty: val,
                         })
                       }
-                      className="w-full px-2 py-1 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-primary)] outline-none cursor-pointer"
-                    >
-                      <option value="title">{isEn ? 'Title' : 'Başlık'}</option>
-                      {targetProps.map((tp) => (
-                        <option key={tp.key} value={tp.key}>
-                          {tp.label}
-                        </option>
-                      ))}
-                    </select>
+                      menuWidth={228}
+                      triggerClassName="w-full justify-between px-2 py-1 border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-primary)]"
+                    />
                     <div className="text-[10.5px] font-medium text-[var(--text-muted)]">
                       {isEn ? 'Calculate' : 'Hesapla'}
                     </div>
-                    <select
+                    <BaseDropdownSelect
                       value={prop.rollupCalculation || 'show_original'}
-                      onChange={(e) =>
+                      options={ROLLUP_CALCS.map((rc) => ({
+                        value: rc.value,
+                        label: isEn ? rc.enLabel : rc.label,
+                      }))}
+                      onChange={(val) =>
                         onUpdate({
                           ...prop,
                           rollupRelationKey: activeRelProp?.key,
-                          rollupCalculation: e.target
-                            .value as BaseRollupCalculation,
+                          rollupCalculation: val as BaseRollupCalculation,
                         })
                       }
-                      className="w-full px-2 py-1 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-primary)] outline-none cursor-pointer"
-                    >
-                      {ROLLUP_CALCS.map((rc) => (
-                        <option key={rc.value} value={rc.value}>
-                          {isEn ? rc.enLabel : rc.label}
-                        </option>
-                      ))}
-                    </select>
+                      menuWidth={228}
+                      triggerClassName="w-full justify-between px-2 py-1 border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-primary)]"
+                    />
                   </>
                 )}
               </div>
@@ -694,25 +726,45 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
                 </button>
               )}
               {onDelete && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onDelete();
-                    onClose();
-                  }}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left text-[var(--crimson)] hover:bg-[var(--crimson-soft)] transition cursor-pointer outline-none"
-                >
-                  <Trash2 size={12} />
-                  <span>
-                    {isBaseProperty
-                      ? isEn
-                        ? 'Delete property'
-                        : 'Özelliği sil'
-                      : isEn
-                        ? 'Remove from page'
-                        : 'Sayfadan kaldır'}
-                  </span>
-                </button>
+                confirmDelete ? (
+                  <div className="flex items-center gap-1 px-1 py-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onDelete();
+                        onClose();
+                      }}
+                      className="flex-1 flex items-center justify-center gap-1.5 px-2 py-1 rounded-md bg-[var(--crimson)] text-white text-[11px] font-medium cursor-pointer outline-none"
+                    >
+                      <Trash2 size={11} />
+                      <span>{isEn ? 'Confirm delete' : 'Silmeyi onayla'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(false)}
+                      className="px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] text-[11px] cursor-pointer outline-none"
+                    >
+                      {isEn ? 'Cancel' : 'İptal'}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left text-[var(--crimson)] hover:bg-[var(--crimson-soft)] transition cursor-pointer outline-none"
+                  >
+                    <Trash2 size={12} />
+                    <span>
+                      {isBaseProperty
+                        ? isEn
+                          ? 'Delete property'
+                          : 'Özelliği sil'
+                        : isEn
+                          ? 'Remove from page'
+                          : 'Sayfadan kaldır'}
+                    </span>
+                  </button>
+                )
               )}
             </div>
           )}

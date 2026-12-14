@@ -190,6 +190,10 @@ export interface BaseViewConfig {
   showPageIcon?: boolean;
   wrapTitle?: boolean;
   frozenColumnKey?: string | null;
+  /** Persisted width (px) for the Title column in Table view */
+  titleWidth?: number;
+  /** Hide empty option columns/groups in Board and Grouped Table views */
+  hideEmptyGroups?: boolean;
 }
 
 export interface BaseConfig {

@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import type {
   BaseConfig,
   BaseFilterGroup,
@@ -17,13 +16,12 @@ import {
   noteMatchesBase,
   resolveRelationFilterOptions,
 } from '@shared/baseEngine';
-import { useDismissable } from '@/hooks/useDismissable';
 import {
   BADGE_STYLES,
   PropertyTypeIcon,
   TagPill,
-  getOptionColors,
 } from './BasePropertyCell';
+import { BaseDropdownSelect, ViewportPopover } from './BaseDropdownSelect';
 import { DatePickerCalendar } from './DatePickerCalendar';
 import { AppIcon } from '@/components/common/AppIcon';
 import {
@@ -202,7 +200,7 @@ const DEFAULT_STATUS_OPTIONS: BaseOption[] = [
 ];
 
 // ============================================================================
-// Reusable Portaled Popover anchored to any trigger / pill element
+// Reusable Viewport-Measured Portaled Popover anchored to any trigger / pill
 // ============================================================================
 const FloatingPanel: React.FC<{
   anchorEl: HTMLElement | null;
@@ -210,63 +208,17 @@ const FloatingPanel: React.FC<{
   align?: 'left' | 'right';
   onClose: () => void;
   children: React.ReactNode;
-}> = ({ anchorEl, width, align = 'left', onClose, children }) => {
-  const panelRef = useRef<HTMLDivElement | null>(null);
-  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
-
-  useEffect(() => {
-    if (!anchorEl) return;
-    const update = () => {
-      const rect = anchorEl.getBoundingClientRect();
-      const rawLeft = align === 'right' ? rect.right - width : rect.left;
-      const left = Math.min(Math.max(10, rawLeft), window.innerWidth - width - 10);
-      const top = Math.min(rect.bottom + 6, window.innerHeight - 160);
-      setCoords({ top, left });
-    };
-    update();
-    window.addEventListener('resize', update);
-    window.addEventListener('scroll', update, true);
-    return () => {
-      window.removeEventListener('resize', update);
-      window.removeEventListener('scroll', update, true);
-    };
-  }, [anchorEl, width, align]);
-
-  useDismissable(Boolean(anchorEl), onClose);
-
-  useEffect(() => {
-    if (!anchorEl) return;
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as Node | null;
-      if (!target) return;
-      if (panelRef.current?.contains(target)) return;
-      if (anchorEl.contains(target)) return;
-      onClose();
-    };
-    window.addEventListener('mousedown', onDown);
-    return () => window.removeEventListener('mousedown', onDown);
-  }, [anchorEl, onClose]);
-
-  if (!coords) return null;
-
-  return createPortal(
-    <div
-      ref={panelRef}
-      onClick={(e) => e.stopPropagation()}
-      onMouseDown={(e) => e.stopPropagation()}
-      style={{
-        top: coords.top,
-        left: coords.left,
-        width,
-        boxShadow: 'var(--shadow-lg)',
-      }}
-      className="fixed z-[140] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none notion-font-sans"
-    >
-      {children}
-    </div>,
-    document.body
-  );
-};
+}> = ({ anchorEl, width, align = 'left', onClose, children }) => (
+  <ViewportPopover
+    anchorEl={anchorEl}
+    width={width}
+    align={align}
+    zIndex={140}
+    onClose={onClose}
+  >
+    {children}
+  </ViewportPopover>
+);
 
 // ============================================================================
 // Shared Multi-Option / Rich Rule Value Editor (used in both Pill & Advanced Popovers)
@@ -849,40 +801,50 @@ const NotionSortPopover: React.FC<{
                     <GripVertical size={12} />
                   </span>
 
-                  <select
+                  <BaseDropdownSelect
                     value={sort.property}
-                    onChange={(e) =>
+                    options={allProps.map((p) => ({
+                      value: p.key,
+                      label: p.label,
+                      icon: <PropertyTypeIcon type={p.type} size={11} />,
+                    }))}
+                    onChange={(val) =>
                       onChangeView({
                         sorts: view.sorts.map((s, i) =>
-                          i === idx ? { ...s, property: e.target.value } : s
+                          i === idx ? { ...s, property: val } : s
                         ),
                       })
                     }
-                    className="flex-1 min-w-0 bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] rounded px-1.5 py-1 text-[11.5px] text-[var(--text-primary)] outline-none cursor-pointer"
-                  >
-                    {allProps.map((p) => (
-                      <option key={p.key} value={p.key}>
-                        {p.label}
-                      </option>
-                    ))}
-                  </select>
+                    menuWidth={196}
+                    triggerClassName="flex-1 min-w-0 justify-between bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] px-1.5 py-1 text-[11.5px] text-[var(--text-primary)]"
+                  />
 
-                  <select
+                  <BaseDropdownSelect
                     value={sort.direction}
-                    onChange={(e) =>
+                    options={[
+                      {
+                        value: 'asc',
+                        label: isEn ? 'Ascending' : 'Artan',
+                        icon: <ArrowUp size={11} />,
+                      },
+                      {
+                        value: 'desc',
+                        label: isEn ? 'Descending' : 'Azalan',
+                        icon: <ArrowDown size={11} />,
+                      },
+                    ]}
+                    onChange={(val) =>
                       onChangeView({
                         sorts: view.sorts.map((s, i) =>
                           i === idx
-                            ? { ...s, direction: e.target.value as 'asc' | 'desc' }
+                            ? { ...s, direction: val as 'asc' | 'desc' }
                             : s
                         ),
                       })
                     }
-                    className="bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] rounded px-1.5 py-1 text-[11.5px] text-[var(--text-primary)] outline-none cursor-pointer shrink-0"
-                  >
-                    <option value="asc">{isEn ? 'Ascending' : 'Artan'}</option>
-                    <option value="desc">{isEn ? 'Descending' : 'Azalan'}</option>
-                  </select>
+                    menuWidth={132}
+                    triggerClassName="bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] px-1.5 py-1 text-[11.5px] text-[var(--text-primary)] shrink-0"
+                  />
 
                   <button
                     type="button"
@@ -1096,18 +1058,26 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
         ref={filterBtnRef}
         type="button"
         onClick={() => {
-          if (hasFilters && onToggleBar) {
+          if (hasFilters && !barOpen && onToggleBar) {
             setOpenMenu(null);
             onToggleBar();
           } else {
             setOpenMenu((curr) => (curr === 'add-filter' ? null : 'add-filter'));
           }
         }}
-        title={isEn ? 'Filter' : 'Filtrele'}
+        title={
+          hasFilters && !barOpen
+            ? isEn
+              ? 'Show active filters'
+              : 'Aktif filtreleri göster'
+            : isEn
+              ? 'Add filter'
+              : 'Filtre ekle'
+        }
         className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs cursor-pointer transition outline-none ${
           hasFilters
             ? 'text-[var(--accent)] bg-[var(--accent-soft)]/70 hover:bg-[var(--accent-soft)] font-medium'
-            : barOpen
+            : openMenu === 'add-filter'
               ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)]'
               : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)]'
         }`}
@@ -1209,6 +1179,7 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
   >(null);
   const [ruleMoreOpen, setRuleMoreOpen] = useState(false);
   const [expandedAdvRuleId, setExpandedAdvRuleId] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const sortPillRef = useRef<HTMLButtonElement | null>(null);
   const advPillRef = useRef<HTMLButtonElement | null>(null);
@@ -1536,21 +1507,52 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
         <span>{isEn ? 'Filter' : 'Filtre'}</span>
       </button>
 
-      {/* Quick Clear All when multiple rules exist */}
+      {/* Quick Clear All with 2-click safety confirmation when multiple rules exist */}
       {(view.filters.length + view.sorts.length + (advGroup?.rules.length || 0)) > 0 && (
-        <button
-          type="button"
-          onClick={() => {
-            onChangeView({ filters: [], advancedFilters: undefined, sorts: [] });
-            setActivePopover(null);
-            onHideBar?.();
-          }}
-          className="ml-auto inline-flex items-center gap-1 h-[24px] px-2 rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-soft)]/50 transition cursor-pointer outline-none"
-          title={isEn ? 'Clear all filters & sorts' : 'Tüm filtre ve sıralamaları temizle'}
-        >
-          <X size={11} />
-          <span>{isEn ? 'Reset' : 'Temizle'}</span>
-        </button>
+        confirmReset ? (
+          <div className="ml-auto inline-flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                onChangeView({ filters: [], advancedFilters: undefined, sorts: [] });
+                setActivePopover(null);
+                setConfirmReset(false);
+                onHideBar?.();
+              }}
+              className="inline-flex items-center gap-1 h-[24px] px-2 rounded bg-[var(--crimson)] text-white text-[11px] font-medium cursor-pointer outline-none"
+            >
+              <X size={11} />
+              <span>{isEn ? 'Confirm reset' : 'Temizlemeyi onayla'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmReset(false)}
+              className="h-[24px] px-1.5 rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+            >
+              {isEn ? 'Cancel' : 'İptal'}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              const total =
+                view.filters.length + view.sorts.length + (advGroup?.rules.length || 0);
+              if (total <= 1) {
+                onChangeView({ filters: [], advancedFilters: undefined, sorts: [] });
+                setActivePopover(null);
+                onHideBar?.();
+              } else {
+                setConfirmReset(true);
+              }
+            }}
+            className="ml-auto inline-flex items-center gap-1 h-[24px] px-2 rounded text-[11px] text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-soft)]/50 transition cursor-pointer outline-none"
+            title={isEn ? 'Clear all filters & sorts' : 'Tüm filtre ve sıralamaları temizle'}
+          >
+            <X size={11} />
+            <span>{isEn ? 'Reset' : 'Temizle'}</span>
+          </button>
+        )
       )}
 
       {/* ==================== POPOVER: SORT ==================== */}
@@ -1588,10 +1590,11 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
                   <span className="text-[11.5px] font-medium text-[var(--text-secondary)] truncate">
                     {getPropLabel(activeSimpleRule.property)}
                   </span>
-                  <select
+                  <BaseDropdownSelect
                     value={activeSimpleRule.operator}
-                    onChange={(e) => {
-                      const nextOp = e.target.value as BaseFilterOperator;
+                    options={ops.map((o) => ({ value: o.value, label: o.label }))}
+                    onChange={(val) => {
+                      const nextOp = val as BaseFilterOperator;
                       updateSimpleRule(activeSimpleRule.id, {
                         operator: nextOp,
                         ...(nextOp === 'is_empty' || nextOp === 'is_not_empty'
@@ -1599,14 +1602,9 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
                           : {}),
                       });
                     }}
-                    className="bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] border border-[var(--vsc-border)] rounded px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-primary)] outline-none cursor-pointer max-w-[130px]"
-                  >
-                    {ops.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
+                    menuWidth={172}
+                    triggerClassName="bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] border border-[var(--vsc-border)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-primary)] max-w-[138px]"
+                  />
                 </div>
 
                 <div className="relative shrink-0">
@@ -1728,18 +1726,18 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
                             {isEn ? 'Where' : 'Koşul'}
                           </span>
                         ) : idx === 1 ? (
-                          <select
+                          <BaseDropdownSelect
                             value={advGroup.combinator}
-                            onChange={(e) =>
-                              updateAdvGroup({
-                                combinator: e.target.value as 'and' | 'or',
-                              })
+                            options={[
+                              { value: 'and', label: isEn ? 'And' : 'Ve' },
+                              { value: 'or', label: isEn ? 'Or' : 'Veya' },
+                            ]}
+                            onChange={(val) =>
+                              updateAdvGroup({ combinator: val as 'and' | 'or' })
                             }
-                            className="w-full bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] rounded px-1 py-0.5 text-[11px] font-semibold text-[var(--accent)] outline-none cursor-pointer"
-                          >
-                            <option value="and">{isEn ? 'And' : 'Ve'}</option>
-                            <option value="or">{isEn ? 'Or' : 'Veya'}</option>
-                          </select>
+                            menuWidth={96}
+                            triggerClassName="w-full justify-between bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent)]"
+                          />
                         ) : (
                           <span className="text-[11px] font-medium text-[var(--text-muted)]">
                             {advGroup.combinator === 'or'
@@ -1754,31 +1752,32 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
                       </div>
 
                       {/* Property Selector */}
-                      <select
+                      <BaseDropdownSelect
                         value={rule.property}
-                        onChange={(e) => {
-                          const nextProp = propByKey(e.target.value);
+                        options={allProps.map((p) => ({
+                          value: p.key,
+                          label: p.label,
+                          icon: <PropertyTypeIcon type={p.type} size={11} />,
+                        }))}
+                        onChange={(val) => {
+                          const nextProp = propByKey(val);
                           updateThisAdvRule({
-                            property: e.target.value,
+                            property: val,
                             operator: defaultOperatorForProperty(nextProp),
                             value: nextProp?.type === 'checkbox' ? 'true' : '',
                             values: undefined,
                           });
                         }}
-                        className="w-[112px] shrink-0 bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] rounded px-1.5 py-1 text-[11.5px] text-[var(--text-primary)] outline-none cursor-pointer"
-                      >
-                        {allProps.map((p) => (
-                          <option key={p.key} value={p.key}>
-                            {p.label}
-                          </option>
-                        ))}
-                      </select>
+                        menuWidth={190}
+                        triggerClassName="w-[116px] shrink-0 justify-between bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] px-1.5 py-1 text-[11.5px] text-[var(--text-primary)]"
+                      />
 
                       {/* Operator Selector */}
-                      <select
+                      <BaseDropdownSelect
                         value={rule.operator}
-                        onChange={(e) => {
-                          const nextOp = e.target.value as BaseFilterOperator;
+                        options={ops.map((o) => ({ value: o.value, label: o.label }))}
+                        onChange={(val) => {
+                          const nextOp = val as BaseFilterOperator;
                           updateThisAdvRule({
                             operator: nextOp,
                             ...(nextOp === 'is_empty' || nextOp === 'is_not_empty'
@@ -1786,14 +1785,9 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
                               : {}),
                           });
                         }}
-                        className="w-[106px] shrink-0 bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] rounded px-1.5 py-1 text-[11.5px] text-[var(--text-secondary)] outline-none cursor-pointer"
-                      >
-                        {ops.map((o) => (
-                          <option key={o.value} value={o.value}>
-                            {o.label}
-                          </option>
-                        ))}
-                      </select>
+                        menuWidth={168}
+                        triggerClassName="w-[108px] shrink-0 justify-between bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] px-1.5 py-1 text-[11.5px] text-[var(--text-secondary)]"
+                      />
 
                       {/* Value Trigger or Inline Input */}
                       <div className="flex-1 min-w-0">

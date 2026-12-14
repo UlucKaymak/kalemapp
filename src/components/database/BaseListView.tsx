@@ -32,7 +32,7 @@ import { slugifyPropertyKey } from './AddPropertyPopover';
 import { AppIcon } from '@/components/common/AppIcon';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import { useI18n } from '@/lib/i18n';
-import { ChevronRight, PanelRightOpen, Plus } from 'lucide-react';
+import { ChevronRight, PanelRightOpen, Pencil, Plus } from 'lucide-react';
 
 const EMPTY_GROUP_KEY = '__empty__';
 
@@ -45,6 +45,7 @@ interface BaseListViewProps {
   view: BaseViewConfig;
   records: NoteSummary[];
   visibleProps: BasePropertyDef[];
+  readOnly?: boolean;
   onOpenRecord: (noteId: string, e?: React.MouseEvent) => void;
   onOpenRecordFull?: (noteId: string) => void;
   onRenameRecord?: (noteId: string, newTitle: string) => Promise<void>;
@@ -71,6 +72,7 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
   view,
   records,
   visibleProps,
+  readOnly = false,
   onOpenRecord,
   onOpenRecordFull,
   onRenameRecord,
@@ -343,22 +345,20 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
             ) : (
               <>
                 <span
-                  onClick={(e) => {
-                    if (onRenameRecord && !e.metaKey && !e.ctrlKey) {
+                  onDoubleClick={(e) => {
+                    if (!readOnly && onRenameRecord) {
                       e.stopPropagation();
                       setEditingRecordId(rec.id);
                     }
                   }}
                   title={
-                    onRenameRecord
+                    !readOnly && onRenameRecord
                       ? isEn
-                        ? 'Click to rename'
-                        : 'Adını düzenlemek için tıkla'
+                        ? 'Click to open · Double-click to rename'
+                        : 'Açmak için tıkla · Yeniden adlandırmak için çift tıkla'
                       : undefined
                   }
-                  className={`text-[13px] font-medium text-[var(--text-primary)] truncate border-b border-transparent group-hover/row:border-[var(--vsc-border-strong)] leading-snug transition-colors ${
-                    onRenameRecord ? 'cursor-text' : ''
-                  }`}
+                  className="text-[13px] font-medium text-[var(--text-primary)] truncate border-b border-transparent group-hover/row:border-[var(--vsc-border-strong)] leading-snug transition-colors"
                 >
                   <InlineLinkedText text={rec.title} iconSize={12} />
                 </span>
@@ -377,14 +377,27 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
                       : children.length}
                   </span>
                 )}
-                {subConfig.enabled && (
+                {!readOnly && onRenameRecord && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEditingRecordId(rec.id);
+                    }}
+                    className="opacity-0 group-hover/row:opacity-100 p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0 transition-opacity"
+                    title={isEn ? 'Rename' : 'Adını düzenle'}
+                  >
+                    <Pencil size={10.5} />
+                  </button>
+                )}
+                {!readOnly && subConfig.enabled && (
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       startInlineSubItem(rec);
                     }}
-                    className="opacity-0 group-hover/row:opacity-100 ml-1 px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0 transition-opacity"
+                    className="opacity-0 group-hover/row:opacity-100 ml-0.5 px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0 transition-opacity"
                     title={isEn ? 'Add sub-item' : 'Alt öğe ekle'}
                   >
                     {isEn ? '+ Sub' : '+ Alt'}
@@ -605,24 +618,26 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
                 {!isCollapsed && (
                   <div className="w-full border-t border-[var(--vsc-border)]/60 pt-0.5">
                     {grp.items.map((rec) => renderRow(rec, 0))}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onCreateRecord(
-                          isEmpty
-                            ? {}
-                            : {
-                                [groupProp.key]:
-                                  groupProp.type === 'multi_select'
-                                    ? [grp.value]
-                                    : grp.value,
-                              }
-                        )
-                      }
-                      className="w-full text-left px-2.5 py-1.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] flex items-center gap-1.5 cursor-pointer outline-none"
-                    >
-                      <Plus size={12} /> {isEn ? 'New record' : 'Yeni kayıt'}
-                    </button>
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onCreateRecord(
+                            isEmpty
+                              ? {}
+                              : {
+                                  [groupProp.key]:
+                                    groupProp.type === 'multi_select'
+                                      ? [grp.value]
+                                      : grp.value,
+                                }
+                          )
+                        }
+                        className="w-full text-left px-2.5 py-1.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] flex items-center gap-1.5 cursor-pointer outline-none"
+                      >
+                        <Plus size={12} /> {isEn ? 'New record' : 'Yeni kayıt'}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -633,16 +648,21 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
         <BaseRecordContextMenu
           target={recordMenuTarget}
           isMembersBase={base.systemKind === 'members'}
+          readOnly={readOnly}
           onClose={() => setRecordMenuTarget(null)}
           onOpenSidePeek={(id) => onOpenRecord(id)}
           onOpenFullPage={(id) =>
             onOpenRecordFull ? onOpenRecordFull(id) : workspaceOpenNote(id)
           }
-          onRename={onRenameRecord ? (id) => setEditingRecordId(id) : undefined}
-          onAddSubItem={subConfig.enabled ? startInlineSubItem : undefined}
-          onEditCellProperty={(p, anchorEl) => {
-            setEditingPropAnchor({ key: p.key, anchorEl });
-          }}
+          onRename={!readOnly && onRenameRecord ? (id) => setEditingRecordId(id) : undefined}
+          onAddSubItem={!readOnly && subConfig.enabled ? startInlineSubItem : undefined}
+          onEditCellProperty={
+            !readOnly
+              ? (p, anchorEl) => {
+                  setEditingPropAnchor({ key: p.key, anchorEl });
+                }
+              : undefined
+          }
         />
       </div>
     );
@@ -658,27 +678,34 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
         <div className="w-full">{rootRecords.map((rec) => renderRow(rec, 0))}</div>
       )}
 
-      <button
-        type="button"
-        onClick={() => onCreateRecord()}
-        className="w-full text-left px-2.5 py-1.5 mt-0.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] flex items-center gap-1.5 cursor-pointer outline-none"
-      >
-        <Plus size={12} /> {isEn ? 'New' : 'Yeni'}
-      </button>
+      {!readOnly && (
+        <button
+          type="button"
+          onClick={() => onCreateRecord()}
+          className="w-full text-left px-2.5 py-1.5 mt-0.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] flex items-center gap-1.5 cursor-pointer outline-none"
+        >
+          <Plus size={12} /> {isEn ? 'New' : 'Yeni'}
+        </button>
+      )}
       {propertyEditPopoverEl}
       <BaseRecordContextMenu
         target={recordMenuTarget}
         isMembersBase={base.systemKind === 'members'}
+        readOnly={readOnly}
         onClose={() => setRecordMenuTarget(null)}
         onOpenSidePeek={(id) => onOpenRecord(id)}
         onOpenFullPage={(id) =>
           onOpenRecordFull ? onOpenRecordFull(id) : workspaceOpenNote(id)
         }
-        onRename={onRenameRecord ? (id) => setEditingRecordId(id) : undefined}
-        onAddSubItem={subConfig.enabled ? startInlineSubItem : undefined}
-        onEditCellProperty={(p, anchorEl) => {
-          setEditingPropAnchor({ key: p.key, anchorEl });
-        }}
+        onRename={!readOnly && onRenameRecord ? (id) => setEditingRecordId(id) : undefined}
+        onAddSubItem={!readOnly && subConfig.enabled ? startInlineSubItem : undefined}
+        onEditCellProperty={
+          !readOnly
+            ? (p, anchorEl) => {
+                setEditingPropAnchor({ key: p.key, anchorEl });
+              }
+            : undefined
+        }
       />
     </div>
   );

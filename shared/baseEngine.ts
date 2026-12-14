@@ -22,6 +22,30 @@ export function isBaseFilePath(idOrPath?: string | null): boolean {
   return Boolean(idOrPath && idOrPath.toLowerCase().endsWith('.base'));
 }
 
+/**
+ * Determines whether a status value belongs to the "finished" completion group,
+ * checking explicit option.group first and falling back to multilingual keywords.
+ */
+export function isStatusOptionFinished(
+  options: BaseOption[] | undefined,
+  value: string
+): boolean {
+  const trimmed = String(value || '').trim();
+  if (!trimmed) return false;
+  const opt = options?.find(
+    (o) => o.value.toLowerCase() === trimmed.toLowerCase()
+  );
+  if (opt?.group) return opt.group === 'finished';
+  const v = trimmed.toLowerCase();
+  return (
+    v.includes('done') ||
+    v.includes('finish') ||
+    v.includes('complete') ||
+    v.includes('tamam') ||
+    v.includes('bitti')
+  );
+}
+
 export function getBaseSourceFolder(
   base: Pick<BaseConfig, 'id' | 'sourceFolder'>
 ): string {
@@ -335,6 +359,10 @@ export function normalizeBaseConfig(
       showPageIcon: v.showPageIcon ?? true,
       wrapTitle: v.wrapTitle ?? false,
       frozenColumnKey: v.frozenColumnKey ?? null,
+      ...(typeof v.titleWidth === 'number' && Number.isFinite(v.titleWidth) && v.titleWidth >= 140
+        ? { titleWidth: Math.round(v.titleWidth) }
+        : {}),
+      ...(v.hideEmptyGroups ? { hideEmptyGroups: true } : {}),
     }));
   } else {
     const legacyDefault: BaseViewType =
