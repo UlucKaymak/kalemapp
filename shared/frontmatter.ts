@@ -4,6 +4,7 @@ import type {
   BaseConfig,
   BasePropertyDef,
   FrontmatterValue,
+  MemberProfile,
   NoteAssetRef,
   NoteFrontmatter,
   NoteHeading,
@@ -193,6 +194,81 @@ export function resolveNoteByTarget<T extends Pick<NoteSummary, 'id' | 'name' | 
   const hashIdx = decoded.indexOf('#');
   if (hashIdx > 0) {
     return tryMatch(decoded.slice(0, hashIdx));
+  }
+  return undefined;
+}
+
+/**
+ * Resolves the canonical Vault page for a MemberProfile so `[[MemberName]]`,
+ * `@Member`, Person cells, Backlinks, and Members table Open all point to
+ * the exact same page without creating duplicates.
+ */
+export function resolveMemberNote<
+  T extends Pick<NoteSummary, 'id' | 'name' | 'title' | 'folder'>,
+>(
+  notes: T[],
+  member: Pick<MemberProfile, 'name' | 'handle' | 'noteId'>
+): T | undefined {
+  if (member.noteId) {
+    const byId = notes.find((n) => n.id === member.noteId);
+    if (byId) return byId;
+  }
+
+  const nameKey = normalizeNoteMatchKey(member.name);
+  const handleKey = normalizeNoteMatchKey(member.handle);
+
+  const inMembersFolder = notes.find(
+    (n) =>
+      n.folder.toLowerCase() === 'members' &&
+      ((nameKey && getNoteMatchKeys(n).includes(nameKey)) ||
+        (handleKey && getNoteMatchKeys(n).includes(handleKey)))
+  );
+  if (inMembersFolder) return inMembersFolder;
+
+  if (member.name) {
+    const byName = resolveNoteByTarget(notes, member.name);
+    if (byName) return byName;
+  }
+  if (member.handle) {
+    const byHandle = resolveNoteByTarget(notes, member.handle);
+    if (byHandle) return byHandle;
+  }
+  return undefined;
+}
+
+/**
+ * Reverse lookup: checks if a resolved Note (or raw wikilink target) belongs to a
+ * Vault Member so wikilinks to Member pages render cleanly as `@MemberName` and
+ * navigate identically to `@member` mentions.
+ */
+export function findMemberForNote<
+  M extends Pick<MemberProfile, 'id' | 'name' | 'handle' | 'noteId'>,
+  N extends Pick<NoteSummary, 'id' | 'name' | 'title' | 'folder'>,
+>(
+  members: M[],
+  notes: N[],
+  resolvedNote?: N,
+  rawTarget?: string
+): M | undefined {
+  if (members.length === 0) return undefined;
+  if (resolvedNote) {
+    const direct = members.find((m) => m.noteId === resolvedNote.id);
+    if (direct) return direct;
+    const byResolved = members.find(
+      (m) => resolveMemberNote(notes, m)?.id === resolvedNote.id
+    );
+    if (byResolved) return byResolved;
+  }
+  if (rawTarget) {
+    const clean = rawTarget.trim().replace(/^@/, '');
+    const key = normalizeNoteMatchKey(clean);
+    if (key) {
+      return members.find(
+        (m) =>
+          normalizeNoteMatchKey(m.name) === key ||
+          m.handle.toLowerCase() === clean.toLowerCase()
+      );
+    }
   }
   return undefined;
 }

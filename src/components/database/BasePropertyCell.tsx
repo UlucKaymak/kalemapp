@@ -800,6 +800,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     openAsset,
     resolveAssetUrl,
     onOpenMembers,
+    onOpenMemberPage,
     onCreateRecord,
     onUpdateNoteFrontmatter,
     onUpdateBaseConfig,
@@ -2656,14 +2657,21 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     const colorStyle = matchedMember ? getMemberColorStyle(matchedMember.color) : null;
     const initials = getMemberInitials(display);
 
-    if (matchedMember && (matchedMember.noteId || onOpenMembers)) {
+    if (matchedMember && (matchedMember.noteId || onOpenMemberPage || onOpenMembers)) {
       return (
         <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            if (matchedMember.noteId && onOpenNote) onOpenNote(matchedMember.noteId);
-            else onOpenMembers?.(matchedMember.id);
+            if (onOpenMemberPage) {
+              void onOpenMemberPage(matchedMember.id, {
+                peek: !(e.metaKey || e.ctrlKey),
+              });
+            } else if (matchedMember.noteId && onOpenNote) {
+              onOpenNote(matchedMember.noteId);
+            } else {
+              onOpenMembers?.(matchedMember.id);
+            }
           }}
           title={`@${matchedMember.handle}${matchedMember.role ? ` · ${matchedMember.role}` : ''}${
             matchedMember.status === 'archived' ? (isEn ? ' (Archived)' : ' (Arşiv)') : ''

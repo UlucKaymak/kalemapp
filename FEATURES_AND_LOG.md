@@ -25,6 +25,14 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Üye Sayfası ve `@Üye` Mention Tek Sayfada Birleştirildi (`@Ad` Görünümü)
+- **Çift Yönlü Üye–Sayfa Eşleştirme (`shared/frontmatter.ts`, `electron/vaultService.ts`, `src/App.tsx`, `WorkspaceContext.tsx`):**
+  - `resolveMemberNote` ve `findMemberForNote` eklendi; `onOpenMemberPage` çalışma alanı genelinde tek merkezden çalışıyor.
+  - Artık `[[Uluckaymak]]`, `@Uluckaymak`, `Person`/`Created By` hücreleri ve `Members` tablosundaki **Open** düğmesinin tamamı **birebir aynı sayfaya** gider (mevcut sayfa varsa onu açıp `member.noteId` ile eşler, yoksa `Members/<Ad>.md` oluşturup bağlar; sayfa yeniden adlandırıldığında `member.noteId` otomatik güncellenir; `@üye` bahsetmeleri o sayfanın Backlinks listesine düşer).
+- **`@Ad` Görünümü & Tekilleştirme (`WikilinkNode.tsx`, `InlineLinkedText.tsx`, `MentionPopup.tsx`, `NoteEditor.tsx`, `CanvasRichTextEditor.tsx`, `BasePropertyCell.tsx`, `MembersView.tsx`):**
+  - Bir üyeye bağlanan wikilink'ler sayfa ikonu yerine doğrudan **`@ÜyeAdı`** mention çipi olarak gösteriliyor.
+  - `@` otomatik tamamlama listesinde üyenin sayfası ile üye kaydı iki kez çıkmıyor; tek bir `@Üye` seçeneği olarak sunuluyor.
+
 ### 2026-12-14 — Members Sayfasında "Open" ile Üye Sayfası (Page) Açma
 - `src/components/team/MembersView.tsx`, `src/components/database/BaseView.tsx`, `BaseTableView.tsx`, `BaseListView.tsx` güncellendi:
   - Members tablosunda/listesinde/panosunda bir üye satırına veya **Open / Aç** düğmesine tıklandığında artık Edit Member modalı yerine üyenin gerçek Markdown sayfası (`Members/<Üye>.md`) Side Peek olarak açılıyor (`⌘/Ctrl+Tık` ile tam sekmede).

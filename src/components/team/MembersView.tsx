@@ -181,6 +181,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
     resolveAssetUrl,
     onPeekNote,
     onOpenNote: workspaceOpenNote,
+    onOpenMemberPage,
   } = useWorkspace();
 
   const [modalMode, setModalMode] = useState<'invite' | 'invite-sent' | 'edit' | null>(null);
@@ -330,6 +331,13 @@ export const MembersView: React.FC<MembersViewProps> = ({
     e?: React.MouseEvent
   ) => {
     setActionError(null);
+    if (onOpenMemberPage) {
+      await onOpenMemberPage(member.id, {
+        peek: !(e?.metaKey || e?.ctrlKey),
+        fallbackLabel: member.name,
+      });
+      return;
+    }
     const openTarget = (noteId: string) => {
       if (e?.metaKey || e?.ctrlKey) {
         if (onOpenNote) onOpenNote(noteId);

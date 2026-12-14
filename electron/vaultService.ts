@@ -44,6 +44,7 @@ import {
   findUnlinkedMentions,
   getNoteMatchKeys,
   normalizeNoteMatchKey,
+  resolveMemberNote,
   stripInlineLinksToPlainText,
   parseFrontmatter,
   serializeFrontmatter,
@@ -530,7 +531,9 @@ export async function scanVault(
       });
 
       const memberProfile = memberByHandle.get(m.handle);
-      const linkedNoteId = memberProfile?.noteId;
+      const linkedNoteId = memberProfile
+        ? resolveMemberNote(notes, memberProfile)?.id || memberProfile.noteId
+        : undefined;
       if (linkedNoteId && linkedNoteId !== source.id) {
         if (!backlinks[linkedNoteId]) backlinks[linkedNoteId] = [];
         if (!backlinks[linkedNoteId].some((b) => b.sourceId === source.id)) {
@@ -885,6 +888,20 @@ export async function renameNote(
   await moveInkSidecar(vaultPath, `note:${noteId}`, `note:${targetRel}`);
 
   await propagateNoteRename(vaultPath, targetRel, oldTargets, propagatedTarget);
+
+  // Keep any MemberProfile.noteId pointing to the renamed page in sync
+  try {
+    const { exists, file } = await readMembersFile(vaultPath);
+    if (exists && file.members.some((m) => m.noteId === noteId)) {
+      const updatedMembers = file.members.map((m) =>
+        m.noteId === noteId ? { ...m, noteId: targetRel } : m
+      );
+      await writeMembersFile(vaultPath, updatedMembers);
+    }
+  } catch {
+    // non-fatal
+  }
+
   return parseNoteFile(vaultPath, targetRel);
 }
 

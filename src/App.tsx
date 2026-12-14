@@ -51,6 +51,7 @@ import {
   linkFirstUnlinkedMention,
   normalizeNoteMatchKey,
   resolveBaseByTarget,
+  resolveMemberNote,
   resolveNoteByTarget,
   toggleMarkdownTaskAtLine,
 } from '@shared/frontmatter';
@@ -2224,6 +2225,128 @@ export const App: React.FC = () => {
     [client, activeTabId, splitActiveTabId]
   );
 
+  const handleOpenMemberPage = useCallback(
+    async (
+      memberRef: string,
+      opts?: { peek?: boolean; fallbackLabel?: string }
+    ) => {
+      if (!vault) return;
+      const cleanRef = memberRef.trim().replace(/^@/, '');
+      const refKey = normalizeNoteMatchKey(cleanRef);
+      const labelKey = opts?.fallbackLabel
+        ? normalizeNoteMatchKey(opts.fallbackLabel)
+        : '';
+
+      const findMember = (list: typeof vault.members) =>
+        list.find(
+          (m) =>
+            m.id === memberRef ||
+            m.handle.toLowerCase() === cleanRef.toLowerCase() ||
+            (refKey && normalizeNoteMatchKey(m.name) === refKey) ||
+            (labelKey && normalizeNoteMatchKey(m.name) === labelKey)
+        );
+
+      const openTarget = async (noteId: string) => {
+        if (opts?.peek) {
+          await openPeekNote(noteId);
+        } else {
+          await openNote(noteId);
+        }
+      };
+
+      const matchedMember = findMember(vault.members);
+      const existingNote = matchedMember
+        ? resolveMemberNote(vault.notes, matchedMember)
+        : resolveNoteByTarget(vault.notes, cleanRef) ||
+          (opts?.fallbackLabel
+            ? resolveNoteByTarget(vault.notes, opts.fallbackLabel)
+            : undefined);
+
+      if (existingNote) {
+        if (
+          matchedMember &&
+          matchedMember.noteId !== existingNote.id &&
+          client.updateMember
+        ) {
+          void client
+            .updateMember({ id: matchedMember.id, noteId: existingNote.id })
+            .then(() => client.scanVault())
+            .then((idx) => setVault(idx))
+            .catch(() => {});
+        }
+        await openTarget(existingNote.id);
+        return;
+      }
+
+      // Re-scan once before creating to avoid duplicates
+      const freshVault = await client.scanVault();
+      setVault(freshVault);
+
+      const freshMember = findMember(freshVault.members) || matchedMember;
+      const freshNote = freshMember
+        ? resolveMemberNote(freshVault.notes, freshMember)
+        : resolveNoteByTarget(freshVault.notes, cleanRef) ||
+          (opts?.fallbackLabel
+            ? resolveNoteByTarget(freshVault.notes, opts.fallbackLabel)
+            : undefined);
+
+      if (freshNote) {
+        if (
+          freshMember &&
+          freshMember.noteId !== freshNote.id &&
+          client.updateMember
+        ) {
+          void client
+            .updateMember({ id: freshMember.id, noteId: freshNote.id })
+            .then(() => client.scanVault())
+            .then((idx) => setVault(idx))
+            .catch(() => {});
+        }
+        await openTarget(freshNote.id);
+        return;
+      }
+
+      const createTitle =
+        freshMember?.name || opts?.fallbackLabel?.trim() || cleanRef;
+      if (!createTitle) return;
+
+      const created = await client.createNote({
+        folder: freshMember ? 'Members' : '',
+        title: createTitle,
+        frontmatter: freshMember
+          ? {
+              handle: freshMember.handle,
+              permission: freshMember.permission,
+              status: freshMember.status,
+              ...(freshMember.email ? { email: freshMember.email } : {}),
+              ...(freshMember.color ? { color: freshMember.color } : {}),
+              ...(freshMember.avatar || freshMember.icon
+                ? { icon: freshMember.avatar || freshMember.icon }
+                : {}),
+            }
+          : {},
+        content: '',
+      });
+
+      if (created?.id) {
+        if (freshMember && client.updateMember) {
+          try {
+            await client.updateMember({
+              id: freshMember.id,
+              noteId: created.id,
+            });
+          } catch {
+            // non-fatal
+          }
+        }
+        const refreshed = await client.scanVault();
+        setVault(refreshed);
+        await openTarget(created.id);
+      }
+    },
+    [vault, client, openNote, openPeekNote]
+  );
+
   const handleNavigateWikilink = useCallback(
     async (target: string) => {
       if (!vault) return;
@@ -2239,6 +2362,17 @@ export const App: React.FC = () => {
       const found = resolveNoteByTarget(vault.notes, cleanTarget);
       if (found) {
         await openNote(found.id);
+        return;
+      }
+
+      const targetKey = normalizeNoteMatchKey(cleanTarget);
+      const matchedMember = vault.members.find(
+        (m) =>
+          normalizeNoteMatchKey(m.name) === targetKey ||
+          m.handle.toLowerCase() === cleanTarget.replace(/^@/, '').toLowerCase()
+      );
+      if (matchedMember) {
+        await handleOpenMemberPage(matchedMember.id);
         return;
       }
 
@@ -2264,7 +2398,7 @@ export const App: React.FC = () => {
       if (!createTitle) return;
       await handleCreateNote('', createTitle);
     },
-    [vault, client, openDatabase, openNote, handleCreateNote]
+    [vault, client, openDatabase, openNote, handleCreateNote, handleOpenMemberPage]
   );
 
   const handleUpdateRecordFrontmatter = useCallback(
@@ -3634,6 +3768,7 @@ export const App: React.FC = () => {
       onPeekNote: openPeekNote,
       onOpenBase: (baseId: string) => openDatabase(baseId),
       onOpenMembers: (highlightId?: string) => openMembersTab(highlightId),
+      onOpenMemberPage: handleOpenMemberPage,
       onUpdateNoteFrontmatter: handleUpdateRecordFrontmatter,
       onCreateRecord: handleCreateDatabaseRecord,
       onUpdateBaseConfig: handleUpdateDatabaseConfig,
@@ -3663,6 +3798,7 @@ export const App: React.FC = () => {
       openPeekNote,
       openDatabase,
       openMembersTab,
+      handleOpenMemberPage,
       handleUpdateRecordFrontmatter,
       handleCreateDatabaseRecord,
       handleUpdateDatabaseConfig,

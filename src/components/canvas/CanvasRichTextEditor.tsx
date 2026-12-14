@@ -102,6 +102,7 @@ const CanvasActiveRichEditor: React.FC<{
     onOpenNote,
     onOpenBase,
     onOpenMembers,
+    onOpenMemberPage,
     pickAssetFile,
     saveAsset,
   } = useWorkspace();
@@ -331,9 +332,18 @@ const CanvasActiveRichEditor: React.FC<{
           const kind = mentionEl.getAttribute('data-mention-kind');
           const id = mentionEl.getAttribute('data-mention-id');
           if (kind === 'member' && id) {
-            const found = membersRef.current.find((m) => m.handle === id.toLowerCase());
+            event.preventDefault();
+            const label = mentionEl.getAttribute('data-mention-label') || undefined;
+            const found = membersRef.current.find(
+              (m) => m.handle.toLowerCase() === id.toLowerCase()
+            );
+            if (onOpenMemberPage) {
+              void onOpenMemberPage(found ? found.id : id, {
+                fallbackLabel: label,
+              });
+              return true;
+            }
             if (found) {
-              event.preventDefault();
               if (found.noteId) onOpenNote(found.noteId);
               else onOpenMembers?.(found.id);
               return true;
@@ -1005,7 +1015,8 @@ export const CanvasRichText: React.FC<CanvasRichTextProps> = ({
   onExitEdit,
   onTurnIntoPage,
 }) => {
-  const { members, onOpenNote, onOpenBase, onOpenMembers } = useWorkspace();
+  const { members, onOpenNote, onOpenBase, onOpenMembers, onOpenMemberPage } =
+    useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const effectivePlaceholder = placeholder ?? (isEn ? 'Write text...' : 'Metin yaz...');
@@ -1061,9 +1072,12 @@ export const CanvasRichText: React.FC<CanvasRichTextProps> = ({
           const kind = mention.getAttribute('data-mention-kind');
           const id = mention.getAttribute('data-mention-id');
           if (kind === 'member' && id) {
-            const m = members.find((x) => x.handle === id.toLowerCase());
-            if (m) {
-              e.stopPropagation();
+            const label = mention.getAttribute('data-mention-label') || undefined;
+            const m = members.find((x) => x.handle.toLowerCase() === id.toLowerCase());
+            e.stopPropagation();
+            if (onOpenMemberPage) {
+              void onOpenMemberPage(m ? m.id : id, { fallbackLabel: label });
+            } else if (m) {
               if (m.noteId) onOpenNote(m.noteId);
               else onOpenMembers?.(m.id);
             }

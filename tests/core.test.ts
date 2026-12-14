@@ -46,6 +46,7 @@ import {
   extractTags,
   extractTasks,
   extractWikilinks,
+  findMemberForNote,
   findUnlinkedMentions,
   hasInlineLinks,
   linkFirstUnlinkedMention,
@@ -54,6 +55,7 @@ import {
   parseFrontmatter,
   parseInlineLinkSegments,
   parsePageCustomProps,
+  resolveMemberNote,
   resolveNoteByTarget,
   serializeFrontmatter,
   serializePageCustomProps,
@@ -2318,5 +2320,49 @@ describe('Base & Property Option Rename Propagation', () => {
     expect(typedState.doc.childCount).toBe(2);
     expect(typedState.doc.child(0).textContent).toBe('Merhaba');
     expect(typedState.doc.child(1).type.name).toBe('inlineBase');
+  });
+
+  it('unifies Member pages and @mentions to the same page and deduplicates them in @ mention choices', () => {
+    const memberNotes: NoteSummary[] = [
+      {
+        ...makeNote({}),
+        id: 'Members/Uluckaymak.md',
+        path: 'Members/Uluckaymak.md',
+        folder: 'Members',
+        name: 'Uluckaymak',
+        title: 'Uluckaymak',
+      },
+      {
+        ...makeNote({}),
+        id: 'Notes/Roadmap.md',
+        path: 'Notes/Roadmap.md',
+        folder: 'Notes',
+        name: 'Roadmap',
+        title: 'Roadmap',
+      },
+    ];
+    const members = [
+      {
+        id: 'm1',
+        handle: 'uluckaymak10',
+        name: 'Uluckaymak',
+        permission: 'owner' as const,
+        color: 'terracotta',
+        status: 'active' as const,
+        joinedAt: Date.now(),
+      },
+    ];
+
+    // Even before noteId is saved, resolveMemberNote & findMemberForNote resolve bidirectionally
+    const resolved = resolveMemberNote(memberNotes, members[0]);
+    expect(resolved?.id).toBe('Members/Uluckaymak.md');
+    expect(findMemberForNote(members, memberNotes, memberNotes[0])?.id).toBe('m1');
+    expect(findMemberForNote(members, memberNotes, undefined, 'Uluckaymak')?.id).toBe('m1');
+
+    // @ mention popup shows Uluckaymak ONCE as a member (not duplicated as a generic page)
+    const choices = getMentionChoices(members, [], 'uluc', 'en', memberNotes);
+    expect(choices.filter((c) => c.label.toLowerCase().includes('uluc'))).toEqual([
+      expect.objectContaining({ kind: 'member', id: 'uluckaymak10', label: 'Uluckaymak' }),
+    ]);
   });
 });

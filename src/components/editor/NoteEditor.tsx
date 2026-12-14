@@ -246,6 +246,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     updateInkSettings,
     reportInkStrokeCount,
     onOpenMembers,
+    onOpenMemberPage,
     readOnly = false,
     teamspaceCollab = null,
   } = useWorkspace();
@@ -479,6 +480,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const allNotesRef = useRef(allNotes);
   const basesRef = useRef(bases);
   const membersRef = useRef(members);
+  const onOpenMemberPageRef = useRef(onOpenMemberPage);
   const suppressEditorChangeRef = useRef(false);
   const isRemoteYjsUpdateRef = useRef(false);
   const editorRef = useRef<ReturnType<typeof useEditor>>(null);
@@ -491,6 +493,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   allNotesRef.current = allNotes;
   basesRef.current = bases;
   membersRef.current = members;
+  onOpenMemberPageRef.current = onOpenMemberPage;
 
   // Live Yjs CRDT collaboration session for Teamspace notes (Personal vaults stay 100% local)
   const collabKey =
@@ -1282,10 +1285,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         if (mentionEl) {
           const kind = mentionEl.getAttribute('data-mention-kind');
           const id = mentionEl.getAttribute('data-mention-id');
+          const label = mentionEl.getAttribute('data-mention-label') || undefined;
           if (kind === 'member' && id) {
-            const found = membersRef.current.find((m) => m.handle === id.toLowerCase());
+            event.preventDefault();
+            const found = membersRef.current.find(
+              (m) => m.handle.toLowerCase() === id.toLowerCase()
+            );
+            if (onOpenMemberPageRef.current) {
+              void onOpenMemberPageRef.current(found ? found.id : id, {
+                fallbackLabel: label,
+              });
+              return true;
+            }
             if (found) {
-              event.preventDefault();
               if (found.noteId) onOpenNote(found.noteId);
               else onOpenMembers?.(found.id);
               return true;

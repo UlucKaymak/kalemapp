@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  findMemberForNote,
   hasInlineLinks,
   parseInlineLinkSegments,
   resolveBaseByTarget,
@@ -36,6 +37,7 @@ export const InlineLinkedText: React.FC<InlineLinkedTextProps> = ({
     onPeekNote,
     onOpenBase,
     onOpenMembers,
+    onOpenMemberPage,
     onCreateRecord,
   } = useWorkspace();
   const { locale } = useI18n();
@@ -72,6 +74,44 @@ export const InlineLinkedText: React.FC<InlineLinkedTextProps> = ({
           const resolvedNote = resolvedBase
             ? undefined
             : resolveNoteByTarget(notes, seg.target);
+          const matchedMember = resolvedBase
+            ? undefined
+            : findMemberForNote(members, notes, resolvedNote, seg.target);
+
+          if (matchedMember) {
+            const memberLabel =
+              seg.label && seg.label !== seg.target
+                ? seg.label
+                : matchedMember.name || seg.target;
+            return (
+              <span
+                key={idx}
+                role={interactive ? 'link' : undefined}
+                tabIndex={interactive ? 0 : undefined}
+                onClick={(e) => {
+                  if (!interactive) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (onOpenMemberPage) {
+                    void onOpenMemberPage(matchedMember.id, {
+                      peek: openMode === 'peek' && !e.metaKey && !e.ctrlKey,
+                      fallbackLabel: memberLabel,
+                    });
+                  } else if (resolvedNote) {
+                    openResolvedNote(resolvedNote.id, e);
+                  }
+                }}
+                onMouseDown={interactive ? (e) => e.stopPropagation() : undefined}
+                title={`@${matchedMember.handle}`}
+                className={`terracota-mention terracota-mention-member ${
+                  interactive ? '' : 'pointer-events-none'
+                }`}
+              >
+                @{memberLabel}
+              </span>
+            );
+          }
+
           const resolved = resolvedBase || resolvedNote;
           const displayTitle =
             seg.label && seg.label !== seg.target
@@ -200,7 +240,12 @@ export const InlineLinkedText: React.FC<InlineLinkedTextProps> = ({
                 if (!interactive) return;
                 e.preventDefault();
                 e.stopPropagation();
-                if (found?.noteId) openResolvedNote(found.noteId, e);
+                if (onOpenMemberPage) {
+                  void onOpenMemberPage(found ? found.id : seg.id, {
+                    peek: openMode === 'peek' && !e.metaKey && !e.ctrlKey,
+                    fallbackLabel: displayName,
+                  });
+                } else if (found?.noteId) openResolvedNote(found.noteId, e);
                 else if (found) onOpenMembers?.(found.id);
                 else onOpenMembers?.();
               }}

@@ -7,6 +7,7 @@ import type {
 } from '@shared/types';
 import {
   normalizeNoteMatchKey,
+  resolveMemberNote,
   stripInlineLinksToPlainText,
 } from '@shared/frontmatter';
 import { AppIcon } from '@/components/common/AppIcon';
@@ -73,7 +74,16 @@ export function getMentionChoices(
     }
   }
 
+  const memberNoteIds = new Set<string>();
+  for (const m of members) {
+    if (m.status === 'archived') continue;
+    const linked = resolveMemberNote(notes, m);
+    if (linked) memberNoteIds.add(linked.id);
+    else if (m.noteId) memberNoteIds.add(m.noteId);
+  }
+
   for (const n of notes) {
+    if (memberNoteIds.has(n.id)) continue;
     const plainTitle = stripInlineLinksToPlainText(n.title);
     const matches =
       !normQ ||

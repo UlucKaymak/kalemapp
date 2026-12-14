@@ -29,6 +29,10 @@ export interface WorkspaceContextValue {
   onPeekNote: (noteId: string) => void;
   onOpenBase: (baseId: string) => void;
   onOpenMembers?: (highlightMemberId?: string) => void;
+  onOpenMemberPage?: (
+    memberRef: string,
+    opts?: { peek?: boolean; fallbackLabel?: string }
+  ) => Promise<void>;
   onUpdateNoteFrontmatter: (
     noteId: string,
     patch: Partial<NoteFrontmatter>
