@@ -55,9 +55,9 @@ import {
 
 export type SettingsCategory =
   | 'workbench'
+  | 'vaults'
   | 'interface'
   | 'templates'
-  | 'vaults'
   | 'shortcuts'
   | 'updates';
 
@@ -282,6 +282,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     icon: React.ComponentType<{ size?: number }>;
   }[] = [
     { id: 'workbench', label: t('settings.cat.workbench'), icon: Monitor },
+    { id: 'vaults', label: t('settings.cat.vaults'), icon: HardDrive },
     {
       id: 'interface',
       label: locale === 'en' ? 'Interface Layout' : 'Arayüz Düzenleme',
@@ -292,7 +293,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       label: locale === 'en' ? 'Note Templates' : 'Not Şablonları',
       icon: FileCode2,
     },
-    { id: 'vaults', label: t('settings.cat.vaults'), icon: HardDrive },
     { id: 'shortcuts', label: t('settings.cat.shortcuts'), icon: Keyboard },
     { id: 'updates', label: t('settings.cat.updates'), icon: RefreshCw },
   ];

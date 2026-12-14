@@ -25,6 +25,10 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Ayarlar Kategori Sıralaması Güncellemesi
+- **Ayarlar Sol Menüsü (`src/components/vscode/SettingsView.tsx`):**
+  - Ayarlar sekmesindeki kategori sırası `Workbench` → `Vault` → `Interface` → `Templates` → `Shortcuts` → `Updates` olacak şekilde güncellendi.
+
 ### 2026-12-14 — İmzasız (Unsigned) Beta Kurulum Rehberi & Opsiyonel Notarization Hazırlığı
 - **Release Workflow & Güncelleme Arayüzü (`.github/workflows/release.yml`, `src/components/vscode/UpdateSettingsSection.tsx`):**
   - GitHub Release açıklamalarına otomatik olarak macOS (`xattr -cr /Applications/Kalem.app`), Windows (SmartScreen) ve Linux (`chmod +x`) ilk kurulum notları eklendi; ileride Apple Developer sertifika secrets'ları (`CSC_LINK`, `APPLE_ID` vb.) eklendiğinde otomatik imzalama/notarization devreye girecek şekilde hazırlandı.
