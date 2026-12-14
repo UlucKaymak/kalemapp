@@ -36,6 +36,15 @@ export interface DerivedAccentTokens {
   selection: string;
 }
 
+export interface KalemIconPalette {
+  gradTop: string;
+  gradMid: string;
+  gradBottom: string;
+  bevelTop: string;
+  bevelBottom: string;
+  glyph: string;
+}
+
 export const THEME_STYLES: ThemeStyleDef[] = [
   {
     id: 'monochrome',
@@ -268,13 +277,59 @@ export function getTitleBarOverlayColors(
     : { color: '#f3f3f3', symbolColor: '#333333' };
 }
 
+export function computeIconPalette(
+  hex: string,
+  mode: ThemeMode
+): KalemIconPalette {
+  const norm = normalizeHex(hex) || (mode === 'dark' ? '#f0f0f0' : '#141414');
+  const rgb = hexToRgb(norm) || { r: 200, g: 96, b: 60 };
+  const lum = getRelativeLuminance(norm);
+
+  let gradTop: string;
+  let gradMid: string;
+  let gradBottom: string;
+
+  if (lum > 0.72) {
+    // Very bright accents (e.g. Monochrome Dark #f0f0f0)
+    gradTop = mixRgb(rgb, { r: 255, g: 255, b: 255 }, 0.65);
+    gradMid = norm;
+    gradBottom = mixRgb(rgb, { r: 0, g: 0, b: 0 }, 0.14);
+  } else if (lum < 0.04) {
+    // Very dark accents (e.g. Monochrome Light #141414)
+    gradTop = mixRgb(rgb, { r: 255, g: 255, b: 255 }, 0.16);
+    gradMid = mixRgb(rgb, { r: 255, g: 255, b: 255 }, 0.04);
+    gradBottom = mixRgb(rgb, { r: 0, g: 0, b: 0 }, 0.35);
+  } else {
+    // Saturated / mid-tone accents (Terracotta, Cobalt, Emerald, System color, Custom, etc.)
+    gradTop = mixRgb(rgb, { r: 255, g: 255, b: 255 }, 0.16);
+    gradMid = norm;
+    gradBottom = mixRgb(rgb, { r: 0, g: 0, b: 0 }, 0.2);
+  }
+
+  const bevelTop = mixRgb(rgb, { r: 255, g: 255, b: 255 }, 0.5);
+  const bevelBottom = mixRgb(rgb, { r: 0, g: 0, b: 0 }, 0.72);
+  const glyph =
+    lum > 0.245
+      ? mixRgb(rgb, { r: 14, g: 12, b: 12 }, 0.88)
+      : mixRgb(rgb, { r: 255, g: 255, b: 255 }, 0.92);
+
+  return {
+    gradTop,
+    gradMid,
+    gradBottom,
+    bevelTop,
+    bevelBottom,
+    glyph,
+  };
+}
+
 export function applyThemeAndAccentToDom(
   themeStyle: ThemeStyleId,
   resolvedMode: ThemeMode,
   accentPreset: AccentColorPreset,
   systemAccentHex: string | null,
   customAccentHex: string
-): { resolvedAccentHex: string } {
+): { resolvedAccentHex: string; iconPalette: KalemIconPalette } {
   const resolvedAccentHex = resolveAccentHex(
     accentPreset,
     systemAccentHex,
@@ -282,6 +337,7 @@ export function applyThemeAndAccentToDom(
     resolvedMode
   );
   const tokens = computeAccentTokens(resolvedAccentHex, resolvedMode);
+  const iconPalette = computeIconPalette(resolvedAccentHex, resolvedMode);
 
   if (typeof document !== 'undefined') {
     const root = document.documentElement;
@@ -294,7 +350,13 @@ export function applyThemeAndAccentToDom(
     root.style.setProperty('--accent-soft', tokens.accentSoft);
     root.style.setProperty('--accent-border', tokens.accentBorder);
     root.style.setProperty('--notion-selection', tokens.selection);
+    root.style.setProperty('--kalem-icon-top', iconPalette.gradTop);
+    root.style.setProperty('--kalem-icon-mid', iconPalette.gradMid);
+    root.style.setProperty('--kalem-icon-bottom', iconPalette.gradBottom);
+    root.style.setProperty('--kalem-icon-bevel-top', iconPalette.bevelTop);
+    root.style.setProperty('--kalem-icon-bevel-bottom', iconPalette.bevelBottom);
+    root.style.setProperty('--kalem-icon-glyph', iconPalette.glyph);
   }
 
-  return { resolvedAccentHex };
+  return { resolvedAccentHex, iconPalette };
 }

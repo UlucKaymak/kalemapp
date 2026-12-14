@@ -56,6 +56,10 @@ import {
   resolveAppearanceMode,
 } from '@/lib/themeEngine';
 import {
+  renderKalemIconPngDataUrl,
+  syncDocumentFavicon,
+} from '@/lib/appIcon';
+import {
   loadInkSettings,
   saveInkSettings,
   type InkToolSettings,
@@ -669,13 +673,25 @@ export const App: React.FC = () => {
   const isResizingRef = useRef(false);
 
   useEffect(() => {
-    applyThemeAndAccentToDom(
+    let cancelled = false;
+    const { iconPalette } = applyThemeAndAccentToDom(
       themeStyle,
       theme,
       accentPreset,
       systemAccentHex,
       customAccentHex
     );
+    syncDocumentFavicon(iconPalette);
+    if (client.setAppIcon) {
+      const paddingRatio = client.platform === 'darwin' ? 0.085 : 0.02;
+      void renderKalemIconPngDataUrl(iconPalette, { size: 256, paddingRatio }).then(
+        (pngDataUrl) => {
+          if (!cancelled && pngDataUrl) {
+            void client.setAppIcon?.(pngDataUrl);
+          }
+        }
+      );
+    }
     if (client.hasTitleBarOverlay && client.setTitleBarOverlay) {
       const overlayColors = getTitleBarOverlayColors(themeStyle, theme);
       void client.setTitleBarOverlay({ ...overlayColors, height: 35 });
@@ -685,6 +701,9 @@ export const App: React.FC = () => {
     localStorage.setItem('terracota_theme', theme);
     localStorage.setItem('terracota_accent_preset', accentPreset);
     localStorage.setItem('terracota_custom_accent', customAccentHex);
+    return () => {
+      cancelled = true;
+    };
   }, [client, appearanceMode, themeStyle, theme, accentPreset, systemAccentHex, customAccentHex]);
 
   // Resizable VS Code Sidebar Sash handlers

@@ -25,6 +25,14 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Accent Color'a Otomatik Uyum Sağlayan Dinamik Uygulama İkonu
+- **Tema & Renk Motoru (`src/lib/themeEngine.ts`, `src/lib/appIcon.ts`, `src/components/common/KalemLogo.tsx`):**
+  - Aktif vurgu renginden (`--accent` — Sistem Cihaz Rengi, Monochrome, Terracotta, Cobalt, Emerald, Violet, Amber, Rose veya özel hex) otomatik 3 tonlu tablet degrade paleti (`gradTop`, `gradMid`, `gradBottom`), kenar pahları ve WCAG parlaklık eşiğine göre yüksek kontrastlı glif rengi türeten `computeIconPalette` eklendi.
+  - `KalemLogo` bileşeni `--kalem-icon-*` CSS değişkenlerine bağlandı; TitleBar, yükleme ekranı, başlangıç sayfası ve tarayıcı favicon'u (`syncDocumentFavicon`) vurgu rengiyle anlık senkronize olur.
+- **Canlı OS Görev Çubuğu & Dock İkonu (`electron/main.ts`, `electron/preload.ts`, `shared/types.ts`, `src/App.tsx`):**
+  - Renderer'da 256×256 yüksek çözünürlüklü PNG üreten `renderKalemIconPngDataUrl` (macOS Dock ve Windows/Linux Taskbar oranlarına uyumlu) ve `app:set-icon` IPC kanalı eklendi; Windows/Linux'ta `mainWindow.setIcon(...)`, macOS'ta `app.dock.setIcon(...)` üzerinden sistem ikonu çalışma zamanında otomatik güncellenir.
+- **Doğrulama (`tests/core.test.ts`):** Açık/koyu monokrom, Terracotta ve doygun sistem renkleri için kontrast/palet ve SVG üretim birim testleri eklendi.
+
 ### 2026-12-14 — Kurulumsuz Yerinde Öz-Güncelleme (In-Place Self-Update & Auto-Restart)
 - **Çapraz Platform Yerinde Güncelleme Motoru (`electron/updaterService.ts`, `electron/main.ts`, `shared/types.ts`):**
   - Paketlenmiş uygulamalarda artık yeni kurulum sihirbazı veya DMG penceresi açılmaz; uygulama kendini doğrudan yerinde günceller ve otomatik yeniden başlatır.

@@ -2,7 +2,12 @@ import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import { Schema } from '@tiptap/pm/model';
 import { EditorState } from '@tiptap/pm/state';
 import { deleteTopLevelBlocks } from '../src/components/editor/blockOps';
-import { getTitleBarOverlayColors } from '../src/lib/themeEngine';
+import {
+  computeIconPalette,
+  getRelativeLuminance,
+  getTitleBarOverlayColors,
+} from '../src/lib/themeEngine';
+import { buildKalemIconSvg } from '../src/lib/appIcon';
 import { buildWindowMenus } from '../src/components/vscode/WindowMenuBar';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -1319,5 +1324,37 @@ describe('Windows VS Code-style TitleBar Overlay & MenuBar', () => {
         }
       }
     }
+  });
+});
+
+describe('Dynamic Accent-Color App Icon Palette & SVG', () => {
+  it('derives high-contrast glyph colors for light, dark, and saturated accents', () => {
+    // Bright monochrome dark accent -> dark glyph
+    const monoDark = computeIconPalette('#f0f0f0', 'dark');
+    expect(getRelativeLuminance(monoDark.glyph)).toBeLessThan(0.1);
+    expect(monoDark.gradMid).toBe('#f0f0f0');
+
+    // Deep monochrome light accent -> bright light glyph
+    const monoLight = computeIconPalette('#141414', 'light');
+    expect(getRelativeLuminance(monoLight.glyph)).toBeGreaterThan(0.7);
+
+    // Classic Terracotta -> dark debossed glyph
+    const terracotta = computeIconPalette('#d96b43', 'dark');
+    expect(getRelativeLuminance(terracotta.glyph)).toBeLessThan(0.1);
+
+    // Vibrant dark magenta (e.g. Windows pink accent) -> bright light glyph
+    const magenta = computeIconPalette('#b4009e', 'dark');
+    expect(getRelativeLuminance(magenta.glyph)).toBeGreaterThan(0.7);
+  });
+
+  it('embeds all derived palette tokens cleanly into standalone icon SVG', () => {
+    const palette = computeIconPalette('#3b82f6', 'dark');
+    const svg = buildKalemIconSvg(palette);
+    expect(svg).toContain('<svg ');
+    expect(svg).toContain(palette.gradTop);
+    expect(svg).toContain(palette.gradMid);
+    expect(svg).toContain(palette.gradBottom);
+    expect(svg).toContain(palette.glyph);
+    expect(svg.endsWith('</svg>')).toBe(true);
   });
 });

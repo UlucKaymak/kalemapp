@@ -62,18 +62,18 @@ export const KalemLogo: React.FC<KalemLogoProps> = ({
     >
       <defs>
         <linearGradient id={gradId} x1="32" y1="2" x2="32" y2="62" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#DC7850" />
-          <stop offset="55%" stopColor="#C8603C" />
-          <stop offset="100%" stopColor="#A94A2B" />
+          <stop offset="0%" style={{ stopColor: 'var(--kalem-icon-top, #DC7850)' }} />
+          <stop offset="55%" style={{ stopColor: 'var(--kalem-icon-mid, #C8603C)' }} />
+          <stop offset="100%" style={{ stopColor: 'var(--kalem-icon-bottom, #A94A2B)' }} />
         </linearGradient>
         <linearGradient id={bevelId} x1="32" y1="2" x2="32" y2="62" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#F5B499" stopOpacity="0.45" />
+          <stop offset="0%" style={{ stopColor: 'var(--kalem-icon-bevel-top, #F5B499)', stopOpacity: 0.45 }} />
           <stop offset="50%" stopColor="#FFFFFF" stopOpacity="0.06" />
-          <stop offset="100%" stopColor="#2B1209" stopOpacity="0.32" />
+          <stop offset="100%" style={{ stopColor: 'var(--kalem-icon-bevel-bottom, #2B1209)', stopOpacity: 0.32 }} />
         </linearGradient>
       </defs>
 
-      {/* Baked clay tablet squircle */}
+      {/* Dynamic accent-tinted clay tablet squircle */}
       <rect x="2" y="2" width="60" height="60" rx="14.5" fill={`url(#${gradId})`} />
       <rect
         x="2.75"
@@ -88,22 +88,22 @@ export const KalemLogo: React.FC<KalemLogoProps> = ({
       {/* Debossed K stem + diagonal arm */}
       <path
         d="M16 14H21V27.6L33.8 14H40.4L21 34.4V34.8H16V14Z"
-        fill="#1E1410"
+        fill="var(--kalem-icon-glyph, #1E1410)"
       />
 
       {/* Debossed reed/fountain pen nib */}
       <path
         d="M16.4 36.8H20.6L23.1 42.1L18.5 51.5L13.9 42.1L16.4 36.8Z"
-        fill="#1E1410"
+        fill="var(--kalem-icon-glyph, #1E1410)"
       />
       {/* Nib breather hole & slit */}
-      <circle cx="18.5" cy="42.1" r="1.35" fill="#C45C38" />
-      <rect x="17.95" y="42.8" width="1.1" height="6.2" rx="0.5" fill="#C45C38" />
+      <circle cx="18.5" cy="42.1" r="1.35" fill="var(--kalem-icon-mid, #C45C38)" />
+      <rect x="17.95" y="42.8" width="1.1" height="6.2" rx="0.5" fill="var(--kalem-icon-mid, #C45C38)" />
 
       {/* Three carved horizontal writing / block lines */}
-      <rect x="28.5" y="29.2" width="20.5" height="4.6" rx="1.1" fill="#1E1410" />
-      <rect x="28.5" y="37.2" width="20.5" height="4.6" rx="1.1" fill="#1E1410" />
-      <rect x="28.5" y="45.2" width="20.5" height="4.6" rx="1.1" fill="#1E1410" />
+      <rect x="28.5" y="29.2" width="20.5" height="4.6" rx="1.1" fill="var(--kalem-icon-glyph, #1E1410)" />
+      <rect x="28.5" y="37.2" width="20.5" height="4.6" rx="1.1" fill="var(--kalem-icon-glyph, #1E1410)" />
+      <rect x="28.5" y="45.2" width="20.5" height="4.6" rx="1.1" fill="var(--kalem-icon-glyph, #1E1410)" />
     </svg>
   );
 };
