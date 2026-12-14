@@ -595,8 +595,8 @@ const OptionEditDrawer: React.FC<{
 };
 
 /**
- * Compact Options manager for Property Edit popovers (Column Header & PropertiesBar):
- * inline rename (propagates to notes), color dot cycle, delete, and add new option.
+ * Notion-style Options manager for Property Edit popovers (Column Header, PropertyEditPopover & PropertiesBar):
+ * drag-to-reorder options, inline rename (propagates to notes), direct color palette picker, delete, and add.
  */
 export const PropertyOptionsEditor: React.FC<{
   prop: BasePropertyDef;
@@ -618,6 +618,9 @@ export const PropertyOptionsEditor: React.FC<{
   const [newOptDraft, setNewOptDraft] = useState('');
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [colorPickerIdx, setColorPickerIdx] = useState<number | null>(null);
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [overIdx, setOverIdx] = useState<number | null>(null);
 
   const commitRename = (opt: BaseOption) => {
     const { nextOptions, newValue, renamed } = renameOptionInList(
@@ -646,84 +649,163 @@ export const PropertyOptionsEditor: React.FC<{
     setNewOptDraft('');
   };
 
-  const cycleColor = (opt: BaseOption) => {
-    const idx = PALETTE_SWATCHES.findIndex((s) => s.key === opt.color);
-    const nextColor = PALETTE_SWATCHES[(idx + 1) % PALETTE_SWATCHES.length].key;
+  const setOptionColor = (opt: BaseOption, nextColor: string) => {
     onUpdateOptions(
       effectiveOptions.map((o) =>
         o.value === opt.value ? { ...o, color: nextColor } : o
       )
     );
+    setColorPickerIdx(null);
+  };
+
+  const reorderOptionByIndex = (from: number, to: number) => {
+    if (from === to || from < 0 || to < 0) return;
+    const next = [...effectiveOptions];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    onUpdateOptions(next);
   };
 
   return (
     <div className="space-y-1.5">
-      <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-        {isEn ? 'Options' : 'Seçenekler'}
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          {isEn ? 'Options' : 'Seçenekler'}
+        </span>
+        {effectiveOptions.length > 1 && (
+          <span className="text-[10px] text-[var(--text-muted)]/75">
+            {isEn ? 'Drag to reorder' : 'Sıralamak için sürükle'}
+          </span>
+        )}
       </div>
 
-      <div className="max-h-40 overflow-y-auto space-y-1 pr-0.5">
+      <div className="max-h-52 overflow-y-auto space-y-0.5 pr-0.5">
         {effectiveOptions.map((opt, idx) => {
           const style = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
           const isEditing = editingIdx === idx;
+          const isColorOpen = colorPickerIdx === idx;
+          const isDropTarget = overIdx === idx && dragIdx !== null && dragIdx !== idx;
           return (
-            <div
-              key={`${opt.value}-${idx}`}
-              className="flex items-center gap-1.5 group/optrow"
-            >
-              <button
-                type="button"
-                onClick={() => cycleColor(opt)}
-                style={{ backgroundColor: style.bg, borderColor: style.dot }}
-                className="w-3.5 h-3.5 rounded-full border shrink-0 cursor-pointer transition hover:scale-110"
-                title={isEn ? 'Change color' : 'Rengi değiştir'}
-              />
-              {isEditing ? (
-                <InlineLinkInput
-                  autoFocus
-                  type="text"
-                  appendSpace={false}
-                  value={renameDraft}
-                  onChangeValue={setRenameDraft}
-                  onBlur={() => commitRename(opt)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      commitRename(opt);
-                    } else if (e.key === 'Escape') {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setEditingIdx(null);
-                    }
-                  }}
-                  className="flex-1 min-w-0 px-1.5 py-0.5 rounded border border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)] outline-none"
+            <div key={`${opt.value}-${idx}`} className="space-y-1">
+              <div
+                draggable={!isEditing}
+                onDragStart={(e) => {
+                  if (isEditing) {
+                    e.preventDefault();
+                    return;
+                  }
+                  setDragIdx(idx);
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/plain', String(idx));
+                }}
+                onDragOver={(e) => {
+                  if (dragIdx === null || dragIdx === idx) return;
+                  e.preventDefault();
+                  setOverIdx(idx);
+                }}
+                onDragLeave={() => {
+                  setOverIdx((curr) => (curr === idx ? null : curr));
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (dragIdx !== null && dragIdx !== idx) {
+                    reorderOptionByIndex(dragIdx, idx);
+                  }
+                  setDragIdx(null);
+                  setOverIdx(null);
+                }}
+                onDragEnd={() => {
+                  setDragIdx(null);
+                  setOverIdx(null);
+                }}
+                className={`flex items-center gap-1 px-1 py-0.5 rounded-md hover:bg-[var(--vsc-hover)]/75 group/optrow transition ${
+                  dragIdx === idx ? 'opacity-40' : ''
+                } ${
+                  isDropTarget
+                    ? 'border-t-2 border-t-[var(--accent)]'
+                    : 'border-t-2 border-t-transparent'
+                }`}
+              >
+                <span className="text-[var(--text-muted)]/55 group-hover/optrow:text-[var(--text-muted)] cursor-grab active:cursor-grabbing shrink-0">
+                  <GripVertical size={11} />
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setColorPickerIdx((curr) => (curr === idx ? null : idx))}
+                  style={{ backgroundColor: style.bg, borderColor: style.dot }}
+                  className={`w-3.5 h-3.5 rounded-full border shrink-0 cursor-pointer transition hover:scale-110 outline-none ${
+                    isColorOpen ? 'ring-1 ring-offset-1 ring-offset-[var(--vsc-elevated)] ring-[var(--accent)]' : ''
+                  }`}
                 />
-              ) : (
+                {isEditing ? (
+                  <InlineLinkInput
+                    autoFocus
+                    type="text"
+                    appendSpace={false}
+                    value={renameDraft}
+                    onChangeValue={setRenameDraft}
+                    onBlur={() => commitRename(opt)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        commitRename(opt);
+                      } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setEditingIdx(null);
+                      }
+                    }}
+                    className="flex-1 min-w-0 px-1.5 py-0.5 rounded border border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)] outline-none"
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setColorPickerIdx(null);
+                      setEditingIdx(idx);
+                      setRenameDraft(opt.value);
+                    }}
+                    className="flex-1 min-w-0 text-left py-0.5 cursor-text outline-none flex items-center"
+                  >
+                    <TagPill label={opt.value} colors={style} pill={isStatus} />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
-                    setEditingIdx(idx);
-                    setRenameDraft(opt.value);
+                    if (colorPickerIdx === idx) setColorPickerIdx(null);
+                    onUpdateOptions(
+                      effectiveOptions.filter((o) => o.value !== opt.value)
+                    );
                   }}
-                  className="flex-1 min-w-0 text-left px-1.5 py-0.5 rounded hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-primary)] truncate cursor-text outline-none"
-                  title={isEn ? 'Click to rename option' : 'Seçeneği yeniden adlandırmak için tıkla'}
+                  className="opacity-0 group-hover/optrow:opacity-70 hover:!opacity-100 p-1 rounded hover:bg-[var(--crimson-soft)] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer outline-none shrink-0 transition"
                 >
-                  {opt.value}
+                  <Trash2 size={11} />
                 </button>
+              </div>
+
+              {isColorOpen && (
+                <div className="flex items-center flex-wrap gap-1.5 px-2 py-1.5 ml-4 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]">
+                  {PALETTE_SWATCHES.map((swatch) => {
+                    const swStyle = BADGE_STYLES[swatch.key] || BADGE_STYLES.slate;
+                    const active = opt.color === swatch.key;
+                    return (
+                      <button
+                        key={swatch.key}
+                        type="button"
+                        onClick={() => setOptionColor(opt, swatch.key)}
+                        style={{ backgroundColor: swStyle.bg, borderColor: swStyle.dot }}
+                        className={`w-4 h-4 rounded-full border cursor-pointer transition hover:scale-110 outline-none flex items-center justify-center ${
+                          active ? 'ring-1 ring-offset-1 ring-offset-[var(--vsc-sidebar-bg)] ring-[var(--text-primary)]' : ''
+                        }`}
+                      >
+                        {active && <Check size={9} style={{ color: swStyle.fg }} strokeWidth={3} />}
+                      </button>
+                    );
+                  })}
+                </div>
               )}
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateOptions(
-                    effectiveOptions.filter((o) => o.value !== opt.value)
-                  )
-                }
-                className="opacity-0 group-hover/optrow:opacity-65 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer outline-none shrink-0"
-                title={isEn ? 'Delete option' : 'Seçeneği sil'}
-              >
-                <Trash2 size={10} />
-              </button>
             </div>
           );
         })}
@@ -742,14 +824,13 @@ export const PropertyOptionsEditor: React.FC<{
             }
           }}
           placeholder={isEn ? '+ Add option...' : '+ Seçenek ekle...'}
-          className="flex-1 min-w-0 px-1.5 py-1 rounded border border-[var(--vsc-border)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+          className="flex-1 min-w-0 px-2 py-1 rounded border border-[var(--vsc-border)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
         />
         {newOptDraft.trim() && (
           <button
             type="button"
             onClick={addNewOption}
             className="p-1 rounded bg-[var(--accent-soft)] text-[var(--accent)] cursor-pointer outline-none shrink-0"
-            title={isEn ? 'Add' : 'Ekle'}
           >
             <Plus size={11} />
           </button>

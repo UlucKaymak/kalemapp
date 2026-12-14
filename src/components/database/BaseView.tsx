@@ -1184,6 +1184,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
             view={activeView}
             records={visibleRecords}
             visibleProps={visibleProps}
+            onFilterActivated={(ruleId) => {
+              setFilterBarHidden(false);
+              setFilterBarRequest({ type: 'rule', ruleId, nonce: Date.now() });
+            }}
             onOpenRecord={(id, e) => onOpenNote(id, e)}
             onOpenRecordFull={openRecordFullPage}
             onRenameRecord={canRenameRecord ? effectiveRenameNote : undefined}

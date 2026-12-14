@@ -21,6 +21,7 @@ import {
   isSelfRelationProperty,
   noteMatchesBase,
   renameOptionInBaseConfig,
+  resolveAllColumnOrderKeys,
   resolveRelationTargetBase,
 } from '@shared/baseEngine';
 import { PropertyOptionsEditor, PropertyTypeIcon } from './BasePropertyCell';
@@ -31,6 +32,7 @@ import {
   ArrowUp,
   ArrowUpDown,
   Check,
+  ChevronDown,
   ChevronRight,
   Copy,
   EyeOff,
@@ -114,6 +116,7 @@ const PROPERTY_TYPE_LIST: { value: BasePropertyType; label: string; enLabel: str
   { value: 'url', label: 'URL', enLabel: 'URL' },
   { value: 'files', label: 'Dosya & Medya', enLabel: 'Files & media' },
   { value: 'relation', label: 'İlişki (Relation)', enLabel: 'Relation' },
+  { value: 'rollup', label: 'Özet (Rollup)', enLabel: 'Rollup' },
   { value: 'formula', label: 'Formül', enLabel: 'Formula' },
   { value: 'created_time', label: 'Oluşturma Tarihi', enLabel: 'Created time' },
   { value: 'tags', label: 'Etiketler', enLabel: 'Tags' },
@@ -134,6 +137,7 @@ interface BaseColumnHeaderMenuProps {
   onClose: () => void;
   onUpdateBase: (nextBase: BaseConfig) => void;
   onChangeView: (patch: Partial<BaseViewConfig>) => void;
+  onFilterActivated?: (ruleId: string) => void;
 }
 
 export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
@@ -144,6 +148,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
   onClose,
   onUpdateBase,
   onChangeView,
+  onFilterActivated,
 }) => {
   const { locale } = useI18n();
   const { notes: allNotes, onUpdateBaseConfig, onUpdateNoteFrontmatter } =
@@ -171,6 +176,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
   const [activeSubmenu, setActiveSubmenu] = useState<
     null | 'sort' | 'calculate' | 'edit'
   >(null);
+  const [typePickerOpen, setTypePickerOpen] = useState(false);
 
   useEffect(() => {
     setNameInput(target.isTitle ? base.titleLabel || defaultTitleLabel : prop?.label || '');
@@ -178,6 +184,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
       target.isTitle ? base.titleDescription || '' : prop?.description || ''
     );
     setActiveSubmenu(null);
+    setTypePickerOpen(false);
     setShowDesc(false);
   }, [target.propKey, target.isTitle, base.titleLabel, base.titleDescription, prop?.label, prop?.description, defaultTitleLabel]);
 
@@ -237,7 +244,22 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
       const insertAt = idx === -1 ? nextProps.length : side === 'left' ? idx : idx + 1;
       nextProps.splice(insertAt, 0, newProp);
     }
-    onUpdateBase({ ...base, properties: nextProps });
+
+    // Also insert into the active view's unified columnOrder (supports inserting left of Title!)
+    const curOrder = resolveAllColumnOrderKeys(base.properties, view.columnOrder);
+    const targetColKey = target.isTitle ? 'title' : target.propKey;
+    const orderIdx = curOrder.indexOf(targetColKey);
+    const nextOrder = [...curOrder];
+    if (orderIdx === -1) {
+      nextOrder.push(baseKey);
+    } else {
+      nextOrder.splice(side === 'left' ? orderIdx : orderIdx + 1, 0, baseKey);
+    }
+
+    const nextViews = base.views.map((v) =>
+      v.id === view.id ? { ...v, columnOrder: nextOrder } : v
+    );
+    onUpdateBase({ ...base, properties: nextProps, views: nextViews });
     onClose();
   };
 
@@ -253,7 +275,17 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
     const idx = base.properties.findIndex((p) => p.key === prop.key);
     const nextProps = [...base.properties];
     nextProps.splice(idx + 1, 0, copy);
-    onUpdateBase({ ...base, properties: nextProps });
+
+    const curOrder = resolveAllColumnOrderKeys(base.properties, view.columnOrder);
+    const orderIdx = curOrder.indexOf(prop.key);
+    const nextOrder = [...curOrder];
+    if (orderIdx === -1) nextOrder.push(copyKey);
+    else nextOrder.splice(orderIdx + 1, 0, copyKey);
+
+    const nextViews = base.views.map((v) =>
+      v.id === view.id ? { ...v, columnOrder: nextOrder } : v
+    );
+    onUpdateBase({ ...base, properties: nextProps, views: nextViews });
     onClose();
   };
 
@@ -288,31 +320,36 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
   };
 
   const handleAddQuickFilter = () => {
-    const existing = view.filters.some((f) => f.property === target.propKey);
-    if (!existing) {
-      const defaultOp =
-        prop &&
-        (prop.type === 'status' ||
-          prop.type === 'select' ||
-          prop.type === 'priority' ||
-          prop.type === 'person' ||
-          prop.type === 'checkbox' ||
-          prop.type === 'date' ||
-          prop.type === 'created_time')
-          ? 'equals'
-          : 'contains';
-      onChangeView({
-        filters: [
-          ...view.filters,
-          {
-            id: `f-${Date.now()}`,
-            property: target.propKey,
-            operator: defaultOp,
-            value: prop?.type === 'checkbox' ? 'true' : '',
-          },
-        ],
-      });
+    const existing = view.filters.find((f) => f.property === target.propKey);
+    if (existing) {
+      onFilterActivated?.(existing.id);
+      onClose();
+      return;
     }
+    const defaultOp =
+      prop &&
+      (prop.type === 'status' ||
+        prop.type === 'select' ||
+        prop.type === 'priority' ||
+        prop.type === 'person' ||
+        prop.type === 'checkbox' ||
+        prop.type === 'date' ||
+        prop.type === 'created_time')
+        ? 'equals'
+        : 'contains';
+    const nextId = `f-${Date.now()}`;
+    onChangeView({
+      filters: [
+        ...view.filters,
+        {
+          id: nextId,
+          property: target.propKey,
+          operator: defaultOp,
+          value: prop?.type === 'checkbox' ? 'true' : '',
+        },
+      ],
+    });
+    onFilterActivated?.(nextId);
     onClose();
   };
 
@@ -465,10 +502,11 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
           <div className="relative">
             <button
               type="button"
-              onClick={() =>
-                setActiveSubmenu((s) => (s === 'edit' ? null : 'edit'))
-              }
-              className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md transition cursor-pointer ${
+              onClick={() => {
+                setTypePickerOpen(false);
+                setActiveSubmenu((s) => (s === 'edit' ? null : 'edit'));
+              }}
+              className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md transition cursor-pointer outline-none ${
                 activeSubmenu === 'edit'
                   ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)]'
                   : 'hover:bg-[var(--vsc-hover)] text-[var(--text-primary)]'
@@ -481,41 +519,73 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
               <ChevronRight size={13} className="text-[var(--text-muted)]" />
             </button>
 
-            {activeSubmenu === 'edit' && (
+            {activeSubmenu === 'edit' && (() => {
+              const currentTypeMeta = PROPERTY_TYPE_LIST.find(
+                (pt) => pt.value === prop.type
+              );
+              return (
               <div
                 style={{ boxShadow: 'var(--shadow-lg)' }}
-                className={`absolute top-0 w-60 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2.5 space-y-3 z-50 ${
+                className={`absolute top-0 w-64 max-h-[75vh] overflow-y-auto rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2.5 space-y-2.5 z-50 ${
                   openSubmenuLeft ? 'right-full mr-1.5' : 'left-full ml-1.5'
                 }`}
               >
-                {/* Type Selector */}
+                {/* Collapsible Notion-style Type Row */}
                 <div>
-                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
-                    {isEn ? 'Property Type' : 'Özellik Tipi'}
-                  </label>
-                  <div className="max-h-40 overflow-y-auto space-y-0.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-1">
-                    {PROPERTY_TYPE_LIST.map((pt) => {
-                      const active = prop.type === pt.value;
-                      return (
-                        <button
-                          key={pt.value}
-                          type="button"
-                          onClick={() => updateProp({ type: pt.value })}
-                          className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded text-[11.5px] transition cursor-pointer ${
-                            active
-                              ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
-                              : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
-                          }`}
-                        >
-                          <span className="flex items-center gap-1.5">
-                            <PropertyTypeIcon type={pt.value} />
-                            <span>{isEn ? pt.enLabel : pt.label}</span>
-                          </span>
-                          {active && <Check size={11} className="text-[var(--accent)]" />}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTypePickerOpen((v) => !v)}
+                    className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-[11.5px] transition cursor-pointer outline-none"
+                  >
+                    <span className="text-[var(--text-muted)]">
+                      {isEn ? 'Type' : 'Tip'}
+                    </span>
+                    <span className="flex items-center gap-1.5 text-[var(--text-primary)] font-medium">
+                      <PropertyTypeIcon type={prop.type} />
+                      <span>
+                        {currentTypeMeta
+                          ? isEn
+                            ? currentTypeMeta.enLabel
+                            : currentTypeMeta.label
+                          : prop.type}
+                      </span>
+                      <ChevronDown
+                        size={11}
+                        className={`text-[var(--text-muted)] transition-transform ${
+                          typePickerOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </span>
+                  </button>
+
+                  {typePickerOpen && (
+                    <div className="mt-1.5 max-h-44 overflow-y-auto space-y-0.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-1">
+                      {PROPERTY_TYPE_LIST.map((pt) => {
+                        const active = prop.type === pt.value;
+                        return (
+                          <button
+                            key={pt.value}
+                            type="button"
+                            onClick={() => {
+                              updateProp({ type: pt.value });
+                              setTypePickerOpen(false);
+                            }}
+                            className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded text-[11.5px] transition cursor-pointer outline-none ${
+                              active
+                                ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
+                                : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+                            }`}
+                          >
+                            <span className="flex items-center gap-1.5">
+                              <PropertyTypeIcon type={pt.value} />
+                              <span>{isEn ? pt.enLabel : pt.label}</span>
+                            </span>
+                            {active && <Check size={11} className="text-[var(--accent)]" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 {/* Select / Multi-Select / Status / Priority Options Editor */}
@@ -976,7 +1046,8 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                   );
                 })()}
               </div>
-            )}
+              );
+            })()}
           </div>
           <div className="my-1 border-t border-[var(--vsc-border)]" />
         </>
@@ -986,7 +1057,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
       <button
         type="button"
         onClick={handleAddQuickFilter}
-        className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition"
+        className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition outline-none"
       >
         <ListFilter size={13} className="text-[var(--text-secondary)]" />
         <span>{isEn ? 'Filter' : 'Filtrele'}</span>
@@ -997,7 +1068,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
         <button
           type="button"
           onClick={() => setActiveSubmenu((s) => (s === 'sort' ? null : 'sort'))}
-          className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md cursor-pointer transition ${
+          className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md cursor-pointer transition outline-none ${
             activeSubmenu === 'sort'
               ? 'bg-[var(--vsc-hover)]'
               : 'hover:bg-[var(--vsc-hover)]'
@@ -1020,10 +1091,10 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
             <button
               type="button"
               onClick={() => handleApplySort('asc')}
-              className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-xs cursor-pointer"
+              className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-xs cursor-pointer outline-none"
             >
               <span className="flex items-center gap-2">
-                <ArrowUp size={12} /> {isEn ? 'Ascending (A→Z)' : 'Artan (A→Z)'}
+                <ArrowUp size={12} /> {isEn ? 'Sort ascending' : 'Artan sırala'}
               </span>
               {currentSort?.direction === 'asc' && (
                 <Check size={12} className="text-[var(--accent)]" />
@@ -1032,10 +1103,10 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
             <button
               type="button"
               onClick={() => handleApplySort('desc')}
-              className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-xs cursor-pointer"
+              className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-xs cursor-pointer outline-none"
             >
               <span className="flex items-center gap-2">
-                <ArrowDown size={12} /> {isEn ? 'Descending (Z→A)' : 'Azalan (Z→A)'}
+                <ArrowDown size={12} /> {isEn ? 'Sort descending' : 'Azalan sırala'}
               </span>
               {currentSort?.direction === 'desc' && (
                 <Check size={12} className="text-[var(--accent)]" />
@@ -1047,7 +1118,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                 <button
                   type="button"
                   onClick={() => handleApplySort(null)}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-muted)] cursor-pointer"
+                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-muted)] cursor-pointer outline-none"
                 >
                   <X size={12} /> {isEn ? 'Remove sort' : 'Sıralamayı kaldır'}
                 </button>
@@ -1062,7 +1133,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
         <button
           type="button"
           onClick={handleToggleGroup}
-          className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition"
+          className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition outline-none"
         >
           <span className="flex items-center gap-2">
             <LayoutGrid size={13} className="text-[var(--text-secondary)]" />
@@ -1081,7 +1152,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
           onClick={() =>
             setActiveSubmenu((s) => (s === 'calculate' ? null : 'calculate'))
           }
-          className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md cursor-pointer transition ${
+          className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md cursor-pointer transition outline-none ${
             activeSubmenu === 'calculate'
               ? 'bg-[var(--vsc-hover)]'
               : 'hover:bg-[var(--vsc-hover)]'
@@ -1123,7 +1194,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                     });
                     onClose();
                   }}
-                  className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md text-xs text-left cursor-pointer transition ${
+                  className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md text-xs text-left cursor-pointer transition outline-none ${
                     active
                       ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] font-medium'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
@@ -1142,7 +1213,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
       <button
         type="button"
         onClick={handleToggleFreeze}
-        className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition"
+        className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition outline-none"
       >
         <span className="flex items-center gap-2">
           {isFrozenTarget ? (
@@ -1166,7 +1237,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
       <button
         type="button"
         onClick={handleToggleWrap}
-        className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition"
+        className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition outline-none"
       >
         <WrapText size={13} className="text-[var(--text-secondary)]" />
         <span>
@@ -1182,21 +1253,19 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
 
       <div className="my-1 border-t border-[var(--vsc-border)]" />
 
-      {/* Insert left / Insert right */}
-      {!target.isTitle && (
-        <button
-          type="button"
-          onClick={() => insertAdjacentColumn('left')}
-          className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition"
-        >
-          <ArrowLeftToLine size={13} className="text-[var(--text-secondary)]" />
-          <span>{isEn ? 'Insert left' : 'Sola sütun ekle'}</span>
-        </button>
-      )}
+      {/* Insert left / Insert right (both work on Title and Property columns!) */}
+      <button
+        type="button"
+        onClick={() => insertAdjacentColumn('left')}
+        className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition outline-none"
+      >
+        <ArrowLeftToLine size={13} className="text-[var(--text-secondary)]" />
+        <span>{isEn ? 'Insert left' : 'Sola sütun ekle'}</span>
+      </button>
       <button
         type="button"
         onClick={() => insertAdjacentColumn('right')}
-        className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition"
+        className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition outline-none"
       >
         <ArrowRightToLine size={13} className="text-[var(--text-secondary)]" />
         <span>{isEn ? 'Insert right' : 'Sağa sütun ekle'}</span>
@@ -1216,7 +1285,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
               });
               onClose();
             }}
-            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition"
+            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition outline-none"
           >
             <EyeOff size={13} className="text-[var(--text-secondary)]" />
             <span>{isEn ? 'Hide in view' : 'Görünümde gizle'}</span>
@@ -1224,7 +1293,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
           <button
             type="button"
             onClick={duplicateProperty}
-            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition"
+            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer transition outline-none"
           >
             <Copy size={13} className="text-[var(--text-secondary)]" />
             <span>{isEn ? 'Duplicate property' : 'Özelliği çoğalt'}</span>
@@ -1232,7 +1301,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
           <button
             type="button"
             onClick={deleteProperty}
-            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer transition"
+            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer transition outline-none"
           >
             <Trash2 size={13} />
             <span>{isEn ? 'Delete property' : 'Özelliği sil'}</span>

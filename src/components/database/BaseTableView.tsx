@@ -127,6 +127,7 @@ interface BaseTableViewProps {
   onAddOption: (propKey: string, option: BaseOption) => void;
   onUpdateBase: (nextBase: BaseConfig) => void;
   onChangeView: (patch: Partial<BaseViewConfig>) => void;
+  onFilterActivated?: (ruleId: string) => void;
 }
 
 export const BaseTableView: React.FC<BaseTableViewProps> = ({
@@ -149,6 +150,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   onAddOption,
   onUpdateBase,
   onChangeView,
+  onFilterActivated,
 }) => {
   const { onOpenNote: workspaceOpenNote } = useWorkspace();
   const { locale } = useI18n();
@@ -1254,6 +1256,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
           onClose={() => setColMenuTarget(null)}
           onUpdateBase={onUpdateBase}
           onChangeView={onChangeView}
+          onFilterActivated={onFilterActivated}
         />
       )}
       {editingPropAnchor && activeEditProp && (

@@ -1378,6 +1378,10 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               view={activeView}
               records={records}
               visibleProps={visibleProps}
+              onFilterActivated={(ruleId) => {
+                setFilterBarHidden(false);
+                setFilterBarRequest({ type: 'rule', ruleId, nonce: Date.now() });
+              }}
               inline
               onOpenRecord={openRecord}
               onOpenRecordFull={openRecordFullPage}

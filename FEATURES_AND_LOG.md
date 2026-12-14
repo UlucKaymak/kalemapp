@@ -25,6 +25,15 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Base Sütun Menüsü (`Edit property`, `Insert left/right`) ve Seçenekler Düzenleyicisi İyileştirildi
+- **`BaseColumnHeaderMenu.tsx`, `BaseTableView.tsx`, `BaseView.tsx`, `InlineBaseNode.tsx`:**
+  - Sütun menüsü düğmelerindeki istenmeyen tarayıcı odak halkaları (`outline-none`) temizlendi.
+  - `Edit property >` alt menüsündeki `Property Type` listesi yarı kesilmiş kaydırma kutusu yerine Notion tarzı katlanabilir tek satırlık `Type` seçicisine (`Rollup` dahil) dönüştürüldü; alt menüye taşma koruması (`max-h-[75vh] overflow-y-auto`) eklendi.
+  - `Insert left` (artık `Title` sütununda da kullanılabilir), `Insert right` ve `Duplicate property` işlemleri `view.columnOrder` ile tam senkronize hale getirildi.
+  - Sütun menüsünden `Filter` tıklandığında ilgili sütun için Notion filtre çipi doğrudan açılır; `Sort >` etiketleri veri tipinden bağımsız temiz `Sort ascending / Sort descending` (`Artan sırala / Azalan sırala`) olarak güncellendi.
+- **`BasePropertyCell.tsx` (`PropertyOptionsEditor`):**
+  - Seçenekler düzenleyicisine **sürükle-bırak sıralama** (`GripVertical`), doğrudan **renk paleti seçici**, renkli `TagPill` görünümü eklendi; menü üstüne taşan tarayıcı `title` ipucu kaldırıldı.
+
 ### 2026-12-14 — Notion Tarzı Base Filtre/Sıralama Çubuğu (AND/OR + Pill Bar) ve Başlık (`Title`) Soluna Sütun Sürükleme
 - **Başlık Soluna Özellik Sürükleme (`shared/types.ts`, `shared/baseEngine.ts`, `BaseTableView.tsx`, `BasePropertiesMenu.tsx`):**
   - `BaseViewConfig.columnOrder?: string[]` ile `resolveTableColumnOrder` / `reorderTableColumnOrder` motorları eklendi (`.base` YAML ile tam kalıcı).
