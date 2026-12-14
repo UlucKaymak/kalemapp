@@ -25,6 +25,19 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Canvas Yerleşim Araçları: Hizala, Eşit Dağıt, Tidy Up, Dizi (Array), Çerçeveye Al, Smart Guides ve Alt+Sürükle
+- **Saf Canvas Yerleşim & Hizalama Motoru (`src/lib/canvasLayout.ts`):**
+  - **Hizala (Align):** 2+ seçili kart için 6 yönlü hizalama (Sol, Yatay Orta, Sağ, Üst, Dikey Orta, Alt) ve **Boyut Eşitle** (Aynı Genişlik / Aynı Yükseklik).
+  - **Eşit Dağıt (Distribute):** 3+ seçili kartı yatay veya dikey eksende eşit aralıklarla dağıtma.
+  - **Izgaraya Diz (Tidy Up):** Dağınık seçili kartları okuma sırasını koruyarak otomatik sütun sayısına ve 24px aralıklı düzenli ızgaraya toplama.
+  - **Dizi / Array Çoğalt (`createArrayDuplicates`):** Tek veya çoklu seçimi satır × sütun + boşluk parametreleriyle çoğaltma; seçili kartlar arasındaki iç okları (`edges`) yeni kopyalara otomatik eşleme.
+  - **Çerçeveye Al (`wrapSelectionInGroup`):** Seçili kartların etrafına otomatik kenar boşluklu `group` çerçevesi ekleme (JSON Canvas 1.0 %100 uyumlu).
+  - **Akıllı Hizalama Çizgileri (`computeSmartGuides`):** Sürükleme sırasında diğer kartların kenar ve merkez çizgilerine zoom'a duyarlı hassasiyetle mıknatıslanma ve SVG kılavuz çizgisi üretimi.
+- **Bağlamsal Canvas Araç Çubuğu & Etkileşimler (`src/components/canvas/CanvasView.tsx`):**
+  - Çoklu seçimde öğe sayacı (`N öğe`), **Hizala & Boyut Eşitle** açılır menüsü, **Yatay/Dikey Eşit Dağıt**, **Izgaraya Diz (Tidy Up)**, hızlı ön ayarlı (`1×3`, `3×1`, `2×2`, `2×3`, `3×3`) **Dizi Çoğalt (Array)** menüsü ve **Çerçeveye Al** butonları eklendi.
+  - Sürüklerken canlı kesikli **Smart Guides** kılavuz çizgileri (`⌘`/`Ctrl` basılı tutarak geçici olarak devre dışı bırakılabilir) ve **`Alt/Option + Sürükle`** ile yerinde çoğaltma (tek adımda Undo destekli) eklendi.
+- **Doğrulama (`tests/canvasLayout.test.ts`):** Hizalama, dağıtma, Tidy Up, boyut eşitleme, çerçeveye alma, iç oklu dizi çoğaltma ve Smart Guides için 7 birim testi eklendi (`98/98` test, `tsc --noEmit` ve `npm run build` geçti).
+
 ### 2026-12-14 — Vault Listeden Kaldırma / Çöp Kutusuna Taşıma ve Owner Kalıcı Teamspace Silme
 - **Cloudflare Durable Object & D1 Kalıcı Silme (`workers/auth-api/src/teamspaceRoom.ts`, `workers/auth-api/src/router.ts`):**
   - `DELETE /v1/spaces/:spaceId` (yalnızca Owner) artık D1'deki davet, üye ve Teamspace kayıtlarıyla birlikte Durable Object'teki tüm `files`, `assets`, `yjs_docs` ve `meta` tablolarını tamamen siler (`destroySpace`) ve bağlı tüm WebSocket istemcilerine `space:deleted` bildirimi gönderip bağlantıyı kapatır.

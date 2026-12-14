@@ -23,20 +23,47 @@ import {
   resolveStrokeColor,
 } from '@/lib/inkEngine';
 import { CanvasRichText } from './CanvasRichTextEditor';
+import {
+  alignNodes,
+  computeSmartGuides,
+  createArrayDuplicates,
+  distributeNodes,
+  matchNodeSizes,
+  tidyUpNodes,
+  wrapSelectionInGroup,
+  type CanvasAlignment,
+  type CanvasDistributeAxis,
+  type CanvasSizeMatchDimension,
+  type SmartGuide,
+} from '@/lib/canvasLayout';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import {
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignHorizontalSpaceAround,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  AlignVerticalSpaceAround,
   ArrowRight,
+  ChevronDown,
   Copy,
   Crop,
   Diamond,
   ExternalLink,
   FileText,
   Frame,
+  Grid2x2Plus,
+  Group,
   Hand,
+  LayoutGrid,
   Link2,
   Maximize2,
   Minus,
   MousePointer2,
+  MoveHorizontal,
+  MoveVertical,
   PenTool,
   Plus,
   Search,
@@ -273,8 +300,20 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const [activeStroke, setActiveStroke] = useState<CanvasStroke | null>(null);
   const [erasingStrokeIds, setErasingStrokeIds] = useState<Set<string>>(() => new Set());
   const [croppingImageNodeId, setCroppingImageNodeId] = useState<string | null>(null);
+  const [smartGuides, setSmartGuides] = useState<SmartGuide[]>([]);
+  const [toolbarPopover, setToolbarPopover] = useState<'align' | 'array' | null>(null);
+  const [arrayConfig, setArrayConfig] = useState({ rows: 2, cols: 3, gap: 24 });
   const dataRef = useRef(data);
   dataRef.current = data;
+
+  // Close contextual toolbar popovers whenever selection clears or draw mode activates
+  useEffect(() => {
+    if (selectedNodeIds.length === 0 || tool === 'draw') {
+      setToolbarPopover(null);
+    } else if (selectedNodeIds.length < 2 && toolbarPopover === 'align') {
+      setToolbarPopover(null);
+    }
+  }, [selectedNodeIds.length, tool, toolbarPopover]);
 
   // Keep Canvas draw tool synced with TabBar/global Pen Mode toggle
   const prevToolRef = useRef<CanvasTool>(tool);
@@ -521,6 +560,105 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     setSelectedNodeIds(clones.map((c) => c.id));
   }, [selectedNodeIds, data.nodes, commitData]);
 
+  // Figma / Miro-style layout actions (Align, Distribute, Tidy Up, Match Size, Wrap in Group, Array Duplicate)
+  const handleAlignSelection = useCallback(
+    (alignment: CanvasAlignment) => {
+      if (selectedNodeIds.length < 2) return;
+      commitData((prev) => ({
+        ...prev,
+        nodes: alignNodes(prev.nodes, selectedNodeIds, alignment),
+      }));
+    },
+    [selectedNodeIds, commitData]
+  );
+
+  const handleDistributeSelection = useCallback(
+    (axis: CanvasDistributeAxis) => {
+      if (selectedNodeIds.length < 3) return;
+      commitData((prev) => ({
+        ...prev,
+        nodes: distributeNodes(prev.nodes, selectedNodeIds, axis),
+      }));
+    },
+    [selectedNodeIds, commitData]
+  );
+
+  const handleTidyUpSelection = useCallback(() => {
+    if (selectedNodeIds.length < 2) return;
+    commitData((prev) => ({
+      ...prev,
+      nodes: tidyUpNodes(prev.nodes, selectedNodeIds, 24),
+    }));
+    setToolbarPopover(null);
+  }, [selectedNodeIds, commitData]);
+
+  const handleMatchSizeSelection = useCallback(
+    (dimension: CanvasSizeMatchDimension) => {
+      if (selectedNodeIds.length < 2) return;
+      commitData((prev) => ({
+        ...prev,
+        nodes: matchNodeSizes(prev.nodes, selectedNodeIds, dimension),
+      }));
+    },
+    [selectedNodeIds, commitData]
+  );
+
+  const handleWrapSelectionInGroup = useCallback(() => {
+    if (readOnly || selectedNodeIds.length === 0) return;
+    const wrapped = wrapSelectionInGroup(
+      dataRef.current.nodes,
+      selectedNodeIds,
+      genId,
+      'Çerçeve'
+    );
+    if (!wrapped) return;
+    commitData((prev) => ({
+      ...prev,
+      nodes: [wrapped.groupNode, ...prev.nodes],
+    }));
+    setSelectedNodeIds([wrapped.groupNode.id]);
+    setEditingNodeId(wrapped.groupNode.id);
+    setToolbarPopover(null);
+  }, [readOnly, selectedNodeIds, commitData]);
+
+  const handleApplyArrayDuplicate = useCallback(
+    (override?: { rows: number; cols: number; gap: number }) => {
+      if (readOnly || selectedNodeIds.length === 0) return;
+      const cfg = override || arrayConfig;
+      const rows = Math.max(1, Math.min(12, Math.floor(cfg.rows || 1)));
+      const cols = Math.max(1, Math.min(12, Math.floor(cfg.cols || 1)));
+      const gap = Math.max(0, Math.min(400, Math.round(cfg.gap || 0)));
+      if (rows === 1 && cols === 1) {
+        setToolbarPopover(null);
+        return;
+      }
+
+      const current = dataRef.current;
+      const res = createArrayDuplicates(
+        current.nodes,
+        current.edges,
+        selectedNodeIds,
+        { rows, cols, gapX: gap, gapY: gap },
+        genId
+      );
+      if (res.createdNodeIds.length === 0) {
+        setToolbarPopover(null);
+        return;
+      }
+
+      const addedNodes = res.nodes.slice(current.nodes.length);
+      const addedEdges = res.edges.slice(current.edges.length);
+      commitData((prev) => ({
+        ...prev,
+        nodes: [...prev.nodes, ...addedNodes],
+        edges: [...prev.edges, ...addedEdges],
+      }));
+      setSelectedNodeIds([...selectedNodeIds, ...res.createdNodeIds]);
+      setToolbarPopover(null);
+    },
+    [readOnly, selectedNodeIds, arrayConfig, commitData]
+  );
+
   // Global keyboard shortcuts inside Canvas (Tools V/H/T/S/R/G/N/C/P, Undo/Redo, Delete, Duplicate, Space pan)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -560,6 +698,10 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           deleteSelection();
         }
       } else if (e.key === 'Escape') {
+        if (toolbarPopover) {
+          setToolbarPopover(null);
+          return;
+        }
         setSelectedNodeIds([]);
         setSelectedEdgeId(null);
         setEditingNodeId(null);
@@ -618,6 +760,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     duplicateSelection,
     selectedNodeIds,
     selectedEdgeId,
+    toolbarPopover,
     fitAllToView,
   ]);
 
@@ -883,6 +1026,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
   // Canvas Background PointerDown (Pan, Marquee Select, Draw Stroke, or Drop New Tool Node)
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    setToolbarPopover(null);
     if (e.button === 1 || tool === 'pan' || spacePressed) {
       e.preventDefault();
       const startX = e.clientX;
@@ -1092,6 +1236,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
     if (editingNodeId === node.id) return;
 
+    setToolbarPopover(null);
     setSelectedEdgeId(null);
     let activeIds: string[];
     if (e.shiftKey) {
@@ -1105,6 +1250,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       activeIds = [node.id];
       setSelectedNodeIds(activeIds);
     }
+
+    if (readOnly) return;
 
     // If dragging a Group/Frame, automatically carry all nodes inside its bounds!
     const carryIds = new Set(activeIds);
@@ -1128,7 +1275,11 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
     const startX = e.clientX;
     const startY = e.clientY;
-    const initialPositions = new Map(
+    const altDuplicate = e.altKey;
+    let duplicated = false;
+    let activeMovingIds = new Set(carryIds);
+    let workingNodes = data.nodes;
+    let initialPositions = new Map(
       data.nodes
         .filter((n) => carryIds.has(n.id))
         .map((n) => [n.id, { x: n.x, y: n.y }])
@@ -1137,10 +1288,70 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     const snapshotBefore = data;
 
     const onMove = (ev: PointerEvent) => {
-      const dx = (ev.clientX - startX) / cameraRef.current.zoom;
-      const dy = (ev.clientY - startY) / cameraRef.current.zoom;
-      if (!moved && Math.hypot(dx, dy) < 3) return;
+      const rawDx = (ev.clientX - startX) / cameraRef.current.zoom;
+      const rawDy = (ev.clientY - startY) / cameraRef.current.zoom;
+      if (!moved && Math.hypot(rawDx, rawDy) < 3) return;
       moved = true;
+
+      // Alt/Option + Drag: clone selection in place once drag threshold is crossed
+      if (altDuplicate && !duplicated) {
+        duplicated = true;
+        const idMap = new Map<string, string>();
+        const clonedNodes: CanvasNode[] = [];
+        for (const origNode of snapshotBefore.nodes) {
+          if (!carryIds.has(origNode.id)) continue;
+          const nextId = genId(origNode.type);
+          idMap.set(origNode.id, nextId);
+          clonedNodes.push({
+            ...origNode,
+            crop: origNode.crop ? { ...origNode.crop } : undefined,
+            id: nextId,
+          });
+        }
+        const clonedEdges: CanvasEdge[] = [];
+        for (const ed of snapshotBefore.edges) {
+          const nf = idMap.get(ed.fromNode);
+          const nt = idMap.get(ed.toNode);
+          if (nf && nt) {
+            clonedEdges.push({
+              ...ed,
+              id: genId('edge'),
+              fromNode: nf,
+              toNode: nt,
+            });
+          }
+        }
+        activeMovingIds = new Set(clonedNodes.map((n) => n.id));
+        initialPositions = new Map(
+          clonedNodes.map((n) => [n.id, { x: n.x, y: n.y }])
+        );
+        workingNodes = [...snapshotBefore.nodes, ...clonedNodes];
+        const clonedActiveIds = activeIds
+          .map((id) => idMap.get(id))
+          .filter((id): id is string => Boolean(id));
+        setSelectedNodeIds(clonedActiveIds);
+        setData((prev) => ({
+          ...prev,
+          nodes: [...prev.nodes, ...clonedNodes],
+          edges: [...prev.edges, ...clonedEdges],
+        }));
+      }
+
+      // Compute Smart Alignment Guides (hold Cmd/Ctrl to temporarily bypass snapping)
+      const disableSnap = ev.metaKey || ev.ctrlKey;
+      const { dx, dy, guides } = disableSnap
+        ? { dx: rawDx, dy: rawDy, guides: [] as SmartGuide[] }
+        : computeSmartGuides(
+            workingNodes,
+            activeMovingIds,
+            rawDx,
+            rawDy,
+            initialPositions,
+            cameraRef.current.zoom
+          );
+
+      setSmartGuides(guides);
+
       setData((prev) => ({
         ...prev,
         nodes: prev.nodes.map((n) => {
@@ -1158,6 +1369,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      setSmartGuides([]);
       if (moved) {
         historyRef.current.past = [...historyRef.current.past.slice(-49), snapshotBefore];
         historyRef.current.future = [];
@@ -1549,6 +1761,38 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 </g>
               );
             })}
+
+            {/* Smart Alignment Guides while dragging nodes */}
+            {smartGuides.length > 0 &&
+              smartGuides.map((g, idx) => {
+                const sw = 1.25 / Math.max(0.25, camera.zoom);
+                const dash = `${4 / Math.max(0.25, camera.zoom)} ${3 / Math.max(0.25, camera.zoom)}`;
+                return g.orientation === 'vertical' ? (
+                  <line
+                    key={`sg-v-${idx}`}
+                    x1={g.pos}
+                    y1={g.from}
+                    x2={g.pos}
+                    y2={g.to}
+                    stroke="var(--accent)"
+                    strokeWidth={sw}
+                    strokeDasharray={dash}
+                    opacity={0.85}
+                  />
+                ) : (
+                  <line
+                    key={`sg-h-${idx}`}
+                    x1={g.from}
+                    y1={g.pos}
+                    x2={g.to}
+                    y2={g.pos}
+                    stroke="var(--accent)"
+                    strokeWidth={sw}
+                    strokeDasharray={dash}
+                    opacity={0.85}
+                  />
+                );
+              })}
 
             {/* Live Rubber-Band Connector Preview */}
             {connecting && (() => {
@@ -2012,6 +2256,15 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           >
             {selectedNodes.length > 0 ? (
               <>
+                {selectedNodes.length >= 2 && (
+                  <>
+                    <span className="px-1.5 py-0.5 rounded-md bg-[var(--vsc-sidebar-bg)] text-[10.5px] font-mono-code text-[var(--text-secondary)] whitespace-nowrap">
+                      {selectedNodes.length} öğe
+                    </span>
+                    <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
+                  </>
+                )}
+
                 {/* Color Swatches */}
                 <div className="flex items-center gap-1">
                   {CANVAS_COLORS.map((c) => {
@@ -2103,13 +2356,320 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   </>
                 )}
 
+                {/* Multi-Select Arrange Tools: Align, Distribute, Tidy Up */}
+                {selectedNodes.length >= 2 && (
+                  <>
+                    <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
+
+                    {/* Align & Match Size Popover Trigger */}
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setToolbarPopover((curr) => (curr === 'align' ? null : 'align'))
+                        }
+                        className={`inline-flex items-center gap-0.5 px-1.5 py-1 rounded transition cursor-pointer outline-none ${
+                          toolbarPopover === 'align'
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                        }`}
+                        title="Hizala & Boyut Eşitle"
+                      >
+                        <AlignStartVertical size={13} />
+                        <ChevronDown size={10} />
+                      </button>
+
+                      {toolbarPopover === 'align' && (
+                        <div
+                          onPointerDown={(e) => e.stopPropagation()}
+                          style={{ boxShadow: 'var(--shadow-lg)' }}
+                          className="absolute left-0 top-full mt-2 z-40 w-56 p-2 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] space-y-2"
+                        >
+                          <div>
+                            <div className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)] px-1 mb-1">
+                              Hizala
+                            </div>
+                            <div className="grid grid-cols-6 gap-0.5">
+                              {(
+                                [
+                                  { id: 'left' as const, label: 'Sola hizala', Icon: AlignStartVertical },
+                                  { id: 'center' as const, label: 'Yatay ortala', Icon: AlignCenterVertical },
+                                  { id: 'right' as const, label: 'Sağa hizala', Icon: AlignEndVertical },
+                                  { id: 'top' as const, label: 'Üste hizala', Icon: AlignStartHorizontal },
+                                  { id: 'middle' as const, label: 'Dikey ortala', Icon: AlignCenterHorizontal },
+                                  { id: 'bottom' as const, label: 'Alta hizala', Icon: AlignEndHorizontal },
+                                ] as const
+                              ).map(({ id, label, Icon }) => (
+                                <button
+                                  key={id}
+                                  type="button"
+                                  onClick={() => handleAlignSelection(id)}
+                                  title={label}
+                                  className="h-7 rounded-md flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+                                >
+                                  <Icon size={14} />
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="border-t border-[var(--vsc-border)] pt-2">
+                            <div className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)] px-1 mb-1">
+                              Boyut Eşitle
+                            </div>
+                            <div className="grid grid-cols-2 gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleMatchSizeSelection('width')}
+                                className="inline-flex items-center justify-center gap-1.5 px-2 py-1 rounded-md text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+                                title="Tüm seçili kartları en geniş karta eşitle"
+                              >
+                                <MoveHorizontal size={12} />
+                                <span>Genişlik</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleMatchSizeSelection('height')}
+                                className="inline-flex items-center justify-center gap-1.5 px-2 py-1 rounded-md text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+                                title="Tüm seçili kartları en yüksek karta eşitle"
+                              >
+                                <MoveVertical size={12} />
+                                <span>Yükseklik</span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Distribute Horizontal & Vertical (3+ nodes) */}
+                    <button
+                      type="button"
+                      disabled={selectedNodes.length < 3}
+                      onClick={() => handleDistributeSelection('horizontal')}
+                      className={`p-1 rounded transition outline-none ${
+                        selectedNodes.length >= 3
+                          ? 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer'
+                          : 'text-[var(--text-muted)] opacity-40 cursor-not-allowed'
+                      }`}
+                      title={
+                        selectedNodes.length >= 3
+                          ? 'Yatay eşit dağıt'
+                          : 'Yatay eşit dağıt (en az 3 öğe seçin)'
+                      }
+                    >
+                      <AlignHorizontalSpaceAround size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={selectedNodes.length < 3}
+                      onClick={() => handleDistributeSelection('vertical')}
+                      className={`p-1 rounded transition outline-none ${
+                        selectedNodes.length >= 3
+                          ? 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer'
+                          : 'text-[var(--text-muted)] opacity-40 cursor-not-allowed'
+                      }`}
+                      title={
+                        selectedNodes.length >= 3
+                          ? 'Dikey eşit dağıt'
+                          : 'Dikey eşit dağıt (en az 3 öğe seçin)'
+                      }
+                    >
+                      <AlignVerticalSpaceAround size={13} />
+                    </button>
+
+                    {/* Tidy Up / Arrange in Grid */}
+                    <button
+                      type="button"
+                      onClick={handleTidyUpSelection}
+                      className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+                      title="Izgaraya diz (Tidy Up)"
+                    >
+                      <LayoutGrid size={13} />
+                    </button>
+                  </>
+                )}
+
                 <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
+
+                {/* Array / Matrix Duplicate Popover */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setToolbarPopover((curr) => (curr === 'array' ? null : 'array'))
+                    }
+                    className={`p-1 rounded transition cursor-pointer outline-none ${
+                      toolbarPopover === 'array'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                    }`}
+                    title="Dizi halinde çoğalt (Array / Izgara)"
+                  >
+                    <Grid2x2Plus size={13} />
+                  </button>
+
+                  {toolbarPopover === 'array' && (() => {
+                    const totalTiles = Math.max(
+                      1,
+                      Math.min(12, Math.floor(arrayConfig.rows || 1))
+                    ) *
+                      Math.max(1, Math.min(12, Math.floor(arrayConfig.cols || 1)));
+                    const extraCount = (totalTiles - 1) * selectedNodes.length;
+                    return (
+                      <div
+                        onPointerDown={(e) => e.stopPropagation()}
+                        style={{ boxShadow: 'var(--shadow-lg)' }}
+                        className="absolute right-0 top-full mt-2 z-40 w-60 p-2.5 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                            Dizi Çoğalt (Array)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setToolbarPopover(null)}
+                            className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+
+                        {/* Quick Presets */}
+                        <div className="flex items-center gap-1">
+                          {(
+                            [
+                              { label: '1×3', rows: 1, cols: 3 },
+                              { label: '3×1', rows: 3, cols: 1 },
+                              { label: '2×2', rows: 2, cols: 2 },
+                              { label: '2×3', rows: 2, cols: 3 },
+                              { label: '3×3', rows: 3, cols: 3 },
+                            ] as const
+                          ).map((preset) => {
+                            const active =
+                              arrayConfig.rows === preset.rows &&
+                              arrayConfig.cols === preset.cols;
+                            return (
+                              <button
+                                key={preset.label}
+                                type="button"
+                                onClick={() =>
+                                  setArrayConfig((prev) => ({
+                                    ...prev,
+                                    rows: preset.rows,
+                                    cols: preset.cols,
+                                  }))
+                                }
+                                className={`flex-1 py-1 rounded text-[10.5px] font-mono-code transition cursor-pointer outline-none ${
+                                  active
+                                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                                    : 'bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                                }`}
+                              >
+                                {preset.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Rows / Cols / Gap Numeric Controls */}
+                        <div className="grid grid-cols-3 gap-1.5">
+                          <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-muted)]">
+                            <span>Satır</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={12}
+                              value={arrayConfig.rows}
+                              onChange={(e) =>
+                                setArrayConfig((prev) => ({
+                                  ...prev,
+                                  rows: Math.max(1, Math.min(12, Number(e.target.value) || 1)),
+                                }))
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleApplyArrayDuplicate();
+                              }}
+                              className="w-full px-1.5 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs font-mono-code text-[var(--text-primary)] outline-none"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-muted)]">
+                            <span>Sütun</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={12}
+                              value={arrayConfig.cols}
+                              onChange={(e) =>
+                                setArrayConfig((prev) => ({
+                                  ...prev,
+                                  cols: Math.max(1, Math.min(12, Number(e.target.value) || 1)),
+                                }))
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleApplyArrayDuplicate();
+                              }}
+                              className="w-full px-1.5 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs font-mono-code text-[var(--text-primary)] outline-none"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-muted)]">
+                            <span>Boşluk</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={400}
+                              step={4}
+                              value={arrayConfig.gap}
+                              onChange={(e) =>
+                                setArrayConfig((prev) => ({
+                                  ...prev,
+                                  gap: Math.max(0, Math.min(400, Number(e.target.value) || 0)),
+                                }))
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleApplyArrayDuplicate();
+                              }}
+                              className="w-full px-1.5 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs font-mono-code text-[var(--text-primary)] outline-none"
+                            />
+                          </label>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={extraCount <= 0}
+                          onClick={() => handleApplyArrayDuplicate()}
+                          className={`w-full py-1.5 rounded-lg text-xs font-medium transition outline-none ${
+                            extraCount > 0
+                              ? 'bg-[var(--accent)] text-[var(--accent-fg)] hover:opacity-95 cursor-pointer'
+                              : 'bg-[var(--vsc-sidebar-bg)] text-[var(--text-muted)] cursor-not-allowed'
+                          }`}
+                        >
+                          {extraCount > 0
+                            ? `+${extraCount} kopya oluştur`
+                            : 'En az 2 hücre seçin'}
+                        </button>
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                {/* Wrap Selection in Group / Frame */}
+                {(selectedNodes.length >= 2 || selectedNodes[0]?.type !== 'group') && (
+                  <button
+                    type="button"
+                    onClick={handleWrapSelectionInGroup}
+                    className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+                    title="Seçimi çerçeveye al (Grup)"
+                  >
+                    <Group size={13} />
+                  </button>
+                )}
 
                 <button
                   type="button"
                   onClick={duplicateSelection}
                   className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
-                  title="Çoğalt (⌘D)"
+                  title="Çoğalt (⌘D / Alt+Sürükle)"
                 >
                   <Copy size={13} />
                 </button>
