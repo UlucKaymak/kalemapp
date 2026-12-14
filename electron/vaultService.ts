@@ -46,6 +46,11 @@ import {
   parseBaseFileContent,
   serializeBaseFileContent,
 } from '../shared/baseEngine';
+import {
+  createDefaultMembersBaseConfig,
+  MEMBERS_BASE_ID,
+  MEMBERS_BASE_SOURCE_FOLDER,
+} from '../shared/membersBase';
 import { DEFAULT_BASE_PROPERTIES, getStarterVaultFiles } from './starterVault';
 
 const BASE_CONFIG_FILENAME = '.kalem-base.json';
@@ -524,6 +529,10 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
     .map(([tag, count]) => ({ tag, count }))
     .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, 'tr'));
 
+  const membersBase = teamConfig.enabled
+    ? await readMembersBase(vaultPath, 'tr', teamConfig.teamName)
+    : undefined;
+
   return {
     vaultPath,
     vaultName: path.basename(vaultPath),
@@ -534,6 +543,7 @@ export async function scanVault(vaultPath: string): Promise<VaultIndex> {
     databases: bases,
     members,
     teamConfig,
+    membersBase,
     mentions,
     backlinks,
     allTags,
@@ -1341,6 +1351,12 @@ function normalizeMemberEntry(raw: unknown, index: number): MemberProfile | null
         ? obj.joinedAt
         : Date.now(),
     noteId: typeof obj.noteId === 'string' && obj.noteId.trim() ? obj.noteId.trim() : undefined,
+    customFields:
+      obj.customFields &&
+      typeof obj.customFields === 'object' &&
+      !Array.isArray(obj.customFields)
+        ? { ...obj.customFields }
+        : undefined,
   };
 }
 
@@ -1561,15 +1577,89 @@ export async function writeTeamConfig(
   const abs = ensureInsideVault(vaultPath, TEAM_CONFIG_REL_PATH);
   await atomicWriteFile(abs, JSON.stringify(next, null, 2));
 
-  // Ensure .kalem/members.json exists when a Vault is enabled as a Team Vault
+  // Ensure .kalem/members.json and .kalem/members.base exist when a Vault is enabled as a Team Vault
   if (next.enabled) {
     const existingStore = await readMembersFile(vaultPath);
     if (!existingStore.exists) {
       await writeMembersFile(vaultPath, []);
     }
+    const membersBaseAbs = ensureInsideVault(vaultPath, MEMBERS_BASE_ID);
+    try {
+      await fs.access(membersBaseAbs);
+    } catch {
+      const defaultBase = createDefaultMembersBaseConfig(locale, next.teamName);
+      await writeMembersBase(vaultPath, defaultBase, locale);
+    }
   }
 
   return next;
+}
+
+export async function readMembersBase(
+  vaultPath: string,
+  locale: ResolvedLocale = 'tr',
+  teamName?: string
+): Promise<BaseConfig> {
+  const defaults = createDefaultMembersBaseConfig(locale, teamName);
+  try {
+    const abs = ensureInsideVault(vaultPath, MEMBERS_BASE_ID);
+    const raw = await fs.readFile(abs, 'utf8');
+    const parsed = parseBaseFileContent(raw);
+    const normalized = normalizeBaseConfig(
+      parsed,
+      MEMBERS_BASE_ID,
+      defaults.name,
+      defaults.properties,
+      {
+        filePath: MEMBERS_BASE_ID,
+        defaultSourceFolder: MEMBERS_BASE_SOURCE_FOLDER,
+      }
+    );
+    return {
+      ...normalized,
+      id: MEMBERS_BASE_ID,
+      filePath: MEMBERS_BASE_ID,
+      sourceFolder: MEMBERS_BASE_SOURCE_FOLDER,
+      systemKind: 'members',
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export async function writeMembersBase(
+  vaultPath: string,
+  config: BaseConfig,
+  locale: ResolvedLocale = 'tr'
+): Promise<BaseConfig> {
+  const defaults = createDefaultMembersBaseConfig(locale);
+  const normalized = normalizeBaseConfig(
+    {
+      ...config,
+      id: MEMBERS_BASE_ID,
+      filePath: MEMBERS_BASE_ID,
+      sourceFolder: MEMBERS_BASE_SOURCE_FOLDER,
+      systemKind: 'members',
+    },
+    MEMBERS_BASE_ID,
+    config.name || defaults.name,
+    defaults.properties,
+    {
+      filePath: MEMBERS_BASE_ID,
+      defaultSourceFolder: MEMBERS_BASE_SOURCE_FOLDER,
+    }
+  );
+  const persisted: BaseConfig = {
+    ...normalized,
+    id: MEMBERS_BASE_ID,
+    filePath: MEMBERS_BASE_ID,
+    sourceFolder: MEMBERS_BASE_SOURCE_FOLDER,
+    systemKind: 'members',
+  };
+  const abs = ensureInsideVault(vaultPath, MEMBERS_BASE_ID);
+  const yaml = serializeBaseFileContent(persisted);
+  await atomicWriteFile(abs, yaml);
+  return persisted;
 }
 
 export async function listMembers(vaultPath: string): Promise<MemberProfile[]> {
@@ -1629,6 +1719,7 @@ export async function createMember(
     status,
     joinedAt: Date.now(),
     noteId: payload.noteId?.trim() || undefined,
+    customFields: payload.customFields ? { ...payload.customFields } : undefined,
   };
 
   members.push(created);
@@ -1700,6 +1791,10 @@ export async function updateMember(
       payload.noteId !== undefined
         ? payload.noteId.trim() || undefined
         : existing.noteId,
+    customFields:
+      payload.customFields !== undefined
+        ? { ...payload.customFields }
+        : existing.customFields,
   };
 
   members[idx] = updated;

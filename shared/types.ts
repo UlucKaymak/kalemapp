@@ -151,6 +151,7 @@ export interface BaseConfig {
   id: string; // relative .base file path (e.g. "Projeler.base") or legacy folder path
   filePath?: string; // relative .base file path when stored as a .base file
   sourceFolder?: string; // folder containing .md records ("" = entire vault)
+  systemKind?: 'members'; // vault-managed system Base (e.g. .kalem/members.base)
   name: string;
   icon: string;
   description?: string;
@@ -368,6 +369,7 @@ export interface MemberProfile {
   status: MemberStatus;
   joinedAt: number;
   noteId?: string; // optional linked markdown profile note
+  customFields?: Record<string, FrontmatterValue>; // user-added custom columns in Members Base
 }
 
 export interface MembersFile {
@@ -397,6 +399,7 @@ export interface CreateMemberPayload {
   avatar?: string;
   status?: MemberStatus;
   noteId?: string;
+  customFields?: Record<string, FrontmatterValue>;
   vaultPath?: string;
 }
 
@@ -412,6 +415,7 @@ export interface UpdateMemberPayload {
   avatar?: string;
   status?: MemberStatus;
   noteId?: string;
+  customFields?: Record<string, FrontmatterValue>;
   vaultPath?: string;
 }
 
@@ -436,6 +440,7 @@ export interface VaultIndex {
   databases: BaseConfig[];
   members: MemberProfile[];
   teamConfig?: TeamConfig;
+  membersBase?: BaseConfig;
   mentions: Record<string, MentionEntry[]>; // keyed by lowercase handle
   backlinks: Record<string, BacklinkEntry[]>;
   allTags: TagCount[];
@@ -627,6 +632,7 @@ export interface KalemAPI {
   updateMember?: (payload: UpdateMemberPayload) => Promise<MemberProfile | null>;
   deleteMember?: (memberId: string, vaultPath?: string) => Promise<boolean>;
   requestJoinTeam?: () => Promise<MemberProfile>;
+  saveMembersBase?: (config: BaseConfig) => Promise<BaseConfig>;
   saveAsset: (payload: {
     fileName: string;
     base64Data: string;

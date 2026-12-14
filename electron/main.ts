@@ -87,6 +87,7 @@ import {
   updateMember,
   writeCanvas,
   writeInk,
+  writeMembersBase,
   writeNote,
   writeNoteRaw,
   writeTeamConfig,
@@ -988,6 +989,14 @@ function registerIpcHandlers() {
     const profile = await getOrCreateLocalUserProfile();
     return requestJoinTeam(activeVaultPath, profile);
   });
+
+  ipcMain.handle(
+    'team:save-members-base',
+    async (_event, config: DatabaseConfig) => {
+      suppressWatchBriefly();
+      return writeMembersBase(activeVaultPath, config, activeLocale);
+    }
+  );
 
   ipcMain.handle('team:list-members', async (_event, targetVaultPath?: string) => {
     const resolved = await resolveAuthorizedVaultPath(targetVaultPath);

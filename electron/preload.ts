@@ -49,6 +49,7 @@ const api: KalemAPI = {
   deleteMember: (memberId, vaultPath) =>
     ipcRenderer.invoke('team:delete-member', memberId, vaultPath),
   requestJoinTeam: () => ipcRenderer.invoke('team:request-join'),
+  saveMembersBase: (config) => ipcRenderer.invoke('team:save-members-base', config),
   saveAsset: (payload) => ipcRenderer.invoke('asset:save', payload),
   pickAssetFile: (options) => ipcRenderer.invoke('asset:pick', options),
   openAsset: (relativePath) => ipcRenderer.invoke('asset:open', relativePath),

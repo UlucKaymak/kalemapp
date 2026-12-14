@@ -2042,6 +2042,15 @@ export const App: React.FC = () => {
     return requested;
   }, [client]);
 
+  const handleSaveMembersBase = useCallback(
+    async (config: DatabaseConfig) => {
+      if (!client.saveMembersBase) return;
+      const saved = await client.saveMembersBase(config);
+      setVault((prev) => (prev ? { ...prev, membersBase: saved } : prev));
+    },
+    [client]
+  );
+
   const handleSaveTeamConfig = useCallback(
     async (patch: Partial<TeamConfig>) => {
       if (!client.saveTeamConfig) return;
@@ -2896,6 +2905,8 @@ export const App: React.FC = () => {
                   <MembersView
                     vaultName={vault.vaultName}
                     teamConfig={vault.teamConfig}
+                    membersBase={vault.membersBase}
+                    allBases={vault.bases}
                     userProfile={userProfile}
                     vaultIdentity={vaultIdentity}
                     rolePreview={rolePreview}
@@ -2909,6 +2920,7 @@ export const App: React.FC = () => {
                     onCreateMember={handleCreateMember}
                     onUpdateMember={handleUpdateMember}
                     onDeleteMember={handleDeleteMember}
+                    onSaveMembersBase={handleSaveMembersBase}
                     onRequestJoinTeam={handleRequestJoinTeam}
                     onOpenProfileSettings={() => openSettingsTab('profile', 'primary')}
                     onOpenTeamSettings={() => openSettingsTab('team', 'primary')}
@@ -3185,6 +3197,8 @@ export const App: React.FC = () => {
                         <MembersView
                           vaultName={vault.vaultName}
                           teamConfig={vault.teamConfig}
+                          membersBase={vault.membersBase}
+                          allBases={vault.bases}
                           userProfile={userProfile}
                           vaultIdentity={vaultIdentity}
                           rolePreview={rolePreview}
@@ -3198,6 +3212,7 @@ export const App: React.FC = () => {
                           onCreateMember={handleCreateMember}
                           onUpdateMember={handleUpdateMember}
                           onDeleteMember={handleDeleteMember}
+                          onSaveMembersBase={handleSaveMembersBase}
                           onRequestJoinTeam={handleRequestJoinTeam}
                           onOpenProfileSettings={() => openSettingsTab('profile', 'split')}
                           onOpenTeamSettings={() => openSettingsTab('team', 'split')}

@@ -25,6 +25,15 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Vault'a Özel Sistem Üyeler Base'i (`.kalem/members.base` + `BaseView`) (`feat/team-collaboration`)
+- **Vault'a Özel Üyeler Base Motoru (`shared/membersBase.ts`, `shared/types.ts`, `electron/vaultService.ts`, `electron/main.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
+  - Bir Vault Ekip Vault yapıldığında kendi içine otomatik olarak **`.kalem/members.base`** YAML Base şeması üretilir (`Tüm Üyeler` Tablo, `Yetkiye Göre` Kanban, `Duruma Göre` Kanban, `Galeri` ve `Liste` görünümleriyle; Markdown dosya ağacını kirletmez).
+  - `.kalem/members.json` kayıtları canlı olarak sanal Base satırlarına yansıtılır (`memberToVirtualNote`) ve hücre düzenleme / Kanban sürükle-bırak değişiklikleri (`frontmatterPatchToMemberUpdate`) RBAC yetki kurallarıyla doğrudan `.kalem/members.json`'a yazılır; kullanıcıların eklediği özel Base sütunları `member.customFields` altında kalıcı saklanır.
+- **Native `BaseView` Tabanlı `MembersView` & Bases Paneli (`MembersView.tsx`, `BaseView.tsx`, `SideBar.tsx`, `App.tsx`):**
+  - `Üyeler` sekmesi artık doğrudan Kalemlique'in kendi `BaseView` motoru üzerinde çalışır (Tablo, Kanban, Galeri, Liste, Filtre, Sıralama, Gruplama, Sütun Sabitleme, Hesaplamalar ve özel sütun ekleme); bir üyeye tıklandığında RBAC korumalı üye düzenleme/avatar/imleç rengi penceresi açılır.
+  - Sol **Bases** panelinde Ekip Vault'lar için **`Üyeler` (`TEAM`)** Vault Base'i en üstte birinci sınıf Base olarak listelenir.
+- **Testler (`tests/team.test.ts`):** `.kalem/members.base` otomatik üretimi, Kişisel Vault izolasyonu, özel sütun (`customFields`) kalıcılığı ve çift yönlü Base ↔ `members.json` senkronizasyonu doğrulandı (61/61 test geçti).
+
 ### 2026-12-14 — Kişisel ↔ Ekip Vault Geçiş Onay Penceresi ("Emin misin?") & Yalnızca Ekip Vault'ta Açılan Ekip Özellikleri (`feat/team-collaboration`)
 - **Onay Penceresi (`src/components/common/VaultKindConfirmModal.tsx`):**
   - Hem **Ayarlar → Vaultlar** kartlarındaki doğrudan `Kişisel | Ekip` anahtarı ve profil düzenleme formu, hem de **Ekip & Kimlik** içindeki mod geçişi artık uygulamadan önce **"Emin misin?"** onay penceresi açar ve hangi ayar/özelliklerin değişeceğini (`.kalem/team.json` & `.kalem/members.json`, otomatik Sahip kaydı, yetki kilitleri ve disk koruma bilgisi) açıkça listeler.

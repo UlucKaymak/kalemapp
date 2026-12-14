@@ -1369,16 +1369,43 @@ export const SideBar: React.FC<SideBarProps> = ({
       {/* ================= DATABASES PANEL ================= */}
       {activePanel === 'databases' && (
         <div className="flex-1 flex flex-col min-h-0 px-3 pb-3">
-          <button
-            type="button"
-            onClick={() => onCreateDatabase()}
-            className="w-full mb-3 py-1.5 px-3 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer transition"
-          >
-            <Plus size={13} />
-            Yeni Base
-          </button>
+          {canEditContent && (
+            <button
+              type="button"
+              onClick={() => onCreateDatabase()}
+              className="w-full mb-3 py-1.5 px-3 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer transition"
+            >
+              <Plus size={13} />
+              {isEn ? 'New Base' : 'Yeni Base'}
+            </button>
+          )}
 
           <div className="flex-1 overflow-y-auto space-y-1.5">
+            {vaultKind === 'team' && onOpenMembers && (
+              <button
+                type="button"
+                onClick={() => onOpenMembers()}
+                className={`w-full text-left p-2.5 rounded border transition cursor-pointer ${
+                  activeTabId === 'members:main'
+                    ? 'bg-[var(--vsc-active)] border-[var(--accent-border)]'
+                    : 'bg-[var(--vsc-editor-bg)]/50 border-[var(--vsc-border)] hover:border-[var(--vsc-border-strong)]'
+                }`}
+              >
+                <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
+                  <Users size={14} className="text-[var(--accent)] shrink-0" />
+                  <span className="truncate flex-1">
+                    {isEn ? 'Members' : 'Üyeler'}
+                  </span>
+                  <span className="text-[9.5px] font-mono-code px-1 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold">
+                    TEAM
+                  </span>
+                </div>
+                <div className="text-[11px] text-[var(--text-muted)] mt-1">
+                  {members.filter((m) => m.status !== 'archived').length}{' '}
+                  {isEn ? 'members · Vault Base' : 'üye · Vault Base'}
+                </div>
+              </button>
+            )}
             {databases.map((db) => {
               const count = notes.filter((n) => noteMatchesBase(n, db)).length;
               const isActive = activeTabId === `db:${db.id}`;

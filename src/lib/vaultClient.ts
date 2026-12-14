@@ -45,6 +45,11 @@ import {
   serializeBaseFileContent,
 } from '@shared/baseEngine';
 import {
+  createDefaultMembersBaseConfig,
+  MEMBERS_BASE_ID,
+  MEMBERS_BASE_SOURCE_FOLDER,
+} from '@shared/membersBase';
+import {
   DEFAULT_BASE_PROPERTIES,
   getStarterVaultFiles,
 } from '../../electron/starterVault';
@@ -489,9 +494,33 @@ function createBrowserFallbackAPI(): KalemAPI {
       .map(([tag, count]) => ({ tag, count }))
       .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, 'tr'));
 
+    const loadBrowserMembersBase = (): BaseConfig | undefined => {
+      if (!teamConfig.enabled) return undefined;
+      try {
+        const raw = localStorage.getItem('kalem_browser_members_base');
+        if (raw) {
+          const parsed = JSON.parse(raw) as BaseConfig;
+          if (parsed && Array.isArray(parsed.properties) && Array.isArray(parsed.views)) {
+            return {
+              ...parsed,
+              id: MEMBERS_BASE_ID,
+              filePath: MEMBERS_BASE_ID,
+              sourceFolder: MEMBERS_BASE_SOURCE_FOLDER,
+              systemKind: 'members',
+            };
+          }
+        }
+      } catch {
+        // ignore
+      }
+      return createDefaultMembersBaseConfig('tr', teamConfig.teamName);
+    };
+
+    const membersBase = loadBrowserMembersBase();
+
     return {
       vaultPath: 'Tarayıcı Önizleme Vault',
-      vaultName: 'Kalem Vault',
+      vaultName: 'Kalemlique Vault',
       tree: roots,
       notes,
       canvases,
@@ -499,6 +528,7 @@ function createBrowserFallbackAPI(): KalemAPI {
       databases: bases,
       members,
       teamConfig,
+      membersBase,
       mentions,
       backlinks,
       allTags,
@@ -572,7 +602,7 @@ function createBrowserFallbackAPI(): KalemAPI {
       const kind: VaultKind = tc.enabled ? 'team' : 'personal';
       return {
         vaultPath: 'Tarayıcı Önizleme Vault',
-        vaultName: 'Kalem Vault',
+        vaultName: 'Kalemlique Vault',
         vaultKind: kind,
       };
     },
@@ -582,7 +612,7 @@ function createBrowserFallbackAPI(): KalemAPI {
       return [
         {
           id: `${kind}:browser`,
-          name: 'Kalem Vault',
+          name: 'Kalemlique Vault',
           kind,
           path: 'Tarayıcı Önizleme Vault',
           lastOpenedAt: Date.now(),
@@ -599,7 +629,7 @@ function createBrowserFallbackAPI(): KalemAPI {
       return [
         {
           id: `${kind}:${payload.newPath || payload.path}`,
-          name: payload.name || 'Kalem Vault',
+          name: payload.name || 'Kalemlique Vault',
           kind,
           path: payload.newPath || payload.path,
           lastOpenedAt: Date.now(),
@@ -1200,7 +1230,7 @@ function createBrowserFallbackAPI(): KalemAPI {
     applyUpdate: async () => ({
       ok: false,
       mode: 'release',
-      error: 'Self-update is only available in the Kalem desktop app.',
+      error: 'Self-update is only available in the Kalemlique desktop app.',
       logs: [],
     }),
     relaunchApp: async () => {
@@ -1220,7 +1250,7 @@ function createBrowserFallbackAPI(): KalemAPI {
       const created: LocalUserProfile = {
         userId: `usr_${Math.random().toString(36).slice(2, 10)}${now.toString(36).slice(-4)}`,
         username: 'kalemuser',
-        displayName: 'Kalem User',
+        displayName: 'Kalemlique User',
         color: 'terracotta',
         createdAt: now,
         updatedAt: now,
@@ -1237,7 +1267,7 @@ function createBrowserFallbackAPI(): KalemAPI {
         cur = null;
       }
       const now = Date.now();
-      const displayName = payload.displayName.trim() || cur?.displayName || 'Kalem User';
+      const displayName = payload.displayName.trim() || cur?.displayName || 'Kalemlique User';
       const username =
         slugifyHandle(payload.username?.trim() || displayName) ||
         cur?.username ||
@@ -1296,7 +1326,7 @@ function createBrowserFallbackAPI(): KalemAPI {
         : {
             userId: `usr_${Math.random().toString(36).slice(2, 10)}`,
             username: 'kalemuser',
-            displayName: 'Kalem User',
+            displayName: 'Kalemlique User',
             color: 'terracotta',
             createdAt: now,
             updatedAt: now,
@@ -1320,6 +1350,17 @@ function createBrowserFallbackAPI(): KalemAPI {
       list.push(pending);
       localStorage.setItem('kalem_browser_members', JSON.stringify(list));
       return pending;
+    },
+    saveMembersBase: async (config) => {
+      const normalized: BaseConfig = {
+        ...config,
+        id: MEMBERS_BASE_ID,
+        filePath: MEMBERS_BASE_ID,
+        sourceFolder: MEMBERS_BASE_SOURCE_FOLDER,
+        systemKind: 'members',
+      };
+      localStorage.setItem('kalem_browser_members_base', JSON.stringify(normalized));
+      return normalized;
     },
     listMembers: async () => scan().members,
     createMember: async (payload) => {
@@ -1348,6 +1389,7 @@ function createBrowserFallbackAPI(): KalemAPI {
         status: payload.status || 'active',
         joinedAt: Date.now(),
         noteId: payload.noteId?.trim() || undefined,
+        customFields: payload.customFields ? { ...payload.customFields } : undefined,
       };
       list.push(created);
       localStorage.setItem('kalem_browser_members', JSON.stringify(list));
@@ -1386,6 +1428,10 @@ function createBrowserFallbackAPI(): KalemAPI {
         color: payload.color?.trim() || cur.color,
         avatar: payload.avatar !== undefined ? payload.avatar.trim() || undefined : cur.avatar,
         noteId: payload.noteId !== undefined ? payload.noteId.trim() || undefined : cur.noteId,
+        customFields:
+          payload.customFields !== undefined
+            ? { ...payload.customFields }
+            : cur.customFields,
       };
       list[idx] = updated;
       localStorage.setItem('kalem_browser_members', JSON.stringify(list));

@@ -9,16 +9,24 @@ import {
   deleteMember,
   ensureBootstrapOwner,
   listMembers,
+  readMembersBase,
   readMembersFile,
   readTeamConfig,
   requestJoinTeam,
   scanVault,
   syncUserProfileToVaultMembers,
   updateMember,
+  writeMembersBase,
   writeTeamConfig,
 } from '../electron/vaultService';
 import { getRawPropertyValue } from '../shared/baseEngine';
 import { isValidUsername, sanitizeUsernameInput } from '../shared/frontmatter';
+import {
+  frontmatterPatchToMemberUpdate,
+  MEMBERS_BASE_ID,
+  MEMBERS_BASE_SOURCE_FOLDER,
+  memberToVirtualNote,
+} from '../shared/membersBase';
 import type { BasePropertyDef, MemberProfile, NoteSummary } from '../shared/types';
 import {
   applyAutoAuthorOnCreate,
@@ -231,6 +239,56 @@ describe('Per-Vault .kalem/members.json & Team Config', () => {
     const syncedOwner = updatedList.find((m) => m.userId === 'usr_owner01');
     expect(syncedOwner?.name).toBe('Uluç K.');
     expect(syncedOwner?.handle).toBe('uluck');
+  });
+
+  it('auto-generates a vault-specific .kalem/members.base with views and persists custom columns on members', async () => {
+    const personalVault = await makeTempVault();
+    const teamVault = await makeTempVault();
+
+    // Personal Vault has no membersBase
+    const personalScan = await scanVault(personalVault);
+    expect(personalScan.membersBase).toBeUndefined();
+
+    // Enabling Team Vault generates .kalem/members.base automatically
+    await writeTeamConfig(teamVault, { enabled: true, teamName: 'Studio' }, 'tr');
+    const teamScan = await scanVault(teamVault);
+    expect(teamScan.membersBase).toBeDefined();
+    expect(teamScan.membersBase?.id).toBe(MEMBERS_BASE_ID);
+    expect(teamScan.membersBase?.systemKind).toBe('members');
+    expect(teamScan.membersBase?.views.length).toBeGreaterThanOrEqual(4);
+
+    // Customizing the Vault's Members Base (adding a custom column "departman") persists in .kalem/members.base
+    const nextBase = {
+      ...teamScan.membersBase!,
+      properties: [
+        ...teamScan.membersBase!.properties,
+        { key: 'departman', label: 'Departman', type: 'text' as const },
+      ],
+    };
+    await writeMembersBase(teamVault, nextBase, 'tr');
+    const reloadedBase = await readMembersBase(teamVault, 'tr');
+    expect(reloadedBase.properties.some((p) => p.key === 'departman')).toBe(true);
+
+    // Updating a member via Base frontmatter patch updates both core fields and customFields
+    const m = await createMember(teamVault, {
+      name: 'Deniz',
+      handle: 'deniz',
+      permission: 'owner',
+    });
+    const virtual = memberToVirtualNote(m);
+    expect(virtual.folder).toBe(MEMBERS_BASE_SOURCE_FOLDER);
+    expect(virtual.frontmatter.handle).toBe('deniz');
+
+    const patchPayload = frontmatterPatchToMemberUpdate(m, {
+      email: 'deniz@studio.dev',
+      departman: 'Tasarım',
+    });
+    const updated = await updateMember(teamVault, patchPayload);
+    expect(updated?.email).toBe('deniz@studio.dev');
+    expect(updated?.customFields?.departman).toBe('Tasarım');
+
+    const virtualAfter = memberToVirtualNote(updated!);
+    expect(virtualAfter.frontmatter.departman).toBe('Tasarım');
   });
 });
 
