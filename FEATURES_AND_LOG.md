@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Saved Vaults Personal / Team Ayrımı Edit Bölümüne Taşındı
+- `src/components/vscode/SettingsView.tsx` güncellendi:
+  - Kayıtlı Vault satırlarındaki gereksiz doğrudan `Personal | Team` geçiş düğmeleri kaldırılarak satırlar sadeleştirildi (yalnızca mevcut türü gösteren rozet kaldı).
+  - Personal / Team geçişi tamamen her Vault'un **Düzenle (`Edit`)** bölümüne toplandı ve açıklayıcı iki kartlı (`Personal` yerel kasa / `Team` üyeler ve canlı senkron) seçiciye dönüştürüldü.
+
 ### 2026-12-14 — Sayfa Başlığından Yazarken İlk Gömülü Base / Galeri Bloğunun Silinmesi Düzeltildi
 - `src/components/editor/blockOps.ts` ve `src/components/editor/NoteEditor.tsx` güncellendi:
   - Sayfanın ilk bloğu metin dışı bir atom blok (`inlineBase` Galeri/Tablo, görsel, medya, dosya vb.) olduğunda başlıktan `Enter` veya `↓` tuşuyla gövdeye geçerken `focus('start')` tüm belgeyi kapsayan bir `AllSelection` oluşturuyor ve yazılan ilk harf gömülü bloğu siliyordu.

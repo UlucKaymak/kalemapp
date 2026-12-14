@@ -1496,7 +1496,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     const commitEdit = () => {
                       const nextName = editingProfileName.trim() || prof.name;
                       const nextPath = editingProfileNewPath.trim() || prof.path;
-                      if (editingProfileKind !== prof.kind) {
+                      const currentKind: VaultKind = prof.kind === 'team' ? 'team' : 'personal';
+                      if (editingProfileKind !== currentKind) {
                         setPendingKindChange({
                           path: prof.path,
                           vaultName: nextName,
@@ -1574,34 +1575,66 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               </div>
                             </div>
 
-                            <div className="space-y-1">
+                            <div className="space-y-1.5">
                               <label className="block text-[11px] font-medium text-[var(--text-muted)]">
                                 {isEn ? 'Workspace Type' : 'Vault Türü'}
                               </label>
-                              <div className="inline-flex rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] p-0.5 gap-0.5">
+                              <div className="grid grid-cols-2 gap-1.5">
                                 <button
                                   type="button"
                                   onClick={() => setEditingProfileKind('personal')}
-                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11.5px] transition cursor-pointer ${
+                                  className={`flex items-start gap-2 px-2.5 py-2 rounded-md border text-left transition cursor-pointer ${
                                     editingProfileKind === 'personal'
-                                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
-                                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                                      : 'border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-secondary)] hover:border-[var(--text-muted)] hover:text-[var(--text-primary)]'
                                   }`}
                                 >
-                                  <HardDrive size={11} />
-                                  <span>{t('common.personal')}</span>
+                                  <HardDrive
+                                    size={13}
+                                    className={`mt-0.5 shrink-0 ${
+                                      editingProfileKind === 'personal'
+                                        ? 'text-[var(--accent)]'
+                                        : 'text-[var(--text-muted)]'
+                                    }`}
+                                  />
+                                  <div className="min-w-0">
+                                    <div className="text-[11.5px] font-semibold leading-tight">
+                                      {t('common.personal')}
+                                    </div>
+                                    <div className="text-[10px] text-[var(--text-muted)] leading-snug mt-0.5">
+                                      {isEn
+                                        ? '100% local, single-user disk vault'
+                                        : '%100 yerel, tek kullanıcılı kasa'}
+                                    </div>
+                                  </div>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setEditingProfileKind('team')}
-                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11.5px] transition cursor-pointer ${
+                                  className={`flex items-start gap-2 px-2.5 py-2 rounded-md border text-left transition cursor-pointer ${
                                     editingProfileKind === 'team'
-                                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
-                                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                                      : 'border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-secondary)] hover:border-[var(--text-muted)] hover:text-[var(--text-primary)]'
                                   }`}
                                 >
-                                  <Users size={11} />
-                                  <span>{t('common.team')}</span>
+                                  <Users
+                                    size={13}
+                                    className={`mt-0.5 shrink-0 ${
+                                      editingProfileKind === 'team'
+                                        ? 'text-[var(--accent)]'
+                                        : 'text-[var(--text-muted)]'
+                                    }`}
+                                  />
+                                  <div className="min-w-0">
+                                    <div className="text-[11.5px] font-semibold leading-tight">
+                                      {t('common.team')}
+                                    </div>
+                                    <div className="text-[10px] text-[var(--text-muted)] leading-snug mt-0.5">
+                                      {isEn
+                                        ? 'Members, roles & real-time sync'
+                                        : 'Üyeler, roller ve canlı senkron'}
+                                    </div>
+                                  </div>
                                 </button>
                               </div>
                             </div>
@@ -1672,57 +1705,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             </div>
 
                             <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-                              {/* Direct Personal <-> Team Vault Switcher (Confirmation-Gated) */}
-                              <div
-                                className="inline-flex rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] p-0.5 gap-0.5"
-                                title={
-                                  isEn
-                                    ? 'Switch between Personal and Team Vault'
-                                    : 'Kişisel ve Ekip Vault arasında geçiş yap'
-                                }
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (prof.kind !== 'personal') {
-                                      setPendingKindChange({
-                                        path: prof.path,
-                                        vaultName: prof.name,
-                                        targetKind: 'personal',
-                                      });
-                                    }
-                                  }}
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] transition cursor-pointer ${
-                                    prof.kind !== 'team'
-                                      ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-semibold'
-                                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                                  }`}
-                                >
-                                  <HardDrive size={10} />
-                                  <span>{t('common.personal')}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (prof.kind !== 'team') {
-                                      setPendingKindChange({
-                                        path: prof.path,
-                                        vaultName: prof.name,
-                                        targetKind: 'team',
-                                      });
-                                    }
-                                  }}
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] transition cursor-pointer ${
-                                    prof.kind === 'team'
-                                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-semibold'
-                                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                                  }`}
-                                >
-                                  <Users size={10} />
-                                  <span>{t('common.team')}</span>
-                                </button>
-                              </div>
-
                               {isCurrent && prof.kind === 'team' && onOpenMembers && (
                                 <button
                                   type="button"
