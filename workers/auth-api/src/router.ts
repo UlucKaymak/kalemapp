@@ -1,6 +1,7 @@
 import {
   deriveUserIdFromPublicKey,
   generateNonce,
+  generateReadableId,
   generateSecureId,
   generateSessionToken,
   sha256Hex,
@@ -566,7 +567,7 @@ export async function handleServerlessRequest(
         url.searchParams.get('invite') ||
         ''
       ).trim();
-      const validSpace = /^!spc_[a-z0-9_-]{6,32}:[a-z0-9.:\[\]-]+$/i.test(decodedSpaceId);
+      const validSpace = /^!spc_[a-z0-9_-]{4,48}:[a-z0-9.:\[\]-]+$/i.test(decodedSpaceId);
       const validCode = /^inv_[a-z0-9_-]{4,64}$/i.test(rawCode) ? rawCode : null;
 
       let spaceName: string | null = null;
@@ -921,8 +922,20 @@ export async function handleServerlessRequest(
       const joinPolicy = VALID_JOIN_POLICIES.has(String(body.joinPolicy || ''))
         ? String(body.joinPolicy)
         : 'request_approval';
-      const localId = generateSecureId('spc', 6);
-      const spaceId = `!${localId}:${host}`;
+
+      // Generate a unique human-readable Teamspace ID (e.g. !spc_amber-fox-482:<host>)
+      let localId = generateReadableId('spc', 3);
+      let spaceId = `!${localId}:${host}`;
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        const collision = await env.DB.prepare(
+          'SELECT 1 AS hit FROM teamspaces WHERE space_id = ? LIMIT 1'
+        )
+          .bind(spaceId)
+          .first<{ hit: number }>();
+        if (!collision) break;
+        localId = generateReadableId('spc', attempt >= 3 ? 4 : 3);
+        spaceId = `!${localId}:${host}`;
+      }
       const now = Date.now();
 
       await env.DB.prepare(
@@ -1352,7 +1365,7 @@ export async function handleServerlessRequest(
             : INVITE_TTL_MS;
 
         const now = Date.now();
-        const code = generateSecureId('inv', 6);
+        const code = generateReadableId('inv', 4);
         const expiresAt = now + ttlMs;
 
         await env.DB.prepare(
@@ -1398,28 +1411,30 @@ export async function handleServerlessRequest(
           userId?: string;
           permission?: string;
         }>(request);
-        const targetUserId = String(body.userId || '').trim();
+        const rawLookup = String(body.userId || '').trim();
+        const normalizedHandle = rawLookup.replace(/^@/, '').toLowerCase();
         const permission = VALID_PERMISSIONS.has(String(body.permission || ''))
           ? String(body.permission)
           : 'editor';
-        if (!targetUserId) {
-          return errorJson('User ID is required.', 400, 'MISSING_USER_ID');
+        if (!rawLookup) {
+          return errorJson('User ID or @username is required.', 400, 'MISSING_USER_ID');
         }
         if (permission === 'owner' && myMembership.permission !== 'owner') {
           return errorJson('Only an Owner can assign Owner role.', 403, 'FORBIDDEN');
         }
         const targetIdentity = await env.DB.prepare(
-          'SELECT * FROM identities WHERE user_id = ? LIMIT 1'
+          'SELECT * FROM identities WHERE user_id = ? OR LOWER(username) = ? LIMIT 1'
         )
-          .bind(targetUserId)
+          .bind(rawLookup, normalizedHandle)
           .first<IdentityRow>();
         if (!targetIdentity) {
           return errorJson(
-            'User ID not found on this server yet. Share an invite code instead.',
+            'User ID or @username not found on this server yet. Share an invite code instead.',
             404,
             'USER_NOT_FOUND'
           );
         }
+        const targetUserId = targetIdentity.user_id;
 
         const now = Date.now();
         await env.DB.prepare(

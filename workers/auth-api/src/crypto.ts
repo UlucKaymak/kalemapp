@@ -64,6 +64,39 @@ export function generateOtpCode(): string {
   return String(value % max).padStart(6, '0');
 }
 
+const READABLE_ADJECTIVES = [
+  'amber', 'bright', 'calm', 'cedar', 'clear', 'coral', 'crisp', 'dusk',
+  'ember', 'fern', 'fine', 'fresh', 'gentle', 'gilded', 'golden', 'grand',
+  'green', 'happy', 'ivory', 'jade', 'keen', 'kind', 'light', 'lively',
+  'lunar', 'maple', 'mellow', 'mint', 'misty', 'mossy', 'noble', 'nordic',
+  'ochre', 'olive', 'opal', 'pale', 'peach', 'pine', 'plain', 'plush',
+  'pure', 'quiet', 'rapid', 'rosy', 'ruby', 'sage', 'sandy', 'serene',
+  'silver', 'sleek', 'smart', 'smooth', 'soft', 'solar', 'solid', 'still',
+  'sunny', 'swift', 'terra', 'tidal', 'velvet', 'vivid', 'warm', 'wild',
+] as const;
+
+const READABLE_NOUNS = [
+  'acorn', 'arch', 'atlas', 'badge', 'bay', 'beam', 'birch', 'bird',
+  'bloom', 'brook', 'cairn', 'canvas', 'canyon', 'chalk', 'clay', 'cloud',
+  'comet', 'cove', 'crane', 'crest', 'dawn', 'delta', 'dune', 'falcon',
+  'field', 'finch', 'fjord', 'flame', 'flint', 'flora', 'folio', 'forest',
+  'fox', 'garden', 'glade', 'grove', 'harbor', 'haven', 'heron', 'hill',
+  'ink', 'island', 'lark', 'leaf', 'linen', 'lodge', 'meadow', 'mesa',
+  'mill', 'moon', 'nest', 'oak', 'oasis', 'otter', 'owl', 'paper',
+  'peak', 'pebble', 'pen', 'plume', 'pond', 'quill', 'reed', 'ridge',
+] as const;
+
+export function generateReadableId(prefix: string, digits = 3): string {
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  const adj = READABLE_ADJECTIVES[bytes[0] % READABLE_ADJECTIVES.length];
+  const noun = READABLE_NOUNS[bytes[1] % READABLE_NOUNS.length];
+  const mod = Math.pow(10, Math.max(2, Math.min(6, digits)));
+  const rawNum = ((bytes[2] << 8) | bytes[3]) % mod;
+  const numStr = String(rawNum).padStart(digits, '0');
+  return `${prefix}_${adj}-${noun}-${numStr}`;
+}
+
 export async function sha256Hex(input: string | Uint8Array): Promise<string> {
   const data = typeof input === 'string' ? new TextEncoder().encode(input) : input;
   const digest = await crypto.subtle.digest('SHA-256', data as BufferSource);

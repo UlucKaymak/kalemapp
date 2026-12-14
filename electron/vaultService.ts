@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { generateHumanReadableId } from '../shared/teamspace';
 import type {
   BacklinkEntry,
   BaseConfig,
@@ -1943,7 +1944,7 @@ export async function inviteMemberByEmail(
   );
 
   const permission = normalizePermission(payload.permission, 'editor');
-  const inviteToken = `inv_${crypto.randomBytes(6).toString('hex')}`;
+  const inviteToken = generateHumanReadableId('inv', 4);
   const invitedBy = inviter?.displayName || inviter?.username || undefined;
   const now = Date.now();
 

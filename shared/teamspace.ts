@@ -11,6 +11,56 @@ export const DEFAULT_HOMESERVER_HOST =
   'kalemlique-auth-api.uluckaymak.workers.dev';
 export const DEFAULT_HOMESERVER_URL = `https://${DEFAULT_HOMESERVER_HOST}`;
 
+const READABLE_ADJECTIVES = [
+  'amber', 'bright', 'calm', 'cedar', 'clear', 'coral', 'crisp', 'dusk',
+  'ember', 'fern', 'fine', 'fresh', 'gentle', 'gilded', 'golden', 'grand',
+  'green', 'happy', 'ivory', 'jade', 'keen', 'kind', 'light', 'lively',
+  'lunar', 'maple', 'mellow', 'mint', 'misty', 'mossy', 'noble', 'nordic',
+  'ochre', 'olive', 'opal', 'pale', 'peach', 'pine', 'plain', 'plush',
+  'pure', 'quiet', 'rapid', 'rosy', 'ruby', 'sage', 'sandy', 'serene',
+  'silver', 'sleek', 'smart', 'smooth', 'soft', 'solar', 'solid', 'still',
+  'sunny', 'swift', 'terra', 'tidal', 'velvet', 'vivid', 'warm', 'wild',
+] as const;
+
+const READABLE_NOUNS = [
+  'acorn', 'arch', 'atlas', 'badge', 'bay', 'beam', 'birch', 'bird',
+  'bloom', 'brook', 'cairn', 'canvas', 'canyon', 'chalk', 'clay', 'cloud',
+  'comet', 'cove', 'crane', 'crest', 'dawn', 'delta', 'dune', 'falcon',
+  'field', 'finch', 'fjord', 'flame', 'flint', 'flora', 'folio', 'forest',
+  'fox', 'garden', 'glade', 'grove', 'harbor', 'haven', 'heron', 'hill',
+  'ink', 'island', 'lark', 'leaf', 'linen', 'lodge', 'meadow', 'mesa',
+  'mill', 'moon', 'nest', 'oak', 'oasis', 'otter', 'owl', 'paper',
+  'peak', 'pebble', 'pen', 'plume', 'pond', 'quill', 'reed', 'ridge',
+] as const;
+
+/**
+ * Generates a memorable human-readable ID such as `spc_amber-fox-482` or `inv_warm-clay-3912`.
+ */
+export function generateHumanReadableId(prefix: string, digits = 3): string {
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  const adj = READABLE_ADJECTIVES[bytes[0] % READABLE_ADJECTIVES.length];
+  const noun = READABLE_NOUNS[bytes[1] % READABLE_NOUNS.length];
+  const mod = Math.pow(10, Math.max(2, Math.min(6, digits)));
+  const rawNum = ((bytes[2] << 8) | bytes[3]) % mod;
+  const numStr = String(rawNum).padStart(digits, '0');
+  const cleanPrefix = prefix.trim().replace(/_+$/, '');
+  return cleanPrefix ? `${cleanPrefix}_${adj}-${noun}-${numStr}` : `${adj}-${noun}-${numStr}`;
+}
+
+/**
+ * Returns a short copyable display slug (e.g. `amber-fox-482`) for default-host spaces,
+ * or the full `!spc_<id>:<host>` address for custom self-hosted servers.
+ */
+export function formatShortTeamspaceId(spaceId: string): string {
+  const parsed = parseTeamspaceAddress(spaceId);
+  if (!parsed) return spaceId;
+  if (parsed.host === DEFAULT_HOMESERVER_HOST) {
+    return parsed.localId.replace(/^spc_/, '');
+  }
+  return parsed.spaceId;
+}
+
 export function isLocalHostName(host: string): boolean {
   const lower = host.toLowerCase();
   const hostname = lower.startsWith('[')
@@ -102,26 +152,51 @@ export function parseTeamspaceAddress(raw: string): ParsedTeamspaceAddress | nul
   } else if (/\s+/.test(input)) {
     const parts = input.split(/\s+/).filter(Boolean);
     candidate = parts[0];
-    if (parts[1] && /^inv_[a-z0-9_-]{4,}$/i.test(parts[1])) {
-      inviteCode = parts[1];
+    if (parts[1]) {
+      if (/^inv_[a-z0-9_-]{4,64}$/i.test(parts[1])) {
+        inviteCode = parts[1].toLowerCase();
+      } else if (/^[a-z]+-[a-z]+-\d{2,6}$/i.test(parts[1])) {
+        inviteCode = `inv_${parts[1].toLowerCase()}`;
+      }
     }
   }
 
-  const match = /^!(spc_[a-z0-9_-]{6,32}):(.+)$/i.exec(candidate);
-  if (!match) return null;
+  // Full Matrix-style address: !spc_<slug-or-hex>:<host>
+  const fullMatch = /^!(spc_[a-z0-9_-]{4,48}):(.+)$/i.exec(candidate);
+  if (fullMatch) {
+    const localId = fullMatch[1].toLowerCase();
+    const host = normalizeHomeserverHost(fullMatch[2]);
+    if (!host) return null;
 
-  const localId = match[1].toLowerCase();
-  const host = normalizeHomeserverHost(match[2]);
-  if (!host) return null;
+    return {
+      spaceId: `!${localId}:${host}`,
+      localId,
+      host,
+      apiUrl: hostToApiUrl(host),
+      wsUrl: hostToWsUrl(host),
+      inviteCode,
+    };
+  }
 
-  return {
-    spaceId: `!${localId}:${host}`,
-    localId,
-    host,
-    apiUrl: hostToApiUrl(host),
-    wsUrl: hostToWsUrl(host),
-    inviteCode,
-  };
+  // Short human-readable form on default homeserver: "amber-fox-482", "spc_amber-fox-482", or "!spc_amber-fox-482"
+  const shortMatch =
+    /^!?(?:spc_)?([a-z]+-[a-z]+-\d{2,6})$/i.exec(candidate) ||
+    /^!?(spc_[a-z0-9_-]{6,48})$/i.exec(candidate);
+  if (shortMatch) {
+    const rawSlug = shortMatch[1].toLowerCase();
+    const localId = rawSlug.startsWith('spc_') ? rawSlug : `spc_${rawSlug}`;
+    const host = DEFAULT_HOMESERVER_HOST;
+    return {
+      spaceId: `!${localId}:${host}`,
+      localId,
+      host,
+      apiUrl: hostToApiUrl(host),
+      wsUrl: hostToWsUrl(host),
+      inviteCode,
+    };
+  }
+
+  return null;
 }
 
 export function formatTeamspaceJoinLink(

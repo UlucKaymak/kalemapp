@@ -18,8 +18,10 @@ import {
 } from '../electron/teamspaceService';
 import {
   buildEd25519AuthMessage,
+  formatShortTeamspaceId,
   formatTeamspaceJoinLink,
   formatTeamspaceWebJoinLink,
+  generateHumanReadableId,
   isSyncableAssetPath,
   isSyncableVaultPath,
   parseTeamspaceAddress,
@@ -220,6 +222,17 @@ function createMockTeamspaceEnv(): {
             const row = identities.find((i) => i.user_id === String(p[0]));
             return (row ? { ...row } : null) as T | null;
           }
+          if (
+            s ===
+            'SELECT * FROM identities WHERE user_id = ? OR LOWER(username) = ? LIMIT 1'
+          ) {
+            const row = identities.find(
+              (i) =>
+                i.user_id === String(p[0]) ||
+                i.username.toLowerCase() === String(p[1]).toLowerCase()
+            );
+            return (row ? { ...row } : null) as T | null;
+          }
           if (s === 'SELECT user_id FROM identities WHERE username = ? LIMIT 1') {
             const row = identities.find((i) => i.username === String(p[0]));
             return (row ? { user_id: row.user_id } : null) as T | null;
@@ -246,10 +259,14 @@ function createMockTeamspaceEnv(): {
           }
           if (
             s === 'SELECT * FROM teamspaces WHERE space_id = ? LIMIT 1' ||
-            s === 'SELECT name FROM teamspaces WHERE space_id = ? LIMIT 1'
+            s === 'SELECT name FROM teamspaces WHERE space_id = ? LIMIT 1' ||
+            s === 'SELECT 1 AS hit FROM teamspaces WHERE space_id = ? LIMIT 1'
           ) {
             const row = spaces.find((x) => x.space_id === String(p[0]));
-            return (row ? { ...row } : null) as T | null;
+            if (!row) return null;
+            return (
+              s.startsWith('SELECT 1 AS hit') ? { hit: 1 } : { ...row }
+            ) as T | null;
           }
           if (
             s ===
@@ -620,6 +637,23 @@ describe('Ed25519 Recovery Key & Matrix-Style Teamspace ID Parsing', () => {
     const local = parseTeamspaceAddress('!spc_1234567890ab:127.0.0.1:8787');
     expect(local?.apiUrl).toBe('http://127.0.0.1:8787');
     expect(local?.wsUrl).toBe('ws://127.0.0.1:8787');
+
+    // Human-readable adjective-noun IDs & short form support
+    const readableSpc = generateHumanReadableId('spc', 3);
+    expect(readableSpc).toMatch(/^spc_[a-z]+-[a-z]+-\d{3}$/);
+    const readableInv = generateHumanReadableId('inv', 4);
+    expect(readableInv).toMatch(/^inv_[a-z]+-[a-z]+-\d{4}$/);
+
+    const shortParsed = parseTeamspaceAddress('amber-fox-482 warm-clay-3912');
+    expect(shortParsed).toMatchObject({
+      spaceId: '!spc_amber-fox-482:kalemlique-auth-api.uluckaymak.workers.dev',
+      localId: 'spc_amber-fox-482',
+      inviteCode: 'inv_warm-clay-3912',
+    });
+    expect(formatShortTeamspaceId(shortParsed!.spaceId)).toBe('amber-fox-482');
+    expect(formatShortTeamspaceId('!spc_amber-fox-482:127.0.0.1:8787')).toBe(
+      '!spc_amber-fox-482:127.0.0.1:8787'
+    );
   });
 
   it('validates Auth / Homeserver URLs safely', () => {
@@ -660,7 +694,7 @@ describe('Serverless Ed25519 + Matrix-Style Teamspace Sync API', () => {
       space: { spaceId: string; name: string };
     };
     expect(space.spaceId).toMatch(
-      /^!spc_[a-f0-9]+:kalemlique-auth-api\.uluckaymak\.workers\.dev$/
+      /^!spc_[a-z]+-[a-z]+-\d{3,4}:kalemlique-auth-api\.uluckaymak\.workers\.dev$/
     );
 
     // 3. Owner pushes a Markdown note to the Durable Object TeamspaceRoom
@@ -693,7 +727,7 @@ describe('Serverless Ed25519 + Matrix-Style Teamspace Sync API', () => {
     const { invite } = (await invRes.json()) as {
       invite: { code: string; joinLink: string; appJoinLink: string };
     };
-    expect(invite.code).toMatch(/^inv_/);
+    expect(invite.code).toMatch(/^inv_[a-z]+-[a-z]+-\d{4}$/);
     expect(invite.joinLink).toMatch(
       /^https:\/\/kalemlique-auth-api\.uluckaymak\.workers\.dev\/join\//
     );
