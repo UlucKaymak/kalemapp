@@ -28,6 +28,7 @@ import { PropertyOptionsEditor, PropertyTypeIcon } from './BasePropertyCell';
 import { BaseDropdownSelect, ViewportPopover } from './BaseDropdownSelect';
 import {
   ArrowDown,
+  ArrowLeftRight,
   ArrowLeftToLine,
   ArrowRightToLine,
   ArrowUp,
@@ -934,8 +935,11 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                             </button>
                           </div>
                           {paired && (
-                            <div className="text-[10px] text-[var(--text-muted)] truncate">
-                              ↔ {paired.targetBase.name} · {paired.pairedProp.label}
+                            <div className="flex items-center gap-1 text-[10px] text-[var(--text-muted)] truncate">
+                              <ArrowLeftRight size={10.5} className="shrink-0 opacity-80" />
+                              <span className="truncate">
+                                {paired.targetBase.name} · {paired.pairedProp.label}
+                              </span>
                             </div>
                           )}
                         </div>

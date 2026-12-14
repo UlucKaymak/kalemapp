@@ -61,6 +61,7 @@ import {
   Copy,
   Fingerprint,
   ImagePlus,
+  Infinity as InfinityIcon,
   KeyRound,
   Link2,
   Loader2,
@@ -1095,10 +1096,15 @@ export const MembersView: React.FC<MembersViewProps> = ({
                                       >
                                         {isEn ? perm.labelEn : perm.labelTr}
                                       </span>
-                                      <span className="text-[10.5px] text-[var(--text-muted)] shrink-0">
-                                        {inv.maxUses > 0
-                                          ? `${inv.uses}/${inv.maxUses}`
-                                          : `${inv.uses}/∞`}
+                                      <span className="inline-flex items-center gap-0.5 text-[10.5px] text-[var(--text-muted)] shrink-0">
+                                        {inv.maxUses > 0 ? (
+                                          `${inv.uses}/${inv.maxUses}`
+                                        ) : (
+                                          <>
+                                            <span>{inv.uses}/</span>
+                                            <InfinityIcon size={11} />
+                                          </>
+                                        )}
                                       </span>
                                     </div>
                                     <div className="flex items-center gap-1 shrink-0">

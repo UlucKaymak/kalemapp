@@ -7,6 +7,7 @@ import { useI18n } from '@/lib/i18n';
 import { AppIcon } from '@/components/common/AppIcon';
 import {
   ArrowUpRight,
+  ArrowRight,
   Clock,
   FolderOpen,
   LayoutDashboard,
@@ -392,7 +393,8 @@ export const StartPageView: React.FC<StartPageViewProps> = ({
           >
             <SlidersHorizontal size={11.5} />
             <span className="font-mono-code text-[10.5px]">⌘N</span>
-            <span>→ {cmdNLabel}</span>
+            <ArrowRight size={10.5} className="opacity-70" />
+            <span>{cmdNLabel}</span>
           </button>
         </div>
       </div>

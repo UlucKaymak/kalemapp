@@ -130,6 +130,7 @@ import {
   AlignRight,
   ArrowDown,
   ArrowUp,
+  Ban,
   BetweenHorizontalEnd,
   BetweenHorizontalStart,
   BetweenVerticalEnd,
@@ -5778,7 +5779,7 @@ const NotionColorPickerContent: React.FC<{
                 }}
               >
                 {c.id === 'default' && (
-                  <span className="text-[10px] text-[var(--text-muted)]">∅</span>
+                  <Ban size={11} className="text-[var(--text-muted)]" />
                 )}
               </button>
             );

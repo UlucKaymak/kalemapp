@@ -67,6 +67,7 @@ import {
 } from '@/lib/markdown';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
+  Ban,
   Bold,
   Check,
   Code,
@@ -966,7 +967,11 @@ const CanvasActiveRichEditor: React.FC<{
                                   color: 'var(--text-primary)',
                                 }}
                               >
-                                {c.id === 'default' ? '∅' : 'A'}
+                                {c.id === 'default' ? (
+                                  <Ban size={11} className="text-[var(--text-muted)]" />
+                                ) : (
+                                  'A'
+                                )}
                               </button>
                             );
                           })}

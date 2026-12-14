@@ -25,6 +25,10 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Kalan Tüm Ham Unicode Sembol İkonları Lucide Vektör İkonlarıyla Değiştirildi
+- **`BasePropertyCell.tsx`, `BaseColumnHeaderMenu.tsx`, `CanvasRichTextEditor.tsx`, `NoteEditor.tsx`, `StartPageView.tsx`, `MembersView.tsx`:**
+  - Tüm `src/` taranarak UI içinde ikon yerine kullanılan ham Unicode glifler temizlendi: `№` → `IdCard`, `↔` → `ArrowLeftRight`, `∅` (renk sıfırlama) → `Ban`, `→` (`⌘N` kısayol satırı) → `ArrowRight`, `∞` (sınırsız davet sayacı) → `Infinity`.
+
 ### 2026-12-15 — Kapsamlı Base UX Yenilemesi (Ortak Görünümler, Takvim Sürükle-Bırak, Toplu İşlem, Sıfır Native `<select>` ve Güvenli Silme)
 - **Tam Sayfa & Gömülü Base Görünüm Birliği (`BaseBoardView.tsx`, `BaseGalleryView.tsx`, `BaseCalendarView.tsx`, `BaseView.tsx`, `InlineBaseNode.tsx`):**
   - Pano (Board), Galeri (Gallery) ve Takvim (Calendar) görünümleri `BaseView` ve `InlineBaseNode` arasındaki kod kopyalarından çıkarılıp ortak bileşenlere taşındı; artık tam sayfa ve gömülü Inline Base'ler %100 aynı yeteneklere sahip (Inline Board'da Sub-items, Inline Calendar'da gün içi `+` ekleme ve tarih özelliği seçici, Inline Gallery'de `+ Yeni Kart` ve HD kapak desteği).

@@ -68,6 +68,7 @@ import {
   Flag,
   GripVertical,
   Hash,
+  IdCard,
   Link2,
   List,
   Loader,
@@ -140,14 +141,7 @@ export const PropertyTypeIcon: React.FC<{
     case 'place':
       return <MapPin size={size} className={className} />;
     case 'id':
-      return (
-        <span
-          className={`inline-flex items-center justify-center font-semibold leading-none ${className}`}
-          style={{ fontSize: Math.max(10, size - 1), width: size, height: size }}
-        >
-          №
-        </span>
-      );
+      return <IdCard size={size} className={className} />;
     case 'tags':
       return <Hash size={size} className={className} />;
   }
