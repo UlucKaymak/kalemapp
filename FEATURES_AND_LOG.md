@@ -25,6 +25,14 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Base'lerde Aktif Filtrelere Göre Yeni Sayfa Oluşturma & Satır İçi Ad Düzenleme
+- **`shared/baseEngine.ts`, `tests/core.test.ts`:**
+  - `buildNewRecordFromFilters` motoru eklendi: hem tam sayfa Base'lerde (`BaseView`) hem de sayfa içi gömülü Base'lerde (`InlineBaseNode`, `filterStr` hızlı filtreleri dahil) `+ New` / `Yeni Not` / `Yeni Kart` / `Yeni kayıt` düğmesine basıldığında oluşturulan sayfa, aktif görünümün tüm filtre kurallarına (`status`, `select`, `priority`, `person`, `multi_select`, `tags`, `relation`, `checkbox`, `number` `=`/`>`/`<`, `date`, `text`, `title`, `is_empty`, `is_not_empty`, `not_equals`, `not_contains`) ve grup/sütun/takvim günü bağlamına uygun frontmatter ile oluşturulur.
+  - `matchesFilterRule` içinde `tags` filtrelerinin başındaki `#` işareti de normalize edildi; uçtan uca birim testleri eklendi (155/155 test geçti).
+- **`src/App.tsx`, `WorkspaceContext.tsx`, `BaseInlineTitleEditor.tsx`, `BaseView.tsx`, `InlineBaseNode.tsx`, `BaseTableView.tsx`, `BaseListView.tsx`:**
+  - Base içinden yeni kayıt oluşturulduğunda artık otomatik olarak Side Peek (yan panel) açılmıyor (`openPeek: false`); yeni satır/kart doğrudan yerinde açılıp satır içi başlık düzenleme (`BaseInlineTitleEditor`) odağıyla geliyor (`Enter` ile kaydet, `Esc` ile iptal, `New Page` başlığı otomatik seçili).
+  - Tablo ve Liste görünümlerinde herhangi bir kaydın adına (ör. `New Page`) tıklayarak doğrudan satır içi yeniden adlandırma yapılabilir; sayfayı yan panelde açmak için satır üzerindeki `Aç` (`Open`) düğmesi veya tam sekme için `⌘+Tık` kullanılır. Pano ve Galeri kartlarına da hover üzerinde satır içi yeniden adlandırma düğmesi eklendi.
+
 ### 2026-12-14 — Sıfır E-posta Discord Tarzı Kimlik (`username#4829`), 12 Kelimelik BIP-39 Seed Phrase, Sol Panel Presence ve Lokal `Private/` Klasörü
 - **12 Kelimelik BIP-39 Seed Phrase & Deterministik Discord Etiketi (`shared/teamspace.ts`, `electron/teamspaceService.ts`, `electron/main.ts`, `shared/types.ts`, `src/lib/vaultClient.ts`):**
   - `@scure/bip39` ile tüm yeni kimlikler otomatik olarak **12 kelimelik BIP-39 Seed Phrase** üzerinden deterministik Ed25519 anahtarı üretiyor (OS Keychain / `safeStorage` korumalı; geri yükleme ekranı 12 kelime, 24 kelime ve eski `klm_key_...` anahtarlarını geriye dönük uyumlu kabul ediyor).

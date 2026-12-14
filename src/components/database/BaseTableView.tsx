@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   BaseCalculationType,
   BaseConfig,
@@ -29,6 +29,7 @@ import {
 import { reorderBaseProperties } from './BasePropertiesMenu';
 import { AddPropertyPopover, slugifyPropertyKey } from './AddPropertyPopover';
 import { PropertyEditPopover } from './PropertyEditPopover';
+import { BaseInlineTitleEditor } from './BaseInlineTitleEditor';
 import { AppIcon } from '@/components/common/AppIcon';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import { InlineLinkInput } from '@/components/common/InlineLinkAutocomplete';
@@ -105,6 +106,9 @@ interface BaseTableViewProps {
   visibleProps: BasePropertyDef[];
   inline?: boolean;
   onOpenRecord: (noteId: string, e?: React.MouseEvent) => void;
+  onRenameRecord?: (noteId: string, newTitle: string) => Promise<void>;
+  editingRecordId?: string | null;
+  onEditingRecordChange?: (noteId: string | null) => void;
   onUpdateNoteFrontmatter: (
     noteId: string,
     patch: Partial<NoteFrontmatter>
@@ -129,6 +133,9 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   visibleProps,
   inline = false,
   onOpenRecord,
+  onRenameRecord,
+  editingRecordId,
+  onEditingRecordChange,
   onUpdateNoteFrontmatter,
   onCreateRecord,
   onAddOption,
@@ -149,6 +156,16 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   const [dropOnRootActive, setDropOnRootActive] = useState(false);
   const [addingSubForId, setAddingSubForId] = useState<string | null>(null);
   const [subItemDraft, setSubItemDraft] = useState('');
+  const [internalEditingId, setInternalEditingId] = useState<string | null>(null);
+  const activeEditingId =
+    editingRecordId !== undefined ? editingRecordId : internalEditingId;
+  const setEditingRecordId = (nextId: string | null) => {
+    if (onEditingRecordChange) {
+      onEditingRecordChange(nextId);
+    } else {
+      setInternalEditingId(nextId);
+    }
+  };
   const [titleWidth, setTitleWidth] = useState<number>(inline ? 280 : 310);
   const [liveColWidths, setLiveColWidths] = useState<Record<string, number>>({});
   const [colMenuTarget, setColMenuTarget] = useState<ColumnMenuTarget | null>(null);
@@ -267,6 +284,17 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
       }))
       .filter((g) => g.items.length > 0);
   }, [tableGroupProp, rootRecords]);
+
+  // If a newly created record enters inline edit inside a collapsed group, auto-expand that group
+  useEffect(() => {
+    if (!activeEditingId || !groupedSections) return;
+    const ownerGroup = groupedSections.find((g) =>
+      g.items.some((item) => item.id === activeEditingId)
+    );
+    if (ownerGroup && collapsedGroups[ownerGroup.value]) {
+      setCollapsedGroups((prev) => ({ ...prev, [ownerGroup.value]: false }));
+    }
+  }, [activeEditingId, groupedSections, collapsedGroups]);
 
   // Column resize handler (persists width into base.properties)
   const startColumnResize = (
@@ -549,98 +577,142 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={(e) => onOpenRecord(rec.id, e)}
-                className="flex items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer outline-none"
-                title={stripInlineLinksToPlainText(rec.title)}
-              >
-                {showPageIcon && (
-                  <AppIcon
-                    icon={rec.icon}
-                    fallback="file-text"
-                    size={13}
-                    className="text-[var(--text-muted)]"
-                  />
-                )}
-                <span
-                  className={`font-medium text-[12.5px] text-[var(--text-primary)] ${
-                    wrapTitle ? 'whitespace-normal break-words leading-snug' : 'truncate'
-                  }`}
+              {onRenameRecord && activeEditingId === rec.id ? (
+                <div
+                  className="flex items-center gap-1.5 min-w-0 flex-1"
+                  onClick={(e) => e.stopPropagation()}
                 >
-                  <InlineLinkedText text={rec.title} iconSize={12} />
-                </span>
-                {hasChildren && progress && (
-                  <span
-                    className={`text-[10px] font-mono-code px-1 py-0.2 rounded shrink-0 ${
-                      progress.hasCompletionProp &&
-                      progress.done === progress.total &&
-                      progress.total > 0
-                        ? 'bg-[var(--pill-green-bg)] text-[var(--pill-green-fg)]'
-                        : 'bg-[var(--vsc-subtle)] text-[var(--text-muted)]'
+                  {showPageIcon && (
+                    <AppIcon
+                      icon={rec.icon}
+                      fallback="file-text"
+                      size={13}
+                      className="text-[var(--text-muted)] shrink-0"
+                    />
+                  )}
+                  <BaseInlineTitleEditor
+                    initialTitle={rec.title}
+                    placeholder={isEn ? 'Page title...' : 'Sayfa başlığı...'}
+                    onCommit={async (nextTitle) => {
+                      setEditingRecordId(null);
+                      await onRenameRecord(rec.id, nextTitle);
+                    }}
+                    onCancel={() => setEditingRecordId(null)}
+                  />
+                </div>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      if (onRenameRecord && !e.metaKey && !e.ctrlKey) {
+                        e.stopPropagation();
+                        setEditingRecordId(rec.id);
+                        return;
+                      }
+                      onOpenRecord(rec.id, e);
+                    }}
+                    className={`flex items-center gap-1.5 text-left min-w-0 flex-1 outline-none ${
+                      onRenameRecord ? 'cursor-text' : 'cursor-pointer'
                     }`}
                     title={
-                      progress.hasCompletionProp
-                        ? isEn
-                          ? `${progress.done}/${progress.total} completed (${totalDescendants} total)`
-                          : `${progress.done}/${progress.total} tamamlandı (toplam ${totalDescendants})`
-                        : isEn
-                          ? `${totalDescendants} sub-item${totalDescendants === 1 ? '' : 's'}`
-                          : `${totalDescendants} alt öğe`
+                      onRenameRecord
+                        ? `${stripInlineLinksToPlainText(rec.title)} (${
+                            isEn
+                              ? 'Click to rename · ⌘+Click to open'
+                              : 'Adını düzenlemek için tıkla · Açmak için ⌘+Tık'
+                          })`
+                        : stripInlineLinksToPlainText(rec.title)
                     }
                   >
-                    {progress.hasCompletionProp
-                      ? `${progress.done}/${progress.total}`
-                      : children.length}
-                  </span>
-                )}
-              </button>
+                    {showPageIcon && (
+                      <AppIcon
+                        icon={rec.icon}
+                        fallback="file-text"
+                        size={13}
+                        className="text-[var(--text-muted)]"
+                      />
+                    )}
+                    <span
+                      className={`font-medium text-[12.5px] text-[var(--text-primary)] ${
+                        wrapTitle ? 'whitespace-normal break-words leading-snug' : 'truncate'
+                      }`}
+                    >
+                      <InlineLinkedText text={rec.title} iconSize={12} />
+                    </span>
+                    {hasChildren && progress && (
+                      <span
+                        className={`text-[10px] font-mono-code px-1 py-0.2 rounded shrink-0 ${
+                          progress.hasCompletionProp &&
+                          progress.done === progress.total &&
+                          progress.total > 0
+                            ? 'bg-[var(--pill-green-bg)] text-[var(--pill-green-fg)]'
+                            : 'bg-[var(--vsc-subtle)] text-[var(--text-muted)]'
+                        }`}
+                        title={
+                          progress.hasCompletionProp
+                            ? isEn
+                              ? `${progress.done}/${progress.total} completed (${totalDescendants} total)`
+                              : `${progress.done}/${progress.total} tamamlandı (toplam ${totalDescendants})`
+                            : isEn
+                              ? `${totalDescendants} sub-item${totalDescendants === 1 ? '' : 's'}`
+                              : `${totalDescendants} alt öğe`
+                        }
+                      >
+                        {progress.hasCompletionProp
+                          ? `${progress.done}/${progress.total}`
+                          : children.length}
+                      </span>
+                    )}
+                  </button>
 
-              {/* Signature Notion Row-Hover Promote, "+ Alt" & "AÇ" (Side Peek) Pills */}
-              <div className="opacity-0 group-hover/row:opacity-100 flex items-center gap-1 shrink-0 transition-opacity">
-                {subConfig.enabled && subConfig.parentKey && depth > 0 && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void handleReparentRow(rec.id, null);
-                    }}
-                    className="p-0.5 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                    title={isEn ? 'Move to top level' : 'Üst düzeye çıkar'}
-                  >
-                    <CornerLeftUp size={10} />
-                  </button>
-                )}
-                {subConfig.enabled && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      startInlineSubItem(rec);
-                    }}
-                    className="px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                    title={isEn ? 'Add sub-item' : 'Alt öğe ekle'}
-                  >
-                    {isEn ? '+ Sub' : '+ Alt'}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenRecord(rec.id, e);
-                  }}
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/90 bg-[var(--vsc-elevated)] text-[10px] font-medium uppercase tracking-wide text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer outline-none"
-                  title={
-                    isEn
-                      ? 'Open in side peek (⌘+Click: full page)'
-                      : 'Yan panelde aç (⌘+Tık: tam sayfa)'
-                  }
-                >
-                  <PanelRightOpen size={10} />
-                  <span>{isEn ? 'Open' : 'Aç'}</span>
-                </button>
-              </div>
+                  {/* Signature Notion Row-Hover Promote, "+ Alt" & "AÇ" (Side Peek) Pills */}
+                  <div className="opacity-0 group-hover/row:opacity-100 flex items-center gap-1 shrink-0 transition-opacity">
+                    {subConfig.enabled && subConfig.parentKey && depth > 0 && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleReparentRow(rec.id, null);
+                        }}
+                        className="p-0.5 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                        title={isEn ? 'Move to top level' : 'Üst düzeye çıkar'}
+                      >
+                        <CornerLeftUp size={10} />
+                      </button>
+                    )}
+                    {subConfig.enabled && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          startInlineSubItem(rec);
+                        }}
+                        className="px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                        title={isEn ? 'Add sub-item' : 'Alt öğe ekle'}
+                      >
+                        {isEn ? '+ Sub' : '+ Alt'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenRecord(rec.id, e);
+                      }}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/90 bg-[var(--vsc-elevated)] text-[10px] font-medium uppercase tracking-wide text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer outline-none"
+                      title={
+                        isEn
+                          ? 'Open in side peek (⌘+Click: full page)'
+                          : 'Yan panelde aç (⌘+Tık: tam sayfa)'
+                      }
+                    >
+                      <PanelRightOpen size={10} />
+                      <span>{isEn ? 'Open' : 'Aç'}</span>
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </td>
 

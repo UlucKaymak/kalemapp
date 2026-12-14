@@ -449,7 +449,8 @@ export function matchesFilterRule(
   propDef?: BasePropertyDef
 ): boolean {
   const raw = getRawPropertyValue(note, rule.property, propDef);
-  const target = rule.value.trim().toLowerCase();
+  const rawTarget = rule.value.trim().toLowerCase();
+  const target = propDef?.type === 'tags' ? rawTarget.replace(/^#/, '') : rawTarget;
 
   const isEmpty =
     raw === undefined ||
@@ -1668,4 +1669,374 @@ export function computeOptionRenameNotePatches(
     }
   }
   return patches;
+}
+
+const READONLY_FILTER_PROP_TYPES = new Set<BasePropertyType>([
+  'formula',
+  'rollup',
+  'created_time',
+  'last_edited_time',
+  'created_by',
+  'last_edited_by',
+  'button',
+  'id',
+]);
+
+export interface NewRecordFromFiltersResult {
+  title: string;
+  frontmatter: NoteFrontmatter;
+}
+
+function resolveChoiceOptionValue(
+  rawValue: string,
+  options: BaseOption[] | undefined,
+  operator: 'equals' | 'contains'
+): string {
+  const trimmed = rawValue.trim();
+  if (!trimmed || !options || options.length === 0) return trimmed;
+  const lower = trimmed.toLowerCase();
+  const exact = options.find((o) => o.value.toLowerCase() === lower);
+  if (exact) return exact.value;
+  if (operator === 'contains') {
+    const partial = options.find((o) => o.value.toLowerCase().includes(lower));
+    if (partial) return partial.value;
+  }
+  return trimmed;
+}
+
+function violatesNegativeStringRules(
+  candidate: string,
+  rules: BaseFilterRule[]
+): boolean {
+  const lower = candidate.toLowerCase();
+  for (const r of rules) {
+    const target = r.value.trim().toLowerCase();
+    if (r.operator === 'not_equals' && lower === target) return true;
+    if (r.operator === 'not_contains' && target && lower.includes(target)) return true;
+  }
+  return false;
+}
+
+/**
+ * Computes initial `title` and `frontmatter` for a newly created Base record so that it
+ * automatically satisfies the active view's filters (Notion-style filter-aware record creation).
+ *
+ * Precedence:
+ * 1. Base property defaults (`status` -> not_started default, `checkbox` -> false)
+ * 2. Active view filters (grouped by property so multi-rule combinations work together)
+ * 3. Explicit caller overrides (e.g. Board column, Table/List group, Calendar day, Sub-item parent)
+ */
+export function buildNewRecordFromFilters(
+  properties: BasePropertyDef[],
+  filters: BaseFilterRule[],
+  overrides: Partial<NoteFrontmatter> = {},
+  customTitle?: string,
+  fallbackTitle = 'New Page'
+): NewRecordFromFiltersResult {
+  const propMap = new Map(properties.map((p) => [p.key, p]));
+  const frontmatter: NoteFrontmatter = {};
+
+  // 1. Base property defaults
+  for (const prop of properties) {
+    if (prop.type === 'status') {
+      const defStatus = pickDefaultStatusValue(prop);
+      if (defStatus) frontmatter[prop.key] = defStatus;
+    } else if (prop.type === 'checkbox') {
+      frontmatter[prop.key] = false;
+    }
+  }
+
+  // Group rules by property key while preserving order
+  const rulesByProp = new Map<string, BaseFilterRule[]>();
+  for (const rule of filters) {
+    if (!rule.property) continue;
+    const list = rulesByProp.get(rule.property) || [];
+    list.push(rule);
+    rulesByProp.set(rule.property, list);
+  }
+
+  // 2. Apply active view filters
+  let derivedTitle = customTitle?.trim() || '';
+
+  const titleRules = rulesByProp.get('title');
+  if (!derivedTitle && titleRules && titleRules.length > 0) {
+    const equalsRule = [...titleRules]
+      .reverse()
+      .find((r) => r.operator === 'equals' && r.value.trim() !== '');
+    if (equalsRule) {
+      derivedTitle = equalsRule.value.trim();
+    } else {
+      for (const r of titleRules) {
+        if (r.operator === 'contains' && r.value.trim() !== '') {
+          const val = r.value.trim();
+          if (!derivedTitle) {
+            derivedTitle = val;
+          } else if (!derivedTitle.toLowerCase().includes(val.toLowerCase())) {
+            derivedTitle = `${derivedTitle} ${val}`;
+          }
+        }
+      }
+    }
+
+    if (!derivedTitle) {
+      const candidates = [fallbackTitle, 'Untitled', 'Page', 'Item'];
+      const valid = candidates.find(
+        (c) => !violatesNegativeStringRules(c, titleRules)
+      );
+      derivedTitle = valid || fallbackTitle;
+    }
+  }
+
+  for (const [propKey, rules] of rulesByProp.entries()) {
+    if (propKey === 'title') continue;
+    const prop = propMap.get(propKey);
+    if (prop && READONLY_FILTER_PROP_TYPES.has(prop.type)) continue;
+
+    // `tags` property reads from `note.tags` which is parsed from `frontmatter.tags`
+    const targetKey = prop?.type === 'tags' ? 'tags' : propKey;
+
+    if (rules.some((r) => r.operator === 'is_empty')) {
+      delete frontmatter[targetKey];
+      continue;
+    }
+
+    const hasIsNotEmpty = rules.some((r) => r.operator === 'is_not_empty');
+
+    if (prop?.type === 'checkbox') {
+      for (const r of rules) {
+        if (r.operator === 'equals') {
+          const v = r.value.trim().toLowerCase();
+          frontmatter[targetKey] = !(v === 'false' || v === '0' || v === '');
+        } else if (r.operator === 'not_equals') {
+          const v = r.value.trim().toLowerCase();
+          frontmatter[targetKey] = v === 'false' || v === '0' || v === '';
+        }
+      }
+      continue;
+    }
+
+    if (
+      prop?.type === 'multi_select' ||
+      prop?.type === 'tags' ||
+      (prop?.type === 'relation' && prop.multiRelation) ||
+      prop?.type === 'files'
+    ) {
+      const collected: string[] = [];
+      const seen = new Set<string>();
+      for (const r of rules) {
+        if (
+          (r.operator === 'equals' || r.operator === 'contains') &&
+          r.value.trim() !== ''
+        ) {
+          let val = r.value.trim();
+          if (prop.type === 'tags') {
+            val = val.replace(/^#/, '').trim();
+          } else if (prop.type === 'multi_select') {
+            val = resolveChoiceOptionValue(val, prop.options, r.operator);
+          }
+          if (!val) continue;
+          const lower = val.toLowerCase();
+          if (!seen.has(lower)) {
+            seen.add(lower);
+            collected.push(val);
+          }
+        }
+      }
+      if (collected.length > 0) {
+        frontmatter[targetKey] = collected;
+      } else if (hasIsNotEmpty && prop.options && prop.options.length > 0) {
+        const picked = prop.options.find(
+          (o) => !violatesNegativeStringRules(o.value, rules)
+        );
+        if (picked) frontmatter[targetKey] = [picked.value];
+      }
+      continue;
+    }
+
+    if (prop?.type === 'number') {
+      const eqRule = [...rules]
+        .reverse()
+        .find((r) => r.operator === 'equals' && r.value.trim() !== '');
+      if (eqRule) {
+        const parsed = Number(eqRule.value.trim());
+        if (Number.isFinite(parsed)) {
+          frontmatter[targetKey] = parsed;
+          continue;
+        }
+      }
+
+      let maxGt: number | null = null;
+      let minLt: number | null = null;
+      for (const r of rules) {
+        if (r.value.trim() === '') continue;
+        const n = Number(r.value.trim());
+        if (!Number.isFinite(n)) continue;
+        if (r.operator === 'gt') {
+          maxGt = maxGt === null ? n : Math.max(maxGt, n);
+        } else if (r.operator === 'lt') {
+          minLt = minLt === null ? n : Math.min(minLt, n);
+        }
+      }
+
+      if (maxGt !== null && minLt !== null) {
+        if (maxGt < minLt) {
+          const nextInt = Math.floor(maxGt) + 1;
+          frontmatter[targetKey] =
+            nextInt < minLt
+              ? nextInt
+              : Math.round(((maxGt + minLt) / 2) * 100) / 100;
+        }
+      } else if (maxGt !== null) {
+        frontmatter[targetKey] = Math.floor(maxGt) + 1;
+      } else if (minLt !== null) {
+        frontmatter[targetKey] = Math.ceil(minLt) - 1;
+      } else if (hasIsNotEmpty) {
+        const zeroExcluded = rules.some(
+          (r) => r.operator === 'not_equals' && Number(r.value.trim()) === 0
+        );
+        frontmatter[targetKey] = zeroExcluded ? 1 : 0;
+      }
+      continue;
+    }
+
+    if (
+      prop?.type === 'status' ||
+      prop?.type === 'select' ||
+      prop?.type === 'priority' ||
+      prop?.type === 'person'
+    ) {
+      const posRule = [...rules]
+        .reverse()
+        .find(
+          (r) =>
+            (r.operator === 'equals' || r.operator === 'contains') &&
+            r.value.trim() !== ''
+        );
+      if (posRule) {
+        frontmatter[targetKey] = resolveChoiceOptionValue(
+          posRule.value,
+          prop.options,
+          posRule.operator as 'equals' | 'contains'
+        );
+        continue;
+      }
+
+      const currentVal =
+        typeof frontmatter[targetKey] === 'string'
+          ? String(frontmatter[targetKey])
+          : '';
+      const currentViolates =
+        currentVal !== '' && violatesNegativeStringRules(currentVal, rules);
+
+      if (currentViolates || (!currentVal && hasIsNotEmpty)) {
+        const opts = prop.options || [];
+        const nonViolating = opts.filter(
+          (o) => !violatesNegativeStringRules(o.value, rules)
+        );
+        if (nonViolating.length > 0) {
+          const preferred =
+            prop.type === 'status'
+              ? nonViolating.find((o) => !isStatusFinished(o.value, prop)) ||
+                nonViolating[0]
+              : nonViolating[0];
+          frontmatter[targetKey] = preferred.value;
+        } else if (currentViolates) {
+          delete frontmatter[targetKey];
+        }
+      }
+      continue;
+    }
+
+    if (prop?.type === 'date') {
+      const posRule = [...rules]
+        .reverse()
+        .find(
+          (r) =>
+            (r.operator === 'equals' || r.operator === 'contains') &&
+            r.value.trim() !== ''
+        );
+      if (posRule) {
+        frontmatter[targetKey] = posRule.value.trim();
+      } else if (hasIsNotEmpty) {
+        frontmatter[targetKey] = new Date().toISOString().slice(0, 10);
+      }
+      continue;
+    }
+
+    if (prop?.type === 'relation') {
+      const collected: string[] = [];
+      const seen = new Set<string>();
+      for (const r of rules) {
+        if (
+          (r.operator === 'equals' || r.operator === 'contains') &&
+          r.value.trim() !== ''
+        ) {
+          const val = r.value.trim();
+          const lower = val.toLowerCase();
+          if (!seen.has(lower)) {
+            seen.add(lower);
+            collected.push(val);
+          }
+        }
+      }
+      if (collected.length === 1) {
+        frontmatter[targetKey] = collected[0];
+      } else if (collected.length > 1) {
+        frontmatter[targetKey] = collected;
+      }
+      continue;
+    }
+
+    // Generic text / url / email / phone / place / unknown property
+    const eqRule = [...rules]
+      .reverse()
+      .find((r) => r.operator === 'equals' && r.value.trim() !== '');
+    if (eqRule) {
+      frontmatter[targetKey] = eqRule.value.trim();
+    } else {
+      let combined = '';
+      for (const r of rules) {
+        if (r.operator === 'contains' && r.value.trim() !== '') {
+          const val = r.value.trim();
+          if (!combined) {
+            combined = val;
+          } else if (!combined.toLowerCase().includes(val.toLowerCase())) {
+            combined = `${combined} ${val}`;
+          }
+        }
+      }
+      if (combined) {
+        frontmatter[targetKey] = combined;
+      }
+    }
+  }
+
+  // 3. Merge explicit caller overrides (Board column, Table/List group, Calendar date, Sub-item parent)
+  for (const [key, val] of Object.entries(overrides)) {
+    if (val === undefined) continue;
+    if (val === null) {
+      delete frontmatter[key];
+      continue;
+    }
+    const existing = frontmatter[key];
+    if (Array.isArray(val) && Array.isArray(existing)) {
+      const merged = [...existing];
+      const seen = new Set(merged.map((v) => String(v).toLowerCase()));
+      for (const item of val) {
+        const str = String(item).trim();
+        if (str && !seen.has(str.toLowerCase())) {
+          seen.add(str.toLowerCase());
+          merged.push(str);
+        }
+      }
+      frontmatter[key] = merged;
+    } else {
+      frontmatter[key] = val;
+    }
+  }
+
+  return {
+    title: derivedTitle || fallbackTitle,
+    frontmatter,
+  };
 }

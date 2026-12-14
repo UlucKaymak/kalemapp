@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type {
   BaseConfig,
   BaseOption,
@@ -22,11 +22,12 @@ import {
   getOptionColors,
 } from './BasePropertyCell';
 import { PropertyEditPopover } from './PropertyEditPopover';
+import { BaseInlineTitleEditor } from './BaseInlineTitleEditor';
 import { slugifyPropertyKey } from './AddPropertyPopover';
 import { AppIcon } from '@/components/common/AppIcon';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import { useI18n } from '@/lib/i18n';
-import { ChevronRight, Plus } from 'lucide-react';
+import { ChevronRight, PanelRightOpen, Plus } from 'lucide-react';
 
 const EMPTY_GROUP_KEY = '__empty__';
 
@@ -40,6 +41,9 @@ interface BaseListViewProps {
   records: NoteSummary[];
   visibleProps: BasePropertyDef[];
   onOpenRecord: (noteId: string, e?: React.MouseEvent) => void;
+  onRenameRecord?: (noteId: string, newTitle: string) => Promise<void>;
+  editingRecordId?: string | null;
+  onEditingRecordChange?: (noteId: string | null) => void;
   onUpdateNoteFrontmatter: (
     noteId: string,
     patch: Partial<NoteFrontmatter>
@@ -62,6 +66,9 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
   records,
   visibleProps,
   onOpenRecord,
+  onRenameRecord,
+  editingRecordId,
+  onEditingRecordChange,
   onUpdateNoteFrontmatter,
   onCreateRecord,
   onAddOption,
@@ -74,6 +81,16 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
   const [expandedParents, setExpandedParents] = useState<Record<string, boolean>>({});
   const [addingSubForId, setAddingSubForId] = useState<string | null>(null);
   const [subItemDraft, setSubItemDraft] = useState('');
+  const [internalEditingId, setInternalEditingId] = useState<string | null>(null);
+  const activeEditingId =
+    editingRecordId !== undefined ? editingRecordId : internalEditingId;
+  const setEditingRecordId = (nextId: string | null) => {
+    if (onEditingRecordChange) {
+      onEditingRecordChange(nextId);
+    } else {
+      setInternalEditingId(nextId);
+    }
+  };
   const [editingPropAnchor, setEditingPropAnchor] = useState<{
     key: string;
     anchorEl: HTMLElement | null;
@@ -135,6 +152,16 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
       .map((b) => ({ ...b, items: buckets.get(b.value) || [] }))
       .filter((g) => g.items.length > 0);
   }, [groupProp, rootRecords]);
+
+  useEffect(() => {
+    if (!activeEditingId || !groupedSections) return;
+    const ownerGroup = groupedSections.find((g) =>
+      g.items.some((item) => item.id === activeEditingId)
+    );
+    if (ownerGroup && collapsedGroups[ownerGroup.value]) {
+      setCollapsedGroups((prev) => ({ ...prev, [ownerGroup.value]: false }));
+    }
+  }, [activeEditingId, groupedSections, collapsedGroups]);
 
   const handleUpdateOptions = (propKey: string, nextOptions: BaseOption[]) => {
     onUpdateBase({
@@ -236,7 +263,10 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
         <div
           data-inline-base-record-id={rec.id}
           data-inline-base-record-kind="row"
-          onClick={(e) => onOpenRecord(rec.id, e)}
+          onClick={(e) => {
+            if (onRenameRecord && activeEditingId === rec.id) return;
+            onOpenRecord(rec.id, e);
+          }}
           style={{ paddingLeft: `${10 + depth * 20}px` }}
           className={`group/row w-full flex items-center justify-between gap-4 pr-2.5 py-1.5 rounded-md hover:bg-[var(--notion-hover)] transition cursor-pointer border-b border-[var(--vsc-border)]/35 last:border-b-0 ${
             isDimmed ? 'opacity-55 hover:opacity-90' : ''
@@ -272,38 +302,90 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
               icon={rec.icon}
               fallback="file-text"
               size={14}
-              className="text-[var(--text-muted)]"
+              className="text-[var(--text-muted)] shrink-0"
             />
-            <span className="text-[13px] font-medium text-[var(--text-primary)] truncate border-b border-transparent group-hover/row:border-[var(--vsc-border-strong)] leading-snug transition-colors">
-              <InlineLinkedText text={rec.title} iconSize={12} />
-            </span>
-            {hasChildren && progress && (
-              <span
-                className={`text-[10px] font-mono-code px-1 py-0.2 rounded shrink-0 ${
-                  progress.hasCompletionProp &&
-                  progress.done === progress.total &&
-                  progress.total > 0
-                    ? 'bg-[var(--pill-green-bg)] text-[var(--pill-green-fg)]'
-                    : 'bg-[var(--vsc-subtle)] text-[var(--text-muted)]'
-                }`}
+            {onRenameRecord && activeEditingId === rec.id ? (
+              <div
+                className="min-w-0 flex-1 max-w-md"
+                onClick={(e) => e.stopPropagation()}
               >
-                {progress.hasCompletionProp
-                  ? `${progress.done}/${progress.total}`
-                  : children.length}
-              </span>
-            )}
-            {subConfig.enabled && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  startInlineSubItem(rec);
-                }}
-                className="opacity-0 group-hover/row:opacity-100 ml-1 px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0 transition-opacity"
-                title={isEn ? 'Add sub-item' : 'Alt öğe ekle'}
-              >
-                {isEn ? '+ Sub' : '+ Alt'}
-              </button>
+                <BaseInlineTitleEditor
+                  initialTitle={rec.title}
+                  placeholder={isEn ? 'Page title...' : 'Sayfa başlığı...'}
+                  onCommit={async (nextTitle) => {
+                    setEditingRecordId(null);
+                    await onRenameRecord(rec.id, nextTitle);
+                  }}
+                  onCancel={() => setEditingRecordId(null)}
+                />
+              </div>
+            ) : (
+              <>
+                <span
+                  onClick={(e) => {
+                    if (onRenameRecord && !e.metaKey && !e.ctrlKey) {
+                      e.stopPropagation();
+                      setEditingRecordId(rec.id);
+                    }
+                  }}
+                  title={
+                    onRenameRecord
+                      ? isEn
+                        ? 'Click to rename'
+                        : 'Adını düzenlemek için tıkla'
+                      : undefined
+                  }
+                  className={`text-[13px] font-medium text-[var(--text-primary)] truncate border-b border-transparent group-hover/row:border-[var(--vsc-border-strong)] leading-snug transition-colors ${
+                    onRenameRecord ? 'cursor-text' : ''
+                  }`}
+                >
+                  <InlineLinkedText text={rec.title} iconSize={12} />
+                </span>
+                {hasChildren && progress && (
+                  <span
+                    className={`text-[10px] font-mono-code px-1 py-0.2 rounded shrink-0 ${
+                      progress.hasCompletionProp &&
+                      progress.done === progress.total &&
+                      progress.total > 0
+                        ? 'bg-[var(--pill-green-bg)] text-[var(--pill-green-fg)]'
+                        : 'bg-[var(--vsc-subtle)] text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {progress.hasCompletionProp
+                      ? `${progress.done}/${progress.total}`
+                      : children.length}
+                  </span>
+                )}
+                {subConfig.enabled && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      startInlineSubItem(rec);
+                    }}
+                    className="opacity-0 group-hover/row:opacity-100 ml-1 px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0 transition-opacity"
+                    title={isEn ? 'Add sub-item' : 'Alt öğe ekle'}
+                  >
+                    {isEn ? '+ Sub' : '+ Alt'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenRecord(rec.id, e);
+                  }}
+                  className="opacity-0 group-hover/row:opacity-100 inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/90 bg-[var(--vsc-elevated)] text-[10px] font-medium uppercase tracking-wide text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer outline-none shrink-0 transition-opacity"
+                  title={
+                    isEn
+                      ? 'Open in side peek (⌘+Click: full page)'
+                      : 'Yan panelde aç (⌘+Tık: tam sayfa)'
+                  }
+                >
+                  <PanelRightOpen size={10} />
+                  <span>{isEn ? 'Open' : 'Aç'}</span>
+                </button>
+              </>
             )}
           </div>
 

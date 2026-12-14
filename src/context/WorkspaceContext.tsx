@@ -28,6 +28,7 @@ export interface WorkspaceContextValue {
   teamspaceCollab?: TeamspaceCollabContext | null;
   onOpenNote: (noteId: string) => void;
   onPeekNote: (noteId: string) => void;
+  onRenameNote?: (noteId: string, newTitle: string) => Promise<void>;
   onDeleteNote?: (noteId: string) => Promise<void> | void;
   onOpenBase: (baseId: string) => void;
   onOpenMembers?: (highlightMemberId?: string) => void;
@@ -49,8 +50,9 @@ export interface WorkspaceContextValue {
   onCreateRecord: (
     folder: string,
     title: string,
-    frontmatter: NoteFrontmatter
-  ) => Promise<void>;
+    frontmatter: NoteFrontmatter,
+    options?: { openPeek?: boolean }
+  ) => Promise<NoteSummary | void>;
   onUpdateBaseConfig: (config: BaseConfig) => Promise<void>;
   onCreateBase: (options: {
     name: string;

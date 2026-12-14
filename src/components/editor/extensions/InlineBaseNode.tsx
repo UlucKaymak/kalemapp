@@ -9,9 +9,9 @@ import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
 import {
   applyBaseFiltersAndSorts,
+  buildNewRecordFromFilters,
   getBaseSourceFolder,
   noteMatchesBase,
-  pickDefaultStatusValue,
 } from '@shared/baseEngine';
 import type {
   BaseConfig,
@@ -27,6 +27,7 @@ import { BasePropertiesTrigger } from '@/components/database/BasePropertiesMenu'
 import { BaseSubItemsTrigger } from '@/components/database/BaseSubItemsMenu';
 import { BaseTableView } from '@/components/database/BaseTableView';
 import { BaseListView } from '@/components/database/BaseListView';
+import { BaseInlineTitleEditor } from '@/components/database/BaseInlineTitleEditor';
 import {
   isMembersBaseSource,
   MEMBERS_BASE_ID,
@@ -44,6 +45,7 @@ import {
   ChevronRight,
   Database,
   ExternalLink,
+  Pencil,
   Plus,
   Search,
   Trash2,
@@ -91,6 +93,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     notes,
     onOpenNote,
     onPeekNote,
+    onRenameNote,
     onOpenBase,
     onOpenMembers,
     onOpenMemberPage,
@@ -101,6 +104,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     onUpdateBaseConfig,
     onCreateBase,
     resolveAssetUrl,
+    readOnly: workspaceReadOnly = false,
   } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
@@ -118,6 +122,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
   );
   const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
+  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const now = new Date();
   const [calYear, setCalYear] = useState(now.getFullYear());
   const [calMonth, setCalMonth] = useState(now.getMonth());
@@ -126,6 +131,8 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     () => Boolean(membersBase && isMembersBaseSource(source, membersBase)),
     [membersBase, source]
   );
+  const canRenameRecord =
+    !workspaceReadOnly && !isMembersBase && Boolean(onRenameNote);
 
   const openRecord = (noteId: string, e?: React.MouseEvent) => {
     const openInFullTab = Boolean(e && (e.metaKey || e.ctrlKey));
@@ -243,12 +250,13 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     return notes.filter((n) => noteMatchesBase(n, base));
   }, [base, isMembersBase, members, notes]);
 
+  const mergedFilters = useMemo(
+    () => [...(activeView?.filters || []), ...parseQuickFilter(filterStr)],
+    [activeView?.filters, filterStr]
+  );
+
   const records = useMemo(() => {
     if (!base || !activeView) return [];
-    const mergedFilters = [
-      ...activeView.filters,
-      ...parseQuickFilter(filterStr),
-    ];
     return applyBaseFiltersAndSorts(
       baseNotes,
       base.properties,
@@ -256,7 +264,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
       activeView.sorts,
       search
     );
-  }, [base, activeView, baseNotes, filterStr, search]);
+  }, [base, activeView, baseNotes, mergedFilters, search]);
 
   // View changes (filter, sort, group, hide columns, calc) save ONLY to this Inline Base block!
   const patchActiveView = (patch: Partial<BaseViewConfig>) => {
@@ -323,25 +331,49 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
     overrides: Partial<NoteFrontmatter> = {},
     customTitle?: string
   ) => {
-    if (!base) return;
+    if (!base || workspaceReadOnly) return;
     if (isMembersBase) {
       onOpenMembers?.();
       return;
     }
-    const defaults: NoteFrontmatter = {};
-    for (const prop of base.properties) {
-      if (prop.type === 'status') {
-        const defStatus = pickDefaultStatusValue(prop);
-        if (defStatus) defaults[prop.key] = defStatus;
-      } else if (prop.type === 'checkbox') {
-        defaults[prop.key] = false;
+
+    const effectiveOverrides: Partial<NoteFrontmatter> = { ...overrides };
+    if (activeView?.type === 'calendar') {
+      const dateProp =
+        base.properties.find((p) => p.key === activeView.dateProperty) ||
+        base.properties.find((p) => p.type === 'date');
+      const dateKey = dateProp?.key || '';
+      if (
+        dateKey &&
+        !(dateKey in effectiveOverrides) &&
+        !mergedFilters.some((f) => f.property === dateKey)
+      ) {
+        const todayDate = new Date();
+        const todayIso = todayDate.toISOString().slice(0, 10);
+        const inViewedMonth =
+          todayDate.getFullYear() === calYear && todayDate.getMonth() === calMonth;
+        effectiveOverrides[dateKey] = inViewedMonth
+          ? todayIso
+          : `${calYear}-${String(calMonth + 1).padStart(2, '0')}-01`;
       }
     }
-    const cleanTitle = customTitle?.trim() || 'New Page';
-    await onCreateRecord(getBaseSourceFolder(base), cleanTitle, {
-      ...defaults,
-      ...overrides,
-    });
+
+    const { title: cleanTitle, frontmatter } = buildNewRecordFromFilters(
+      base.properties,
+      mergedFilters,
+      effectiveOverrides,
+      customTitle
+    );
+
+    const created = await onCreateRecord(
+      getBaseSourceFolder(base),
+      cleanTitle,
+      frontmatter,
+      { openPeek: false }
+    );
+    if (created && !customTitle && canRenameRecord) {
+      setEditingRecordId(created.id);
+    }
   };
 
   const groupableProps = useMemo(() => {
@@ -758,12 +790,17 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                     ? Math.min(100, Math.max(0, rec.frontmatter.coverPosition))
                     : 50;
 
+                const isEditingCard = canRenameRecord && editingRecordId === rec.id;
+
                 return (
                 <div
                   key={rec.id}
                   data-inline-base-record-id={rec.id}
                   data-inline-base-record-kind="card"
-                  onClick={(e) => openRecord(rec.id, e)}
+                  onClick={(e) => {
+                    if (isEditingCard) return;
+                    openRecord(rec.id, e);
+                  }}
                   className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] overflow-hidden hover:border-[var(--accent)] transition cursor-pointer group relative"
                 >
                   <div
@@ -791,16 +828,46 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                     ) : null}
                   </div>
                   <div className="p-2.5">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] mb-1.5 truncate">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] mb-1.5 min-w-0">
                       <AppIcon
                         icon={rec.icon}
                         fallback="file-text"
                         size={13}
-                        className="text-[var(--text-muted)]"
+                        className="text-[var(--text-muted)] shrink-0"
                       />
-                      <span className="truncate">
-                        <InlineLinkedText text={rec.title} iconSize={12} />
-                      </span>
+                      {isEditingCard ? (
+                        <div className="flex-1 min-w-0">
+                          <BaseInlineTitleEditor
+                            initialTitle={rec.title}
+                            placeholder={isEn ? 'Page title...' : 'Sayfa başlığı...'}
+                            className="w-full min-w-0 px-1.5 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--accent)] text-xs font-semibold text-[var(--text-primary)] outline-none"
+                            onCommit={async (nextTitle) => {
+                              setEditingRecordId(null);
+                              await onRenameNote?.(rec.id, nextTitle);
+                            }}
+                            onCancel={() => setEditingRecordId(null)}
+                          />
+                        </div>
+                      ) : (
+                        <>
+                          <span className="truncate flex-1 min-w-0">
+                            <InlineLinkedText text={rec.title} iconSize={12} />
+                          </span>
+                          {canRenameRecord && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingRecordId(rec.id);
+                              }}
+                              className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition shrink-0"
+                              title={isEn ? 'Rename' : 'Adını düzenle'}
+                            >
+                              <Pencil size={10.5} />
+                            </button>
+                          )}
+                        </>
+                      )}
                     </div>
                     <div className="flex flex-wrap gap-1">
                       {visibleProps.slice(0, 3).map((p) => (
@@ -830,6 +897,9 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               records={records}
               visibleProps={visibleProps}
               onOpenRecord={openRecord}
+              onRenameRecord={canRenameRecord ? onRenameNote : undefined}
+              editingRecordId={editingRecordId}
+              onEditingRecordChange={setEditingRecordId}
               onUpdateNoteFrontmatter={handleUpdateRecord}
               onCreateRecord={(overrides, customTitle) =>
                 handleQuickAdd(overrides, customTitle)
@@ -927,28 +997,67 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                         </span>
                       </div>
                       <div className="space-y-1.5">
-                        {colItems.map((item) => (
+                        {colItems.map((item) => {
+                          const isEditingCard =
+                            canRenameRecord && editingRecordId === item.id;
+                          return (
                           <div
                             key={item.id}
                             data-inline-base-record-id={item.id}
                             data-inline-base-record-kind="card"
-                            draggable={Boolean(gProp)}
-                            onDragStart={() => setDraggedNoteId(item.id)}
+                            draggable={Boolean(gProp) && !isEditingCard}
+                            onDragStart={() => {
+                              if (isEditingCard) return;
+                              setDraggedNoteId(item.id);
+                            }}
                             onDragEnd={() => {
                               setDraggedNoteId(null);
                               setDragOverCol(null);
                             }}
-                            onClick={(e) => openRecord(item.id, e)}
-                            className="p-2 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] cursor-pointer text-xs font-medium text-[var(--text-primary)] space-y-1.5 relative"
+                            onClick={(e) => {
+                              if (isEditingCard) return;
+                              openRecord(item.id, e);
+                            }}
+                            className="group/card p-2 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] cursor-pointer text-xs font-medium text-[var(--text-primary)] space-y-1.5 relative"
                           >
-                            <div className="flex items-center gap-1.5 truncate">
+                            <div className="flex items-center gap-1.5 min-w-0">
                               <AppIcon
                                 icon={item.icon}
                                 fallback="file-text"
                                 size={12}
-                                className="text-[var(--text-muted)]"
+                                className="text-[var(--text-muted)] shrink-0"
                               />
-                              <span className="truncate">{item.title}</span>
+                              {isEditingCard ? (
+                                <div className="flex-1 min-w-0">
+                                  <BaseInlineTitleEditor
+                                    initialTitle={item.title}
+                                    placeholder={isEn ? 'Page title...' : 'Sayfa başlığı...'}
+                                    className="w-full min-w-0 px-1 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--accent)] text-xs font-medium text-[var(--text-primary)] outline-none"
+                                    onCommit={async (nextTitle) => {
+                                      setEditingRecordId(null);
+                                      await onRenameNote?.(item.id, nextTitle);
+                                    }}
+                                    onCancel={() => setEditingRecordId(null)}
+                                  />
+                                </div>
+                              ) : (
+                                <>
+                                  <span className="truncate flex-1 min-w-0">{item.title}</span>
+                                  {canRenameRecord && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setEditingRecordId(item.id);
+                                      }}
+                                      className="opacity-0 group-hover/card:opacity-100 p-0.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition shrink-0"
+                                      title={isEn ? 'Rename' : 'Adını düzenle'}
+                                    >
+                                      <Pencil size={10} />
+                                    </button>
+                                  )}
+                                </>
+                              )}
                             </div>
                             <div className="flex flex-wrap gap-1">
                               {visibleProps
@@ -970,7 +1079,8 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                                 ))}
                             </div>
                           </div>
-                        ))}
+                          );
+                        })}
                         {gProp && (
                           <button
                             type="button"
@@ -1108,24 +1218,39 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                               {day}
                             </div>
                           )}
-                          {dayItems.map((item) => (
-                            <button
-                              key={item.id}
-                              type="button"
-                              data-inline-base-record-id={item.id}
-                              data-inline-base-record-kind="chip"
-                              onClick={(e) => openRecord(item.id, e)}
-                              className="w-full text-left px-1.5 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] text-[10.5px] text-[var(--text-primary)] flex items-center gap-1 truncate cursor-pointer relative"
-                            >
-                              <AppIcon
-                                icon={item.icon}
-                                fallback="file-text"
-                                size={10}
-                                className="text-[var(--text-muted)]"
-                              />
-                              <span className="truncate">{item.title}</span>
-                            </button>
-                          ))}
+                          {dayItems.map((item) =>
+                            canRenameRecord && editingRecordId === item.id ? (
+                              <div key={item.id} className="w-full">
+                                <BaseInlineTitleEditor
+                                  initialTitle={item.title}
+                                  placeholder={isEn ? 'Page title...' : 'Sayfa başlığı...'}
+                                  className="w-full min-w-0 px-1 py-0.5 rounded bg-[var(--vsc-elevated)] border border-[var(--accent)] text-[10.5px] text-[var(--text-primary)] outline-none"
+                                  onCommit={async (nextTitle) => {
+                                    setEditingRecordId(null);
+                                    await onRenameNote?.(item.id, nextTitle);
+                                  }}
+                                  onCancel={() => setEditingRecordId(null)}
+                                />
+                              </div>
+                            ) : (
+                              <button
+                                key={item.id}
+                                type="button"
+                                data-inline-base-record-id={item.id}
+                                data-inline-base-record-kind="chip"
+                                onClick={(e) => openRecord(item.id, e)}
+                                className="w-full text-left px-1.5 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)] text-[10.5px] text-[var(--text-primary)] flex items-center gap-1 truncate cursor-pointer relative"
+                              >
+                                <AppIcon
+                                  icon={item.icon}
+                                  fallback="file-text"
+                                  size={10}
+                                  className="text-[var(--text-muted)]"
+                                />
+                                <span className="truncate">{item.title}</span>
+                              </button>
+                            )
+                          )}
                         </div>
                       );
                     })}
@@ -1145,6 +1270,9 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
               visibleProps={visibleProps}
               inline
               onOpenRecord={openRecord}
+              onRenameRecord={canRenameRecord ? onRenameNote : undefined}
+              editingRecordId={editingRecordId}
+              onEditingRecordChange={setEditingRecordId}
               onUpdateNoteFrontmatter={handleUpdateRecord}
               onCreateRecord={(overrides, customTitle) =>
                 handleQuickAdd(overrides, customTitle)

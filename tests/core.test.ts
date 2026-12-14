@@ -17,12 +17,13 @@ import { buildWindowMenus } from '../src/components/vscode/WindowMenuBar';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import type { BaseConfig, NoteSummary } from '../shared/types';
+import type { BaseConfig, BaseFilterRule, BasePropertyDef, NoteSummary } from '../shared/types';
 import {
   evaluateFormula,
   evaluateRollup,
   applyBaseFiltersAndSorts,
   buildBaseHierarchy,
+  buildNewRecordFromFilters,
   canReparentRecord,
   collectSubtreeRecords,
   computeColumnCalculation,
@@ -2470,5 +2471,154 @@ describe('Base & Property Option Rename Propagation', () => {
       resolveMacAppBundlePath('/Users/dev/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron')
     ).toBeNull();
     expect(resolveMacAppBundlePath('C:\\Program Files\\Kalemlique\\Kalemlique.exe')).toBeNull();
+  });
+
+  it('derives new Base record frontmatter & title matching active view filters', () => {
+    const properties: BasePropertyDef[] = [
+      {
+        key: 'status',
+        label: 'Status',
+        type: 'status',
+        options: [
+          { value: 'Not started', color: 'slate', group: 'not_started' },
+          { value: 'In progress', color: 'blue', group: 'in_progress' },
+          { value: 'Finished', color: 'sage', group: 'finished' },
+        ],
+      },
+      {
+        key: 'priority',
+        label: 'Priority',
+        type: 'priority',
+        options: [
+          { value: 'Low', color: 'slate' },
+          { value: 'High', color: 'crimson' },
+        ],
+      },
+      {
+        key: 'done',
+        label: 'Done',
+        type: 'checkbox',
+      },
+      {
+        key: 'labels',
+        label: 'Labels',
+        type: 'multi_select',
+        options: [
+          { value: 'Frontend', color: 'blue' },
+          { value: 'Urgent', color: 'crimson' },
+        ],
+      },
+      {
+        key: 'tags',
+        label: 'Tags',
+        type: 'tags',
+      },
+      {
+        key: 'project',
+        label: 'Project',
+        type: 'relation',
+        relationTarget: 'Projects.base',
+      },
+      {
+        key: 'points',
+        label: 'Points',
+        type: 'number',
+      },
+      {
+        key: 'dueDate',
+        label: 'Due Date',
+        type: 'date',
+      },
+      {
+        key: 'notes',
+        label: 'Notes',
+        type: 'text',
+      },
+      {
+        key: 'calc',
+        label: 'Calc',
+        type: 'formula',
+        formulaExpr: 'points * 2',
+      },
+    ];
+
+    const toMockNote = (title: string, frontmatter: Record<string, unknown>): NoteSummary => ({
+      id: `Tasks/${title}.md`,
+      path: `Tasks/${title}.md`,
+      folder: 'Tasks',
+      name: title,
+      title,
+      frontmatter: frontmatter as NoteSummary['frontmatter'],
+      tags: Array.isArray(frontmatter.tags) ? (frontmatter.tags as string[]) : [],
+      outgoingLinks: [],
+      headings: [],
+      excerpt: '',
+      wordCount: 0,
+      updatedAt: Date.now(),
+      createdAt: Date.now(),
+    });
+
+    // 1. Multi-property positive filters (status, priority, checkbox, multi_select, tags, relation, number range, date, text)
+    const complexFilters: BaseFilterRule[] = [
+      { id: 'f1', property: 'status', operator: 'equals', value: 'in progress' },
+      { id: 'f2', property: 'priority', operator: 'equals', value: 'High' },
+      { id: 'f3', property: 'done', operator: 'equals', value: 'true' },
+      { id: 'f4', property: 'labels', operator: 'contains', value: 'frontend' },
+      { id: 'f5', property: 'labels', operator: 'contains', value: 'urgent' },
+      { id: 'f6', property: 'tags', operator: 'contains', value: '#sprint-4' },
+      { id: 'f7', property: 'project', operator: 'equals', value: 'Kalemlique' },
+      { id: 'f8', property: 'points', operator: 'gt', value: '5' },
+      { id: 'f9', property: 'points', operator: 'lt', value: '10' },
+      { id: 'f10', property: 'dueDate', operator: 'equals', value: '2026-12-20' },
+      { id: 'f11', property: 'notes', operator: 'contains', value: 'backend' },
+      { id: 'f12', property: 'calc', operator: 'equals', value: '99' }, // read-only formula ignored
+    ];
+
+    const res1 = buildNewRecordFromFilters(properties, complexFilters);
+    expect(res1.title).toBe('New Page');
+    expect(res1.frontmatter.status).toBe('In progress'); // canonical option casing
+    expect(res1.frontmatter.priority).toBe('High');
+    expect(res1.frontmatter.done).toBe(true);
+    expect(res1.frontmatter.labels).toEqual(['Frontend', 'Urgent']);
+    expect(res1.frontmatter.tags).toEqual(['sprint-4']);
+    expect(res1.frontmatter.project).toBe('Kalemlique');
+    expect(res1.frontmatter.points).toBe(6);
+    expect(res1.frontmatter.dueDate).toBe('2026-12-20');
+    expect(res1.frontmatter.notes).toBe('backend');
+    expect(res1.frontmatter.calc).toBeUndefined();
+
+    // Verify the generated record actually passes all non-formula filters!
+    const created1 = toMockNote(res1.title, res1.frontmatter);
+    const nonFormulaFilters = complexFilters.filter((f) => f.property !== 'calc');
+    expect(
+      applyBaseFiltersAndSorts([created1], properties, nonFormulaFilters, [], '')
+    ).toHaveLength(1);
+
+    // 2. Negative filter overriding default status + is_empty clearing default checkbox
+    const negFilters: BaseFilterRule[] = [
+      { id: 'n1', property: 'status', operator: 'not_equals', value: 'Not started' },
+      { id: 'n2', property: 'done', operator: 'is_empty', value: '' },
+      { id: 'n3', property: 'title', operator: 'contains', value: 'Sprint' },
+    ];
+    const res2 = buildNewRecordFromFilters(properties, negFilters);
+    expect(res2.title).toBe('Sprint');
+    expect(res2.frontmatter.status).toBe('In progress');
+    expect(res2.frontmatter.done).toBeUndefined();
+    const created2 = toMockNote(res2.title, res2.frontmatter);
+    expect(
+      applyBaseFiltersAndSorts([created2], properties, negFilters, [], '')
+    ).toHaveLength(1);
+
+    // 3. Overrides merge array values with filter values and take precedence for scalars
+    const res3 = buildNewRecordFromFilters(
+      properties,
+      [
+        { id: 'm1', property: 'labels', operator: 'contains', value: 'Urgent' },
+        { id: 'm2', property: 'status', operator: 'equals', value: 'In progress' },
+      ],
+      { labels: ['Frontend'], status: 'Finished' }
+    );
+    expect(res3.frontmatter.labels).toEqual(['Urgent', 'Frontend']);
+    expect(res3.frontmatter.status).toBe('Finished');
   });
 });

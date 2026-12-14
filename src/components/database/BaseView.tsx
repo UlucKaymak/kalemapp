@@ -10,10 +10,10 @@ import type {
 import {
   applyBaseFiltersAndSorts,
   buildBaseHierarchy,
+  buildNewRecordFromFilters,
   computeSubItemProgress,
   getBaseSourceFolder,
   noteMatchesBase,
-  pickDefaultStatusValue,
   resolveSubItemConfig,
   toStringList,
 } from '@shared/baseEngine';
@@ -28,6 +28,7 @@ import { BasePropertiesTrigger } from './BasePropertiesMenu';
 import { BaseSubItemsTrigger } from './BaseSubItemsMenu';
 import { BaseTableView } from './BaseTableView';
 import { BaseListView } from './BaseListView';
+import { BaseInlineTitleEditor } from './BaseInlineTitleEditor';
 import { AppIcon } from '@/components/common/AppIcon';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
@@ -50,6 +51,7 @@ import {
   Image as ImageIcon,
   ListTree,
   MoveVertical,
+  Pencil,
   Plus,
   Search,
   Shuffle,
@@ -65,6 +67,7 @@ interface BaseViewProps {
   onQuickAddOverride?: () => void;
   onSetInkActive?: (active: boolean) => void;
   onOpenNote: (noteId: string, e?: React.MouseEvent) => void;
+  onRenameNote?: (noteId: string, newTitle: string) => Promise<void>;
   onUpdateNoteFrontmatter: (
     noteId: string,
     patch: Partial<NoteFrontmatter>
@@ -72,8 +75,9 @@ interface BaseViewProps {
   onCreateRecord: (
     folder: string,
     title: string,
-    frontmatter: NoteFrontmatter
-  ) => Promise<void>;
+    frontmatter: NoteFrontmatter,
+    options?: { openPeek?: boolean }
+  ) => Promise<NoteSummary | void>;
   onUpdateBaseConfig: (config: BaseConfig) => Promise<void>;
 }
 
@@ -120,6 +124,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
   onQuickAddOverride,
   onSetInkActive,
   onOpenNote,
+  onRenameNote,
   onUpdateNoteFrontmatter,
   onCreateRecord,
   onUpdateBaseConfig,
@@ -129,6 +134,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
     updateInkSettings,
     reportInkStrokeCount,
     resolveAssetUrl,
+    onRenameNote: workspaceRenameNote,
     readOnly: workspaceReadOnly = false,
   } = useWorkspace();
   const { locale } = useI18n();
@@ -137,10 +143,14 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const weekdays = isEn ? EN_WEEKDAYS : TR_WEEKDAYS;
   const unassignedLabel = isEn ? 'Unassigned' : 'Atanmamış';
   const readOnly = readOnlyOverride ?? workspaceReadOnly;
+  const effectiveRenameNote = onRenameNote || workspaceRenameNote;
+  const canRenameRecord =
+    !readOnly && base.systemKind !== 'members' && Boolean(effectiveRenameNote);
   const contentScrollerRef = useRef<HTMLDivElement | null>(null);
   const [activeViewId, setActiveViewId] = useState<string>(
     base.activeViewId || base.views[0]?.id || 'view-table'
   );
+  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [nameDraft, setNameDraft] = useState(base.name);
   const [descDraft, setDescDraft] = useState(base.description || '');
@@ -161,6 +171,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
     setRepositioningCover(false);
     setCoverHeightDraft(null);
     setShowCoverPicker(false);
+    setEditingRecordId(null);
     setCoverPosDraft(
       typeof base.coverPosition === 'number'
         ? Math.min(100, Math.max(0, base.coverPosition))
@@ -294,20 +305,38 @@ export const BaseView: React.FC<BaseViewProps> = ({
       onQuickAddOverride();
       return;
     }
-    const defaults: NoteFrontmatter = {};
-    for (const prop of base.properties) {
-      if (prop.type === 'status') {
-        const defStatus = pickDefaultStatusValue(prop);
-        if (defStatus) defaults[prop.key] = defStatus;
-      } else if (prop.type === 'checkbox') {
-        defaults[prop.key] = false;
-      }
+
+    const effectiveOverrides: Partial<NoteFrontmatter> = { ...overrides };
+    if (
+      activeView.type === 'calendar' &&
+      activeDateKey &&
+      !(activeDateKey in effectiveOverrides) &&
+      !activeView.filters.some((f) => f.property === activeDateKey)
+    ) {
+      const todayDate = new Date();
+      const inViewedMonth =
+        todayDate.getFullYear() === calYear && todayDate.getMonth() === calMonth;
+      effectiveOverrides[activeDateKey] = inViewedMonth
+        ? todayStr
+        : `${calYear}-${String(calMonth + 1).padStart(2, '0')}-01`;
     }
-    const cleanTitle = customTitle?.trim() || 'New Page';
-    await onCreateRecord(getBaseSourceFolder(base), cleanTitle, {
-      ...defaults,
-      ...overrides,
-    });
+
+    const { title: cleanTitle, frontmatter } = buildNewRecordFromFilters(
+      base.properties,
+      activeView.filters,
+      effectiveOverrides,
+      customTitle
+    );
+
+    const created = await onCreateRecord(
+      getBaseSourceFolder(base),
+      cleanTitle,
+      frontmatter,
+      { openPeek: false }
+    );
+    if (created && !customTitle && canRenameRecord) {
+      setEditingRecordId(created.id);
+    }
   };
 
   // Sub-item hierarchy summary for Board card badges & expandable subtask lists
@@ -1096,6 +1125,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
             records={visibleRecords}
             visibleProps={visibleProps}
             onOpenRecord={(id, e) => onOpenNote(id, e)}
+            onRenameRecord={canRenameRecord ? effectiveRenameNote : undefined}
+            editingRecordId={editingRecordId}
+            onEditingRecordChange={setEditingRecordId}
             onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
             onCreateRecord={(overrides, customTitle) =>
               handleQuickAdd(overrides, customTitle)
@@ -1238,12 +1270,14 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           ? computeSubItemProgress(cardChildren, base)
                           : null;
                       const isCardSubExpanded = Boolean(expandedBoardCards[card.id]);
+                      const isEditingCard = canRenameRecord && editingRecordId === card.id;
 
                       return (
                       <div
                         key={card.id}
-                        draggable
+                        draggable={!isEditingCard}
                         onDragStart={(e) => {
+                          if (isEditingCard) return;
                           setDraggedNoteId(card.id);
                           e.dataTransfer.setData('text/plain', card.id);
                           e.dataTransfer.effectAllowed = 'move';
@@ -1252,7 +1286,10 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           setDraggedNoteId(null);
                           setDragOverCol(null);
                         }}
-                        onClick={() => onOpenNote(card.id)}
+                        onClick={() => {
+                          if (isEditingCard) return;
+                          onOpenNote(card.id);
+                        }}
                         className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] p-3 hover:border-[var(--accent)] transition cursor-pointer group"
                         style={{ boxShadow: 'var(--shadow-sm)' }}
                       >
@@ -1277,11 +1314,41 @@ export const BaseView: React.FC<BaseViewProps> = ({
                             icon={card.icon}
                             fallback="file-text"
                             size={14}
-                            className="text-[var(--text-muted)] mt-0.5"
+                            className="text-[var(--text-muted)] mt-0.5 shrink-0"
                           />
-                          <div className="text-[13.5px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] leading-snug">
-                            <InlineLinkedText text={card.title} iconSize={13} />
-                          </div>
+                          {isEditingCard ? (
+                            <div className="flex-1 min-w-0">
+                              <BaseInlineTitleEditor
+                                initialTitle={card.title}
+                                placeholder={isEn ? 'Page title...' : 'Sayfa başlığı...'}
+                                className="w-full min-w-0 px-1.5 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--accent)] text-[13px] font-semibold text-[var(--text-primary)] outline-none"
+                                onCommit={async (nextTitle) => {
+                                  setEditingRecordId(null);
+                                  await effectiveRenameNote?.(card.id, nextTitle);
+                                }}
+                                onCancel={() => setEditingRecordId(null)}
+                              />
+                            </div>
+                          ) : (
+                            <>
+                              <div className="flex-1 min-w-0 text-[13.5px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] leading-snug">
+                                <InlineLinkedText text={card.title} iconSize={13} />
+                              </div>
+                              {canRenameRecord && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setEditingRecordId(card.id);
+                                  }}
+                                  className="opacity-0 group-hover:opacity-100 p-1 -m-0.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition shrink-0"
+                                  title={isEn ? 'Rename' : 'Adını düzenle'}
+                                >
+                                  <Pencil size={11} />
+                                </button>
+                              )}
+                            </>
+                          )}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -1449,10 +1516,15 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   ? Math.min(100, Math.max(0, card.frontmatter.coverPosition))
                   : 50;
 
+              const isEditingCard = canRenameRecord && editingRecordId === card.id;
+
               return (
               <div
                 key={card.id}
-                onClick={() => onOpenNote(card.id)}
+                onClick={() => {
+                  if (isEditingCard) return;
+                  onOpenNote(card.id);
+                }}
                 className="rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] overflow-hidden hover:border-[var(--accent)] transition cursor-pointer group flex flex-col"
                 style={{ boxShadow: 'var(--shadow-sm)' }}
               >
@@ -1489,11 +1561,41 @@ export const BaseView: React.FC<BaseViewProps> = ({
                       icon={card.icon}
                       fallback="file-text"
                       size={14}
-                      className="text-[var(--text-muted)]"
+                      className="text-[var(--text-muted)] shrink-0"
                     />
-                    <div className="text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] truncate">
-                      <InlineLinkedText text={card.title} iconSize={13} />
-                    </div>
+                    {isEditingCard ? (
+                      <div className="flex-1 min-w-0">
+                        <BaseInlineTitleEditor
+                          initialTitle={card.title}
+                          placeholder={isEn ? 'Page title...' : 'Sayfa başlığı...'}
+                          className="w-full min-w-0 px-1.5 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--accent)] text-sm font-semibold text-[var(--text-primary)] outline-none"
+                          onCommit={async (nextTitle) => {
+                            setEditingRecordId(null);
+                            await effectiveRenameNote?.(card.id, nextTitle);
+                          }}
+                          onCancel={() => setEditingRecordId(null)}
+                        />
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex-1 min-w-0 text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] truncate">
+                          <InlineLinkedText text={card.title} iconSize={13} />
+                        </div>
+                        {canRenameRecord && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingRecordId(card.id);
+                            }}
+                            className="opacity-0 group-hover:opacity-100 p-1 -m-0.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition shrink-0"
+                            title={isEn ? 'Rename' : 'Adını düzenle'}
+                          >
+                            <Pencil size={11} />
+                          </button>
+                        )}
+                      </>
+                    )}
                   </div>
 
                   <div className="space-y-1.5 mt-auto">
@@ -1544,6 +1646,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
             records={visibleRecords}
             visibleProps={visibleProps}
             onOpenRecord={(id, e) => onOpenNote(id, e)}
+            onRenameRecord={canRenameRecord ? effectiveRenameNote : undefined}
+            editingRecordId={editingRecordId}
+            onEditingRecordChange={setEditingRecordId}
             onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
             onCreateRecord={(overrides, customTitle) =>
               handleQuickAdd(overrides, customTitle)
@@ -1667,6 +1772,22 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     <div className="space-y-1 flex-1">
                       {dayItems.map((item) => {
                         const c = BADGE_STYLES.terracotta;
+                        if (canRenameRecord && editingRecordId === item.id) {
+                          return (
+                            <div key={item.id} className="w-full">
+                              <BaseInlineTitleEditor
+                                initialTitle={item.title}
+                                placeholder={isEn ? 'Page title...' : 'Sayfa başlığı...'}
+                                className="w-full min-w-0 px-1.5 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--accent)] text-[11px] font-medium text-[var(--text-primary)] outline-none"
+                                onCommit={async (nextTitle) => {
+                                  setEditingRecordId(null);
+                                  await effectiveRenameNote?.(item.id, nextTitle);
+                                }}
+                                onCancel={() => setEditingRecordId(null)}
+                              />
+                            </div>
+                          );
+                        }
                         return (
                           <button
                             key={item.id}

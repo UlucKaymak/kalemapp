@@ -2653,7 +2653,12 @@ export const App: React.FC = () => {
   );
 
   const handleCreateDatabaseRecord = useCallback(
-    async (folder: string, title: string, frontmatter: NoteFrontmatter) => {
+    async (
+      folder: string,
+      title: string,
+      frontmatter: NoteFrontmatter,
+      options?: { openPeek?: boolean }
+    ) => {
       if (!canEditContentRef.current) return;
       const stampedFrontmatter = applyAutoAuthorOnCreate(
         frontmatter,
@@ -2670,7 +2675,10 @@ export const App: React.FC = () => {
       const index = await client.scanVault();
       setVault(index);
       setLoadedNotes((prev) => ({ ...prev, [created.id]: created }));
-      setPeekNoteId(created.id);
+      if (options?.openPeek !== false) {
+        setPeekNoteId(created.id);
+      }
+      return created;
     },
     [client, effectiveAuthorHandle, autoAuthorEnabled, syncTwoWayRelations]
   );
@@ -4033,6 +4041,7 @@ export const App: React.FC = () => {
       onToggleFavoriteNote: handleToggleFavoriteNote,
       onOpenNote: openNote,
       onPeekNote: openPeekNote,
+      onRenameNote: handleRenameNote,
       onDeleteNote: handleDeleteNote,
       onOpenBase: (baseId: string) => openDatabase(baseId),
       onOpenMembers: (highlightId?: string) => openMembersTab(highlightId),
@@ -4069,6 +4078,7 @@ export const App: React.FC = () => {
       handleToggleFavoriteNote,
       openNote,
       openPeekNote,
+      handleRenameNote,
       handleDeleteNote,
       openDatabase,
       openMembersTab,
@@ -4631,6 +4641,7 @@ export const App: React.FC = () => {
                     inkActive={primaryInkActive}
                     onSetInkActive={setPrimaryInkActive}
                     onOpenNote={openPeekNote}
+                    onRenameNote={handleRenameNote}
                     onUpdateNoteFrontmatter={handleUpdateRecordFrontmatter}
                     onCreateRecord={handleCreateDatabaseRecord}
                     onUpdateBaseConfig={handleUpdateDatabaseConfig}
@@ -4966,6 +4977,7 @@ export const App: React.FC = () => {
                           inkActive={splitInkActive}
                           onSetInkActive={setSplitInkActive}
                           onOpenNote={openPeekNote}
+                          onRenameNote={handleRenameNote}
                           onUpdateNoteFrontmatter={handleUpdateRecordFrontmatter}
                           onCreateRecord={handleCreateDatabaseRecord}
                           onUpdateBaseConfig={handleUpdateDatabaseConfig}
