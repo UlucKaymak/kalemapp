@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — İmzasız (Unsigned) Beta Kurulum Rehberi & Opsiyonel Notarization Hazırlığı
+- **Release Workflow & Güncelleme Arayüzü (`.github/workflows/release.yml`, `src/components/vscode/UpdateSettingsSection.tsx`):**
+  - GitHub Release açıklamalarına otomatik olarak macOS (`xattr -cr /Applications/Kalem.app`), Windows (SmartScreen) ve Linux (`chmod +x`) ilk kurulum notları eklendi; ileride Apple Developer sertifika secrets'ları (`CSC_LINK`, `APPLE_ID` vb.) eklendiğinde otomatik imzalama/notarization devreye girecek şekilde hazırlandı.
+  - Uygulama içi güncelleme paketi indirildiğinde tek tıkla kopyalanabilir `xattr -cr /Applications/Kalem.app` rehber kutusu eklendi.
+
 ### 2026-12-14 — Çapraz Platform GitHub Actions Release Sertleştirmesi (macOS, Windows, Linux)
 - **`package.json` & `.github/workflows/release.yml`:**
   - Linux `.deb` paketlemesinin Ubuntu CI üzerinde hatasız çalışması için `author`, `homepage`, `repository` ve `linux.maintainer` alanları eklendi.

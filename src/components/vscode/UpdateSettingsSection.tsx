@@ -91,6 +91,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
 }) => {
   const isEn = locale === 'en';
   const [copiedSha, setCopiedSha] = useState(false);
+  const [copiedXattr, setCopiedXattr] = useState(false);
   const [stashLocalChanges, setStashLocalChanges] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
   const [tokenPanelOpen, setTokenPanelOpen] = useState(false);
@@ -610,6 +611,43 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
                     : 'Güncellemeden önce yerel değişiklikleri otomatik sakla (git stash)'}
                 </span>
               </label>
+            </div>
+          )}
+
+        {/* Post-download macOS unsigned install hint */}
+        {lastApplyResult?.ok &&
+          lastApplyResult.mode === 'release' &&
+          lastApplyResult.downloadedFilePath && (
+            <div className="p-2.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]/80 space-y-1.5 text-[11.5px]">
+              <div className="font-medium text-[var(--text-primary)]">
+                {isEn
+                  ? 'Installer downloaded and opened.'
+                  : 'Kurulum paketi indirildi ve açıldı.'}
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)]">
+                {isEn
+                  ? 'On macOS (unsigned build), after dragging Kalem to Applications, run once in Terminal if macOS warns:'
+                  : 'macOS (imzasız sürüm) üzerinde Kalem’i Applications klasörüne taşıdıktan sonra uyarı çıkarsa Terminal’de bir kez çalıştırın:'}
+              </div>
+              <div className="flex items-center justify-between gap-2 px-2 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] font-mono text-[11px] text-[var(--text-secondary)]">
+                <span className="truncate">xattr -cr /Applications/Kalem.app</span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText('xattr -cr /Applications/Kalem.app');
+                      setCopiedXattr(true);
+                      window.setTimeout(() => setCopiedXattr(false), 1500);
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer shrink-0"
+                  title={isEn ? 'Copy command' : 'Komutu kopyala'}
+                >
+                  {copiedXattr ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
+                </button>
+              </div>
             </div>
           )}
 
