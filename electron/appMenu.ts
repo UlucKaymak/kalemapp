@@ -3,6 +3,12 @@ import type { ResolvedLocale } from '../shared/types';
 
 export type NativeMenuAction =
   | 'new-note'
+  | 'new-tab'
+  | 'reopen-closed-tab'
+  | 'copy-page-link'
+  | 'nav-back'
+  | 'nav-forward'
+  | 'go-up-level'
   | 'new-base'
   | 'new-folder'
   | 'open-file'
@@ -38,6 +44,9 @@ const MENU_TEXT: Record<
     quit: string;
     file: string;
     newNote: string;
+    newTab: string;
+    reopenClosedTab: string;
+    copyPageLink: string;
     newBase: string;
     newFolder: string;
     openFile: string;
@@ -74,6 +83,9 @@ const MENU_TEXT: Record<
     reload: string;
     devTools: string;
     go: string;
+    back: string;
+    forward: string;
+    upOneLevel: string;
     explorer: string;
     search: string;
     inbox: string;
@@ -98,7 +110,10 @@ const MENU_TEXT: Record<
     unhide: 'Tümünü Göster',
     quit: "Kalemlique'ten Çık",
     file: 'Dosya',
-    newNote: 'Yeni Not',
+    newNote: 'Yeni Sayfa',
+    newTab: 'Yeni Sekme',
+    reopenClosedTab: 'Kapatılan Sekmeyi Yeniden Aç',
+    copyPageLink: 'Sayfa Bağlantısını Kopyala',
     newBase: 'Yeni Base',
     newFolder: 'Yeni Klasör',
     openFile: 'Dosya Aç…',
@@ -135,6 +150,9 @@ const MENU_TEXT: Record<
     reload: 'Yeniden Yükle',
     devTools: 'Geliştirici Araçları',
     go: 'Git',
+    back: 'Geri Git',
+    forward: 'İleri Git',
+    upOneLevel: 'Üst Düzeye Çık',
     explorer: 'Gezgin (Explorer)',
     search: 'Vault İçi Arama',
     inbox: '@Mention & Inbox',
@@ -158,7 +176,10 @@ const MENU_TEXT: Record<
     unhide: 'Show All',
     quit: 'Quit Kalemlique',
     file: 'File',
-    newNote: 'New Note',
+    newNote: 'New Page',
+    newTab: 'New Tab',
+    reopenClosedTab: 'Reopen Closed Tab',
+    copyPageLink: 'Copy Page Link',
     newBase: 'New Base',
     newFolder: 'New Folder',
     openFile: 'Open File…',
@@ -195,6 +216,9 @@ const MENU_TEXT: Record<
     reload: 'Reload',
     devTools: 'Toggle Developer Tools',
     go: 'Go',
+    back: 'Back',
+    forward: 'Forward',
+    upOneLevel: 'Go Up One Level',
     explorer: 'Explorer',
     search: 'Search in Vault',
     inbox: '@Mentions & Inbox',
@@ -261,6 +285,22 @@ export function buildApplicationMenu(options: {
           accelerator: 'CmdOrCtrl+N',
           click: () => sendAction('new-note'),
         },
+        {
+          label: m.newTab,
+          accelerator: 'CmdOrCtrl+T',
+          click: () => sendAction('new-tab'),
+        },
+        {
+          label: m.reopenClosedTab,
+          accelerator: 'CmdOrCtrl+Shift+T',
+          click: () => sendAction('reopen-closed-tab'),
+        },
+        {
+          label: m.copyPageLink,
+          accelerator: 'CmdOrCtrl+L',
+          click: () => sendAction('copy-page-link'),
+        },
+        { type: 'separator' },
         {
           label: m.newBase,
           click: () => sendAction('new-base'),
@@ -344,9 +384,7 @@ export function buildApplicationMenu(options: {
         { type: 'separator' },
         {
           label: m.toggleSidebar,
-          accelerator: 'CmdOrCtrl+B',
-          // Let renderer decide: Cmd+B inside the editor toggles Bold (Notion UX); outside it toggles Sidebar
-          registerAccelerator: false,
+          accelerator: 'CmdOrCtrl+\\',
           click: () => sendAction('toggle-sidebar'),
         },
         {
@@ -366,7 +404,7 @@ export function buildApplicationMenu(options: {
         { type: 'separator' },
         {
           label: m.toggleSplit,
-          accelerator: 'CmdOrCtrl+\\',
+          accelerator: 'CmdOrCtrl+Alt+\\',
           click: () => sendAction('toggle-split'),
         },
         {
@@ -377,6 +415,7 @@ export function buildApplicationMenu(options: {
         { type: 'separator' },
         {
           label: m.toggleTheme,
+          accelerator: 'CmdOrCtrl+Shift+L',
           click: () => sendAction('toggle-theme'),
         },
         { type: 'separator' },
@@ -398,6 +437,22 @@ export function buildApplicationMenu(options: {
     {
       label: m.go,
       submenu: [
+        {
+          label: m.back,
+          accelerator: 'CmdOrCtrl+[',
+          click: () => sendAction('nav-back'),
+        },
+        {
+          label: m.forward,
+          accelerator: 'CmdOrCtrl+]',
+          click: () => sendAction('nav-forward'),
+        },
+        {
+          label: m.upOneLevel,
+          accelerator: 'CmdOrCtrl+Shift+U',
+          click: () => sendAction('go-up-level'),
+        },
+        { type: 'separator' },
         { label: m.explorer, click: () => sendAction('go-explorer') },
         { label: m.search, click: () => sendAction('go-search') },
         { label: m.inbox, click: () => sendAction('go-inbox') },

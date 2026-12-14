@@ -25,6 +25,18 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Tam Notion Klavye Kısayolu Hizalaması & Sayfa İçi Bul (`⌘F`)
+- **Çalışma Alanı & Gezinme Kısayolları (`src/App.tsx`, `src/lib/interfacePrefs.ts`, `electron/appMenu.ts`, `src/components/vscode/WindowMenuBar.tsx`, `src/lib/i18n.tsx`, `src/components/vscode/SettingsView.tsx`, `electron/starterVault.ts`):**
+  - **Sol Kenar Çubuğu (`⌘\` / `Ctrl+\`)** Notion ile birebir hizalandı; `⌘B` artık yalnızca **Kalın (Bold)** için çalışır, **Split View** çakışmasız `⌘⌥\` (`Ctrl+Alt+\`) kısayoluna taşındı.
+  - **Koyu / Açık Tema (`⌘⇧L`)**, **Yeni Sayfa (`⌘N` varsayılan `'note'`)**, **Yeni Sekme (`⌘T`)**, **Son Kapatılan Sekmeyi Yeniden Aç (`⌘⇧T`)**, **Sekme Geçişi (`⌃Tab` / `⌃⇧Tab`, `⌘⇧]` / `⌘⇧[`, `⌘1–⌘9`)**, **Sayfa Geçmişi Geri/İleri (`⌘[` / `⌘]` ve Win/Linux `Alt+←/→`)**, **Üst Düzeye Çık (`⌘⇧U`)** ve **Sayfa Bağlantısını Kopyala (`⌘L` + bildirim)** eklendi.
+  - Hem `⌘K` hem `⌘P` Hızlı Arama paletini açıp kapatır (editörde metin seçiliyken `⌘K` bağlantı ekleme penceresini açmayı sürdürür).
+- **Editör, Blok & Canvas Kısayolları (`src/components/editor/extensions/NotionShortcuts.ts`, `ToggleNode.tsx`, `NoteEditor.tsx`, `CanvasRichTextEditor.tsx`, `src/styles/terracotta.css`):**
+  - **Sayfa İçi Bul (`⌘F` / `Ctrl+F`):** Hem Zengin hem Kaynak Markdown görünümünde çalışan, CSS Custom Highlight API ile eşleşmeleri vurgulayan ve `Enter` / `⇧Enter` / `Esc` ile yönetilen yüzer arama çubuğu eklendi.
+  - **Çapraz Platform Dönüştür (`0–9`):** macOS `⌘⌥0–9` yanında Windows/Linux Notion standardı **`Ctrl+Shift+0–9`** desteği eklendi; seçili blok(lar) üzerinde de çalışır.
+  - **Toggle Kısayolları:** Tüm Toggle bloklarını tek tuşla aç/kapat (**`⌘⌥T` / `Ctrl+Alt+T`**), aktif Toggle'ı aç/kapat (**`⌘↵`**) ve Toggle başlığında `Enter`/`↓` ile içeriğe geçiş eklendi.
+  - **Blok Seçimi Klavye Akışı & Hızlı Yazım:** `Esc` ile blok seçiliyken `↑`/`↓` (gezin), `⇧↑`/`⇧↓` (çoklu seçim), `Enter` (düzenlemeye dön), `⌘/` (blok menüsü), `⌘⇧H` (son renk) ve `0–9` dönüştürme eklendi; ayrıca ilk blok başında `↑` ile sayfa başlığına geçiş, tek tilde `~üstü çizili~` ve `" ` ile alıntı bloğu eklendi.
+  - `CanvasRichTextEditor` içine `UnderlineMark` ve `NotionShortcutsExtension` (`⌘U`, `⌘⇧S`, `⌘E`, `⌘K`, `⌘⌥0–9`) entegre edildi.
+
 ### 2026-12-14 — Editör ve Canvas Linklerinin Tarayıcıda Açılması
 - **Harici Bağlantı Açma (`src/lib/vaultClient.ts`, `src/components/editor/NoteEditor.tsx`, `src/components/canvas/CanvasRichTextEditor.tsx`, `src/styles/terracotta.css`):**
   - `openExternalHref` yardımcısı eklendi (`http://`, `https://`, `mailto:`, şemasız alan adları ve yerel `_assets/...` dosyalarını güvenli şekilde normalize edip Electron `shell.openExternal` veya sistem tarayıcısında açar).

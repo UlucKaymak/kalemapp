@@ -27,7 +27,12 @@ import {
   TodoItemNode,
 } from './extensions/NotionListBlocks';
 import { AutoPairsExtension } from './extensions/AutoPairsExtension';
-import { NotionShortcutsExtension, UnderlineMark } from './extensions/NotionShortcuts';
+import {
+  applyTurnIntoDigit,
+  matchTurnIntoDigitEvent,
+  NotionShortcutsExtension,
+  UnderlineMark,
+} from './extensions/NotionShortcuts';
 import {
   KalemTable,
   KalemTableCell,
@@ -121,6 +126,7 @@ import {
   Plus,
   Quote,
   Rows3,
+  Search,
   Shuffle,
   Smile,
   Strikethrough,
@@ -294,7 +300,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const sourceContainerRef = useRef<HTMLDivElement | null>(null);
+  const sourceTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const editorRootRef = useRef<HTMLDivElement | null>(null);
   const suppressNextHandleClickRef = useRef(false);
+
+  // Notion-style Find in Page (Cmd/Ctrl + F)
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const [findMatchCount, setFindMatchCount] = useState(0);
+  const [findActiveIndex, setFindActiveIndex] = useState(0);
+  const findInputRef = useRef<HTMLInputElement | null>(null);
+  const findRangesRef = useRef<Range[]>([]);
+  const findSourceOffsetsRef = useRef<{ start: number; end: number }[]>([]);
 
   // Smooth scroll to heading when triggered from Right Inspector Outline
   useEffect(() => {
@@ -716,38 +733,49 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     return true;
   }, [readOnly]);
 
+  const openBlockMenuForIndex = useCallback(
+    (idx: number, preserveSelection = false): boolean => {
+      const ed = editorRef.current;
+      const container = editorContainerRef.current;
+      if (!ed || ed.isDestroyed || !container || readOnly) return false;
+      const { doc } = ed.state;
+      if (idx < 0 || idx >= doc.childCount) return false;
+      const proseEl = container.querySelector('.ProseMirror');
+      const childEl = proseEl?.children[idx] as HTMLElement | undefined;
+      if (!childEl) return false;
+      let blockPos = 0;
+      for (let i = 0; i < idx; i++) blockPos += doc.child(i).nodeSize;
+      const node = doc.child(idx);
+      const containerRect = container.getBoundingClientRect();
+      const targetRect = childEl.getBoundingClientRect();
+      const scrollerRect = scrollerRef.current?.getBoundingClientRect();
+      const minLeft = scrollerRect ? scrollerRect.left - containerRect.left + 6 : -46;
+      const rawLeft = targetRect.left - containerRect.left - 46;
+      setHoveredBlock({
+        top: targetRect.top - containerRect.top + 3,
+        left: Math.max(minLeft, rawLeft),
+        pos: blockPos,
+        nodeSize: node.nodeSize,
+        index: idx,
+      });
+      if (!preserveSelection) {
+        setSelectedBlockIndices([idx]);
+      }
+      setBlockMenuOpen(true);
+      setTurnIntoOpen(false);
+      setBlockColorOpen(false);
+      return true;
+    },
+    [readOnly]
+  );
+
   const openBlockMenuForCursor = useCallback((): boolean => {
     const ed = editorRef.current;
-    const container = editorContainerRef.current;
-    if (!ed || ed.isDestroyed || !container || readOnly) return false;
-    const { selection, doc } = ed.state;
+    if (!ed || ed.isDestroyed || readOnly) return false;
+    const { selection } = ed.state;
     if (selection.$from.depth < 1) return false;
-    const idx = selection.$from.index(0);
-    if (idx < 0 || idx >= doc.childCount) return false;
-    const proseEl = container.querySelector('.ProseMirror');
-    const childEl = proseEl?.children[idx] as HTMLElement | undefined;
-    if (!childEl) return false;
-    let blockPos = 0;
-    for (let i = 0; i < idx; i++) blockPos += doc.child(i).nodeSize;
-    const node = doc.child(idx);
-    const containerRect = container.getBoundingClientRect();
-    const targetRect = childEl.getBoundingClientRect();
-    const scrollerRect = scrollerRef.current?.getBoundingClientRect();
-    const minLeft = scrollerRect ? scrollerRect.left - containerRect.left + 6 : -46;
-    const rawLeft = targetRect.left - containerRect.left - 46;
-    setHoveredBlock({
-      top: targetRect.top - containerRect.top + 3,
-      left: Math.max(minLeft, rawLeft),
-      pos: blockPos,
-      nodeSize: node.nodeSize,
-      index: idx,
-    });
-    setSelectedBlockIndices([idx]);
-    setBlockMenuOpen(true);
-    setTurnIntoOpen(false);
-    setBlockColorOpen(false);
-    return true;
-  }, [readOnly]);
+    return openBlockMenuForIndex(selection.$from.index(0), false);
+  }, [readOnly, openBlockMenuForIndex]);
 
   const applyLastUsedColor = useCallback((): boolean => {
     const ed = editorRef.current;
@@ -894,6 +922,26 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             'fileAttachment',
             'table',
           ]);
+
+          // 0. ArrowUp at the very start of the first block -> jump focus smoothly to the Page Title (Notion UX)
+          if (
+            event.key === 'ArrowUp' &&
+            !event.shiftKey &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.altKey &&
+            selection.empty &&
+            $from.depth === 1 &&
+            $from.index(0) === 0 &&
+            $from.parentOffset === 0 &&
+            titleInputRef.current
+          ) {
+            event.preventDefault();
+            const titleEl = titleInputRef.current;
+            titleEl.focus();
+            titleEl.setSelectionRange(titleEl.value.length, titleEl.value.length);
+            return true;
+          }
 
           // 1. Backspace at start of a Heading -> always convert Heading to Paragraph first (never delete previous block!)
           if (
@@ -1911,7 +1959,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     [editor, selectedBlockIndices, getTopLevelOffsets]
   );
 
-  // Keyboard shortcuts while blocks are selected or a block handle menu is active (Backspace/Delete, Escape, Cmd+C, Cmd+X, Cmd+D)
+  // Notion Keyboard Shortcuts while blocks are selected or a block handle menu is active
+  // Supports: Esc, ArrowUp/Down, Shift+ArrowUp/Down, Enter, Backspace/Delete, Cmd+C/X/D, Cmd+Shift+Up/Down, Cmd+/, Cmd+Shift+H, Turn-Into 0-9
   useEffect(() => {
     const hasBlockTarget =
       selectedBlockIndices.length > 0 || (blockMenuOpen && hoveredBlock !== null);
@@ -1934,11 +1983,56 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       ) {
         return;
       }
+      const mod = e.metaKey || e.ctrlKey;
+      const key = e.key.toLowerCase();
+
       if (e.key === 'Escape') {
         if (blockMenuOpen) return;
         e.preventDefault();
         e.stopPropagation();
         clearBlockSelection();
+      } else if (e.key === 'Enter' && !mod && !e.altKey && !e.shiftKey) {
+        if (blockMenuOpen || !editor || selectedBlockIndicesRef.current.length === 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const firstIdx = Math.min(...selectedBlockIndicesRef.current);
+        const offsets = getTopLevelOffsets();
+        const entry = offsets[firstIdx];
+        clearBlockSelection();
+        if (entry) {
+          const endPos = Math.min(entry.pos + Math.max(1, entry.size - 1), editor.state.doc.content.size);
+          editor.chain().focus().setTextSelection(endPos).run();
+        }
+      } else if (
+        (e.key === 'ArrowUp' || e.key === 'ArrowDown') &&
+        !mod &&
+        !e.altKey &&
+        !blockMenuOpen
+      ) {
+        if (!editor || selectedBlockIndicesRef.current.length === 0) return;
+        const total = editor.state.doc.childCount;
+        if (total <= 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const sorted = Array.from(new Set(selectedBlockIndicesRef.current)).sort((a, b) => a - b);
+        if (e.shiftKey) {
+          if (e.key === 'ArrowDown') {
+            const nextIdx = Math.min(total - 1, sorted[sorted.length - 1] + 1);
+            if (!sorted.includes(nextIdx)) setSelectedBlockIndices([...sorted, nextIdx]);
+          } else {
+            const prevIdx = Math.max(0, sorted[0] - 1);
+            if (!sorted.includes(prevIdx)) setSelectedBlockIndices([prevIdx, ...sorted]);
+          }
+        } else {
+          const nextIdx =
+            e.key === 'ArrowDown'
+              ? Math.min(total - 1, sorted[sorted.length - 1] + 1)
+              : Math.max(0, sorted[0] - 1);
+          setSelectedBlockIndices([nextIdx]);
+          const proseEl = editorContainerRef.current?.querySelector('.ProseMirror');
+          const el = proseEl?.children[nextIdx] as HTMLElement | undefined;
+          el?.scrollIntoView({ block: 'nearest' });
+        }
       } else if (e.key === 'Backspace' || e.key === 'Delete') {
         e.preventDefault();
         e.stopPropagation();
@@ -1949,23 +2043,35 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               ? [hoveredBlock.index]
               : [];
         deleteBlocksByIndices(indicesToDelete);
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') {
+      } else if (mod && !e.shiftKey && !e.altKey && key === 'c') {
         if (selectedBlockIndicesRef.current.length === 0) return;
         e.preventDefault();
         e.stopPropagation();
         void handleCopySelectedBlocks();
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'x') {
+      } else if (mod && !e.shiftKey && !e.altKey && key === 'x') {
         if (selectedBlockIndicesRef.current.length === 0) return;
         e.preventDefault();
         e.stopPropagation();
         void handleCopySelectedBlocks().then(() => handleDeleteSelectedBlocks());
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd') {
+      } else if (mod && !e.shiftKey && !e.altKey && key === 'd') {
         if (selectedBlockIndicesRef.current.length === 0) return;
         e.preventDefault();
         e.stopPropagation();
         handleDuplicateSelectedBlocks();
+      } else if (mod && !e.shiftKey && !e.altKey && (e.key === '/' || e.code === 'Slash')) {
+        if (selectedBlockIndicesRef.current.length === 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const firstIdx = Math.min(...selectedBlockIndicesRef.current);
+        openBlockMenuForIndex(firstIdx, true);
+      } else if (mod && e.shiftKey && !e.altKey && key === 'h') {
+        const last = lastColorRef.current;
+        if (!last || selectedBlockIndicesRef.current.length === 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        handleApplyColorToSelectedBlocks(last.kind === 'text' ? 'color' : 'bg', last.color);
       } else if (
-        (e.metaKey || e.ctrlKey) &&
+        mod &&
         e.shiftKey &&
         (e.key === 'ArrowUp' || e.key === 'ArrowDown')
       ) {
@@ -1978,20 +2084,213 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           editor.view.dispatch(res.tr.scrollIntoView());
           setSelectedBlockIndices(res.newIndices);
         }
+      } else {
+        const digit = matchTurnIntoDigitEvent(e);
+        if (digit !== null && editor && selectedBlockIndicesRef.current.length > 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          const firstIdx = Math.min(...selectedBlockIndicesRef.current);
+          const offsets = getTopLevelOffsets();
+          const entry = offsets[firstIdx];
+          if (entry) {
+            clearBlockSelection();
+            const pos = Math.min(entry.pos + 1, editor.state.doc.content.size);
+            editor.chain().focus().setTextSelection(pos).run();
+            applyTurnIntoDigit(editor, digit);
+          }
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [
+    editor,
     selectedBlockIndices,
     blockMenuOpen,
     hoveredBlock,
     clearBlockSelection,
+    getTopLevelOffsets,
+    openBlockMenuForIndex,
+    handleApplyColorToSelectedBlocks,
     deleteBlocksByIndices,
     handleDeleteSelectedBlocks,
     handleCopySelectedBlocks,
     handleDuplicateSelectedBlocks,
   ]);
+
+  // Notion Find in Page (Cmd/Ctrl + F)
+  const clearFindHighlights = useCallback(() => {
+    try {
+      const cssHighlights = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
+      cssHighlights?.delete('kalem-find');
+      cssHighlights?.delete('kalem-find-active');
+    } catch {
+      // ignore unsupported CSS Highlight API
+    }
+  }, []);
+
+  const applyFindHighlights = useCallback(
+    (queryStr: string, targetActiveIdx: number, shouldScroll = true) => {
+      clearFindHighlights();
+      const needle = queryStr.trim().toLowerCase();
+      if (!needle) {
+        findRangesRef.current = [];
+        findSourceOffsetsRef.current = [];
+        setFindMatchCount(0);
+        setFindActiveIndex(0);
+        return;
+      }
+
+      if (mode === 'source') {
+        const haystack = rawText.toLowerCase();
+        const offsets: { start: number; end: number }[] = [];
+        let cursor = 0;
+        while (cursor < haystack.length) {
+          const found = haystack.indexOf(needle, cursor);
+          if (found === -1) break;
+          offsets.push({ start: found, end: found + needle.length });
+          cursor = found + Math.max(1, needle.length);
+        }
+        findSourceOffsetsRef.current = offsets;
+        findRangesRef.current = [];
+        setFindMatchCount(offsets.length);
+        if (offsets.length === 0) {
+          setFindActiveIndex(0);
+          return;
+        }
+        const safeIdx = ((targetActiveIdx % offsets.length) + offsets.length) % offsets.length;
+        setFindActiveIndex(safeIdx);
+        if (shouldScroll && sourceTextareaRef.current) {
+          const match = offsets[safeIdx];
+          sourceTextareaRef.current.setSelectionRange(match.start, match.end);
+        }
+        return;
+      }
+
+      const proseEl = editorContainerRef.current?.querySelector('.ProseMirror');
+      if (!proseEl) {
+        findRangesRef.current = [];
+        setFindMatchCount(0);
+        setFindActiveIndex(0);
+        return;
+      }
+
+      const ranges: Range[] = [];
+      const walker = document.createTreeWalker(proseEl, NodeFilter.SHOW_TEXT);
+      let node: Node | null;
+      while ((node = walker.nextNode())) {
+        const text = node.textContent || '';
+        const lower = text.toLowerCase();
+        let cursor = 0;
+        while (cursor < lower.length) {
+          const idx = lower.indexOf(needle, cursor);
+          if (idx === -1) break;
+          const range = document.createRange();
+          range.setStart(node, idx);
+          range.setEnd(node, idx + needle.length);
+          ranges.push(range);
+          cursor = idx + Math.max(1, needle.length);
+        }
+      }
+
+      findRangesRef.current = ranges;
+      findSourceOffsetsRef.current = [];
+      setFindMatchCount(ranges.length);
+      if (ranges.length === 0) {
+        setFindActiveIndex(0);
+        return;
+      }
+
+      const safeIdx = ((targetActiveIdx % ranges.length) + ranges.length) % ranges.length;
+      setFindActiveIndex(safeIdx);
+
+      try {
+        const HighlightCtor = (window as unknown as { Highlight?: new (...r: Range[]) => unknown })
+          .Highlight;
+        const cssHighlights = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
+        if (HighlightCtor && cssHighlights) {
+          cssHighlights.set('kalem-find', new HighlightCtor(...ranges));
+          cssHighlights.set('kalem-find-active', new HighlightCtor(ranges[safeIdx]));
+        }
+      } catch {
+        // fallback below
+      }
+
+      if (shouldScroll) {
+        const activeRange = ranges[safeIdx];
+        const parentEl =
+          activeRange.startContainer.nodeType === Node.TEXT_NODE
+            ? activeRange.startContainer.parentElement
+            : (activeRange.startContainer as HTMLElement | null);
+        parentEl?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    },
+    [mode, rawText, clearFindHighlights]
+  );
+
+  useEffect(() => {
+    if (!findOpen) {
+      clearFindHighlights();
+      return;
+    }
+    applyFindHighlights(findQuery, 0, true);
+  }, [findOpen, findQuery, mode, applyFindHighlights, clearFindHighlights]);
+
+  useEffect(() => {
+    return () => clearFindHighlights();
+  }, [clearFindHighlights]);
+
+  useEffect(() => {
+    const onFindKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'f') return;
+
+      // Only intercept for the focused editor root (or primary non-compact editor when focus is elsewhere)
+      const root = editorRootRef.current;
+      if (!root) return;
+      const activeEl = document.activeElement as HTMLElement | null;
+      const focusInsideMe = Boolean(activeEl && root.contains(activeEl));
+      const focusInsideAnotherEditor = Boolean(
+        activeEl?.closest?.('[data-note-editor-root="true"]') && !focusInsideMe
+      );
+      if (focusInsideAnotherEditor) return;
+      if (!focusInsideMe && compact) return;
+
+      e.preventDefault();
+      // Pre-fill find query with current text selection if short
+      const selText = window.getSelection()?.toString().trim() || '';
+      if (selText && selText.length <= 80 && !selText.includes('\n')) {
+        setFindQuery(selText);
+      }
+      setFindOpen(true);
+      window.requestAnimationFrame(() => {
+        findInputRef.current?.focus();
+        findInputRef.current?.select();
+      });
+    };
+    window.addEventListener('keydown', onFindKeyDown);
+    return () => window.removeEventListener('keydown', onFindKeyDown);
+  }, [compact]);
+
+  const stepFindMatch = useCallback(
+    (delta: number) => {
+      if (findMatchCount === 0) return;
+      const next = (findActiveIndex + delta + findMatchCount) % findMatchCount;
+      applyFindHighlights(findQuery, next, true);
+    },
+    [findMatchCount, findActiveIndex, findQuery, applyFindHighlights]
+  );
+
+  const closeFindBar = useCallback(() => {
+    setFindOpen(false);
+    clearFindHighlights();
+    if (mode === 'rich') {
+      editorRef.current?.commands.focus();
+    } else {
+      sourceTextareaRef.current?.focus();
+    }
+  }, [clearFindHighlights, mode]);
 
   // Helper: detect if pointer coordinates land directly over non-empty text inside a block
   const isPointOverText = (el: HTMLElement, x: number, y: number): boolean => {
@@ -2399,8 +2698,69 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   return (
     <div
+      ref={editorRootRef}
+      data-note-editor-root="true"
       className={`flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--vsc-editor-bg)] relative ${fontClass}`}
     >
+      {/* Notion-style Floating Find in Page Bar (Cmd/Ctrl + F) */}
+      {findOpen && (
+        <div
+          style={{ boxShadow: 'var(--shadow-lg)' }}
+          className="absolute top-3 right-4 z-40 flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs"
+        >
+          <Search size={13} className="text-[var(--text-muted)] shrink-0" />
+          <input
+            ref={findInputRef}
+            type="text"
+            value={findQuery}
+            onChange={(e) => setFindQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                closeFindBar();
+              } else if (e.key === 'Enter') {
+                e.preventDefault();
+                stepFindMatch(e.shiftKey ? -1 : 1);
+              }
+            }}
+            placeholder={isEn ? 'Find in page...' : 'Sayfada bul...'}
+            className="w-44 bg-transparent border-none outline-none text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+          />
+          <span className="text-[10.5px] font-mono-code tabular-nums text-[var(--text-muted)] min-w-[36px] text-right">
+            {findQuery.trim()
+              ? findMatchCount > 0
+                ? `${findActiveIndex + 1}/${findMatchCount}`
+                : '0/0'
+              : ''}
+          </span>
+          <button
+            type="button"
+            onClick={() => stepFindMatch(-1)}
+            disabled={findMatchCount === 0}
+            className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] disabled:opacity-35 cursor-pointer"
+            title={isEn ? 'Previous match (⇧↵)' : 'Önceki eşleşme (⇧↵)'}
+          >
+            <ArrowUp size={12} />
+          </button>
+          <button
+            type="button"
+            onClick={() => stepFindMatch(1)}
+            disabled={findMatchCount === 0}
+            className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] disabled:opacity-35 cursor-pointer"
+            title={isEn ? 'Next match (↵)' : 'Sonraki eşleşme (↵)'}
+          >
+            <ArrowDown size={12} />
+          </button>
+          <button
+            type="button"
+            onClick={closeFindBar}
+            className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+            title={isEn ? 'Close (Esc)' : 'Kapat (Esc)'}
+          >
+            <X size={12} />
+          </button>
+        </div>
+      )}
       {mode === 'rich' ? (
         <div
           ref={scrollerRef}
@@ -3790,6 +4150,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             <span>{note.path}</span>
           </div>
           <textarea
+            ref={sourceTextareaRef}
             readOnly={readOnly}
             value={rawText}
             onChange={(e) => {

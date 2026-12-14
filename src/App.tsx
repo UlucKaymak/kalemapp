@@ -1055,11 +1055,176 @@ export const App: React.FC = () => {
   }, [splitTabs.length, openTabs, activeTabId, closeSplitGroup]);
 
   // Close a VS Code Tab in Primary Group
+  const closedTabsRef = useRef<{ tab: EditorTab; group: 'primary' | 'split' }[]>([]);
+  const navHistoryRef = useRef<{
+    primary: { stack: EditorTab[]; index: number };
+    split: { stack: EditorTab[]; index: number };
+  }>({
+    primary: { stack: [], index: -1 },
+    split: { stack: [], index: -1 },
+  });
+  const isNavigatingHistoryRef = useRef(false);
+  const [shortcutToast, setShortcutToast] = useState<string | null>(null);
+  const shortcutToastTimerRef = useRef<number | null>(null);
+
+  const showShortcutToast = useCallback((msg: string) => {
+    setShortcutToast(msg);
+    if (shortcutToastTimerRef.current) {
+      window.clearTimeout(shortcutToastTimerRef.current);
+    }
+    shortcutToastTimerRef.current = window.setTimeout(() => {
+      setShortcutToast(null);
+      shortcutToastTimerRef.current = null;
+    }, 1800);
+  }, []);
+
+  // Track navigation history per editor group for Notion Cmd+[ (Back) and Cmd+] (Forward)
+  useEffect(() => {
+    if (!activeTabId) return;
+    if (isNavigatingHistoryRef.current) {
+      isNavigatingHistoryRef.current = false;
+      return;
+    }
+    const tab = openTabs.find((t) => t.id === activeTabId);
+    if (!tab) return;
+    const h = navHistoryRef.current.primary;
+    if (h.stack[h.index]?.id === tab.id) return;
+    const nextStack = [...h.stack.slice(0, h.index + 1), tab].slice(-50);
+    navHistoryRef.current.primary = { stack: nextStack, index: nextStack.length - 1 };
+  }, [activeTabId, openTabs]);
+
+  useEffect(() => {
+    if (!splitActiveTabId) return;
+    if (isNavigatingHistoryRef.current) {
+      isNavigatingHistoryRef.current = false;
+      return;
+    }
+    const tab = splitTabs.find((t) => t.id === splitActiveTabId);
+    if (!tab) return;
+    const h = navHistoryRef.current.split;
+    if (h.stack[h.index]?.id === tab.id) return;
+    const nextStack = [...h.stack.slice(0, h.index + 1), tab].slice(-50);
+    navHistoryRef.current.split = { stack: nextStack, index: nextStack.length - 1 };
+  }, [splitActiveTabId, splitTabs]);
+
+  const navigateHistory = useCallback(
+    (delta: -1 | 1) => {
+      const group: 'primary' | 'split' =
+        isSplitOpenRef.current && focusedGroupRef.current === 'split' ? 'split' : 'primary';
+      const h = navHistoryRef.current[group];
+      const nextIdx = h.index + delta;
+      if (nextIdx < 0 || nextIdx >= h.stack.length) return;
+      const targetTab = h.stack[nextIdx];
+      if (!targetTab) return;
+      h.index = nextIdx;
+      isNavigatingHistoryRef.current = true;
+      openTabInGroup(targetTab, group);
+    },
+    [openTabInGroup]
+  );
+
+  const reopenLastClosedTab = useCallback(() => {
+    const entry = closedTabsRef.current.pop();
+    if (!entry) return;
+    const group: 'primary' | 'split' =
+      entry.group === 'split' && isSplitOpenRef.current ? 'split' : 'primary';
+    openTabInGroup(entry.tab, group);
+  }, [openTabInGroup]);
+
+  const switchRelativeTab = useCallback((delta: -1 | 1) => {
+    const group: 'primary' | 'split' =
+      isSplitOpenRef.current && focusedGroupRef.current === 'split' ? 'split' : 'primary';
+    const list = group === 'split' ? splitTabsRef.current : openTabsRef.current;
+    const currentId = group === 'split' ? splitActiveTabIdRef.current : activeTabIdRef.current;
+    if (list.length <= 1) return;
+    const curIdx = list.findIndex((t) => t.id === currentId);
+    const nextIdx = ((curIdx === -1 ? 0 : curIdx) + delta + list.length) % list.length;
+    const target = list[nextIdx];
+    if (!target) return;
+    if (group === 'split') setSplitActiveTabId(target.id);
+    else setActiveTabId(target.id);
+  }, []);
+
+  const switchTabByDigit = useCallback((digit: number) => {
+    const group: 'primary' | 'split' =
+      isSplitOpenRef.current && focusedGroupRef.current === 'split' ? 'split' : 'primary';
+    const list = group === 'split' ? splitTabsRef.current : openTabsRef.current;
+    if (list.length === 0) return;
+    const idx = digit === 9 ? list.length - 1 : digit - 1;
+    const target = list[idx];
+    if (!target) return;
+    if (group === 'split') setSplitActiveTabId(target.id);
+    else setActiveTabId(target.id);
+  }, []);
+
+  const handleCopyCurrentPageLink = useCallback(() => {
+    const group: 'primary' | 'split' =
+      isSplitOpenRef.current && focusedGroupRef.current === 'split' ? 'split' : 'primary';
+    const list = group === 'split' ? splitTabsRef.current : openTabsRef.current;
+    const currentId = group === 'split' ? splitActiveTabIdRef.current : activeTabIdRef.current;
+    const tab = list.find((t) => t.id === currentId);
+    if (!tab) return;
+    const linkText =
+      tab.kind === 'note' || tab.kind === 'database' || tab.kind === 'canvas'
+        ? `[[${tab.title}]]`
+        : tab.title;
+    void navigator.clipboard.writeText(linkText).then(
+      () => {
+        showShortcutToast(
+          locale === 'en' ? `Copied link: ${linkText}` : `Bağlantı kopyalandı: ${linkText}`
+        );
+      },
+      () => {}
+    );
+  }, [locale, showShortcutToast]);
+
+  const handleGoUpOneLevel = useCallback(() => {
+    const group: 'primary' | 'split' =
+      isSplitOpenRef.current && focusedGroupRef.current === 'split' ? 'split' : 'primary';
+    const list = group === 'split' ? splitTabsRef.current : openTabsRef.current;
+    const currentId = group === 'split' ? splitActiveTabIdRef.current : activeTabIdRef.current;
+    const tab = list.find((t) => t.id === currentId);
+    if (!tab || !vault) return;
+
+    if (tab.kind === 'note') {
+      const noteId = tab.id.replace(/^note:/, '');
+      const summary = vault.notes.find((n) => n.id === noteId);
+      const folder = summary?.folder || '';
+      // If a Base lives directly in this note's folder, jump up to that parent Base (Notion database-row -> database)
+      const parentBase = folder
+        ? vault.databases.find((db) => db.sourceFolder === folder || db.id === folder)
+        : undefined;
+      if (parentBase) {
+        openDatabase(parentBase.id, parentBase, group);
+        return;
+      }
+      setActivePanel('explorer');
+      setSidebarOpen(true);
+      showShortcutToast(
+        folder
+          ? locale === 'en'
+            ? `Folder: ${folder}`
+            : `Klasör: ${folder}`
+          : locale === 'en'
+            ? 'Vault Root'
+            : 'Vault Kök Klasörü'
+      );
+      return;
+    }
+
+    setActivePanel('explorer');
+    setSidebarOpen(true);
+  }, [vault, openDatabase, locale, showShortcutToast]);
+
   const closeTab = useCallback(
     (tabId: string) => {
       setOpenTabs((prev) => {
         const idx = prev.findIndex((t) => t.id === tabId);
         if (idx === -1) return prev;
+        const closing = prev[idx];
+        if (closing && closing.kind !== 'home') {
+          closedTabsRef.current = [...closedTabsRef.current.slice(-24), { tab: closing, group: 'primary' }];
+        }
         const next = prev.filter((t) => t.id !== tabId);
         if (activeTabId === tabId) {
           const fallback = next[Math.min(idx, next.length - 1)] || null;
@@ -1077,6 +1242,10 @@ export const App: React.FC = () => {
       setSplitTabs((prev) => {
         const idx = prev.findIndex((t) => t.id === tabId);
         if (idx === -1) return prev;
+        const closing = prev[idx];
+        if (closing && closing.kind !== 'home') {
+          closedTabsRef.current = [...closedTabsRef.current.slice(-24), { tab: closing, group: 'split' }];
+        }
         const next = prev.filter((t) => t.id !== tabId);
         if (next.length === 0) {
           setSplitActiveTabId(null);
@@ -1558,64 +1727,124 @@ export const App: React.FC = () => {
     [interfacePrefs.newPageAction, handleCreateCanvas, handleCreateNote, openHomeTab]
   );
 
-  // Global VS Code Keyboard Shortcuts
+  // Global Notion-Aligned Keyboard Shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
+
+      // Ctrl+Tab / Ctrl+Shift+Tab -> Next / Previous Tab (macOS & Win/Linux)
+      if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'Tab') {
+        e.preventDefault();
+        switchRelativeTab(e.shiftKey ? -1 : 1);
+        return;
+      }
+
+      // Alt+Left / Alt+Right -> Back / Forward (Windows/Linux Notion parity)
+      if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          navigateHistory(-1);
+          return;
+        }
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          navigateHistory(1);
+          return;
+        }
+      }
+
       const meta = e.metaKey || e.ctrlKey;
       if (!meta) return;
       const key = e.key.toLowerCase();
+      const code = e.code;
 
-      if (key === 'p' && e.shiftKey) {
+      if ((key === 'p' || code === 'KeyP') && e.shiftKey && !e.altKey) {
         e.preventDefault();
         openCommandPalette();
-      } else if (key === 'p' && !e.shiftKey) {
+      } else if ((key === 'p' || code === 'KeyP') && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         if (searchOpen && paletteMode === 'files') {
           setSearchOpen(false);
         } else {
           openQuickOpen();
         }
-      } else if (key === 'k' && !e.shiftKey) {
+      } else if ((key === 'k' || code === 'KeyK') && !e.shiftKey && !e.altKey) {
         e.preventDefault();
-        openQuickOpen();
-      } else if (key === 'b' && e.shiftKey) {
+        if (searchOpen && paletteMode === 'files') {
+          setSearchOpen(false);
+        } else {
+          openQuickOpen();
+        }
+      } else if ((e.key === '\\' || code === 'Backslash') && !e.shiftKey && !e.altKey) {
+        // Notion: Cmd/Ctrl + \ toggles Left Sidebar everywhere
         e.preventDefault();
-        setShowStatusBar((v) => !v);
-      } else if (key === 'j') {
-        e.preventDefault();
-        setBottomPanelOpen((v) => !v);
-      } else if (key === ',') {
-        e.preventDefault();
-        openSettingsTab();
-      } else if (key === '\\') {
+        setSidebarOpen((v) => !v);
+      } else if ((e.key === '\\' || code === 'Backslash') && e.altKey && !e.shiftKey) {
+        // Split Editor Right moved to Cmd/Ctrl + Opt/Alt + \
         e.preventDefault();
         handleToggleSplit();
-      } else if (key === 'b' && !e.shiftKey) {
-        // Only toggle sidebar if not focused inside editor text formatting
-        const activeEl = document.activeElement;
-        const inEditor = activeEl?.closest('.ProseMirror');
-        if (!inEditor) {
-          e.preventDefault();
-          setSidebarOpen((v) => !v);
-        }
-      } else if (key === 'f' && e.shiftKey) {
+      } else if ((key === 'l' || code === 'KeyL') && e.shiftKey && !e.altKey) {
+        // Notion: Cmd/Ctrl + Shift + L toggles Dark / Light Mode
+        e.preventDefault();
+        handleToggleDarkLight();
+      } else if ((key === 'l' || code === 'KeyL') && !e.shiftKey && !e.altKey) {
+        // Notion: Cmd/Ctrl + L copies link to current page
+        e.preventDefault();
+        handleCopyCurrentPageLink();
+      } else if ((e.key === '[' || code === 'BracketLeft') && !e.shiftKey && !e.altKey) {
+        // Notion: Cmd/Ctrl + [ goes back in page history
+        e.preventDefault();
+        navigateHistory(-1);
+      } else if ((e.key === ']' || code === 'BracketRight') && !e.shiftKey && !e.altKey) {
+        // Notion: Cmd/Ctrl + ] goes forward in page history
+        e.preventDefault();
+        navigateHistory(1);
+      } else if ((e.key === '[' || code === 'BracketLeft') && e.shiftKey && !e.altKey) {
+        // Notion / macOS: Cmd+Shift+[ -> Previous Tab
+        e.preventDefault();
+        switchRelativeTab(-1);
+      } else if ((e.key === ']' || code === 'BracketRight') && e.shiftKey && !e.altKey) {
+        // Notion / macOS: Cmd+Shift+] -> Next Tab
+        e.preventDefault();
+        switchRelativeTab(1);
+      } else if ((key === 'u' || code === 'KeyU') && e.shiftKey && !e.altKey) {
+        // Notion: Cmd/Ctrl + Shift + U -> Go up one level in hierarchy
+        e.preventDefault();
+        handleGoUpOneLevel();
+      } else if ((key === 't' || code === 'KeyT') && !e.shiftKey && !e.altKey) {
+        // Notion Desktop: Cmd/Ctrl + T -> New Tab (Start Screen)
+        e.preventDefault();
+        openHomeTab();
+      } else if ((key === 't' || code === 'KeyT') && e.shiftKey && !e.altKey) {
+        // Notion Desktop: Cmd/Ctrl + Shift + T -> Reopen Last Closed Tab
+        e.preventDefault();
+        reopenLastClosedTab();
+      } else if ((key === 'b' || code === 'KeyB') && e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        setShowStatusBar((v) => !v);
+      } else if ((key === 'j' || code === 'KeyJ') && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        setBottomPanelOpen((v) => !v);
+      } else if ((key === ',' || code === 'Comma') && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        openSettingsTab();
+      } else if ((key === 'f' || code === 'KeyF') && e.shiftKey && !e.altKey) {
         e.preventDefault();
         setActivePanel('search');
         setSidebarOpen(true);
-      } else if (key === 'd' && e.shiftKey) {
+      } else if ((key === 'd' || code === 'KeyD') && e.shiftKey && !e.altKey) {
         e.preventDefault();
         toggleFocusedInkMode();
-      } else if (key === 'g') {
+      } else if ((key === 'g' || code === 'KeyG') && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         openGraphTab(false);
-      } else if (key === 'o' && !e.shiftKey) {
+      } else if ((key === 'o' || code === 'KeyO') && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         void handleOpenFileDialogRef.current?.();
-      } else if (key === 'n' && !e.shiftKey) {
+      } else if ((key === 'n' || code === 'KeyN') && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         handleCmdNAction();
-      } else if (key === 'w') {
+      } else if ((key === 'w' || code === 'KeyW') && !e.shiftKey && !e.altKey) {
         if (focusedGroup === 'split' && splitActiveTabId) {
           e.preventDefault();
           closeSplitTab(splitActiveTabId);
@@ -1623,12 +1852,27 @@ export const App: React.FC = () => {
           e.preventDefault();
           closeTab(activeTabId);
         }
+      } else if (!e.shiftKey && !e.altKey) {
+        // Notion Desktop: Cmd/Ctrl + 1..8 switch to tab 1..8, Cmd/Ctrl + 9 -> last tab
+        const digitMatch = code.match(/^Digit([1-9])$/);
+        if (digitMatch) {
+          e.preventDefault();
+          switchTabByDigit(Number(digitMatch[1]));
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     handleCmdNAction,
+    handleToggleDarkLight,
+    handleCopyCurrentPageLink,
+    handleGoUpOneLevel,
+    navigateHistory,
+    openHomeTab,
+    reopenLastClosedTab,
+    switchRelativeTab,
+    switchTabByDigit,
     openGraphTab,
     openSettingsTab,
     openQuickOpen,
@@ -2723,6 +2967,24 @@ export const App: React.FC = () => {
         case 'new-note':
           handleCmdNAction();
           break;
+        case 'new-tab':
+          openHomeTab();
+          break;
+        case 'reopen-closed-tab':
+          reopenLastClosedTab();
+          break;
+        case 'copy-page-link':
+          handleCopyCurrentPageLink();
+          break;
+        case 'nav-back':
+          navigateHistory(-1);
+          break;
+        case 'nav-forward':
+          navigateHistory(1);
+          break;
+        case 'go-up-level':
+          handleGoUpOneLevel();
+          break;
         case 'new-base':
           setModal({ type: 'database', parentFolder: '' });
           setModalInput('');
@@ -2813,6 +3075,11 @@ export const App: React.FC = () => {
       closeTab,
       closeSplitTab,
       handleCmdNAction,
+      openHomeTab,
+      reopenLastClosedTab,
+      handleCopyCurrentPageLink,
+      navigateHistory,
+      handleGoUpOneLevel,
       handleOpenFileDialog,
       handleSwitchVault,
       handleToggleSplit,
@@ -4811,6 +5078,15 @@ export const App: React.FC = () => {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {shortcutToast && (
+        <div
+          style={{ boxShadow: 'var(--shadow-lg)' }}
+          className="fixed bottom-9 left-1/2 -translate-x-1/2 z-50 px-3 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs text-[var(--text-primary)] pointer-events-none select-none"
+        >
+          {shortcutToast}
         </div>
       )}
 

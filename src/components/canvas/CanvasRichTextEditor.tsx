@@ -17,6 +17,10 @@ import { ImageBlockNode } from '@/components/editor/extensions/ImageBlockNode';
 import { FileAttachmentNode } from '@/components/editor/extensions/FileAttachmentNode';
 import { CodeBlockNode } from '@/components/editor/extensions/CodeBlockNode';
 import {
+  NotionShortcutsExtension,
+  UnderlineMark,
+} from '@/components/editor/extensions/NotionShortcuts';
+import {
   InlineTagExtension,
   INLINE_TAG_REGEX,
   isValidInlineTag,
@@ -111,6 +115,7 @@ const CanvasActiveRichEditor: React.FC<{
   const triggerPopupRef = useRef<HTMLDivElement | null>(null);
   const linkOpenRef = useRef(false);
   const linkRangeRef = useRef<{ from: number; to: number } | null>(null);
+  const editorRef = useRef<ReturnType<typeof useEditor>>(null);
   const triggerRef = useRef<TriggerState | null>(null);
   const selectedIndexRef = useRef(0);
   const notesRef = useRef(notes);
@@ -249,6 +254,21 @@ const CanvasActiveRichEditor: React.FC<{
         codeBlock: false,
       }),
       CodeBlockNode,
+      UnderlineMark,
+      NotionShortcutsExtension.configure({
+        onOpenLinkPopover: () => {
+          const ed = editorRef.current;
+          if (!ed || ed.isDestroyed) return false;
+          const { from, to } = ed.state.selection;
+          if (from === to && !ed.isActive('link')) return false;
+          linkRangeRef.current = { from, to };
+          const existingHref = (ed.getAttributes('link')?.href as string | undefined) || '';
+          setLinkUrl(existingHref);
+          setLinkOpen(true);
+          return true;
+        },
+        isPopupOpen: () => Boolean(triggerRef.current),
+      }),
       Placeholder.configure({ placeholder }),
       Link.configure({
         openOnClick: false,
@@ -534,6 +554,7 @@ const CanvasActiveRichEditor: React.FC<{
       }
     },
   });
+  editorRef.current = editor;
 
   useEffect(() => {
     return () => {
@@ -761,7 +782,7 @@ const CanvasActiveRichEditor: React.FC<{
                       ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
                   }`}
-                  title={isEn ? 'Strikethrough' : 'Üstü Çizili'}
+                  title={isEn ? 'Strikethrough (⌘⇧S)' : 'Üstü Çizili (⌘⇧S)'}
                 >
                   <Strikethrough size={13} />
                 </button>
@@ -773,7 +794,7 @@ const CanvasActiveRichEditor: React.FC<{
                       ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
                   }`}
-                  title={isEn ? 'Inline Code' : 'Satır İçi Kod'}
+                  title={isEn ? 'Inline Code (⌘E)' : 'Satır İçi Kod (⌘E)'}
                 >
                   <Code size={13} />
                 </button>
@@ -907,7 +928,7 @@ const CanvasActiveRichEditor: React.FC<{
                       ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
                   }`}
-                  title={isEn ? 'Add Link' : 'Link Ekle'}
+                  title={isEn ? 'Add Link (⌘K)' : 'Link Ekle (⌘K)'}
                 >
                   <Link2 size={13} />
                 </button>

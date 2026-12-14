@@ -32,10 +32,32 @@ export function buildWindowMenus(
         {
           type: 'item',
           id: 'new-note',
-          label: isEn ? 'New Note' : 'Yeni Not',
+          label: isEn ? 'New Page' : 'Yeni Sayfa',
           shortcut: 'Ctrl+N',
           action: 'new-note',
         },
+        {
+          type: 'item',
+          id: 'new-tab',
+          label: isEn ? 'New Tab' : 'Yeni Sekme',
+          shortcut: 'Ctrl+T',
+          action: 'new-tab',
+        },
+        {
+          type: 'item',
+          id: 'reopen-closed-tab',
+          label: isEn ? 'Reopen Closed Tab' : 'Kapatılan Sekmeyi Yeniden Aç',
+          shortcut: 'Ctrl+Shift+T',
+          action: 'reopen-closed-tab',
+        },
+        {
+          type: 'item',
+          id: 'copy-page-link',
+          label: isEn ? 'Copy Page Link' : 'Sayfa Bağlantısını Kopyala',
+          shortcut: 'Ctrl+L',
+          action: 'copy-page-link',
+        },
+        { type: 'separator' },
         {
           type: 'item',
           id: 'new-base',
@@ -189,7 +211,7 @@ export function buildWindowMenus(
           type: 'item',
           id: 'toggle-sidebar',
           label: isEn ? 'Primary Side Bar' : 'Sol Gezgin Paneli',
-          shortcut: 'Ctrl+B',
+          shortcut: 'Ctrl+\\',
           action: 'toggle-sidebar',
         },
         {
@@ -219,7 +241,7 @@ export function buildWindowMenus(
           type: 'item',
           id: 'toggle-split',
           label: isEn ? 'Split Editor Right' : 'Editörü Sağda Böl (Split View)',
-          shortcut: 'Ctrl+\\',
+          shortcut: 'Ctrl+Alt+\\',
           action: 'toggle-split',
         },
         {
@@ -236,6 +258,7 @@ export function buildWindowMenus(
           label: isEn
             ? 'Toggle Dark / Light Theme'
             : 'Koyu / Açık Tema Değiştir',
+          shortcut: 'Ctrl+Shift+L',
           action: 'toggle-theme',
         },
         { type: 'separator' },
@@ -293,6 +316,28 @@ export function buildWindowMenus(
       id: 'go',
       label: isEn ? 'Go' : 'Git',
       items: [
+        {
+          type: 'item',
+          id: 'nav-back',
+          label: isEn ? 'Back' : 'Geri Git',
+          shortcut: 'Ctrl+[',
+          action: 'nav-back',
+        },
+        {
+          type: 'item',
+          id: 'nav-forward',
+          label: isEn ? 'Forward' : 'İleri Git',
+          shortcut: 'Ctrl+]',
+          action: 'nav-forward',
+        },
+        {
+          type: 'item',
+          id: 'go-up-level',
+          label: isEn ? 'Go Up One Level' : 'Üst Düzeye Çık',
+          shortcut: 'Ctrl+Shift+U',
+          action: 'go-up-level',
+        },
+        { type: 'separator' },
         {
           type: 'item',
           id: 'go-explorer',

@@ -16,6 +16,7 @@ import {
   getSelectedTopLevelBlockIndices,
   moveTopLevelBlocks,
 } from '../src/components/editor/blockOps';
+import { matchTurnIntoDigitEvent } from '../src/components/editor/extensions/NotionShortcuts';
 import {
   flattenListsToBlocksHtml,
   markdownToNotionHtml,
@@ -352,5 +353,69 @@ describe('Notion keyboard block operations (move & duplicate)', () => {
     expect(nextState.doc.child(2).textContent).toBe('Step B');
     expect(dup!.newIndices).toEqual([1]);
     expect(getSelectedTopLevelBlockIndices(nextState)).toEqual([1]);
+  });
+
+  it('matches Notion Turn-Into 0-9 shortcuts on both macOS (Cmd+Opt+0-9) and Windows/Linux (Ctrl+Shift+0-9)', () => {
+    // macOS Cmd+Option+1..9
+    expect(
+      matchTurnIntoDigitEvent({
+        metaKey: true,
+        ctrlKey: false,
+        altKey: true,
+        shiftKey: false,
+        code: 'Digit1',
+      })
+    ).toBe(1);
+    expect(
+      matchTurnIntoDigitEvent({
+        metaKey: true,
+        ctrlKey: false,
+        altKey: true,
+        shiftKey: false,
+        code: 'Digit0',
+      })
+    ).toBe(0);
+
+    // Windows/Linux Ctrl+Shift+0..9 (official Notion)
+    expect(
+      matchTurnIntoDigitEvent({
+        metaKey: false,
+        ctrlKey: true,
+        altKey: false,
+        shiftKey: true,
+        code: 'Digit4',
+      })
+    ).toBe(4);
+
+    // Windows/Linux Ctrl+Alt+0..9 fallback
+    expect(
+      matchTurnIntoDigitEvent({
+        metaKey: false,
+        ctrlKey: true,
+        altKey: true,
+        shiftKey: false,
+        code: 'Digit7',
+      })
+    ).toBe(7);
+
+    // Plain Cmd+1 (tab switch) or Cmd+Shift+1 (macOS) must NOT match Turn-Into
+    expect(
+      matchTurnIntoDigitEvent({
+        metaKey: true,
+        ctrlKey: false,
+        altKey: false,
+        shiftKey: false,
+        code: 'Digit1',
+      })
+    ).toBeNull();
+    expect(
+      matchTurnIntoDigitEvent({
+        metaKey: true,
+        ctrlKey: false,
+        altKey: false,
+        shiftKey: true,
+        code: 'Digit1',
+      })
+    ).toBeNull();
   });
 });

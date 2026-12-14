@@ -1549,3 +1549,16 @@ body,
 .ProseMirror pre .hljs-strong {
   font-weight: 600;
 }
+
+/* ============================================================================
+ * Notion Find in Page (Cmd/Ctrl + F) CSS Custom Highlights
+ * ============================================================================ */
+::highlight(kalem-find) {
+  background-color: rgba(234, 179, 8, 0.32);
+  color: inherit;
+}
+
+::highlight(kalem-find-active) {
+  background-color: var(--accent);
+  color: var(--accent-fg);
+}

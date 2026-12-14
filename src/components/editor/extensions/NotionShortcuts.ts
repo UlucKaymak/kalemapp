@@ -1,10 +1,11 @@
-import { Extension, InputRule, Mark, mergeAttributes } from '@tiptap/core';
+import { Extension, InputRule, Mark, markInputRule, mergeAttributes } from '@tiptap/core';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import {
   duplicateTopLevelBlocks,
   getSelectedTopLevelBlockIndices,
   moveTopLevelBlocks,
 } from '../blockOps';
+import { TOGGLE_ONE_EVENT, toggleAllTogglesInDom } from './ToggleNode';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -83,7 +84,29 @@ export interface NotionShortcutsOptions {
 
 const NOTION_SHORTCUTS_PLUGIN_KEY = new PluginKey('kalemNotionShortcuts');
 
-function applyTurnIntoDigit(editor: import('@tiptap/core').Editor, digit: number): boolean {
+/**
+ * Matches Notion's Turn-Into digit shortcut across macOS and Windows/Linux:
+ * - macOS: `Cmd + Option + 0..9` (`event.code` Digit0..Digit9)
+ * - Windows / Linux: `Ctrl + Shift + 0..9` (official Notion) OR `Ctrl + Alt + 0..9`
+ */
+export function matchTurnIntoDigitEvent(event: {
+  metaKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+  code: string;
+}): number | null {
+  const digitMatch = event.code.match(/^Digit([0-9])$/);
+  if (!digitMatch) return null;
+
+  const isModAlt = (event.metaKey || event.ctrlKey) && event.altKey && !event.shiftKey;
+  const isWinCtrlShift = event.ctrlKey && !event.metaKey && event.shiftKey && !event.altKey;
+
+  if (!isModAlt && !isWinCtrlShift) return null;
+  return Number(digitMatch[1]);
+}
+
+export function applyTurnIntoDigit(editor: import('@tiptap/core').Editor, digit: number): boolean {
   switch (digit) {
     case 0:
       return editor.chain().focus().setParagraph().run();
@@ -192,7 +215,7 @@ export const NotionShortcutsExtension = Extension.create<NotionShortcutsOptions>
   },
 
   addInputRules() {
-    return [
+    const rules: InputRule[] = [
       // `>> ` at start of paragraph -> Toggle block (keeps `> ` for Markdown blockquote)
       new InputRule({
         find: /^>>\s$/,
@@ -215,7 +238,51 @@ export const NotionShortcutsExtension = Extension.create<NotionShortcutsOptions>
           );
         },
       }),
+      // Notion Quote shortcut: `" ` at start of empty paragraph (handles both `"` and auto-paired `""`)
+      new InputRule({
+        find: /^"\s$/,
+        handler: ({ state, range }) => {
+          const { $from } = state.selection;
+          if ($from.parent.type.name !== 'paragraph') return null;
+          const blockquoteType = state.schema.nodes.blockquote;
+          const paragraphType = state.schema.nodes.paragraph;
+          if (!blockquoteType || !paragraphType) return null;
+
+          const trailingText = $from.parent.textBetween(
+            $from.parentOffset,
+            $from.parent.content.size,
+            undefined,
+            '\ufffc'
+          );
+          // Only trigger when the paragraph is otherwise empty or only has the auto-paired closing `"`
+          if (trailingText !== '' && trailingText !== '"') return null;
+
+          const blockFrom = $from.before();
+          const blockTo = $from.after();
+          const tr = state.tr;
+          tr.delete(range.from, range.to + (trailingText === '"' ? 1 : 0));
+          const mappedTo = tr.mapping.map(blockTo);
+          const quoteNode = blockquoteType.create(null, paragraphType.create());
+          tr.replaceWith(blockFrom, mappedTo, quoteNode);
+          tr.setSelection(
+            TextSelection.near(tr.doc.resolve(Math.min(blockFrom + 2, tr.doc.content.size)))
+          );
+        },
+      }),
     ];
+
+    // Notion single-tilde strikethrough: `~text~` (in addition to Markdown `~~text~~`)
+    const strikeMark = this.editor.schema.marks.strike;
+    if (strikeMark) {
+      rules.push(
+        markInputRule({
+          find: /(?:^|[^~])(~([^~\s][^~]*?)~)$/,
+          type: strikeMark,
+        })
+      );
+    }
+
+    return rules;
   },
 
   addKeyboardShortcuts() {
@@ -270,13 +337,40 @@ export const NotionShortcutsExtension = Extension.create<NotionShortcutsOptions>
         return false;
       },
 
-      // Mod+Enter exits codeBlock, blockquote, or toggle cleanly into a new paragraph below
+      // Mod+Enter toggles a Toggle open/closed (Notion) or exits codeBlock/blockquote cleanly
       'Mod-Enter': () => {
-        const { state } = this.editor;
+        const { state, view } = this.editor;
         const { $from } = state.selection;
         for (let d = $from.depth; d > 0; d -= 1) {
           const name = $from.node(d).type.name;
-          if (name === 'codeBlock' || name === 'blockquote' || name === 'toggle') {
+          if (name === 'toggle') {
+            const togglePos = $from.before(d);
+            view.dom.dispatchEvent(
+              new CustomEvent(TOGGLE_ONE_EVENT, {
+                detail: { pos: togglePos },
+                bubbles: false,
+              })
+            );
+            return true;
+          }
+          if (name === 'codeBlock' || name === 'blockquote') {
+            const after = $from.after(d);
+            return this.editor
+              .chain()
+              .insertContentAt(after, { type: 'paragraph' })
+              .setTextSelection(after + 1)
+              .run();
+          }
+        }
+        return false;
+      },
+
+      // Shift+Mod+Enter exits toggle into a new paragraph below
+      'Shift-Mod-Enter': () => {
+        const { state } = this.editor;
+        const { $from } = state.selection;
+        for (let d = $from.depth; d > 0; d -= 1) {
+          if ($from.node(d).type.name === 'toggle') {
             const after = $from.after(d);
             return this.editor
               .chain()
@@ -322,14 +416,19 @@ export const NotionShortcutsExtension = Extension.create<NotionShortcutsOptions>
             if (!editor.isEditable) return false;
             const mod = event.metaKey || event.ctrlKey;
 
-            // Reliable cross-layout Notion Turn-Into shortcuts: Cmd/Ctrl + Alt/Opt + 0..9
-            // Uses event.code (Digit0..Digit9) so macOS Option special characters (¡, ™, £, ¢...) never break them.
-            if (mod && event.altKey && !event.shiftKey) {
-              const digitMatch = event.code.match(/^Digit([0-9])$/);
-              if (digitMatch) {
-                const digit = Number(digitMatch[1]);
+            // Reliable cross-layout Notion Turn-Into shortcuts:
+            // macOS: Cmd + Opt + 0..9 | Windows/Linux: Ctrl + Shift + 0..9 (or Ctrl + Alt + 0..9)
+            const digit = matchTurnIntoDigitEvent(event);
+            if (digit !== null) {
+              event.preventDefault();
+              return applyTurnIntoDigit(editor, digit);
+            }
+
+            // Notion Expand / Collapse All Toggles: Cmd/Ctrl + Option/Alt + T (code-based for macOS Option)
+            if (mod && event.altKey && !event.shiftKey && event.code === 'KeyT') {
+              if (toggleAllTogglesInDom(view.dom)) {
                 event.preventDefault();
-                return applyTurnIntoDigit(editor, digit);
+                return true;
               }
             }
 

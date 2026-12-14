@@ -50,7 +50,7 @@ export const DEFAULT_INTERFACE_PREFS: InterfacePrefs = {
   newBaseSlots: ['sidebarHeader'],
   newFolderSlots: ['sidebarHeader'],
   newPageAction: 'note',
-  cmdNAction: 'home',
+  cmdNAction: 'note',
   tabBarNewStyle: 'rightActions',
   titleBarSearch: 'hidden',
   showOpenEditors: 'show',

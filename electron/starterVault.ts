@@ -146,7 +146,7 @@ Bu klasör, Kalemlique'i hızlıca tanımanız için hazırlanmış küçük bir
 
 ## İlk Adımlar
 
-1. **Yeni bir sayfa açın:** \`⌘N\` ile Başlangıç ekranını açın; \`1\` (Sayfa), \`2\` (Canvas) veya \`3\` (Base) tuşuyla anında yeni içerik oluşturun.
+1. **Yeni bir sayfa açın:** \`⌘N\` ile anında yeni sayfa oluşturun veya \`⌘T\` ile Başlangıç ekranını açıp \`1\` (Sayfa), \`2\` (Canvas) ya da \`3\` (Base) tuşuna basın.
 2. **Blok ekleyin:** Herhangi bir satırda \`/\` yazarak başlık, liste, tablo, callout, toggle, sütun düzeni veya gömülü Base ekleyin.
 3. **Notları birbirine bağlayın:** \`[[\` yazarak diğer notlara çift yönlü bağlantı verin; bağlantıları görmek için **Graph View** (\`⌘G\`) görünümünü açın.
 4. **Her şeye anında ulaşın:** \`⌘K\` veya \`⌘P\` ile notlar, başlıklar ve komutlar arasında arama yapın.
@@ -165,9 +165,13 @@ Bu klasör, Kalemlique'i hızlıca tanımanız için hazırlanmış küçük bir
 | Kısayol (macOS / Win-Linux) | İşlev |
 |---|---|
 | \`⌘K\` / \`⌘P\` (\`Ctrl+K\` / \`Ctrl+P\`) | Hızlı Açıcı & Arama |
+| \`⌘F\` (\`Ctrl+F\`) | Sayfa İçi Bul |
+| \`⌘N\` / \`⌘T\` (\`Ctrl+N\` / \`Ctrl+T\`) | Yeni Sayfa / Yeni Sekme |
+| \`⌘\\\` (\`Ctrl+\\\`) | Sol Kenar Çubuğunu Aç / Kapat |
+| \`⇧⌘L\` (\`Ctrl+Shift+L\`) | Koyu / Açık Tema Değiştir |
+| \`⌘[\` / \`⌘]\` (\`Ctrl+[\` / \`Ctrl+]\`) | Sayfa Geçmişinde Geri / İleri |
+| \`⌘⌥\\\` (\`Ctrl+Alt+\\\`) | Editörü Yan Yana Böl (Split View) |
 | \`⇧⌘P\` (\`Ctrl+Shift+P\`) | Komut Paleti |
-| \`⌘N\` (\`Ctrl+N\`) | Yeni Sekme / Başlangıç Ekranı |
-| \`⌘\\\` (\`Ctrl+\\\`) | Editörü Yan Yana Böl (Split View) |
 | \`⌘G\` (\`Ctrl+G\`) | Graph View |
 | \`⇧⌘D\` (\`Ctrl+Shift+D\`) | Kalem Modunu Aç / Kapat |
 | \`⌘J\` (\`Ctrl+J\`) | Alt Panel (Görevler, Karalama & Vault Sağlığı) |
@@ -215,7 +219,7 @@ Vault klasörünüz sıradan dosyalardan oluşur ve çevrimdışı çalışırke
 
 ## Çalışma Alanı Düzeni
 
-- **Çoklu Sekme & Split View (\`⌘\\\`):** Sekmeleri yan yana bölerek iki belgeyi aynı anda inceleyin.
+- **Çoklu Sekme & Split View (\`⌘⌥\\\`):** Sekmeleri yan yana bölerek iki belgeyi aynı anda inceleyin.
 - **Side Peek:** Bağlantılara yan panelden hızlıca göz atın; aktif sayfanızdan kopmadan düzenleyin.
 - **Sağ Denetçi & Alt Panel (\`⌘J\`):** Geri bağlantılar, sayfa içi başlıklar (Outline), Vault genelindeki görevler, hızlı karalama alanı ve Vault sağlığı kontrolleri her zaman elinizin altındadır.
 
@@ -326,7 +330,7 @@ created: ${created}
 
 Your **Kalemlique** workspace is ready. Every document lives directly on your disk as a standard \`.md\`, \`.base\`, or \`.canvas\` file.
 
-Press \`⌘N\` for a new tab, type \`/\` to insert blocks, or press \`⌘K\` for quick search.
+Press \`⌘N\` for a new page, \`⌘T\` for a new tab, type \`/\` to insert blocks, or press \`⌘K\` for quick search.
 
 Explore the **Guide** folder to get started:
 - [[How to Use]] — Quick start and essential shortcuts
@@ -346,7 +350,7 @@ This folder is a compact usage wiki designed to help you get comfortable with Ka
 
 ## First Steps
 
-1. **Create something new:** Press \`⌘N\` to open the Start Page, then press \`1\` (Page), \`2\` (Canvas), or \`3\` (Base) to create right away.
+1. **Create something new:** Press \`⌘N\` for a new page right away, or press \`⌘T\` to open the Start Page and tap \`1\` (Page), \`2\` (Canvas), or \`3\` (Base).
 2. **Insert rich blocks:** Type \`/\` on any line to insert headings, lists, tables, callouts, toggles, columns, or an embedded Base.
 3. **Connect your notes:** Type \`[[\` to link any note bidirectionally, then open **Graph View** (\`⌘G\`) to explore your knowledge network.
 4. **Jump anywhere fast:** Press \`⌘K\` or \`⌘P\` to search across notes, headings, and commands.
@@ -365,9 +369,13 @@ This folder is a compact usage wiki designed to help you get comfortable with Ka
 | Shortcut (macOS / Win-Linux) | Action |
 |---|---|
 | \`⌘K\` / \`⌘P\` (\`Ctrl+K\` / \`Ctrl+P\`) | Quick Open & Search |
+| \`⌘F\` (\`Ctrl+F\`) | Find in Page |
+| \`⌘N\` / \`⌘T\` (\`Ctrl+N\` / \`Ctrl+T\`) | New Page / New Tab |
+| \`⌘\\\` (\`Ctrl+\\\`) | Toggle Left Sidebar |
+| \`⇧⌘L\` (\`Ctrl+Shift+L\`) | Toggle Dark / Light Mode |
+| \`⌘[\` / \`⌘]\` (\`Ctrl+[\` / \`Ctrl+]\`) | Back / Forward in Page History |
+| \`⌘⌥\\\` (\`Ctrl+Alt+\\\`) | Split Editor Side by Side |
 | \`⇧⌘P\` (\`Ctrl+Shift+P\`) | Command Palette |
-| \`⌘N\` (\`Ctrl+N\`) | New Tab / Start Page |
-| \`⌘\\\` (\`Ctrl+\\\`) | Split Editor Side by Side |
 | \`⌘G\` (\`Ctrl+G\`) | Graph View |
 | \`⇧⌘D\` (\`Ctrl+Shift+D\`) | Toggle Ink Mode |
 | \`⌘J\` (\`Ctrl+J\`) | Bottom Panel (Tasks, Scratchpad & Vault Health) |
@@ -415,7 +423,7 @@ Convert any vault into a Team Vault or join via Teamspace ID from **Settings →
 
 ## Workspace Layout
 
-- **Tabs & Split View (\`⌘\\\`):** Open multiple documents and work side by side.
+- **Tabs & Split View (\`⌘⌥\\\`):** Open multiple documents and work side by side.
 - **Side Peek:** Preview and edit linked notes in a slide-over panel without leaving your current page.
 - **Right Inspector & Bottom Panel (\`⌘J\`):** Keep Backlinks, Outline, vault-wide Tasks, Scratchpad, and Vault Health one click away.
 
