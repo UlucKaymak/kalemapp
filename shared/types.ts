@@ -331,10 +331,32 @@ export interface TagCount {
 }
 
 export type MemberPermissionRole = 'owner' | 'admin' | 'editor' | 'viewer';
-export type MemberStatus = 'active' | 'invited' | 'archived';
+export type MemberStatus = 'active' | 'invited' | 'pending' | 'archived';
+
+export interface LocalUserProfile {
+  userId: string; // immutable global id, e.g. "usr_..."
+  username: string; // @handle, e.g. "uluc"
+  displayName: string;
+  email?: string;
+  title?: string;
+  color: string;
+  avatar?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SaveUserProfilePayload {
+  displayName: string;
+  username?: string;
+  email?: string;
+  title?: string;
+  color?: string;
+  avatar?: string;
+}
 
 export interface MemberProfile {
-  id: string; // stable immutable id, e.g. "mem_..."
+  id: string; // stable immutable vault membership id, e.g. "mem_..."
+  userId?: string; // linked immutable global userId ("usr_...")
   handle: string; // lowercase handle without @, e.g. "uluc"
   name: string;
   permission: MemberPermissionRole;
@@ -366,6 +388,7 @@ export interface TeamConfig {
 
 export interface CreateMemberPayload {
   name: string;
+  userId?: string;
   handle?: string;
   permission?: MemberPermissionRole;
   role?: string;
@@ -379,6 +402,7 @@ export interface CreateMemberPayload {
 
 export interface UpdateMemberPayload {
   id: string;
+  userId?: string;
   name?: string;
   handle?: string;
   permission?: MemberPermissionRole;
@@ -594,12 +618,15 @@ export interface KalemAPI {
   deleteCanvas: (canvasId: string) => Promise<boolean>;
   readInk: (docKey: string) => Promise<InkDocument | null>;
   writeInk: (docKey: string, strokes: CanvasStroke[]) => Promise<InkDocument>;
+  getUserProfile?: () => Promise<LocalUserProfile | null>;
+  saveUserProfile?: (payload: SaveUserProfilePayload) => Promise<LocalUserProfile>;
   getTeamConfig?: () => Promise<TeamConfig>;
   saveTeamConfig?: (patch: Partial<TeamConfig>) => Promise<TeamConfig>;
   listMembers?: (vaultPath?: string) => Promise<MemberProfile[]>;
   createMember?: (payload: CreateMemberPayload) => Promise<MemberProfile>;
   updateMember?: (payload: UpdateMemberPayload) => Promise<MemberProfile | null>;
   deleteMember?: (memberId: string, vaultPath?: string) => Promise<boolean>;
+  requestJoinTeam?: () => Promise<MemberProfile>;
   saveAsset: (payload: {
     fileName: string;
     base64Data: string;

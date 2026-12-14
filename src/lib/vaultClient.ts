@@ -9,11 +9,13 @@ import type {
   InkDocument,
   KalemAPI,
   LocaleSetting,
+  LocalUserProfile,
   MemberProfile,
   MentionEntry,
   NoteDocument,
   NoteFrontmatter,
   NoteSummary,
+  SaveUserProfilePayload,
   TagCount,
   TeamConfig,
   UpdateChannel,
@@ -1204,8 +1206,121 @@ function createBrowserFallbackAPI(): KalemAPI {
     relaunchApp: async () => {
       if (typeof window !== 'undefined') window.location.reload();
     },
+    getUserProfile: async () => {
+      try {
+        const raw = localStorage.getItem('kalem_local_user_profile');
+        if (raw) {
+          const parsed = JSON.parse(raw) as LocalUserProfile;
+          if (parsed?.userId && parsed?.displayName) return parsed;
+        }
+      } catch {
+        // ignore
+      }
+      const now = Date.now();
+      const created: LocalUserProfile = {
+        userId: `usr_${Math.random().toString(36).slice(2, 10)}${now.toString(36).slice(-4)}`,
+        username: 'kalemuser',
+        displayName: 'Kalem User',
+        color: 'terracotta',
+        createdAt: now,
+        updatedAt: now,
+      };
+      localStorage.setItem('kalem_local_user_profile', JSON.stringify(created));
+      return created;
+    },
+    saveUserProfile: async (payload: SaveUserProfilePayload) => {
+      const raw = localStorage.getItem('kalem_local_user_profile');
+      let cur: LocalUserProfile | null = null;
+      try {
+        if (raw) cur = JSON.parse(raw) as LocalUserProfile;
+      } catch {
+        cur = null;
+      }
+      const now = Date.now();
+      const displayName = payload.displayName.trim() || cur?.displayName || 'Kalem User';
+      const username =
+        slugifyHandle(payload.username?.trim() || displayName) ||
+        cur?.username ||
+        'kalemuser';
+      const next: LocalUserProfile = {
+        userId:
+          cur?.userId ||
+          `usr_${Math.random().toString(36).slice(2, 10)}${now.toString(36).slice(-4)}`,
+        username,
+        displayName,
+        email: payload.email !== undefined ? payload.email.trim() || undefined : cur?.email,
+        title: payload.title !== undefined ? payload.title.trim() || undefined : cur?.title,
+        color: payload.color?.trim() || cur?.color || 'terracotta',
+        avatar: payload.avatar !== undefined ? payload.avatar.trim() || undefined : cur?.avatar,
+        createdAt: cur?.createdAt || now,
+        updatedAt: now,
+      };
+      localStorage.setItem('kalem_local_user_profile', JSON.stringify(next));
+      return next;
+    },
     getTeamConfig: async () => getBrowserTeamConfig(),
-    saveTeamConfig: async (patch) => saveBrowserTeamConfig(patch),
+    saveTeamConfig: async (patch) => {
+      const saved = saveBrowserTeamConfig(patch);
+      if (patch.enabled === true && scan().members.length === 0) {
+        const raw = localStorage.getItem('kalem_local_user_profile');
+        let prof: LocalUserProfile | null = null;
+        try {
+          if (raw) prof = JSON.parse(raw) as LocalUserProfile;
+        } catch {
+          prof = null;
+        }
+        if (prof) {
+          const owner: MemberProfile = {
+            id: `mem_${Math.random().toString(36).slice(2, 10)}`,
+            userId: prof.userId,
+            handle: prof.username,
+            name: prof.displayName,
+            permission: 'owner',
+            role: prof.title,
+            email: prof.email,
+            color: prof.color,
+            avatar: prof.avatar,
+            status: 'active',
+            joinedAt: Date.now(),
+          };
+          localStorage.setItem('kalem_browser_members', JSON.stringify([owner]));
+        }
+      }
+      return saved;
+    },
+    requestJoinTeam: async () => {
+      const raw = localStorage.getItem('kalem_local_user_profile');
+      const now = Date.now();
+      const prof: LocalUserProfile = raw
+        ? (JSON.parse(raw) as LocalUserProfile)
+        : {
+            userId: `usr_${Math.random().toString(36).slice(2, 10)}`,
+            username: 'kalemuser',
+            displayName: 'Kalem User',
+            color: 'terracotta',
+            createdAt: now,
+            updatedAt: now,
+          };
+      const list = [...scan().members];
+      const existing = list.find((m) => m.userId === prof.userId);
+      if (existing) return existing;
+      const pending: MemberProfile = {
+        id: `mem_${Math.random().toString(36).slice(2, 10)}`,
+        userId: prof.userId,
+        handle: prof.username,
+        name: prof.displayName,
+        permission: 'viewer',
+        role: prof.title,
+        email: prof.email,
+        color: prof.color,
+        avatar: prof.avatar,
+        status: 'pending',
+        joinedAt: now,
+      };
+      list.push(pending);
+      localStorage.setItem('kalem_browser_members', JSON.stringify(list));
+      return pending;
+    },
     listMembers: async () => scan().members,
     createMember: async (payload) => {
       const cleanName = payload.name.trim();

@@ -5,7 +5,9 @@ import type {
   AppBuildInfo,
   AppearanceMode,
   LocaleSetting,
+  LocalUserProfile,
   MemberProfile,
+  SaveUserProfilePayload,
   TeamConfig,
   ThemeMode,
   ThemeStyleId,
@@ -17,6 +19,7 @@ import type {
   VaultKind,
   VaultProfile,
 } from '@shared/types';
+import type { EffectiveVaultIdentity } from '@shared/permissions';
 import {
   ALL_NEW_PAGE_SLOTS,
   DEFAULT_INTERFACE_PREFS,
@@ -24,6 +27,7 @@ import {
   type NewPageButtonSlot,
 } from '@/lib/interfacePrefs';
 import type { NoteTemplateSettings } from '@/lib/noteTemplates';
+import { ProfileSettingsSection } from './ProfileSettingsSection';
 import { TeamSettingsSection } from './TeamSettingsSection';
 import { TemplateSettingsSection } from './TemplateSettingsSection';
 import { UpdateSettingsSection } from './UpdateSettingsSection';
@@ -54,11 +58,13 @@ import {
   SlidersHorizontal,
   Sun,
   Trash2,
+  UserCircle2,
   Users,
 } from 'lucide-react';
 
 export type SettingsCategory =
   | 'workbench'
+  | 'profile'
   | 'vaults'
   | 'team'
   | 'interface'
@@ -123,6 +129,10 @@ interface SettingsViewProps {
   onApplyUpdate?: (options?: UpdateApplyOptions) => void | Promise<unknown>;
   onRelaunchApp?: () => void | Promise<unknown>;
   onOpenExternalUrl?: (url: string) => void | Promise<unknown>;
+  userProfile?: LocalUserProfile | null;
+  vaultIdentity?: EffectiveVaultIdentity;
+  resolveAssetUrl?: (rel: string) => string;
+  onSaveUserProfile?: (payload: SaveUserProfilePayload) => Promise<void> | void;
   teamConfig?: TeamConfig;
   members?: MemberProfile[];
   currentUserHandle?: string;
@@ -183,6 +193,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onApplyUpdate,
   onRelaunchApp,
   onOpenExternalUrl,
+  userProfile = null,
+  vaultIdentity,
+  resolveAssetUrl,
+  onSaveUserProfile,
   teamConfig,
   members = [],
   currentUserHandle = '',
@@ -227,6 +241,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       )
     ) {
       setCategory('workbench');
+    } else if (
+      'profilim profile hesap account userid username kullanıcı adım eposta email'.includes(
+        q
+      )
+    ) {
+      setCategory('profile');
     } else if (
       'ekip team üye member kimlik identity handle mention yazarlık author created_by last_edited_by'.includes(
         q
@@ -319,6 +339,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     icon: React.ComponentType<{ size?: number }>;
   }[] = [
     { id: 'workbench', label: t('settings.cat.workbench'), icon: Monitor },
+    {
+      id: 'profile',
+      label: locale === 'en' ? 'My Profile' : 'Profilim',
+      icon: UserCircle2,
+    },
     { id: 'vaults', label: t('settings.cat.vaults'), icon: HardDrive },
     {
       id: 'team',
@@ -1239,6 +1264,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onChange={onChangeTemplateSettings}
               onResetAll={onResetTemplateSettings}
               onCreateNoteFromTemplate={onCreateNoteFromTemplate}
+            />
+          )}
+
+          {category === 'profile' && vaultIdentity && (
+            <ProfileSettingsSection
+              locale={locale}
+              userProfile={userProfile}
+              vaultName={vaultName}
+              vaultKind={vaultKind}
+              vaultIdentity={vaultIdentity}
+              resolveAssetUrl={resolveAssetUrl}
+              onSaveUserProfile={(p) => onSaveUserProfile?.(p)}
             />
           )}
 

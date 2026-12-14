@@ -25,6 +25,18 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Global Kullanıcı Profili (`userId` + `@username`), RBAC Yetki Kilidi & Katılım İsteği Akışı (`feat/team-collaboration`)
+- **2 Katmanlı Kimlik Modeli (`shared/types.ts`, `electron/main.ts`, `electron/vaultService.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
+  - Uygulama genelinde tek sabit kimlik (**`userData/user-profile.json`** — değişmez `usr_*` `userId`, `@username`, `displayName`, `email`, `title`, `color`) eklendi (`user:get-profile`, `user:save-profile`).
+  - Team Vault açıldığında aktif kullanıcı `userId` → `email` → `@username` önceliğiyle o Vault'un `.kalem/members.json` listesinde otomatik tanınır; yeni bir Vault Ekip Vault'a çevrildiğinde kullanıcı otomatik ilk **Sahip (`owner`)** olarak bağlanır; Global Profil güncellemeleri bağlı Vault üyesine otomatik yansır.
+- **Merkezi RBAC Yetki Motoru & Salt-Okunur Kilidi (`shared/permissions.ts`, `WorkspaceContext.tsx`, `NoteEditor.tsx`, `BaseView.tsx`, `CanvasView.tsx`, `SideBar.tsx`, `App.tsx`):**
+  - `resolveVaultIdentity`, `roleCan` ve `canManageTargetMember` ile tam yetki matrisi kuruldu: `viewer` / `guest` / `pending` / `archived` rollerinde TipTap (`editable={false}`), başlık, Raw Markdown, Base kayıt oluşturma/düzenleme, Canvas düzenleme, Kalem (Ink) çizimi ve sol gezgin oluşturma butonları salt-okunur kilidine alınır; `editor` üye/ekip ayarlarını değiştiremez; `admin` `owner` üyelerine dokunamaz.
+  - Bilinmeyen kullanıcılar paylaşılan bir Team Vault'u **Salt-Okunur Misafir** olarak açar ve tek tıkla **"Katılım İsteği Gönder"** (`team:request-join` → `status: 'pending'`) gönderebilir; `owner`/`admin` üyeler **`MembersView`** içinden tek tıkla Düzenleyici/İzleyici olarak onaylayabilir veya reddedebilir.
+  - `owner`/`admin` kullanıcılar için canlı **"Rol Önizleme (Role Preview)"** anahtarı ve üst durum şeridi eklendi.
+- **Ayarlar → Profilim (`ProfileSettingsSection.tsx`, `SettingsView.tsx`, `MembersView.tsx`):**
+  - Kopyalanabilir sabit `userId`, `@username`, ad, e-posta, varsayılan ünvan, avatar/imleç rengi ve aktif Vault'taki çözümlenen yetki rozeti eklendi.
+- **Testler (`tests/permissions.test.ts`, `tests/team.test.ts`):** `userId`/email/handle öncelikli kimlik eşleştirme, 4 rol yetki matrisi, misafir/bekleyen/arşivli salt-okunur davranış, rol önizleme güvenlik sınırı, hedef üye hiyerarşisi ve katılım isteği/onay akışı doğrulandı (59/59 test geçti).
+
 ### 2026-12-14 — Vault Bazlı `.kalem/members.json` Member Sistemi, Yetki Rolleri & Tam Sayfa Üyeler Sekmesi (`feat/team-collaboration`)
 - **Vault Başına `.kalem/members.json` Depolama Motoru (`shared/types.ts`, `electron/vaultService.ts`, `electron/main.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
   - Her Ekip Vault'unun kendi üye dizinini Markdown dosya ağacını, Graph View'ı ve aramayı kirletmeden `.kalem/members.json` dosyasında sakladığı yapısal mimariye geçildi (eski `Üyeler/*.md` notları olan Vault'lar için kesintisiz geriye uyumluluk korundu).

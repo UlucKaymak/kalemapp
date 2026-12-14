@@ -9,8 +9,11 @@ import type {
   DatabaseConfig,
   ExternalOpenTarget,
   LocaleSetting,
+  LocalUserProfile,
+  MemberPermissionRole,
   NoteDocument,
   NoteFrontmatter,
+  SaveUserProfilePayload,
   TeamConfig,
   ThemeMode,
   ThemeStyleId,
@@ -27,7 +30,9 @@ import type {
 import {
   applyAutoAuthorOnCreate,
   applyAutoAuthorOnSave,
+  getPermissionMeta,
 } from '@/lib/memberUtils';
+import { resolveVaultIdentity } from '@shared/permissions';
 import {
   decodeHtmlEntities,
   getBaseMatchKeys,
@@ -244,6 +249,8 @@ export const App: React.FC = () => {
   const [sidebarWidth, setSidebarWidth] = useState(262);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [vaultKind, setVaultKind] = useState<VaultKind>('personal');
+  const [userProfile, setUserProfile] = useState<LocalUserProfile | null>(null);
+  const [rolePreview, setRolePreview] = useState<MemberPermissionRole | null>(null);
   const [showStatusBar, setShowStatusBar] = useState<boolean>(() => {
     return localStorage.getItem('terracota_show_status_bar') === 'true';
   });
@@ -326,6 +333,7 @@ export const App: React.FC = () => {
   }, []);
 
   const toggleFocusedInkMode = useCallback(() => {
+    if (!canEditContentRef.current) return;
     if (isSplitOpenRef.current && focusedGroupRef.current === 'split') {
       setSplitInkActive((v) => !v);
     } else {
@@ -588,10 +596,24 @@ export const App: React.FC = () => {
     }
   }, [vault?.vaultPath, vault?.members.length]);
 
+  const vaultIdentity = useMemo(
+    () =>
+      resolveVaultIdentity(vaultKind, userProfile, vault?.members || [], {
+        legacyHandleFallback: currentUserHandle,
+        previewRole: rolePreview,
+      }),
+    [vaultKind, userProfile, vault?.members, currentUserHandle, rolePreview]
+  );
+
+  const canEditContentRef = useRef(true);
+  canEditContentRef.current = vaultIdentity.canEditContent;
+
+  const effectiveAuthorHandle = vaultIdentity.authorHandle;
+
   const autoAuthorEnabled = useMemo(() => {
-    if (!currentUserHandle) return false;
+    if (!effectiveAuthorHandle) return false;
     return vault?.teamConfig?.autoAuthorMetadata ?? true;
-  }, [currentUserHandle, vault?.teamConfig?.autoAuthorMetadata]);
+  }, [effectiveAuthorHandle, vault?.teamConfig?.autoAuthorMetadata]);
 
   const markMentionRead = useCallback((mentionId: string) => {
     setReadMentionIds((prev) => {
@@ -1039,15 +1061,18 @@ export const App: React.FC = () => {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const [index, info, profiles, secAvail, userDataDir, appBuild] = await Promise.all([
-        client.scanVault(),
-        client.getVaultInfo().catch(() => null),
-        client.getVaultProfiles().catch(() => []),
-        client.isSecretStorageAvailable().catch(() => false),
-        client.getUserDataPath?.().catch(() => null) ?? Promise.resolve(null),
-        client.getAppBuildInfo?.().catch(() => null) ?? Promise.resolve(null),
-      ]);
+      const [index, info, profiles, secAvail, userDataDir, appBuild, loadedProfile] =
+        await Promise.all([
+          client.scanVault(),
+          client.getVaultInfo().catch(() => null),
+          client.getVaultProfiles().catch(() => []),
+          client.isSecretStorageAvailable().catch(() => false),
+          client.getUserDataPath?.().catch(() => null) ?? Promise.resolve(null),
+          client.getAppBuildInfo?.().catch(() => null) ?? Promise.resolve(null),
+          client.getUserProfile?.().catch(() => null) ?? Promise.resolve(null),
+        ]);
       if (!mounted) return;
+      if (loadedProfile) setUserProfile(loadedProfile);
       if (info?.vaultKind) setVaultKind(info.vaultKind);
       setVaultProfiles(profiles);
       setSecretStorageAvailable(secAvail);
@@ -1196,6 +1221,7 @@ export const App: React.FC = () => {
         group?: 'primary' | 'split';
       }
     ) => {
+      if (!canEditContentRef.current) return;
       const tpl =
         templateSettings.templates.find((item) => item.id === templateId) ||
         templateSettings.templates[0];
@@ -1209,7 +1235,7 @@ export const App: React.FC = () => {
       });
       const stampedFrontmatter = applyAutoAuthorOnCreate(
         rendered.frontmatter,
-        currentUserHandle,
+        effectiveAuthorHandle,
         autoAuthorEnabled
       );
       const created = await client.createNote({
@@ -1230,7 +1256,7 @@ export const App: React.FC = () => {
       if (target === 'split') setSplitEditorMode('rich');
       else setEditorMode('rich');
     },
-    [client, openTabInGroup, templateSettings, locale, currentUserHandle, autoAuthorEnabled]
+    [client, openTabInGroup, templateSettings, locale, effectiveAuthorHandle, autoAuthorEnabled]
   );
 
   const handleCreateNote = useCallback(
@@ -1240,6 +1266,7 @@ export const App: React.FC = () => {
       frontmatter?: NoteFrontmatter,
       group?: 'primary' | 'split'
     ) => {
+      if (!canEditContentRef.current) return;
       const isGenericBlankRequest =
         !frontmatter &&
         (!title || title === 'Adsız' || title === 'Untitled');
@@ -1259,7 +1286,7 @@ export const App: React.FC = () => {
 
       const stampedFrontmatter = applyAutoAuthorOnCreate(
         frontmatter,
-        currentUserHandle,
+        effectiveAuthorHandle,
         autoAuthorEnabled
       );
       const created = await client.createNote({
@@ -1285,13 +1312,14 @@ export const App: React.FC = () => {
       openTabInGroup,
       templateSettings,
       handleCreateNoteFromTemplate,
-      currentUserHandle,
+      effectiveAuthorHandle,
       autoAuthorEnabled,
     ]
   );
 
   const handleCreateCanvas = useCallback(
     async (folder = '', name = 'Yeni Canvas', group?: 'primary' | 'split') => {
+      if (!canEditContentRef.current) return;
       const created = await client.createCanvas({ folder, name });
       const index = await client.scanVault();
       setVault(index);
@@ -1442,9 +1470,14 @@ export const App: React.FC = () => {
 
   const handleSaveNote = useCallback(
     async (noteId: string, content: string, frontmatter: NoteFrontmatter) => {
+      if (!noteId.startsWith('ext::') && !canEditContentRef.current) return;
       const stampedFrontmatter = noteId.startsWith('ext::')
         ? frontmatter
-        : applyAutoAuthorOnSave(frontmatter, currentUserHandle, autoAuthorEnabled);
+        : applyAutoAuthorOnSave(
+            frontmatter,
+            effectiveAuthorHandle,
+            autoAuthorEnabled
+          );
       const updated = await client.writeNote(noteId, {
         content,
         frontmatter: stampedFrontmatter,
@@ -1463,11 +1496,12 @@ export const App: React.FC = () => {
         setVault(index);
       }
     },
-    [client, currentUserHandle, autoAuthorEnabled]
+    [client, effectiveAuthorHandle, autoAuthorEnabled]
   );
 
   const handleSaveNoteRaw = useCallback(
     async (noteId: string, raw: string) => {
+      if (!noteId.startsWith('ext::') && !canEditContentRef.current) return;
       const updated = await client.writeNoteRaw(noteId, raw);
       setLoadedNotes((prev) => ({ ...prev, [noteId]: updated }));
       const syncTab = (list: EditorTab[]) =>
@@ -1666,12 +1700,13 @@ export const App: React.FC = () => {
 
   const handleUpdateRecordFrontmatter = useCallback(
     async (noteId: string, patch: Partial<NoteFrontmatter>) => {
+      if (!canEditContentRef.current) return;
       const existing = await client.readNote(noteId);
       if (!existing) return;
       const mergedFm: NoteFrontmatter = { ...existing.frontmatter, ...patch };
       const nextFm = applyAutoAuthorOnSave(
         mergedFm,
-        currentUserHandle,
+        effectiveAuthorHandle,
         autoAuthorEnabled
       );
       const updated = await client.writeNote(noteId, {
@@ -1682,14 +1717,15 @@ export const App: React.FC = () => {
       const index = await client.scanVault();
       setVault(index);
     },
-    [client, currentUserHandle, autoAuthorEnabled]
+    [client, effectiveAuthorHandle, autoAuthorEnabled]
   );
 
   const handleCreateDatabaseRecord = useCallback(
     async (folder: string, title: string, frontmatter: NoteFrontmatter) => {
+      if (!canEditContentRef.current) return;
       const stampedFrontmatter = applyAutoAuthorOnCreate(
         frontmatter,
-        currentUserHandle,
+        effectiveAuthorHandle,
         autoAuthorEnabled
       );
       const created = await client.createNote({
@@ -1703,11 +1739,12 @@ export const App: React.FC = () => {
       setLoadedNotes((prev) => ({ ...prev, [created.id]: created }));
       setPeekNoteId(created.id);
     },
-    [client, currentUserHandle, autoAuthorEnabled]
+    [client, effectiveAuthorHandle, autoAuthorEnabled]
   );
 
   const handleSaveCanvas = useCallback(
     async (canvasId: string, nextData: CanvasData) => {
+      if (!canvasId.startsWith('ext::') && !canEditContentRef.current) return;
       const saved = await client.writeCanvas(canvasId, nextData);
       setLoadedCanvases((prev) => ({ ...prev, [canvasId]: saved }));
       const index = await client.scanVault();
@@ -1812,6 +1849,7 @@ export const App: React.FC = () => {
 
   const applySwitchedVault = useCallback(
     async (newIndex: VaultIndex, options?: { skipDefaultNote?: boolean }) => {
+      setRolePreview(null);
       setVault(newIndex);
       setOpenTabs([]);
       setSplitTabs([]);
@@ -1974,6 +2012,25 @@ export const App: React.FC = () => {
     },
     [client]
   );
+
+  const handleSaveUserProfile = useCallback(
+    async (payload: SaveUserProfilePayload) => {
+      if (!client.saveUserProfile) return;
+      const saved = await client.saveUserProfile(payload);
+      setUserProfile(saved);
+      const index = await client.scanVault();
+      setVault(index);
+    },
+    [client]
+  );
+
+  const handleRequestJoinTeam = useCallback(async () => {
+    if (!client.requestJoinTeam) return null;
+    const requested = await client.requestJoinTeam();
+    const index = await client.scanVault();
+    setVault(index);
+    return requested;
+  }, [client]);
 
   const handleSaveTeamConfig = useCallback(
     async (patch: Partial<TeamConfig>) => {
@@ -2271,7 +2328,9 @@ export const App: React.FC = () => {
       bases: vault?.bases || [],
       notes: vault?.notes || [],
       members: vault?.members || [],
-      currentUserHandle,
+      currentUserHandle: effectiveAuthorHandle,
+      readOnly: vaultIdentity.isReadOnly,
+      vaultIdentity,
       onOpenNote: openNote,
       onPeekNote: openPeekNote,
       onOpenBase: (baseId: string) => openDatabase(baseId),
@@ -2294,7 +2353,8 @@ export const App: React.FC = () => {
     }),
     [
       vault,
-      currentUserHandle,
+      effectiveAuthorHandle,
+      vaultIdentity,
       openNote,
       openPeekNote,
       openDatabase,
@@ -2527,6 +2587,8 @@ export const App: React.FC = () => {
             vaultName={vault.vaultName}
             vaultPath={vault.vaultPath}
             vaultKind={vaultKind}
+            canManageMembers={vaultIdentity.canManageMembers}
+            canEditContent={vaultIdentity.canEditContent}
             vaultProfiles={vaultProfiles}
             resolveAssetUrl={(rel) => client.resolveAssetUrl(rel)}
             tree={vault.tree}
@@ -2534,7 +2596,7 @@ export const App: React.FC = () => {
             databases={vault.databases}
             allTags={vault.allTags}
             members={vault.members}
-            currentUserHandle={currentUserHandle}
+            currentUserHandle={effectiveAuthorHandle}
             myMentions={myMentions}
             readMentionIds={readMentionIds}
             openTabs={openTabs}
@@ -2587,6 +2649,64 @@ export const App: React.FC = () => {
 
         {/* Main Editor Group + Optional Split Editor Group + Collapsible Bottom Panel */}
         <main className="relative flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--vsc-editor-bg)]">
+          {/* Team Vault Read-Only / Guest / Pending / Role Preview Banner */}
+          {vaultKind === 'team' &&
+            (vaultIdentity.isReadOnly || vaultIdentity.isPreviewingRole) && (
+              <div className="shrink-0 px-4 py-1.5 border-b border-[var(--vsc-border)] bg-[var(--accent-soft)]/55 text-[11.5px] text-[var(--text-primary)] flex flex-wrap items-center justify-between gap-2">
+                <span className="truncate">
+                  {vaultIdentity.isPreviewingRole
+                    ? locale === 'en'
+                      ? `Role Preview Active: ${getPermissionMeta(vaultIdentity.effectivePermission).labelEn}${
+                          vaultIdentity.isReadOnly ? ' (Read-Only)' : ''
+                        }`
+                      : `Rol Önizleme Aktif: ${getPermissionMeta(vaultIdentity.effectivePermission).labelTr}${
+                          vaultIdentity.isReadOnly ? ' (Salt Okunur)' : ''
+                        }`
+                    : vaultIdentity.mode === 'guest'
+                      ? locale === 'en'
+                        ? 'Read-Only Guest — Your User ID is not a member of this Team Vault yet.'
+                        : 'Salt Okunur (Misafir) — User ID\'in bu Ekip Vault\'unda henüz üye değil.'
+                      : vaultIdentity.mode === 'pending'
+                        ? locale === 'en'
+                          ? 'Read-Only — Your join request is awaiting Owner/Admin approval.'
+                          : 'Salt Okunur — Katılım isteğin Sahip/Yönetici onayı bekliyor.'
+                        : vaultIdentity.mode === 'archived'
+                          ? locale === 'en'
+                            ? 'Read-Only — Your membership in this Vault is archived.'
+                            : 'Salt Okunur — Bu Vault\'taki üyeliğin arşivlenmiş durumda.'
+                          : locale === 'en'
+                            ? 'Read-Only (Viewer) — You have view-only permission in this Team Vault.'
+                            : 'Salt Okunur (İzleyici) — Bu Ekip Vault\'unda yalnızca okuma yetkin var.'}
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  {vaultIdentity.isPreviewingRole && (
+                    <button
+                      type="button"
+                      onClick={() => setRolePreview(null)}
+                      className="px-2.5 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer"
+                    >
+                      {locale === 'en' ? 'Exit Preview' : 'Önizlemeden Çık'}
+                    </button>
+                  )}
+                  {vaultIdentity.mode === 'guest' && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRequestJoinTeam()}
+                      className="px-2.5 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer"
+                    >
+                      {locale === 'en' ? 'Request to Join' : 'Katılım İsteği Gönder'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => openMembersTab()}
+                    className="px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]/80 hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer"
+                  >
+                    {locale === 'en' ? 'Members' : 'Üyeler'}
+                  </button>
+                </div>
+              </div>
+            )}
           <div className="flex-1 flex min-h-0 overflow-hidden">
             {/* Primary Editor Group */}
             <div
@@ -2601,8 +2721,10 @@ export const App: React.FC = () => {
                 breadcrumbSegments={breadcrumbSegments}
                 editorMode={editorMode}
                 isNoteActive={activeTab?.kind === 'note'}
-                canDraw={isDrawableTab(activeTab)}
-                isDrawActive={primaryInkActive && isDrawableTab(activeTab)}
+                canDraw={vaultIdentity.canDrawInk && isDrawableTab(activeTab)}
+                isDrawActive={
+                  vaultIdentity.canDrawInk && primaryInkActive && isDrawableTab(activeTab)
+                }
                 hasInkStrokes={tabHasInkStrokes(activeTab)}
                 isSplitOpen={isSplitOpen}
                 isGroupFocused={!isSplitOpen || focusedGroup === 'primary'}
@@ -2764,15 +2886,21 @@ export const App: React.FC = () => {
                   <MembersView
                     vaultName={vault.vaultName}
                     teamConfig={vault.teamConfig}
+                    userProfile={userProfile}
+                    vaultIdentity={vaultIdentity}
+                    rolePreview={rolePreview}
+                    onChangeRolePreview={setRolePreview}
                     members={vault.members}
                     mentions={vault.mentions}
                     notes={vault.notes}
-                    currentUserHandle={currentUserHandle}
+                    currentUserHandle={effectiveAuthorHandle}
                     highlightedMemberId={highlightedMemberId}
                     onSelectCurrentUser={handleSelectCurrentUser}
                     onCreateMember={handleCreateMember}
                     onUpdateMember={handleUpdateMember}
                     onDeleteMember={handleDeleteMember}
+                    onRequestJoinTeam={handleRequestJoinTeam}
+                    onOpenProfileSettings={() => openSettingsTab('profile', 'primary')}
                     onOpenTeamSettings={() => openSettingsTab('team', 'primary')}
                     onOpenNote={openNote}
                   />
@@ -2835,9 +2963,13 @@ export const App: React.FC = () => {
                     onApplyUpdate={handleApplyUpdate}
                     onRelaunchApp={handleRelaunchApp}
                     onOpenExternalUrl={handleOpenExternalUrl}
+                    userProfile={userProfile}
+                    vaultIdentity={vaultIdentity}
+                    resolveAssetUrl={(rel) => client.resolveAssetUrl(rel)}
+                    onSaveUserProfile={handleSaveUserProfile}
                     teamConfig={vault.teamConfig}
                     members={vault.members}
-                    currentUserHandle={currentUserHandle}
+                    currentUserHandle={effectiveAuthorHandle}
                     onSelectCurrentUser={handleSelectCurrentUser}
                     onSaveTeamConfig={handleSaveTeamConfig}
                     onOpenMembers={(id) => openMembersTab(id, 'primary')}
@@ -3043,15 +3175,21 @@ export const App: React.FC = () => {
                         <MembersView
                           vaultName={vault.vaultName}
                           teamConfig={vault.teamConfig}
+                          userProfile={userProfile}
+                          vaultIdentity={vaultIdentity}
+                          rolePreview={rolePreview}
+                          onChangeRolePreview={setRolePreview}
                           members={vault.members}
                           mentions={vault.mentions}
                           notes={vault.notes}
-                          currentUserHandle={currentUserHandle}
+                          currentUserHandle={effectiveAuthorHandle}
                           highlightedMemberId={highlightedMemberId}
                           onSelectCurrentUser={handleSelectCurrentUser}
                           onCreateMember={handleCreateMember}
                           onUpdateMember={handleUpdateMember}
                           onDeleteMember={handleDeleteMember}
+                          onRequestJoinTeam={handleRequestJoinTeam}
+                          onOpenProfileSettings={() => openSettingsTab('profile', 'split')}
                           onOpenTeamSettings={() => openSettingsTab('team', 'split')}
                           onOpenNote={(id) => openNote(id, 'split')}
                         />
@@ -3113,9 +3251,13 @@ export const App: React.FC = () => {
                           onApplyUpdate={handleApplyUpdate}
                           onRelaunchApp={handleRelaunchApp}
                           onOpenExternalUrl={handleOpenExternalUrl}
+                          userProfile={userProfile}
+                          vaultIdentity={vaultIdentity}
+                          resolveAssetUrl={(rel) => client.resolveAssetUrl(rel)}
+                          onSaveUserProfile={handleSaveUserProfile}
                           teamConfig={vault.teamConfig}
                           members={vault.members}
-                          currentUserHandle={currentUserHandle}
+                          currentUserHandle={effectiveAuthorHandle}
                           onSelectCurrentUser={handleSelectCurrentUser}
                           onSaveTeamConfig={handleSaveTeamConfig}
                           onOpenMembers={(id) => openMembersTab(id, 'split')}

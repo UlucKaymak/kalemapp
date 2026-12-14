@@ -90,13 +90,13 @@ const MENU_TEXT: Record<
   }
 > = {
   tr: {
-    about: 'Kalem Hakkında',
+    about: 'Kalemlique Hakkında',
     settings: 'Ayarlar…',
     services: 'Hizmetler',
-    hide: "Kalem'i Gizle",
+    hide: "Kalemlique'i Gizle",
     hideOthers: 'Diğerlerini Gizle',
     unhide: 'Tümünü Göster',
-    quit: "Kalem'den Çık",
+    quit: "Kalemlique'ten Çık",
     file: 'Dosya',
     newNote: 'Yeni Not',
     newBase: 'Yeni Base',
@@ -150,13 +150,13 @@ const MENU_TEXT: Record<
     openVaultFolder: "Vault Klasörünü Finder'da Göster",
   },
   en: {
-    about: 'About Kalem',
+    about: 'About Kalemlique',
     settings: 'Settings…',
     services: 'Services',
-    hide: 'Hide Kalem',
+    hide: 'Hide Kalemlique',
     hideOthers: 'Hide Others',
     unhide: 'Show All',
-    quit: 'Quit Kalem',
+    quit: 'Quit Kalemlique',
     file: 'File',
     newNote: 'New Note',
     newBase: 'New Base',
@@ -231,7 +231,7 @@ export function buildApplicationMenu(options: {
     ...(isMac
       ? [
           {
-            label: 'Kalem',
+            label: 'Kalemlique',
             submenu: [
               { role: 'about' as const, label: m.about },
               { type: 'separator' as const },

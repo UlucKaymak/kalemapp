@@ -7,10 +7,13 @@ import {
   createMember,
   createNote,
   deleteMember,
+  ensureBootstrapOwner,
   listMembers,
   readMembersFile,
   readTeamConfig,
+  requestJoinTeam,
   scanVault,
+  syncUserProfileToVaultMembers,
   updateMember,
   writeTeamConfig,
 } from '../electron/vaultService';
@@ -175,6 +178,58 @@ describe('Per-Vault .kalem/members.json & Team Config', () => {
     expect(scanned.members[0].handle).toBe('deniz');
     expect(scanned.members[0].noteId).toBe('Üyeler/Deniz.md');
     expect(scanned.members[0].permission).toBe('owner');
+  });
+
+  it('bootstraps owner with userId, handles guest join requests, and syncs global profile updates', async () => {
+    const vault = await makeTempVault();
+    const ownerProfile = {
+      userId: 'usr_owner01',
+      username: 'uluc',
+      displayName: 'Uluç Kaymak',
+      email: 'uluc@kalem.app',
+      color: 'terracotta',
+      createdAt: 1000,
+      updatedAt: 1000,
+    };
+    const guestProfile = {
+      userId: 'usr_guest02',
+      username: 'zeynep',
+      displayName: 'Zeynep Kaya',
+      email: 'zeynep@kalem.app',
+      color: 'blue',
+      createdAt: 1001,
+      updatedAt: 1001,
+    };
+
+    const bootstrapped = await ensureBootstrapOwner(vault, ownerProfile);
+    expect(bootstrapped?.userId).toBe('usr_owner01');
+    expect(bootstrapped?.permission).toBe('owner');
+
+    // Second bootstrap call is a no-op once an active member exists
+    expect(await ensureBootstrapOwner(vault, guestProfile)).toBeNull();
+
+    // Guest sends join request -> stored as status: 'pending', permission: 'viewer'
+    const req = await requestJoinTeam(vault, guestProfile);
+    expect(req.status).toBe('pending');
+    expect(req.permission).toBe('viewer');
+    expect(req.userId).toBe('usr_guest02');
+
+    // Duplicate request returns same pending record without duplicating
+    const reqAgain = await requestJoinTeam(vault, guestProfile);
+    expect(reqAgain.id).toBe(req.id);
+    expect(await listMembers(vault)).toHaveLength(2);
+
+    // Updating owner's global profile syncs displayName & handle in Vault members.json
+    const synced = await syncUserProfileToVaultMembers(vault, {
+      ...ownerProfile,
+      displayName: 'Uluç K.',
+      username: 'uluck',
+    });
+    expect(synced).toBe(true);
+    const updatedList = await listMembers(vault);
+    const syncedOwner = updatedList.find((m) => m.userId === 'usr_owner01');
+    expect(syncedOwner?.name).toBe('Uluç K.');
+    expect(syncedOwner?.handle).toBe('uluck');
   });
 });
 

@@ -10,6 +10,7 @@ import type {
   CanvasSummary,
   CreateMemberPayload,
   InkDocument,
+  LocalUserProfile,
   MemberPermissionRole,
   MemberProfile,
   MembersFile,
@@ -1287,7 +1288,12 @@ const VALID_PERMISSIONS = new Set<MemberPermissionRole>([
   'editor',
   'viewer',
 ]);
-const VALID_STATUSES = new Set<MemberStatus>(['active', 'invited', 'archived']);
+const VALID_STATUSES = new Set<MemberStatus>([
+  'active',
+  'invited',
+  'pending',
+  'archived',
+]);
 
 function normalizePermission(raw: unknown, fallback: MemberPermissionRole = 'editor'): MemberPermissionRole {
   if (typeof raw === 'string' && VALID_PERMISSIONS.has(raw as MemberPermissionRole)) {
@@ -1317,6 +1323,7 @@ function normalizeMemberEntry(raw: unknown, index: number): MemberProfile | null
       : `mem_${crypto.randomBytes(6).toString('hex')}`;
   return {
     id,
+    userId: typeof obj.userId === 'string' && obj.userId.trim() ? obj.userId.trim() : undefined,
     handle,
     name,
     permission: normalizePermission(obj.permission, index === 0 ? 'owner' : 'editor'),
@@ -1611,6 +1618,7 @@ export async function createMember(
 
   const created: MemberProfile = {
     id: `mem_${crypto.randomBytes(6).toString('hex')}`,
+    userId: payload.userId?.trim() || undefined,
     handle,
     name: cleanName,
     permission,
@@ -1664,6 +1672,10 @@ export async function updateMember(
 
   const updated: MemberProfile = {
     ...existing,
+    userId:
+      payload.userId !== undefined
+        ? payload.userId.trim() || undefined
+        : existing.userId,
     name: nextName,
     handle: nextHandle,
     permission: nextPermission,
@@ -1707,5 +1719,121 @@ export async function deleteMember(
 
   const next = members.filter((m) => m.id !== memberId);
   await writeMembersFile(vaultPath, next);
+  return true;
+}
+
+export async function ensureBootstrapOwner(
+  vaultPath: string,
+  user: LocalUserProfile
+): Promise<MemberProfile | null> {
+  const members = await loadMembersForMutation(vaultPath);
+  const hasActive = members.some(
+    (m) => m.status === 'active' || m.status === 'invited'
+  );
+  if (hasActive) return null;
+
+  return createMember(vaultPath, {
+    name: user.displayName,
+    userId: user.userId,
+    handle: user.username,
+    permission: 'owner',
+    role: user.title,
+    email: user.email,
+    color: user.color,
+    avatar: user.avatar,
+    status: 'active',
+  });
+}
+
+export async function requestJoinTeam(
+  vaultPath: string,
+  user: LocalUserProfile
+): Promise<MemberProfile> {
+  const members = await loadMembersForMutation(vaultPath);
+  const existingIdx = members.findIndex(
+    (m) =>
+      (m.userId && m.userId === user.userId) ||
+      (user.email &&
+        m.email &&
+        m.email.trim().toLowerCase() === user.email.trim().toLowerCase())
+  );
+
+  if (existingIdx !== -1) {
+    const existing = members[existingIdx];
+    if (existing.status === 'active' || existing.status === 'invited') {
+      // Link userId if it wasn't linked yet
+      if (!existing.userId) {
+        const linked: MemberProfile = { ...existing, userId: user.userId };
+        members[existingIdx] = linked;
+        await writeMembersFile(vaultPath, members);
+        return linked;
+      }
+      return existing;
+    }
+    if (existing.status === 'pending') {
+      return existing;
+    }
+    // Re-requesting after archive -> set to pending
+    const pendingAgain: MemberProfile = {
+      ...existing,
+      userId: user.userId,
+      name: user.displayName,
+      email: user.email ?? existing.email,
+      status: 'pending',
+    };
+    members[existingIdx] = pendingAgain;
+    await writeMembersFile(vaultPath, members);
+    return pendingAgain;
+  }
+
+  return createMember(vaultPath, {
+    name: user.displayName,
+    userId: user.userId,
+    handle: user.username,
+    permission: 'viewer',
+    role: user.title,
+    email: user.email,
+    color: user.color,
+    avatar: user.avatar,
+    status: 'pending',
+  });
+}
+
+export async function syncUserProfileToVaultMembers(
+  vaultPath: string,
+  user: LocalUserProfile
+): Promise<boolean> {
+  const store = await readMembersFile(vaultPath);
+  if (!store.exists) return false;
+
+  const members = [...store.file.members];
+  const idx = members.findIndex(
+    (m) =>
+      (m.userId && m.userId === user.userId) ||
+      (!m.userId &&
+        user.email &&
+        m.email &&
+        m.email.trim().toLowerCase() === user.email.trim().toLowerCase()) ||
+      (!m.userId && m.handle.toLowerCase() === user.username.toLowerCase())
+  );
+  if (idx === -1) return false;
+
+  const cur = members[idx];
+  const candidateHandle = slugifyHandle(user.username || user.displayName) || cur.handle;
+  const handleCollision = members.some(
+    (m) => m.id !== cur.id && m.handle.toLowerCase() === candidateHandle.toLowerCase()
+  );
+
+  members[idx] = {
+    ...cur,
+    userId: user.userId,
+    name: user.displayName,
+    handle: handleCollision ? cur.handle : candidateHandle,
+    email: user.email,
+    color: user.color,
+    avatar: user.avatar ?? cur.avatar,
+    role: user.title ?? cur.role,
+  };
+  await writeMembersFile(vaultPath, members);
   return true;
 }

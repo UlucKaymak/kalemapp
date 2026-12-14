@@ -81,7 +81,12 @@ export const BaseView: React.FC<BaseViewProps> = ({
   onCreateRecord,
   onUpdateBaseConfig,
 }) => {
-  const { inkSettings, updateInkSettings, reportInkStrokeCount } = useWorkspace();
+  const {
+    inkSettings,
+    updateInkSettings,
+    reportInkStrokeCount,
+    readOnly = false,
+  } = useWorkspace();
   const contentScrollerRef = useRef<HTMLDivElement | null>(null);
   const [activeViewId, setActiveViewId] = useState<string>(
     base.activeViewId || base.views[0]?.id || 'view-table'
@@ -190,6 +195,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
   };
 
   const handleQuickAdd = async (overrides: Partial<NoteFrontmatter> = {}) => {
+    if (readOnly) return;
     const today = new Date().toISOString().slice(0, 10);
     const defaults: NoteFrontmatter = {};
     for (const prop of base.properties) {

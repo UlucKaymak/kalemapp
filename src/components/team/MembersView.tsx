@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import type {
   CreateMemberPayload,
+  LocalUserProfile,
   MemberPermissionRole,
   MemberProfile,
   MemberStatus,
@@ -9,6 +10,10 @@ import type {
   TeamConfig,
   UpdateMemberPayload,
 } from '@shared/types';
+import {
+  canManageTargetMember,
+  type EffectiveVaultIdentity,
+} from '@shared/permissions';
 import { slugifyHandle } from '@shared/frontmatter';
 import { useI18n } from '@/lib/i18n';
 import { useWorkspace } from '@/context/WorkspaceContext';
@@ -25,6 +30,9 @@ import {
   AtSign,
   Check,
   CheckCircle2,
+  Clock,
+  Eye,
+  Fingerprint,
   ImagePlus,
   Mail,
   Pencil,
@@ -34,6 +42,7 @@ import {
   Shield,
   Trash2,
   UserCheck,
+  UserCircle2,
   UserPlus,
   Users,
   X,
@@ -42,6 +51,10 @@ import {
 interface MembersViewProps {
   vaultName: string;
   teamConfig?: TeamConfig;
+  userProfile: LocalUserProfile | null;
+  vaultIdentity: EffectiveVaultIdentity;
+  rolePreview: MemberPermissionRole | null;
+  onChangeRolePreview: (role: MemberPermissionRole | null) => void;
   members: MemberProfile[];
   mentions: Record<string, MentionEntry[]>;
   notes: NoteSummary[];
@@ -51,6 +64,8 @@ interface MembersViewProps {
   onCreateMember: (payload: CreateMemberPayload) => Promise<MemberProfile | null>;
   onUpdateMember: (payload: UpdateMemberPayload) => Promise<MemberProfile | null>;
   onDeleteMember: (memberId: string) => Promise<boolean>;
+  onRequestJoinTeam?: () => Promise<MemberProfile | null>;
+  onOpenProfileSettings?: () => void;
   onOpenTeamSettings?: () => void;
   onOpenNote?: (noteId: string) => void;
 }
@@ -82,6 +97,10 @@ const EMPTY_FORM: MemberFormState = {
 export const MembersView: React.FC<MembersViewProps> = ({
   vaultName,
   teamConfig,
+  userProfile,
+  vaultIdentity,
+  rolePreview,
+  onChangeRolePreview,
   members,
   mentions,
   notes,
@@ -91,6 +110,8 @@ export const MembersView: React.FC<MembersViewProps> = ({
   onCreateMember,
   onUpdateMember,
   onDeleteMember,
+  onRequestJoinTeam,
+  onOpenProfileSettings,
   onOpenTeamSettings,
 }) => {
   const { locale } = useI18n();
@@ -110,6 +131,10 @@ export const MembersView: React.FC<MembersViewProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const pendingRequests = useMemo(
+    () => members.filter((m) => m.status === 'pending'),
+    [members]
+  );
   const activeCount = useMemo(
     () => members.filter((m) => m.status === 'active').length,
     [members]
@@ -123,13 +148,11 @@ export const MembersView: React.FC<MembersViewProps> = ({
     [members]
   );
 
-  const activeMember = useMemo(
-    () =>
-      members.find(
-        (m) => m.handle.toLowerCase() === currentUserHandle.toLowerCase()
-      ) || null,
-    [members, currentUserHandle]
-  );
+  const canManage = vaultIdentity.canManageMembers;
+  const canManageOwners = vaultIdentity.canManageOwners;
+  const canApprove = vaultIdentity.canApproveJoinRequests;
+
+  const activeMember = vaultIdentity.member;
 
   const assignedCountByHandle = useMemo(() => {
     const map = new Map<string, number>();
@@ -162,6 +185,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
     };
     return members
       .filter((m) => {
+        if (m.status === 'pending') return false;
         if (statusFilter === 'active_and_invited' && m.status === 'archived') {
           return false;
         }
@@ -514,7 +538,9 @@ export const MembersView: React.FC<MembersViewProps> = ({
             }
             className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none cursor-pointer"
           >
-            {MEMBER_PERMISSION_ROLES.map((r) => (
+            {MEMBER_PERMISSION_ROLES.filter(
+              (r) => r.id !== 'owner' || canManageOwners || form.permission === 'owner'
+            ).map((r) => (
               <option key={r.id} value={r.id}>
                 {isEn ? r.labelEn : r.labelTr}
               </option>
@@ -645,8 +671,43 @@ export const MembersView: React.FC<MembersViewProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {onOpenTeamSettings && (
+          <div className="flex items-center gap-2 flex-wrap">
+            {vaultIdentity.canPreviewRoles && (
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-[11px]">
+                <Eye size={12} className="text-[var(--accent)] shrink-0" />
+                <span className="text-[var(--text-muted)]">
+                  {isEn ? 'Preview as:' : 'Rol Önizle:'}
+                </span>
+                <select
+                  value={rolePreview || ''}
+                  onChange={(e) =>
+                    onChangeRolePreview(
+                      e.target.value
+                        ? (e.target.value as MemberPermissionRole)
+                        : null
+                    )
+                  }
+                  className="bg-transparent text-[var(--text-primary)] font-medium outline-none cursor-pointer"
+                >
+                  <option value="">
+                    {isEn ? 'My Real Role' : 'Gerçek Rolüm'}
+                  </option>
+                  {MEMBER_PERMISSION_ROLES.map((r) => (
+                    <option
+                      key={r.id}
+                      value={r.id}
+                      style={{
+                        backgroundColor: 'var(--vsc-elevated)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      {isEn ? r.labelEn : r.labelTr}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {vaultIdentity.canEditTeamSettings && onOpenTeamSettings && (
               <button
                 type="button"
                 onClick={onOpenTeamSettings}
@@ -656,14 +717,16 @@ export const MembersView: React.FC<MembersViewProps> = ({
                 <span>{isEn ? 'Team Settings' : 'Ekip Ayarları'}</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={openAddForm}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
-            >
-              <Plus size={13} />
-              <span>{isEn ? 'Add Member' : 'Üye Ekle'}</span>
-            </button>
+            {canManage && (
+              <button
+                type="button"
+                onClick={openAddForm}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
+              >
+                <Plus size={13} />
+                <span>{isEn ? 'Add Member' : 'Üye Ekle'}</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -671,80 +734,183 @@ export const MembersView: React.FC<MembersViewProps> = ({
       {/* Scrollable Body */}
       <div className="flex-1 overflow-y-auto px-6 lg:px-10 py-6">
         <div className="max-w-[1160px] w-full mx-auto space-y-5">
-          {/* Local Identity Strip */}
+          {/* Global Identity & Resolved Vault Role Strip */}
           <div className="rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              {activeMember ? (
-                <>
-                  <MemberAvatar
-                    member={activeMember}
-                    resolveAssetUrl={resolveAssetUrl}
-                    size="md"
-                    ring
-                  />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] uppercase tracking-wider font-semibold text-[var(--text-muted)]">
-                        {isEn ? 'This Device:' : 'Bu Cihazda Aktif:'}
-                      </span>
-                      <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                        {activeMember.name}
-                      </span>
-                      <span className="text-[11px] font-mono-code text-[var(--accent)]">
-                        @{activeMember.handle}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                      {isEn
-                        ? 'Used for @Inbox, assigned tasks, and auto created_by / last_edited_by on this device.'
-                        : 'Bu cihazdaki @Gelen Kutusu, atanan görevler ve otomatik yazarlık (created_by / last_edited_by) için kullanılır.'}
-                    </p>
-                  </div>
-                </>
-              ) : (
-                <div className="flex items-center gap-2.5">
-                  <UserCheck size={16} className="text-[var(--accent)] shrink-0" />
-                  <div className="text-xs text-[var(--text-secondary)]">
-                    {members.length === 0
+              <MemberAvatar
+                member={
+                  activeMember ||
+                  (userProfile
+                    ? {
+                        name: userProfile.displayName,
+                        color: userProfile.color,
+                        avatar: userProfile.avatar,
+                        status: 'active',
+                      }
+                    : null)
+                }
+                resolveAssetUrl={resolveAssetUrl}
+                size="md"
+                ring
+              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                    {activeMember?.name || userProfile?.displayName || 'Kalem User'}
+                  </span>
+                  <span className="text-[11px] font-mono-code text-[var(--accent)]">
+                    @{activeMember?.handle || userProfile?.username || 'user'}
+                  </span>
+                  {userProfile?.userId && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-mono-code text-[var(--text-muted)]">
+                      <Fingerprint size={10} />
+                      {userProfile.userId}
+                    </span>
+                  )}
+                  <span
+                    className="px-1.5 py-0.2 rounded text-[10px] font-semibold"
+                    style={{
+                      backgroundColor: getPermissionMeta(
+                        vaultIdentity.effectivePermission
+                      ).badgeBg,
+                      color: getPermissionMeta(vaultIdentity.effectivePermission)
+                        .badgeFg,
+                    }}
+                  >
+                    {vaultIdentity.mode === 'guest'
                       ? isEn
-                        ? 'Add yourself as the Owner to start collaborating in this Team Vault.'
-                        : 'Bu Ekip Vault\'unda çalışmaya başlamak için kendini ilk Sahip (Owner) olarak ekle.'
-                      : isEn
-                        ? 'Select which member you are on this device.'
-                        : 'Bu cihazda hangi üye olduğunu seç.'}
-                  </div>
+                        ? 'Guest (Read-Only)'
+                        : 'Misafir (Salt Okunur)'
+                      : vaultIdentity.mode === 'pending'
+                        ? isEn
+                          ? 'Pending Approval'
+                          : 'Onay Bekliyor'
+                        : isEn
+                          ? getPermissionMeta(vaultIdentity.effectivePermission)
+                              .labelEn
+                          : getPermissionMeta(vaultIdentity.effectivePermission)
+                              .labelTr}
+                  </span>
                 </div>
-              )}
+                <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                  {vaultIdentity.mode === 'guest'
+                    ? isEn
+                      ? 'Your User ID is not in this Vault roster yet. Request to join or ask an Owner/Admin to add you.'
+                      : 'User ID\'in bu Vault üye listesinde henüz yok. Katılım isteği gönderebilir veya bir Sahip/Yöneticiden eklemesini isteyebilirsin.'
+                    : vaultIdentity.mode === 'pending'
+                      ? isEn
+                        ? 'Join request sent. You have Read-Only access until an Owner or Admin approves it.'
+                        : 'Katılım isteğin iletildi. Bir Sahip veya Yönetici onaylayana kadar salt-okunur erişimin var.'
+                      : isEn
+                        ? 'Matched automatically via your Global Profile User ID.'
+                        : 'Global Profil User ID\'in ile bu Vault\'ta otomatik eşleştirildi.'}
+                </p>
+              </div>
             </div>
 
-            {members.filter((m) => m.status !== 'archived').length > 0 ? (
-              <select
-                value={currentUserHandle}
-                onChange={(e) => onSelectCurrentUser(e.target.value)}
-                className="px-2.5 py-1.5 rounded-md bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent)] cursor-pointer min-w-[210px]"
-              >
-                <option value="">
-                  {isEn ? '— Not selected (Anonymous) —' : '— Seçilmedi (Anonim) —'}
-                </option>
-                {members
-                  .filter((m) => m.status !== 'archived')
-                  .map((m) => (
-                    <option key={m.id} value={m.handle}>
-                      {m.name} (@{m.handle})
-                    </option>
-                  ))}
-              </select>
-            ) : (
-              <button
-                type="button"
-                onClick={openAddForm}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
-              >
-                <UserPlus size={13} />
-                <span>{isEn ? 'Add Myself as Owner' : 'Kendimi Sahip Olarak Ekle'}</span>
-              </button>
-            )}
+            <div className="flex items-center gap-2 shrink-0">
+              {vaultIdentity.mode === 'guest' && onRequestJoinTeam && (
+                <button
+                  type="button"
+                  onClick={() => void onRequestJoinTeam()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
+                >
+                  <UserPlus size={12.5} />
+                  <span>{isEn ? 'Request to Join' : 'Katılım İsteği Gönder'}</span>
+                </button>
+              )}
+              {onOpenProfileSettings && (
+                <button
+                  type="button"
+                  onClick={onOpenProfileSettings}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                >
+                  <UserCircle2 size={13} />
+                  <span>{isEn ? 'My Profile' : 'Profilim'}</span>
+                </button>
+              )}
+            </div>
           </div>
+
+          {/* Pending Join Requests (Owners & Admins) */}
+          {canApprove && pendingRequests.length > 0 && (
+            <div className="rounded-xl border border-[var(--accent)]/45 bg-[var(--accent-soft)]/30 p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+                  <Clock size={13} className="text-[var(--accent)]" />
+                  <span>
+                    {isEn
+                      ? `Pending Join Requests (${pendingRequests.length})`
+                      : `Onay Bekleyen Katılım İstekleri (${pendingRequests.length})`}
+                  </span>
+                </div>
+              </div>
+              <div className="space-y-2">
+                {pendingRequests.map((req) => (
+                  <div
+                    key={req.id}
+                    className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/85 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <MemberAvatar
+                        member={req}
+                        resolveAssetUrl={resolveAssetUrl}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                            {req.name}
+                          </span>
+                          <span className="text-[11px] font-mono-code text-[var(--text-muted)]">
+                            @{req.handle}
+                          </span>
+                        </div>
+                        <div className="text-[10.5px] text-[var(--text-muted)] truncate">
+                          {req.email || req.userId || ''}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void onUpdateMember({
+                            id: req.id,
+                            status: 'active',
+                            permission: 'editor',
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer transition"
+                      >
+                        {isEn ? 'Approve as Editor' : 'Düzenleyici Onayla'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void onUpdateMember({
+                            id: req.id,
+                            status: 'active',
+                            permission: 'viewer',
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer transition"
+                      >
+                        {isEn ? 'As Viewer' : 'İzleyici'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onDeleteMember(req.id)}
+                        className="px-2 py-1 rounded-md text-[11px] text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer transition"
+                      >
+                        {isEn ? 'Decline' : 'Reddet'}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {actionError && (
             <div className="rounded-lg border border-[var(--crimson)]/50 bg-[var(--crimson-soft)] px-3.5 py-2 text-xs text-[var(--crimson)] flex items-center justify-between gap-2">
@@ -933,107 +1099,124 @@ export const MembersView: React.FC<MembersViewProps> = ({
                         </div>
                       </div>
 
-                      {/* Right: Inline Permission Role + Actions */}
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <select
-                          aria-label={isEn ? 'Permission role' : 'Yetki rolü'}
-                          value={m.permission}
-                          disabled={m.status === 'archived'}
-                          onChange={(e) =>
-                            void handleInlineRoleChange(
-                              m,
-                              e.target.value as MemberPermissionRole
-                            )
-                          }
-                          style={{
-                            backgroundColor: permMeta.badgeBg,
-                            color: permMeta.badgeFg,
-                          }}
-                          className="px-2 py-1 rounded-md text-[11px] font-semibold outline-none cursor-pointer disabled:opacity-55 border border-transparent hover:border-[var(--vsc-border-strong)] transition"
-                        >
-                          {MEMBER_PERMISSION_ROLES.map((r) => (
-                            <option
-                              key={r.id}
-                              value={r.id}
-                              style={{
-                                backgroundColor: 'var(--vsc-elevated)',
-                                color: 'var(--text-primary)',
-                              }}
-                            >
-                              {isEn ? r.labelEn : r.labelTr}
-                            </option>
-                          ))}
-                        </select>
+                      {/* Right: Inline Permission Role + RBAC-Guarded Actions */}
+                      {(() => {
+                        const canEditThis =
+                          canManage &&
+                          canManageTargetMember(vaultIdentity.effectivePermission, m);
+                        return (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {canEditThis && m.status !== 'archived' ? (
+                              <select
+                                aria-label={isEn ? 'Permission role' : 'Yetki rolü'}
+                                value={m.permission}
+                                onChange={(e) =>
+                                  void handleInlineRoleChange(
+                                    m,
+                                    e.target.value as MemberPermissionRole
+                                  )
+                                }
+                                style={{
+                                  backgroundColor: permMeta.badgeBg,
+                                  color: permMeta.badgeFg,
+                                }}
+                                className="px-2 py-1 rounded-md text-[11px] font-semibold outline-none cursor-pointer border border-transparent hover:border-[var(--vsc-border-strong)] transition"
+                              >
+                                {MEMBER_PERMISSION_ROLES.filter(
+                                  (r) =>
+                                    r.id !== 'owner' ||
+                                    canManageOwners ||
+                                    m.permission === 'owner'
+                                ).map((r) => (
+                                  <option
+                                    key={r.id}
+                                    value={r.id}
+                                    style={{
+                                      backgroundColor: 'var(--vsc-elevated)',
+                                      color: 'var(--text-primary)',
+                                    }}
+                                  >
+                                    {isEn ? r.labelEn : r.labelTr}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <span
+                                style={{
+                                  backgroundColor: permMeta.badgeBg,
+                                  color: permMeta.badgeFg,
+                                }}
+                                className="px-2 py-1 rounded-md text-[11px] font-semibold"
+                              >
+                                {isEn ? permMeta.labelEn : permMeta.labelTr}
+                              </span>
+                            )}
 
-                        {!isMe && m.status !== 'archived' && (
-                          <button
-                            type="button"
-                            onClick={() => onSelectCurrentUser(m.handle)}
-                            className="px-2 py-1 rounded border border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition"
-                          >
-                            {isEn ? 'Set as Me' : 'Benim'}
-                          </button>
-                        )}
+                            {canEditThis && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditForm(m)}
+                                  title={isEn ? 'Edit member' : 'Üyeyi düzenle'}
+                                  className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition"
+                                >
+                                  <Pencil size={13} />
+                                </button>
 
-                        <button
-                          type="button"
-                          onClick={() => openEditForm(m)}
-                          title={isEn ? 'Edit member' : 'Üyeyi düzenle'}
-                          className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition"
-                        >
-                          <Pencil size={13} />
-                        </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleToggleArchive(m)}
+                                  title={
+                                    m.status === 'archived'
+                                      ? isEn
+                                        ? 'Restore member'
+                                        : 'Üyeyi geri yükle'
+                                      : isEn
+                                        ? 'Archive member (keeps author history)'
+                                        : 'Üyeyi arşivle (yazarlık geçmişi korunur)'
+                                  }
+                                  className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition"
+                                >
+                                  {m.status === 'archived' ? (
+                                    <ArchiveRestore size={13} />
+                                  ) : (
+                                    <Archive size={13} />
+                                  )}
+                                </button>
 
-                        <button
-                          type="button"
-                          onClick={() => void handleToggleArchive(m)}
-                          title={
-                            m.status === 'archived'
-                              ? isEn
-                                ? 'Restore member'
-                                : 'Üyeyi geri yükle'
-                              : isEn
-                                ? 'Archive member (keeps author history)'
-                                : 'Üyeyi arşivle (yazarlık geçmişi korunur)'
-                          }
-                          className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition"
-                        >
-                          {m.status === 'archived' ? (
-                            <ArchiveRestore size={13} />
-                          ) : (
-                            <Archive size={13} />
-                          )}
-                        </button>
-
-                        {isConfirmingDelete ? (
-                          <div className="flex items-center gap-1 ml-1">
-                            <button
-                              type="button"
-                              disabled={submitting}
-                              onClick={() => void handleConfirmDelete(m)}
-                              className="px-2 py-1 rounded bg-[var(--crimson)] text-white text-[10.5px] font-medium cursor-pointer"
-                            >
-                              {isEn ? 'Delete' : 'Sil'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteId(null)}
-                              className="px-1.5 py-1 rounded border border-[var(--vsc-border-strong)] text-[10.5px] text-[var(--text-secondary)] cursor-pointer"
-                            >
-                              {isEn ? 'No' : 'İptal'}
-                            </button>
+                                {isConfirmingDelete ? (
+                                  <div className="flex items-center gap-1 ml-1">
+                                    <button
+                                      type="button"
+                                      disabled={submitting}
+                                      onClick={() => void handleConfirmDelete(m)}
+                                      className="px-2 py-1 rounded bg-[var(--crimson)] text-white text-[10.5px] font-medium cursor-pointer"
+                                    >
+                                      {isEn ? 'Delete' : 'Sil'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteId(null)}
+                                      className="px-1.5 py-1 rounded border border-[var(--vsc-border-strong)] text-[10.5px] text-[var(--text-secondary)] cursor-pointer"
+                                    >
+                                      {isEn ? 'No' : 'İptal'}
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteId(m.id)}
+                                    title={isEn ? 'Delete permanently' : 'Kalıcı olarak sil'}
+                                    className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer transition"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                )}
+                              </>
+                            )}
                           </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(m.id)}
-                            title={isEn ? 'Delete permanently' : 'Kalıcı olarak sil'}
-                            className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer transition"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        )}
-                      </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 );

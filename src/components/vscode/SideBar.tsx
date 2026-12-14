@@ -61,6 +61,8 @@ interface SideBarProps {
   vaultName: string;
   vaultPath?: string;
   vaultKind?: VaultKind;
+  canManageMembers?: boolean;
+  canEditContent?: boolean;
   vaultProfiles?: VaultProfile[];
   resolveAssetUrl?: (rel: string) => string;
   tree: VaultTreeNode[];
@@ -119,6 +121,8 @@ export const SideBar: React.FC<SideBarProps> = ({
   vaultName,
   vaultPath = '',
   vaultKind = 'personal',
+  canManageMembers = true,
+  canEditContent = true,
   vaultProfiles = [],
   resolveAssetUrl,
   tree,
@@ -560,7 +564,7 @@ export const SideBar: React.FC<SideBarProps> = ({
         <span>{panelTitle}</span>
         {activePanel === 'explorer' && (
           <div className="flex items-center gap-0.5">
-            {showNewPageButton && (
+            {canEditContent && showNewPageButton && (
               <button
                 type="button"
                 onClick={(e) =>
@@ -572,7 +576,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                 <FilePlus size={14} />
               </button>
             )}
-            {showNewFolderButton && (
+            {canEditContent && showNewFolderButton && (
               <button
                 type="button"
                 onClick={() => onCreateFolder('')}
@@ -582,7 +586,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                 <FolderPlus size={14} />
               </button>
             )}
-            {showNewBaseButton && (
+            {canEditContent && showNewBaseButton && (
               <button
                 type="button"
                 onClick={() => onCreateDatabase()}
@@ -592,7 +596,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                 <Database size={14} />
               </button>
             )}
-            {showNewCanvasButton && onCreateCanvas && (
+            {canEditContent && showNewCanvasButton && onCreateCanvas && (
               <button
                 type="button"
                 onClick={() => onCreateCanvas('')}
@@ -755,7 +759,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                     </span>
                   </button>
                   <div className="flex items-center gap-0.5 shrink-0">
-                    {onQuickCreateMember && (
+                    {canManageMembers && onQuickCreateMember && (
                       <button
                         type="button"
                         onClick={() => {

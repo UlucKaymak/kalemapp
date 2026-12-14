@@ -314,7 +314,7 @@ export function parseGitLsRemoteTags(
   }
   return Array.from(tagSet).map((tag) => ({
     tag_name: tag,
-    name: `Kalem ${tag}`,
+    name: `Kalemlique ${tag}`,
     draft: false,
     prerelease: isPrereleaseTag(tag),
     published_at: '',
@@ -529,7 +529,7 @@ async function fetchGitHubJson<T>(
   try {
     const headers: Record<string, string> = {
       Accept: 'application/vnd.github+json',
-      'User-Agent': `Kalem-Desktop/${version}`,
+      'User-Agent': `Kalemlique-Desktop/${version}`,
       'X-GitHub-Api-Version': '2022-11-28',
     };
     const token = githubToken?.trim() || process.env.GITHUB_TOKEN?.trim();
@@ -559,7 +559,7 @@ async function fetchPublicReleasesFallback(
   try {
     const atomRes = await fetch(`${repoUrl}/releases.atom`, {
       signal: controller.signal,
-      headers: { 'User-Agent': `Kalem-Desktop/${version}` },
+      headers: { 'User-Agent': `Kalemlique-Desktop/${version}` },
     });
     if (!atomRes.ok) return null;
     const xml = await atomRes.text();
@@ -572,7 +572,7 @@ async function fetchPublicReleasesFallback(
         try {
           const assetsRes = await fetch(
             `${repoUrl}/releases/expanded_assets/${encodeURIComponent(rel.tag_name)}`,
-            { headers: { 'User-Agent': `Kalem-Desktop/${version}` } }
+            { headers: { 'User-Agent': `Kalemlique-Desktop/${version}` } }
           );
           if (!assetsRes.ok) return;
           const html = await assetsRes.text();
@@ -1045,7 +1045,7 @@ export async function applyGitHubUpdate(options: {
         );
       }
 
-      emit('building', 'Rebuilding Kalem (Electron + Renderer)…', 84);
+      emit('building', 'Rebuilding Kalemlique (Electron + Renderer)…', 84);
       await runCommandStreaming(
         npmBin,
         ['run', 'build'],
@@ -1089,7 +1089,7 @@ export async function applyGitHubUpdate(options: {
 
     emit('downloading', `Downloading ${assetName}…`, 5);
     const headers: Record<string, string> = {
-      'User-Agent': `Kalem-Desktop/${info.version}`,
+      'User-Agent': `Kalemlique-Desktop/${info.version}`,
     };
     if (token && assetUrl.includes('api.github.com')) {
       headers.Authorization = `Bearer ${token}`;

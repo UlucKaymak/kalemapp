@@ -138,6 +138,7 @@ export function getMemberStatusLabel(
 ): string {
   const isEn = locale === 'en';
   if (status === 'invited') return isEn ? 'Invited' : 'Davetli';
+  if (status === 'pending') return isEn ? 'Pending' : 'Onay Bekliyor';
   if (status === 'archived') return isEn ? 'Archived' : 'Arşivli';
   return isEn ? 'Active' : 'Aktif';
 }
@@ -160,7 +161,9 @@ export function getMemberInitials(name: string): string {
 }
 
 export function getActiveMembers(members: MemberProfile[]): MemberProfile[] {
-  return members.filter((m) => m.status !== 'archived');
+  return members.filter(
+    (m) => m.status !== 'archived' && m.status !== 'pending'
+  );
 }
 
 export function resolveMemberByRef(

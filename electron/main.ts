@@ -13,9 +13,12 @@ import {
   systemPreferences,
 } from 'electron';
 import chokidar, { type FSWatcher } from 'chokidar';
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { slugifyHandle } from '../shared/frontmatter';
 import { buildApplicationMenu } from './appMenu';
 import {
   applyGitHubUpdate,
@@ -28,8 +31,10 @@ import type {
   DatabaseConfig,
   EmbeddedBuildMeta,
   ExternalOpenTarget,
+  LocalUserProfile,
   NoteFrontmatter,
   ResolvedLocale,
+  SaveUserProfilePayload,
   TeamConfig,
   UpdateApplyOptions,
   UpdateChannel,
@@ -62,6 +67,7 @@ import {
   deleteFolder,
   deleteMember,
   deleteNote,
+  ensureBootstrapOwner,
   ensureStarterVault,
   listMembers,
   moveNote,
@@ -72,9 +78,11 @@ import {
   renameCanvas,
   renameDatabase,
   renameNote,
+  requestJoinTeam,
   resolveSafeAssetAbsPath,
   saveAssetBuffer,
   scanVault,
+  syncUserProfileToVaultMembers,
   updateDatabaseConfig,
   updateMember,
   writeCanvas,
@@ -128,6 +136,8 @@ function getConfigPath(): string {
 
 function getLegacyConfigPaths(): string[] {
   return [
+    path.join(app.getPath('appData'), 'Kalem', 'kalem-config.json'),
+    path.join(app.getPath('appData'), 'kalem', 'kalem-config.json'),
     path.join(app.getPath('userData'), 'terracota-config.json'),
     path.join(app.getPath('appData'), 'Terracota', 'terracota-config.json'),
     path.join(app.getPath('appData'), 'terracota', 'terracota-config.json'),
@@ -138,8 +148,120 @@ function getSecretsPath(): string {
   return path.join(app.getPath('userData'), 'kalem-secrets.json');
 }
 
+function getUserProfilePath(): string {
+  return path.join(app.getPath('userData'), 'user-profile.json');
+}
+
+async function getOrCreateLocalUserProfile(): Promise<LocalUserProfile> {
+  const profilePath = getUserProfilePath();
+  const legacyProfilePaths = [
+    path.join(app.getPath('appData'), 'Kalem', 'user-profile.json'),
+    path.join(app.getPath('appData'), 'kalem', 'user-profile.json'),
+  ];
+  for (const candidatePath of [profilePath, ...legacyProfilePaths]) {
+    try {
+      const raw = await fs.readFile(candidatePath, 'utf8');
+      const parsed = JSON.parse(raw) as Partial<LocalUserProfile>;
+      if (parsed.userId && parsed.displayName && parsed.username) {
+        return {
+          userId: parsed.userId,
+          username: slugifyHandle(parsed.username) || 'user',
+          displayName: parsed.displayName.trim(),
+          email:
+            typeof parsed.email === 'string' && parsed.email.trim()
+              ? parsed.email.trim()
+              : undefined,
+          title:
+            typeof parsed.title === 'string' && parsed.title.trim()
+              ? parsed.title.trim()
+              : undefined,
+          color:
+            typeof parsed.color === 'string' && parsed.color.trim()
+              ? parsed.color.trim()
+              : 'terracotta',
+          avatar:
+            typeof parsed.avatar === 'string' && parsed.avatar.trim()
+              ? parsed.avatar.trim()
+              : undefined,
+          createdAt: typeof parsed.createdAt === 'number' ? parsed.createdAt : Date.now(),
+          updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+        };
+      }
+    } catch {
+      // try next
+    }
+  }
+
+  let osName = 'user';
+  try {
+    osName = os.userInfo().username || 'user';
+  } catch {
+    osName = 'user';
+  }
+  const cleanHandle = slugifyHandle(osName) || 'user';
+  const displayName =
+    osName
+      .replace(/[._-]+/g, ' ')
+      .trim()
+      .replace(/\b\w/g, (ch) => ch.toUpperCase()) || 'Kalemlique User';
+  const now = Date.now();
+  const initial: LocalUserProfile = {
+    userId: `usr_${crypto.randomBytes(6).toString('hex')}`,
+    username: cleanHandle,
+    displayName,
+    color: 'terracotta',
+    createdAt: now,
+    updatedAt: now,
+  };
+  try {
+    await fs.mkdir(path.dirname(profilePath), { recursive: true });
+    await fs.writeFile(profilePath, JSON.stringify(initial, null, 2), 'utf8');
+  } catch {
+    // non-fatal
+  }
+  return initial;
+}
+
+async function saveLocalUserProfile(
+  payload: SaveUserProfilePayload
+): Promise<LocalUserProfile> {
+  const current = await getOrCreateLocalUserProfile();
+  const displayName = payload.displayName.trim() || current.displayName;
+  const username =
+    slugifyHandle(payload.username?.trim() || displayName) || current.username;
+  const next: LocalUserProfile = {
+    userId: current.userId,
+    username,
+    displayName,
+    email:
+      payload.email !== undefined
+        ? payload.email.trim() || undefined
+        : current.email,
+    title:
+      payload.title !== undefined
+        ? payload.title.trim() || undefined
+        : current.title,
+    color:
+      payload.color !== undefined && payload.color.trim()
+        ? payload.color.trim()
+        : current.color,
+    avatar:
+      payload.avatar !== undefined
+        ? payload.avatar.trim() || undefined
+        : current.avatar,
+    createdAt: current.createdAt,
+    updatedAt: Date.now(),
+  };
+  const profilePath = getUserProfilePath();
+  await fs.mkdir(path.dirname(profilePath), { recursive: true });
+  await fs.writeFile(profilePath, JSON.stringify(next, null, 2), 'utf8');
+  return next;
+}
+
 function getLegacySecretsPaths(): string[] {
   return [
+    path.join(app.getPath('appData'), 'Kalem', 'kalem-secrets.json'),
+    path.join(app.getPath('appData'), 'kalem', 'kalem-secrets.json'),
     path.join(app.getPath('userData'), 'terracota-secrets.json'),
     path.join(app.getPath('appData'), 'Terracota', 'terracota-secrets.json'),
     path.join(app.getPath('appData'), 'terracota', 'terracota-secrets.json'),
@@ -173,7 +295,7 @@ async function recordVaultProfile(
   const resolvedKind: VaultKind = kind ?? prev?.kind ?? 'personal';
   const profile: VaultProfile = {
     id: `${resolvedKind}:${vaultPath}`,
-    name: prev?.name || path.basename(vaultPath) || 'Kalem Vault',
+    name: prev?.name || path.basename(vaultPath) || 'Kalemlique Vault',
     kind: resolvedKind,
     path: vaultPath,
     lastOpenedAt: Date.now(),
@@ -244,7 +366,7 @@ async function startWatcher(vaultPath: string) {
 
 async function initVault() {
   const cfg = await loadConfig();
-  const defaultVault = path.join(app.getPath('documents'), 'Kalem Vault');
+  const defaultVault = path.join(app.getPath('documents'), 'Kalemlique Vault');
   activeVaultPath = cfg.vaultPath || defaultVault;
   activeLocale = app.getLocale().toLowerCase().startsWith('tr') ? 'tr' : 'en';
   const teamCfg = await readTeamConfig(activeVaultPath, activeLocale);
@@ -306,7 +428,7 @@ function createWindow() {
     height: 880,
     minWidth: 960,
     minHeight: 620,
-    title: 'Kalem',
+    title: 'Kalemlique',
     icon: appIcon,
     backgroundColor: '#111111',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
@@ -528,6 +650,10 @@ function registerIpcHandlers() {
             { enabled: payload.kind === 'team' },
             activeLocale
           );
+          if (payload.kind === 'team') {
+            const profile = await getOrCreateLocalUserProfile();
+            await ensureBootstrapOwner(resolvedNewPath, profile);
+          }
         } catch {
           // non-fatal if target vault folder is temporarily unreachable
         }
@@ -565,7 +691,7 @@ function registerIpcHandlers() {
   ipcMain.handle('vault:select-folder', async () => {
     if (!mainWindow) return null;
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: 'Kalem Vault Klasörü Seç',
+      title: 'Kalemlique Vault Klasörü Seç',
       properties: ['openDirectory', 'createDirectory'],
     });
     if (result.canceled || result.filePaths.length === 0) return null;
@@ -816,6 +942,22 @@ function registerIpcHandlers() {
     return trimmed;
   };
 
+  ipcMain.handle('user:get-profile', async () => getOrCreateLocalUserProfile());
+
+  ipcMain.handle(
+    'user:save-profile',
+    async (_event, payload: SaveUserProfilePayload) => {
+      const saved = await saveLocalUserProfile(payload);
+      try {
+        suppressWatchBriefly();
+        await syncUserProfileToVaultMembers(activeVaultPath, saved);
+      } catch {
+        // non-fatal
+      }
+      return saved;
+    }
+  );
+
   ipcMain.handle('team:get-config', async () =>
     readTeamConfig(activeVaultPath, activeLocale)
   );
@@ -828,10 +970,24 @@ function registerIpcHandlers() {
       if (typeof patch.enabled === 'boolean') {
         activeVaultKind = saved.enabled ? 'team' : 'personal';
         await recordVaultProfile(activeVaultPath, activeVaultKind);
+        if (saved.enabled) {
+          try {
+            const profile = await getOrCreateLocalUserProfile();
+            await ensureBootstrapOwner(activeVaultPath, profile);
+          } catch {
+            // non-fatal
+          }
+        }
       }
       return saved;
     }
   );
+
+  ipcMain.handle('team:request-join', async () => {
+    suppressWatchBriefly();
+    const profile = await getOrCreateLocalUserProfile();
+    return requestJoinTeam(activeVaultPath, profile);
+  });
 
   ipcMain.handle('team:list-members', async (_event, targetVaultPath?: string) => {
     const resolved = await resolveAuthorizedVaultPath(targetVaultPath);
@@ -1024,11 +1180,11 @@ function registerIpcHandlers() {
   ipcMain.handle('app:open-file-dialog', async () => {
     if (!mainWindow) return null;
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: activeLocale === 'en' ? 'Open File in Kalem' : "Kalem'de Dosya Aç",
+      title: activeLocale === 'en' ? 'Open File in Kalemlique' : "Kalemlique'de Dosya Aç",
       properties: ['openFile'],
       filters: [
         {
-          name: 'Kalem Files',
+          name: 'Kalemlique Files',
           extensions: ['md', 'markdown', 'mdown', 'mkd', 'canvas', 'base'],
         },
         { name: 'Markdown', extensions: ['md', 'markdown', 'mdown', 'mkd'] },
@@ -1089,7 +1245,7 @@ function registerIpcHandlers() {
         appRoot: app.getAppPath(),
         isPackaged: app.isPackaged,
         appVersion: app.getVersion(),
-        downloadsDir: path.join(app.getPath('downloads'), 'Kalem Updates'),
+        downloadsDir: path.join(app.getPath('downloads'), 'Kalemlique Updates'),
         githubToken: await readSavedGitHubToken(),
         embedded: getEmbeddedMeta(),
         applyOptions,
@@ -1193,7 +1349,7 @@ function subscribeSystemAccentChanges() {
   }
 }
 
-app.setName('Kalem');
+app.setName('Kalemlique');
 
 // Register macOS "Open With" / Dock drop listener BEFORE app.whenReady()
 // so cold-launch file open events are never missed.
@@ -1233,10 +1389,10 @@ if (!gotSingleInstanceLock) {
     const embeddedBuild =
       typeof __KALEM_BUILD_INFO__ !== 'undefined' ? __KALEM_BUILD_INFO__ : undefined;
     app.setAboutPanelOptions({
-      applicationName: 'Kalem',
+      applicationName: 'Kalemlique',
       applicationVersion: app.getVersion(),
       version: embeddedBuild?.shortHash || '',
-      copyright: 'Kalem — Local-First Spatial Workspace',
+      copyright: 'Kalemlique — Local-First Spatial Workspace',
     });
 
     Menu.setApplicationMenu(
