@@ -25,6 +25,10 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Hazır Yeni Not Şablonlarını Silme Desteği
+- `src/components/vscode/TemplateSettingsSection.tsx` güncellendi:
+  - Önceden yalnızca özel (custom) şablonlarda görünen **Şablonu Sil** (`Trash2`) düğmesi artık `Blank Note` dışındaki tüm hazır (built-in) şablonlar (`Weekly Meeting Note`, `Quick Note`, `Reminder`, `Daily Note`, `Hourly Focus Log`) için de hem üst araç çubuğunda hem sol şablon listesi satırlarında (hover ile) görünür ve silme işlemini kalıcı olarak uygular; istenirse üstteki **Varsayılanlara Sıfırla** ile tüm hazır şablonlar geri getirilebilir.
+
 ### 2026-12-14 — Sayfa Üç Nokta Menüsüne "Hide properties" Onay Kutusu Eklendi
 - `src/components/editor/NoteEditor.tsx` güncellendi:
   - Sayfa sağ üstündeki `···` menüsüne `Hide properties` / `Özellikleri gizle` onay kutusu eklendi (`localStorage` — `terracota_hide_properties` üzerinde kalıcı saklanır).

@@ -288,18 +288,23 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
     setSelectedId(id);
   };
 
-  const handleDeleteSelected = () => {
-    if (!selectedTemplate || selectedTemplate.id === 'blank') return;
-    const remaining = settings.templates.filter((t) => t.id !== selectedTemplate.id);
+  const handleDeleteTemplate = (templateId: string) => {
+    if (templateId === 'blank') return;
+    const idx = settings.templates.findIndex((t) => t.id === templateId);
+    if (idx === -1) return;
+    const remaining = settings.templates.filter((t) => t.id !== templateId);
     const nextDefault =
-      settings.defaultTemplateId === selectedTemplate.id
-        ? 'blank'
+      settings.defaultTemplateId === templateId
+        ? remaining.find((t) => t.id === 'blank')?.id || remaining[0]?.id || 'blank'
         : settings.defaultTemplateId;
     onChange({
       defaultTemplateId: nextDefault,
       templates: remaining,
     });
-    setSelectedId(remaining[0]?.id || 'blank');
+    if (selectedId === templateId) {
+      const fallback = remaining[Math.min(idx, remaining.length - 1)] || remaining[0];
+      setSelectedId(fallback?.id || 'blank');
+    }
   };
 
   const handleRestoreBuiltIn = () => {
@@ -482,43 +487,62 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
             {settings.templates.map((tpl) => {
               const active = tpl.id === selectedTemplate?.id;
               const isDefault = tpl.id === settings.defaultTemplateId;
+              const canDelete = tpl.id !== 'blank';
               return (
-                <button
+                <div
                   key={tpl.id}
-                  type="button"
-                  onClick={() => setSelectedId(tpl.id)}
-                  className={`w-full flex items-center gap-2 px-2 py-2 rounded-md text-left transition cursor-pointer outline-none ${
+                  className={`group flex items-center gap-1 rounded-md transition ${
                     active
                       ? 'bg-[var(--vsc-active)] text-[var(--text-primary)]'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  <AppIcon
-                    icon={tpl.icon}
-                    fallback="file-text"
-                    size={15}
-                    className={
-                      active ? 'text-[var(--accent)] shrink-0' : 'text-[var(--text-muted)] shrink-0'
-                    }
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[12px] font-medium truncate flex items-center gap-1.5">
-                      <span className="truncate">{tpl.name}</span>
-                      {isDefault && (
-                        <span className="text-[9px] font-mono-code px-1 py-0.2 rounded bg-[var(--accent-soft)] text-[var(--accent)] shrink-0">
-                          {isEn ? 'DEF' : 'VARS'}
-                        </span>
-                      )}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(tpl.id)}
+                    className="flex-1 min-w-0 flex items-center gap-2 px-2 py-2 text-left cursor-pointer outline-none"
+                  >
+                    <AppIcon
+                      icon={tpl.icon}
+                      fallback="file-text"
+                      size={15}
+                      className={
+                        active ? 'text-[var(--accent)] shrink-0' : 'text-[var(--text-muted)] shrink-0'
+                      }
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[12px] font-medium truncate flex items-center gap-1.5">
+                        <span className="truncate">{tpl.name}</span>
+                        {isDefault && (
+                          <span className="text-[9px] font-mono-code px-1 py-0.2 rounded bg-[var(--accent-soft)] text-[var(--accent)] shrink-0">
+                            {isEn ? 'DEF' : 'VARS'}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-[var(--text-muted)] truncate mt-0.5">
+                        {formatBadge(tpl.createdFormat)}
+                        {tpl.tags.length > 0 ? ` · #${tpl.tags[0]}` : ''}
+                        {tpl.properties.length > 0
+                          ? ` · ${tpl.properties.length} ${isEn ? 'props' : 'özellik'}`
+                          : ''}
+                      </div>
                     </div>
-                    <div className="text-[10px] text-[var(--text-muted)] truncate mt-0.5">
-                      {formatBadge(tpl.createdFormat)}
-                      {tpl.tags.length > 0 ? ` · #${tpl.tags[0]}` : ''}
-                      {tpl.properties.length > 0
-                        ? ` · ${tpl.properties.length} ${isEn ? 'props' : 'özellik'}`
-                        : ''}
-                    </div>
-                  </div>
-                </button>
+                  </button>
+                  {canDelete && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteTemplate(tpl.id);
+                      }}
+                      className="opacity-0 group-hover:opacity-100 focus:opacity-100 mr-1 p-1 rounded text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer transition shrink-0"
+                      title={isEn ? 'Delete template' : 'Şablonu sil'}
+                      aria-label={isEn ? `Delete ${tpl.name}` : `${tpl.name} şablonunu sil`}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  )}
+                </div>
               );
             })}
           </div>
@@ -588,7 +612,7 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
                 >
                   <Copy size={13} />
                 </button>
-                {selectedTemplate.builtIn ? (
+                {selectedTemplate.builtIn && (
                   <button
                     type="button"
                     onClick={handleRestoreBuiltIn}
@@ -597,10 +621,11 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
                   >
                     <RotateCcw size={13} />
                   </button>
-                ) : (
+                )}
+                {selectedTemplate.id !== 'blank' && (
                   <button
                     type="button"
-                    onClick={handleDeleteSelected}
+                    onClick={() => handleDeleteTemplate(selectedTemplate.id)}
                     className="p-1.5 rounded-md border border-[var(--vsc-border)] hover:bg-[var(--crimson-soft)] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer transition"
                     title={isEn ? 'Delete template' : 'Şablonu sil'}
                   >
