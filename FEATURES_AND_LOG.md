@@ -31,7 +31,7 @@
   - Bir `.base` dosyası klasör içine veya köke taşındığında bağlı `sourceFolder` korunur (mevcut `.md` kayıtları kopmaz), serbest çizim (ink) sidecar dosyaları taşınır ve diğer Base'lerdeki `relationTarget` referansları otomatik güncellenir.
   - Bir klasör başka bir klasöre taşındığında kendi içine/alt klasörüne taşınma koruması uygulanır ve içindeki `.base` dosyalarının `sourceFolder` / `relationTarget` yolları otomatik yeniden yazılır.
 - **`src/App.tsx`, `SideBar.tsx`, `tests/core.test.ts`:**
-  - Sol Explorer ağacında artık yalnızca notlar değil, **Base (`.base`), Canvas (`.canvas`) ve Klasörler** de sürükle-bırak ile herhangi bir klasöre, Teamspace `Private/` bölümüne veya ağacın boş alanına/kök başlığına bırakılarak köke taşınabilir; açık sekmeler, split sekmeler ve favoriler yeni yollara otomatik eşlenir.
+  - Sol Explorer ağacında artık yalnızca notlar değil, **Base (`.base`), Canvas (`.canvas`) ve Klasörler** de sürükle-bırak ile herhangi bir klasöre (hem klasör başlığına hem de açık klasörün alt öğe alanına), Teamspace `Private/` bölümüne veya ağacın boş alanına/kök başlığına bırakılarak köke taşınabilir; açık sekmeler, split sekmeler ve favoriler yeni yollara otomatik eşlenir.
   - `moveDatabase`, `moveCanvas` ve `moveFolder` için uçtan uca birim testi eklendi (156/156 test geçti).
 
 ### 2026-12-14 — "Hide properties" Seçeneğinin Toggle Switch'e Dönüştürülmesi

@@ -244,6 +244,10 @@ export const SideBar: React.FC<SideBarProps> = ({
 
   const canDropDraggedItemInto = (targetFolder: string): boolean => {
     if (!draggedItem) return false;
+    const currentParent = draggedItem.path.includes('/')
+      ? draggedItem.path.slice(0, draggedItem.path.lastIndexOf('/'))
+      : '';
+    if (targetFolder === currentParent) return false;
     if (draggedItem.type === 'folder') {
       if (targetFolder === draggedItem.path) return false;
       if (targetFolder.startsWith(`${draggedItem.path}/`)) return false;
@@ -407,11 +411,38 @@ export const SideBar: React.FC<SideBarProps> = ({
         node.path.toLowerCase() === PRIVATE_FOLDER_NAME.toLowerCase();
 
       return (
-        <div key={node.id}>
+        <div
+          key={node.id}
+          onDragOver={(e) => {
+            if (!canDropDraggedItemInto(node.path)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            e.dataTransfer.dropEffect = 'move';
+            if (dropTargetFolder !== node.path) {
+              setDropTargetFolder(node.path);
+            }
+          }}
+          onDragLeave={(e) => {
+            if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+            setDropTargetFolder((curr) => (curr === node.path ? null : curr));
+          }}
+          onDrop={async (e) => {
+            if (!canDropDraggedItemInto(node.path)) return;
+            await handleDropIntoFolder(e, node.path, () => {
+              setExpandedFolders((prev) => ({ ...prev, [node.id]: true }));
+            });
+          }}
+          className={
+            dropTargetFolder === node.path
+              ? 'rounded-sm bg-[var(--accent-soft)]/50 ring-1 ring-inset ring-[var(--accent)]'
+              : undefined
+          }
+        >
           <div
             draggable={!isPrivateRoot && renamingId !== node.id}
             onDragStart={(e) => {
               if (isPrivateRoot || renamingId === node.id) return;
+              e.stopPropagation();
               const payload = {
                 type: 'folder' as const,
                 id: node.id,
@@ -432,20 +463,6 @@ export const SideBar: React.FC<SideBarProps> = ({
                 toggleFolder(node.id);
               }
             }}
-            onDragOver={(e) => {
-              if (!canDropDraggedItemInto(node.path)) return;
-              e.preventDefault();
-              e.stopPropagation();
-              setDropTargetFolder(node.path);
-            }}
-            onDragLeave={() => {
-              setDropTargetFolder((curr) => (curr === node.path ? null : curr));
-            }}
-            onDrop={async (e) => {
-              await handleDropIntoFolder(e, node.path, () => {
-                setExpandedFolders((prev) => ({ ...prev, [node.id]: true }));
-              });
-            }}
             onContextMenu={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -459,7 +476,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                 : ''
             } ${
               dropTargetFolder === node.path
-                ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] ring-1 ring-inset ring-[var(--accent)]'
+                ? 'text-[var(--text-primary)]'
                 : isActiveDb
                   ? 'bg-[var(--vsc-active)] text-[var(--text-primary)]'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
@@ -643,6 +660,7 @@ export const SideBar: React.FC<SideBarProps> = ({
         type="button"
         draggable
         onDragStart={(e) => {
+          e.stopPropagation();
           const itemType: 'note' | 'base' | 'canvas' = isBaseFile
             ? 'base'
             : isCanvas
@@ -1011,12 +1029,14 @@ export const SideBar: React.FC<SideBarProps> = ({
               onDragOver={(e) => {
                 if (!canDropDraggedItemInto('')) return;
                 e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
                 setDropTargetFolder('__ROOT__');
               }}
               onDragLeave={() => {
                 setDropTargetFolder((curr) => (curr === '__ROOT__' ? null : curr));
               }}
               onDrop={async (e) => {
+                if (!canDropDraggedItemInto('')) return;
                 await handleDropIntoFolder(e, '');
               }}
               className={`w-full h-[22px] px-1.5 flex items-center gap-1 text-[11px] font-bold tracking-wider uppercase cursor-pointer shrink-0 transition-colors ${
@@ -1046,14 +1066,15 @@ export const SideBar: React.FC<SideBarProps> = ({
                 onDragOver={(e) => {
                   if (!canDropDraggedItemInto('')) return;
                   e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
                   setDropTargetFolder('__ROOT__');
                 }}
                 onDragLeave={(e) => {
-                  if (e.currentTarget === e.target) {
-                    setDropTargetFolder((curr) => (curr === '__ROOT__' ? null : curr));
-                  }
+                  if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                  setDropTargetFolder((curr) => (curr === '__ROOT__' ? null : curr));
                 }}
                 onDrop={async (e) => {
+                  if (!canDropDraggedItemInto('')) return;
                   await handleDropIntoFolder(e, '');
                 }}
                 className="flex-1 overflow-y-auto py-1"
@@ -1087,14 +1108,17 @@ export const SideBar: React.FC<SideBarProps> = ({
                   onDragOver={(e) => {
                     if (!canDropDraggedItemInto(PRIVATE_FOLDER_NAME)) return;
                     e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
                     setDropTargetFolder(PRIVATE_FOLDER_NAME);
                   }}
-                  onDragLeave={() => {
+                  onDragLeave={(e) => {
+                    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
                     setDropTargetFolder((curr) =>
                       curr === PRIVATE_FOLDER_NAME ? null : curr
                     );
                   }}
                   onDrop={async (e) => {
+                    if (!canDropDraggedItemInto(PRIVATE_FOLDER_NAME)) return;
                     await handleDropIntoFolder(e, PRIVATE_FOLDER_NAME, () => {
                       setSecPrivate(true);
                     });
