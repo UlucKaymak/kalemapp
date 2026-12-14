@@ -25,6 +25,18 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — E-posta + 6 Haneli OTP Hesap Sistemi (Cloudflare Workers + D1 + Resend & Electron Keychain) (`feat/team-collaboration`)
+- **Cloudflare Workers + D1 Auth API (`workers/auth-api/`):**
+  - Şifresiz **E-posta + 6 Haneli OTP** kimlik doğrulama, global benzersiz `@username` kontrolü, 30 günlük oturum yönetimi ve sunucu taraflı **Resend** ekip daveti e-postası gönderimi için bağımsız Worker servisi oluşturuldu (`GET /health`, `POST /auth/request-otp`, `POST /auth/verify-otp`, `GET /auth/me`, `POST /auth/logout`, `GET /users/check-username`, `PATCH /users/me`, `POST /invites`, `POST /invites/accept`).
+  - D1 SQLite şeması (`workers/auth-api/migrations/0001_initial.sql`: `users`, `otp_codes`, `sessions`, `vault_invites`) ve Web Crypto CSPRNG + HMAC-SHA256 OTP hash + SHA-256 oturum token hash + 5 hatalı deneme kilidi + sabit zamanlı doğrulama (`workers/auth-api/src/crypto.ts`, `email.ts`) eklendi; yerel geliştirmede `RESEND_API_KEY` olmadan `dev-preview` moduyla anında test edilebilir.
+- **Electron OS Keychain Oturum & IPC Köprüsü (`shared/types.ts`, `electron/authService.ts`, `electron/main.ts`, `electron/preload.ts`, `electron/vaultService.ts`, `src/lib/vaultClient.ts`):**
+  - Bearer oturum token'ı yalnızca `electron.safeStorage` (macOS Keychain / Windows DPAPI) şifreli kasasında saklanır; çevrimdışı açılışta son doğrulanmış profil güvenli önbellekten yüklenir.
+  - Doğrulanan bulut `userId` otomatik olarak yerel `user-profile.json` ve aktif Vault `.kalem/members.json` kaydıyla senkronize edilir (çevrimdışı oluşturulmuş ekip sahipliği kaybolmadan yükseltilir).
+  - `team:invite-member` oturum açıkken Cloudflare Worker + Resend üzerinden gerçek davet e-postası gönderir; çevrimdışıysa yerel davet + `mailto:` akışına kesintisiz geri döner.
+- **Arayüz (`ProfileSettingsSection.tsx`, `SettingsView.tsx`, `MembersView.tsx`, `App.tsx`):**
+  - **Kişisel Vault'lar %100 çevrimdışı ve girişsiz** çalışmaya devam eder; **Ayarlar → Profilim** ekranına 2 adımlı E-posta + 6 haneli OTP giriş kartı, yerel dev OTP kolay doldurma, yapılandırılabilir Auth sunucu adresi, canlı global `@username` müsaitlik kontrolü (`✓ Uygun` / `✗ Kullanılıyor`), **Çıkış Yap** ve gelen **Bekleyen Ekip Davetleri** tek tıkla kabul listesi eklendi.
+- **Testler (`tests/auth.test.ts`):** Auth URL güvenlik doğrulaması, uçtan uca OTP girişi, tek kullanımlık kod koruması, 5 deneme kilidi, global `@username` 409 çakışma kontrolü, davet oluşturma/kabul ve çıkışta oturum iptali doğrulandı (66/66 test geçti).
+
 ### 2026-12-14 — E-posta ile Üye Daveti (`mailto:`, Davet Kodu `inv_*` & Daveti Kabul Et Akışı) (`feat/team-collaboration`)
 - **E-posta Davet Motoru (`shared/types.ts`, `shared/membersBase.ts`, `electron/vaultService.ts`, `electron/main.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
   - `team:invite-member` ve `team:accept-invite` IPC uçları ile `app:open-external-url` içinde güvenli `mailto:` desteği eklendi.

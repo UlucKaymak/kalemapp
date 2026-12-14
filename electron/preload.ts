@@ -41,6 +41,19 @@ const api: KalemAPI = {
   writeInk: (docKey, strokes) => ipcRenderer.invoke('ink:write', docKey, strokes),
   getUserProfile: () => ipcRenderer.invoke('user:get-profile'),
   saveUserProfile: (payload) => ipcRenderer.invoke('user:save-profile', payload),
+  getAuthState: () => ipcRenderer.invoke('auth:get-state'),
+  setAuthApiUrl: (url) => ipcRenderer.invoke('auth:set-api-url', url),
+  requestAuthOtp: (email, locale) =>
+    ipcRenderer.invoke('auth:request-otp', email, locale),
+  verifyAuthOtp: (email, code) =>
+    ipcRenderer.invoke('auth:verify-otp', email, code),
+  updateAuthProfile: (payload) =>
+    ipcRenderer.invoke('auth:update-profile', payload),
+  checkAuthUsername: (username) =>
+    ipcRenderer.invoke('auth:check-username', username),
+  logoutAuth: () => ipcRenderer.invoke('auth:logout'),
+  acceptCloudInvite: (token) =>
+    ipcRenderer.invoke('auth:accept-cloud-invite', token),
   getTeamConfig: () => ipcRenderer.invoke('team:get-config'),
   saveTeamConfig: (patch) => ipcRenderer.invoke('team:save-config', patch),
   listMembers: (vaultPath) => ipcRenderer.invoke('team:list-members', vaultPath),

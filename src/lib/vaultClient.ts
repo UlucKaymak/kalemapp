@@ -1,11 +1,15 @@
 import type {
   AppBuildInfo,
+  AuthProfileUpdatePayload,
+  AuthState,
+  AuthUser,
   BacklinkEntry,
   BaseConfig,
   CanvasData,
   CanvasDocument,
   CanvasStroke,
   CanvasSummary,
+  CloudVaultInvite,
   InkDocument,
   KalemAPI,
   LocaleSetting,
@@ -15,6 +19,7 @@ import type {
   NoteDocument,
   NoteFrontmatter,
   NoteSummary,
+  ResolvedLocale,
   SaveUserProfilePayload,
   TagCount,
   TeamConfig,
@@ -1289,6 +1294,245 @@ function createBrowserFallbackAPI(): KalemAPI {
       };
       localStorage.setItem('kalem_local_user_profile', JSON.stringify(next));
       return next;
+    },
+    getAuthState: async (): Promise<AuthState> => {
+      const apiUrl =
+        localStorage.getItem('kalem_auth_api_url') || 'http://127.0.0.1:8787';
+      const token = localStorage.getItem('kalem_browser_auth_token');
+      if (!token) {
+        return { authenticated: false, user: null, apiUrl, pendingInvites: [] };
+      }
+      try {
+        const res = await fetch(`${apiUrl}/auth/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.status === 401) {
+          localStorage.removeItem('kalem_browser_auth_token');
+          localStorage.removeItem('kalem_browser_auth_user');
+          return { authenticated: false, user: null, apiUrl, pendingInvites: [] };
+        }
+        const data = (await res.json()) as {
+          ok?: boolean;
+          user?: AuthUser;
+          pendingInvites?: CloudVaultInvite[];
+        };
+        if (res.ok && data.user) {
+          localStorage.setItem('kalem_browser_auth_user', JSON.stringify(data.user));
+          return {
+            authenticated: true,
+            user: data.user,
+            apiUrl,
+            pendingInvites: data.pendingInvites || [],
+            offline: false,
+          };
+        }
+      } catch {
+        const cachedRaw = localStorage.getItem('kalem_browser_auth_user');
+        if (cachedRaw) {
+          try {
+            return {
+              authenticated: true,
+              user: JSON.parse(cachedRaw) as AuthUser,
+              apiUrl,
+              pendingInvites: [],
+              offline: true,
+            };
+          } catch {
+            // ignore
+          }
+        }
+      }
+      return {
+        authenticated: false,
+        user: null,
+        apiUrl,
+        pendingInvites: [],
+        offline: true,
+      };
+    },
+    setAuthApiUrl: async (url: string) => {
+      const clean = url.trim().replace(/\/+$/, '') || 'http://127.0.0.1:8787';
+      if (!/^https:\/\/|^http:\/\/(127\.0\.0\.1|localhost|\[::1\])/i.test(clean)) {
+        return {
+          ok: false,
+          apiUrl:
+            localStorage.getItem('kalem_auth_api_url') || 'http://127.0.0.1:8787',
+          error: 'Auth API URL must use HTTPS or localhost.',
+        };
+      }
+      localStorage.setItem('kalem_auth_api_url', clean);
+      return { ok: true, apiUrl: clean };
+    },
+    requestAuthOtp: async (email: string, locale?: ResolvedLocale) => {
+      const apiUrl =
+        localStorage.getItem('kalem_auth_api_url') || 'http://127.0.0.1:8787';
+      try {
+        const res = await fetch(`${apiUrl}/auth/request-otp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, locale: locale || 'tr' }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          expiresInSeconds?: number;
+          delivery?: 'resend' | 'dev-preview';
+          devOtp?: string;
+          error?: string;
+        };
+        if (!res.ok) return { ok: false, error: data.error || 'OTP request failed.' };
+        return {
+          ok: true,
+          expiresInSeconds: data.expiresInSeconds,
+          delivery: data.delivery,
+          devOtp: data.devOtp,
+        };
+      } catch {
+        return { ok: false, error: 'Could not reach Auth server.' };
+      }
+    },
+    verifyAuthOtp: async (email: string, code: string) => {
+      const apiUrl =
+        localStorage.getItem('kalem_auth_api_url') || 'http://127.0.0.1:8787';
+      try {
+        const res = await fetch(`${apiUrl}/auth/verify-otp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, code, deviceName: 'Browser Preview' }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          token?: string;
+          user?: AuthUser;
+          isNewUser?: boolean;
+          pendingInvites?: CloudVaultInvite[];
+          error?: string;
+        };
+        if (!res.ok || !data.token || !data.user) {
+          return { ok: false, error: data.error || 'Verification failed.' };
+        }
+        localStorage.setItem('kalem_browser_auth_token', data.token);
+        localStorage.setItem('kalem_browser_auth_user', JSON.stringify(data.user));
+        localStorage.setItem(
+          'kalem_local_user_profile',
+          JSON.stringify({
+            userId: data.user.userId,
+            username: data.user.username,
+            displayName: data.user.displayName,
+            email: data.user.email,
+            color: data.user.color,
+            avatar: data.user.avatar,
+            createdAt: data.user.createdAt,
+            updatedAt: data.user.updatedAt,
+          } satisfies LocalUserProfile)
+        );
+        return {
+          ok: true,
+          user: data.user,
+          isNewUser: data.isNewUser,
+          pendingInvites: data.pendingInvites || [],
+        };
+      } catch {
+        return { ok: false, error: 'Could not reach Auth server.' };
+      }
+    },
+    updateAuthProfile: async (payload: AuthProfileUpdatePayload) => {
+      const apiUrl =
+        localStorage.getItem('kalem_auth_api_url') || 'http://127.0.0.1:8787';
+      const token = localStorage.getItem('kalem_browser_auth_token');
+      if (!token) return { ok: false, error: 'Not signed in.', code: 'UNAUTHORIZED' };
+      try {
+        const res = await fetch(`${apiUrl}/users/me`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          user?: AuthUser;
+          error?: string;
+          code?: string;
+        };
+        if (!res.ok || !data.user) {
+          return { ok: false, error: data.error || 'Update failed.', code: data.code };
+        }
+        localStorage.setItem('kalem_browser_auth_user', JSON.stringify(data.user));
+        return { ok: true, user: data.user };
+      } catch {
+        return { ok: false, error: 'Could not reach Auth server.' };
+      }
+    },
+    checkAuthUsername: async (username: string) => {
+      const apiUrl =
+        localStorage.getItem('kalem_auth_api_url') || 'http://127.0.0.1:8787';
+      const token = localStorage.getItem('kalem_browser_auth_token');
+      try {
+        const res = await fetch(
+          `${apiUrl}/users/check-username?username=${encodeURIComponent(username)}`,
+          {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+          }
+        );
+        const data = (await res.json()) as {
+          ok?: boolean;
+          available?: boolean;
+          normalized?: string;
+          reason?: string;
+        };
+        return {
+          ok: res.ok,
+          available: Boolean(data.available),
+          normalized: data.normalized,
+          reason: data.reason,
+        };
+      } catch {
+        return { ok: false, available: false, error: 'Could not reach Auth server.' };
+      }
+    },
+    logoutAuth: async () => {
+      const apiUrl =
+        localStorage.getItem('kalem_auth_api_url') || 'http://127.0.0.1:8787';
+      const token = localStorage.getItem('kalem_browser_auth_token');
+      if (token) {
+        try {
+          await fetch(`${apiUrl}/auth/logout`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}` },
+          });
+        } catch {
+          // ignore
+        }
+      }
+      localStorage.removeItem('kalem_browser_auth_token');
+      localStorage.removeItem('kalem_browser_auth_user');
+      return true;
+    },
+    acceptCloudInvite: async (inviteToken: string) => {
+      const apiUrl =
+        localStorage.getItem('kalem_auth_api_url') || 'http://127.0.0.1:8787';
+      const token = localStorage.getItem('kalem_browser_auth_token');
+      if (!token) return { ok: false, error: 'Not signed in.' };
+      try {
+        const res = await fetch(`${apiUrl}/invites/accept`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ token: inviteToken }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          invite?: CloudVaultInvite;
+          error?: string;
+        };
+        if (!res.ok) return { ok: false, error: data.error || 'Could not accept invite.' };
+        return { ok: true, invite: data.invite, member: null };
+      } catch {
+        return { ok: false, error: 'Could not reach Auth server.' };
+      }
     },
     getTeamConfig: async () => getBrowserTeamConfig(),
     saveTeamConfig: async (patch) => {

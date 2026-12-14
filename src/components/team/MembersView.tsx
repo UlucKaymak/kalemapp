@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type {
+  AuthState,
   BaseConfig,
   InviteMemberPayload,
   LocalUserProfile,
@@ -65,6 +66,7 @@ interface MembersViewProps {
   membersBase?: BaseConfig;
   allBases: BaseConfig[];
   userProfile: LocalUserProfile | null;
+  authState?: AuthState | null;
   vaultIdentity: EffectiveVaultIdentity;
   rolePreview: MemberPermissionRole | null;
   onChangeRolePreview: (role: MemberPermissionRole | null) => void;
@@ -113,6 +115,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
   membersBase,
   allBases,
   userProfile,
+  authState,
   vaultIdentity,
   rolePreview,
   onChangeRolePreview,
@@ -355,7 +358,10 @@ export const MembersView: React.FC<MembersViewProps> = ({
         });
         setLastInvited({ member: invited, ...mail });
         setModalMode('invite-sent');
-        if (openMailClient && onOpenExternalUrl) {
+        // Only auto-open local mail client if server-side email was NOT sent
+        const deliveredByServer =
+          invited.emailDelivery === 'resend' || invited.emailDelivery === 'dev-preview';
+        if (openMailClient && !deliveredByServer && onOpenExternalUrl) {
           void onOpenExternalUrl(mail.mailtoUrl);
         }
       }
@@ -787,6 +793,26 @@ export const MembersView: React.FC<MembersViewProps> = ({
                     className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none resize-none"
                   />
                 </div>
+
+                {!(authState?.authenticated && !authState.offline) && onOpenProfileSettings && (
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 text-[11px] text-[var(--text-muted)]">
+                    <span>
+                      {isEn
+                        ? 'Sign in with email for automatic invite delivery.'
+                        : 'Otomatik davet e-postası gönderimi için giriş yapabilirsin.'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeModal();
+                        onOpenProfileSettings();
+                      }}
+                      className="text-[var(--accent)] font-medium hover:underline shrink-0 cursor-pointer"
+                    >
+                      {isEn ? 'Sign In' : 'Giriş Yap'}
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="px-5 py-3 border-t border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 flex items-center justify-end gap-2">
@@ -836,7 +862,19 @@ export const MembersView: React.FC<MembersViewProps> = ({
               <div className="px-5 py-3.5 border-b border-[var(--vsc-border)] flex items-center justify-between gap-2">
                 <div className="text-sm font-semibold flex items-center gap-2">
                   <Check size={15} className="text-[var(--sage)]" />
-                  <span>{isEn ? 'Invitation Created' : 'Davet Oluşturuldu'}</span>
+                  <span>
+                    {lastInvited.member.emailDelivery === 'resend'
+                      ? isEn
+                        ? 'Invitation Email Sent'
+                        : 'Davet E-postası Gönderildi'
+                      : lastInvited.member.emailDelivery === 'dev-preview'
+                        ? isEn
+                          ? 'Invitation Created (Local Dev)'
+                          : 'Davet Oluşturuldu (Yerel Dev)'
+                        : isEn
+                          ? 'Invitation Created'
+                          : 'Davet Oluşturuldu'}
+                  </span>
                 </div>
                 <button
                   type="button"

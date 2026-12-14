@@ -21,12 +21,28 @@ import { pathToFileURL } from 'node:url';
 import { slugifyHandle } from '../shared/frontmatter';
 import { buildApplicationMenu } from './appMenu';
 import {
+  acceptCloudInviteRemote,
+  AUTH_SESSION_TOKEN_SECRET_KEY,
+  checkAuthUsernameRemote,
+  createCloudInviteRemote,
+  DEFAULT_AUTH_API_URL,
+  fetchAuthMeRemote,
+  logoutAuthRemote,
+  normalizeAuthApiUrl,
+  requestAuthOtpRemote,
+  updateAuthProfileRemote,
+  verifyAuthOtpRemote,
+} from './authService';
+import {
   applyGitHubUpdate,
   checkForGitHubUpdates,
   getAppBuildInfo,
   GITHUB_TOKEN_SECRET_KEY,
 } from './updaterService';
 import type {
+  AuthProfileUpdatePayload,
+  AuthState,
+  AuthUser,
   CreateMemberPayload,
   DatabaseConfig,
   EmbeddedBuildMeta,
@@ -132,6 +148,8 @@ interface AppConfig {
   vaultPath?: string;
   vaultKind?: VaultKind;
   recentVaults?: VaultProfile[];
+  authApiUrl?: string;
+  cachedAuthUser?: AuthUser | null;
 }
 
 function getConfigPath(): string {
@@ -333,6 +351,82 @@ async function loadSecretsMap(): Promise<Record<string, string>> {
 async function saveSecretsMap(map: Record<string, string>): Promise<void> {
   await fs.mkdir(path.dirname(getSecretsPath()), { recursive: true });
   await fs.writeFile(getSecretsPath(), JSON.stringify(map, null, 2), 'utf8');
+}
+
+async function readSecretValue(key: string): Promise<string | null> {
+  if (!key || !safeStorage.isEncryptionAvailable()) return null;
+  const map = await loadSecretsMap();
+  const encrypted = map[key];
+  if (!encrypted) return null;
+  try {
+    return safeStorage.decryptString(Buffer.from(encrypted, 'base64'));
+  } catch {
+    return null;
+  }
+}
+
+async function writeSecretValue(key: string, value: string): Promise<boolean> {
+  if (!key || !safeStorage.isEncryptionAvailable()) return false;
+  const encrypted = safeStorage.encryptString(value).toString('base64');
+  const map = await loadSecretsMap();
+  map[key] = encrypted;
+  await saveSecretsMap(map);
+  return true;
+}
+
+async function deleteSecretValue(key: string): Promise<boolean> {
+  if (!key) return false;
+  const map = await loadSecretsMap();
+  if (!(key in map)) return true;
+  delete map[key];
+  await saveSecretsMap(map);
+  return true;
+}
+
+async function getResolvedAuthApiUrl(): Promise<string> {
+  const envUrl = process.env.KALEMLIQUE_AUTH_URL?.trim();
+  if (envUrl) {
+    const parsed = normalizeAuthApiUrl(envUrl);
+    if (parsed.ok) return parsed.url;
+  }
+  const cfg = await loadConfig();
+  if (cfg.authApiUrl) {
+    const parsed = normalizeAuthApiUrl(cfg.authApiUrl);
+    if (parsed.ok) return parsed.url;
+  }
+  return DEFAULT_AUTH_API_URL;
+}
+
+async function syncAuthUserIntoLocalProfile(authUser: AuthUser): Promise<LocalUserProfile> {
+  const prev = await getOrCreateLocalUserProfile();
+  const previousUserId = prev.userId;
+  const next: LocalUserProfile = {
+    userId: authUser.userId,
+    username: slugifyHandle(authUser.username) || prev.username,
+    displayName: authUser.displayName.trim() || prev.displayName,
+    email: authUser.email,
+    title: prev.title,
+    color: authUser.color || prev.color || 'terracotta',
+    avatar: authUser.avatar ?? prev.avatar,
+    createdAt: authUser.createdAt || prev.createdAt,
+    updatedAt: authUser.updatedAt || Date.now(),
+  };
+  const profilePath = getUserProfilePath();
+  await fs.mkdir(path.dirname(profilePath), { recursive: true });
+  await fs.writeFile(profilePath, JSON.stringify(next, null, 2), 'utf8');
+
+  const cfg = await loadConfig();
+  await saveConfig({ ...cfg, cachedAuthUser: authUser });
+
+  if (activeVaultPath) {
+    try {
+      suppressWatchBriefly();
+      await syncUserProfileToVaultMembers(activeVaultPath, next, previousUserId);
+    } catch {
+      // non-fatal
+    }
+  }
+  return next;
 }
 
 function suppressWatchBriefly(ms = 350) {
@@ -962,6 +1056,173 @@ function registerIpcHandlers() {
     }
   );
 
+  ipcMain.handle('auth:get-state', async (): Promise<AuthState> => {
+    const apiUrl = await getResolvedAuthApiUrl();
+    const token = await readSecretValue(AUTH_SESSION_TOKEN_SECRET_KEY);
+    if (!token) {
+      return {
+        authenticated: false,
+        user: null,
+        apiUrl,
+        pendingInvites: [],
+      };
+    }
+
+    const res = await fetchAuthMeRemote(apiUrl, token);
+    if (res.ok && res.user) {
+      await syncAuthUserIntoLocalProfile(res.user);
+      return {
+        authenticated: true,
+        user: res.user,
+        apiUrl,
+        pendingInvites: res.pendingInvites || [],
+        offline: false,
+      };
+    }
+    if (res.unauthorized) {
+      await deleteSecretValue(AUTH_SESSION_TOKEN_SECRET_KEY);
+      const cfg = await loadConfig();
+      await saveConfig({ ...cfg, cachedAuthUser: null });
+      return {
+        authenticated: false,
+        user: null,
+        apiUrl,
+        pendingInvites: [],
+      };
+    }
+
+    // Offline / server unreachable: keep cached verified identity if present
+    const cfg = await loadConfig();
+    if (cfg.cachedAuthUser) {
+      return {
+        authenticated: true,
+        user: cfg.cachedAuthUser,
+        apiUrl,
+        pendingInvites: [],
+        offline: true,
+      };
+    }
+    return {
+      authenticated: false,
+      user: null,
+      apiUrl,
+      pendingInvites: [],
+      offline: true,
+    };
+  });
+
+  ipcMain.handle('auth:set-api-url', async (_event, rawUrl: string) => {
+    const parsed = normalizeAuthApiUrl(rawUrl || '');
+    if (!parsed.ok) {
+      return {
+        ok: false,
+        apiUrl: await getResolvedAuthApiUrl(),
+        error: parsed.error,
+      };
+    }
+    const cfg = await loadConfig();
+    await saveConfig({ ...cfg, authApiUrl: parsed.url });
+    return { ok: true, apiUrl: parsed.url };
+  });
+
+  ipcMain.handle(
+    'auth:request-otp',
+    async (_event, email: string, locale?: ResolvedLocale) => {
+      const apiUrl = await getResolvedAuthApiUrl();
+      return requestAuthOtpRemote(apiUrl, email, locale || activeLocale);
+    }
+  );
+
+  ipcMain.handle(
+    'auth:verify-otp',
+    async (_event, email: string, code: string) => {
+      const apiUrl = await getResolvedAuthApiUrl();
+      const deviceName = `${os.hostname()} (${process.platform})`;
+      const res = await verifyAuthOtpRemote(apiUrl, email, code, deviceName);
+      if (!res.ok || !res.token || !res.user) {
+        return { ok: false, error: res.error || 'Verification failed.' };
+      }
+
+      const stored = await writeSecretValue(AUTH_SESSION_TOKEN_SECRET_KEY, res.token);
+      if (!stored) {
+        return {
+          ok: false,
+          error:
+            'OS Keychain encryption is unavailable on this machine; session could not be stored securely.',
+        };
+      }
+
+      await syncAuthUserIntoLocalProfile(res.user);
+      return {
+        ok: true,
+        user: res.user,
+        isNewUser: res.isNewUser,
+        pendingInvites: res.pendingInvites || [],
+      };
+    }
+  );
+
+  ipcMain.handle(
+    'auth:update-profile',
+    async (_event, payload: AuthProfileUpdatePayload) => {
+      const apiUrl = await getResolvedAuthApiUrl();
+      const token = await readSecretValue(AUTH_SESSION_TOKEN_SECRET_KEY);
+      if (!token) {
+        return { ok: false, error: 'Please sign in first.', code: 'UNAUTHORIZED' };
+      }
+      const res = await updateAuthProfileRemote(apiUrl, token, payload);
+      if (res.ok && res.user) {
+        await syncAuthUserIntoLocalProfile(res.user);
+      }
+      return res;
+    }
+  );
+
+  ipcMain.handle('auth:check-username', async (_event, username: string) => {
+    const apiUrl = await getResolvedAuthApiUrl();
+    const token = await readSecretValue(AUTH_SESSION_TOKEN_SECRET_KEY);
+    return checkAuthUsernameRemote(apiUrl, username, token);
+  });
+
+  ipcMain.handle('auth:logout', async () => {
+    const apiUrl = await getResolvedAuthApiUrl();
+    const token = await readSecretValue(AUTH_SESSION_TOKEN_SECRET_KEY);
+    if (token) {
+      try {
+        await logoutAuthRemote(apiUrl, token);
+      } catch {
+        // non-fatal if offline
+      }
+    }
+    await deleteSecretValue(AUTH_SESSION_TOKEN_SECRET_KEY);
+    const cfg = await loadConfig();
+    await saveConfig({ ...cfg, cachedAuthUser: null });
+    return true;
+  });
+
+  ipcMain.handle('auth:accept-cloud-invite', async (_event, inviteToken: string) => {
+    const apiUrl = await getResolvedAuthApiUrl();
+    const token = await readSecretValue(AUTH_SESSION_TOKEN_SECRET_KEY);
+    if (!token) {
+      return { ok: false, error: 'Please sign in first.' };
+    }
+    const cloudRes = await acceptCloudInviteRemote(apiUrl, token, inviteToken);
+    if (!cloudRes.ok) {
+      return { ok: false, error: cloudRes.error };
+    }
+    let member = null;
+    if (activeVaultPath) {
+      try {
+        suppressWatchBriefly();
+        const profile = await getOrCreateLocalUserProfile();
+        member = await acceptTeamInvite(activeVaultPath, profile, inviteToken);
+      } catch {
+        member = null;
+      }
+    }
+    return { ok: true, invite: cloudRes.invite, member };
+  });
+
   ipcMain.handle('team:get-config', async () =>
     readTeamConfig(activeVaultPath, activeLocale)
   );
@@ -1030,7 +1291,33 @@ function registerIpcHandlers() {
         suppressWatchBriefly();
       }
       const inviter = await getOrCreateLocalUserProfile();
-      return inviteMemberByEmail(resolved, payload, inviter);
+      const invited = await inviteMemberByEmail(resolved, payload, inviter);
+
+      // If signed in to Auth API, also dispatch real server-side invite email (Resend / dev-preview)
+      const token = await readSecretValue(AUTH_SESSION_TOKEN_SECRET_KEY);
+      if (token && invited.inviteToken) {
+        try {
+          const apiUrl = await getResolvedAuthApiUrl();
+          const teamCfg = await readTeamConfig(resolved, activeLocale);
+          const vaultName =
+            teamCfg.teamName?.trim() || path.basename(resolved) || 'Team Vault';
+          const cloudRes = await createCloudInviteRemote(apiUrl, token, {
+            vaultId: path.basename(resolved),
+            vaultName,
+            email: payload.email,
+            permission: invited.permission,
+            message: payload.message,
+            inviteToken: invited.inviteToken,
+            locale: activeLocale,
+          });
+          if (cloudRes.ok && cloudRes.delivery) {
+            return { ...invited, emailDelivery: cloudRes.delivery };
+          }
+        } catch {
+          // fall back silently to local invite
+        }
+      }
+      return { ...invited, emailDelivery: 'local' as const };
     }
   );
 
@@ -1039,7 +1326,19 @@ function registerIpcHandlers() {
     async (_event, inviteToken?: string) => {
       suppressWatchBriefly();
       const profile = await getOrCreateLocalUserProfile();
-      return acceptTeamInvite(activeVaultPath, profile, inviteToken);
+      const activated = await acceptTeamInvite(activeVaultPath, profile, inviteToken);
+      if (inviteToken) {
+        const token = await readSecretValue(AUTH_SESSION_TOKEN_SECRET_KEY);
+        if (token) {
+          try {
+            const apiUrl = await getResolvedAuthApiUrl();
+            await acceptCloudInviteRemote(apiUrl, token, inviteToken);
+          } catch {
+            // non-fatal
+          }
+        }
+      }
+      return activated;
     }
   );
 

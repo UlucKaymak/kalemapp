@@ -2032,7 +2032,8 @@ export async function requestJoinTeam(
 
 export async function syncUserProfileToVaultMembers(
   vaultPath: string,
-  user: LocalUserProfile
+  user: LocalUserProfile,
+  previousUserId?: string
 ): Promise<boolean> {
   const store = await readMembersFile(vaultPath);
   if (!store.exists) return false;
@@ -2041,8 +2042,8 @@ export async function syncUserProfileToVaultMembers(
   const idx = members.findIndex(
     (m) =>
       (m.userId && m.userId === user.userId) ||
-      (!m.userId &&
-        user.email &&
+      (previousUserId && m.userId && m.userId === previousUserId) ||
+      (user.email &&
         m.email &&
         m.email.trim().toLowerCase() === user.email.trim().toLowerCase()) ||
       (!m.userId && m.handle.toLowerCase() === user.username.toLowerCase())

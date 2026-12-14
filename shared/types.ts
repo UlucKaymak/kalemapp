@@ -371,8 +371,83 @@ export interface MemberProfile {
   inviteToken?: string;
   invitedBy?: string;
   invitedAt?: number;
+  emailDelivery?: 'resend' | 'dev-preview' | 'local';
   noteId?: string; // optional linked markdown profile note
   customFields?: Record<string, FrontmatterValue>; // user-added custom columns in Members Base
+}
+
+export interface AuthUser {
+  userId: string;
+  email: string;
+  username: string;
+  displayName: string;
+  color: string;
+  avatar?: string;
+  emailVerified: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CloudVaultInvite {
+  id: string;
+  token: string;
+  vaultId: string;
+  vaultName: string;
+  email: string;
+  permission: MemberPermissionRole;
+  invitedByUserId: string;
+  invitedByName: string;
+  message?: string;
+  status: 'pending' | 'accepted' | 'revoked' | 'expired';
+  expiresAt: number;
+  createdAt: number;
+  acceptedAt?: number;
+}
+
+export interface AuthState {
+  authenticated: boolean;
+  user: AuthUser | null;
+  apiUrl: string;
+  pendingInvites: CloudVaultInvite[];
+  offline?: boolean;
+}
+
+export interface AuthOtpRequestResult {
+  ok: boolean;
+  expiresInSeconds?: number;
+  delivery?: 'resend' | 'dev-preview';
+  devOtp?: string;
+  error?: string;
+}
+
+export interface AuthVerifyResult {
+  ok: boolean;
+  user?: AuthUser;
+  isNewUser?: boolean;
+  pendingInvites?: CloudVaultInvite[];
+  error?: string;
+}
+
+export interface AuthUsernameCheckResult {
+  ok: boolean;
+  available: boolean;
+  normalized?: string;
+  reason?: string;
+  error?: string;
+}
+
+export interface AuthProfileUpdatePayload {
+  displayName?: string;
+  username?: string;
+  color?: string;
+  avatar?: string;
+}
+
+export interface AuthProfileUpdateResult {
+  ok: boolean;
+  user?: AuthUser;
+  error?: string;
+  code?: string;
 }
 
 export interface MembersFile {
@@ -636,6 +711,28 @@ export interface KalemAPI {
   writeInk: (docKey: string, strokes: CanvasStroke[]) => Promise<InkDocument>;
   getUserProfile?: () => Promise<LocalUserProfile | null>;
   saveUserProfile?: (payload: SaveUserProfilePayload) => Promise<LocalUserProfile>;
+  getAuthState?: () => Promise<AuthState>;
+  setAuthApiUrl?: (
+    url: string
+  ) => Promise<{ ok: boolean; apiUrl: string; error?: string }>;
+  requestAuthOtp?: (
+    email: string,
+    locale?: ResolvedLocale
+  ) => Promise<AuthOtpRequestResult>;
+  verifyAuthOtp?: (email: string, code: string) => Promise<AuthVerifyResult>;
+  updateAuthProfile?: (
+    payload: AuthProfileUpdatePayload
+  ) => Promise<AuthProfileUpdateResult>;
+  checkAuthUsername?: (username: string) => Promise<AuthUsernameCheckResult>;
+  logoutAuth?: () => Promise<boolean>;
+  acceptCloudInvite?: (
+    token: string
+  ) => Promise<{
+    ok: boolean;
+    invite?: CloudVaultInvite;
+    member?: MemberProfile | null;
+    error?: string;
+  }>;
   getTeamConfig?: () => Promise<TeamConfig>;
   saveTeamConfig?: (patch: Partial<TeamConfig>) => Promise<TeamConfig>;
   listMembers?: (vaultPath?: string) => Promise<MemberProfile[]>;

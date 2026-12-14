@@ -3,6 +3,8 @@ import type {
   AccentColorPreset,
   AppBuildInfo,
   AppearanceMode,
+  AuthProfileUpdatePayload,
+  AuthState,
   CanvasData,
   CanvasDocument,
   CreateMemberPayload,
@@ -14,6 +16,7 @@ import type {
   MemberPermissionRole,
   NoteDocument,
   NoteFrontmatter,
+  ResolvedLocale,
   SaveUserProfilePayload,
   TeamConfig,
   ThemeMode,
@@ -252,6 +255,7 @@ export const App: React.FC = () => {
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [vaultKind, setVaultKind] = useState<VaultKind>('personal');
   const [userProfile, setUserProfile] = useState<LocalUserProfile | null>(null);
+  const [authState, setAuthState] = useState<AuthState | null>(null);
   const [rolePreview, setRolePreview] = useState<MemberPermissionRole | null>(null);
   const [inviteCodeOpen, setInviteCodeOpen] = useState(false);
   const [inviteCodeDraft, setInviteCodeDraft] = useState('');
@@ -1076,18 +1080,28 @@ export const App: React.FC = () => {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const [index, info, profiles, secAvail, userDataDir, appBuild, loadedProfile] =
-        await Promise.all([
-          client.scanVault(),
-          client.getVaultInfo().catch(() => null),
-          client.getVaultProfiles().catch(() => []),
-          client.isSecretStorageAvailable().catch(() => false),
-          client.getUserDataPath?.().catch(() => null) ?? Promise.resolve(null),
-          client.getAppBuildInfo?.().catch(() => null) ?? Promise.resolve(null),
-          client.getUserProfile?.().catch(() => null) ?? Promise.resolve(null),
-        ]);
+      const [
+        index,
+        info,
+        profiles,
+        secAvail,
+        userDataDir,
+        appBuild,
+        loadedProfile,
+        loadedAuth,
+      ] = await Promise.all([
+        client.scanVault(),
+        client.getVaultInfo().catch(() => null),
+        client.getVaultProfiles().catch(() => []),
+        client.isSecretStorageAvailable().catch(() => false),
+        client.getUserDataPath?.().catch(() => null) ?? Promise.resolve(null),
+        client.getAppBuildInfo?.().catch(() => null) ?? Promise.resolve(null),
+        client.getUserProfile?.().catch(() => null) ?? Promise.resolve(null),
+        client.getAuthState?.().catch(() => null) ?? Promise.resolve(null),
+      ]);
       if (!mounted) return;
       if (loadedProfile) setUserProfile(loadedProfile);
+      if (loadedAuth) setAuthState(loadedAuth);
       if (info?.vaultKind) setVaultKind(info.vaultKind);
       setVaultProfiles(profiles);
       setSecretStorageAvailable(secAvail);
@@ -2035,6 +2049,134 @@ export const App: React.FC = () => {
       setUserProfile(saved);
       const index = await client.scanVault();
       setVault(index);
+    },
+    [client]
+  );
+
+  const handleRefreshAuthState = useCallback(async () => {
+    if (!client.getAuthState) return;
+    const next = await client.getAuthState();
+    setAuthState(next);
+    const prof = await client.getUserProfile?.().catch(() => null);
+    if (prof) setUserProfile(prof);
+  }, [client]);
+
+  const handleSetAuthApiUrl = useCallback(
+    async (url: string) => {
+      if (!client.setAuthApiUrl) {
+        return { ok: false, apiUrl: url, error: 'Auth API unavailable.' };
+      }
+      const res = await client.setAuthApiUrl(url);
+      if (res.ok) {
+        setAuthState((prev) =>
+          prev
+            ? { ...prev, apiUrl: res.apiUrl }
+            : { authenticated: false, user: null, apiUrl: res.apiUrl, pendingInvites: [] }
+        );
+      }
+      return res;
+    },
+    [client]
+  );
+
+  const handleRequestAuthOtp = useCallback(
+    async (email: string, reqLocale?: ResolvedLocale) => {
+      if (!client.requestAuthOtp) {
+        return { ok: false, error: 'Auth API unavailable.' };
+      }
+      return client.requestAuthOtp(email, reqLocale || locale);
+    },
+    [client, locale]
+  );
+
+  const handleVerifyAuthOtp = useCallback(
+    async (email: string, code: string) => {
+      if (!client.verifyAuthOtp) {
+        return { ok: false, error: 'Auth API unavailable.' };
+      }
+      const res = await client.verifyAuthOtp(email, code);
+      if (res.ok && res.user) {
+        setAuthState((prev) => ({
+          authenticated: true,
+          user: res.user!,
+          apiUrl: prev?.apiUrl || 'http://127.0.0.1:8787',
+          pendingInvites: res.pendingInvites || [],
+          offline: false,
+        }));
+        const [prof, index] = await Promise.all([
+          client.getUserProfile?.().catch(() => null) ?? Promise.resolve(null),
+          client.scanVault(),
+        ]);
+        if (prof) setUserProfile(prof);
+        setVault(index);
+      }
+      return res;
+    },
+    [client]
+  );
+
+  const handleUpdateAuthProfile = useCallback(
+    async (payload: AuthProfileUpdatePayload) => {
+      if (!client.updateAuthProfile) {
+        return { ok: false, error: 'Auth API unavailable.' };
+      }
+      const res = await client.updateAuthProfile(payload);
+      if (res.ok && res.user) {
+        setAuthState((prev) => (prev ? { ...prev, user: res.user! } : prev));
+        const [prof, index] = await Promise.all([
+          client.getUserProfile?.().catch(() => null) ?? Promise.resolve(null),
+          client.scanVault(),
+        ]);
+        if (prof) setUserProfile(prof);
+        setVault(index);
+      }
+      return res;
+    },
+    [client]
+  );
+
+  const handleCheckAuthUsername = useCallback(
+    async (username: string) => {
+      if (!client.checkAuthUsername) {
+        return { ok: false, available: false };
+      }
+      return client.checkAuthUsername(username);
+    },
+    [client]
+  );
+
+  const handleLogoutAuth = useCallback(async () => {
+    if (!client.logoutAuth) return false;
+    const ok = await client.logoutAuth();
+    setAuthState((prev) =>
+      prev
+        ? { ...prev, authenticated: false, user: null, pendingInvites: [], offline: false }
+        : null
+    );
+    return ok;
+  }, [client]);
+
+  const handleAcceptCloudInvite = useCallback(
+    async (inviteToken: string) => {
+      if (!client.acceptCloudInvite) {
+        return { ok: false, error: 'Auth API unavailable.' };
+      }
+      const res = await client.acceptCloudInvite(inviteToken);
+      if (res.ok) {
+        setAuthState((prev) =>
+          prev
+            ? {
+                ...prev,
+                pendingInvites: prev.pendingInvites.filter(
+                  (inv) => inv.token !== inviteToken
+                ),
+              }
+            : prev
+        );
+        const index = await client.scanVault();
+        setVault(index);
+      }
+      return res;
     },
     [client]
   );
@@ -3023,6 +3165,7 @@ export const App: React.FC = () => {
                     membersBase={vault.membersBase}
                     allBases={vault.bases}
                     userProfile={userProfile}
+                    authState={authState}
                     vaultIdentity={vaultIdentity}
                     rolePreview={rolePreview}
                     onChangeRolePreview={setRolePreview}
@@ -3102,9 +3245,18 @@ export const App: React.FC = () => {
                     onRelaunchApp={handleRelaunchApp}
                     onOpenExternalUrl={handleOpenExternalUrl}
                     userProfile={userProfile}
+                    authState={authState}
                     vaultIdentity={vaultIdentity}
                     resolveAssetUrl={(rel) => client.resolveAssetUrl(rel)}
                     onSaveUserProfile={handleSaveUserProfile}
+                    onSetAuthApiUrl={handleSetAuthApiUrl}
+                    onRequestAuthOtp={handleRequestAuthOtp}
+                    onVerifyAuthOtp={handleVerifyAuthOtp}
+                    onUpdateAuthProfile={handleUpdateAuthProfile}
+                    onCheckAuthUsername={handleCheckAuthUsername}
+                    onLogoutAuth={handleLogoutAuth}
+                    onAcceptCloudInvite={handleAcceptCloudInvite}
+                    onRefreshAuthState={handleRefreshAuthState}
                     teamConfig={vault.teamConfig}
                     members={vault.members}
                     currentUserHandle={effectiveAuthorHandle}
@@ -3316,6 +3468,7 @@ export const App: React.FC = () => {
                           membersBase={vault.membersBase}
                           allBases={vault.bases}
                           userProfile={userProfile}
+                          authState={authState}
                           vaultIdentity={vaultIdentity}
                           rolePreview={rolePreview}
                           onChangeRolePreview={setRolePreview}
@@ -3394,9 +3547,18 @@ export const App: React.FC = () => {
                           onRelaunchApp={handleRelaunchApp}
                           onOpenExternalUrl={handleOpenExternalUrl}
                           userProfile={userProfile}
+                          authState={authState}
                           vaultIdentity={vaultIdentity}
                           resolveAssetUrl={(rel) => client.resolveAssetUrl(rel)}
                           onSaveUserProfile={handleSaveUserProfile}
+                          onSetAuthApiUrl={handleSetAuthApiUrl}
+                          onRequestAuthOtp={handleRequestAuthOtp}
+                          onVerifyAuthOtp={handleVerifyAuthOtp}
+                          onUpdateAuthProfile={handleUpdateAuthProfile}
+                          onCheckAuthUsername={handleCheckAuthUsername}
+                          onLogoutAuth={handleLogoutAuth}
+                          onAcceptCloudInvite={handleAcceptCloudInvite}
+                          onRefreshAuthState={handleRefreshAuthState}
                           teamConfig={vault.teamConfig}
                           members={vault.members}
                           currentUserHandle={effectiveAuthorHandle}

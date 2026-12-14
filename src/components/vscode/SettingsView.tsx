@@ -4,9 +4,17 @@ import type {
   AccentColorPreset,
   AppBuildInfo,
   AppearanceMode,
+  AuthOtpRequestResult,
+  AuthProfileUpdatePayload,
+  AuthProfileUpdateResult,
+  AuthState,
+  AuthUsernameCheckResult,
+  AuthVerifyResult,
+  CloudVaultInvite,
   LocaleSetting,
   LocalUserProfile,
   MemberProfile,
+  ResolvedLocale,
   SaveUserProfilePayload,
   TeamConfig,
   ThemeMode,
@@ -131,9 +139,32 @@ interface SettingsViewProps {
   onRelaunchApp?: () => void | Promise<unknown>;
   onOpenExternalUrl?: (url: string) => void | Promise<unknown>;
   userProfile?: LocalUserProfile | null;
+  authState?: AuthState | null;
   vaultIdentity?: EffectiveVaultIdentity;
   resolveAssetUrl?: (rel: string) => string;
   onSaveUserProfile?: (payload: SaveUserProfilePayload) => Promise<void> | void;
+  onSetAuthApiUrl?: (
+    url: string
+  ) => Promise<{ ok: boolean; apiUrl: string; error?: string }>;
+  onRequestAuthOtp?: (
+    email: string,
+    locale?: ResolvedLocale
+  ) => Promise<AuthOtpRequestResult>;
+  onVerifyAuthOtp?: (email: string, code: string) => Promise<AuthVerifyResult>;
+  onUpdateAuthProfile?: (
+    payload: AuthProfileUpdatePayload
+  ) => Promise<AuthProfileUpdateResult>;
+  onCheckAuthUsername?: (username: string) => Promise<AuthUsernameCheckResult>;
+  onLogoutAuth?: () => Promise<boolean>;
+  onAcceptCloudInvite?: (
+    token: string
+  ) => Promise<{
+    ok: boolean;
+    invite?: CloudVaultInvite;
+    member?: MemberProfile | null;
+    error?: string;
+  }>;
+  onRefreshAuthState?: () => Promise<void>;
   teamConfig?: TeamConfig;
   members?: MemberProfile[];
   currentUserHandle?: string;
@@ -195,9 +226,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onRelaunchApp,
   onOpenExternalUrl,
   userProfile = null,
+  authState = null,
   vaultIdentity,
   resolveAssetUrl,
   onSaveUserProfile,
+  onSetAuthApiUrl,
+  onRequestAuthOtp,
+  onVerifyAuthOtp,
+  onUpdateAuthProfile,
+  onCheckAuthUsername,
+  onLogoutAuth,
+  onAcceptCloudInvite,
+  onRefreshAuthState,
   teamConfig,
   members = [],
   currentUserHandle = '',
@@ -1291,11 +1331,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <ProfileSettingsSection
               locale={locale}
               userProfile={userProfile}
+              authState={authState}
               vaultName={vaultName}
               vaultKind={vaultKind}
               vaultIdentity={vaultIdentity}
               resolveAssetUrl={resolveAssetUrl}
               onSaveUserProfile={(p) => onSaveUserProfile?.(p)}
+              onSetAuthApiUrl={onSetAuthApiUrl}
+              onRequestAuthOtp={onRequestAuthOtp}
+              onVerifyAuthOtp={onVerifyAuthOtp}
+              onUpdateAuthProfile={onUpdateAuthProfile}
+              onCheckAuthUsername={onCheckAuthUsername}
+              onLogoutAuth={onLogoutAuth}
+              onAcceptCloudInvite={onAcceptCloudInvite}
+              onRefreshAuthState={onRefreshAuthState}
             />
           )}
 
