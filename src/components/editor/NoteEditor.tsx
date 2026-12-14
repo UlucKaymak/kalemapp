@@ -2660,19 +2660,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         style={{ boxShadow: 'var(--shadow-sm)' }}
                         className="max-w-full px-2.5 py-1.5 rounded-[4px] border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 text-[11px] leading-snug text-right pointer-events-none space-y-0.5"
                       >
-                        <div className="font-medium text-[var(--text-primary)] truncate">
-                          {metArtwork.title}
-                        </div>
-                        {metArtwork.artist && (
-                          <div className="text-[var(--text-secondary)] truncate">
-                            {metArtwork.artist}
-                          </div>
-                        )}
                         {artworkDate && (
                           <div className="text-[10.5px] font-mono-code text-[var(--text-muted)] truncate">
                             {artworkDate}
                           </div>
                         )}
+                        {metArtwork.artist && (
+                          <div className="text-[var(--text-secondary)] truncate">
+                            {metArtwork.artist}
+                          </div>
+                        )}
+                        <div className="font-medium text-[var(--text-primary)] truncate">
+                          {metArtwork.title}
+                        </div>
                       </div>
                     );
                   })()}
