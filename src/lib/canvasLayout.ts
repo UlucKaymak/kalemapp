@@ -40,6 +40,7 @@ export interface AutoLayoutOptions {
   align?: CanvasAutoLayoutAlign;
   padding?: number;
   fitFrame?: boolean;
+  autoSizeItems?: boolean;
 }
 
 export function getNodesBoundingBox(nodes: CanvasNode[]): BoundingBox | null {
@@ -349,7 +350,8 @@ export function applyAutoLayout(
   const gap = Math.max(0, Math.min(400, Math.round(options.gap ?? 16)));
   const align: CanvasAutoLayoutAlign = options.align ?? 'start';
   const padding = Math.max(0, Math.min(160, Math.round(options.padding ?? 24)));
-  const fitFrame = options.fitFrame ?? true;
+  const autoSizeItems = Boolean(options.autoSizeItems);
+  const fitFrame = autoSizeItems ? false : (options.fitFrame ?? true);
   const direction = options.direction;
 
   const selSet = new Set(selectedIds);
@@ -388,14 +390,27 @@ export function applyAutoLayout(
   }
 
   // Target cross-axis span (respect existing frame inner span when not auto-fitting & stretching)
+  const frameInnerW = hostGroup ? Math.max(40, hostGroup.width - padX * 2) : maxW;
+  const frameInnerH = hostGroup
+    ? Math.max(28, hostGroup.height - padTop - padBottom)
+    : maxH;
+
   const crossSpan =
     direction === 'vertical'
-      ? hostGroup && !fitFrame && align === 'stretch'
-        ? Math.max(110, hostGroup.width - padX * 2)
+      ? hostGroup && (autoSizeItems || (!fitFrame && align === 'stretch'))
+        ? frameInnerW
         : maxW
-      : hostGroup && !fitFrame && align === 'stretch'
-        ? Math.max(64, hostGroup.height - padTop - padBottom)
+      : hostGroup && (autoSizeItems || (!fitFrame && align === 'stretch'))
+        ? frameInnerH
         : maxH;
+
+  const totalGapSpan = gap * Math.max(0, ordered.length - 1);
+  const evenMainTotal =
+    direction === 'vertical'
+      ? Math.max(28 * ordered.length, frameInnerH - totalGapSpan)
+      : Math.max(40 * ordered.length, frameInnerW - totalGapSpan);
+  const baseMainSize = Math.floor(evenMainTotal / ordered.length);
+  const mainRemainder = evenMainTotal - baseMainSize * ordered.length;
 
   const updates = new Map<
     string,
@@ -408,38 +423,57 @@ export function applyAutoLayout(
 
   for (let i = 0; i < ordered.length; i++) {
     const n = ordered[i];
+    const isLast = i === ordered.length - 1;
     if (direction === 'vertical') {
-      const nextW = align === 'stretch' ? Math.round(crossSpan) : n.width;
+      const nextW =
+        (hostGroup && autoSizeItems) || align === 'stretch'
+          ? Math.round(crossSpan)
+          : n.width;
+      const nextH =
+        hostGroup && autoSizeItems
+          ? Math.max(28, baseMainSize + (isLast ? mainRemainder : 0))
+          : n.height;
       let nextX = originX;
-      if (align === 'center') {
-        nextX = Math.round(originX + (crossSpan - nextW) / 2);
-      } else if (align === 'end') {
-        nextX = Math.round(originX + (crossSpan - nextW));
+      if (!(hostGroup && autoSizeItems)) {
+        if (align === 'center') {
+          nextX = Math.round(originX + (crossSpan - nextW) / 2);
+        } else if (align === 'end') {
+          nextX = Math.round(originX + (crossSpan - nextW));
+        }
       }
       updates.set(n.id, {
         x: Math.round(nextX),
         y: Math.round(cursorY),
         width: nextW,
-        height: n.height,
+        height: nextH,
       });
-      cursorY += n.height + gap;
-      totalMain += n.height + (i > 0 ? gap : 0);
+      cursorY += nextH + gap;
+      totalMain += nextH + (i > 0 ? gap : 0);
     } else {
-      const nextH = align === 'stretch' ? Math.round(crossSpan) : n.height;
+      const nextW =
+        hostGroup && autoSizeItems
+          ? Math.max(40, baseMainSize + (isLast ? mainRemainder : 0))
+          : n.width;
+      const nextH =
+        (hostGroup && autoSizeItems) || align === 'stretch'
+          ? Math.round(crossSpan)
+          : n.height;
       let nextY = originY;
-      if (align === 'center') {
-        nextY = Math.round(originY + (crossSpan - nextH) / 2);
-      } else if (align === 'end') {
-        nextY = Math.round(originY + (crossSpan - nextH));
+      if (!(hostGroup && autoSizeItems)) {
+        if (align === 'center') {
+          nextY = Math.round(originY + (crossSpan - nextH) / 2);
+        } else if (align === 'end') {
+          nextY = Math.round(originY + (crossSpan - nextH));
+        }
       }
       updates.set(n.id, {
         x: Math.round(cursorX),
         y: Math.round(nextY),
-        width: n.width,
+        width: nextW,
         height: nextH,
       });
-      cursorX += n.width + gap;
-      totalMain += n.width + (i > 0 ? gap : 0);
+      cursorX += nextW + gap;
+      totalMain += nextW + (i > 0 ? gap : 0);
     }
   }
 

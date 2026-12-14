@@ -198,6 +198,33 @@ describe('Canvas Layout Engine (Align, Distribute, Tidy Up, Array, Smart Guides)
     expect(byId.get('n1')).toMatchObject({ x: 50 + 180 + 24, y: 50 + (90 - 60) });
   });
 
+  it('auto-sizes items inside a Frame to fill its interior evenly when autoSizeItems is enabled', () => {
+    const frame: CanvasNode = {
+      id: 'frm',
+      type: 'group',
+      x: 0,
+      y: 0,
+      width: 600,
+      height: 300,
+    };
+    const c1 = makeNode('c1', 40, 60, 100, 60);
+    const c2 = makeNode('c2', 180, 60, 120, 80);
+    const c3 = makeNode('c3', 320, 60, 90, 50);
+
+    // Horizontal auto-size: innerW = 600 - 48 = 552, gaps = 32 -> 520 / 3 = 173, 173, 174; innerH = 300 - 44 - 24 = 232
+    const horiz = applyAutoLayout([frame, c1, c2, c3], ['frm'], {
+      direction: 'horizontal',
+      gap: 16,
+      padding: 24,
+      autoSizeItems: true,
+    });
+    const hMap = new Map(horiz.map((n) => [n.id, n]));
+    expect(hMap.get('frm')).toMatchObject({ width: 600, height: 300 });
+    expect(hMap.get('c1')).toMatchObject({ x: 24, y: 44, width: 173, height: 232 });
+    expect(hMap.get('c2')).toMatchObject({ x: 24 + 173 + 16, y: 44, width: 173, height: 232 });
+    expect(hMap.get('c3')).toMatchObject({ x: 24 + 173 + 16 + 173 + 16, y: 44, width: 174, height: 232 });
+  });
+
   it('computes smart alignment guides and snaps dragged node edges/centers within threshold', () => {
     const nodes: CanvasNode[] = [
       makeNode('target', 100, 100, 200, 100), // x: 100..300 (center 200), y: 100..200 (center 150)

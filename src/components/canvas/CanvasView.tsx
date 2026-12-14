@@ -431,12 +431,14 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     align: CanvasAutoLayoutAlign;
     padding: number;
     fitFrame: boolean;
+    autoSizeItems: boolean;
   }>({
     direction: 'vertical',
     gap: 16,
     align: 'start',
     padding: 24,
     fitFrame: true,
+    autoSizeItems: false,
   });
   const alignBtnRef = useRef<HTMLButtonElement | null>(null);
   const autoLayoutBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -1043,12 +1045,25 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const handleApplyAutoLayout = useCallback(
     (patch?: Partial<AutoLayoutOptions>) => {
       if (readOnly || selectedNodeIds.length === 0) return;
+      const nextAutoSize =
+        patch?.autoSizeItems !== undefined
+          ? patch.autoSizeItems
+          : patch?.fitFrame === true
+            ? false
+            : autoLayoutConfig.autoSizeItems;
+      const nextFitFrame =
+        patch?.fitFrame !== undefined
+          ? patch.fitFrame
+          : patch?.autoSizeItems === true
+            ? false
+            : autoLayoutConfig.fitFrame;
       const nextCfg: AutoLayoutOptions = {
         direction: patch?.direction ?? autoLayoutConfig.direction,
         gap: patch?.gap ?? autoLayoutConfig.gap,
         align: patch?.align ?? autoLayoutConfig.align,
         padding: patch?.padding ?? autoLayoutConfig.padding,
-        fitFrame: patch?.fitFrame ?? autoLayoutConfig.fitFrame,
+        fitFrame: nextFitFrame,
+        autoSizeItems: nextAutoSize,
       };
       setAutoLayoutConfig({
         direction: nextCfg.direction,
@@ -1056,6 +1071,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         align: nextCfg.align ?? 'start',
         padding: nextCfg.padding ?? 24,
         fitFrame: nextCfg.fitFrame ?? true,
+        autoSizeItems: Boolean(nextCfg.autoSizeItems),
       });
       commitData((prev) => ({
         ...prev,
@@ -4741,9 +4757,42 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                           </div>
                         </div>
 
-                        {/* Auto-Fit Frame Option */}
+                        {/* Frame Sizing Toggles: Auto-size items vs Hug contents */}
                         {autoLayoutMeta.isFrame && (
-                          <div className="pt-1 border-t border-[var(--vsc-border)]">
+                          <div className="pt-1.5 border-t border-[var(--vsc-border)] space-y-2">
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={autoLayoutConfig.autoSizeItems}
+                              onClick={() =>
+                                handleApplyAutoLayout({
+                                  autoSizeItems: !autoLayoutConfig.autoSizeItems,
+                                })
+                              }
+                              className="w-full flex items-center justify-between gap-2 text-left cursor-pointer outline-none group"
+                            >
+                              <span className="text-[11px] text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] transition">
+                                {isEn
+                                  ? 'Auto-size items to fill frame'
+                                  : 'Öğeleri çerçeveye otomatik sığdır'}
+                              </span>
+                              <span
+                                className={`relative w-7 h-4 rounded-full transition-colors shrink-0 ${
+                                  autoLayoutConfig.autoSizeItems
+                                    ? 'bg-[var(--accent)]'
+                                    : 'bg-[var(--vsc-subtle)] border border-[var(--vsc-border-strong)]'
+                                }`}
+                              >
+                                <span
+                                  className={`absolute top-[2px] left-[2px] w-2.5 h-2.5 rounded-full transition-transform ${
+                                    autoLayoutConfig.autoSizeItems
+                                      ? 'translate-x-3 bg-[var(--accent-fg)]'
+                                      : 'translate-x-0 bg-[var(--text-muted)]'
+                                  }`}
+                                />
+                              </span>
+                            </button>
+
                             <AppCheckbox
                               checked={autoLayoutConfig.fitFrame}
                               onChange={(checked) =>

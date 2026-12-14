@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Frame Stack İçin Öğe Boyutlarını Otomatik Düzenleme Toggle'ı Eklendi
+- **`src/lib/canvasLayout.ts`, `src/components/canvas/CanvasView.tsx`, `tests/canvasLayout.test.ts`:**
+  - Frame Stack (Auto Layout) menüsüne **"Öğeleri çerçeveye otomatik sığdır / Auto-size items to fill frame"** anahtarı (toggle switch) eklendi.
+  - Açıkken çerçeve boyutu sabit tutulur ve içindeki tüm nesneler seçilen yöne (`Vertical` / `Horizontal`), `Gap` ve `Padding` değerlerine göre çerçevenin iç alanını eşit sütun/satırlarla tam dolduracak şekilde otomatik boyutlandırılır.
+
 ### 2026-12-15 — Canvas Sol Araç Çubuğundan Gereksiz Connector Arrow Aracı Kaldırıldı
 - **`src/components/canvas/CanvasView.tsx`:**
   - Her kartta doğrudan 4 port üzerinden bağlantı çekilebildiği için sol araç çubuğundaki ayrı `Connector Arrow (C)` modu kaldırıldı; sol araç çubuğu sadeleştirildi.
