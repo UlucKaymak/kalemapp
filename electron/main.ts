@@ -97,11 +97,13 @@ import type {
   TeamConfig,
   TeamspacePeer,
   TeamspaceSyncStatus,
+  TitleBarOverlayConfig,
   UpdateApplyOptions,
   UpdateChannel,
   UpdateMemberPayload,
   VaultKind,
   VaultProfile,
+  WindowMenuCommand,
 } from '../shared/types';
 import {
   classifyOpenTargetPath,
@@ -1359,6 +1361,8 @@ function resolveAppIcon() {
 
 function createWindow() {
   const appIcon = resolveAppIcon();
+  const isMac = process.platform === 'darwin';
+  const isWin = process.platform === 'win32';
   mainWindow = new BrowserWindow({
     width: 1380,
     height: 880,
@@ -1367,8 +1371,16 @@ function createWindow() {
     title: 'Kalemlique',
     icon: appIcon,
     backgroundColor: '#111111',
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    trafficLightPosition: process.platform === 'darwin' ? { x: 12, y: 11 } : undefined,
+    titleBarStyle: isMac ? 'hiddenInset' : isWin ? 'hidden' : 'default',
+    trafficLightPosition: isMac ? { x: 12, y: 11 } : undefined,
+    titleBarOverlay: isWin
+      ? {
+          color: '#111111',
+          symbolColor: '#cccccc',
+          height: 35,
+        }
+      : undefined,
+    autoHideMenuBar: isWin,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -1376,6 +1388,10 @@ function createWindow() {
       sandbox: true,
     },
   });
+
+  if (isWin) {
+    mainWindow.setMenuBarVisibility(false);
+  }
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('http://') || url.startsWith('https://')) {
@@ -2963,7 +2979,116 @@ function registerIpcHandlers() {
         locale: resolved,
       })
     );
+    if (process.platform === 'win32' && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setMenuBarVisibility(false);
+    }
   });
+
+  // Sync Windows custom TitleBarOverlay colors with active theme
+  ipcMain.handle(
+    'window:set-titlebar-overlay',
+    (_event, options: TitleBarOverlayConfig) => {
+      if (process.platform !== 'win32') return;
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      try {
+        if (typeof mainWindow.setTitleBarOverlay === 'function') {
+          mainWindow.setTitleBarOverlay({
+            color: options.color,
+            symbolColor: options.symbolColor,
+            height: options.height ?? 35,
+          });
+        }
+        if (options.color && /^#[0-9a-fA-F]{6}$/.test(options.color)) {
+          mainWindow.setBackgroundColor(options.color);
+        }
+      } catch {
+        // Ignore on unsupported window states
+      }
+    }
+  );
+
+  // Execute native menu roles/commands from custom VS Code-style Windows MenuBar
+  ipcMain.handle(
+    'window:menu-command',
+    (_event, command: WindowMenuCommand): boolean => {
+      if (!mainWindow || mainWindow.isDestroyed()) return false;
+      const wc = mainWindow.webContents;
+      switch (command) {
+        case 'undo':
+          wc.undo();
+          return true;
+        case 'redo':
+          wc.redo();
+          return true;
+        case 'cut':
+          wc.cut();
+          return true;
+        case 'copy':
+          wc.copy();
+          return true;
+        case 'paste':
+          wc.paste();
+          return true;
+        case 'paste-plain':
+          wc.pasteAndMatchStyle();
+          return true;
+        case 'delete':
+          wc.delete();
+          return true;
+        case 'select-all':
+          wc.selectAll();
+          return true;
+        case 'reveal-vault':
+          if (activeVaultPath) {
+            shell.showItemInFolder(activeVaultPath);
+            return true;
+          }
+          return false;
+        case 'reset-zoom':
+          wc.setZoomLevel(0);
+          return true;
+        case 'zoom-in':
+          wc.setZoomLevel(Math.min(wc.getZoomLevel() + 0.5, 5));
+          return true;
+        case 'zoom-out':
+          wc.setZoomLevel(Math.max(wc.getZoomLevel() - 0.5, -5));
+          return true;
+        case 'toggle-fullscreen':
+          mainWindow.setFullScreen(!mainWindow.isFullScreen());
+          return true;
+        case 'reload':
+          if (!app.isPackaged) {
+            wc.reload();
+            return true;
+          }
+          return false;
+        case 'toggle-devtools':
+          if (!app.isPackaged) {
+            wc.toggleDevTools();
+            return true;
+          }
+          return false;
+        case 'minimize':
+          mainWindow.minimize();
+          return true;
+        case 'toggle-maximize':
+          if (mainWindow.isMaximized()) {
+            mainWindow.unmaximize();
+          } else {
+            mainWindow.maximize();
+          }
+          return true;
+        case 'close':
+          mainWindow.close();
+          return true;
+        case 'quit':
+          app.quit();
+          return true;
+        default:
+          return false;
+      }
+    }
+  );
 
   ipcMain.handle('app:get-user-data-path', () => app.getPath('userData'));
 

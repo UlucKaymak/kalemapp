@@ -11,9 +11,10 @@ import {
   Settings,
   Users,
 } from 'lucide-react';
-import type { MemberProfile, TeamspacePeer, VaultKind } from '@shared/types';
+import type { MemberProfile, TeamspacePeer, VaultKind, WindowMenuCommand } from '@shared/types';
 import { KalemLogo } from '@/components/common/KalemLogo';
 import { MemberAvatar } from '@/components/common/MemberAvatar';
+import { WindowMenuBar } from '@/components/vscode/WindowMenuBar';
 import { useI18n } from '@/lib/i18n';
 import type { TitleBarSearchStyle } from '@/lib/interfacePrefs';
 
@@ -24,6 +25,8 @@ interface TitleBarProps {
   onlinePeers?: TeamspacePeer[];
   currentUserHandle?: string;
   resolveAssetUrl?: (rel: string) => string;
+  platform?: string;
+  hasTitleBarOverlay?: boolean;
   sidebarOpen: boolean;
   bottomPanelOpen: boolean;
   inspectorOpen: boolean;
@@ -33,6 +36,8 @@ interface TitleBarProps {
   showNewFolderButton?: boolean;
   searchStyle?: TitleBarSearchStyle;
   showSettingsButton?: boolean;
+  onMenuAction?: (action: string) => void;
+  onWindowCommand?: (command: WindowMenuCommand) => void;
   onNewPage?: (anchorEl: HTMLElement) => void;
   onNewCanvas?: () => void;
   onNewBase?: () => void;
@@ -52,6 +57,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   onlinePeers = [],
   currentUserHandle = '',
   resolveAssetUrl,
+  platform = 'darwin',
+  hasTitleBarOverlay = false,
   sidebarOpen,
   bottomPanelOpen,
   inspectorOpen,
@@ -61,6 +68,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   showNewFolderButton = false,
   searchStyle = 'full',
   showSettingsButton = false,
+  onMenuAction,
+  onWindowCommand,
   onNewPage,
   onNewCanvas,
   onNewBase,
@@ -73,6 +82,12 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   onOpenCommandPalette,
 }) => {
   const { t, locale } = useI18n();
+  const isMac = platform === 'darwin';
+  const isWin = platform === 'win32';
+  const showInlineMenuBar = isWin && Boolean(onMenuAction) && Boolean(onWindowCommand);
+  const formatShortcutHint = (label: string) =>
+    isMac ? label : label.replace(/⌘/g, 'Ctrl+');
+
   const hasQuickButtons =
     (showNewPageButton && Boolean(onNewPage)) ||
     (showNewCanvasButton && Boolean(onNewCanvas)) ||
@@ -80,15 +95,35 @@ export const TitleBar: React.FC<TitleBarProps> = ({
     (showNewFolderButton && Boolean(onNewFolder));
 
   return (
-    <header className="titlebar-drag h-[36px] shrink-0 flex items-center justify-between px-3 border-b border-[var(--vsc-border)] bg-[var(--vsc-titlebar-bg)] select-none z-30">
-      {/* Left: clearance for macOS traffic lights + Kalem brand mark + optional Quick-Create Buttons */}
-      <div className="flex items-center gap-1.5 pl-[68px] min-w-[140px]">
+    <header
+      className={`titlebar-drag relative h-[36px] shrink-0 flex items-center justify-between gap-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-titlebar-bg)] select-none z-40 ${
+        isWin && hasTitleBarOverlay
+          ? 'pl-2.5 titlebar-win-overlay-inset'
+          : isWin
+            ? 'px-2.5'
+            : 'px-3'
+      }`}
+    >
+      {/* Left: macOS traffic-light clearance OR Windows VS Code icon + inline Menu Bar + optional Quick-Create */}
+      <div
+        className={`flex items-center shrink-0 ${
+          isMac ? 'gap-1.5 pl-[68px] min-w-[140px]' : 'gap-1.5'
+        }`}
+      >
         <KalemLogo size={16} />
-        <span className="text-[12px] font-semibold tracking-tight text-[var(--text-secondary)] truncate">
-          Kalemlique
-        </span>
+        {showInlineMenuBar && onMenuAction && onWindowCommand ? (
+          <WindowMenuBar
+            locale={locale}
+            onMenuAction={onMenuAction}
+            onWindowCommand={onWindowCommand}
+          />
+        ) : (
+          <span className="text-[12px] font-semibold tracking-tight text-[var(--text-secondary)] truncate">
+            Kalemlique
+          </span>
+        )}
         {hasQuickButtons && (
-          <div className="titlebar-no-drag ml-2 flex items-center gap-0.5 px-1 py-0.5 rounded-md bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border-strong)]/70">
+          <div className="titlebar-no-drag ml-1.5 flex items-center gap-0.5 px-1 py-0.5 rounded-md bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border-strong)]/70">
             {showNewPageButton && onNewPage && (
               <button
                 type="button"
@@ -133,32 +168,36 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         )}
       </div>
 
-      {/* Center: VS Code Command Center Search Pill */}
-      {searchStyle !== 'hidden' ? (
-        <button
-          type="button"
-          onClick={onOpenCommandPalette}
-          className={`titlebar-no-drag flex items-center justify-center gap-2 h-[24px] px-3 rounded-md bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-subtle)] border border-[var(--vsc-border-strong)]/70 text-[12px] text-[var(--text-secondary)] transition cursor-pointer ${
-            searchStyle === 'compact' ? 'max-w-[240px]' : 'w-full max-w-[440px]'
-          }`}
-        >
-          <Search size={12} className="text-[var(--text-muted)] shrink-0" />
-          <span className="truncate">{vaultName}</span>
-          {searchStyle === 'full' && (
-            <span className="text-[11px] text-[var(--text-muted)] hidden sm:inline">
-              — {t('titlebar.searchPlaceholder')}
-            </span>
-          )}
-          <kbd className="text-[10px] font-mono-code text-[var(--text-muted)] ml-1">
-            ⌘P
-          </kbd>
-        </button>
-      ) : (
-        <div />
-      )}
+      {/* Center: Draggable window strip + optional VS Code Command Center Search Pill */}
+      <div className="flex-1 min-w-[24px] h-full flex items-center justify-center">
+        {searchStyle !== 'hidden' && (
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            className={`titlebar-no-drag flex items-center justify-center gap-2 h-[24px] px-3 rounded-md bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-subtle)] border border-[var(--vsc-border-strong)]/70 text-[12px] text-[var(--text-secondary)] transition cursor-pointer ${
+              searchStyle === 'compact' ? 'max-w-[240px]' : 'w-full max-w-[440px]'
+            }`}
+          >
+            <Search size={12} className="text-[var(--text-muted)] shrink-0" />
+            <span className="truncate">{vaultName}</span>
+            {searchStyle === 'full' && (
+              <span className="text-[11px] text-[var(--text-muted)] hidden sm:inline">
+                — {t('titlebar.searchPlaceholder')}
+              </span>
+            )}
+            <kbd className="text-[10px] font-mono-code text-[var(--text-muted)] ml-1 shrink-0">
+              {isMac ? '⌘P' : 'Ctrl+P'}
+            </kbd>
+          </button>
+        )}
+      </div>
 
       {/* Right: Team Members Avatar Stack (Team Vaults) + VS Code Layout Toggles */}
-      <div className="titlebar-no-drag flex items-center justify-end gap-1 min-w-[140px]">
+      <div
+        className={`titlebar-no-drag flex items-center justify-end gap-1 shrink-0 ${
+          isMac ? 'min-w-[140px]' : ''
+        }`}
+      >
         {vaultKind === 'team' && onOpenMembers && (() => {
           const activeMembers = members.filter((m) => m.status !== 'archived');
           const onlineIds = new Set(onlinePeers.map((p) => p.userId));
@@ -235,7 +274,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
               ? 'text-[var(--text-primary)] bg-[var(--vsc-hover)]'
               : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
           }`}
-          title={t('titlebar.toggleSidebar')}
+          title={formatShortcutHint(t('titlebar.toggleSidebar'))}
         >
           <PanelLeft size={15} />
         </button>
@@ -247,7 +286,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
               ? 'text-[var(--text-primary)] bg-[var(--vsc-hover)]'
               : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
           }`}
-          title={t('titlebar.toggleBottomPanel')}
+          title={formatShortcutHint(t('titlebar.toggleBottomPanel'))}
         >
           <PanelBottom size={15} />
         </button>

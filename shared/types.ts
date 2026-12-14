@@ -748,8 +748,38 @@ export interface UpdateApplyResult {
   logs: string[];
 }
 
+export interface TitleBarOverlayConfig {
+  color: string;
+  symbolColor: string;
+  height?: number;
+}
+
+export type WindowMenuCommand =
+  | 'undo'
+  | 'redo'
+  | 'cut'
+  | 'copy'
+  | 'paste'
+  | 'paste-plain'
+  | 'delete'
+  | 'select-all'
+  | 'reveal-vault'
+  | 'reset-zoom'
+  | 'zoom-in'
+  | 'zoom-out'
+  | 'toggle-fullscreen'
+  | 'reload'
+  | 'toggle-devtools'
+  | 'minimize'
+  | 'toggle-maximize'
+  | 'close'
+  | 'quit';
+
 export interface KalemAPI {
   platform: string;
+  hasTitleBarOverlay?: boolean;
+  setTitleBarOverlay?: (options: TitleBarOverlayConfig) => Promise<void>;
+  runWindowMenuCommand?: (command: WindowMenuCommand) => Promise<boolean>;
   getVaultInfo: () => Promise<{ vaultPath: string; vaultName: string; vaultKind: VaultKind }>;
   getVaultProfiles: () => Promise<VaultProfile[]>;
   openVaultProfile: (vaultPath: string) => Promise<VaultIndex | null>;

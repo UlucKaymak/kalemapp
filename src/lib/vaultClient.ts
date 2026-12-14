@@ -604,6 +604,9 @@ function createBrowserFallbackAPI(): KalemAPI {
       typeof navigator !== 'undefined' && /win/i.test(navigator.platform)
         ? 'win32'
         : 'darwin',
+    hasTitleBarOverlay: false,
+    setTitleBarOverlay: async () => {},
+    runWindowMenuCommand: async () => false,
     getVaultInfo: async () => {
       const tc = getBrowserTeamConfig();
       const kind: VaultKind = tc.enabled ? 'team' : 'personal';

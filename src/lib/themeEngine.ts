@@ -249,6 +249,25 @@ export function resolveAccentHex(
   return found?.hex || '#d96b43';
 }
 
+export function getTitleBarOverlayColors(
+  themeStyle: ThemeStyleId,
+  resolvedMode: ThemeMode
+): { color: string; symbolColor: string } {
+  if (themeStyle === 'contrast') {
+    return resolvedMode === 'dark'
+      ? { color: '#000000', symbolColor: '#ffffff' }
+      : { color: '#ffffff', symbolColor: '#000000' };
+  }
+  if (themeStyle === 'catppuccin') {
+    return resolvedMode === 'dark'
+      ? { color: '#11111b', symbolColor: '#cdd6f4' }
+      : { color: '#dce0e8', symbolColor: '#4c4f69' };
+  }
+  return resolvedMode === 'dark'
+    ? { color: '#111111', symbolColor: '#cccccc' }
+    : { color: '#f3f3f3', symbolColor: '#333333' };
+}
+
 export function applyThemeAndAccentToDom(
   themeStyle: ThemeStyleId,
   resolvedMode: ThemeMode,

@@ -373,13 +373,24 @@ body,
   background: var(--notion-selection);
 }
 
-/* macOS custom draggable titlebar region */
+/* Custom draggable titlebar region (macOS hiddenInset & Windows WCO) */
 .titlebar-drag {
   -webkit-app-region: drag;
 }
 
 .titlebar-no-drag {
   -webkit-app-region: no-drag;
+}
+
+/* Reserve exact width for native Windows Window Controls Overlay (min / max / close) */
+.titlebar-win-overlay-inset {
+  padding-right: calc(
+    max(
+      0px,
+      100vw - env(titlebar-area-width, calc(100vw - 138px)) -
+        env(titlebar-area-x, 0px)
+    ) + 8px
+  );
 }
 
 /* VS Code slim scrollbars */

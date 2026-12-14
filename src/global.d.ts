@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import type { EmbeddedBuildMeta, KalemAPI } from '@shared/types';
 
 declare global {
