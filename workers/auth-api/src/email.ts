@@ -1,4 +1,15 @@
+export interface CloudflareSendEmailBinding {
+  send(message: {
+    from: string | { email: string; name?: string };
+    to: string | string[];
+    subject: string;
+    text?: string;
+    html?: string;
+  }): Promise<{ messageId?: string } | void>;
+}
+
 export interface EmailEnv {
+  EMAIL?: CloudflareSendEmailBinding;
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
   APP_NAME?: string;
@@ -6,55 +17,101 @@ export interface EmailEnv {
 }
 
 export interface EmailDeliveryResult {
-  delivery: 'resend' | 'dev-preview';
+  delivery: 'cloudflare-email' | 'resend' | 'dev-preview';
   messageId?: string;
 }
 
-async function sendViaResend(
+function parseFromHeader(raw: string): { email: string; name?: string } {
+  const match = /^(.+?)\s*<([^<>]+)>$/.exec(raw.trim());
+  if (match) {
+    return {
+      name: match[1].trim().replace(/^["']|["']$/g, ''),
+      email: match[2].trim(),
+    };
+  }
+  return { email: raw.trim() };
+}
+
+async function deliverEmail(
   env: EmailEnv,
   payload: { to: string; subject: string; html: string; text: string }
 ): Promise<EmailDeliveryResult> {
-  const apiKey = env.RESEND_API_KEY?.trim();
-  const from = env.EMAIL_FROM?.trim() || 'Kalemlique <noreply@kalemlique.app>';
+  const fromRaw =
+    env.EMAIL_FROM?.trim() || 'Kalemlique <noreply@mail.uluckaymak.com>';
 
-  if (!apiKey) {
-    if (env.DEV_MODE === 'true') {
-      console.log(
-        JSON.stringify({
-          level: 'info',
-          event: 'email.dev_preview',
-          to: payload.to,
-          subject: payload.subject,
-          text: payload.text,
-        })
-      );
-      return { delivery: 'dev-preview' };
+  // 1. Native Cloudflare Email Sending binding (zero external service / API key)
+  if (env.EMAIL && typeof env.EMAIL.send === 'function') {
+    const parsedFrom = parseFromHeader(fromRaw);
+    try {
+      const res = await env.EMAIL.send({
+        from: parsedFrom.name
+          ? { email: parsedFrom.email, name: parsedFrom.name }
+          : parsedFrom.email,
+        to: payload.to,
+        subject: payload.subject,
+        html: payload.html,
+        text: payload.text,
+      });
+      return {
+        delivery: 'cloudflare-email',
+        messageId:
+          res && typeof res === 'object' && 'messageId' in res
+            ? res.messageId
+            : undefined,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      // If Resend fallback is configured, try it before failing
+      if (!env.RESEND_API_KEY?.trim()) {
+        throw new Error(`Cloudflare Email Sending error: ${msg}`);
+      }
     }
-    throw new Error('Email provider is not configured (missing RESEND_API_KEY).');
   }
 
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      from,
-      to: [payload.to],
-      subject: payload.subject,
-      html: payload.html,
-      text: payload.text,
-    }),
-  });
+  // 2. Optional Resend API fallback
+  const apiKey = env.RESEND_API_KEY?.trim();
+  if (apiKey) {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: fromRaw,
+        to: [payload.to],
+        subject: payload.subject,
+        html: payload.html,
+        text: payload.text,
+      }),
+    });
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`Resend API error (${res.status}): ${errText.slice(0, 200)}`);
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`Resend API error (${res.status}): ${errText.slice(0, 200)}`);
+    }
+
+    const data = (await res.json().catch(() => ({}))) as { id?: string };
+    return { delivery: 'resend', messageId: data.id };
   }
 
-  const data = (await res.json().catch(() => ({}))) as { id?: string };
-  return { delivery: 'resend', messageId: data.id };
+  // 3. Local dev-preview mode
+  if (env.DEV_MODE === 'true') {
+    console.log(
+      JSON.stringify({
+        level: 'info',
+        event: 'email.dev_preview',
+        to: payload.to,
+        subject: payload.subject,
+        text: payload.text,
+      })
+    );
+    return { delivery: 'dev-preview' };
+  }
+
+  throw new Error(
+    'Email provider is not configured (missing Cloudflare EMAIL binding or RESEND_API_KEY).'
+  );
 }
 
 function escapeHtml(raw: string): string {
@@ -102,7 +159,7 @@ export async function sendOtpEmail(
     </div>
   `.trim();
 
-  return sendViaResend(env, { to: params.email, subject, html, text });
+  return deliverEmail(env, { to: params.email, subject, html, text });
 }
 
 export async function sendVaultInviteEmail(
@@ -159,5 +216,5 @@ export async function sendVaultInviteEmail(
     </div>
   `.trim();
 
-  return sendViaResend(env, { to: params.email, subject, html, text });
+  return deliverEmail(env, { to: params.email, subject, html, text });
 }

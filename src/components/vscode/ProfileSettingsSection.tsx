@@ -128,7 +128,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
   // Server URL config
   const [showServerConfig, setShowServerConfig] = useState(false);
   const [serverUrlDraft, setServerUrlDraft] = useState(
-    authState?.apiUrl || 'http://127.0.0.1:8787'
+    authState?.apiUrl || 'https://kalemlique-auth-api.uluckaymak.workers.dev'
   );
   const [savingServerUrl, setSavingServerUrl] = useState(false);
   const [serverUrlStatus, setServerUrlStatus] = useState<string | null>(null);

@@ -1,28 +1,28 @@
-# Kalemlique Auth API (Cloudflare Workers + D1 + Resend)
+# Kalemlique Auth API (Cloudflare Workers + D1 + Cloudflare Email Sending)
 
-Passwordless **Email + 6-digit OTP** authentication, globally unique `@username` profiles, and Team Vault email invitations for Kalemlique.
+Passwordless **Email + 6-digit OTP** authentication, globally unique `@username` directory, and server-side Team Vault invites for Kalemlique.
+
+## Production Deployment
+
+- **Worker URL:** `https://kalemlique-auth-api.uluckaymak.workers.dev`
+- **D1 Database:** `kalemlique-auth-db` (`596eaef6-3ac2-4881-b7d3-2ce5e1a15db5`)
+- **Email Sending:** Native Cloudflare Email Sending (`send_email` binding `EMAIL`) via `mail.uluckaymak.com` (`Kalemlique <noreply@mail.uluckaymak.com>`).
+  - Note: While the Cloudflare account is on the Free Email Sending tier (`recipient_mode: "verified_only"`), emails deliver to verified destination addresses (`cf email-routing addresses list` / `cf email-routing addresses create --email ...`). Upgrading to Workers Paid enables sending to any external recipient.
+  - Optionally set `RESEND_API_KEY` as a Worker secret to use Resend as a fallback provider.
+
+## Re-deploy / Manage
+
+```bash
+cd workers/auth-api
+npm install
+npm run typecheck
+npx wrangler deploy
+```
 
 ## Local Development
 
 ```bash
 cd workers/auth-api
-npm install
 npm run db:migrate:local
-npm run dev
+npx wrangler dev --var DEV_MODE:true
 ```
-
-In local dev (`DEV_MODE: "true"` in `wrangler.jsonc`), 6-digit OTP codes are logged to the Worker console and returned as `devOtp` so you can test the full sign-in flow locally at `http://127.0.0.1:8787` without needing an email provider key.
-
-## Production Deployment (Cloudflare + Resend)
-
-```bash
-cd workers/auth-api
-npx wrangler d1 create kalemlique-auth
-# Paste the returned database_id into wrangler.jsonc and set DEV_MODE to "false"
-npm run db:migrate:remote
-npx wrangler secret put SESSION_SECRET
-npx wrangler secret put RESEND_API_KEY
-npm run deploy
-```
-
-Then set your deployed Worker URL (`https://kalemlique-auth-api.<subdomain>.workers.dev`) in **Kalemlique → Settings → My Profile → Server URL** (or build with `KALEMLIQUE_AUTH_URL`).

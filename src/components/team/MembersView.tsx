@@ -360,7 +360,9 @@ export const MembersView: React.FC<MembersViewProps> = ({
         setModalMode('invite-sent');
         // Only auto-open local mail client if server-side email was NOT sent
         const deliveredByServer =
-          invited.emailDelivery === 'resend' || invited.emailDelivery === 'dev-preview';
+          invited.emailDelivery === 'cloudflare-email' ||
+          invited.emailDelivery === 'resend' ||
+          invited.emailDelivery === 'dev-preview';
         if (openMailClient && !deliveredByServer && onOpenExternalUrl) {
           void onOpenExternalUrl(mail.mailtoUrl);
         }
@@ -863,7 +865,8 @@ export const MembersView: React.FC<MembersViewProps> = ({
                 <div className="text-sm font-semibold flex items-center gap-2">
                   <Check size={15} className="text-[var(--sage)]" />
                   <span>
-                    {lastInvited.member.emailDelivery === 'resend'
+                    {lastInvited.member.emailDelivery === 'cloudflare-email' ||
+                    lastInvited.member.emailDelivery === 'resend'
                       ? isEn
                         ? 'Invitation Email Sent'
                         : 'Davet E-postası Gönderildi'

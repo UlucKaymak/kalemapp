@@ -1297,7 +1297,8 @@ function createBrowserFallbackAPI(): KalemAPI {
     },
     getAuthState: async (): Promise<AuthState> => {
       const apiUrl =
-        localStorage.getItem('kalem_auth_api_url') || 'http://127.0.0.1:8787';
+        localStorage.getItem('kalem_auth_api_url') ||
+        'https://kalemlique-auth-api.uluckaymak.workers.dev';
       const token = localStorage.getItem('kalem_browser_auth_token');
       if (!token) {
         return { authenticated: false, user: null, apiUrl, pendingInvites: [] };
@@ -1351,12 +1352,15 @@ function createBrowserFallbackAPI(): KalemAPI {
       };
     },
     setAuthApiUrl: async (url: string) => {
-      const clean = url.trim().replace(/\/+$/, '') || 'http://127.0.0.1:8787';
+      const clean =
+        url.trim().replace(/\/+$/, '') ||
+        'https://kalemlique-auth-api.uluckaymak.workers.dev';
       if (!/^https:\/\/|^http:\/\/(127\.0\.0\.1|localhost|\[::1\])/i.test(clean)) {
         return {
           ok: false,
           apiUrl:
-            localStorage.getItem('kalem_auth_api_url') || 'http://127.0.0.1:8787',
+            localStorage.getItem('kalem_auth_api_url') ||
+            'https://kalemlique-auth-api.uluckaymak.workers.dev',
           error: 'Auth API URL must use HTTPS or localhost.',
         };
       }
@@ -1365,7 +1369,8 @@ function createBrowserFallbackAPI(): KalemAPI {
     },
     requestAuthOtp: async (email: string, locale?: ResolvedLocale) => {
       const apiUrl =
-        localStorage.getItem('kalem_auth_api_url') || 'http://127.0.0.1:8787';
+        localStorage.getItem('kalem_auth_api_url') ||
+        'https://kalemlique-auth-api.uluckaymak.workers.dev';
       try {
         const res = await fetch(`${apiUrl}/auth/request-otp`, {
           method: 'POST',
@@ -1375,7 +1380,7 @@ function createBrowserFallbackAPI(): KalemAPI {
         const data = (await res.json()) as {
           ok?: boolean;
           expiresInSeconds?: number;
-          delivery?: 'resend' | 'dev-preview';
+          delivery?: 'cloudflare-email' | 'resend' | 'dev-preview';
           devOtp?: string;
           error?: string;
         };
@@ -1392,7 +1397,8 @@ function createBrowserFallbackAPI(): KalemAPI {
     },
     verifyAuthOtp: async (email: string, code: string) => {
       const apiUrl =
-        localStorage.getItem('kalem_auth_api_url') || 'http://127.0.0.1:8787';
+        localStorage.getItem('kalem_auth_api_url') ||
+        'https://kalemlique-auth-api.uluckaymak.workers.dev';
       try {
         const res = await fetch(`${apiUrl}/auth/verify-otp`, {
           method: 'POST',
@@ -1437,7 +1443,8 @@ function createBrowserFallbackAPI(): KalemAPI {
     },
     updateAuthProfile: async (payload: AuthProfileUpdatePayload) => {
       const apiUrl =
-        localStorage.getItem('kalem_auth_api_url') || 'http://127.0.0.1:8787';
+        localStorage.getItem('kalem_auth_api_url') ||
+        'https://kalemlique-auth-api.uluckaymak.workers.dev';
       const token = localStorage.getItem('kalem_browser_auth_token');
       if (!token) return { ok: false, error: 'Not signed in.', code: 'UNAUTHORIZED' };
       try {
@@ -1466,7 +1473,8 @@ function createBrowserFallbackAPI(): KalemAPI {
     },
     checkAuthUsername: async (username: string) => {
       const apiUrl =
-        localStorage.getItem('kalem_auth_api_url') || 'http://127.0.0.1:8787';
+        localStorage.getItem('kalem_auth_api_url') ||
+        'https://kalemlique-auth-api.uluckaymak.workers.dev';
       const token = localStorage.getItem('kalem_browser_auth_token');
       try {
         const res = await fetch(
@@ -1493,7 +1501,8 @@ function createBrowserFallbackAPI(): KalemAPI {
     },
     logoutAuth: async () => {
       const apiUrl =
-        localStorage.getItem('kalem_auth_api_url') || 'http://127.0.0.1:8787';
+        localStorage.getItem('kalem_auth_api_url') ||
+        'https://kalemlique-auth-api.uluckaymak.workers.dev';
       const token = localStorage.getItem('kalem_browser_auth_token');
       if (token) {
         try {
@@ -1511,7 +1520,8 @@ function createBrowserFallbackAPI(): KalemAPI {
     },
     acceptCloudInvite: async (inviteToken: string) => {
       const apiUrl =
-        localStorage.getItem('kalem_auth_api_url') || 'http://127.0.0.1:8787';
+        localStorage.getItem('kalem_auth_api_url') ||
+        'https://kalemlique-auth-api.uluckaymak.workers.dev';
       const token = localStorage.getItem('kalem_browser_auth_token');
       if (!token) return { ok: false, error: 'Not signed in.' };
       try {

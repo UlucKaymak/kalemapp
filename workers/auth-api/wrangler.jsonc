@@ -11,15 +11,20 @@
   },
   "vars": {
     "APP_NAME": "Kalemlique",
-    "EMAIL_FROM": "Kalemlique <noreply@kalemlique.app>",
-    "DEV_MODE": "true"
+    "EMAIL_FROM": "Kalemlique <noreply@mail.uluckaymak.com>",
+    "DEV_MODE": "false"
   },
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "kalemlique-auth",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_name": "kalemlique-auth-db",
+      "database_id": "596eaef6-3ac2-4881-b7d3-2ce5e1a15db5",
       "migrations_dir": "migrations"
+    }
+  ],
+  "send_email": [
+    {
+      "name": "EMAIL"
     }
   ]
 }

@@ -2099,7 +2099,8 @@ export const App: React.FC = () => {
         setAuthState((prev) => ({
           authenticated: true,
           user: res.user!,
-          apiUrl: prev?.apiUrl || 'http://127.0.0.1:8787',
+          apiUrl:
+            prev?.apiUrl || 'https://kalemlique-auth-api.uluckaymak.workers.dev',
           pendingInvites: res.pendingInvites || [],
           offline: false,
         }));

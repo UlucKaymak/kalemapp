@@ -25,6 +25,14 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Canlı Cloudflare Workers + D1 + Cloudflare Email Sending Deploy (`feat/team-collaboration`)
+- **Canlı Altyapı (`workers/auth-api/`):**
+  - Cloudflare hesabında **`kalemlique-auth-db`** D1 veritabanı (`596eaef6-3ac2-4881-b7d3-2ce5e1a15db5`, EEUR) oluşturuldu ve `0001_initial.sql` (`users`, `otp_codes`, `sessions`, `vault_invites`) migrasyonu uygulandı.
+  - `uluckaymak.com` zone'u üzerinde **`mail.uluckaymak.com`** Cloudflare Email Sending alt alan adı (`status: ready` — MX/SPF/DKIM/DMARC aktif) yapılandırıldı ve Worker'a doğrudan native **`send_email` (`env.EMAIL`)** binding'i eklendi (harici servis/API anahtarı gerekmeden).
+  - **`kalemlique-auth-api`** Worker'ı `https://kalemlique-auth-api.uluckaymak.workers.dev` adresine deploy edildi, kriptografik `SESSION_SECRET` tanımlandı ve canlı `/health` + D1 `/users/check-username` doğrulandı.
+- **Uygulama Varsayılan Bağlantısı (`electron/authService.ts`, `shared/types.ts`, `src/lib/vaultClient.ts`, `ProfileSettingsSection.tsx`, `MembersView.tsx`, `App.tsx`, `tests/auth.test.ts`):**
+  - Uygulamanın varsayılan Auth API adresi doğrudan canlı Cloudflare Worker URL'ine (`https://kalemlique-auth-api.uluckaymak.workers.dev`) bağlandı ve `cloudflare-email` teslimat türü uçtan uca desteklendi (67/67 test geçti).
+
 ### 2026-12-14 — E-posta + 6 Haneli OTP Hesap Sistemi (Cloudflare Workers + D1 + Resend & Electron Keychain) (`feat/team-collaboration`)
 - **Cloudflare Workers + D1 Auth API (`workers/auth-api/`):**
   - Şifresiz **E-posta + 6 Haneli OTP** kimlik doğrulama, global benzersiz `@username` kontrolü, 30 günlük oturum yönetimi ve sunucu taraflı **Resend** ekip daveti e-postası gönderimi için bağımsız Worker servisi oluşturuldu (`GET /health`, `POST /auth/request-otp`, `POST /auth/verify-otp`, `GET /auth/me`, `POST /auth/logout`, `GET /users/check-username`, `PATCH /users/me`, `POST /invites`, `POST /invites/accept`).

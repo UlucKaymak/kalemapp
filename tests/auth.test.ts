@@ -596,4 +596,52 @@ describe('Cloudflare Workers Email OTP Auth API', () => {
     );
     expect(lockedRes.status).toBe(429);
   });
+
+  it('sends OTP emails via native Cloudflare Email Sending binding when env.EMAIL is present', async () => {
+    const mockDb = createMockD1();
+    const sentMessages: Array<{
+      from: string | { email: string; name?: string };
+      to: string | string[];
+      subject: string;
+      text?: string;
+      html?: string;
+    }> = [];
+
+    const env = {
+      DB: mockDb as unknown as AuthApiEnv['DB'],
+      EMAIL: {
+        async send(message) {
+          sentMessages.push(message);
+          return { messageId: 'cf_msg_123' };
+        },
+      },
+      EMAIL_FROM: 'Kalemlique <noreply@mail.uluckaymak.com>',
+      DEV_MODE: 'false',
+      SESSION_SECRET: 'prod-test-secret',
+    } as AuthApiEnv;
+
+    const otpRes = await handleAuthRequest(
+      makeRequest('/auth/request-otp', {
+        method: 'POST',
+        body: { email: 'uluckaymak@gmail.com', locale: 'tr' },
+      }),
+      env
+    );
+    expect(otpRes.status).toBe(200);
+    const data = (await otpRes.json()) as {
+      ok: boolean;
+      delivery: string;
+      devOtp?: string;
+    };
+    expect(data.ok).toBe(true);
+    expect(data.delivery).toBe('cloudflare-email');
+    expect(data.devOtp).toBeUndefined();
+    expect(sentMessages).toHaveLength(1);
+    expect(sentMessages[0].from).toEqual({
+      email: 'noreply@mail.uluckaymak.com',
+      name: 'Kalemlique',
+    });
+    expect(sentMessages[0].to).toBe('uluckaymak@gmail.com');
+    expect(sentMessages[0].subject).toMatch(/^\d{6} — Kalemlique/);
+  });
 });

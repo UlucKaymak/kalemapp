@@ -371,7 +371,7 @@ export interface MemberProfile {
   inviteToken?: string;
   invitedBy?: string;
   invitedAt?: number;
-  emailDelivery?: 'resend' | 'dev-preview' | 'local';
+  emailDelivery?: 'cloudflare-email' | 'resend' | 'dev-preview' | 'local';
   noteId?: string; // optional linked markdown profile note
   customFields?: Record<string, FrontmatterValue>; // user-added custom columns in Members Base
 }
@@ -415,7 +415,7 @@ export interface AuthState {
 export interface AuthOtpRequestResult {
   ok: boolean;
   expiresInSeconds?: number;
-  delivery?: 'resend' | 'dev-preview';
+  delivery?: 'cloudflare-email' | 'resend' | 'dev-preview';
   devOtp?: string;
   error?: string;
 }

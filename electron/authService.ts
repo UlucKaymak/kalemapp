@@ -10,7 +10,7 @@ import type {
 } from '../shared/types';
 
 export const AUTH_SESSION_TOKEN_SECRET_KEY = 'kalemlique_auth_session_token';
-export const DEFAULT_AUTH_API_URL = 'http://127.0.0.1:8787';
+export const DEFAULT_AUTH_API_URL = 'https://kalemlique-auth-api.uluckaymak.workers.dev';
 const DEFAULT_TIMEOUT_MS = 8500;
 
 export function normalizeAuthApiUrl(
@@ -110,7 +110,7 @@ export async function requestAuthOtpRemote(
   const res = await fetchJson<{
     ok?: boolean;
     expiresInSeconds?: number;
-    delivery?: 'resend' | 'dev-preview';
+    delivery?: 'cloudflare-email' | 'resend' | 'dev-preview';
     devOtp?: string;
     error?: string;
   }>(`${apiUrl}/auth/request-otp`, {
@@ -296,13 +296,13 @@ export async function createCloudInviteRemote(
   }
 ): Promise<{
   ok: boolean;
-  delivery?: 'resend' | 'dev-preview';
+  delivery?: 'cloudflare-email' | 'resend' | 'dev-preview';
   invite?: CloudVaultInvite;
   error?: string;
 }> {
   const res = await fetchJson<{
     ok?: boolean;
-    delivery?: 'resend' | 'dev-preview';
+    delivery?: 'cloudflare-email' | 'resend' | 'dev-preview';
     invite?: CloudVaultInvite;
     error?: string;
   }>(`${apiUrl}/invites`, {
