@@ -9,6 +9,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 
 const APP_NAME = 'Kalem';
+const BUNDLE_ID = 'app.kalem.desktop';
 const LSREGISTER_BIN =
   '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister';
 
@@ -22,23 +23,65 @@ async function exists(p) {
 }
 
 /**
- * On macOS, the bold application title in the top menu bar during `npm run dev`
- * comes from `Electron.app/Contents/Info.plist` (CFBundleName / CFBundleDisplayName),
- * NOT from `app.setName()` or the Electron Menu template.
- * This idempotently patches the local dev Electron.app bundle to identify as Kalem
- * and use Kalem's `.icns` icon. Safe no-op on non-macOS platforms.
+ * On macOS during `npm run dev`:
+ * - The bold top menu bar title comes from `Info.plist` (`CFBundleName`).
+ * - Cmd+Tab (Application Switcher) and Dock hover labels come from the `.app`
+ *   bundle filename on disk (`Kalem.app`) and localized `InfoPlist.strings`.
+ *
+ * This idempotently renames `node_modules/electron/dist/Electron.app` -> `Kalem.app`,
+ * updates `node_modules/electron/path.txt`, patches `Info.plist` + `InfoPlist.strings`,
+ * and installs `build/icon.icns`. Safe no-op on non-macOS platforms.
  */
 export async function patchMacOsDevBundle() {
   if (process.platform !== 'darwin') return;
 
-  const electronApp = path.join(rootDir, 'node_modules/electron/dist/Electron.app');
-  const plistPath = path.join(electronApp, 'Contents/Info.plist');
-  if (!(await exists(plistPath))) return;
+  const electronDir = path.join(rootDir, 'node_modules/electron');
+  const distDir = path.join(electronDir, 'dist');
+  const oldApp = path.join(distDir, 'Electron.app');
+  const kalemApp = path.join(distDir, `${APP_NAME}.app`);
+  const pathTxt = path.join(electronDir, 'path.txt');
 
   try {
     let changed = false;
 
-    for (const key of ['CFBundleName', 'CFBundleDisplayName']) {
+    const kalemBinary = path.join(kalemApp, 'Contents/MacOS/Electron');
+    const oldBinary = path.join(oldApp, 'Contents/MacOS/Electron');
+    const installScript = path.join(electronDir, 'install.js');
+
+    // 0. Self-heal if the Electron app bundle was moved or deleted from node_modules/electron/dist
+    if (!(await exists(kalemBinary)) && !(await exists(oldBinary)) && (await exists(installScript))) {
+      console.log('[kalem] Electron app bundle missing — restoring via electron/install.js…');
+      await execFileAsync(process.execPath, [installScript], { cwd: electronDir });
+      changed = true;
+    }
+
+    // 1. Rename Electron.app -> Kalem.app so macOS Cmd+Tab & Dock show "Kalem"
+    if (await exists(oldBinary)) {
+      if (await exists(kalemApp)) {
+        await fs.rm(kalemApp, { recursive: true, force: true });
+      }
+      await fs.rename(oldApp, kalemApp);
+      changed = true;
+    }
+
+    const plistPath = path.join(kalemApp, 'Contents/Info.plist');
+    if (!(await exists(plistPath))) return;
+
+    // 2. Point electron CLI (path.txt) to Kalem.app/Contents/MacOS/Electron
+    const expectedPathTxt = `${APP_NAME}.app/Contents/MacOS/Electron`;
+    const currentPathTxt = (await fs.readFile(pathTxt, 'utf8').catch(() => '')).trim();
+    if (currentPathTxt !== expectedPathTxt) {
+      await fs.writeFile(pathTxt, expectedPathTxt, 'utf8');
+      changed = true;
+    }
+
+    // 3. Patch Info.plist metadata
+    const stringEntries = [
+      ['CFBundleName', APP_NAME],
+      ['CFBundleDisplayName', APP_NAME],
+      ['CFBundleIdentifier', BUNDLE_ID],
+    ];
+    for (const [key, value] of stringEntries) {
       let current = '';
       try {
         const { stdout } = await execFileAsync('plutil', [
@@ -53,19 +96,19 @@ export async function patchMacOsDevBundle() {
       } catch {
         // key missing
       }
-      if (current !== APP_NAME) {
+      if (current !== value) {
         await execFileAsync('plutil', [
           '-replace',
           key,
           '-string',
-          APP_NAME,
+          value,
           plistPath,
         ]);
         changed = true;
       }
     }
 
-    // Register CFBundleDocumentTypes so macOS Finder "Open With -> Kalem" works
+    // 3b. Register CFBundleDocumentTypes so macOS Finder "Open With -> Kalem" works
     const docTypes = [
       {
         CFBundleTypeName: 'Markdown Document',
@@ -121,8 +164,22 @@ export async function patchMacOsDevBundle() {
       changed = true;
     }
 
+    // 4. Write localized InfoPlist.strings (for Finder/Dock/Cmd+Tab consistency)
+    const stringsContent = `"CFBundleDisplayName" = "${APP_NAME}";\n"CFBundleName" = "${APP_NAME}";\n`;
+    for (const lproj of ['Base.lproj', 'en.lproj', 'tr.lproj']) {
+      const lprojDir = path.join(kalemApp, 'Contents/Resources', lproj);
+      const stringsFile = path.join(lprojDir, 'InfoPlist.strings');
+      const existing = await fs.readFile(stringsFile, 'utf8').catch(() => '');
+      if (existing !== stringsContent) {
+        await fs.mkdir(lprojDir, { recursive: true });
+        await fs.writeFile(stringsFile, stringsContent, 'utf8');
+        changed = true;
+      }
+    }
+
+    // 5. Install Kalem Clay Tablet .icns icon
     const srcIcns = path.join(rootDir, 'build/icon.icns');
-    const dstIcns = path.join(electronApp, 'Contents/Resources/electron.icns');
+    const dstIcns = path.join(kalemApp, 'Contents/Resources/electron.icns');
     if (await exists(srcIcns)) {
       const [srcBuf, dstBuf] = await Promise.all([
         fs.readFile(srcIcns),
@@ -136,14 +193,14 @@ export async function patchMacOsDevBundle() {
 
     if (changed) {
       const now = new Date();
-      await fs.utimes(electronApp, now, now).catch(() => {});
+      await fs.utimes(kalemApp, now, now).catch(() => {});
       if (await exists(LSREGISTER_BIN)) {
-        await execFileAsync(LSREGISTER_BIN, ['-f', electronApp]).catch(() => {});
+        await execFileAsync(LSREGISTER_BIN, ['-f', kalemApp]).catch(() => {});
       }
-      console.log(`[kalem] Patched macOS dev Electron.app bundle name & icon -> ${APP_NAME}`);
+      console.log(`[kalem] Patched macOS dev bundle -> ${APP_NAME}.app`);
     }
   } catch (err) {
-    console.warn('[kalem] Could not patch macOS dev Electron.app bundle:', err?.message || err);
+    console.warn('[kalem] Could not patch macOS dev bundle:', err?.message || err);
   }
 }
 
