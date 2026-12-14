@@ -8,7 +8,7 @@ interface KalemLogoProps {
 }
 
 /**
- * Kalem Brand Mark — "Clay Tablet" (02)
+ * Kalemlique Brand Mark — "Clay Tablet" (02)
  * Warm architectural baked-clay tablet squircle with deeply carved "K" reed-pen nib
  * and three structured writing/block lines.
  */
@@ -30,7 +30,7 @@ export const KalemLogo: React.FC<KalemLogoProps> = ({
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         className={`shrink-0 ${className}`}
-        aria-label="Kalem"
+        aria-label="Kalemlique"
       >
         {/* Architectural K stem + diagonal arm */}
         <path
