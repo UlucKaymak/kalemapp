@@ -25,6 +25,13 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Base Kapak (Cover) Görseli Desteği
+- **`.base` Şeması & YAML Kalıcılığı (`shared/types.ts`, `shared/baseEngine.ts`):**
+  - `BaseConfig` arayüzüne `cover`, `coverPosition` ve `coverHeight` alanları eklendi; `serializeBaseFileContent` ve `normalizeBaseConfig` bu alanları `.base` YAML dosyalarına kayıpsız yazıp okuyor.
+- **Tam Notion Tarzı Base Kapak Deneyimi (`src/components/database/BaseView.tsx`):**
+  - Base başlığı üzerinde beliren **Kapak ekle / Kapağı değiştir** düğmesi ile `CoverPickerPopover` (The Met Top 100 koleksiyonu, gradyanlar, yerel görsel yükleme ve URL) açılıyor.
+  - Kapak eklendiğinde üstte tam genişlikli kapak alanı, üzerine binen çerçeveli Base ikonu, **sürükleyerek dikey konumlandırma (Reposition)**, **yükseklik boyutlandırma (çift tıkla sıfırla)**, **rastgele The Met eseri** ve **kapağı kaldırma** kontrolleri sunuluyor.
+
 ### 2026-12-14 — Tüm Özelliklerde "Edit property" (Özelliği Düzenle) Desteği
 - **Ortak `PropertyEditPopover` & `EditPropertyFooterButton` (`src/components/database/PropertyEditPopover.tsx`):**
   - Tüm özellik türlerini (ad, tür değiştirme, seçenek yönetimi, sayı biçimi/çubuk/halka, formül, ilişki hedef Base + çoklu ilişki, rollup ilişki/özellik/hesaplama, ID öneki, düğme etiketi, açıklama, çoğaltma ve silme) destekleyen ortak özellik düzenleme penceresi ve Notion tarzı alt **Özelliği düzenle (Edit property)** çubuğu oluşturuldu.

@@ -77,6 +77,13 @@ export function serializeBaseFileContent(config: BaseConfig): string {
     name: config.name,
     icon: config.icon || 'ms:database',
   };
+  if (config.cover) payload.cover = config.cover;
+  if (typeof config.coverPosition === 'number' && Number.isFinite(config.coverPosition)) {
+    payload.coverPosition = config.coverPosition;
+  }
+  if (typeof config.coverHeight === 'number' && Number.isFinite(config.coverHeight)) {
+    payload.coverHeight = config.coverHeight;
+  }
   if (config.description) payload.description = config.description;
   if (typeof config.sourceFolder === 'string') {
     payload.sourceFolder = config.sourceFolder;
@@ -191,6 +198,13 @@ export function normalizeBaseConfig(
     sourceFolder,
     name: raw.name || fallbackName,
     icon: raw.icon || 'ms:database',
+    ...(typeof raw.cover === 'string' && raw.cover.trim() ? { cover: raw.cover } : {}),
+    ...(typeof raw.coverPosition === 'number' && Number.isFinite(raw.coverPosition)
+      ? { coverPosition: raw.coverPosition }
+      : {}),
+    ...(typeof raw.coverHeight === 'number' && Number.isFinite(raw.coverHeight)
+      ? { coverHeight: raw.coverHeight }
+      : {}),
     description: raw.description,
     titleLabel: raw.titleLabel,
     titleDescription: raw.titleDescription,

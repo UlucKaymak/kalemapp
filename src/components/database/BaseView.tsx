@@ -32,6 +32,8 @@ import { AppIcon } from '@/components/common/AppIcon';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import { InkLayer } from '@/components/common/InkLayer';
+import { CoverPickerPopover } from '@/components/editor/CoverPickerPopover';
+import { findMetCoverByUrl, MET_MUSEUM_TOP_100 } from '@/components/editor/metMuseumCovers';
 import { stripInlineLinksToPlainText } from '@shared/frontmatter';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
@@ -39,9 +41,14 @@ import {
   ChevronLeft,
   ChevronRight,
   CornerDownRight,
+  GripVertical,
+  Image as ImageIcon,
   ListTree,
+  MoveVertical,
   Plus,
   Search,
+  Shuffle,
+  Smile,
 } from 'lucide-react';
 
 interface BaseViewProps {
@@ -116,6 +123,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
     inkSettings,
     updateInkSettings,
     reportInkStrokeCount,
+    resolveAssetUrl,
     readOnly: workspaceReadOnly = false,
   } = useWorkspace();
   const { locale } = useI18n();
@@ -132,10 +140,28 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const [nameDraft, setNameDraft] = useState(base.name);
   const [descDraft, setDescDraft] = useState(base.description || '');
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
+  const [showCoverPicker, setShowCoverPicker] = useState(false);
+  const [repositioningCover, setRepositioningCover] = useState(false);
+  const [coverPosDraft, setCoverPosDraft] = useState<number>(50);
+  const [coverHeightDraft, setCoverHeightDraft] = useState<number | null>(null);
   const iconPickerRef = useRef<HTMLDivElement | null>(null);
+  const coverPickerRef = useRef<HTMLDivElement | null>(null);
   const baseTitleRef = useRef<HTMLTextAreaElement | null>(null);
   const closeIconPicker = useCallback(() => setIconPickerOpen(false), []);
+  const closeCoverPicker = useCallback(() => setShowCoverPicker(false), []);
   useDismissable(iconPickerOpen, closeIconPicker, iconPickerRef);
+  useDismissable(showCoverPicker, closeCoverPicker, coverPickerRef);
+
+  useEffect(() => {
+    setRepositioningCover(false);
+    setCoverHeightDraft(null);
+    setShowCoverPicker(false);
+    setCoverPosDraft(
+      typeof base.coverPosition === 'number'
+        ? Math.min(100, Math.max(0, base.coverPosition))
+        : 50
+    );
+  }, [base.id]);
 
   const syncBaseTitleHeight = useCallback(() => {
     const el = baseTitleRef.current;
@@ -391,18 +417,378 @@ export const BaseView: React.FC<BaseViewProps> = ({
 
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-[var(--vsc-editor-bg)] notion-font-sans">
+      {/* Full-bleed Notion-style Base Cover Hero (Gradients, The Met Top 100, Upload, URL, Reposition, Resize) */}
+      {base.cover && (() => {
+        const coverVal = String(base.cover);
+        const isImgCover =
+          coverVal.includes('/') ||
+          coverVal.startsWith('http') ||
+          coverVal.startsWith('data:');
+        const metArtwork = isImgCover ? findMetCoverByUrl(coverVal) : undefined;
+        const savedPos =
+          typeof base.coverPosition === 'number'
+            ? Math.min(100, Math.max(0, base.coverPosition))
+            : 50;
+        const displayPos = repositioningCover ? coverPosDraft : savedPos;
+        const savedHeight =
+          typeof base.coverHeight === 'number' && Number.isFinite(base.coverHeight)
+            ? Math.min(480, Math.max(110, Math.round(base.coverHeight)))
+            : null;
+        const resolvedHeightStyle: React.CSSProperties =
+          coverHeightDraft !== null
+            ? { height: `${coverHeightDraft}px` }
+            : savedHeight !== null
+              ? { height: `${savedHeight}px` }
+              : { height: 'clamp(140px, 20vh, 210px)' };
+
+        return (
+          <div
+            data-cover-hero="true"
+            style={resolvedHeightStyle}
+            onPointerDown={(e) => {
+              if (!repositioningCover || !isImgCover || readOnly) return;
+              e.preventDefault();
+              const startY = e.clientY;
+              const startPos = coverPosDraft;
+              const boxH = Math.max(120, e.currentTarget.clientHeight || 200);
+              const onMove = (ev: PointerEvent) => {
+                const deltaPct = ((startY - ev.clientY) / boxH) * 100;
+                setCoverPosDraft(Math.round(Math.min(100, Math.max(0, startPos + deltaPct))));
+              };
+              const onUp = () => {
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', onUp);
+              };
+              window.addEventListener('pointermove', onMove);
+              window.addEventListener('pointerup', onUp);
+            }}
+            className={`group/cover w-full relative overflow-hidden border-b border-[var(--vsc-border)] shrink-0 ${
+              isImgCover ? 'bg-[var(--vsc-sidebar-bg)]' : `cover-${coverVal}`
+            } ${repositioningCover ? 'cursor-ns-resize select-none' : ''}`}
+          >
+            {isImgCover && (
+              <img
+                src={resolveAssetUrl(coverVal)}
+                alt={
+                  metArtwork
+                    ? `${metArtwork.title} — ${metArtwork.artist}`
+                    : isEn
+                      ? 'Base cover'
+                      : 'Base kapağı'
+                }
+                draggable={false}
+                style={{ objectPosition: `center ${displayPos}%` }}
+                className="w-full h-full object-cover"
+              />
+            )}
+
+            {isImgCover && (
+              <div className="absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/28 to-transparent pointer-events-none" />
+            )}
+
+            {repositioningCover && (
+              <div className="absolute inset-0 bg-black/20 flex items-center justify-center pointer-events-none">
+                <span
+                  style={{ boxShadow: 'var(--shadow-md)' }}
+                  className="px-3 py-1 rounded-[4px] border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 text-[var(--text-primary)] text-xs"
+                >
+                  {isEn
+                    ? 'Drag up or down to reposition cover'
+                    : 'Kapağı konumlandırmak için yukarı / aşağı sürükle'}
+                </span>
+              </div>
+            )}
+
+            {!readOnly && (
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
+                className={`absolute bottom-2.5 right-6 flex flex-col items-end gap-1 max-w-[min(85%,520px)] transition ${
+                  repositioningCover || coverHeightDraft !== null
+                    ? 'opacity-100'
+                    : 'opacity-0 group-hover/cover:opacity-100'
+                }`}
+              >
+                {metArtwork && !repositioningCover && (() => {
+                  const artworkDate = isEn
+                    ? metArtwork.dateEn || metArtwork.date
+                    : metArtwork.date;
+                  return (
+                    <div
+                      style={{
+                        textShadow:
+                          '0 1px 3px rgba(0, 0, 0, 0.9), 0 2px 10px rgba(0, 0, 0, 0.65)',
+                      }}
+                      className="max-w-full px-1 text-[11px] leading-snug text-right pointer-events-none space-y-0.5 select-none"
+                    >
+                      {artworkDate && (
+                        <div className="text-[10.5px] font-mono-code text-white/80 truncate">
+                          {artworkDate}
+                        </div>
+                      )}
+                      {metArtwork.artist && (
+                        <div className="text-white/90 truncate">{metArtwork.artist}</div>
+                      )}
+                      <div className="font-medium text-white truncate">
+                        {metArtwork.title}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                <div
+                  style={{ boxShadow: 'var(--shadow-md)' }}
+                  className="inline-flex items-center gap-0 p-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/95 text-[var(--text-secondary)]"
+                >
+                  {repositioningCover ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void onUpdateBaseConfig({
+                            ...base,
+                            coverPosition: coverPosDraft,
+                          });
+                          setRepositioningCover(false);
+                        }}
+                        className="px-2 py-0.5 rounded-[3px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer transition"
+                      >
+                        {isEn ? 'Save' : 'Kaydet'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCoverPosDraft(savedPos);
+                          setRepositioningCover(false);
+                        }}
+                        className="px-1.5 py-0.5 rounded-[3px] hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-[11px] cursor-pointer transition"
+                      >
+                        {isEn ? 'Cancel' : 'İptal'}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        role="separator"
+                        aria-orientation="horizontal"
+                        title={
+                          isEn
+                            ? 'Drag up or down to resize cover height (double-click to reset)'
+                            : 'Kapak yüksekliğini ayarlamak için yukarı/aşağı sürükle (çift tıkla sıfırla)'
+                        }
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          const coverEl = e.currentTarget.closest(
+                            '[data-cover-hero="true"]'
+                          ) as HTMLElement | null;
+                          const startY = e.clientY;
+                          const startH = coverEl
+                            ? coverEl.getBoundingClientRect().height
+                            : 180;
+                          let latestH = Math.round(startH);
+                          setCoverHeightDraft(latestH);
+
+                          const onMove = (ev: PointerEvent) => {
+                            latestH = Math.round(
+                              Math.min(480, Math.max(110, startH + (ev.clientY - startY)))
+                            );
+                            setCoverHeightDraft(latestH);
+                          };
+                          const onUp = () => {
+                            window.removeEventListener('pointermove', onMove);
+                            window.removeEventListener('pointerup', onUp);
+                            setCoverHeightDraft(null);
+                            void onUpdateBaseConfig({
+                              ...base,
+                              coverHeight: latestH,
+                            });
+                          };
+                          window.addEventListener('pointermove', onMove);
+                          window.addEventListener('pointerup', onUp);
+                        }}
+                        onDoubleClick={(e) => {
+                          e.stopPropagation();
+                          const next = { ...base };
+                          delete next.coverHeight;
+                          void onUpdateBaseConfig(next);
+                          setCoverHeightDraft(null);
+                        }}
+                        className={`inline-flex items-center gap-1 px-1 py-0.5 rounded-[3px] text-[11px] cursor-ns-resize transition select-none ${
+                          coverHeightDraft !== null
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'text-[var(--text-muted)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <GripVertical size={12} />
+                        {coverHeightDraft !== null && (
+                          <span className="font-mono-code text-[10px] tabular-nums">
+                            {coverHeightDraft}px
+                          </span>
+                        )}
+                      </button>
+                      <span className="w-px h-3 bg-[var(--vsc-border)] mx-0.5 shrink-0" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const pool = MET_MUSEUM_TOP_100.filter((a) => a.imageUrl !== coverVal);
+                          const nextArt = pool[Math.floor(Math.random() * pool.length)];
+                          if (nextArt) {
+                            void onUpdateBaseConfig({
+                              ...base,
+                              cover: nextArt.imageUrl,
+                              coverPosition: 50,
+                            });
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] text-[11px] cursor-pointer transition"
+                        title={
+                          isEn
+                            ? 'Random cover from The Met Top 100'
+                            : 'The Met Top 100 koleksiyonundan rastgele kapak'
+                        }
+                      >
+                        <Shuffle size={10.5} />
+                        <span>{isEn ? 'Random' : 'Rastgele'}</span>
+                      </button>
+                      {isImgCover && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCoverPosDraft(savedPos);
+                            setRepositioningCover(true);
+                            setShowCoverPicker(false);
+                          }}
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] text-[11px] cursor-pointer transition"
+                        >
+                          <MoveVertical size={10.5} />
+                          <span>{isEn ? 'Reposition' : 'Konumlandır'}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowCoverPicker((v) => !v);
+                          setIconPickerOpen(false);
+                        }}
+                        className="px-1.5 py-0.5 rounded-[3px] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] text-[11px] cursor-pointer transition"
+                      >
+                        {isEn ? 'Change' : 'Değiştir'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = { ...base };
+                          delete next.cover;
+                          delete next.coverPosition;
+                          delete next.coverHeight;
+                          void onUpdateBaseConfig(next);
+                          setRepositioningCover(false);
+                          setCoverHeightDraft(null);
+                        }}
+                        className="px-1.5 py-0.5 rounded-[3px] text-[var(--text-muted)] hover:bg-[var(--crimson-soft)] hover:text-[var(--crimson)] text-[11px] cursor-pointer transition"
+                      >
+                        {isEn ? 'Remove' : 'Kaldır'}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       {/* Notion-style Base Header */}
-      <div className="px-8 pt-7 pb-0 border-b border-[var(--vsc-border)] shrink-0">
+      <div
+        className={`group/header relative px-8 pb-0 border-b border-[var(--vsc-border)] shrink-0 ${
+          base.cover ? 'pt-3' : 'pt-5'
+        }`}
+      >
+        {/* Subtle Notion-style hover controls (Icon / Cover) */}
+        {!readOnly && (
+          <div
+            className={`flex items-center gap-1 mb-1.5 text-[11.5px] leading-none text-[var(--text-muted)] opacity-0 group-hover/header:opacity-100 focus-within:opacity-100 transition-opacity ${
+              base.cover ? 'pl-14' : ''
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setIconPickerOpen((v) => !v);
+                setShowCoverPicker(false);
+              }}
+              className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition outline-none"
+            >
+              <Smile size={12} />
+              <span>{isEn ? 'Change icon' : 'İkonu değiştir'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowCoverPicker((v) => !v);
+                setIconPickerOpen(false);
+              }}
+              className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition outline-none"
+            >
+              <ImageIcon size={12} />
+              <span>
+                {base.cover
+                  ? isEn
+                    ? 'Change cover'
+                    : 'Kapağı değiştir'
+                  : isEn
+                    ? 'Add cover'
+                    : 'Kapak ekle'}
+              </span>
+            </button>
+          </div>
+        )}
+
+        {/* Cover Picker Popover */}
+        {showCoverPicker && !readOnly && (
+          <div ref={coverPickerRef} className="absolute left-8 top-11 z-50">
+            <CoverPickerPopover
+              currentCover={base.cover || null}
+              onSelect={(coverValue) => {
+                void onUpdateBaseConfig({
+                  ...base,
+                  cover: coverValue,
+                  coverPosition: 50,
+                });
+                setShowCoverPicker(false);
+              }}
+              onClear={() => {
+                const next = { ...base };
+                delete next.cover;
+                delete next.coverPosition;
+                delete next.coverHeight;
+                void onUpdateBaseConfig(next);
+                setShowCoverPicker(false);
+              }}
+            />
+          </div>
+        )}
+
         <div className="flex items-start justify-between gap-4 flex-wrap mb-4">
           <div className="flex items-start gap-3 flex-1 min-w-0">
             <div ref={iconPickerRef} className="relative shrink-0">
               <button
                 type="button"
-                onClick={() => setIconPickerOpen((v) => !v)}
-                className="mt-0.5 p-1.5 -m-1 rounded-lg hover:bg-[var(--notion-hover)] text-[var(--text-primary)] transition cursor-pointer outline-none flex items-center justify-center"
+                onClick={() => {
+                  setIconPickerOpen((v) => !v);
+                  setShowCoverPicker(false);
+                }}
+                style={base.cover ? { boxShadow: 'var(--shadow-sm)' } : undefined}
+                className={
+                  base.cover
+                    ? '-mt-9 relative z-10 w-[46px] h-[46px] rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:border-[var(--accent)]/70 hover:bg-[var(--vsc-subtle)]/70 transition-colors cursor-pointer outline-none flex items-center justify-center text-[var(--text-primary)] overflow-hidden'
+                    : 'mt-0.5 p-1.5 -m-1 rounded-lg hover:bg-[var(--notion-hover)] text-[var(--text-primary)] transition cursor-pointer outline-none flex items-center justify-center'
+                }
                 title={isEn ? 'Change base icon' : 'Base ikonunu değiştir'}
               >
-                <AppIcon icon={base.icon} fallback="database" size={28} strokeWidth={1.6} />
+                <AppIcon icon={base.icon} fallback="database" size={26} strokeWidth={1.6} />
               </button>
               {iconPickerOpen && (
                 <div className="absolute left-0 top-12 z-50">

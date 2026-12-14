@@ -180,6 +180,9 @@ export interface BaseConfig {
   systemKind?: 'members'; // vault-managed system Base (e.g. .kalem/members.base)
   name: string;
   icon: string;
+  cover?: string;
+  coverPosition?: number;
+  coverHeight?: number;
   description?: string;
   titleLabel?: string;
   titleDescription?: string;

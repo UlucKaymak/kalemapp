@@ -2239,4 +2239,44 @@ describe('Base & Property Option Rename Propagation', () => {
       { noteId: 'b.md', patch: { labels: ['Critical'] } },
     ]);
   });
+
+  it('persists cover, coverPosition, and coverHeight cleanly through .base YAML files', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-base-cover-'));
+    try {
+      const created = await createDatabase(tmpDir, { name: 'Roadmap' }, 'en');
+      const updated = await updateDatabaseConfig(tmpDir, {
+        ...created,
+        cover: '_assets/roadmap-hero.jpg',
+        coverPosition: 35,
+        coverHeight: 220,
+      });
+      expect(updated.cover).toBe('_assets/roadmap-hero.jpg');
+      expect(updated.coverPosition).toBe(35);
+      expect(updated.coverHeight).toBe(220);
+
+      clearVaultCache(tmpDir);
+      const scanned = await scanVault(tmpDir, 'en');
+      const reloaded = scanned.bases.find((b) => b.id === created.id);
+      expect(reloaded?.cover).toBe('_assets/roadmap-hero.jpg');
+      expect(reloaded?.coverPosition).toBe(35);
+      expect(reloaded?.coverHeight).toBe(220);
+
+      // Removing cover clears all cover fields cleanly
+      const cleared = { ...reloaded! };
+      delete cleared.cover;
+      delete cleared.coverPosition;
+      delete cleared.coverHeight;
+      await updateDatabaseConfig(tmpDir, cleared);
+
+      clearVaultCache(tmpDir);
+      const rescanned = await scanVault(tmpDir, 'en');
+      const afterClear = rescanned.bases.find((b) => b.id === created.id);
+      expect(afterClear?.cover).toBeUndefined();
+      expect(afterClear?.coverPosition).toBeUndefined();
+      expect(afterClear?.coverHeight).toBeUndefined();
+    } finally {
+      clearVaultCache(tmpDir);
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
