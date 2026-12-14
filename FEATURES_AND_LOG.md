@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Blok Tutamacından (`⋮⋮`) Klavyeyle Silme (`Backspace` / `Delete`)
+- **Notion Tarzı Tutamaç Seçimi ve Klavye Kısayolu (`src/components/editor/NoteEditor.tsx`, `src/components/editor/blockOps.ts`):**
+  - Sol kenar `⋮⋮` blok tutamacına tıklandığında ilgili blok anında görsel olarak seçilir (`data-block-selected="true"`), editör odağı bırakılır ve **`Backspace` / `Delete`** tuşuna basıldığında (tutamaca tıkladıktan sonra veya basılı tutarken) blok tek seferde silinir; ardından geri alma (`⌘Z`) ve yazmaya devam için odak güvenle editöre döner.
+  - Tüm üst seviye blok tipleri (paragraf, başlık, tablo, görsel, callout, ayırıcı çizgi, gömülü Base) ve tek bloklu belgeler için şema güvenli `deleteTopLevelBlocks` yardımcısı eklendi; blok menüsündeki **Sil** öğesine `⌫` kısayol ipucu eklendi.
+- **Doğrulama (`tests/core.test.ts`):** Tekli/çoklu blok, tablo, atom düğüm ve tek bloklu belge silme birim testleri eklendi.
+
 ### 2026-12-14 — Sayfa Başlığı Kırpılma Düzeltmesi ve Markdown Tablo İyileştirmeleri
 - **Sayfa Başlığı Kırpılma Düzeltmesi (`src/components/editor/NoteEditor.tsx`, `src/components/database/BaseView.tsx`):**
   - Tek satırlık `<input>` yerine otomatik satır saran ve yüksekliğini dinamik hesaplayan `<textarea rows={1}>` bileşenine geçildi; uzun başlıkların yatayda kırpılması ve `leading-[1.2]` kaynaklı Türkçe karakter (`İ, Ş, Ğ, Ç, g, y, p`) dikey kesilmeleri (`leading-[1.28]`, güvenli üst/alt boşluk, `ResizeObserver` ve `document.fonts.ready` senkronizasyonu) tamamen giderildi.

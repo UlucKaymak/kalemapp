@@ -1,4 +1,7 @@
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
+import { Schema } from '@tiptap/pm/model';
+import { EditorState } from '@tiptap/pm/state';
+import { deleteTopLevelBlocks } from '../src/components/editor/blockOps';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -1161,5 +1164,95 @@ describe('Markdown Table Parsing, Detection, and Serialization', () => {
         '| A \\| B | satır 1<br>satır 2 | 100 |',
       ].join('\n')
     );
+  });
+});
+
+describe('Block Handle Deletion (deleteTopLevelBlocks)', () => {
+  const testSchema = new Schema({
+    nodes: {
+      doc: { content: 'block+' },
+      paragraph: {
+        group: 'block',
+        content: 'inline*',
+        toDOM: () => ['p', 0],
+      },
+      horizontalRule: {
+        group: 'block',
+        atom: true,
+        toDOM: () => ['hr'],
+      },
+      table: {
+        group: 'block',
+        content: 'tableRow+',
+        toDOM: () => ['table', ['tbody', 0]],
+      },
+      tableRow: {
+        content: 'tableCell+',
+        toDOM: () => ['tr', 0],
+      },
+      tableCell: {
+        content: 'paragraph+',
+        toDOM: () => ['td', 0],
+      },
+      text: { group: 'inline' },
+    },
+  });
+
+  const makePara = (txt?: string) =>
+    testSchema.nodes.paragraph.create(null, txt ? [testSchema.text(txt)] : []);
+
+  const makeTable = (cellText: string) =>
+    testSchema.nodes.table.create(null, [
+      testSchema.nodes.tableRow.create(null, [
+        testSchema.nodes.tableCell.create(null, [makePara(cellText)]),
+      ]),
+    ]);
+
+  it('deletes a single targeted block (including tables and atom nodes) cleanly', () => {
+    const doc = testSchema.nodes.doc.create(null, [
+      makePara('İlk'),
+      makeTable('Hücre'),
+      testSchema.nodes.horizontalRule.create(),
+      makePara('Son'),
+    ]);
+    const state = EditorState.create({ doc });
+
+    const tr = deleteTopLevelBlocks(state, [1]);
+    expect(tr).not.toBeNull();
+    const next = state.apply(tr!);
+    expect(next.doc.childCount).toBe(3);
+    expect(next.doc.child(0).textContent).toBe('İlk');
+    expect(next.doc.child(1).type.name).toBe('horizontalRule');
+    expect(next.doc.child(2).textContent).toBe('Son');
+  });
+
+  it('replaces document with an empty paragraph when deleting the sole table or block', () => {
+    const doc = testSchema.nodes.doc.create(null, [makeTable('Tek Tablo')]);
+    const state = EditorState.create({ doc });
+
+    const tr = deleteTopLevelBlocks(state, [0]);
+    expect(tr).not.toBeNull();
+    const next = state.apply(tr!);
+    expect(next.doc.childCount).toBe(1);
+    expect(next.doc.child(0).type.name).toBe('paragraph');
+    expect(next.doc.child(0).textContent).toBe('');
+  });
+
+  it('deletes multiple non-contiguous blocks while ignoring duplicates and out-of-range indices', () => {
+    const doc = testSchema.nodes.doc.create(null, [
+      makePara('A'),
+      makePara('B'),
+      makePara('C'),
+      makePara('D'),
+    ]);
+    const state = EditorState.create({ doc });
+
+    const tr = deleteTopLevelBlocks(state, [2, 0, 2, 99, -1]);
+    expect(tr).not.toBeNull();
+    const next = state.apply(tr!);
+    expect(next.doc.childCount).toBe(2);
+    expect(next.doc.child(0).textContent).toBe('B');
+    expect(next.doc.child(1).textContent).toBe('D');
+    expect(deleteTopLevelBlocks(state, [99])).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import { TextSelection } from '@tiptap/pm/state';
+import { deleteTopLevelBlocks } from './blockOps';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import TaskList from '@tiptap/extension-task-list';
@@ -280,7 +281,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setBlockMenuOpen(false);
     setTurnIntoOpen(false);
     setBlockColorOpen(false);
-  }, []);
+    if (selectedBlockIndicesRef.current.length <= 1) {
+      clearBlockSelection();
+    }
+  }, [clearBlockSelection]);
   const closeBubble = useCallback(() => {
     setBubbleColorOpen(false);
     setLinkInputOpen(false);
@@ -749,6 +753,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       },
       handleClick: (_view, _pos, event) => {
         setBlockMenuOpen(false);
+        setTurnIntoOpen(false);
+        setBlockColorOpen(false);
+        if (selectedBlockIndicesRef.current.length > 0) {
+          clearBlockSelection();
+        }
         const targetEl = event.target as HTMLElement | null;
         const wikiEl = targetEl?.closest?.('[data-type="wikilink"]') as HTMLElement | null;
         if (wikiEl) {
@@ -1312,25 +1321,26 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     [editor, getTopLevelOffsets]
   );
 
+  const deleteBlocksByIndices = useCallback(
+    (indices: number[]) => {
+      if (!editor || indices.length === 0) return;
+      const tr = deleteTopLevelBlocks(editor.state, indices);
+      if (!tr) return;
+      editor.view.dispatch(tr.scrollIntoView());
+      clearBlockSelection();
+      setBlockMenuOpen(false);
+      setTurnIntoOpen(false);
+      setBlockColorOpen(false);
+      setHoveredBlock(null);
+      setActiveTable(null);
+      editor.view.focus();
+    },
+    [editor, clearBlockSelection]
+  );
+
   const handleDeleteSelectedBlocks = useCallback(() => {
-    if (!editor || selectedBlockIndices.length === 0) return;
-    const sorted = Array.from(new Set(selectedBlockIndices)).sort((a, b) => a - b);
-    const offsets = getTopLevelOffsets();
-    const { state, view } = editor;
-    const tr = state.tr;
-    for (let k = sorted.length - 1; k >= 0; k--) {
-      const entry = offsets[sorted[k]];
-      if (!entry) continue;
-      tr.delete(entry.pos, entry.pos + entry.size);
-    }
-    if (tr.doc.childCount === 0) {
-      const pType = state.schema.nodes.paragraph;
-      if (pType) tr.insert(0, pType.create());
-    }
-    view.dispatch(tr.scrollIntoView());
-    clearBlockSelection();
-    setHoveredBlock(null);
-  }, [editor, selectedBlockIndices, getTopLevelOffsets, clearBlockSelection]);
+    deleteBlocksByIndices(selectedBlockIndicesRef.current);
+  }, [deleteBlocksByIndices]);
 
   const handleDuplicateSelectedBlocks = useCallback(() => {
     if (!editor || selectedBlockIndices.length === 0) return;
@@ -1397,9 +1407,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     [editor, selectedBlockIndices, getTopLevelOffsets]
   );
 
-  // Keyboard shortcuts while multiple blocks are selected (Backspace/Delete, Escape, Cmd+C, Cmd+D)
+  // Keyboard shortcuts while blocks are selected or a block handle menu is active (Backspace/Delete, Escape, Cmd+C, Cmd+X, Cmd+D)
   useEffect(() => {
-    if (selectedBlockIndices.length === 0) return;
+    const hasBlockTarget =
+      selectedBlockIndices.length > 0 || (blockMenuOpen && hoveredBlock !== null);
+    if (!hasBlockTarget) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (
@@ -1410,28 +1422,54 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       ) {
         return;
       }
+      if (
+        target &&
+        target.isContentEditable &&
+        editorContainerRef.current &&
+        !editorContainerRef.current.contains(target)
+      ) {
+        return;
+      }
       if (e.key === 'Escape') {
+        if (blockMenuOpen) return;
         e.preventDefault();
+        e.stopPropagation();
         clearBlockSelection();
       } else if (e.key === 'Backspace' || e.key === 'Delete') {
         e.preventDefault();
-        handleDeleteSelectedBlocks();
+        e.stopPropagation();
+        const indicesToDelete =
+          selectedBlockIndicesRef.current.length > 0
+            ? selectedBlockIndicesRef.current
+            : hoveredBlock
+              ? [hoveredBlock.index]
+              : [];
+        deleteBlocksByIndices(indicesToDelete);
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') {
+        if (selectedBlockIndicesRef.current.length === 0) return;
         e.preventDefault();
+        e.stopPropagation();
         void handleCopySelectedBlocks();
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'x') {
+        if (selectedBlockIndicesRef.current.length === 0) return;
         e.preventDefault();
+        e.stopPropagation();
         void handleCopySelectedBlocks().then(() => handleDeleteSelectedBlocks());
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd') {
+        if (selectedBlockIndicesRef.current.length === 0) return;
         e.preventDefault();
+        e.stopPropagation();
         handleDuplicateSelectedBlocks();
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [
     selectedBlockIndices,
+    blockMenuOpen,
+    hoveredBlock,
     clearBlockSelection,
+    deleteBlocksByIndices,
     handleDeleteSelectedBlocks,
     handleCopySelectedBlocks,
     handleDuplicateSelectedBlocks,
@@ -1707,7 +1745,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const cleanup = () => {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
-      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onKeyDown, true);
       document.body.style.cursor = '';
       document.body.style.userSelect = '';
       setDragState(null);
@@ -1717,6 +1755,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       if (ev.key === 'Escape') {
         isDragging = false;
         cleanup();
+      } else if (ev.key === 'Backspace' || ev.key === 'Delete') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        isDragging = false;
+        suppressNextHandleClickRef.current = true;
+        cleanup();
+        deleteBlocksByIndices(activeMulti);
       }
     };
 
@@ -1732,7 +1777,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
-    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
   };
 
   // Notion Left-Gutter "+" button: insert paragraph below & open slash menu
@@ -1761,18 +1806,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     if (!node) return;
     const insertAt = hoveredBlock.pos + hoveredBlock.nodeSize;
     editor.chain().focus().insertContentAt(insertAt, node.toJSON()).run();
-    setBlockMenuOpen(false);
+    closeBlockMenu();
   };
 
   const handleDeleteBlock = () => {
     if (!editor || !hoveredBlock) return;
-    editor
-      .chain()
-      .focus()
-      .deleteRange({ from: hoveredBlock.pos, to: hoveredBlock.pos + hoveredBlock.nodeSize })
-      .run();
-    setHoveredBlock(null);
-    setBlockMenuOpen(false);
+    const indicesToDelete =
+      selectedBlockIndicesRef.current.length > 1 &&
+      selectedBlockIndicesRef.current.includes(hoveredBlock.index)
+        ? selectedBlockIndicesRef.current
+        : [hoveredBlock.index];
+    deleteBlocksByIndices(indicesToDelete);
   };
 
   const handleMoveBlock = (direction: 'up' | 'down') => {
@@ -1798,7 +1842,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       },
       true
     );
-    setBlockMenuOpen(false);
+    closeBlockMenu();
   };
 
   const fontClass =
@@ -2388,9 +2432,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           suppressNextHandleClickRef.current = false;
                           return;
                         }
-                        if ((ev.shiftKey || ev.metaKey || ev.ctrlKey) && hoveredBlock) {
-                          ev.stopPropagation();
-                          const idx = hoveredBlock.index;
+                        if (!hoveredBlock) return;
+                        ev.stopPropagation();
+                        const idx = hoveredBlock.index;
+
+                        if (ev.shiftKey || ev.metaKey || ev.ctrlKey) {
+                          editor?.commands.blur();
+                          window.getSelection()?.removeAllRanges();
+                          setBubble(null);
+                          setActiveTable(null);
+                          setBlockMenuOpen(false);
+                          setTurnIntoOpen(false);
+                          setBlockColorOpen(false);
                           setSelectedBlockIndices((prev) => {
                             if (ev.shiftKey && prev.length > 0) {
                               const anchor = prev[0];
@@ -2406,10 +2459,24 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           });
                           return;
                         }
-                        setBlockMenuOpen((v) => !v);
+
+                        if (blockMenuOpen) {
+                          closeBlockMenu();
+                          return;
+                        }
+
+                        editor?.commands.blur();
+                        window.getSelection()?.removeAllRanges();
+                        setBubble(null);
+                        setActiveTable(null);
+                        setSelectedBlockIndices((prev) =>
+                          prev.length > 1 && prev.includes(idx) ? prev : [idx]
+                        );
+                        setBlockMenuOpen(true);
                         setTurnIntoOpen(false);
+                        setBlockColorOpen(false);
                       }}
-                      title="Sürükleyerek taşı · Tıklayarak menüyü aç"
+                      title="Sürükleyerek taşı · Tıklayarak seç ve menüyü aç (Sil: ⌫)"
                       className="w-5 h-6 rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-grab active:cursor-grabbing outline-none"
                     >
                       <GripVertical size={14} />
@@ -2627,9 +2694,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         <button
                           type="button"
                           onClick={handleDeleteBlock}
-                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer outline-none"
+                          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer outline-none"
                         >
-                          <Trash2 size={13} /> Sil
+                          <span className="flex items-center gap-2">
+                            <Trash2 size={13} /> Sil
+                          </span>
+                          <span className="text-[10px] opacity-65 font-mono">⌫</span>
                         </button>
                       </div>
                     )}
@@ -3244,7 +3314,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       )}
 
       {/* Floating Multi-Block Action Bar */}
-      {mode === 'rich' && selectedBlockIndices.length > 0 && !marqueeRect && (
+      {mode === 'rich' &&
+        selectedBlockIndices.length > 0 &&
+        !marqueeRect &&
+        !(blockMenuOpen && selectedBlockIndices.length === 1) && (
         <div
           data-multi-toolbar="true"
           style={{ boxShadow: 'var(--shadow-lg)' }}
