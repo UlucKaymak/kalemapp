@@ -138,13 +138,25 @@ describe('Free-Tier Realtime Yjs Collaboration Provider', () => {
       client: peerA.client,
       notePath: 'Spec.md',
       user: { userId: 'usr_a', name: 'Alice', color: 'terracotta' },
-      onSeedNeeded: () => {},
+      onSeedNeeded: () => {
+        provA.runSeedTransaction(() => {});
+      },
     });
     const provB = new TeamspaceYjsProvider({
       client: peerB.client,
       notePath: 'Spec.md',
       user: { userId: 'usr_b', name: 'Bob', color: 'sage' },
       onSeedNeeded: () => {},
+    });
+
+    // Server confirms both peers (Peer A seeds, Peer B receives sync; simulate Peer B having a pre-sync local clock 0 edit too!)
+    peerA.emit({ type: 'yjs:seed-needed', path: 'Spec.md', baseHash: 'h0' });
+    const seedMsg = peerA.sent.find((m) => m.type === 'yjs:seed');
+    expect(seedMsg && seedMsg.type === 'yjs:seed').toBe(true);
+    peerB.emit({
+      type: 'yjs:sync',
+      path: 'Spec.md',
+      state: seedMsg && seedMsg.type === 'yjs:seed' ? seedMsg.state : '',
     });
 
     // Peer A types 5 separate characters rapidly within 100ms

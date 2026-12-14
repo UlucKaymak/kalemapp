@@ -87,6 +87,8 @@ export class TeamspaceYjsProvider {
   private initialized = false;
   private destroyed = false;
   private _serverConfirmed = false;
+  private serverStateVector: Uint8Array | null = null;
+  private needsVectorCatchup = true;
   private pendingSeedBaseHash: string | null = null;
   private suppressNextSeedUpdate = false;
 
@@ -149,10 +151,15 @@ export class TeamspaceYjsProvider {
       return;
     }
     this.pendingLocalUpdates.push(update);
+    if (!this._serverConfirmed) {
+      // Wait for yjs:sync / yjs:seed-needed before flushing so we never create a Yjs clock gap
+      this.needsVectorCatchup = true;
+      return;
+    }
     if (this.updateFlushTimer === null) {
       this.updateFlushTimer = window.setTimeout(() => {
         this.updateFlushTimer = null;
-        this.flushLocalUpdates();
+        void this.flushLocalUpdates();
       }, 100);
     }
   };
@@ -172,8 +179,10 @@ export class TeamspaceYjsProvider {
     if (this.pendingSeedBaseHash !== null) {
       const baseHash = this.pendingSeedBaseHash;
       this.pendingSeedBaseHash = null;
+      this.needsVectorCatchup = false;
       try {
         const stateBytes = Y.encodeStateAsUpdate(this.doc);
+        this.serverStateVector = Y.encodeStateVectorFromUpdate(stateBytes);
         void this.client.sendTeamspaceYjs?.({
           type: 'yjs:seed',
           path: this.notePath,
@@ -205,16 +214,37 @@ export class TeamspaceYjsProvider {
     }
   }
 
-  private flushLocalUpdates(): void {
-    if (this.destroyed || this.pendingLocalUpdates.length === 0) return;
+  private async flushLocalUpdates(): Promise<void> {
+    if (this.destroyed || !this._serverConfirmed) return;
+    if (this.pendingLocalUpdates.length === 0 && !this.needsVectorCatchup) return;
+
     const chunks = this.pendingLocalUpdates;
     this.pendingLocalUpdates = [];
-    const merged = chunks.length === 1 ? chunks[0] : Y.mergeUpdates(chunks);
-    void this.client.sendTeamspaceYjs?.({
+
+    // Use state-vector diff on first flush after join/reconnect so NO local clock (e.g. clock 0..1) is ever skipped!
+    let payloadBytes: Uint8Array;
+    if (this.needsVectorCatchup) {
+      payloadBytes = this.serverStateVector
+        ? Y.encodeStateAsUpdate(this.doc, this.serverStateVector)
+        : Y.encodeStateAsUpdate(this.doc);
+      this.needsVectorCatchup = false;
+      if (payloadBytes.length <= 2 && chunks.length === 0) return;
+    } else {
+      if (chunks.length === 0) return;
+      payloadBytes = chunks.length === 1 ? chunks[0] : Y.mergeUpdates(chunks);
+    }
+
+    const ok = await this.client.sendTeamspaceYjs?.({
       type: 'yjs:update',
       path: this.notePath,
-      update: uint8ArrayToBase64(merged),
+      update: uint8ArrayToBase64(payloadBytes),
     });
+    if (!ok && !this.destroyed) {
+      this.needsVectorCatchup = true;
+      if (chunks.length > 0) {
+        this.pendingLocalUpdates.unshift(...chunks);
+      }
+    }
   }
 
   private handleLocalAwarenessUpdate = (
@@ -247,6 +277,7 @@ export class TeamspaceYjsProvider {
     if (this.destroyed) return;
 
     if (event.type === 'yjs:ws-reconnected') {
+      this.needsVectorCatchup = true;
       void this.joinRoom();
       return;
     }
@@ -263,10 +294,15 @@ export class TeamspaceYjsProvider {
       this.initialized = true;
       try {
         const bytes = base64ToUint8Array(event.state);
+        this.serverStateVector = Y.encodeStateVectorFromUpdate(bytes);
+        this.needsVectorCatchup = true;
         Y.applyUpdate(this.doc, bytes, 'remote-sync');
         this.onRemoteUpdate?.();
       } catch {
         // ignore malformed frame
+      }
+      if (!this.readOnly && this.pendingLocalUpdates.length > 0) {
+        void this.flushLocalUpdates();
       }
       // Share our cursor after sync
       this.scheduleAwarenessBroadcast();

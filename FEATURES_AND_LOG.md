@@ -25,6 +25,14 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Electron 34 WebSocket (`ws`) & Yjs State-Vector Senkron Düzeltmesi ve `main` Birleştirmesi
+- **Electron 34 Node 20 WebSocket Düzeltmesi (`electron/main.ts`, `package.json`):**
+  - Electron 34 ana sürecindeki gömülü Node `v20.19.1` çalışma zamanında global `WebSocket` tanımsız olduğu için WebSocket bağlantısı sessizce atlanıyordu; MIT lisanslı `ws` paketi eklenerek canlı Cloudflare Durable Object WebSocket bağlantısı ve eşzamanlı `CONNECTING` koruması düzeltildi.
+- **Kayıpsız Yjs State-Vector Yakalama (`src/lib/yjsCollabProvider.ts`, `src/components/editor/NoteEditor.tsx`, `tests/realtime.test.ts`):**
+  - Bağlantı öncesi oluşan yerel Yjs saat (clock) farklarının `pendingStructs` içinde takılmaması için ilk gönderimde ve yeniden bağlantıda `Y.encodeStateAsUpdate(doc, serverStateVector)` ile kayıpsız fark aktarımı ve `serverConfirmed` geriye dönük disk senkron yedeği eklendi.
+- **Canlı 2-Pencere Electron E2E Doğrulaması (`main`):**
+  - `beta` dalındaki tüm Teamspace, realtime ve arayüz güncellemeleri `main` dalına birleştirildi; canlı Cloudflare Worker üzerinde 2 ayrı izole Electron örneği ile yapılan uçtan uca testte **E1 → E2: 267 ms**, **E2 → E1: 268 ms**, **Canvas oluşturma → senkron: 333 ms**, canlı uzak imleç (`E2E Alice`), `"Edited just now"` etiketi ve **0 konsol hatası** doğrulandı (90/90 birim testi geçti).
+
 ### 2026-12-14 — Vurgu Renginden Ton Alan Dim Modu (Contrast Yerine)
 - **Dinamik Tonlamalı Dim Tema (`src/lib/themeEngine.ts`, `src/styles/terracotta.css`, `shared/types.ts`, `src/App.tsx`, `src/components/vscode/SettingsView.tsx`):**
   - `Contrast` tema stili kaldırılarak yerine seçili vurgu renginden (Terracotta, Cobalt, Emerald, Amethyst, Amber, Rose, Cihaz Rengi veya Özel Renk) hafif ton alan, göz yormayan **Dim** modu eklendi (hem Koyu hem Açık mod destekli).

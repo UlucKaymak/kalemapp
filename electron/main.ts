@@ -13,6 +13,7 @@ import {
   systemPreferences,
 } from 'electron';
 import chokidar, { type FSWatcher } from 'chokidar';
+import WsClient from 'ws';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -200,7 +201,7 @@ let teamspaceSyncQueued: {
   includeAssets?: boolean;
 } | null = null;
 let teamspaceLastError: string | undefined;
-let teamspaceWs: WebSocket | null = null;
+let teamspaceWs: WsClient | null = null;
 let teamspaceWsSpaceId = '';
 let teamspaceWsConnected = false;
 let teamspaceWsReconnectTimer: NodeJS.Timeout | null = null;
@@ -931,13 +932,16 @@ async function connectTeamspaceWebSocket(): Promise<void> {
     disconnectTeamspaceWebSocket();
     return;
   }
-  if (teamspaceWs && teamspaceWsSpaceId === ctx.spaceId && teamspaceWsConnected) {
+  if (
+    teamspaceWs &&
+    teamspaceWsSpaceId === ctx.spaceId &&
+    (teamspaceWsConnected || teamspaceWs.readyState === WsClient.CONNECTING)
+  ) {
     return;
   }
   if (teamspaceWs && teamspaceWsSpaceId !== ctx.spaceId) {
     disconnectTeamspaceWebSocket();
   }
-  if (typeof WebSocket === 'undefined') return;
 
   const tokenRes = await ensureHomeserverToken(ctx.apiUrl);
   if (!tokenRes.ok || !tokenRes.token) return;
@@ -946,11 +950,11 @@ async function connectTeamspaceWebSocket(): Promise<void> {
   const targetSpaceId = ctx.spaceId;
   const targetHost = ctx.host;
   try {
-    const ws = new WebSocket(wsEndpoint);
+    const ws = new WsClient(wsEndpoint);
     teamspaceWs = ws;
     teamspaceWsSpaceId = targetSpaceId;
 
-    ws.addEventListener('open', () => {
+    ws.on('open', () => {
       if (teamspaceWs !== ws) return;
       teamspaceWsConnected = true;
       teamspaceWsRetryAttempt = 0;
@@ -958,7 +962,7 @@ async function connectTeamspaceWebSocket(): Promise<void> {
       // Zero-cost edge keepalive: Cloudflare Hibernation auto-responds 'pong' with 0 DO wakeups / 0 requests
       if (teamspaceWsPingTimer) clearInterval(teamspaceWsPingTimer);
       teamspaceWsPingTimer = setInterval(() => {
-        if (teamspaceWs === ws && ws.readyState === 1) {
+        if (teamspaceWs === ws && ws.readyState === WsClient.OPEN) {
           try {
             ws.send('ping');
           } catch {
@@ -1005,9 +1009,9 @@ async function connectTeamspaceWebSocket(): Promise<void> {
       });
     });
 
-    ws.addEventListener('message', (event) => {
+    ws.on('message', (data) => {
       if (teamspaceWs !== ws) return;
-      const rawData = String(event.data || '');
+      const rawData = typeof data === 'string' ? data : data.toString('utf8');
       if (rawData === 'pong' || !rawData) return;
 
       let msg: Record<string, unknown>;
@@ -1121,8 +1125,8 @@ async function connectTeamspaceWebSocket(): Promise<void> {
       }, delayMs);
     };
 
-    ws.addEventListener('close', handleDrop);
-    ws.addEventListener('error', () => {
+    ws.on('close', handleDrop);
+    ws.on('error', () => {
       try {
         ws.close();
       } catch {
