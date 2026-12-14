@@ -1,17 +1,20 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   BaseConfig,
   BaseViewConfig,
   NoteFrontmatter,
   NoteSummary,
 } from '@shared/types';
+import { executeGoogleCalendarTwoWaySync } from '@shared/googleCalendarSync';
 import { stripInlineLinksToPlainText } from '@shared/frontmatter';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
+import { getVaultClient } from '@/lib/vaultClient';
 import { AppIcon } from '@/components/common/AppIcon';
 import { BaseDropdownSelect } from './BaseDropdownSelect';
 import { BaseInlineTitleEditor } from './BaseInlineTitleEditor';
 import { BADGE_STYLES, getOptionColors } from './BasePropertyCell';
+import { GoogleCalendarSyncPopover } from './GoogleCalendarSyncPopover';
 import {
   BaseRecordContextMenu,
   type BaseRecordContextMenuTarget,
@@ -22,6 +25,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Plus,
+  RefreshCw,
 } from 'lucide-react';
 
 const TR_MONTHS = [
@@ -81,6 +85,7 @@ export interface BaseCalendarViewProps {
     customTitle?: string
   ) => Promise<void>;
   onChangeView: (patch: Partial<BaseViewConfig>) => void;
+  onUpdateBaseConfig?: (config: BaseConfig) => Promise<void>;
 }
 
 export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
@@ -101,6 +106,7 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
   onUpdateNoteFrontmatter,
   onCreateRecord,
   onChangeView,
+  onUpdateBaseConfig,
 }) => {
   const { onOpenNote: workspaceOpenNote } = useWorkspace();
   const { locale } = useI18n();
@@ -111,6 +117,9 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
   const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
   const [dropDateStr, setDropDateStr] = useState<string | null>(null);
   const [showUnscheduled, setShowUnscheduled] = useState(false);
+  const [showGcalPopover, setShowGcalPopover] = useState(false);
+  const [autoSyncing, setAutoSyncing] = useState(false);
+  const autoSyncedBaseRef = useRef<string | null>(null);
   const [recordMenuTarget, setRecordMenuTarget] =
     useState<BaseRecordContextMenuTarget | null>(null);
   const [internalEditingId, setInternalEditingId] = useState<string | null>(null);
@@ -135,6 +144,71 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
   );
   const activeDateKey = activeDateProp?.key || view.dateProperty || 'dueDate';
   const canMutateDate = !readOnly && activeDateProp?.type !== 'created_time';
+
+  useEffect(() => {
+    const syncCfg = base.googleCalendarSync;
+    if (
+      inline ||
+      readOnly ||
+      !syncCfg?.enabled ||
+      !syncCfg?.autoSync ||
+      !syncCfg?.calendarId
+    ) {
+      return;
+    }
+    const syncKey = `${base.id}::${syncCfg.calendarId}`;
+    if (autoSyncedBaseRef.current === syncKey) return;
+
+    const gcalApi = getVaultClient().googleCalendar;
+    if (!gcalApi) return;
+
+    let cancelled = false;
+    autoSyncedBaseRef.current = syncKey;
+
+    (async () => {
+      try {
+        const status = await gcalApi.getStatus();
+        if (!status.connected || cancelled) return;
+        setAutoSyncing(true);
+        const meta = await gcalApi.getSyncMeta(base.id);
+        const result = await executeGoogleCalendarTwoWaySync({
+          base,
+          notes: records,
+          syncConfig: syncCfg,
+          lastSyncedAt: meta.lastSyncedAt,
+          listEvents: (p) => gcalApi.listEvents(p),
+          createEvent: (p) => gcalApi.createEvent(p),
+          updateEvent: (p) => gcalApi.updateEvent(p),
+          createNote: async (title, frontmatter) => {
+            await onCreateRecord(frontmatter, title);
+          },
+          updateNoteFrontmatter: (noteId, patch) =>
+            onUpdateNoteFrontmatter(noteId, patch),
+        });
+        if (!cancelled) {
+          await gcalApi.setSyncMeta(base.id, {
+            lastSyncedAt: result.syncedAt,
+            calendarId: syncCfg.calendarId,
+          });
+        }
+      } catch {
+        // Silent fail on background auto-sync; user can inspect via manual popover
+      } finally {
+        if (!cancelled) setAutoSyncing(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    base,
+    inline,
+    readOnly,
+    records,
+    onCreateRecord,
+    onUpdateNoteFrontmatter,
+  ]);
 
   const colorSourceProp = useMemo(
     () =>
@@ -273,6 +347,50 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
                     : `Tarihsiz (${unscheduled.length})`}
                 </span>
               </button>
+            )}
+
+            {!inline && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowGcalPopover((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[11.5px] transition cursor-pointer outline-none ${
+                    base.googleCalendarSync?.enabled
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500 font-medium'
+                      : 'border-[var(--vsc-border)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                  }`}
+                  title={
+                    isEn
+                      ? 'Two-way Google Calendar Sync'
+                      : 'İki Yönlü Google Calendar Senkronizasyonu'
+                  }
+                >
+                  <RefreshCw
+                    size={11}
+                    className={autoSyncing ? 'animate-spin' : ''}
+                  />
+                  <span>
+                    {base.googleCalendarSync?.enabled
+                      ? base.googleCalendarSync.calendarName || 'Google Calendar'
+                      : 'Google Calendar'}
+                  </span>
+                </button>
+                {showGcalPopover && (
+                  <div className="absolute left-0 top-full mt-1.5 z-50">
+                    <GoogleCalendarSyncPopover
+                      base={base}
+                      records={records}
+                      dateProps={dateProps}
+                      activeDateKey={activeDateKey}
+                      readOnly={readOnly}
+                      onCreateRecord={onCreateRecord}
+                      onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
+                      onUpdateBaseConfig={onUpdateBaseConfig}
+                      onClose={() => setShowGcalPopover(false)}
+                    />
+                  </div>
+                )}
+              </div>
             )}
           </div>
 

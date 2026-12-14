@@ -25,6 +25,16 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — İki Yönlü Google Calendar Senkronizasyonu (Base ↔ Google Calendar)
+- **OAuth 2.0 Loopback + PKCE & REST API v3 (`electron/googleCalendarService.ts`, `electron/main.ts`, `electron/preload.ts`):**
+  - Harici sunucu maliyeti olmadan ücretsiz Google OAuth 2.0 (Loopback `127.0.0.1` + PKCE) akışı eklendi; erişim ve yenileme token'ları OS Keychain (`electron.safeStorage`) içinde şifreli saklanır ve otomatik yenilenir.
+  - Her kullanıcı (Teamspace üyeleri dahil) kendi Google hesabını bağlayabilir ve dilerse ücretsiz kendi Google Desktop OAuth Client ID'sini Ayarlar'dan tanımlayabilir (`KALEMLIQUE_GOOGLE_CLIENT_ID` ortam değişkeni desteğiyle birlikte).
+- **İki Yönlü Eşitleme Motoru (`shared/googleCalendarSync.ts`, `shared/types.ts`, `shared/baseEngine.ts`):**
+  - Seçili `.base` veritabanındaki tarih alanlarını (`dateProperty`, isteğe bağlı `endDateProperty`) ve `google_event_id` frontmatter eşlemesini kullanarak Google Calendar ↔ Base notları arasında iki yönlü oluşturma/güncelleme yapar.
+  - Uzakta iptal edilen (`cancelled`) etkinlikler notu silmek yerine tarih ve `google_event_id` alanlarını temizleyerek veri kaybını önler; `lastSyncedAt` meta verisi cihaz bazlı (`gcal-sync-meta.json`) tutularak Teamspace Yjs çakışmaları engellenir.
+- **Arayüz & Testler (`GoogleCalendarSettingsSection.tsx`, `GoogleCalendarSyncPopover.tsx`, `BaseCalendarView.tsx`, `SettingsView.tsx`, `tests/googleCalendarSync.test.ts`):**
+  - Ayarlar'a **Google Calendar** sekmesi, `BaseCalendarView` araç çubuğuna ise takvim seçimi, otomatik eşitleme ve anlık senkronizasyon açılır menüsü eklendi; 7 yeni birim testi (`vitest`) ile doğrulandı.
+
 ### 2026-12-15 — Çözünürlükten Bağımsız Blok-Çapalı & Dünya-Uzayı Ink Mimarisi
 - **Notlar için Blok-Çapalı Ink (`InkStrokeAnchor`):** `shared/types.ts` (`InkStrokeAnchor`) ve `src/lib/inkEngine.ts` (`collectHostInkAnchors`, `findBestAnchorForStroke`, `resolveStrokeAnchorOffset`) ile Not üzerindeki her çizim altındaki başlık (`note:header`), özellikler (`note:properties`) veya ProseMirror paragrafına (`pm:*` + normalize metin parmak izi) çapalanır. 4K, dizüstü, Side Peek, Split View, Standart/Tam Genişlik geçişlerinde ve üst kısma yeni paragraf eklendiğinde çizimler ilgili metinle piksel doğruluğunda birlikte hareket eder; sağ kenar notları blok sağ kenarına kilitlenir.
 - **Base Kart/Satır Çapalama:** Table, Board, Gallery, List ve Calendar görünümlerindeki mevcut `data-inline-base-record-id` öğelerine otomatik bağlanan çizimler, farklı ekranlarda ızgara sütun sayısı değiştiğinde kartı takip eder; filtreyle gizlenen kartın çizimi başka kartın üstünde havada kalmak yerine temiz biçimde gizlenir.

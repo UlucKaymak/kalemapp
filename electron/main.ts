@@ -21,6 +21,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { slugifyHandle } from '../shared/frontmatter';
 import { buildApplicationMenu } from './appMenu';
+import { GoogleCalendarService } from './googleCalendarService';
 import {
   loadCachedAppIcon,
   persistAndApplyOsAppIcon,
@@ -4233,6 +4234,65 @@ function resetTeamspaceSessionForVaultSwitch(): void {
   // Encrypted Secret Store (OS Keychain / DPAPI via electron.safeStorage)
   ipcMain.handle('secrets:available', async () =>
     safeStorage.isEncryptionAvailable()
+  );
+
+  // Google Calendar OAuth & REST API v3 Service
+  const googleCalendarService = new GoogleCalendarService({
+    secrets: {
+      read: readSecretValue,
+      write: writeSecretValue,
+      del: deleteSecretValue,
+    },
+    userDataPath: app.getPath('userData'),
+  });
+
+  ipcMain.handle('gcal:status', async () => googleCalendarService.getStatus());
+  ipcMain.handle(
+    'gcal:save-client-config',
+    async (_event, config: { clientId: string; clientSecret?: string }) =>
+      googleCalendarService.saveClientConfig(config)
+  );
+  ipcMain.handle('gcal:connect', async () => googleCalendarService.connect());
+  ipcMain.handle('gcal:disconnect', async () =>
+    googleCalendarService.disconnect()
+  );
+  ipcMain.handle('gcal:list-calendars', async () =>
+    googleCalendarService.listCalendars()
+  );
+  ipcMain.handle(
+    'gcal:list-events',
+    async (
+      _event,
+      params: { calendarId: string; timeMin?: string; timeMax?: string }
+    ) => googleCalendarService.listEvents(params)
+  );
+  ipcMain.handle(
+    'gcal:create-event',
+    async (_event, params: { calendarId: string; event: any }) =>
+      googleCalendarService.createEvent(params)
+  );
+  ipcMain.handle(
+    'gcal:update-event',
+    async (
+      _event,
+      params: { calendarId: string; eventId: string; event: any }
+    ) => googleCalendarService.updateEvent(params)
+  );
+  ipcMain.handle(
+    'gcal:delete-event',
+    async (_event, params: { calendarId: string; eventId: string }) =>
+      googleCalendarService.deleteEvent(params)
+  );
+  ipcMain.handle('gcal:get-sync-meta', async (_event, baseId: string) =>
+    googleCalendarService.getSyncMeta(baseId)
+  );
+  ipcMain.handle(
+    'gcal:set-sync-meta',
+    async (
+      _event,
+      baseId: string,
+      meta: { lastSyncedAt?: string; calendarId?: string }
+    ) => googleCalendarService.setSyncMeta(baseId, meta)
   );
 
   ipcMain.handle('secrets:set', async (_event, key: string, value: string) => {

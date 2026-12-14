@@ -237,6 +237,21 @@ const api: KalemAPI = {
       ipcRenderer.removeListener('vault:changed', listener);
     };
   },
+  googleCalendar: {
+    getStatus: () => ipcRenderer.invoke('gcal:status'),
+    saveClientConfig: (config) =>
+      ipcRenderer.invoke('gcal:save-client-config', config),
+    connect: () => ipcRenderer.invoke('gcal:connect'),
+    disconnect: () => ipcRenderer.invoke('gcal:disconnect'),
+    listCalendars: () => ipcRenderer.invoke('gcal:list-calendars'),
+    listEvents: (params) => ipcRenderer.invoke('gcal:list-events', params),
+    createEvent: (params) => ipcRenderer.invoke('gcal:create-event', params),
+    updateEvent: (params) => ipcRenderer.invoke('gcal:update-event', params),
+    deleteEvent: (params) => ipcRenderer.invoke('gcal:delete-event', params),
+    getSyncMeta: (baseId) => ipcRenderer.invoke('gcal:get-sync-meta', baseId),
+    setSyncMeta: (baseId, meta) =>
+      ipcRenderer.invoke('gcal:set-sync-meta', baseId, meta),
+  },
 };
 
 contextBridge.exposeInMainWorld('kalem', api);

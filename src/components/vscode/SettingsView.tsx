@@ -41,6 +41,7 @@ import {
   type NewPageButtonSlot,
 } from '@/lib/interfacePrefs';
 import type { NoteTemplateSettings } from '@/lib/noteTemplates';
+import { GoogleCalendarSettingsSection } from './GoogleCalendarSettingsSection';
 import { ProfileSettingsSection } from './ProfileSettingsSection';
 import { TeamSettingsSection } from './TeamSettingsSection';
 import { TemplateSettingsSection } from './TemplateSettingsSection';
@@ -68,6 +69,7 @@ import {
   type SearchableSettingsCategory,
 } from '@/lib/settingsSearch';
 import {
+  Calendar,
   Check,
   ChevronDown,
   FileCode2,
@@ -100,6 +102,7 @@ export type SettingsCategory =
   | 'team'
   | 'interface'
   | 'templates'
+  | 'integrations'
   | 'shortcuts'
   | 'updates';
 
@@ -553,6 +556,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       id: 'templates',
       label: locale === 'en' ? 'Note Templates' : 'Not Şablonları',
       icon: FileCode2,
+    },
+    {
+      id: 'integrations',
+      label: 'Google Calendar',
+      icon: Calendar,
     },
     { id: 'shortcuts', label: t('settings.cat.shortcuts'), icon: Keyboard },
     { id: 'updates', label: t('settings.cat.updates'), icon: RefreshCw },
@@ -1616,6 +1624,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onResetAll={onResetTemplateSettings}
               onCreateNoteFromTemplate={onCreateNoteFromTemplate}
             />
+          )}
+
+          {category === 'integrations' && (
+            <GoogleCalendarSettingsSection locale={locale} />
           )}
 
           {category === 'profile' && vaultIdentity && (
