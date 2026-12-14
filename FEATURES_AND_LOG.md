@@ -25,9 +25,10 @@
 
 ## Geliştirme Günlüğü
 
-### 2026-12-14 — Ayarlar Kategori Sıralaması Güncellemesi
-- **Ayarlar Sol Menüsü (`src/components/vscode/SettingsView.tsx`):**
+### 2026-12-14 — Ayarlar Kategori Sıralaması & Tekilleştirme Güncellemesi
+- **Ayarlar Arayüzü (`src/components/vscode/SettingsView.tsx`, `src/lib/i18n.tsx`):**
   - Ayarlar sekmesindeki kategori sırası `Workbench` → `Vault` → `Interface` → `Templates` → `Shortcuts` → `Updates` olacak şekilde güncellendi.
+  - Ayarlar üst başlığındaki yinelenen **Ayarlar Klasörünü Aç** (`userData`) butonu kaldırıldı; kullanıcı ayarları klasörü bölümü yalnızca **Vault** sekmesi içinde bırakıldı.
 
 ### 2026-12-14 — İmzasız (Unsigned) Beta Kurulum Rehberi & Opsiyonel Notarization Hazırlığı
 - **Release Workflow & Güncelleme Arayüzü (`.github/workflows/release.yml`, `src/components/vscode/UpdateSettingsSection.tsx`):**

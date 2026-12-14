@@ -345,18 +345,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <h1 className="text-lg font-semibold text-[var(--text-primary)]">
               {t('settings.title')}
             </h1>
-            {onOpenUserDataFolder && (
-              <button
-                type="button"
-                disabled={!userDataPath}
-                onClick={() => onOpenUserDataFolder()}
-                title={userDataPath || t('settings.userData.browserUnavailable')}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
-              >
-                <FolderOpen size={13} />
-                <span>{t('settings.userData.openHeaderButton')}</span>
-              </button>
-            )}
           </div>
           <div className="relative">
             <Search
