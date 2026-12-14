@@ -22,6 +22,7 @@ import { KalemLink } from './extensions/KalemLink';
 import { LinkTypeIcon } from '@/components/common/LinkTypeIcon';
 import {
   containsMarkdownTable,
+  convertPastedKalemMarkdownToHtml,
   flattenListsToBlocksHtml,
   markdownToNotionHtml,
   parseMarkdownTableHeaderPair,
@@ -1541,6 +1542,23 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           return true;
         }
 
+        // Convert pasted `[[Page]]`, `![[Base]]`, and `@[Member](member:handle)` links into live nodes
+        if (
+          currentEditor &&
+          !currentEditor.isDestroyed &&
+          plainText &&
+          !currentEditor.isActive('codeBlock') &&
+          !htmlText.includes('data-type="wikilink"') &&
+          !htmlText.includes('data-type="mention"')
+        ) {
+          const linkHtml = convertPastedKalemMarkdownToHtml(plainText, { flatLists: true });
+          if (linkHtml) {
+            event.preventDefault();
+            currentEditor.chain().focus().insertContent(linkHtml).run();
+            return true;
+          }
+        }
+
         // Effortless URL paste: insert clickable link and show floating Bookmark / Embed action pill
         const pastedUrl = isSingleHttpUrl(plainText);
         if (
@@ -2265,7 +2283,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const lines = recs.map((r) => {
       if (r.isMember) {
         const member = workspaceMembers.find((m) => m.id === r.id);
-        return member ? `@${member.name}` : `[[${r.id}]]`;
+        return member ? `@[${member.name}](member:${member.handle})` : `[[${r.id}]]`;
       }
       const found = allNotes.find((n) => n.id === r.id);
       return found ? `[[${found.title || found.name}]]` : `[[${r.id}]]`;

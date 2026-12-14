@@ -18,6 +18,7 @@ import {
 } from '../src/components/editor/blockOps';
 import { matchTurnIntoDigitEvent } from '../src/components/editor/extensions/NotionShortcuts';
 import {
+  convertPastedKalemMarkdownToHtml,
   flattenListsToBlocksHtml,
   markdownToNotionHtml,
   tiptapDocToMarkdown,
@@ -417,5 +418,33 @@ describe('Notion keyboard block operations (move & duplicate)', () => {
         code: 'Digit1',
       })
     ).toBeNull();
+  });
+});
+
+describe('Pasted wikilinks & mentions conversion', () => {
+  it('converts multi-line copied wikilinks into separate live wikilink paragraphs', () => {
+    const html = convertPastedKalemMarkdownToHtml(
+      '[[Kardiya: Chapter 1]]\n[[The Tales of the Trade - VA]]'
+    );
+    expect(html).not.toBeNull();
+    expect(html).toContain('data-type="wikilink"');
+    expect(html).toContain('data-target="Kardiya: Chapter 1"');
+    expect(html).toContain('data-target="The Tales of the Trade - VA"');
+    expect((html!.match(/<p>/g) || []).length).toBe(2);
+  });
+
+  it('keeps single-line wikilinks inline without wrapping in a paragraph', () => {
+    const html = convertPastedKalemMarkdownToHtml('See [[Kardiya: Chapter 1]] now');
+    expect(html).toBe(
+      'See <span data-type="wikilink" data-target="Kardiya: Chapter 1" data-label="Kardiya: Chapter 1">Kardiya: Chapter 1</span> now'
+    );
+  });
+
+  it('converts pasted member mentions into live mention spans and ignores plain text', () => {
+    const html = convertPastedKalemMarkdownToHtml('@[UlucKaymak](member:uluckaymak10)');
+    expect(html).toContain('data-type="mention"');
+    expect(html).toContain('data-mention-kind="member"');
+    expect(html).toContain('data-mention-id="uluckaymak10"');
+    expect(convertPastedKalemMarkdownToHtml('Just regular plain text')).toBeNull();
   });
 });

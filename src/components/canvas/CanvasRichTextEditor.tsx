@@ -58,7 +58,11 @@ import { useWorkspace } from '@/context/WorkspaceContext';
 import { extractClipboardFiles, uploadImageFileToAsset } from '@/lib/clipboardImage';
 import { useI18n } from '@/lib/i18n';
 import { resolveBaseByTarget, resolveNoteByTarget } from '@shared/frontmatter';
-import { markdownToHtml, tiptapDocToMarkdown } from '@/lib/markdown';
+import {
+  convertPastedKalemMarkdownToHtml,
+  markdownToHtml,
+  tiptapDocToMarkdown,
+} from '@/lib/markdown';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
   Bold,
@@ -306,20 +310,39 @@ const CanvasActiveRichEditor: React.FC<{
       },
       handlePaste: (_view, event) => {
         const imgs = extractClipboardFiles(event.clipboardData, { imagesOnly: true });
-        if (imgs.length === 0) return false;
-        event.preventDefault();
-        imgs.forEach((file) => {
-          void (async () => {
-            if (!editor || editor.isDestroyed) return;
-            const saved = await uploadImageFileToAsset(file, saveAsset, 'pasted');
-            editor
-              .chain()
-              .focus()
-              .insertImageBlock({ src: saved.relativePath, alt: saved.fileName })
-              .run();
-          })();
-        });
-        return true;
+        if (imgs.length > 0) {
+          event.preventDefault();
+          imgs.forEach((file) => {
+            void (async () => {
+              if (!editor || editor.isDestroyed) return;
+              const saved = await uploadImageFileToAsset(file, saveAsset, 'pasted');
+              editor
+                .chain()
+                .focus()
+                .insertImageBlock({ src: saved.relativePath, alt: saved.fileName })
+                .run();
+            })();
+          });
+          return true;
+        }
+        const plainText = event.clipboardData?.getData('text/plain') || '';
+        const htmlText = event.clipboardData?.getData('text/html') || '';
+        if (
+          editor &&
+          !editor.isDestroyed &&
+          plainText &&
+          !editor.isActive('codeBlock') &&
+          !htmlText.includes('data-type="wikilink"') &&
+          !htmlText.includes('data-type="mention"')
+        ) {
+          const linkHtml = convertPastedKalemMarkdownToHtml(plainText, { flatLists: false });
+          if (linkHtml) {
+            event.preventDefault();
+            editor.chain().focus().insertContent(linkHtml).run();
+            return true;
+          }
+        }
+        return false;
       },
       handleClick: (_view, _pos, event) => {
         const targetEl = event.target as HTMLElement | null;

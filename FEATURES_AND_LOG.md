@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Yapıştırılan `[[Sayfa]]`, `![[Base]]` ve `@[Üye]` Bağlantılarının Canlı Node Olarak Dönüştürülmesi
+- **`src/lib/markdown.ts`, `NoteEditor.tsx`, `CanvasRichTextEditor.tsx`, `tests/notionEditor.test.ts`:**
+  - `convertPastedKalemMarkdownToHtml` eklendi ve editör `handlePaste` akışına bağlandı: kopyalanan `[[Kardiya: Chapter 1]]` gibi sayfa bağlantıları, `![[Base]]` gömmeleri ve `@[Üye](member:handle)` mention’ları yapıştırıldığında artık düz yazı yerine doğrudan tıklanabilir canlı **Wikilink / Mention / Inline Base** düğümlerine dönüştürülüyor (çok satırlı bağlantılar ayrı paragraflar halinde, tek satırlılar ise satır içi korunuyor).
+  - Inline Base seçili öğe kopyalama (`⌘C`) akışında üye bağlantıları da `@[Ad](member:handle)` formatına geçirildi; 3 yeni birim testi eklendi.
+
 ### 2026-12-14 — Tüm Görsel Yükleme Alanlarında Kopyala-Yapıştır (`⌘V` / Clipboard) Desteği
 - **`src/lib/clipboardImage.ts` (Yeni Ortak Yardımcı):**
   - `extractClipboardFiles`, `readImageFromClipboard` (`navigator.clipboard.read()`), `fileToDataUrl` ve `uploadImageFileToAsset` eklendi. macOS/Windows Electron ortamında `clipboardData.files` boş kalıp görselin yalnızca `clipboardData.items` içinde geldiği durumları da (ekran görüntüsü, tarayıcıdan "Resmi Kopyala" vb.) çift yükleme yapmadan güvenilir biçimde yakalar.

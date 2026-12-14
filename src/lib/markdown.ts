@@ -706,6 +706,54 @@ export function markdownToNotionHtml(markdown: string): string {
   return markdownToHtml(markdown, { flatLists: true });
 }
 
+const PASTED_KALEM_TOKEN_RE =
+  /!?\[\[[^\]\r\n]+\]\]|@\[[^\]\r\n]+\]\((?:member|date|base):[^)\r\n]+\)/;
+const STANDALONE_KALEM_LINK_LINE_RE =
+  /^\s*(?:!?\[\[[^\]\r\n]+\]\]|@\[[^\]\r\n]+\]\((?:member|date|base):[^)\r\n]+\))\s*$/;
+
+/**
+ * Converts pasted plain text containing Kalemlique wikilinks (`[[Page]]`, `![[Base]]`)
+ * or mentions (`@[Name](member:handle)`) into live TipTap HTML nodes.
+ * Returns null if the pasted text contains no Kalemlique link/mention syntax.
+ */
+export function convertPastedKalemMarkdownToHtml(
+  plainText: string,
+  options?: { flatLists?: boolean }
+): string | null {
+  if (!plainText || !PASTED_KALEM_TOKEN_RE.test(plainText)) return null;
+  const trimmed = plainText.trim();
+  if (!trimmed) return null;
+
+  // Single-line inline paste (not a block embed `![[...]]`) -> keep inline without wrapping in <p>
+  if (!plainText.includes('\n') && !/^\s*!\[\[/.test(plainText)) {
+    const escaped = plainText
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    return replaceInlineTokensOutsideCode(escaped);
+  }
+
+  // Multi-line paste: keep consecutive standalone `[[Page]]` / `@[Member](member:...)` lines
+  // as separate paragraphs instead of collapsing single newlines into one paragraph.
+  const rawLines = plainText.replace(/\r\n/g, '\n').split('\n');
+  const normalizedLines: string[] = [];
+  for (let i = 0; i < rawLines.length; i++) {
+    const line = rawLines[i];
+    normalizedLines.push(line);
+    const next = rawLines[i + 1];
+    if (
+      next !== undefined &&
+      STANDALONE_KALEM_LINK_LINE_RE.test(line) &&
+      STANDALONE_KALEM_LINK_LINE_RE.test(next)
+    ) {
+      normalizedLines.push('');
+    }
+  }
+  return markdownToHtml(normalizedLines.join('\n'), {
+    flatLists: options?.flatLists ?? true,
+  });
+}
+
 // ---------- ProseMirror Document -> Clean Markdown Serializer ----------
 
 function serializeInlineContent(node: PMNode): string {
