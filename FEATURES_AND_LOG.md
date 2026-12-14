@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Canvas'ta Tıkla-Sürükle (Click & Drag) ile Şekil ve Çerçeve Oluşturma
+- **`src/components/canvas/CanvasView.tsx`:**
+  - Şekil (`R`) ve Çerçeve/Grup (`G`) araçları artık tıkla-sürükle ile anlık canlı önizleme ve `W × H` boyut rozeti göstererek çizilebilir (`Shift` ile tam kare, `Alt` ile merkezden dışa çizim; sürüklemeden tek tık yine varsayılan boyutta oluşturur).
+  - Oluşturma araçları aktifken mevcut bir Çerçevenin içinden başlayarak doğrudan içine yeni şekil veya metin çizilebilir; şekiller için minimum boyut `40×28px` seviyesine indirilerek UI buton/rozet prototiplemesi kolaylaştırıldı.
+
 ### 2026-12-15 — Canvas Objeleri Miro Görünümüne Geçirildi (Arka Plansız Metin + Flat & Outlinesız Şekiller)
 - **`src/components/canvas/CanvasView.tsx`, `src/styles/terracotta.css`, `CANVAS_AI_GUIDE.md`:**
   - **Arka Plansız Metin (`T`):** Varsayılan (`default`) metin düğümleri artık tamamen şeffaf, kenarlıksız ve gölgesiz olarak doğrudan kanvas üzerine yazılır (yalnızca hover/seçimde ince çerçeve belirir); renk seçildiğinde düz (flat) dolgulu olur ve seçim çubuğundaki `Ban` swatch'ı ile tek tıkla tekrar arka plansız yapılabilir.

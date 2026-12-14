@@ -414,6 +414,13 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     width: number;
     height: number;
   } | null>(null);
+  const [drawingBox, setDrawingBox] = useState<{
+    kind: 'shape' | 'group';
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  } | null>(null);
   const [activeStroke, setActiveStroke] = useState<CanvasStroke | null>(null);
   const [erasingStrokeIds, setErasingStrokeIds] = useState<Set<string>>(() => new Set());
   const [croppingImageNodeId, setCroppingImageNodeId] = useState<string | null>(null);
@@ -1408,7 +1415,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           width: 180,
           height: 96,
           color: '5',
-          text: isEn ? 'Step' : 'Adım',
+          text: '',
         };
       } else if (kind === 'group') {
         node = {
@@ -1674,7 +1681,112 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
     const world = screenToWorld(e.clientX, e.clientY);
 
-    if (!readOnly && (tool === 'text' || tool === 'sticky' || tool === 'shape' || tool === 'group' || tool === 'link')) {
+    // Click-and-drag creation for Shape (Rectangle) & Frame/Group (Figma/Miro style)
+    if (!readOnly && (tool === 'shape' || tool === 'group')) {
+      e.preventDefault();
+      exitInlineEdit();
+      const activeKind: 'shape' | 'group' = tool;
+      const startPt = world;
+      let dragged = false;
+      let latestRect = {
+        x: Math.round(startPt.x),
+        y: Math.round(startPt.y),
+        width: 0,
+        height: 0,
+      };
+
+      const computeRect = (ev: PointerEvent) => {
+        const cur = screenToWorld(ev.clientX, ev.clientY);
+        let dx = cur.x - startPt.x;
+        let dy = cur.y - startPt.y;
+        if (ev.shiftKey) {
+          const side = Math.max(Math.abs(dx), Math.abs(dy));
+          dx = Math.sign(dx || 1) * side;
+          dy = Math.sign(dy || 1) * side;
+        }
+        if (ev.altKey) {
+          const w = Math.round(Math.abs(dx) * 2);
+          const h = Math.round(Math.abs(dy) * 2);
+          return {
+            x: Math.round(startPt.x - w / 2),
+            y: Math.round(startPt.y - h / 2),
+            width: w,
+            height: h,
+          };
+        }
+        return {
+          x: Math.round(Math.min(startPt.x, startPt.x + dx)),
+          y: Math.round(Math.min(startPt.y, startPt.y + dy)),
+          width: Math.round(Math.abs(dx)),
+          height: Math.round(Math.abs(dy)),
+        };
+      };
+
+      const onMove = (ev: PointerEvent) => {
+        const next = computeRect(ev);
+        if (!dragged && Math.max(next.width, next.height) < 8) return;
+        dragged = true;
+        latestRect = next;
+        setDrawingBox({ kind: activeKind, ...next });
+      };
+
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        setDrawingBox(null);
+
+        if (!dragged) {
+          createNodeAt(activeKind, startPt.x, startPt.y);
+          return;
+        }
+
+        const minW = activeKind === 'group' ? 120 : 40;
+        const minH = activeKind === 'group' ? 90 : 28;
+        const finalW = Math.max(minW, latestRect.width);
+        const finalH = Math.max(minH, latestRect.height);
+
+        const newNode: CanvasNode =
+          activeKind === 'group'
+            ? {
+                id: genId('group'),
+                type: 'group',
+                x: latestRect.x,
+                y: latestRect.y,
+                width: finalW,
+                height: finalH,
+                color: 'default',
+                label: isEn ? 'Frame' : 'Çerçeve',
+              }
+            : {
+                id: genId('shape'),
+                type: 'shape',
+                shape: 'rounded',
+                x: latestRect.x,
+                y: latestRect.y,
+                width: finalW,
+                height: finalH,
+                color: '5',
+                text: '',
+              };
+
+        commitData((prev) => ({
+          ...prev,
+          nodes:
+            activeKind === 'group'
+              ? [newNode, ...prev.nodes]
+              : [...prev.nodes, newNode],
+        }));
+        setSelectedNodeIds([newNode.id]);
+        setSelectedEdgeId(null);
+        setTool('select');
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      return;
+    }
+
+    if (!readOnly && (tool === 'text' || tool === 'sticky' || tool === 'link')) {
       createNodeAt(tool, world.x, world.y);
       return;
     }
@@ -1846,7 +1958,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     e: React.PointerEvent,
     node: CanvasNode
   ) => {
-    if (tool === 'pan' || spacePressed || tool === 'draw') return;
+    // Let pan, draw, and creation tools (shape/frame/text/sticky/note/link) pass through to canvas so you can draw inside Frames!
+    if (spacePressed || (tool !== 'select' && tool !== 'connect')) return;
     if (e.button !== 0) return;
     e.stopPropagation();
     setContextMenu(null);
@@ -2027,8 +2140,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     const startH = node.height;
     const aspect = startW / Math.max(1, startH);
     const isImageNode = node.type === 'image';
-    const minW = 110;
-    const minH = 64;
+    const minW = node.type === 'shape' ? 40 : 110;
+    const minH = node.type === 'shape' ? 28 : 64;
     const snapshotBefore = data;
     let moved = false;
 
@@ -3818,6 +3931,37 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
               </div>
             );
           })}
+
+          {/* Live Click-and-Drag Creation Preview (Rectangle / Shape / Frame) */}
+          {drawingBox && (
+            <div
+              style={{
+                left: drawingBox.x,
+                top: drawingBox.y,
+                width: Math.max(4, drawingBox.width),
+                height: Math.max(4, drawingBox.height),
+                backgroundColor:
+                  drawingBox.kind === 'shape'
+                    ? getColorMeta('5').flatBg
+                    : 'var(--vsc-sidebar-bg)',
+              }}
+              className={`absolute pointer-events-none z-30 rounded-[10px] ring-2 ring-[var(--accent)] ${
+                drawingBox.kind === 'group'
+                  ? 'border border-[var(--vsc-border-strong)] opacity-75'
+                  : 'opacity-85'
+              }`}
+            >
+              <div
+                style={{
+                  transform: `translateX(-50%) scale(${handleScale})`,
+                  transformOrigin: 'top center',
+                }}
+                className="absolute -bottom-7 left-1/2 px-1.5 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-[10px] font-mono-code font-semibold whitespace-nowrap shadow-sm"
+              >
+                {drawingBox.width} × {drawingBox.height}
+              </div>
+            </div>
+          )}
 
           {/* World-Space Marquee Selection Box */}
           {marquee && (
