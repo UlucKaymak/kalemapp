@@ -58,11 +58,9 @@ export function loadCachedAppIcon(userDataPath: string): NativeImage | undefined
   const state = readStateSync(userDataPath);
   if (!state || state.enabled === false) return undefined;
   const candidate =
-    process.platform === 'win32' && state.icoPath && fs.existsSync(state.icoPath)
-      ? state.icoPath
-      : state.pngPath && fs.existsSync(state.pngPath)
-        ? state.pngPath
-        : path.join(getIconDir(userDataPath), PNG_FILE_NAME);
+    state.pngPath && fs.existsSync(state.pngPath)
+      ? state.pngPath
+      : path.join(getIconDir(userDataPath), PNG_FILE_NAME);
   try {
     if (!fs.existsSync(candidate)) return undefined;
     const img = nativeImage.createFromPath(candidate);
@@ -296,25 +294,6 @@ export async function persistAndApplyOsAppIcon(
   await fsp.writeFile(pngPath, pngBuffer);
 
   let icoPath: string | undefined;
-  if (process.platform === 'win32') {
-    const icoName = `${ICO_PREFIX}${hash}.ico`;
-    icoPath = path.join(dir, icoName);
-    if (!fs.existsSync(icoPath)) {
-      const icoBuf = createMultiSizeIcoFromPng(pngBuffer);
-      await fsp.writeFile(icoPath, icoBuf);
-      // Clean up stale `.ico` files from previous accent colors
-      try {
-        const files = await fsp.readdir(dir);
-        for (const f of files) {
-          if (f.startsWith(ICO_PREFIX) && f.endsWith('.ico') && f !== icoName) {
-            await fsp.unlink(path.join(dir, f)).catch(() => {});
-          }
-        }
-      } catch {
-        // non-fatal
-      }
-    }
-  }
 
   await writeState(userDataPath, {
     enabled: options.syncOsBundle,
@@ -325,10 +304,9 @@ export async function persistAndApplyOsAppIcon(
   });
 
   if (options.syncOsBundle && app.isPackaged && hash !== lastAppliedOsHash) {
-    // Debounce OS bundle/shortcut icon writes (e.g. while dragging the custom color picker)
+    // Debounce OS bundle icon writes (e.g. while dragging the custom color picker)
     if (pendingOsTimer) clearTimeout(pendingOsTimer);
     const targetPng = pngPath;
-    const targetIco = icoPath;
     const targetHash = hash;
     pendingOsTimer = setTimeout(() => {
       pendingOsTimer = null;
@@ -336,9 +314,6 @@ export async function persistAndApplyOsAppIcon(
         .then(async () => {
           if (process.platform === 'darwin') {
             const ok = await applyMacBundleIcon(targetPng);
-            if (ok) lastAppliedOsHash = targetHash;
-          } else if (process.platform === 'win32' && targetIco) {
-            const ok = await applyWindowsShortcutIcons(targetIco);
             if (ok) lastAppliedOsHash = targetHash;
           }
         })
@@ -380,8 +355,6 @@ export async function resetOsAppIcon(userDataPath: string): Promise<boolean> {
     .then(async () => {
       if (process.platform === 'darwin') {
         await resetMacBundleIcon();
-      } else if (process.platform === 'win32') {
-        await resetWindowsShortcutIcons();
       }
     })
     .catch(() => {}));

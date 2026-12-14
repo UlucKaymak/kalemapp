@@ -4410,8 +4410,8 @@ function resetTeamspaceSessionForVaultSwitch(): void {
         if (img.isEmpty()) return false;
         const syncOsBundle = options?.syncOsBundle !== false;
 
-        // 1. Persist cached icon for instant boot + schedule OS bundle/shortcut sync
-        const saved = await persistAndApplyOsAppIcon(app.getPath('userData'), pngBuf, {
+        // 1. Persist cached icon for instant boot + schedule macOS bundle sync
+        await persistAndApplyOsAppIcon(app.getPath('userData'), pngBuf, {
           syncOsBundle,
         }).catch(() => null);
 
@@ -4419,11 +4419,7 @@ function resetTeamspaceSessionForVaultSwitch(): void {
         if (process.platform === 'darwin') {
           app.dock?.setIcon(img);
         } else if (mainWindow && !mainWindow.isDestroyed()) {
-          const winImg =
-            process.platform === 'win32' && saved?.icoPath
-              ? nativeImage.createFromPath(saved.icoPath)
-              : img;
-          mainWindow.setIcon(winImg.isEmpty() ? img : winImg);
+          mainWindow.setIcon(img);
         }
         return true;
       } catch {
@@ -4829,6 +4825,11 @@ if (!gotSingleInstanceLock) {
   });
 
   app.whenReady().then(async () => {
+    appendMainLog(
+      'info',
+      'startup',
+      `Booting Kalemlique v${app.getVersion()} (${process.platform}/${process.arch})`
+    );
     await initVault();
     installProductionCSP();
     installEmbedRefererSupport();
@@ -4874,6 +4875,7 @@ if (!gotSingleInstanceLock) {
     subscribeSystemAccentChanges();
     startTeamspaceBackgroundSync();
     createWindow();
+    appendMainLog('info', 'startup', 'Main window created');
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {
