@@ -253,12 +253,12 @@ export const MembersView: React.FC<MembersViewProps> = ({
             canManageTargetMember(vaultIdentity.effectivePermission, editingMember)
         );
 
-  // Open member drawer automatically if navigated directly to a specific member
+  // Open member page automatically if navigated directly to a specific member
   useEffect(() => {
     if (!highlightedMemberId) return;
     const found = members.find((m) => m.id === highlightedMemberId);
     if (found) {
-      openMemberModal(found);
+      void handleOpenMemberPage(found);
     }
   }, [highlightedMemberId]);
 
@@ -1020,14 +1020,6 @@ export const MembersView: React.FC<MembersViewProps> = ({
             const found = members.find((m) => m.id === memberId);
             if (found) void handleOpenMemberPage(found, e);
           }}
-          onEditRecordMeta={
-            canManage
-              ? (memberId) => {
-                  const found = members.find((m) => m.id === memberId);
-                  if (found) openMemberModal(found);
-                }
-              : undefined
-          }
           onUpdateNoteFrontmatter={handleBaseUpdateMember}
           onCreateRecord={handleBaseCreateRecord}
           onUpdateBaseConfig={handleBaseUpdateConfig}

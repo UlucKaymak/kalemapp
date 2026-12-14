@@ -60,7 +60,6 @@ interface BaseViewProps {
   onQuickAddOverride?: () => void;
   onSetInkActive?: (active: boolean) => void;
   onOpenNote: (noteId: string, e?: React.MouseEvent) => void;
-  onEditRecordMeta?: (noteId: string) => void;
   onUpdateNoteFrontmatter: (
     noteId: string,
     patch: Partial<NoteFrontmatter>
@@ -116,7 +115,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
   onQuickAddOverride,
   onSetInkActive,
   onOpenNote,
-  onEditRecordMeta,
   onUpdateNoteFrontmatter,
   onCreateRecord,
   onUpdateBaseConfig,
@@ -1027,7 +1025,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
             records={visibleRecords}
             visibleProps={visibleProps}
             onOpenRecord={(id, e) => onOpenNote(id, e)}
-            onEditRecordMeta={onEditRecordMeta}
             onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
             onCreateRecord={(overrides, customTitle) =>
               handleQuickAdd(overrides, customTitle)
@@ -1476,7 +1473,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
             records={visibleRecords}
             visibleProps={visibleProps}
             onOpenRecord={(id, e) => onOpenNote(id, e)}
-            onEditRecordMeta={onEditRecordMeta}
             onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
             onCreateRecord={(overrides, customTitle) =>
               handleQuickAdd(overrides, customTitle)

@@ -29,7 +29,7 @@
 - `src/components/team/MembersView.tsx`, `src/components/database/BaseView.tsx`, `BaseTableView.tsx`, `BaseListView.tsx` güncellendi:
   - Members tablosunda/listesinde/panosunda bir üye satırına veya **Open / Aç** düğmesine tıklandığında artık Edit Member modalı yerine üyenin gerçek Markdown sayfası (`Members/<Üye>.md`) Side Peek olarak açılıyor (`⌘/Ctrl+Tık` ile tam sekmede).
   - Üyenin henüz bağlı bir sayfası yoksa otomatik olarak `Members/` klasöründe profil sayfası oluşturulup `member.noteId` alanına bağlanıyor (böylece `@üye` mention'ları da otomatik Backlink olarak o sayfaya bağlanır).
-  - Üye ayarlarını (avatar, kullanıcı adı, rol, arşivleme/silme) düzenlemek isteyen yöneticiler için satır hover çubuğuna ayrı **Edit / Düzenle** (`Pencil`) düğmesi eklendi.
+  - Üye bilgileri (`handle`, `permission`, `status`, `email`, `color` vb.) doğrudan Members tablosu üzerinde satır içi düzenlendiği için gereksiz `Edit` satır düğmesi ve modal tetikleyicisi kaldırıldı; her üye satırı artık saf Base deneyimiyle çalışıyor.
 
 ### 2026-12-14 — Saved Vaults Personal / Team Ayrımı Edit Bölümüne Taşındı
 - `src/components/vscode/SettingsView.tsx` güncellendi:

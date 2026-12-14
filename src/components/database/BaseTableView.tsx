@@ -48,7 +48,6 @@ import {
   CornerLeftUp,
   GripVertical,
   PanelRightOpen,
-  Pencil,
   Pin,
   Plus,
 } from 'lucide-react';
@@ -106,7 +105,6 @@ interface BaseTableViewProps {
   visibleProps: BasePropertyDef[];
   inline?: boolean;
   onOpenRecord: (noteId: string, e?: React.MouseEvent) => void;
-  onEditRecordMeta?: (noteId: string) => void;
   onUpdateNoteFrontmatter: (
     noteId: string,
     patch: Partial<NoteFrontmatter>
@@ -131,7 +129,6 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   visibleProps,
   inline = false,
   onOpenRecord,
-  onEditRecordMeta,
   onUpdateNoteFrontmatter,
   onCreateRecord,
   onAddOption,
@@ -623,20 +620,6 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                     title={isEn ? 'Add sub-item' : 'Alt öğe ekle'}
                   >
                     {isEn ? '+ Sub' : '+ Alt'}
-                  </button>
-                )}
-                {onEditRecordMeta && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onEditRecordMeta(rec.id);
-                    }}
-                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[10px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer outline-none"
-                    title={isEn ? 'Edit member' : 'Üyeyi düzenle'}
-                  >
-                    <Pencil size={10} />
-                    <span>{isEn ? 'Edit' : 'Düzenle'}</span>
                   </button>
                 )}
                 <button
