@@ -1083,6 +1083,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <ToggleSwitch checked={sidebarOpen} onChange={onToggleSidebar} />
                   }
                 />
+
+                <SettingToggleRow
+                  title={isEn ? 'Open Editors Menu' : 'Open Editors (Açık Sekmeler) Menüsü'}
+                  description={
+                    isEn
+                      ? 'Show or hide the Open Editors list above the Explorer tree.'
+                      : 'Sol Gezginde Vault ağacının üstündeki Open Editors (Açık Sekmeler) menüsünü açıp kapatın.'
+                  }
+                  control={
+                    <ToggleSwitch
+                      checked={interfacePrefs.showOpenEditors === 'show'}
+                      onChange={() =>
+                        onChangeInterfacePrefs({
+                          showOpenEditors:
+                            interfacePrefs.showOpenEditors === 'show' ? 'hide' : 'show',
+                        })
+                      }
+                    />
+                  }
+                />
               </div>
             </div>
           )}
@@ -1402,21 +1422,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
 
                 <SettingToggleRow
-                  title={isEn ? 'Explorer "Open Editors" List' : 'Gezgin "Açık Sekmeler" Bölümü'}
+                  title={isEn ? 'Explorer "Open Editors" Menu' : 'Gezgin "Open Editors" (Açık Sekmeler) Menüsü'}
                   description={
                     isEn
                       ? 'Show or hide the Open Editors accordion above the Vault tree.'
-                      : 'Sol Gezginde Vault ağacının üstündeki Açık Sekmeler listesini yönetin.'
+                      : 'Sol Gezginde Vault ağacının üstündeki Open Editors (Açık Sekmeler) menüsünü açıp kapatın.'
                   }
                   control={
-                    <SettingsDropdown
-                      value={interfacePrefs.showOpenEditors}
-                      options={[
-                        { value: 'show', label: isEn ? 'Show' : 'Göster' },
-                        { value: 'hide', label: isEn ? 'Hide' : 'Gizle' },
-                      ]}
-                      onChange={(val) =>
-                        onChangeInterfacePrefs({ showOpenEditors: val })
+                    <ToggleSwitch
+                      checked={interfacePrefs.showOpenEditors === 'show'}
+                      onChange={() =>
+                        onChangeInterfacePrefs({
+                          showOpenEditors:
+                            interfacePrefs.showOpenEditors === 'show' ? 'hide' : 'show',
+                        })
                       }
                     />
                   }
