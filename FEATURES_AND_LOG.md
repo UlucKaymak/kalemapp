@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Vurgu Renginden Ton Alan Dim Modu (Contrast Yerine)
+- **Dinamik Tonlamalı Dim Tema (`src/lib/themeEngine.ts`, `src/styles/terracotta.css`, `shared/types.ts`, `src/App.tsx`, `src/components/vscode/SettingsView.tsx`):**
+  - `Contrast` tema stili kaldırılarak yerine seçili vurgu renginden (Terracotta, Cobalt, Emerald, Amethyst, Amber, Rose, Cihaz Rengi veya Özel Renk) hafif ton alan, göz yormayan **Dim** modu eklendi (hem Koyu hem Açık mod destekli).
+  - `computeDimSurfaceTokens` ile yüzey, kenarlık, kod/callout arka planı ve metin tonları seçili accent rengiyle dengeli oranlarda harmanlanır; Monochrome vurgu seçiliyken sakin nötr loş palet korunur.
+  - Ayarlar ekranındaki Dim tema kartının canlı mini önizlemesi ve Windows TitleBarOverlay rengi de seçili vurgu rengine göre anlık güncellenir; eski `contrast` kayıtları otomatik `dim` moduna geçirilir.
+
 ### 2026-12-14 — PKM Alt Paneli (Görevler, Karalama, Vault Sağlığı, Aktivite) & Bağlama Duyarlı Sağ Denetçi Paneli
 - **Vault Dizinleme Genişletmesi (`shared/types.ts`, `shared/frontmatter.ts`, `electron/vaultService.ts`, `src/lib/vaultClient.ts`):**
   - `extractTasks`, `toggleMarkdownTaskAtLine`, `extractLocalAssets`, `findUnlinkedMentions` ve `linkFirstUnlinkedMention` yardımcı fonksiyonları eklendi.

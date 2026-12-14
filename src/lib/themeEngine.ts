@@ -45,6 +45,21 @@ export interface KalemIconPalette {
   glyph: string;
 }
 
+export interface DimSurfaceTokens {
+  activity: string;
+  sidebar: string;
+  editor: string;
+  elevated: string;
+  subtle: string;
+  border: string;
+  borderStrong: string;
+  callout: string;
+  code: string;
+  textPrimary: string;
+  textSecondary: string;
+  textMuted: string;
+}
+
 export const THEME_STYLES: ThemeStyleDef[] = [
   {
     id: 'monochrome',
@@ -71,26 +86,26 @@ export const THEME_STYLES: ThemeStyleDef[] = [
     },
   },
   {
-    id: 'contrast',
-    name: { tr: 'Contrast', en: 'Contrast' },
+    id: 'dim',
+    name: { tr: 'Dim', en: 'Dim' },
     description: {
-      tr: 'Maksimum okunabilirlik için keskin kenarlıklar ve derin kontrast',
-      en: 'Crisp borders and maximum foreground/background contrast',
+      tr: 'Seçili vurgu renginden hafif ton alan, gözü yormayan loş yüzeyler',
+      en: 'Soft dimmed surfaces subtly tinted with your selected accent color',
     },
     preview: {
       dark: {
-        activity: '#000000',
-        sidebar: '#060606',
-        editor: '#000000',
-        border: '#5a5a5a',
-        text: '#ffffff',
+        activity: '#181a1f',
+        sidebar: '#1c1f25',
+        editor: '#21242b',
+        border: '#313640',
+        text: '#e6e8ec',
       },
       light: {
-        activity: '#ffffff',
-        sidebar: '#fafafa',
-        editor: '#ffffff',
-        border: '#404040',
-        text: '#000000',
+        activity: '#e8eaee',
+        sidebar: '#eef0f3',
+        editor: '#f4f5f7',
+        border: '#d6dae0',
+        text: '#1e2228',
       },
     },
   },
@@ -258,14 +273,89 @@ export function resolveAccentHex(
   return found?.hex || '#d96b43';
 }
 
+/**
+ * Computes soft Dim surfaces subtly tinted with the active accent color.
+ * Keeps neutral monochrome accents softly slate-dimmed without harsh glare.
+ */
+export function computeDimSurfaceTokens(
+  accentHex: string,
+  mode: ThemeMode
+): DimSurfaceTokens {
+  const norm = normalizeHex(accentHex) || (mode === 'dark' ? '#3b82f6' : '#007aff');
+  const accentRgb = hexToRgb(norm) || { r: 59, g: 130, b: 246 };
+  const channelSpread =
+    Math.max(accentRgb.r, accentRgb.g, accentRgb.b) -
+    Math.min(accentRgb.r, accentRgb.g, accentRgb.b);
+  // Neutral/monochrome accents apply minimal tint so dim stays calm and balanced
+  const tintScale = channelSpread < 16 ? 0.18 : 1;
+
+  const mixHex = (baseHex: string, amount: number) => {
+    const baseRgb = hexToRgb(baseHex)!;
+    return mixRgb(baseRgb, accentRgb, amount * tintScale);
+  };
+
+  if (mode === 'dark') {
+    return {
+      activity: mixHex('#17191d', 0.095),
+      sidebar: mixHex('#1b1e23', 0.08),
+      editor: mixHex('#202329', 0.065),
+      elevated: mixHex('#272b32', 0.085),
+      subtle: mixHex('#30353e', 0.105),
+      border: mixHex('#2f343d', 0.15),
+      borderStrong: mixHex('#424854', 0.19),
+      callout: mixHex('#252930', 0.09),
+      code: mixHex('#1c1f25', 0.08),
+      textPrimary: mixHex('#e7e9ed', 0.04),
+      textSecondary: mixHex('#a5abb6', 0.09),
+      textMuted: mixHex('#757c88', 0.11),
+    };
+  }
+
+  return {
+    activity: mixHex('#e8eaee', 0.085),
+    sidebar: mixHex('#eef0f3', 0.068),
+    editor: mixHex('#f4f5f7', 0.048),
+    elevated: mixHex('#f8f9fa', 0.038),
+    subtle: mixHex('#e1e4e9', 0.095),
+    border: mixHex('#d6dae0', 0.145),
+    borderStrong: mixHex('#bcc2cb', 0.185),
+    callout: mixHex('#ebedf1', 0.075),
+    code: mixHex('#e7eaee', 0.075),
+    textPrimary: mixHex('#1e2228', 0.06),
+    textSecondary: mixHex('#515864', 0.09),
+    textMuted: mixHex('#7d8592', 0.11),
+  };
+}
+
+export function getThemeStylePreview(
+  styleDef: ThemeStyleDef,
+  mode: ThemeMode,
+  activeAccentHex?: string
+): ThemeStylePreview {
+  if (styleDef.id === 'dim' && activeAccentHex) {
+    const dim = computeDimSurfaceTokens(activeAccentHex, mode);
+    return {
+      activity: dim.activity,
+      sidebar: dim.sidebar,
+      editor: dim.editor,
+      border: dim.border,
+      text: dim.textPrimary,
+    };
+  }
+  return styleDef.preview[mode];
+}
+
 export function getTitleBarOverlayColors(
   themeStyle: ThemeStyleId,
-  resolvedMode: ThemeMode
+  resolvedMode: ThemeMode,
+  resolvedAccentHex?: string
 ): { color: string; symbolColor: string } {
-  if (themeStyle === 'contrast') {
-    return resolvedMode === 'dark'
-      ? { color: '#000000', symbolColor: '#ffffff' }
-      : { color: '#ffffff', symbolColor: '#000000' };
+  if (themeStyle === 'dim') {
+    const dim = computeDimSurfaceTokens(
+      resolvedAccentHex || (resolvedMode === 'dark' ? '#3b82f6' : '#007aff'),
+      resolvedMode
+    );
+    return { color: dim.activity, symbolColor: dim.textSecondary };
   }
   if (themeStyle === 'catppuccin') {
     return resolvedMode === 'dark'
@@ -338,6 +428,7 @@ export function applyThemeAndAccentToDom(
   );
   const tokens = computeAccentTokens(resolvedAccentHex, resolvedMode);
   const iconPalette = computeIconPalette(resolvedAccentHex, resolvedMode);
+  const dimTokens = computeDimSurfaceTokens(resolvedAccentHex, resolvedMode);
 
   if (typeof document !== 'undefined') {
     const root = document.documentElement;
@@ -356,6 +447,18 @@ export function applyThemeAndAccentToDom(
     root.style.setProperty('--kalem-icon-bevel-top', iconPalette.bevelTop);
     root.style.setProperty('--kalem-icon-bevel-bottom', iconPalette.bevelBottom);
     root.style.setProperty('--kalem-icon-glyph', iconPalette.glyph);
+    root.style.setProperty('--dim-activity-bg', dimTokens.activity);
+    root.style.setProperty('--dim-sidebar-bg', dimTokens.sidebar);
+    root.style.setProperty('--dim-editor-bg', dimTokens.editor);
+    root.style.setProperty('--dim-elevated', dimTokens.elevated);
+    root.style.setProperty('--dim-subtle', dimTokens.subtle);
+    root.style.setProperty('--dim-border', dimTokens.border);
+    root.style.setProperty('--dim-border-strong', dimTokens.borderStrong);
+    root.style.setProperty('--dim-callout-bg', dimTokens.callout);
+    root.style.setProperty('--dim-code-bg', dimTokens.code);
+    root.style.setProperty('--dim-text-primary', dimTokens.textPrimary);
+    root.style.setProperty('--dim-text-secondary', dimTokens.textSecondary);
+    root.style.setProperty('--dim-text-muted', dimTokens.textMuted);
   }
 
   return { resolvedAccentHex, iconPalette };

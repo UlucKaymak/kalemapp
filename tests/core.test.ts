@@ -3,8 +3,10 @@ import { Schema } from '@tiptap/pm/model';
 import { EditorState } from '@tiptap/pm/state';
 import { deleteTopLevelBlocks } from '../src/components/editor/blockOps';
 import {
+  computeDimSurfaceTokens,
   computeIconPalette,
   getRelativeLuminance,
+  getThemeStylePreview,
   getTitleBarOverlayColors,
 } from '../src/lib/themeEngine';
 import { buildKalemIconSvg } from '../src/lib/appIcon';
@@ -425,9 +427,17 @@ describe('Color Themes & Dynamic System Accent Engine', () => {
     expect(resolveAccentHex('custom', null, '#10b981', 'dark')).toBe('#10b981');
     expect(THEME_STYLES.map((s) => s.id)).toEqual([
       'monochrome',
-      'contrast',
+      'dim',
       'catppuccin',
     ]);
+    // Dim mode tints surfaces subtly toward the active accent color
+    const blueDimDark = computeDimSurfaceTokens('#3b82f6', 'dark');
+    const roseDimDark = computeDimSurfaceTokens('#f43f5e', 'dark');
+    expect(blueDimDark.editor).not.toBe(roseDimDark.editor);
+    expect(blueDimDark.border).not.toBe(roseDimDark.border);
+    const dimStyleDef = THEME_STYLES.find((s) => s.id === 'dim')!;
+    const livePreview = getThemeStylePreview(dimStyleDef, 'dark', '#10b981');
+    expect(livePreview.editor).toBe(computeDimSurfaceTokens('#10b981', 'dark').editor);
     expect(resolveAppearanceMode('dark', false)).toBe('dark');
     expect(resolveAppearanceMode('light', true)).toBe('light');
     expect(resolveAppearanceMode('system', true)).toBe('dark');
@@ -1279,13 +1289,17 @@ describe('Windows VS Code-style TitleBar Overlay & MenuBar', () => {
       color: '#f3f3f3',
       symbolColor: '#333333',
     });
-    expect(getTitleBarOverlayColors('contrast', 'dark')).toEqual({
-      color: '#000000',
-      symbolColor: '#ffffff',
+    const dimDark = getTitleBarOverlayColors('dim', 'dark', '#3b82f6');
+    const dimDarkExpected = computeDimSurfaceTokens('#3b82f6', 'dark');
+    expect(dimDark).toEqual({
+      color: dimDarkExpected.activity,
+      symbolColor: dimDarkExpected.textSecondary,
     });
-    expect(getTitleBarOverlayColors('contrast', 'light')).toEqual({
-      color: '#ffffff',
-      symbolColor: '#000000',
+    const dimLight = getTitleBarOverlayColors('dim', 'light', '#d96b43');
+    const dimLightExpected = computeDimSurfaceTokens('#d96b43', 'light');
+    expect(dimLight).toEqual({
+      color: dimLightExpected.activity,
+      symbolColor: dimLightExpected.textSecondary,
     });
     expect(getTitleBarOverlayColors('catppuccin', 'dark')).toEqual({
       color: '#11111b',

@@ -153,9 +153,10 @@ export const App: React.FC = () => {
 
   const [themeStyle, setThemeStyle] = useState<ThemeStyleId>(() => {
     const saved = localStorage.getItem('terracota_theme_style');
-    if (saved === 'monochrome' || saved === 'contrast' || saved === 'catppuccin') {
+    if (saved === 'monochrome' || saved === 'dim' || saved === 'catppuccin') {
       return saved;
     }
+    if (saved === 'contrast') return 'dim';
     const legacy = localStorage.getItem('terracota_color_theme');
     if (legacy === 'catppuccin-mocha') return 'catppuccin';
     return 'monochrome';
@@ -687,7 +688,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     let cancelled = false;
-    const { iconPalette } = applyThemeAndAccentToDom(
+    const { resolvedAccentHex, iconPalette } = applyThemeAndAccentToDom(
       themeStyle,
       theme,
       accentPreset,
@@ -706,7 +707,11 @@ export const App: React.FC = () => {
       );
     }
     if (client.hasTitleBarOverlay && client.setTitleBarOverlay) {
-      const overlayColors = getTitleBarOverlayColors(themeStyle, theme);
+      const overlayColors = getTitleBarOverlayColors(
+        themeStyle,
+        theme,
+        resolvedAccentHex
+      );
       void client.setTitleBarOverlay({ ...overlayColors, height: 35 });
     }
     localStorage.setItem('terracota_appearance_mode', appearanceMode);

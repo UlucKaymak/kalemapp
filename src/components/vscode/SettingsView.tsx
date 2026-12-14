@@ -46,6 +46,7 @@ import { VaultKindConfirmModal } from '@/components/common/VaultKindConfirmModal
 import {
   ACCENT_PRESETS,
   getRelativeLuminance,
+  getThemeStylePreview,
   resolveAccentHex,
   THEME_STYLES,
 } from '@/lib/themeEngine';
@@ -332,7 +333,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     ) {
       setCategory('interface');
     } else if (
-      'dil language türkçe english status bar tema theme renk color accent vurgu contrast monochrome catppuccin mocha latte koyu açık sistem dark light system ışık appearance panel workbench'.includes(
+      'dil language türkçe english status bar tema theme renk color accent vurgu dim loş monochrome catppuccin mocha latte koyu açık sistem dark light system ışık appearance panel workbench'.includes(
         q
       )
     ) {
@@ -804,7 +805,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {THEME_STYLES.map((styleDef) => {
                     const selected = styleDef.id === themeStyle;
-                    const pv = styleDef.preview[theme];
+                    const pv = getThemeStylePreview(styleDef, theme, activeAccentHex);
                     return (
                       <button
                         key={styleDef.id}

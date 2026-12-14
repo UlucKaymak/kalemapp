@@ -245,57 +245,57 @@
 }
 
 /* ============================================================================
-   Theme Styles × Appearance Modes (Monochrome baseline + Contrast + Solarized)
+   Theme Styles × Appearance Modes (Monochrome baseline + Dim + Catppuccin)
    ============================================================================ */
 
-/* High Contrast — Dark */
-[data-theme="dark"][data-theme-style="contrast"] {
-  --vsc-activity-bg: #000000;
-  --vsc-sidebar-bg: #050505;
-  --vsc-titlebar-bg: #000000;
-  --vsc-tabbar-bg: #000000;
-  --vsc-tab-inactive-bg: #000000;
-  --vsc-tab-active-bg: #0c0c0c;
-  --vsc-editor-bg: #000000;
-  --vsc-elevated: #0d0d0d;
-  --vsc-subtle: #1c1c1c;
-  --vsc-hover: rgba(255, 255, 255, 0.12);
-  --vsc-active: rgba(255, 255, 255, 0.2);
-  --vsc-border: #4d4d4d;
-  --vsc-border-strong: #808080;
-  --vsc-tree-indent: rgba(255, 255, 255, 0.22);
-  --vsc-statusbar-bg: #000000;
-  --vsc-statusbar-fg: #ffffff;
-  --text-primary: #ffffff;
-  --text-secondary: #e0e0e0;
-  --text-muted: #a6a6a6;
-  --notion-callout-bg: #0f0f0f;
-  --notion-code-bg: #0c0c0c;
+/* Accent-Tinted Dim — Dark */
+[data-theme="dark"][data-theme-style="dim"] {
+  --vsc-activity-bg: var(--dim-activity-bg, #181a1f);
+  --vsc-sidebar-bg: var(--dim-sidebar-bg, #1c1f25);
+  --vsc-titlebar-bg: var(--dim-activity-bg, #181a1f);
+  --vsc-tabbar-bg: var(--dim-activity-bg, #181a1f);
+  --vsc-tab-inactive-bg: var(--dim-activity-bg, #181a1f);
+  --vsc-tab-active-bg: var(--dim-editor-bg, #21242b);
+  --vsc-editor-bg: var(--dim-editor-bg, #21242b);
+  --vsc-elevated: var(--dim-elevated, #282c34);
+  --vsc-subtle: var(--dim-subtle, #313640);
+  --vsc-hover: rgba(255, 255, 255, 0.055);
+  --vsc-active: rgba(255, 255, 255, 0.095);
+  --vsc-border: var(--dim-border, #313640);
+  --vsc-border-strong: var(--dim-border-strong, #454c5a);
+  --vsc-tree-indent: rgba(255, 255, 255, 0.09);
+  --vsc-statusbar-bg: var(--dim-activity-bg, #181a1f);
+  --vsc-statusbar-fg: var(--dim-text-secondary, #a5abb6);
+  --text-primary: var(--dim-text-primary, #e7e9ed);
+  --text-secondary: var(--dim-text-secondary, #a5abb6);
+  --text-muted: var(--dim-text-muted, #757c88);
+  --notion-callout-bg: var(--dim-callout-bg, #252930);
+  --notion-code-bg: var(--dim-code-bg, #1c1f25);
 }
 
-/* High Contrast — Light */
-[data-theme="light"][data-theme-style="contrast"] {
-  --vsc-activity-bg: #ffffff;
-  --vsc-sidebar-bg: #fafafa;
-  --vsc-titlebar-bg: #ffffff;
-  --vsc-tabbar-bg: #f5f5f5;
-  --vsc-tab-inactive-bg: #f5f5f5;
-  --vsc-tab-active-bg: #ffffff;
-  --vsc-editor-bg: #ffffff;
-  --vsc-elevated: #ffffff;
-  --vsc-subtle: #e8e8e8;
-  --vsc-hover: rgba(0, 0, 0, 0.08);
-  --vsc-active: rgba(0, 0, 0, 0.14);
-  --vsc-border: #666666;
-  --vsc-border-strong: #262626;
-  --vsc-tree-indent: rgba(0, 0, 0, 0.22);
-  --vsc-statusbar-bg: #ffffff;
-  --vsc-statusbar-fg: #000000;
-  --text-primary: #000000;
-  --text-secondary: #1f1f1f;
-  --text-muted: #4a4a4a;
-  --notion-callout-bg: #f5f5f5;
-  --notion-code-bg: #f2f2f2;
+/* Accent-Tinted Dim — Light */
+[data-theme="light"][data-theme-style="dim"] {
+  --vsc-activity-bg: var(--dim-activity-bg, #e8eaee);
+  --vsc-sidebar-bg: var(--dim-sidebar-bg, #eef0f3);
+  --vsc-titlebar-bg: var(--dim-activity-bg, #e8eaee);
+  --vsc-tabbar-bg: var(--dim-activity-bg, #e8eaee);
+  --vsc-tab-inactive-bg: var(--dim-activity-bg, #e8eaee);
+  --vsc-tab-active-bg: var(--dim-editor-bg, #f4f5f7);
+  --vsc-editor-bg: var(--dim-editor-bg, #f4f5f7);
+  --vsc-elevated: var(--dim-elevated, #f8f9fa);
+  --vsc-subtle: var(--dim-subtle, #e1e4e9);
+  --vsc-hover: rgba(0, 0, 0, 0.048);
+  --vsc-active: rgba(0, 0, 0, 0.085);
+  --vsc-border: var(--dim-border, #d6dae0);
+  --vsc-border-strong: var(--dim-border-strong, #bcc2cb);
+  --vsc-tree-indent: rgba(0, 0, 0, 0.09);
+  --vsc-statusbar-bg: var(--dim-activity-bg, #e8eaee);
+  --vsc-statusbar-fg: var(--dim-text-secondary, #515864);
+  --text-primary: var(--dim-text-primary, #1e2228);
+  --text-secondary: var(--dim-text-secondary, #515864);
+  --text-muted: var(--dim-text-muted, #7d8592);
+  --notion-callout-bg: var(--dim-callout-bg, #ebedf1);
+  --notion-code-bg: var(--dim-code-bg, #e7eaee);
 }
 
 /* Catppuccin — Dark (Mocha) */
