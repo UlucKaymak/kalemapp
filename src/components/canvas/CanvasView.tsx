@@ -22,11 +22,6 @@ import {
   hitTestStroke,
   resolveStrokeColor,
 } from '@/lib/inkEngine';
-import {
-  acquireTrackpadPressureSession,
-  createStrokePressureSampler,
-  subscribeLiveTrackpadPressure,
-} from '@/lib/trackpadPressure';
 import { CanvasRichText } from './CanvasRichTextEditor';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import {
@@ -249,12 +244,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const [data, setData] = useState<CanvasData>(canvas.data);
   const [tool, setTool] = useState<CanvasTool>(() => (inkActive ? 'draw' : 'select'));
   const [spacePressed, setSpacePressed] = useState(false);
-
-  // Enable native macOS Force Touch trackpad pressure while Canvas Draw Mode is active
-  useEffect(() => {
-    if (tool !== 'draw') return;
-    return acquireTrackpadPressureSession();
-  }, [tool]);
 
   // Camera state (world -> screen: screen = world * zoom + pan)
   const [camera, setCamera] = useState({ x: 320, y: 200, zoom: 1 });
@@ -938,15 +927,17 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         return;
       }
 
-      // Pen or Highlighter with Stylus & macOS Force Touch Trackpad Pressure Support
+      // Pen or Highlighter with Stylus Pressure Support
       const drawTool: 'pen' | 'highlighter' =
         inkSettings.tool === 'highlighter' ? 'highlighter' : 'pen';
       const strokeId = genId('stroke');
-      const pressureSampler = createStrokePressureSampler(e.nativeEvent);
-      const initialPressures = pressureSampler.getLivePressures();
+      const isStylus = e.pointerType === 'pen';
       let points: [number, number][] = [
         [Math.round(world.x * 10) / 10, Math.round(world.y * 10) / 10],
       ];
+      let pressures: number[] | undefined = isStylus
+        ? [e.pressure > 0 ? Math.round(e.pressure * 100) / 100 : 0.5]
+        : undefined;
 
       const strokeObj: CanvasStroke = {
         id: strokeId,
@@ -958,21 +949,9 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         tool: drawTool,
         ...(drawTool === 'highlighter' ? { opacity: HIGHLIGHTER_OPACITY } : {}),
         points,
-        ...(initialPressures ? { pressures: initialPressures } : {}),
+        ...(pressures ? { pressures } : {}),
       };
       setActiveStroke(strokeObj);
-
-      const unsubscribeLivePressure = subscribeLiveTrackpadPressure((state) => {
-        if (!state.active || state.pressure <= 0) return;
-        if (pressureSampler.applyLiveTrackpadPressure(state.pressure)) {
-          const livePressures = pressureSampler.getLivePressures();
-          setActiveStroke({
-            ...strokeObj,
-            points,
-            ...(livePressures ? { pressures: livePressures } : {}),
-          });
-        }
-      });
 
       const onMove = (ev: PointerEvent) => {
         const pt = screenToWorld(ev.clientX, ev.clientY);
@@ -982,22 +961,21 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           ...points,
           [Math.round(pt.x * 10) / 10, Math.round(pt.y * 10) / 10],
         ];
-        pressureSampler.sampleMove(ev);
-        const livePressures = pressureSampler.getLivePressures();
+        if (pressures) {
+          const p = ev.pressure > 0 ? ev.pressure : 0.5;
+          pressures = [...pressures, Math.round(p * 100) / 100];
+        }
         setActiveStroke({
           ...strokeObj,
           points,
-          ...(livePressures ? { pressures: livePressures } : {}),
+          ...(pressures ? { pressures } : {}),
         });
       };
       const onUp = () => {
-        unsubscribeLivePressure();
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
-        window.removeEventListener('pointercancel', onUp);
         setActiveStroke(null);
         if (points.length >= 1) {
-          const finalPressures = pressureSampler.finalize(points.length);
           commitData((prev) => ({
             ...prev,
             strokes: [
@@ -1005,7 +983,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
               {
                 ...strokeObj,
                 points,
-                ...(finalPressures ? { pressures: finalPressures } : {}),
+                ...(pressures ? { pressures } : {}),
               },
             ],
           }));
@@ -1013,7 +991,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       };
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
-      window.addEventListener('pointercancel', onUp);
       return;
     }
 

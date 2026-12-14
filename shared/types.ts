@@ -294,19 +294,6 @@ export interface InkDocument {
   updatedAt: number;
 }
 
-export interface TrackpadPressureEvent {
-  /** Normalized Force Touch pressure in [0, 1] for the active stage */
-  pressure: number;
-  /** Force Touch click stage: 0 = released, 1 = standard/generic drawing, 2 = deep click */
-  stage: number;
-  /** Transition progress toward the next stage in [0, 1] */
-  stageTransition: number;
-  /** 'change' while pressing, 'end' on release */
-  phase: 'change' | 'end';
-  /** Wall-clock timestamp in ms */
-  timestamp: number;
-}
-
 export interface CanvasData {
   nodes: CanvasNode[];
   edges: CanvasEdge[];
@@ -807,8 +794,6 @@ export interface KalemAPI {
   deleteCanvas: (canvasId: string) => Promise<boolean>;
   readInk: (docKey: string) => Promise<InkDocument | null>;
   writeInk: (docKey: string, strokes: CanvasStroke[]) => Promise<InkDocument>;
-  setInkPressureMode?: (enabled: boolean) => Promise<boolean>;
-  onTrackpadPressure?: (callback: (event: TrackpadPressureEvent) => void) => () => void;
   getUserProfile?: () => Promise<LocalUserProfile | null>;
   saveUserProfile?: (payload: SaveUserProfilePayload) => Promise<LocalUserProfile>;
   pickUserAvatar?: () => Promise<string | null>;

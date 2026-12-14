@@ -35,9 +35,6 @@
       "dist-electron/**/*",
       "build/icon.*"
     ],
-    "asarUnpack": [
-      "dist-electron/*.node"
-    ],
     "protocols": [
       {
         "name": "Kalemlique Deep Link",

@@ -15,7 +15,6 @@ import {
 import chokidar, { type FSWatcher } from 'chokidar';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -94,7 +93,6 @@ import type {
   TeamConfig,
   TeamspacePeer,
   TeamspaceSyncStatus,
-  TrackpadPressureEvent,
   UpdateApplyOptions,
   UpdateChannel,
   UpdateMemberPayload,
@@ -201,101 +199,6 @@ let rendererReadyForOpenTargets = false;
 const pendingOsPaths: string[] = [];
 const pendingDeepLinks: string[] = [];
 const authorizedExternalFiles = new Set<string>();
-
-interface MacosForceTouchAddon {
-  startPressureMonitor: (callback: (event: TrackpadPressureEvent) => void) => boolean;
-  setDrawingPressureMode: (windowHandle: Buffer | null, enabled: boolean) => boolean;
-  stopPressureMonitor: () => boolean;
-}
-
-let macosForceTouchAddon: MacosForceTouchAddon | null | undefined = undefined;
-let macosPressureMonitorActive = false;
-
-function getMacosForceTouchAddon(): MacosForceTouchAddon | null {
-  if (process.platform !== 'darwin') return null;
-  if (macosForceTouchAddon !== undefined) return macosForceTouchAddon;
-
-  const runtimeRequire = createRequire(__filename);
-  const candidates = [
-    path.join(__dirname, 'macos-force-touch.node'),
-    path.join(
-      __dirname.replace(/app\.asar(?=[\\/]|$)/, 'app.asar.unpacked'),
-      'macos-force-touch.node'
-    ),
-    ...(process.resourcesPath
-      ? [
-          path.join(
-            process.resourcesPath,
-            'app.asar.unpacked',
-            'dist-electron',
-            'macos-force-touch.node'
-          ),
-        ]
-      : []),
-  ];
-
-  for (const candidate of candidates) {
-    try {
-      const loaded = runtimeRequire(candidate) as MacosForceTouchAddon;
-      if (
-        loaded &&
-        typeof loaded.startPressureMonitor === 'function' &&
-        typeof loaded.setDrawingPressureMode === 'function' &&
-        typeof loaded.stopPressureMonitor === 'function'
-      ) {
-        macosForceTouchAddon = loaded;
-        return loaded;
-      }
-    } catch {
-      // try next candidate
-    }
-  }
-
-  macosForceTouchAddon = null;
-  return null;
-}
-
-function setMacosInkPressureMode(enabled: boolean): boolean {
-  const addon = getMacosForceTouchAddon();
-  if (!addon) return false;
-
-  if (enabled) {
-    if (!mainWindow || mainWindow.isDestroyed()) return false;
-    if (!macosPressureMonitorActive) {
-      const started = addon.startPressureMonitor((payload) => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('ink:trackpad-pressure', payload);
-        }
-      });
-      if (!started) return false;
-      macosPressureMonitorActive = true;
-    }
-    const handle = mainWindow.getNativeWindowHandle();
-    return addon.setDrawingPressureMode(handle, true);
-  }
-
-  const handle =
-    mainWindow && !mainWindow.isDestroyed() ? mainWindow.getNativeWindowHandle() : null;
-  addon.setDrawingPressureMode(handle, false);
-  if (macosPressureMonitorActive) {
-    addon.stopPressureMonitor();
-    macosPressureMonitorActive = false;
-  }
-  return true;
-}
-
-function teardownMacosInkPressureMonitor() {
-  if (!macosForceTouchAddon) return;
-  try {
-    macosForceTouchAddon.setDrawingPressureMode(null, false);
-    if (macosPressureMonitorActive) {
-      macosForceTouchAddon.stopPressureMonitor();
-      macosPressureMonitorActive = false;
-    }
-  } catch {
-    // ignore cleanup errors on shutdown
-  }
-}
 
 interface AppConfig {
   vaultPath?: string;
@@ -1336,7 +1239,6 @@ function createWindow() {
   }
 
   mainWindow.on('closed', () => {
-    teardownMacosInkPressureMonitor();
     mainWindow = null;
     rendererReadyForOpenTargets = false;
   });
@@ -2798,10 +2700,6 @@ function registerIpcHandlers() {
     }
   );
 
-  ipcMain.handle('ink:set-pressure-mode', async (_event, enabled: boolean) => {
-    return setMacosInkPressureMode(Boolean(enabled));
-  });
-
   ipcMain.handle(
     'asset:save',
     async (_event, payload: { fileName: string; base64Data: string }) => {
@@ -3237,10 +3135,6 @@ if (!gotSingleInstanceLock) {
     });
   });
 }
-
-app.on('before-quit', () => {
-  teardownMacosInkPressureMonitor();
-});
 
 app.on('window-all-closed', async () => {
   disconnectTeamspaceWebSocket();

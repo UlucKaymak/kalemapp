@@ -182,23 +182,18 @@ export function strokeToSvgPath(points: [number, number][]): string {
 }
 
 /**
- * Detects whether a stroke carries real hardware pressure data (Apple Pencil, Wacom,
- * or MacBook Force Touch trackpad) rather than flat mouse sentinels (0, 0.5, or 1).
+ * Detects whether a stroke carries real stylus pressure variation (Apple Pencil, Wacom, etc.)
+ * rather than flat mouse/trackpad pressure (0 or 0.5).
  */
 export function hasPressureVariation(pressures?: number[]): boolean {
-  if (!pressures || pressures.length < 2) return false;
+  if (!pressures || pressures.length < 3) return false;
   let min = 1;
   let max = 0;
-  let sum = 0;
   for (const p of pressures) {
     if (p < min) min = p;
     if (p > max) max = p;
-    sum += p;
   }
-  if (max - min > 0.04) return true;
-  // Also honor intentional steady light or firm hardware strokes (not flat 0 / 0.5 / 1 sentinels)
-  const avg = sum / pressures.length;
-  return avg >= 0.05 && avg <= 0.95 && Math.abs(avg - 0.5) > 0.08;
+  return max - min > 0.06;
 }
 
 /**
