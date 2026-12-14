@@ -193,8 +193,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     inkSettings,
     updateInkSettings,
     reportInkStrokeCount,
-    onOpenMembers,
-    readOnly = false,
   } = useWorkspace();
 
   const [titleInput, setTitleInput] = useState(note.title);
@@ -485,7 +483,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   }, []);
 
   const editor = useEditor({
-    editable: !readOnly,
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
@@ -779,8 +776,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             const found = membersRef.current.find((m) => m.handle === id.toLowerCase());
             if (found) {
               event.preventDefault();
-              if (found.noteId) onOpenNote(found.noteId);
-              else onOpenMembers?.(found.id);
+              onOpenNote(found.id);
               return true;
             }
           } else if (kind === 'base' && id) {
@@ -1002,12 +998,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       }
     },
   });
-
-  useEffect(() => {
-    if (editor && editor.isEditable !== !readOnly) {
-      editor.setEditable(!readOnly);
-    }
-  }, [editor, readOnly]);
 
   // Sync editor when active note changes (flush previous note first!)
   useEffect(() => {
@@ -2371,16 +2361,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               <textarea
                 ref={titleInputRef}
                 rows={1}
-                readOnly={readOnly}
                 value={titleInput}
-                onChange={(e) => {
-                  if (!readOnly) setTitleInput(e.target.value.replace(/\r?\n/g, ' '));
-                }}
-                onBlur={() => {
-                  if (!readOnly) void commitTitleRename();
-                }}
+                onChange={(e) => setTitleInput(e.target.value.replace(/\r?\n/g, ' '))}
+                onBlur={commitTitleRename}
                 onKeyDown={(e) => {
-                  if (readOnly) return;
                   if (e.key === 'Enter') {
                     e.preventDefault();
                     e.currentTarget.blur();
@@ -3013,10 +2997,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             <span>{note.path}</span>
           </div>
           <textarea
-            readOnly={readOnly}
             value={rawText}
             onChange={(e) => {
-              if (readOnly) return;
               setRawText(e.target.value);
               scheduleRawSave(e.target.value);
             }}
@@ -3027,7 +3009,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       )}
 
       {/* Pure Notion Floating Selection Bubble Toolbar */}
-      {!readOnly && mode === 'rich' && bubble && editor && (
+      {mode === 'rich' && bubble && editor && (
         <div
           ref={bubbleRef}
           className="fixed z-50 -translate-x-1/2 flex items-center gap-0.5 px-1.5 py-1 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs"

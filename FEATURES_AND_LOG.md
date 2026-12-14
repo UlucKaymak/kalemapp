@@ -25,6 +25,11 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Kalemlique v0.5.0 Kararlı (`main`) & Beta (`beta`) Kanal Ayrımı
+- **Kanal Ayrımı (`main` vs `beta`):**
+  - **Team Vault Collaboration** (Teamspace canlı WebSocket/Durable Objects senkronizasyonu, Ed25519 kimlik/kurtarma anahtarı, Cloudflare Workers auth/sync API, `.kalem/members.json`, `.kalem/members.base`, RBAC izin kilitleri, `MembersView`, `ProfileSettingsSection`, `TeamSettingsSection` ve `kalemlique://` davet akışı) **`beta`** dalına (`v0.5.1-beta`) ayrıldı.
+  - **`main`** dalı (`v0.5.0`) tamamen yerel öncelikli (local-first) kararlı sürüm olarak sadeleştirildi; Kalemlique markalaması, tasarım tutarlılığı (border radius, ayarlar kartları, modal/toggle birleştirmesi), Markdown tablo motoru, blok tutamacından klavyeyle silme ve CI sürüm derleme iyileştirmeleri korundu.
+
 ### 2026-12-14 — Blok Tutamacından (`⋮⋮`) Klavyeyle Silme (`Backspace` / `Delete`)
 - **Notion Tarzı Tutamaç Seçimi ve Klavye Kısayolu (`src/components/editor/NoteEditor.tsx`, `src/components/editor/blockOps.ts`):**
   - Sol kenar `⋮⋮` blok tutamacına tıklandığında ilgili blok anında görsel olarak seçilir (`data-block-selected="true"`), editör odağı bırakılır ve **`Backspace` / `Delete`** tuşuna basıldığında (tutamaca tıkladıktan sonra veya basılı tutarken) blok tek seferde silinir; ardından geri alma (`⌘Z`) ve yazmaya devam için odak güvenle editöre döner.
@@ -44,135 +49,12 @@
   - `.tableWrapper` yatay kaydırma, `.selectedCell` vurgulama ve `.column-resize-handle` görsel tutamacı stilleri eklendi.
 - **Doğrulama (`tests/core.test.ts`):** Markdown tablo algılama, başlık/hizalama ayrıştırma, HTML render ve ProseMirror → GFM tablo serileştirme testleri eklendi.
 
-### 2026-12-14 — Teamspace Tam Yaşam Döngüsü: Canlı WebSocket & Presence, Medya/Ink Senkronu, Çakışma Koruması ve Davet/Üye Yönetimi (`feat/team-collaboration`)
-- **Cloudflare Worker & Durable Object (`workers/auth-api/src/router.ts`, `workers/auth-api/src/teamspaceRoom.ts`):**
-  - `DELETE /v1/spaces/:spaceId/members/:userId` (üye çıkarma ve Teamspace'den ayrılma — son aktif Owner korumalı ve anında `members:changed` yayınlı), `GET /v1/spaces/:spaceId/invites` & `DELETE /v1/spaces/:spaceId/invites/:code` (aktif davetleri listeleme ve iptal etme), `PATCH /v1/spaces/:spaceId` (`name` ve `joinPolicy` güncelleme) ve `DELETE /v1/spaces/:spaceId` eklendi.
-  - Durable Object SQLite içine `assets` tablosu ve `GET/PUT /v1/spaces/:spaceId/assets` ikili dosya uçları (2 MB'a kadar `_assets/` görselleri/ekleri, İzleyici 403 korumalı) ile `.kalem/ink/*.json` Kalem Modu çizim senkronu eklendi ve canlıya alındı.
-- **Electron Canlı WebSocket, Kalıcı Çevrimdışı Kuyruk & Çakışma Koruması (`electron/main.ts`, `electron/teamspaceService.ts`, `electron/preload.ts`, `electron/vaultService.ts`, `shared/teamspace.ts`, `shared/types.ts`):**
-  - `wss://.../v1/spaces/:spaceId/ws` canlı WebSocket bağlantısı (otomatik yeniden bağlanma, anlık `sync:changed` / `members:changed` tetikleme ve `presence:list` / `presence:update`) eklendi.
-  - `.kalem/sync-state.json` ile kalıcı çevrimdışı push kuyruğu ve hash tabanlı çevrimdışı değişiklik tespiti eklendi; hem yerel hem uzak taraf değiştiğinde sessiz ezme yerine `<dosya> (Conflict YYYY-MM-DD HH-mm).<ext>` çakışma kopyası oluşturulur.
-  - `team:delete-member` artık sunucudan da üyeyi siler ve `mergeRemoteMembersIntoLocalVault` sunucudan silinmiş üyeleri yerelde yeniden canlandırmaz; `ink:write`, `asset:save` ve `asset:pick` otomatik senkronize olur.
-- **Arayüz (`StatusBar.tsx`, `TitleBar.tsx`, `TeamSettingsSection.tsx`, `MembersView.tsx`, `SettingsView.tsx`, `App.tsx`):**
-  - **StatusBar:** Canlı WebSocket/Sync göstergesi (`Canlı · rev #N`, çevrimiçi üye sayısı, çakışma sayısı, tıkla-senkronize et).
-  - **TitleBar:** Çevrimiçi ekip üyelerinde yeşil durum noktası ve tooltip listesi.
-  - **Üyeler → Davet Penceresi:** Aktif davetleri listeleme, tek tıkla link kopyalama ve daveti iptal etme (Revoke).
-  - **Ayarlar → Vaultlar → Ekip & Kimlik:** `Teamspace Katılım Politikası` (`invite_only` / `request_approval` / `open`) ve onaylı **`Teamspace’den Ayrıl`** düğmesi.
-- **Testler (`tests/auth.test.ts`):** İkili asset yükleme/indirme ve İzleyici 403 koruması, davet listeleme/iptal, `joinPolicy` güncelleme, son Owner korumalı üye çıkarma, çakışma kopyası oluşturma ve silinmiş üyenin yerelde geri gelmemesi doğrulandı (67/67 test geçti).
-
-### 2026-12-14 — `kalemlique://` Özel URL Protokolü Kaydı & Tarayıcı Dostu HTTPS Davet Sayfası (`feat/team-collaboration`)
-- **OS & Electron Özel Protokol Kaydı (`package.json`, `scripts/patch-macos-dev-bundle.mjs`, `electron/openWith.ts`, `electron/main.ts`):**
-  - `package.json` (`build.protocols`) ve macOS geliştirme paketi yaması (`scripts/patch-macos-dev-bundle.mjs` → `CFBundleURLTypes` + `lsregister -f`) üzerinden `kalemlique://` URL şeması macOS Launch Services, Windows ve Linux için kaydedildi.
-  - Electron ana sürecinde `app.setAsDefaultProtocolClient('kalemlique')`, soğuk/sıcak açılış için `app.on('open-url')`, Windows/Linux için `second-instance` / `argv` deep-link çıkarıcı (`extractDeepLinksFromArgv`) ve `pendingDeepLinks` kuyruğu eklendi.
-- **Ön-Doldurulmuş Global Katılım Penceresi (`shared/teamspace.ts`, `shared/types.ts`, `src/components/common/JoinTeamspaceModal.tsx`, `src/App.tsx`):**
-  - `parseTeamspaceAddress` hem `kalemlique://join/...` hem de `https://<host>/join/...` davet linklerini ayrıştıracak şekilde genişletildi (`formatTeamspaceWebJoinLink` eklendi).
-  - Gelen `teamspace-join` hedefleri `App.tsx` üzerinden global `JoinTeamspaceModal` penceresini Teamspace ID ve davet kodu otomatik dolu olarak açar.
-- **Cloudflare Worker HTTPS Davet Karşılama Sayfası (`workers/auth-api/src/router.ts`, `tests/auth.test.ts`):**
-  - `GET /join/:spaceId?code=inv_...` tarayıcı karşılama sayfası eklendi ("Kalemlique'de Aç" `kalemlique://` düğmesi + tek tıkla kopyalanabilir Teamspace ID ve Davet Kodu); `POST /v1/spaces/:spaceId/invites` artık tarayıcı/mesajlaşma uygulamalarında tıklanabilir HTTPS `joinLink` ve doğrudan uygulama açan `appJoinLink` döndürür.
-
-### 2026-12-14 — Matrix Tarzı Serverless Teamspace (`!spc_<id>:<host>`), Mailsiz Ed25519 Kimlik & Profil Fotoğrafı (`feat/team-collaboration`)
-- **Serverless Teamspace Sunucusu (Cloudflare Workers + D1 + SQLite Durable Objects Free Tier — `$0`):**
-  - E-posta/OTP yerine tamamen mailsiz **Ed25519 kriptografik kimlik doğrulama** (`/v1/auth/challenge`, `/v1/auth/verify`, `identities`, `auth_challenges`, `identity_sessions`) ve Matrix tarzı **`!spc_<12hex>:<host>`** Teamspace modeli (`teamspaces`, `teamspace_members`, `teamspace_invites`) eklendi (`workers/auth-api/src/router.ts`, `migrations/0002_teamspaces_ed25519.sql`).
-  - Her Teamspace için ayrı SQLite destekli **Durable Object (`TeamspaceRoom`)** (`workers/auth-api/src/teamspaceRoom.ts`) kuruldu ve canlıya alındı (`https://kalemlique-auth-api.uluckaymak.workers.dev`, WebSocket Hibernation + artımlı `/snapshot`, `/changes?since=rev`, `/push` dosya senkronizasyonu ve RBAC salt-okunur koruması).
-- **Electron OS Keychain Ed25519, Profil Fotoğrafı & Otomatik Senkron (`shared/teamspace.ts`, `electron/teamspaceService.ts`, `electron/main.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
-  - Cihazda OS Keychain (`safeStorage`) içinde şifrelenen Ed25519 anahtar çiftiyle deterministik sabit `userId` (`usr_<16hex>`), cihazlar arası taşıma için **Kurtarma Anahtarı (`klm_key_...`)** ve çoklu homeserver oturum önbelleği eklendi.
-  - Yerel görsel seçiciden otomatik 192×192 kare kırpma ve JPEG sıkıştırma ile **Profil Fotoğrafı (`user:pick-avatar`)** eklendi; fotoğraf yerel profil, `.kalem/members.json` ve Teamspace sunucusuyla otomatik senkronize olur.
-  - Bağlı Ekip Vault'larda not kaydetme/oluşturma/yeniden adlandırma/silme işlemlerinde otomatik arka plan push ve 8 saniyelik artımlı pull senkronizasyonu eklendi.
-- **ID Tabanlı Arayüz (`ProfileSettingsSection.tsx`, `JoinTeamspaceModal.tsx`, `MembersView.tsx`, `SettingsView.tsx`, `App.tsx`):**
-  - **Ayarlar → Profilim:** Profil fotoğrafı yükleme/kaldırma, Ad Soyad, İngilizce `@username`, İmleç Rengi (canlı Display Name önizlemeli), **Ed25519 Kurtarma Anahtarı** kopyalama/yükleme ve Homeserver adresi ayarı (mail/OTP kaldırıldı).
-  - **Ayarlar → Vaultlar:** **`Teamspace ID ile Katıl`** penceresi (`!spc_...:host`, `kalemlique://join/...` linki ve isteğe bağlı davet kodu desteği; katılınca yerel Vault klasörünü otomatik oluşturup senkronize eder).
-  - **Üyeler Sekmesi:** Üst şeritte kopyalanabilir **`!spc_...:host`** Teamspace ID + canlı `rev #N` senkron düğmesi (veya tek tıkla **`Teamspace ID Oluştur`**) ve **ID ile Davet Et** penceresi (**Davet Kodu & Link** + **User ID ile Ekle** sekmeleri).
-- **Testler (`tests/auth.test.ts`):** Ed25519 Kurtarma Anahtarı, `!spc_...:host` adres/link ayrıştırma, avatar senkronizasyonu, Teamspace oluşturma, davet koduyla katılım, Durable Object dosya senkronu ve İzleyici (403) koruması doğrulandı (66/66 test geçti).
-
-### 2026-12-14 — Canlı Cloudflare Workers + D1 + Cloudflare Email Sending Deploy (`feat/team-collaboration`)
-- **Canlı Altyapı (`workers/auth-api/`):**
-  - Cloudflare hesabında **`kalemlique-auth-db`** D1 veritabanı (`596eaef6-3ac2-4881-b7d3-2ce5e1a15db5`, EEUR) oluşturuldu ve `0001_initial.sql` (`users`, `otp_codes`, `sessions`, `vault_invites`) migrasyonu uygulandı.
-  - `uluckaymak.com` zone'u üzerinde **`mail.uluckaymak.com`** Cloudflare Email Sending alt alan adı (`status: ready` — MX/SPF/DKIM/DMARC aktif) yapılandırıldı ve Worker'a doğrudan native **`send_email` (`env.EMAIL`)** binding'i eklendi (harici servis/API anahtarı gerekmeden).
-  - **`kalemlique-auth-api`** Worker'ı `https://kalemlique-auth-api.uluckaymak.workers.dev` adresine deploy edildi, kriptografik `SESSION_SECRET` tanımlandı ve canlı `/health` + D1 `/users/check-username` doğrulandı.
-- **Uygulama Varsayılan Bağlantısı (`electron/authService.ts`, `shared/types.ts`, `src/lib/vaultClient.ts`, `ProfileSettingsSection.tsx`, `MembersView.tsx`, `App.tsx`, `tests/auth.test.ts`):**
-  - Uygulamanın varsayılan Auth API adresi doğrudan canlı Cloudflare Worker URL'ine (`https://kalemlique-auth-api.uluckaymak.workers.dev`) bağlandı ve `cloudflare-email` teslimat türü uçtan uca desteklendi (67/67 test geçti).
-
-### 2026-12-14 — E-posta + 6 Haneli OTP Hesap Sistemi (Cloudflare Workers + D1 + Resend & Electron Keychain) (`feat/team-collaboration`)
-- **Cloudflare Workers + D1 Auth API (`workers/auth-api/`):**
-  - Şifresiz **E-posta + 6 Haneli OTP** kimlik doğrulama, global benzersiz `@username` kontrolü, 30 günlük oturum yönetimi ve sunucu taraflı **Resend** ekip daveti e-postası gönderimi için bağımsız Worker servisi oluşturuldu (`GET /health`, `POST /auth/request-otp`, `POST /auth/verify-otp`, `GET /auth/me`, `POST /auth/logout`, `GET /users/check-username`, `PATCH /users/me`, `POST /invites`, `POST /invites/accept`).
-  - D1 SQLite şeması (`workers/auth-api/migrations/0001_initial.sql`: `users`, `otp_codes`, `sessions`, `vault_invites`) ve Web Crypto CSPRNG + HMAC-SHA256 OTP hash + SHA-256 oturum token hash + 5 hatalı deneme kilidi + sabit zamanlı doğrulama (`workers/auth-api/src/crypto.ts`, `email.ts`) eklendi; yerel geliştirmede `RESEND_API_KEY` olmadan `dev-preview` moduyla anında test edilebilir.
-- **Electron OS Keychain Oturum & IPC Köprüsü (`shared/types.ts`, `electron/authService.ts`, `electron/main.ts`, `electron/preload.ts`, `electron/vaultService.ts`, `src/lib/vaultClient.ts`):**
-  - Bearer oturum token'ı yalnızca `electron.safeStorage` (macOS Keychain / Windows DPAPI) şifreli kasasında saklanır; çevrimdışı açılışta son doğrulanmış profil güvenli önbellekten yüklenir.
-  - Doğrulanan bulut `userId` otomatik olarak yerel `user-profile.json` ve aktif Vault `.kalem/members.json` kaydıyla senkronize edilir (çevrimdışı oluşturulmuş ekip sahipliği kaybolmadan yükseltilir).
-  - `team:invite-member` oturum açıkken Cloudflare Worker + Resend üzerinden gerçek davet e-postası gönderir; çevrimdışıysa yerel davet + `mailto:` akışına kesintisiz geri döner.
-- **Arayüz (`ProfileSettingsSection.tsx`, `SettingsView.tsx`, `MembersView.tsx`, `App.tsx`):**
-  - **Kişisel Vault'lar %100 çevrimdışı ve girişsiz** çalışmaya devam eder; **Ayarlar → Profilim** ekranına 2 adımlı E-posta + 6 haneli OTP giriş kartı, yerel dev OTP kolay doldurma, yapılandırılabilir Auth sunucu adresi, canlı global `@username` müsaitlik kontrolü (`✓ Uygun` / `✗ Kullanılıyor`), **Çıkış Yap** ve gelen **Bekleyen Ekip Davetleri** tek tıkla kabul listesi eklendi.
-- **Testler (`tests/auth.test.ts`):** Auth URL güvenlik doğrulaması, uçtan uca OTP girişi, tek kullanımlık kod koruması, 5 deneme kilidi, global `@username` 409 çakışma kontrolü, davet oluşturma/kabul ve çıkışta oturum iptali doğrulandı (66/66 test geçti).
-
-### 2026-12-14 — E-posta ile Üye Daveti (`mailto:`, Davet Kodu `inv_*` & Daveti Kabul Et Akışı) (`feat/team-collaboration`)
-- **E-posta Davet Motoru (`shared/types.ts`, `shared/membersBase.ts`, `electron/vaultService.ts`, `electron/main.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
-  - `team:invite-member` ve `team:accept-invite` IPC uçları ile `app:open-external-url` içinde güvenli `mailto:` desteği eklendi.
-  - E-posta ile davet edilen her üye `.kalem/members.json` içinde `status: 'invited'` ve tek kullanımlık kriptografik `inv_*` davet koduyla kaydedilir; yinelenen e-postalar engellenir, arşivlenmiş üyeler yeniden davet edilebilir.
-  - `buildInviteEmailContent` ile varsayılan e-posta uygulamasında (`mailto:`) konu, yetki rolü, kişisel not, davet kodu ve katılım adımları hazır doldurulmuş davet e-postası oluşturulur.
-- **Davet Etme & Kabul Etme Arayüzü (`MembersView.tsx`, `SideBar.tsx`, `App.tsx`):**
-  - `MembersView` (`Üye Davet Et` + Base `+ Yeni`) ve sol Gezgin/Inbox hızlı ekleme formu doğrudan **E-posta ile Davet** akışına geçirildi: e-posta + yetki rolü + isteğe bağlı isim/not girilerek tek tıkla Mail uygulamasında açma, davet mesajını veya `inv_*` kodunu kopyalama ve bekleyen davetler için **Maili Tekrar Aç (`Resend`)** eklendi.
-  - Davetli e-postayla Vault'u açan kullanıcıya üst şeritte **"Daveti Kabul Et"** düğmesi, farklı e-postayla açan misafirlere ise **"Davet Kodu Gir (`inv_*`)"** girişi eklendi; kabul edildiğinde kullanıcının sabit `userId`, Display Name, Username ve İmleç Rengi otomatik bağlanıp `status: 'active'` olur.
-- **Testler (`tests/team.test.ts`):** E-posta doğrulama, `mailto:` içerik üretimi, yinelenen davet koruması ve tek kullanımlık davet koduyla kabul akışı doğrulandı (62/62 test geçti).
-
-### 2026-12-14 — Vault'a Özel Sistem Üyeler Base'i (`.kalem/members.base` + `BaseView`) (`feat/team-collaboration`)
-- **Vault'a Özel Üyeler Base Motoru (`shared/membersBase.ts`, `shared/types.ts`, `electron/vaultService.ts`, `electron/main.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
-  - Bir Vault Ekip Vault yapıldığında kendi içine otomatik olarak **`.kalem/members.base`** YAML Base şeması üretilir (`Tüm Üyeler` Tablo, `Yetkiye Göre` Kanban, `Duruma Göre` Kanban, `Galeri` ve `Liste` görünümleriyle; Markdown dosya ağacını kirletmez).
-  - `.kalem/members.json` kayıtları canlı olarak sanal Base satırlarına yansıtılır (`memberToVirtualNote`) ve hücre düzenleme / Kanban sürükle-bırak değişiklikleri (`frontmatterPatchToMemberUpdate`) RBAC yetki kurallarıyla doğrudan `.kalem/members.json`'a yazılır; kullanıcıların eklediği özel Base sütunları `member.customFields` altında kalıcı saklanır.
-- **Native `BaseView` Tabanlı `MembersView` & Bases Paneli (`MembersView.tsx`, `BaseView.tsx`, `SideBar.tsx`, `App.tsx`):**
-  - `Üyeler` sekmesi artık doğrudan Kalemlique'in kendi `BaseView` motoru üzerinde çalışır (Tablo, Kanban, Galeri, Liste, Filtre, Sıralama, Gruplama, Sütun Sabitleme, Hesaplamalar ve özel sütun ekleme); bir üyeye tıklandığında RBAC korumalı üye düzenleme/avatar/imleç rengi penceresi açılır.
-  - Sol **Bases** panelinde Ekip Vault'lar için **`Üyeler` (`TEAM`)** Vault Base'i en üstte birinci sınıf Base olarak listelenir.
-- **Testler (`tests/team.test.ts`):** `.kalem/members.base` otomatik üretimi, Kişisel Vault izolasyonu, özel sütun (`customFields`) kalıcılığı ve çift yönlü Base ↔ `members.json` senkronizasyonu doğrulandı (61/61 test geçti).
-
-### 2026-12-14 — Kişisel ↔ Ekip Vault Geçiş Onay Penceresi ("Emin misin?") & Yalnızca Ekip Vault'ta Açılan Ekip Özellikleri (`feat/team-collaboration`)
-- **Onay Penceresi (`src/components/common/VaultKindConfirmModal.tsx`):**
-  - Hem **Ayarlar → Vaultlar** kartlarındaki doğrudan `Kişisel | Ekip` anahtarı ve profil düzenleme formu, hem de **Ekip & Kimlik** içindeki mod geçişi artık uygulamadan önce **"Emin misin?"** onay penceresi açar ve hangi ayar/özelliklerin değişeceğini (`.kalem/team.json` & `.kalem/members.json`, otomatik Sahip kaydı, yetki kilitleri ve disk koruma bilgisi) açıkça listeler.
-- **Kişisel Vault'larda Sıfır Ekip Karmaşası (`SettingsView.tsx`, `TeamSettingsSection.tsx`, `ActivityBar.tsx`, `App.tsx`):**
-  - `Ekip & Kimlik` ayar sekmesi, sol aktivite çubuğundaki `@Ekip Gelen Kutusu` & `Üyeler` kısayolları, Gezgin `ÜYELER` bölümü ve üst bar avatar yığını yalnızca **Ekip Vault**'larda görünür; bir Kişisel Vault onaylanarak Ekip Vault yapıldığında tüm bu özellikler anında açılır.
-  - Ekip Vault'tan Kişisel Vault'a geçildiğinde `Üyeler` sekmesi, `Rol Önizleme`, `@Gelen Kutusu` ve `Ekip & Kimlik` görünümü otomatik olarak güvenli şekilde kapanır/gezgine döner.
-
 ### 2026-12-14 — Marka Güncellemesi: Kalem → Kalemlique
 - **Uygulama Kimliği & Paketleme (`package.json`, `.github/workflows/release.yml`, `scripts/patch-macos-dev-bundle.mjs`, `index.html`, `electron/main.ts`, `electron/appMenu.ts`, `electron/updaterService.ts`):**
   - Uygulama adı **Kalemlique** (`app.kalemlique.desktop`, `Kalemlique.app`, `Kalemlique-*` dağıtım paketleri) olarak güncellendi; macOS yerel geliştirme betiği `Electron.app` veya `Kalem.app` paketini otomatik olarak `Kalemlique.app`'e taşır.
-  - Eski `Kalem` ve `Terracota` `userData` klasörlerindeki `kalem-config.json`, `kalem-secrets.json` ve `user-profile.json` dosyaları için kesintisiz geriye uyumlu okuma desteği eklendi; mevcut `.kalem/` Vault meta dosyaları ve `UlucKaymak/kalemapp` GitHub güncelleyici bağlantısı korunur.
-- **Arayüz & Belgeler (`TitleBar.tsx`, `KalemLogo.tsx`, `CommandPalette.tsx`, `UpdateSettingsSection.tsx`, `ProfileSettingsSection.tsx`, `MembersView.tsx`, `i18n.tsx`, `vaultClient.ts`, `README.md`):**
+  - Eski `Kalem` ve `Terracota` `userData` klasörlerindeki `kalem-config.json` ve `kalem-secrets.json` dosyaları için kesintisiz geriye uyumlu okuma desteği eklendi; mevcut `.kalem/` Vault meta dosyaları ve `UlucKaymak/kalemapp` GitHub güncelleyici bağlantısı korunur.
+- **Arayüz & Belgeler (`TitleBar.tsx`, `KalemLogo.tsx`, `CommandPalette.tsx`, `UpdateSettingsSection.tsx`, `i18n.tsx`, `vaultClient.ts`, `README.md`):**
   - Üst çubuk, komut paleti, güncelleme ayarları, yükleme/hata ekranları ve README **Kalemlique** olarak güncellendi ("Kalem Modu" çizim aracı adı korunarak).
-
-### 2026-12-14 — Global Kullanıcı Profili (`userId` + `@username`), RBAC Yetki Kilidi & Katılım İsteği Akışı (`feat/team-collaboration`)
-- **2 Katmanlı Kimlik Modeli (`shared/types.ts`, `electron/main.ts`, `electron/vaultService.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
-  - Uygulama genelinde tek sabit kimlik (**`userData/user-profile.json`** — değişmez `usr_*` `userId`, `@username`, `displayName`, `email`, `title`, `color`) eklendi (`user:get-profile`, `user:save-profile`).
-  - Team Vault açıldığında aktif kullanıcı `userId` → `email` → `@username` önceliğiyle o Vault'un `.kalem/members.json` listesinde otomatik tanınır; yeni bir Vault Ekip Vault'a çevrildiğinde kullanıcı otomatik ilk **Sahip (`owner`)** olarak bağlanır; Global Profil güncellemeleri bağlı Vault üyesine otomatik yansır.
-- **Merkezi RBAC Yetki Motoru & Salt-Okunur Kilidi (`shared/permissions.ts`, `WorkspaceContext.tsx`, `NoteEditor.tsx`, `BaseView.tsx`, `CanvasView.tsx`, `SideBar.tsx`, `App.tsx`):**
-  - `resolveVaultIdentity`, `roleCan` ve `canManageTargetMember` ile tam yetki matrisi kuruldu: `viewer` / `guest` / `pending` / `archived` rollerinde TipTap (`editable={false}`), başlık, Raw Markdown, Base kayıt oluşturma/düzenleme, Canvas düzenleme, Kalem (Ink) çizimi ve sol gezgin oluşturma butonları salt-okunur kilidine alınır; `editor` üye/ekip ayarlarını değiştiremez; `admin` `owner` üyelerine dokunamaz.
-  - Bilinmeyen kullanıcılar paylaşılan bir Team Vault'u **Salt-Okunur Misafir** olarak açar ve tek tıkla **"Katılım İsteği Gönder"** (`team:request-join` → `status: 'pending'`) gönderebilir; `owner`/`admin` üyeler **`MembersView`** içinden tek tıkla Düzenleyici/İzleyici olarak onaylayabilir veya reddedebilir.
-  - `owner`/`admin` kullanıcılar için canlı **"Rol Önizleme (Role Preview)"** anahtarı ve üst durum şeridi eklendi.
-- **Ayarlar → Profilim (`ProfileSettingsSection.tsx`, `SettingsView.tsx`, `MembersView.tsx`):**
-  - Kopyalanabilir sabit `userId`, `@username`, ad, e-posta, varsayılan ünvan, avatar/imleç rengi ve aktif Vault'taki çözümlenen yetki rozeti eklendi.
-- **Testler (`tests/permissions.test.ts`, `tests/team.test.ts`):** `userId`/email/handle öncelikli kimlik eşleştirme, 4 rol yetki matrisi, misafir/bekleyen/arşivli salt-okunur davranış, rol önizleme güvenlik sınırı, hedef üye hiyerarşisi ve katılım isteği/onay akışı doğrulandı (59/59 test geçti).
-
-### 2026-12-14 — Vault Bazlı `.kalem/members.json` Member Sistemi, Yetki Rolleri & Tam Sayfa Üyeler Sekmesi (`feat/team-collaboration`)
-- **Vault Başına `.kalem/members.json` Depolama Motoru (`shared/types.ts`, `electron/vaultService.ts`, `electron/main.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
-  - Her Ekip Vault'unun kendi üye dizinini Markdown dosya ağacını, Graph View'ı ve aramayı kirletmeden `.kalem/members.json` dosyasında sakladığı yapısal mimariye geçildi (eski `Üyeler/*.md` notları olan Vault'lar için kesintisiz geriye uyumluluk korundu).
-  - Tam üye şeması: sabit `mem_*` UUID kimliği, benzersiz `@handle`, yetki rolü (`owner` / `admin` / `editor` / `viewer`), ünvan (`role`), e-posta, avatar görseli (`_assets/`), vurgu rengi, yaşam döngüsü durumu (`active` / `invited` / `archived`) ve katılım zamanı (`joinedAt`).
-  - İlk üye otomatik **Sahip (`owner`)** olur; son aktif Sahip'i düşürmeye, arşivlemeye veya silmeye karşı güvenlik kilidi ve çakışan `@handle` koruması eklendi.
-  - Yetkilendirilmiş çoklu Vault IPC (`team:list-members`, `team:create-member`, `team:update-member`, `team:delete-member`) eklendi.
-- **Sadece Team Vault'larda Görünen Üye Arayüzü (`MembersView.tsx`, `MemberAvatar.tsx`, `TitleBar.tsx`, `ActivityBar.tsx`, `SideBar.tsx`, `TabBar.tsx`, `SettingsView.tsx`, `TeamSettingsSection.tsx`, `App.tsx`):**
-  - **Tam Sayfa `Üyeler` Sekmesi (`MembersView`):** Arama, yetki rolü & durum (`Aktif / Tümü / Arşiv`) filtreleri, yerel *"Bu Cihazda Aktif"* kimlik şeridi, özel avatar görseli yükleme + 7 renk paleti, satır içi yetki değiştirme, arşivle/geri yükle (geçmiş yazarlık izini koruyarak) ve yetki rolleri referansı.
-  - **Üst Başlık Çubuğu (`TitleBar`):** Team Vault'larda sağ üstte aktif üyelerin üst üste binen avatar yığını (`+N` taşma göstergesiyle); tıklayınca doğrudan `Üyeler` sekmesini açar.
-  - **Sol Gezgin & Aktivite Çubuğu (`SideBar`, `ActivityBar`):** Yalnızca Team Vault'larda Explorer altında açılır-kapanır **`ÜYELER`** bölümü (hızlı `+` ekleme + yetki rozetleri) ve ActivityBar'da `Üyeler` sekme kısayolu; Kişisel Vault'larda tamamen gizlenir.
-  - **`@Mention` & Yazarlık Entegrasyonu (`NoteEditor.tsx`, `CanvasRichTextEditor.tsx`, `MentionPopup.tsx`, `BasePropertyCell.tsx`):** Arşivlenmiş üyeler yeni `@mention`/`person` seçim listelerinden gizlenirken geçmiş `created_by`/`last_edited_by` kayıtlarında çözümlenmeye devam eder; üye çiplerine tıklamak ilgili üyeyi `Üyeler` sekmesinde vurgulayarak açar.
-- **Testler (`tests/team.test.ts`):** Vault başına `.kalem/members.json` izolasyonu, `.md` ağacının temiz kalması, otomatik ilk Sahip, son Sahip kilidi, arşivleme, `@handle` çakışma kontrolü ve eski üye notu uyumluluğu doğrulandı (52/52 test geçti).
-
-### 2026-12-14 — Ekip & Kimlik Yönetimi (Faz 1: Team Vault, Üye Dizini & Otomatik Yazarlık — `feat/team-collaboration`)
-- **Vault İçi Ekip Yapılandırması & Üye CRUD Motoru (`shared/types.ts`, `electron/vaultService.ts`, `electron/main.ts`, `electron/preload.ts`, `src/lib/vaultClient.ts`):**
-  - `.kalem/team.json` sidecar yapılandırması (`enabled`, `teamName`, `membersFolder`, `autoAuthorMetadata`) eklendi; Git/Syncthing/iCloud üzerinden paylaşılan bir Vault klasörü açıldığında Ekip Vault modu otomatik algılanır.
-  - Her ekip üyesini yapılandırılmış klasörde (`Üyeler/` veya `Members/`) standart `.md` profil notu (`type: member`, `handle`, `role`, `email`, `color`, `icon`) olarak oluşturan, benzersiz `@handle` üreten, gövde içeriğini koruyarak güncelleyen (isim değiştiğinde `[[Wikilink]]` güncellemesiyle yeniden adlandıran) ve silen uçtan uca IPC + tarayıcı önizleme motoru eklendi (`team:get-config`, `team:save-config`, `team:create-member`, `team:update-member`, `team:delete-member`).
-- **Otomatik `created_by` & `last_edited_by` Yazarlık Takibi (`src/lib/memberUtils.ts`, `shared/baseEngine.ts`, `src/App.tsx`, `BasePropertyCell.tsx`, `PropertiesBar.tsx`):**
-  - Cihaza ve Vault'a özel **"Ben Kimim?"** kimliği (`kalem_current_user:<vaultPath>`) üzerinden not/Base kaydı oluşturma ve kaydetmede `created_by` / `last_edited_by` frontmatter alanları otomatik işlenir (anonim kişisel Vault'larda frontmatter'ı kirletmez).
-  - `BasePropertyCell` içinde `person`, `created_by` ve `last_edited_by` hücreleri gerçek üye adı, renkli baş harf avatarı ve tıklanabilir profil bağlantısıyla yenilendi; Türkçe/özel sütun adlarında (`olusturan` / `son_duzenleyen`) otomatik `created_by`/`last_edited_by` çözümlemesi eklendi.
-- **Ayarlar → Ekip & Kimlik + Vault Modu Geçişi (`TeamSettingsSection.tsx`, `SettingsView.tsx`, `SideBar.tsx`):**
-  - Ayarlara yeni **Ekip & Kimlik (`team`)** kategorisi eklendi: Kişisel ↔ Ekip Vault geçişi, Ekip Adı / Üyeler klasörü / otomatik yazarlık anahtarı, yerel cihaz kimliği seçici ve tam üye dizini yönetimi (`+ Üye Ekle`, düzenle, profil notunu aç, güvenli sil).
-  - **Ayarlar → Vaultlar** kartlarına `Kişisel / Ekip` rozetleri ve düzenleme formunda doğrudan tür geçişi eklendi.
-  - Sol **`@` Ekip & Gelen Kutusu (`SideBar.tsx`)** paneli tam TR/EN i18n desteği, hızlı `+ Üye Ekle` formu, Ayarlar → Ekip kısayolu ve tıklanabilir **Ekip Üyeleri** listesiyle yenilendi.
-- **Testler (`tests/team.test.ts`):** `.kalem/team.json` kalıcılığı, üye CRUD + çakışan handle ayrıştırma + gövde koruma, otomatik yazarlık ve yerelleştirilmiş `created_by`/`last_edited_by` çözümlemesi birim/entegrasyon testleriyle doğrulandı (50/50 test geçti).
 
 ### 2026-12-14 — Wikilink HTML Entity Çift Kaçış (`&amp;`) ve macOS NFD/NFC Çözümleme Düzeltmesi
 - **Markdown → HTML Dönüşümü (`src/lib/markdown.ts`):**

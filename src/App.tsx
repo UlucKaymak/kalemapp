@@ -3,43 +3,24 @@ import type {
   AccentColorPreset,
   AppBuildInfo,
   AppearanceMode,
-  AuthProfileUpdatePayload,
-  AuthState,
   CanvasData,
   CanvasDocument,
-  CreateMemberPayload,
   DatabaseConfig,
-  DeviceIdentityInfo,
   ExternalOpenTarget,
-  InviteMemberPayload,
   LocaleSetting,
-  LocalUserProfile,
-  MemberPermissionRole,
   NoteDocument,
   NoteFrontmatter,
-  ResolvedLocale,
-  SaveUserProfilePayload,
-  TeamConfig,
-  TeamspaceSyncStatus,
   ThemeMode,
   ThemeStyleId,
   UpdateApplyOptions,
   UpdateApplyResult,
   UpdateChannel,
   UpdateCheckResult,
-  UpdateMemberPayload,
   UpdateProgressEvent,
   VaultIndex,
   VaultKind,
   VaultProfile,
 } from '@shared/types';
-import {
-  applyAutoAuthorOnCreate,
-  applyAutoAuthorOnSave,
-  getPermissionMeta,
-} from '@/lib/memberUtils';
-import { resolveVaultIdentity } from '@shared/permissions';
-import { buildInviteEmailContent } from '@shared/membersBase';
 import {
   decodeHtmlEntities,
   getBaseMatchKeys,
@@ -84,7 +65,6 @@ import {
 } from '@/lib/noteTemplates';
 import { NewPageQuickMenu } from '@/components/common/NewPageQuickMenu';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
-import { JoinTeamspaceModal } from '@/components/common/JoinTeamspaceModal';
 import { ActivityBar, type ActivityPanel } from '@/components/vscode/ActivityBar';
 import { SideBar, type EditorTab } from '@/components/vscode/SideBar';
 import { TitleBar } from '@/components/vscode/TitleBar';
@@ -107,7 +87,6 @@ import { NoteEditor } from '@/components/editor/NoteEditor';
 import { SidePeekPanel } from '@/components/editor/SidePeekPanel';
 import { InspectorPanel } from '@/components/inspector/InspectorPanel';
 import { GraphView } from '@/components/graph/GraphView';
-import { MembersView } from '@/components/team/MembersView';
 import { BaseView } from '@/components/database/BaseView';
 import { CanvasView } from '@/components/canvas/CanvasView';
 import { CommandPalette } from '@/components/search/CommandPalette';
@@ -200,16 +179,14 @@ export const App: React.FC = () => {
     localStorage.setItem('terracota_locale', localeSetting);
     document.documentElement.lang = locale;
     void client.setAppLocale?.(locale);
-    // Keep open Settings, Members & New Tab titles in sync with active language
+    // Keep open Settings & New Tab titles in sync with active language
     const syncLocaleTitles = (prev: EditorTab[]) =>
       prev.map((tab) =>
         tab.kind === 'settings'
           ? { ...tab, title: translate(locale, 'settings.title') }
-          : tab.kind === 'members'
-            ? { ...tab, title: locale === 'en' ? 'Members' : 'Üyeler' }
-            : tab.kind === 'home'
-              ? { ...tab, title: translate(locale, 'empty.newTab') }
-              : tab
+          : tab.kind === 'home'
+            ? { ...tab, title: translate(locale, 'empty.newTab') }
+            : tab
       );
     setOpenTabs(syncLocaleTitles);
     setSplitTabs(syncLocaleTitles);
@@ -257,13 +234,6 @@ export const App: React.FC = () => {
   const [sidebarWidth, setSidebarWidth] = useState(262);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [vaultKind, setVaultKind] = useState<VaultKind>('personal');
-  const [userProfile, setUserProfile] = useState<LocalUserProfile | null>(null);
-  const [deviceIdentity, setDeviceIdentity] = useState<DeviceIdentityInfo | null>(null);
-  const [authState, setAuthState] = useState<AuthState | null>(null);
-  const [rolePreview, setRolePreview] = useState<MemberPermissionRole | null>(null);
-  const [inviteCodeOpen, setInviteCodeOpen] = useState(false);
-  const [inviteCodeDraft, setInviteCodeDraft] = useState('');
-  const [inviteCodeError, setInviteCodeError] = useState<string | null>(null);
   const [showStatusBar, setShowStatusBar] = useState<boolean>(() => {
     return localStorage.getItem('terracota_show_status_bar') === 'true';
   });
@@ -346,7 +316,6 @@ export const App: React.FC = () => {
   }, []);
 
   const toggleFocusedInkMode = useCallback(() => {
-    if (!canEditContentRef.current) return;
     if (isSplitOpenRef.current && focusedGroupRef.current === 'split') {
       setSplitInkActive((v) => !v);
     } else {
@@ -374,7 +343,6 @@ export const App: React.FC = () => {
   const [bottomPanelHeight, setBottomPanelHeight] = useState<number>(210);
   const [settingsCategory, setSettingsCategory] =
     useState<SettingsCategory>('workbench');
-  const [highlightedMemberId, setHighlightedMemberId] = useState<string | null>(null);
   const [outputLogs, setOutputLogs] = useState<OutputLogEntry[]>([]);
   const [vaultProfiles, setVaultProfiles] = useState<VaultProfile[]>([]);
   const [secretStorageAvailable, setSecretStorageAvailable] = useState<boolean>(false);
@@ -548,11 +516,6 @@ export const App: React.FC = () => {
     setSearchOpen(true);
   }, []);
   const [modal, setModal] = useState<PromptModalState | null>(null);
-  const [deepLinkJoinPrompt, setDeepLinkJoinPrompt] = useState<{
-    spaceInput: string;
-    inviteCode?: string;
-  } | null>(null);
-  const [teamspaceStatus, setTeamspaceStatus] = useState<TeamspaceSyncStatus | null>(null);
   const [modalInput, setModalInput] = useState('');
   const [modalIcon, setModalIcon] = useState('ms:database');
   const [modalIconPickerOpen, setModalIconPickerOpen] = useState(false);
@@ -562,7 +525,7 @@ export const App: React.FC = () => {
   }, []);
   useDismissable(modal !== null, closeModal);
 
-  // Local-first "Who am I?" user identity (per-vault) & read @mention tracking
+  // Local-first "Who am I?" user identity & read @mention tracking
   const [currentUserHandle, setCurrentUserHandle] = useState<string>(() => {
     return localStorage.getItem('terracota_current_user') || '';
   });
@@ -577,71 +540,17 @@ export const App: React.FC = () => {
     }
   });
 
-  const handleSelectCurrentUser = useCallback(
-    (handle: string) => {
-      setCurrentUserHandle(handle);
-      if (vault?.vaultPath) {
-        localStorage.setItem(`kalem_current_user:${vault.vaultPath}`, handle);
-      }
-      if (handle) {
-        localStorage.setItem('terracota_current_user', handle);
-      } else {
-        localStorage.removeItem('terracota_current_user');
-      }
-    },
-    [vault?.vaultPath]
-  );
+  useEffect(() => {
+    if (currentUserHandle) {
+      localStorage.setItem('terracota_current_user', currentUserHandle);
+    }
+  }, [currentUserHandle]);
 
   useEffect(() => {
-    if (!vault) return;
-    const perVaultKey = `kalem_current_user:${vault.vaultPath}`;
-    const storedForVault = localStorage.getItem(perVaultKey);
-    if (storedForVault !== null) {
-      if (
-        storedForVault === '' ||
-        vault.members.some((m) => m.handle.toLowerCase() === storedForVault.toLowerCase())
-      ) {
-        if (storedForVault !== currentUserHandle) {
-          setCurrentUserHandle(storedForVault);
-        }
-        return;
-      }
+    if (!currentUserHandle && vault && vault.members.length > 0) {
+      setCurrentUserHandle(vault.members[0].handle);
     }
-    if (!currentUserHandle && vault.members.length > 0) {
-      const firstHandle = vault.members[0].handle;
-      setCurrentUserHandle(firstHandle);
-      localStorage.setItem(perVaultKey, firstHandle);
-    }
-  }, [vault?.vaultPath, vault?.members.length]);
-
-  // When switching back to a Personal Vault, close Team-only views cleanly
-  useEffect(() => {
-    if (vaultKind !== 'team') {
-      setRolePreview(null);
-      setActivePanel((prev) => (prev === 'inbox' ? 'explorer' : prev));
-      setOpenTabs((prev) => prev.filter((tab) => tab.kind !== 'members'));
-      setSplitTabs((prev) => prev.filter((tab) => tab.kind !== 'members'));
-    }
-  }, [vaultKind]);
-
-  const vaultIdentity = useMemo(
-    () =>
-      resolveVaultIdentity(vaultKind, userProfile, vault?.members || [], {
-        legacyHandleFallback: currentUserHandle,
-        previewRole: rolePreview,
-      }),
-    [vaultKind, userProfile, vault?.members, currentUserHandle, rolePreview]
-  );
-
-  const canEditContentRef = useRef(true);
-  canEditContentRef.current = vaultIdentity.canEditContent;
-
-  const effectiveAuthorHandle = vaultIdentity.authorHandle;
-
-  const autoAuthorEnabled = useMemo(() => {
-    if (!effectiveAuthorHandle) return false;
-    return vault?.teamConfig?.autoAuthorMetadata ?? true;
-  }, [effectiveAuthorHandle, vault?.teamConfig?.autoAuthorMetadata]);
+  }, [vault, currentUserHandle]);
 
   const markMentionRead = useCallback((mentionId: string) => {
     setReadMentionIds((prev) => {
@@ -817,22 +726,6 @@ export const App: React.FC = () => {
       openTabInGroup({ id: 'graph:main', kind: 'graph', title: 'Graph View' }, group);
     },
     [openTabInGroup]
-  );
-
-  // Open Team Members full-page workspace tab (Team Vaults)
-  const openMembersTab = useCallback(
-    (highlightId?: string, group?: 'primary' | 'split') => {
-      setHighlightedMemberId(highlightId ?? null);
-      openTabInGroup(
-        {
-          id: 'members:main',
-          kind: 'members',
-          title: locale === 'en' ? 'Members' : 'Üyeler',
-        },
-        group
-      );
-    },
-    [locale, openTabInGroup]
   );
 
   // Open Settings in a VS Code Tab (⌘,)
@@ -1089,31 +982,15 @@ export const App: React.FC = () => {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const [
-        index,
-        info,
-        profiles,
-        secAvail,
-        userDataDir,
-        appBuild,
-        loadedProfile,
-        loadedIdentity,
-        loadedAuth,
-      ] = await Promise.all([
+      const [index, info, profiles, secAvail, userDataDir, appBuild] = await Promise.all([
         client.scanVault(),
         client.getVaultInfo().catch(() => null),
         client.getVaultProfiles().catch(() => []),
         client.isSecretStorageAvailable().catch(() => false),
         client.getUserDataPath?.().catch(() => null) ?? Promise.resolve(null),
         client.getAppBuildInfo?.().catch(() => null) ?? Promise.resolve(null),
-        client.getUserProfile?.().catch(() => null) ?? Promise.resolve(null),
-        client.getDeviceIdentity?.().catch(() => null) ?? Promise.resolve(null),
-        client.getAuthState?.().catch(() => null) ?? Promise.resolve(null),
       ]);
       if (!mounted) return;
-      if (loadedProfile) setUserProfile(loadedProfile);
-      if (loadedIdentity) setDeviceIdentity(loadedIdentity);
-      if (loadedAuth) setAuthState(loadedAuth);
       if (info?.vaultKind) setVaultKind(info.vaultKind);
       setVaultProfiles(profiles);
       setSecretStorageAvailable(secAvail);
@@ -1262,7 +1139,6 @@ export const App: React.FC = () => {
         group?: 'primary' | 'split';
       }
     ) => {
-      if (!canEditContentRef.current) return;
       const tpl =
         templateSettings.templates.find((item) => item.id === templateId) ||
         templateSettings.templates[0];
@@ -1274,15 +1150,10 @@ export const App: React.FC = () => {
         titleOverride: options?.titleOverride,
         extraFrontmatter: options?.extraFrontmatter,
       });
-      const stampedFrontmatter = applyAutoAuthorOnCreate(
-        rendered.frontmatter,
-        effectiveAuthorHandle,
-        autoAuthorEnabled
-      );
       const created = await client.createNote({
         folder: rendered.folder,
         title: rendered.title,
-        frontmatter: stampedFrontmatter,
+        frontmatter: rendered.frontmatter,
         content: rendered.content,
       });
       const index = await client.scanVault();
@@ -1297,7 +1168,7 @@ export const App: React.FC = () => {
       if (target === 'split') setSplitEditorMode('rich');
       else setEditorMode('rich');
     },
-    [client, openTabInGroup, templateSettings, locale, effectiveAuthorHandle, autoAuthorEnabled]
+    [client, openTabInGroup, templateSettings, locale]
   );
 
   const handleCreateNote = useCallback(
@@ -1307,7 +1178,6 @@ export const App: React.FC = () => {
       frontmatter?: NoteFrontmatter,
       group?: 'primary' | 'split'
     ) => {
-      if (!canEditContentRef.current) return;
       const isGenericBlankRequest =
         !frontmatter &&
         (!title || title === 'Adsız' || title === 'Untitled');
@@ -1325,15 +1195,10 @@ export const App: React.FC = () => {
         }
       }
 
-      const stampedFrontmatter = applyAutoAuthorOnCreate(
-        frontmatter,
-        effectiveAuthorHandle,
-        autoAuthorEnabled
-      );
       const created = await client.createNote({
         folder,
         title,
-        frontmatter: stampedFrontmatter,
+        frontmatter: frontmatter ? { ...frontmatter } : {},
         content: '',
       });
       const index = await client.scanVault();
@@ -1348,19 +1213,11 @@ export const App: React.FC = () => {
       if (target === 'split') setSplitEditorMode('rich');
       else setEditorMode('rich');
     },
-    [
-      client,
-      openTabInGroup,
-      templateSettings,
-      handleCreateNoteFromTemplate,
-      effectiveAuthorHandle,
-      autoAuthorEnabled,
-    ]
+    [client, openTabInGroup, templateSettings, handleCreateNoteFromTemplate]
   );
 
   const handleCreateCanvas = useCallback(
     async (folder = '', name = 'Yeni Canvas', group?: 'primary' | 'split') => {
-      if (!canEditContentRef.current) return;
       const created = await client.createCanvas({ folder, name });
       const index = await client.scanVault();
       setVault(index);
@@ -1511,18 +1368,7 @@ export const App: React.FC = () => {
 
   const handleSaveNote = useCallback(
     async (noteId: string, content: string, frontmatter: NoteFrontmatter) => {
-      if (!noteId.startsWith('ext::') && !canEditContentRef.current) return;
-      const stampedFrontmatter = noteId.startsWith('ext::')
-        ? frontmatter
-        : applyAutoAuthorOnSave(
-            frontmatter,
-            effectiveAuthorHandle,
-            autoAuthorEnabled
-          );
-      const updated = await client.writeNote(noteId, {
-        content,
-        frontmatter: stampedFrontmatter,
-      });
+      const updated = await client.writeNote(noteId, { content, frontmatter });
       setLoadedNotes((prev) => ({ ...prev, [noteId]: updated }));
       const syncTab = (list: EditorTab[]) =>
         list.map((t) =>
@@ -1537,12 +1383,11 @@ export const App: React.FC = () => {
         setVault(index);
       }
     },
-    [client, effectiveAuthorHandle, autoAuthorEnabled]
+    [client]
   );
 
   const handleSaveNoteRaw = useCallback(
     async (noteId: string, raw: string) => {
-      if (!noteId.startsWith('ext::') && !canEditContentRef.current) return;
       const updated = await client.writeNoteRaw(noteId, raw);
       setLoadedNotes((prev) => ({ ...prev, [noteId]: updated }));
       const syncTab = (list: EditorTab[]) =>
@@ -1741,15 +1586,9 @@ export const App: React.FC = () => {
 
   const handleUpdateRecordFrontmatter = useCallback(
     async (noteId: string, patch: Partial<NoteFrontmatter>) => {
-      if (!canEditContentRef.current) return;
       const existing = await client.readNote(noteId);
       if (!existing) return;
-      const mergedFm: NoteFrontmatter = { ...existing.frontmatter, ...patch };
-      const nextFm = applyAutoAuthorOnSave(
-        mergedFm,
-        effectiveAuthorHandle,
-        autoAuthorEnabled
-      );
+      const nextFm: NoteFrontmatter = { ...existing.frontmatter, ...patch };
       const updated = await client.writeNote(noteId, {
         content: existing.content,
         frontmatter: nextFm,
@@ -1758,21 +1597,15 @@ export const App: React.FC = () => {
       const index = await client.scanVault();
       setVault(index);
     },
-    [client, effectiveAuthorHandle, autoAuthorEnabled]
+    [client]
   );
 
   const handleCreateDatabaseRecord = useCallback(
     async (folder: string, title: string, frontmatter: NoteFrontmatter) => {
-      if (!canEditContentRef.current) return;
-      const stampedFrontmatter = applyAutoAuthorOnCreate(
-        frontmatter,
-        effectiveAuthorHandle,
-        autoAuthorEnabled
-      );
       const created = await client.createNote({
         folder,
         title,
-        frontmatter: stampedFrontmatter,
+        frontmatter,
         content: '',
       });
       const index = await client.scanVault();
@@ -1780,12 +1613,11 @@ export const App: React.FC = () => {
       setLoadedNotes((prev) => ({ ...prev, [created.id]: created }));
       setPeekNoteId(created.id);
     },
-    [client, effectiveAuthorHandle, autoAuthorEnabled]
+    [client]
   );
 
   const handleSaveCanvas = useCallback(
     async (canvasId: string, nextData: CanvasData) => {
-      if (!canvasId.startsWith('ext::') && !canEditContentRef.current) return;
       const saved = await client.writeCanvas(canvasId, nextData);
       setLoadedCanvases((prev) => ({ ...prev, [canvasId]: saved }));
       const index = await client.scanVault();
@@ -1890,7 +1722,6 @@ export const App: React.FC = () => {
 
   const applySwitchedVault = useCallback(
     async (newIndex: VaultIndex, options?: { skipDefaultNote?: boolean }) => {
-      setRolePreview(null);
       setVault(newIndex);
       setOpenTabs([]);
       setSplitTabs([]);
@@ -1952,12 +1783,6 @@ export const App: React.FC = () => {
         const baseMeta = currentIndex?.bases.find((b) => b.id === target.id);
         openDatabase(target.id, baseMeta);
         appendLog(`Base açıldı: ${target.id}`);
-      } else if (target.kind === 'teamspace-join') {
-        setDeepLinkJoinPrompt({
-          spaceInput: target.spaceId || target.joinUrl || target.id,
-          inviteCode: target.inviteCode,
-        });
-        appendLog(`Teamspace davet linki açıldı: ${target.spaceId || target.id}`);
       }
     },
     [
@@ -2031,15 +1856,7 @@ export const App: React.FC = () => {
       setVaultProfiles(updated);
       const nextPath = payload.newPath?.trim();
       if (vault && payload.path === vault.vaultPath) {
-        if (payload.kind) {
-          setVaultKind(payload.kind);
-          if (payload.kind === 'personal') {
-            setOpenTabs((prev) => prev.filter((t) => t.kind !== 'members'));
-            setSplitTabs((prev) => prev.filter((t) => t.kind !== 'members'));
-          }
-          const refreshed = await client.scanVault();
-          setVault(refreshed);
-        }
+        if (payload.kind) setVaultKind(payload.kind);
         if (nextPath && nextPath !== payload.path) {
           const switched = await client.openVaultProfile(nextPath);
           if (switched) {
@@ -2058,465 +1875,6 @@ export const App: React.FC = () => {
       setVaultProfiles(updated);
     },
     [client]
-  );
-
-  const handleSaveUserProfile = useCallback(
-    async (payload: SaveUserProfilePayload) => {
-      if (!client.saveUserProfile) return;
-      const saved = await client.saveUserProfile(payload);
-      setUserProfile(saved);
-      const index = await client.scanVault();
-      setVault(index);
-    },
-    [client]
-  );
-
-  const handlePickUserAvatar = useCallback(async () => {
-    if (!client.pickUserAvatar) return null;
-    return client.pickUserAvatar();
-  }, [client]);
-
-  const handleExportRecoveryKey = useCallback(async () => {
-    if (!client.exportRecoveryKey) return null;
-    return client.exportRecoveryKey();
-  }, [client]);
-
-  const handleImportRecoveryKey = useCallback(
-    async (recoveryKey: string) => {
-      if (!client.importRecoveryKey) {
-        return { ok: false, error: 'Unavailable' };
-      }
-      const res = await client.importRecoveryKey(recoveryKey);
-      if (res.ok) {
-        if (res.profile) setUserProfile(res.profile);
-        if (res.identity) setDeviceIdentity(res.identity);
-        const index = await client.scanVault();
-        setVault(index);
-      }
-      return res;
-    },
-    [client]
-  );
-
-  const handleSetDefaultHomeserver = useCallback(
-    async (url: string) => {
-      if (!client.setDefaultHomeserver) {
-        return { ok: false, url, error: 'Unavailable' };
-      }
-      const res = await client.setDefaultHomeserver(url);
-      if (res.ok) {
-        setDeviceIdentity((prev) =>
-          prev ? { ...prev, defaultHomeserver: res.url } : prev
-        );
-      }
-      return res;
-    },
-    [client]
-  );
-
-  const handlePublishTeamspace = useCallback(async () => {
-    if (!client.publishTeamspace) {
-      return { ok: false, error: 'Serverless Teamspace publish is unavailable.' };
-    }
-    const res = await client.publishTeamspace();
-    if (res.ok) {
-      const [index, profiles] = await Promise.all([
-        client.scanVault(),
-        client.getVaultProfiles(),
-      ]);
-      setVault(index);
-      setVaultProfiles(profiles);
-      setVaultKind('team');
-    }
-    return res;
-  }, [client]);
-
-  const handleJoinTeamspaceById = useCallback(
-    async (input: string, inviteCode?: string) => {
-      if (!client.joinTeamspaceById) {
-        return { ok: false, error: 'Unavailable' };
-      }
-      const res = await client.joinTeamspaceById(input, inviteCode);
-      if (res.ok && res.status === 'active' && res.vaultIndex) {
-        await applySwitchedVault(res.vaultIndex);
-      }
-      return res;
-    },
-    [client, applySwitchedVault]
-  );
-
-  const handleCreateTeamspaceInvite = useCallback(
-    async (options?: { permission?: MemberPermissionRole; maxUses?: number }) => {
-      if (!client.createTeamspaceInvite) {
-        return { ok: false, error: 'Unavailable' };
-      }
-      return client.createTeamspaceInvite(options);
-    },
-    [client]
-  );
-
-  const handleAddTeamspaceMemberById = useCallback(
-    async (userId: string, permission?: MemberPermissionRole) => {
-      if (!client.addTeamspaceMemberById) {
-        return { ok: false, error: 'Unavailable' };
-      }
-      const res = await client.addTeamspaceMemberById(userId, permission);
-      if (res.ok) {
-        const index = await client.scanVault();
-        setVault(index);
-      }
-      return res;
-    },
-    [client]
-  );
-
-  const handleSyncTeamspaceNow = useCallback(async () => {
-    if (!client.syncTeamspaceNow) {
-      return { connected: false, rev: 0, syncing: false };
-    }
-    const status = await client.syncTeamspaceNow();
-    setTeamspaceStatus(status);
-    const index = await client.scanVault();
-    setVault(index);
-    return status;
-  }, [client]);
-
-  const handleListTeamspaceInvites = useCallback(async () => {
-    if (!client.listTeamspaceInvites) {
-      return { ok: false, invites: [], error: 'Unavailable' };
-    }
-    return client.listTeamspaceInvites();
-  }, [client]);
-
-  const handleRevokeTeamspaceInvite = useCallback(
-    async (code: string) => {
-      if (!client.revokeTeamspaceInvite) {
-        return { ok: false, error: 'Unavailable' };
-      }
-      return client.revokeTeamspaceInvite(code);
-    },
-    [client]
-  );
-
-  const handleLeaveTeamspace = useCallback(async () => {
-    if (!client.leaveTeamspace) {
-      return { ok: false, error: 'Unavailable' };
-    }
-    const res = await client.leaveTeamspace();
-    if (res.ok) {
-      setTeamspaceStatus(null);
-      const index = await client.scanVault();
-      setVault(index);
-    }
-    return res;
-  }, [client]);
-
-  // Subscribe to live WebSocket sync status & presence updates from Electron main
-  useEffect(() => {
-    const unsubStatus = client.onTeamspaceStatusChanged?.((nextStatus) => {
-      setTeamspaceStatus(nextStatus);
-    });
-    const unsubProfiles = client.onVaultProfilesChanged?.((profiles) => {
-      setVaultProfiles(profiles);
-    });
-    return () => {
-      unsubStatus?.();
-      unsubProfiles?.();
-    };
-  }, [client]);
-
-  const handleRefreshVaultProfiles = useCallback(() => {
-    void client
-      .getVaultProfiles()
-      .then((profiles) => setVaultProfiles(profiles))
-      .catch(() => {});
-  }, [client]);
-
-  // Refresh Saved Vaults (and discover newly approved Teamspaces) when opening Settings -> Vaults
-  useEffect(() => {
-    if (activeTabId !== 'settings' || settingsCategory !== 'vaults') return;
-    handleRefreshVaultProfiles();
-  }, [activeTabId, settingsCategory, handleRefreshVaultProfiles]);
-
-  useEffect(() => {
-    if (!vault || vaultKind !== 'team') {
-      setTeamspaceStatus(null);
-      return;
-    }
-    void client.getTeamspaceSyncStatus?.().then((s) => {
-      if (s) setTeamspaceStatus(s);
-    });
-  }, [client, vault?.vaultPath, vaultKind, vault?.teamConfig?.spaceId]);
-
-  useEffect(() => {
-    if (vaultKind !== 'team' || !vault?.teamConfig?.spaceId) return;
-    const noteId = activeTabId?.startsWith('note:')
-      ? activeTabId.slice('note:'.length)
-      : undefined;
-    void client.setTeamspacePresence?.(noteId);
-  }, [client, vaultKind, vault?.teamConfig?.spaceId, activeTabId]);
-
-  const handleRefreshAuthState = useCallback(async () => {
-    if (!client.getAuthState) return;
-    const next = await client.getAuthState();
-    setAuthState(next);
-    const prof = await client.getUserProfile?.().catch(() => null);
-    if (prof) setUserProfile(prof);
-  }, [client]);
-
-  const handleSetAuthApiUrl = useCallback(
-    async (url: string) => {
-      if (!client.setAuthApiUrl) {
-        return { ok: false, apiUrl: url, error: 'Auth API unavailable.' };
-      }
-      const res = await client.setAuthApiUrl(url);
-      if (res.ok) {
-        setAuthState((prev) =>
-          prev
-            ? { ...prev, apiUrl: res.apiUrl }
-            : { authenticated: false, user: null, apiUrl: res.apiUrl, pendingInvites: [] }
-        );
-      }
-      return res;
-    },
-    [client]
-  );
-
-  const handleRequestAuthOtp = useCallback(
-    async (email: string, reqLocale?: ResolvedLocale) => {
-      if (!client.requestAuthOtp) {
-        return { ok: false, error: 'Auth API unavailable.' };
-      }
-      return client.requestAuthOtp(email, reqLocale || locale);
-    },
-    [client, locale]
-  );
-
-  const handleVerifyAuthOtp = useCallback(
-    async (email: string, code: string) => {
-      if (!client.verifyAuthOtp) {
-        return { ok: false, error: 'Auth API unavailable.' };
-      }
-      const res = await client.verifyAuthOtp(email, code);
-      if (res.ok && res.user) {
-        setAuthState((prev) => ({
-          authenticated: true,
-          user: res.user!,
-          apiUrl:
-            prev?.apiUrl || 'https://kalemlique-auth-api.uluckaymak.workers.dev',
-          pendingInvites: res.pendingInvites || [],
-          offline: false,
-        }));
-        const [prof, index] = await Promise.all([
-          client.getUserProfile?.().catch(() => null) ?? Promise.resolve(null),
-          client.scanVault(),
-        ]);
-        if (prof) setUserProfile(prof);
-        setVault(index);
-      }
-      return res;
-    },
-    [client]
-  );
-
-  const handleUpdateAuthProfile = useCallback(
-    async (payload: AuthProfileUpdatePayload) => {
-      if (!client.updateAuthProfile) {
-        return { ok: false, error: 'Auth API unavailable.' };
-      }
-      const res = await client.updateAuthProfile(payload);
-      if (res.ok && res.user) {
-        setAuthState((prev) => (prev ? { ...prev, user: res.user! } : prev));
-        const [prof, index] = await Promise.all([
-          client.getUserProfile?.().catch(() => null) ?? Promise.resolve(null),
-          client.scanVault(),
-        ]);
-        if (prof) setUserProfile(prof);
-        setVault(index);
-      }
-      return res;
-    },
-    [client]
-  );
-
-  const handleCheckAuthUsername = useCallback(
-    async (username: string) => {
-      if (!client.checkAuthUsername) {
-        return { ok: false, available: false };
-      }
-      return client.checkAuthUsername(username);
-    },
-    [client]
-  );
-
-  const handleLogoutAuth = useCallback(async () => {
-    if (!client.logoutAuth) return false;
-    const ok = await client.logoutAuth();
-    setAuthState((prev) =>
-      prev
-        ? { ...prev, authenticated: false, user: null, pendingInvites: [], offline: false }
-        : null
-    );
-    return ok;
-  }, [client]);
-
-  const handleAcceptCloudInvite = useCallback(
-    async (inviteToken: string) => {
-      if (!client.acceptCloudInvite) {
-        return { ok: false, error: 'Auth API unavailable.' };
-      }
-      const res = await client.acceptCloudInvite(inviteToken);
-      if (res.ok) {
-        setAuthState((prev) =>
-          prev
-            ? {
-                ...prev,
-                pendingInvites: prev.pendingInvites.filter(
-                  (inv) => inv.token !== inviteToken
-                ),
-              }
-            : prev
-        );
-        const index = await client.scanVault();
-        setVault(index);
-      }
-      return res;
-    },
-    [client]
-  );
-
-  const handleRequestJoinTeam = useCallback(async () => {
-    if (!client.requestJoinTeam) return null;
-    const requested = await client.requestJoinTeam();
-    const index = await client.scanVault();
-    setVault(index);
-    return requested;
-  }, [client]);
-
-  const handleSaveMembersBase = useCallback(
-    async (config: DatabaseConfig) => {
-      if (!client.saveMembersBase) return;
-      const saved = await client.saveMembersBase(config);
-      setVault((prev) => (prev ? { ...prev, membersBase: saved } : prev));
-    },
-    [client]
-  );
-
-  const handleSaveTeamConfig = useCallback(
-    async (patch: Partial<TeamConfig>) => {
-      if (!client.saveTeamConfig) return;
-      const saved = await client.saveTeamConfig(patch);
-      if (typeof patch.enabled === 'boolean') {
-        setVaultKind(saved.enabled ? 'team' : 'personal');
-        if (!saved.enabled) {
-          setOpenTabs((prev) => prev.filter((t) => t.kind !== 'members'));
-          setSplitTabs((prev) => prev.filter((t) => t.kind !== 'members'));
-        }
-      }
-      const [index, profiles] = await Promise.all([
-        client.scanVault(),
-        client.getVaultProfiles(),
-      ]);
-      setVault(index);
-      setVaultProfiles(profiles);
-    },
-    [client]
-  );
-
-  const handleCreateMember = useCallback(
-    async (payload: CreateMemberPayload) => {
-      if (!client.createMember) return null;
-      const created = await client.createMember(payload);
-      const index = await client.scanVault();
-      setVault(index);
-      return created;
-    },
-    [client]
-  );
-
-  const handleUpdateMember = useCallback(
-    async (payload: UpdateMemberPayload) => {
-      if (!client.updateMember) return null;
-      const updated = await client.updateMember(payload);
-      const index = await client.scanVault();
-      setVault(index);
-      return updated;
-    },
-    [client]
-  );
-
-  const handleDeleteMember = useCallback(
-    async (memberId: string) => {
-      if (!client.deleteMember) return false;
-      const ok = await client.deleteMember(memberId);
-      if (ok) {
-        const index = await client.scanVault();
-        setVault(index);
-      }
-      return ok;
-    },
-    [client]
-  );
-
-  const handleInviteMember = useCallback(
-    async (payload: InviteMemberPayload) => {
-      if (!client.inviteMember) return null;
-      const invited = await client.inviteMember(payload);
-      const index = await client.scanVault();
-      setVault(index);
-      return invited;
-    },
-    [client]
-  );
-
-  const handleAcceptInvite = useCallback(
-    async (inviteToken?: string) => {
-      if (!client.acceptInvite) return null;
-      setInviteCodeError(null);
-      const activated = await client.acceptInvite(inviteToken);
-      if (!activated) {
-        if (inviteToken) {
-          setInviteCodeError(
-            locale === 'en'
-              ? 'Invalid or already used invite code.'
-              : 'Geçersiz veya kullanılmış davet kodu.'
-          );
-        }
-        return null;
-      }
-      setInviteCodeOpen(false);
-      setInviteCodeDraft('');
-      const index = await client.scanVault();
-      setVault(index);
-      return activated;
-    },
-    [client, locale]
-  );
-
-  const handleQuickInviteMember = useCallback(
-    async (email: string) => {
-      const invited = await handleInviteMember({ email, permission: 'editor' });
-      if (invited && client.openExternalUrl) {
-        const mail = buildInviteEmailContent({
-          email: invited.email || email,
-          permission: invited.permission,
-          inviteToken: invited.inviteToken,
-          teamName: vault?.teamConfig?.teamName || vault?.vaultName || 'Kalemlique',
-          inviterName: userProfile?.displayName || vaultIdentity.member?.name,
-          locale,
-        });
-        void client.openExternalUrl(mail.mailtoUrl);
-      }
-    },
-    [
-      handleInviteMember,
-      client,
-      vault?.teamConfig?.teamName,
-      vault?.vaultName,
-      userProfile?.displayName,
-      vaultIdentity.member?.name,
-      locale,
-    ]
   );
 
   // Native Electron Application Menu IPC Actions
@@ -2749,13 +2107,10 @@ export const App: React.FC = () => {
       bases: vault?.bases || [],
       notes: vault?.notes || [],
       members: vault?.members || [],
-      currentUserHandle: effectiveAuthorHandle,
-      readOnly: vaultIdentity.isReadOnly,
-      vaultIdentity,
+      currentUserHandle,
       onOpenNote: openNote,
       onPeekNote: openPeekNote,
       onOpenBase: (baseId: string) => openDatabase(baseId),
-      onOpenMembers: (highlightId?: string) => openMembersTab(highlightId),
       onUpdateNoteFrontmatter: handleUpdateRecordFrontmatter,
       onCreateRecord: handleCreateDatabaseRecord,
       onUpdateBaseConfig: handleUpdateDatabaseConfig,
@@ -2774,12 +2129,10 @@ export const App: React.FC = () => {
     }),
     [
       vault,
-      effectiveAuthorHandle,
-      vaultIdentity,
+      currentUserHandle,
       openNote,
       openPeekNote,
       openDatabase,
-      openMembersTab,
       handleUpdateRecordFrontmatter,
       handleCreateDatabaseRecord,
       handleUpdateDatabaseConfig,
@@ -2835,9 +2188,6 @@ export const App: React.FC = () => {
     if (activeTab.kind === 'graph') {
       return [vault.vaultName, 'Graph View'];
     }
-    if (activeTab.kind === 'members') {
-      return [vault.vaultName, locale === 'en' ? 'Members' : 'Üyeler'];
-    }
     if (activeTab.kind === 'settings') {
       return [vault.vaultName, t('settings.title')];
     }
@@ -2877,9 +2227,6 @@ export const App: React.FC = () => {
     }
     if (splitTab.kind === 'graph') {
       return [vault.vaultName, 'Graph View'];
-    }
-    if (splitTab.kind === 'members') {
-      return [vault.vaultName, locale === 'en' ? 'Members' : 'Üyeler'];
     }
     if (splitTab.kind === 'settings') {
       return [vault.vaultName, t('settings.title')];
@@ -2927,11 +2274,6 @@ export const App: React.FC = () => {
       {/* 1. VS Code Top Title Bar with Command Center */}
       <TitleBar
         vaultName={vault.vaultName}
-        vaultKind={vaultKind}
-        members={vault.members}
-        onlinePeers={teamspaceStatus?.peers}
-        currentUserHandle={currentUserHandle}
-        resolveAssetUrl={(rel) => client.resolveAssetUrl(rel)}
         sidebarOpen={sidebarOpen}
         bottomPanelOpen={bottomPanelOpen}
         inspectorOpen={inspectorOpen}
@@ -2952,7 +2294,6 @@ export const App: React.FC = () => {
           setModal({ type: 'folder', parentFolder: '' });
           setModalInput('');
         }}
-        onOpenMembers={() => openMembersTab()}
         onOpenSettings={() => openSettingsTab('interface')}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
         onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
@@ -2966,11 +2307,8 @@ export const App: React.FC = () => {
           <ActivityBar
             activePanel={activePanel}
             sidebarOpen={sidebarOpen}
-            vaultKind={vaultKind}
             isGraphActive={activeTab?.kind === 'graph'}
-            isMembersActive={activeTab?.kind === 'members'}
             isSettingsActive={activeTab?.kind === 'settings'}
-            memberCount={vault.members.filter((m) => m.status !== 'archived').length}
             showStatusBar={showStatusBar}
             bottomPanelOpen={bottomPanelOpen}
             showNewPageButton={interfacePrefs.newPageSlots.includes('activityBar')}
@@ -2981,7 +2319,6 @@ export const App: React.FC = () => {
             theme={theme}
             onSelectPanel={handleSelectActivityPanel}
             onOpenGraph={() => openGraphTab(false)}
-            onOpenMembers={() => openMembersTab()}
             onNewPage={(anchorEl) => handleNewPageButtonAction(anchorEl, focusedGroup)}
             onNewCanvas={() => void handleCreateCanvas('')}
             onNewBase={() => {
@@ -3008,17 +2345,13 @@ export const App: React.FC = () => {
             activePanel={activePanel}
             vaultName={vault.vaultName}
             vaultPath={vault.vaultPath}
-            vaultKind={vaultKind}
-            canManageMembers={vaultIdentity.canManageMembers}
-            canEditContent={vaultIdentity.canEditContent}
             vaultProfiles={vaultProfiles}
-            resolveAssetUrl={(rel) => client.resolveAssetUrl(rel)}
             tree={vault.tree}
             notes={vault.notes}
             databases={vault.databases}
             allTags={vault.allTags}
             members={vault.members}
-            currentUserHandle={effectiveAuthorHandle}
+            currentUserHandle={currentUserHandle}
             myMentions={myMentions}
             readMentionIds={readMentionIds}
             openTabs={openTabs}
@@ -3057,137 +2390,18 @@ export const App: React.FC = () => {
             onDeleteFolder={handleDeleteFolder}
             onRevealInFileManager={(relPath) => client.revealInFileManager(relPath)}
             platform={client.platform}
-            onSelectCurrentUser={handleSelectCurrentUser}
+            onSelectCurrentUser={setCurrentUserHandle}
             onMarkMentionRead={markMentionRead}
             onMarkAllMentionsRead={markAllMentionsRead}
             onSwitchVault={handleSwitchVault}
             onOpenVaultProfile={handleOpenVaultProfile}
             onOpenSettings={openSettingsTab}
-            onOpenMembers={(id) => openMembersTab(id)}
-            onQuickInviteMember={handleQuickInviteMember}
             onStartResize={handleStartResize}
           />
         )}
 
         {/* Main Editor Group + Optional Split Editor Group + Collapsible Bottom Panel */}
         <main className="relative flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--vsc-editor-bg)]">
-          {/* Team Vault Invited / Read-Only / Guest / Pending / Role Preview Banner */}
-          {vaultKind === 'team' &&
-            (vaultIdentity.member?.status === 'invited' ||
-              vaultIdentity.isReadOnly ||
-              vaultIdentity.isPreviewingRole) && (
-              <div className="shrink-0 px-4 py-1.5 border-b border-[var(--vsc-border)] bg-[var(--accent-soft)]/55 text-[11.5px] text-[var(--text-primary)] flex flex-wrap items-center justify-between gap-2">
-                <span className="truncate">
-                  {vaultIdentity.member?.status === 'invited'
-                    ? locale === 'en'
-                      ? `You've been invited to this Team Vault as ${getPermissionMeta(vaultIdentity.member.permission).labelEn}.`
-                      : `Bu Ekip Vault'una ${getPermissionMeta(vaultIdentity.member.permission).labelTr} olarak davet edildin.`
-                    : vaultIdentity.isPreviewingRole
-                      ? locale === 'en'
-                        ? `Role Preview Active: ${getPermissionMeta(vaultIdentity.effectivePermission).labelEn}${
-                            vaultIdentity.isReadOnly ? ' (Read-Only)' : ''
-                          }`
-                        : `Rol Önizleme Aktif: ${getPermissionMeta(vaultIdentity.effectivePermission).labelTr}${
-                            vaultIdentity.isReadOnly ? ' (Salt Okunur)' : ''
-                          }`
-                      : vaultIdentity.mode === 'guest'
-                        ? locale === 'en'
-                          ? 'Read-Only Guest — Your User ID is not a member of this Team Vault yet.'
-                          : 'Salt Okunur (Misafir) — User ID\'in bu Ekip Vault\'unda henüz üye değil.'
-                        : vaultIdentity.mode === 'pending'
-                          ? locale === 'en'
-                            ? 'Read-Only — Your join request is awaiting Owner/Admin approval.'
-                            : 'Salt Okunur — Katılım isteğin Sahip/Yönetici onayı bekliyor.'
-                          : vaultIdentity.mode === 'archived'
-                            ? locale === 'en'
-                              ? 'Read-Only — Your membership in this Vault is archived.'
-                              : 'Salt Okunur — Bu Vault\'taki üyeliğin arşivlenmiş durumda.'
-                            : locale === 'en'
-                              ? 'Read-Only (Viewer) — You have view-only permission in this Team Vault.'
-                              : 'Salt Okunur (İzleyici) — Bu Ekip Vault\'unda yalnızca okuma yetkin var.'}
-                </span>
-                <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                  {vaultIdentity.member?.status === 'invited' && (
-                    <button
-                      type="button"
-                      onClick={() => void handleAcceptInvite()}
-                      className="px-2.5 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer"
-                    >
-                      {locale === 'en' ? 'Accept Invite' : 'Daveti Kabul Et'}
-                    </button>
-                  )}
-                  {vaultIdentity.isPreviewingRole && (
-                    <button
-                      type="button"
-                      onClick={() => setRolePreview(null)}
-                      className="px-2.5 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer"
-                    >
-                      {locale === 'en' ? 'Exit Preview' : 'Önizlemeden Çık'}
-                    </button>
-                  )}
-                  {vaultIdentity.mode === 'guest' && (
-                    <>
-                      {inviteCodeOpen ? (
-                        <form
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            if (inviteCodeDraft.trim()) {
-                              void handleAcceptInvite(inviteCodeDraft.trim());
-                            }
-                          }}
-                          className="inline-flex items-center gap-1"
-                        >
-                          <input
-                            autoFocus
-                            type="text"
-                            value={inviteCodeDraft}
-                            onChange={(e) => {
-                              setInviteCodeDraft(e.target.value);
-                              setInviteCodeError(null);
-                            }}
-                            placeholder="inv_..."
-                            className="w-32 px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] font-mono-code text-[11px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                          />
-                          <button
-                            type="submit"
-                            className="px-2 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer"
-                          >
-                            {locale === 'en' ? 'Join' : 'Katıl'}
-                          </button>
-                          {inviteCodeError && (
-                            <span className="text-[10.5px] text-[var(--crimson)]">
-                              {inviteCodeError}
-                            </span>
-                          )}
-                        </form>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setInviteCodeOpen(true)}
-                          className="px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]/80 hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer"
-                        >
-                          {locale === 'en' ? 'Enter Invite Code' : 'Davet Kodu Gir'}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => void handleRequestJoinTeam()}
-                        className="px-2.5 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer"
-                      >
-                        {locale === 'en' ? 'Request to Join' : 'Katılım İsteği Gönder'}
-                      </button>
-                    </>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => openMembersTab()}
-                    className="px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]/80 hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer"
-                  >
-                    {locale === 'en' ? 'Members' : 'Üyeler'}
-                  </button>
-                </div>
-              </div>
-            )}
           <div className="flex-1 flex min-h-0 overflow-hidden">
             {/* Primary Editor Group */}
             <div
@@ -3202,10 +2416,8 @@ export const App: React.FC = () => {
                 breadcrumbSegments={breadcrumbSegments}
                 editorMode={editorMode}
                 isNoteActive={activeTab?.kind === 'note'}
-                canDraw={vaultIdentity.canDrawInk && isDrawableTab(activeTab)}
-                isDrawActive={
-                  vaultIdentity.canDrawInk && primaryInkActive && isDrawableTab(activeTab)
-                }
+                canDraw={isDrawableTab(activeTab)}
+                isDrawActive={primaryInkActive && isDrawableTab(activeTab)}
                 hasInkStrokes={tabHasInkStrokes(activeTab)}
                 isSplitOpen={isSplitOpen}
                 isGroupFocused={!isSplitOpen || focusedGroup === 'primary'}
@@ -3363,41 +2575,6 @@ export const App: React.FC = () => {
                   />
                 )}
 
-                {activeTab?.kind === 'members' && (
-                  <MembersView
-                    vaultName={vault.vaultName}
-                    teamConfig={vault.teamConfig}
-                    membersBase={vault.membersBase}
-                    allBases={vault.bases}
-                    userProfile={userProfile}
-                    authState={authState}
-                    vaultIdentity={vaultIdentity}
-                    rolePreview={rolePreview}
-                    onChangeRolePreview={setRolePreview}
-                    members={vault.members}
-                    mentions={vault.mentions}
-                    notes={vault.notes}
-                    currentUserHandle={effectiveAuthorHandle}
-                    highlightedMemberId={highlightedMemberId}
-                    onSelectCurrentUser={handleSelectCurrentUser}
-                    onInviteMember={handleInviteMember}
-                    onUpdateMember={handleUpdateMember}
-                    onDeleteMember={handleDeleteMember}
-                    onSaveMembersBase={handleSaveMembersBase}
-                    onRequestJoinTeam={handleRequestJoinTeam}
-                    onPublishTeamspace={handlePublishTeamspace}
-                    onCreateTeamspaceInvite={handleCreateTeamspaceInvite}
-                    onListTeamspaceInvites={handleListTeamspaceInvites}
-                    onRevokeTeamspaceInvite={handleRevokeTeamspaceInvite}
-                    onAddTeamspaceMemberById={handleAddTeamspaceMemberById}
-                    onSyncTeamspaceNow={handleSyncTeamspaceNow}
-                    onOpenExternalUrl={(url) => client.openExternalUrl?.(url)}
-                    onOpenProfileSettings={() => openSettingsTab('profile', 'primary')}
-                    onOpenTeamSettings={() => openSettingsTab('team', 'primary')}
-                    onOpenNote={openNote}
-                  />
-                )}
-
                 {activeTab?.kind === 'settings' && (
                   <SettingsView
                     initialCategory={settingsCategory}
@@ -3434,7 +2611,6 @@ export const App: React.FC = () => {
                       void handleCreateNoteFromTemplate(tplId, { group: 'primary' })
                     }
                     onSwitchVault={handleSwitchVault}
-                    onRefreshVaultProfiles={handleRefreshVaultProfiles}
                     onOpenVaultProfile={handleOpenVaultProfile}
                     onUpdateVaultProfile={handleUpdateVaultProfile}
                     onRemoveVaultProfile={handleRemoveVaultProfile}
@@ -3456,32 +2632,6 @@ export const App: React.FC = () => {
                     onApplyUpdate={handleApplyUpdate}
                     onRelaunchApp={handleRelaunchApp}
                     onOpenExternalUrl={handleOpenExternalUrl}
-                    userProfile={userProfile}
-                    deviceIdentity={deviceIdentity}
-                    authState={authState}
-                    vaultIdentity={vaultIdentity}
-                    resolveAssetUrl={(rel) => client.resolveAssetUrl(rel)}
-                    onSaveUserProfile={handleSaveUserProfile}
-                    onPickUserAvatar={handlePickUserAvatar}
-                    onExportRecoveryKey={handleExportRecoveryKey}
-                    onImportRecoveryKey={handleImportRecoveryKey}
-                    onSetDefaultHomeserver={handleSetDefaultHomeserver}
-                    onJoinTeamspaceById={handleJoinTeamspaceById}
-                    onSetAuthApiUrl={handleSetAuthApiUrl}
-                    onRequestAuthOtp={handleRequestAuthOtp}
-                    onVerifyAuthOtp={handleVerifyAuthOtp}
-                    onUpdateAuthProfile={handleUpdateAuthProfile}
-                    onCheckAuthUsername={handleCheckAuthUsername}
-                    onLogoutAuth={handleLogoutAuth}
-                    onAcceptCloudInvite={handleAcceptCloudInvite}
-                    onRefreshAuthState={handleRefreshAuthState}
-                    teamConfig={vault.teamConfig}
-                    members={vault.members}
-                    currentUserHandle={effectiveAuthorHandle}
-                    onSelectCurrentUser={handleSelectCurrentUser}
-                    onSaveTeamConfig={handleSaveTeamConfig}
-                    onLeaveTeamspace={handleLeaveTeamspace}
-                    onOpenMembers={(id) => openMembersTab(id, 'primary')}
                   />
                 )}
 
@@ -3680,40 +2830,6 @@ export const App: React.FC = () => {
                           }}
                         />
                       )}
-                      {splitTab.kind === 'members' && (
-                        <MembersView
-                          vaultName={vault.vaultName}
-                          teamConfig={vault.teamConfig}
-                          membersBase={vault.membersBase}
-                          allBases={vault.bases}
-                          userProfile={userProfile}
-                          authState={authState}
-                          vaultIdentity={vaultIdentity}
-                          rolePreview={rolePreview}
-                          onChangeRolePreview={setRolePreview}
-                          members={vault.members}
-                          mentions={vault.mentions}
-                          notes={vault.notes}
-                          currentUserHandle={effectiveAuthorHandle}
-                          highlightedMemberId={highlightedMemberId}
-                          onSelectCurrentUser={handleSelectCurrentUser}
-                          onInviteMember={handleInviteMember}
-                          onUpdateMember={handleUpdateMember}
-                          onDeleteMember={handleDeleteMember}
-                          onSaveMembersBase={handleSaveMembersBase}
-                          onRequestJoinTeam={handleRequestJoinTeam}
-                          onPublishTeamspace={handlePublishTeamspace}
-                          onCreateTeamspaceInvite={handleCreateTeamspaceInvite}
-                          onListTeamspaceInvites={handleListTeamspaceInvites}
-                          onRevokeTeamspaceInvite={handleRevokeTeamspaceInvite}
-                          onAddTeamspaceMemberById={handleAddTeamspaceMemberById}
-                          onSyncTeamspaceNow={handleSyncTeamspaceNow}
-                          onOpenExternalUrl={(url) => client.openExternalUrl?.(url)}
-                          onOpenProfileSettings={() => openSettingsTab('profile', 'split')}
-                          onOpenTeamSettings={() => openSettingsTab('team', 'split')}
-                          onOpenNote={(id) => openNote(id, 'split')}
-                        />
-                      )}
                       {splitTab.kind === 'settings' && (
                         <SettingsView
                           initialCategory={settingsCategory}
@@ -3750,7 +2866,6 @@ export const App: React.FC = () => {
                             void handleCreateNoteFromTemplate(tplId, { group: 'split' })
                           }
                           onSwitchVault={handleSwitchVault}
-                          onRefreshVaultProfiles={handleRefreshVaultProfiles}
                           onOpenVaultProfile={handleOpenVaultProfile}
                           onUpdateVaultProfile={handleUpdateVaultProfile}
                           onRemoveVaultProfile={handleRemoveVaultProfile}
@@ -3772,32 +2887,6 @@ export const App: React.FC = () => {
                           onApplyUpdate={handleApplyUpdate}
                           onRelaunchApp={handleRelaunchApp}
                           onOpenExternalUrl={handleOpenExternalUrl}
-                          userProfile={userProfile}
-                          deviceIdentity={deviceIdentity}
-                          authState={authState}
-                          vaultIdentity={vaultIdentity}
-                          resolveAssetUrl={(rel) => client.resolveAssetUrl(rel)}
-                          onSaveUserProfile={handleSaveUserProfile}
-                          onPickUserAvatar={handlePickUserAvatar}
-                          onExportRecoveryKey={handleExportRecoveryKey}
-                          onImportRecoveryKey={handleImportRecoveryKey}
-                          onSetDefaultHomeserver={handleSetDefaultHomeserver}
-                          onJoinTeamspaceById={handleJoinTeamspaceById}
-                          onSetAuthApiUrl={handleSetAuthApiUrl}
-                          onRequestAuthOtp={handleRequestAuthOtp}
-                          onVerifyAuthOtp={handleVerifyAuthOtp}
-                          onUpdateAuthProfile={handleUpdateAuthProfile}
-                          onCheckAuthUsername={handleCheckAuthUsername}
-                          onLogoutAuth={handleLogoutAuth}
-                          onAcceptCloudInvite={handleAcceptCloudInvite}
-                          onRefreshAuthState={handleRefreshAuthState}
-                          teamConfig={vault.teamConfig}
-                          members={vault.members}
-                          currentUserHandle={effectiveAuthorHandle}
-                          onSelectCurrentUser={handleSelectCurrentUser}
-                          onSaveTeamConfig={handleSaveTeamConfig}
-                          onLeaveTeamspace={handleLeaveTeamspace}
-                          onOpenMembers={(id) => openMembersTab(id, 'split')}
                         />
                       )}
                       {splitTab.kind === 'home' && (
@@ -4036,7 +3125,6 @@ export const App: React.FC = () => {
         <StatusBar
           vaultName={vault.vaultName}
           vaultKind={vaultKind}
-          teamspaceStatus={teamspaceStatus}
           noteCount={vault.notes.length}
           baseCount={vault.bases.length}
           brokenLinkCount={brokenLinkCount}
@@ -4059,7 +3147,6 @@ export const App: React.FC = () => {
                       : undefined
           }
           onSwitchVault={handleSwitchVault}
-          onSyncTeamspaceNow={() => void handleSyncTeamspaceNow()}
           onOpenProblems={() => {
             setBottomPanelTab('problems');
             setBottomPanelOpen(true);
@@ -4227,15 +3314,6 @@ export const App: React.FC = () => {
           </form>
         </div>
       )}
-
-      <JoinTeamspaceModal
-        open={Boolean(deepLinkJoinPrompt)}
-        locale={locale}
-        initialSpaceInput={deepLinkJoinPrompt?.spaceInput}
-        initialInviteCode={deepLinkJoinPrompt?.inviteCode}
-        onClose={() => setDeepLinkJoinPrompt(null)}
-        onJoinTeamspaceById={handleJoinTeamspaceById}
-      />
     </div>
     </WorkspaceProvider>
     </I18nProvider>

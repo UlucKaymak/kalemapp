@@ -151,7 +151,6 @@ export interface BaseConfig {
   id: string; // relative .base file path (e.g. "Projeler.base") or legacy folder path
   filePath?: string; // relative .base file path when stored as a .base file
   sourceFolder?: string; // folder containing .md records ("" = entire vault)
-  systemKind?: 'members'; // vault-managed system Base (e.g. .kalem/members.base)
   name: string;
   icon: string;
   description?: string;
@@ -187,8 +186,6 @@ export interface NoteFrontmatter {
   done?: boolean;
   created?: string;
   updated?: string;
-  created_by?: string;
-  last_edited_by?: string;
   [key: string]: FrontmatterValue;
 }
 
@@ -331,260 +328,13 @@ export interface TagCount {
   count: number;
 }
 
-export type MemberPermissionRole = 'owner' | 'admin' | 'editor' | 'viewer';
-export type MemberStatus = 'active' | 'invited' | 'pending' | 'archived';
-
-export interface LocalUserProfile {
-  userId: string; // immutable global id, e.g. "usr_..."
-  username: string; // @handle, e.g. "uluc"
-  displayName: string;
-  email?: string;
-  title?: string;
-  color: string;
-  avatar?: string;
-  createdAt: number;
-  updatedAt: number;
-}
-
-export interface SaveUserProfilePayload {
-  displayName: string;
-  username?: string;
-  email?: string;
-  title?: string;
-  color?: string;
-  avatar?: string;
-}
-
 export interface MemberProfile {
-  id: string; // stable immutable vault membership id, e.g. "mem_..."
-  userId?: string; // linked immutable global userId ("usr_...")
+  id: string; // note id, e.g. "Üyeler/Uluç.md"
   handle: string; // lowercase handle without @, e.g. "uluc"
   name: string;
-  permission: MemberPermissionRole;
-  role?: string; // job title / department
-  email?: string;
-  color: string;
-  avatar?: string; // relative asset path or URL
+  role?: string;
   icon?: string;
-  status: MemberStatus;
-  joinedAt: number;
-  inviteToken?: string;
-  invitedBy?: string;
-  invitedAt?: number;
-  emailDelivery?: 'cloudflare-email' | 'resend' | 'dev-preview' | 'local';
-  noteId?: string; // optional linked markdown profile note
-  customFields?: Record<string, FrontmatterValue>; // user-added custom columns in Members Base
-}
-
-export interface AuthUser {
-  userId: string;
-  email: string;
-  username: string;
-  displayName: string;
   color: string;
-  avatar?: string;
-  emailVerified: boolean;
-  createdAt: number;
-  updatedAt: number;
-}
-
-export interface CloudVaultInvite {
-  id: string;
-  token: string;
-  vaultId: string;
-  vaultName: string;
-  email: string;
-  permission: MemberPermissionRole;
-  invitedByUserId: string;
-  invitedByName: string;
-  message?: string;
-  status: 'pending' | 'accepted' | 'revoked' | 'expired';
-  expiresAt: number;
-  createdAt: number;
-  acceptedAt?: number;
-}
-
-export interface AuthState {
-  authenticated: boolean;
-  user: AuthUser | null;
-  apiUrl: string;
-  pendingInvites: CloudVaultInvite[];
-  offline?: boolean;
-}
-
-export interface AuthOtpRequestResult {
-  ok: boolean;
-  expiresInSeconds?: number;
-  delivery?: 'cloudflare-email' | 'resend' | 'dev-preview';
-  devOtp?: string;
-  error?: string;
-}
-
-export interface AuthVerifyResult {
-  ok: boolean;
-  user?: AuthUser;
-  isNewUser?: boolean;
-  pendingInvites?: CloudVaultInvite[];
-  error?: string;
-}
-
-export interface AuthUsernameCheckResult {
-  ok: boolean;
-  available: boolean;
-  normalized?: string;
-  reason?: string;
-  error?: string;
-}
-
-export interface AuthProfileUpdatePayload {
-  displayName?: string;
-  username?: string;
-  color?: string;
-  avatar?: string;
-}
-
-export interface AuthProfileUpdateResult {
-  ok: boolean;
-  user?: AuthUser;
-  error?: string;
-  code?: string;
-}
-
-export interface MembersFile {
-  version: 1;
-  members: MemberProfile[];
-  updatedAt: number;
-}
-
-export interface TeamConfig {
-  version: 1;
-  enabled: boolean;
-  teamName?: string;
-  /** @deprecated Legacy folder for markdown member notes; members now live in .kalem/members.json */
-  membersFolder?: string;
-  autoAuthorMetadata: boolean;
-  /** Matrix-style serverless Teamspace ID, e.g. "!spc_9f3a8c21b40e:kalemlique-auth-api.uluckaymak.workers.dev" */
-  spaceId?: string;
-  /** Resolved Homeserver API URL for this Teamspace */
-  homeserverUrl?: string;
-  /** How new users may join via Space ID */
-  joinPolicy?: 'invite_only' | 'request_approval' | 'open';
-  /** Last synced monotonic revision in Durable Object */
-  lastSyncedRev?: number;
-  lastSyncedAt?: number;
-  updatedAt: number;
-}
-
-export interface DeviceIdentityInfo {
-  userId: string;
-  publicKey: string;
-  defaultHomeserver: string;
-  keychainProtected: boolean;
-  connectedHosts: string[];
-}
-
-export interface ServerlessTeamspaceSummary {
-  spaceId: string;
-  localId: string;
-  name: string;
-  ownerUserId: string;
-  joinPolicy: 'invite_only' | 'request_approval' | 'open';
-  myPermission: MemberPermissionRole;
-  myStatus: MemberStatus;
-  createdAt: number;
-  updatedAt: number;
-}
-
-export interface TeamspaceInviteCodeResult {
-  ok: boolean;
-  code?: string;
-  spaceId?: string;
-  permission?: MemberPermissionRole;
-  maxUses?: number;
-  expiresAt?: number;
-  joinLink?: string;
-  appJoinLink?: string;
-  error?: string;
-}
-
-export interface TeamspaceInviteInfo {
-  code: string;
-  spaceId: string;
-  permission: MemberPermissionRole;
-  maxUses: number;
-  uses: number;
-  expiresAt: number;
-  createdAt: number;
-  joinLink: string;
-  appJoinLink?: string;
-}
-
-export interface TeamspacePeer {
-  userId: string;
-  displayName: string;
-  color: string;
-  activeNoteId?: string;
-}
-
-export interface TeamspaceSyncStatus {
-  connected: boolean;
-  wsConnected?: boolean;
-  spaceId?: string;
-  host?: string;
-  rev: number;
-  syncing: boolean;
-  lastSyncedAt?: number;
-  conflictCount?: number;
-  peers?: TeamspacePeer[];
-  error?: string;
-}
-
-export interface JoinTeamspaceResult {
-  ok: boolean;
-  status?: 'active' | 'pending';
-  space?: ServerlessTeamspaceSummary;
-  vaultIndex?: VaultIndex | null;
-  vaultPath?: string;
-  error?: string;
-}
-
-export interface InviteMemberPayload {
-  email: string;
-  permission?: MemberPermissionRole;
-  name?: string;
-  message?: string;
-  vaultPath?: string;
-}
-
-export interface CreateMemberPayload {
-  name: string;
-  userId?: string;
-  handle?: string;
-  permission?: MemberPermissionRole;
-  role?: string;
-  email?: string;
-  color?: string;
-  avatar?: string;
-  status?: MemberStatus;
-  noteId?: string;
-  customFields?: Record<string, FrontmatterValue>;
-  vaultPath?: string;
-}
-
-export interface UpdateMemberPayload {
-  id: string;
-  userId?: string;
-  name?: string;
-  handle?: string;
-  permission?: MemberPermissionRole;
-  role?: string;
-  email?: string;
-  color?: string;
-  avatar?: string;
-  status?: MemberStatus;
-  noteId?: string;
-  customFields?: Record<string, FrontmatterValue>;
-  vaultPath?: string;
 }
 
 export interface MentionEntry {
@@ -607,21 +357,16 @@ export interface VaultIndex {
   /** @deprecated alias of bases */
   databases: BaseConfig[];
   members: MemberProfile[];
-  teamConfig?: TeamConfig;
-  membersBase?: BaseConfig;
   mentions: Record<string, MentionEntry[]>; // keyed by lowercase handle
   backlinks: Record<string, BacklinkEntry[]>;
   allTags: TagCount[];
 }
 
 export interface ExternalOpenTarget {
-  kind: 'note' | 'canvas' | 'base' | 'vault' | 'teamspace-join';
+  kind: 'note' | 'canvas' | 'base' | 'vault';
   id: string;
   vaultSwitched?: boolean;
   externalPath?: string;
-  joinUrl?: string;
-  spaceId?: string;
-  inviteCode?: string;
 }
 
 export interface EmbeddedBuildMeta {
@@ -794,100 +539,6 @@ export interface KalemAPI {
   deleteCanvas: (canvasId: string) => Promise<boolean>;
   readInk: (docKey: string) => Promise<InkDocument | null>;
   writeInk: (docKey: string, strokes: CanvasStroke[]) => Promise<InkDocument>;
-  getUserProfile?: () => Promise<LocalUserProfile | null>;
-  saveUserProfile?: (payload: SaveUserProfilePayload) => Promise<LocalUserProfile>;
-  pickUserAvatar?: () => Promise<string | null>;
-  getDeviceIdentity?: () => Promise<DeviceIdentityInfo>;
-  exportRecoveryKey?: () => Promise<string | null>;
-  importRecoveryKey?: (
-    recoveryKey: string
-  ) => Promise<{
-    ok: boolean;
-    profile?: LocalUserProfile;
-    identity?: DeviceIdentityInfo;
-    error?: string;
-  }>;
-  setDefaultHomeserver?: (
-    url: string
-  ) => Promise<{ ok: boolean; url: string; error?: string }>;
-  publishTeamspace?: (options?: {
-    name?: string;
-    homeserverUrl?: string;
-    joinPolicy?: 'invite_only' | 'request_approval' | 'open';
-  }) => Promise<{
-    ok: boolean;
-    space?: ServerlessTeamspaceSummary;
-    teamConfig?: TeamConfig;
-    error?: string;
-  }>;
-  joinTeamspaceById?: (
-    input: string,
-    inviteCode?: string
-  ) => Promise<JoinTeamspaceResult>;
-  createTeamspaceInvite?: (options?: {
-    permission?: MemberPermissionRole;
-    maxUses?: number;
-  }) => Promise<TeamspaceInviteCodeResult>;
-  listTeamspaceInvites?: () => Promise<{
-    ok: boolean;
-    invites: TeamspaceInviteInfo[];
-    error?: string;
-  }>;
-  revokeTeamspaceInvite?: (
-    code: string
-  ) => Promise<{ ok: boolean; error?: string }>;
-  updateTeamspaceSettings?: (patch: {
-    name?: string;
-    joinPolicy?: 'invite_only' | 'request_approval' | 'open';
-  }) => Promise<{
-    ok: boolean;
-    space?: ServerlessTeamspaceSummary;
-    teamConfig?: TeamConfig;
-    error?: string;
-  }>;
-  leaveTeamspace?: () => Promise<{ ok: boolean; error?: string }>;
-  addTeamspaceMemberById?: (
-    userId: string,
-    permission?: MemberPermissionRole
-  ) => Promise<{ ok: boolean; error?: string }>;
-  syncTeamspaceNow?: () => Promise<TeamspaceSyncStatus>;
-  getTeamspaceSyncStatus?: () => Promise<TeamspaceSyncStatus>;
-  setTeamspacePresence?: (activeNoteId?: string) => Promise<void>;
-  onTeamspaceStatusChanged?: (
-    callback: (status: TeamspaceSyncStatus) => void
-  ) => () => void;
-  getAuthState?: () => Promise<AuthState>;
-  setAuthApiUrl?: (
-    url: string
-  ) => Promise<{ ok: boolean; apiUrl: string; error?: string }>;
-  requestAuthOtp?: (
-    email: string,
-    locale?: ResolvedLocale
-  ) => Promise<AuthOtpRequestResult>;
-  verifyAuthOtp?: (email: string, code: string) => Promise<AuthVerifyResult>;
-  updateAuthProfile?: (
-    payload: AuthProfileUpdatePayload
-  ) => Promise<AuthProfileUpdateResult>;
-  checkAuthUsername?: (username: string) => Promise<AuthUsernameCheckResult>;
-  logoutAuth?: () => Promise<boolean>;
-  acceptCloudInvite?: (
-    token: string
-  ) => Promise<{
-    ok: boolean;
-    invite?: CloudVaultInvite;
-    member?: MemberProfile | null;
-    error?: string;
-  }>;
-  getTeamConfig?: () => Promise<TeamConfig>;
-  saveTeamConfig?: (patch: Partial<TeamConfig>) => Promise<TeamConfig>;
-  listMembers?: (vaultPath?: string) => Promise<MemberProfile[]>;
-  createMember?: (payload: CreateMemberPayload) => Promise<MemberProfile>;
-  inviteMember?: (payload: InviteMemberPayload) => Promise<MemberProfile>;
-  acceptInvite?: (inviteToken?: string) => Promise<MemberProfile | null>;
-  updateMember?: (payload: UpdateMemberPayload) => Promise<MemberProfile | null>;
-  deleteMember?: (memberId: string, vaultPath?: string) => Promise<boolean>;
-  requestJoinTeam?: () => Promise<MemberProfile>;
-  saveMembersBase?: (config: BaseConfig) => Promise<BaseConfig>;
   saveAsset: (payload: {
     fileName: string;
     base64Data: string;
@@ -917,9 +568,6 @@ export interface KalemAPI {
   openExternalUrl?: (url: string) => Promise<boolean>;
   onUpdateProgress?: (callback: (progress: UpdateProgressEvent) => void) => () => void;
   onMenuAction?: (callback: (action: string) => void) => () => void;
-  onVaultProfilesChanged?: (
-    callback: (profiles: VaultProfile[]) => void
-  ) => () => void;
   onVaultChanged: (callback: () => void) => () => void;
 }
 

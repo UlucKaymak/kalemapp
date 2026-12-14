@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
-import type { ThemeMode, VaultKind } from '@shared/types';
+import type { ThemeMode } from '@shared/types';
 import { useDismissable } from '@/hooks/useDismissable';
 import { useI18n } from '@/lib/i18n';
 import {
@@ -18,7 +18,6 @@ import {
   Settings,
   SlidersHorizontal,
   Sun,
-  Users,
 } from 'lucide-react';
 
 export type ActivityPanel = 'explorer' | 'search' | 'inbox' | 'tags' | 'databases';
@@ -26,11 +25,8 @@ export type ActivityPanel = 'explorer' | 'search' | 'inbox' | 'tags' | 'database
 interface ActivityBarProps {
   activePanel: ActivityPanel;
   sidebarOpen: boolean;
-  vaultKind?: VaultKind;
   isGraphActive: boolean;
-  isMembersActive?: boolean;
   isSettingsActive?: boolean;
-  memberCount?: number;
   showStatusBar?: boolean;
   bottomPanelOpen?: boolean;
   showNewPageButton?: boolean;
@@ -41,7 +37,6 @@ interface ActivityBarProps {
   theme: ThemeMode;
   onSelectPanel: (panel: ActivityPanel) => void;
   onOpenGraph: () => void;
-  onOpenMembers?: () => void;
   onNewPage?: (anchorEl: HTMLElement) => void;
   onNewCanvas?: () => void;
   onNewBase?: () => void;
@@ -57,11 +52,8 @@ interface ActivityBarProps {
 export const ActivityBar: React.FC<ActivityBarProps> = ({
   activePanel,
   sidebarOpen,
-  vaultKind = 'personal',
   isGraphActive,
-  isMembersActive = false,
   isSettingsActive = false,
-  memberCount = 0,
   showStatusBar = false,
   bottomPanelOpen = false,
   showNewPageButton = false,
@@ -72,7 +64,6 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
   theme,
   onSelectPanel,
   onOpenGraph,
-  onOpenMembers,
   onNewPage,
   onNewCanvas,
   onNewBase,
@@ -103,16 +94,12 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
   }[] = [
     { id: 'explorer', label: t('activity.explorer'), icon: Files },
     { id: 'search', label: t('activity.search'), icon: Search },
-    ...(vaultKind === 'team'
-      ? [
-          {
-            id: 'inbox' as const,
-            label: t('activity.inbox'),
-            icon: AtSign,
-            badge: unreadMentionsCount,
-          },
-        ]
-      : []),
+    {
+      id: 'inbox',
+      label: t('activity.inbox'),
+      icon: AtSign,
+      badge: unreadMentionsCount,
+    },
     { id: 'tags', label: t('activity.tags'), icon: Hash },
     { id: 'databases', label: t('activity.bases'), icon: Database },
   ];
@@ -225,34 +212,6 @@ export const ActivityBar: React.FC<ActivityBarProps> = ({
           )}
           <Network size={20} strokeWidth={1.7} />
         </button>
-
-        {/* Team Members Quick Launch (Team Vaults only) */}
-        {vaultKind === 'team' && onOpenMembers && (
-          <button
-            type="button"
-            onClick={onOpenMembers}
-            title={
-              locale === 'en'
-                ? `Team Members (${memberCount})`
-                : `Ekip Üyeleri (${memberCount})`
-            }
-            className={`relative w-full h-11 flex items-center justify-center transition cursor-pointer ${
-              isMembersActive
-                ? 'text-[var(--accent)]'
-                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            {isMembersActive && (
-              <span className="absolute left-0 top-1.5 bottom-1.5 w-[2px] bg-[var(--accent)] rounded-r" />
-            )}
-            <Users size={19} strokeWidth={1.7} />
-            {memberCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 min-w-[15px] h-[15px] px-1 rounded-full bg-[var(--vsc-subtle)] border border-[var(--vsc-border-strong)] text-[9px] font-mono-code font-semibold text-[var(--text-secondary)] flex items-center justify-center leading-none">
-                {memberCount > 99 ? '99+' : memberCount}
-              </span>
-            )}
-          </button>
-        )}
       </div>
 
       {/* Bottom VS Code Utility Icons: Theme + Manage Gear Menu */}

@@ -77,25 +77,6 @@ export function extractOpenPathsFromArgv(
   return candidates;
 }
 
-/**
- * Extract `kalemlique://...` deep link URLs passed via CLI / Windows / Linux
- * protocol handler activation (`process.argv` or `second-instance` commandLine).
- */
-export function extractDeepLinksFromArgv(
-  argv: string[],
-  isPackaged: boolean
-): string[] {
-  const startIdx = isPackaged ? 1 : 2;
-  const links: string[] = [];
-  for (let i = startIdx; i < argv.length; i++) {
-    const arg = (argv[i] || '').trim();
-    if (/^kalemlique:\/\//i.test(arg)) {
-      links.push(arg);
-    }
-  }
-  return links;
-}
-
 function isInsideDir(dirPath: string, targetPath: string): string | null {
   const resolvedDir = path.resolve(dirPath);
   const resolvedTarget = path.resolve(targetPath);

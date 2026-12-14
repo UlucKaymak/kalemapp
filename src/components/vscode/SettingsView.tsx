@@ -4,21 +4,7 @@ import type {
   AccentColorPreset,
   AppBuildInfo,
   AppearanceMode,
-  AuthOtpRequestResult,
-  AuthProfileUpdatePayload,
-  AuthProfileUpdateResult,
-  AuthState,
-  AuthUsernameCheckResult,
-  AuthVerifyResult,
-  CloudVaultInvite,
-  DeviceIdentityInfo,
-  JoinTeamspaceResult,
   LocaleSetting,
-  LocalUserProfile,
-  MemberProfile,
-  ResolvedLocale,
-  SaveUserProfilePayload,
-  TeamConfig,
   ThemeMode,
   ThemeStyleId,
   UpdateApplyOptions,
@@ -29,7 +15,6 @@ import type {
   VaultKind,
   VaultProfile,
 } from '@shared/types';
-import type { EffectiveVaultIdentity } from '@shared/permissions';
 import {
   ALL_NEW_PAGE_SLOTS,
   DEFAULT_INTERFACE_PREFS,
@@ -37,12 +22,8 @@ import {
   type NewPageButtonSlot,
 } from '@/lib/interfacePrefs';
 import type { NoteTemplateSettings } from '@/lib/noteTemplates';
-import { ProfileSettingsSection } from './ProfileSettingsSection';
-import { TeamSettingsSection } from './TeamSettingsSection';
 import { TemplateSettingsSection } from './TemplateSettingsSection';
 import { UpdateSettingsSection } from './UpdateSettingsSection';
-import { JoinTeamspaceModal } from '@/components/common/JoinTeamspaceModal';
-import { VaultKindConfirmModal } from '@/components/common/VaultKindConfirmModal';
 import {
   ACCENT_PRESETS,
   getRelativeLuminance,
@@ -59,7 +40,6 @@ import {
   Globe,
   HardDrive,
   Keyboard,
-  Link2,
   Monitor,
   Moon,
   Palette,
@@ -71,15 +51,11 @@ import {
   SlidersHorizontal,
   Sun,
   Trash2,
-  UserCircle2,
-  Users,
 } from 'lucide-react';
 
 export type SettingsCategory =
   | 'workbench'
-  | 'profile'
   | 'vaults'
-  | 'team'
   | 'interface'
   | 'templates'
   | 'shortcuts'
@@ -118,7 +94,6 @@ interface SettingsViewProps {
   onResetTemplateSettings: () => void;
   onCreateNoteFromTemplate?: (templateId: string) => void;
   onSwitchVault: () => void;
-  onRefreshVaultProfiles?: () => void;
   onOpenVaultProfile: (path: string) => void;
   onUpdateVaultProfile?: (payload: {
     path: string;
@@ -143,58 +118,6 @@ interface SettingsViewProps {
   onApplyUpdate?: (options?: UpdateApplyOptions) => void | Promise<unknown>;
   onRelaunchApp?: () => void | Promise<unknown>;
   onOpenExternalUrl?: (url: string) => void | Promise<unknown>;
-  userProfile?: LocalUserProfile | null;
-  deviceIdentity?: DeviceIdentityInfo | null;
-  authState?: AuthState | null;
-  vaultIdentity?: EffectiveVaultIdentity;
-  resolveAssetUrl?: (rel: string) => string;
-  onSaveUserProfile?: (payload: SaveUserProfilePayload) => Promise<void> | void;
-  onPickUserAvatar?: () => Promise<string | null>;
-  onExportRecoveryKey?: () => Promise<string | null>;
-  onImportRecoveryKey?: (
-    recoveryKey: string
-  ) => Promise<{
-    ok: boolean;
-    profile?: LocalUserProfile;
-    identity?: DeviceIdentityInfo;
-    error?: string;
-  }>;
-  onSetDefaultHomeserver?: (
-    url: string
-  ) => Promise<{ ok: boolean; url: string; error?: string }>;
-  onJoinTeamspaceById?: (
-    input: string,
-    inviteCode?: string
-  ) => Promise<JoinTeamspaceResult>;
-  onSetAuthApiUrl?: (
-    url: string
-  ) => Promise<{ ok: boolean; apiUrl: string; error?: string }>;
-  onRequestAuthOtp?: (
-    email: string,
-    locale?: ResolvedLocale
-  ) => Promise<AuthOtpRequestResult>;
-  onVerifyAuthOtp?: (email: string, code: string) => Promise<AuthVerifyResult>;
-  onUpdateAuthProfile?: (
-    payload: AuthProfileUpdatePayload
-  ) => Promise<AuthProfileUpdateResult>;
-  onCheckAuthUsername?: (username: string) => Promise<AuthUsernameCheckResult>;
-  onLogoutAuth?: () => Promise<boolean>;
-  onAcceptCloudInvite?: (
-    token: string
-  ) => Promise<{
-    ok: boolean;
-    invite?: CloudVaultInvite;
-    member?: MemberProfile | null;
-    error?: string;
-  }>;
-  onRefreshAuthState?: () => Promise<void>;
-  teamConfig?: TeamConfig;
-  members?: MemberProfile[];
-  currentUserHandle?: string;
-  onSelectCurrentUser?: (handle: string) => void;
-  onSaveTeamConfig?: (patch: Partial<TeamConfig>) => Promise<void> | void;
-  onLeaveTeamspace?: () => Promise<{ ok: boolean; error?: string }>;
-  onOpenMembers?: (highlightMemberId?: string) => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -230,7 +153,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onResetTemplateSettings,
   onCreateNoteFromTemplate,
   onSwitchVault,
-  onRefreshVaultProfiles,
   onOpenVaultProfile,
   onUpdateVaultProfile,
   onRemoveVaultProfile,
@@ -250,72 +172,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onApplyUpdate,
   onRelaunchApp,
   onOpenExternalUrl,
-  userProfile = null,
-  deviceIdentity = null,
-  authState = null,
-  vaultIdentity,
-  resolveAssetUrl,
-  onSaveUserProfile,
-  onPickUserAvatar,
-  onExportRecoveryKey,
-  onImportRecoveryKey,
-  onSetDefaultHomeserver,
-  onJoinTeamspaceById,
-  onSetAuthApiUrl,
-  onRequestAuthOtp,
-  onVerifyAuthOtp,
-  onUpdateAuthProfile,
-  onCheckAuthUsername,
-  onLogoutAuth,
-  onAcceptCloudInvite,
-  onRefreshAuthState,
-  teamConfig,
-  members = [],
-  currentUserHandle = '',
-  onSelectCurrentUser,
-  onSaveTeamConfig,
-  onLeaveTeamspace,
-  onOpenMembers,
 }) => {
   const { t, locale, localeSetting, setLocaleSetting } = useI18n();
-  const [category, setCategory] = useState<SettingsCategory>(
-    initialCategory === 'team' ? 'vaults' : initialCategory
-  );
+  const [category, setCategory] = useState<SettingsCategory>(initialCategory);
   const [query, setQuery] = useState('');
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [editingProfilePath, setEditingProfilePath] = useState<string | null>(null);
   const [editingProfileName, setEditingProfileName] = useState('');
   const [editingProfileNewPath, setEditingProfileNewPath] = useState('');
-  const [editingProfileKind, setEditingProfileKind] = useState<VaultKind>('personal');
-  const [joinSpaceModalOpen, setJoinSpaceModalOpen] = useState(false);
-  const [pendingKindChange, setPendingKindChange] = useState<{
-    path: string;
-    vaultName: string;
-    targetKind: VaultKind;
-    nextName?: string;
-    nextPath?: string;
-    closeEditAfter?: boolean;
-  } | null>(null);
   const langMenuRef = useRef<HTMLDivElement | null>(null);
   const closeLangMenu = useCallback(() => setLangMenuOpen(false), []);
   useDismissable(langMenuOpen, closeLangMenu, langMenuRef);
   const q = query.trim().toLowerCase();
 
   useEffect(() => {
-    setCategory(initialCategory === 'team' ? 'vaults' : initialCategory);
+    setCategory(initialCategory);
   }, [initialCategory]);
-
-  useEffect(() => {
-    if (category === 'team') {
-      setCategory('vaults');
-    }
-  }, [category]);
-
-  useEffect(() => {
-    if (category === 'vaults') {
-      onRefreshVaultProfiles?.();
-    }
-  }, [category, onRefreshVaultProfiles]);
 
   useEffect(() => {
     if (!q) return;
@@ -338,17 +210,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     ) {
       setCategory('workbench');
     } else if (
-      'profilim profile hesap account userid username kullanıcı adım user settings kullanıcı ayarlar config appdata yapılandırma avatar fotoğraf cursor imleç'.includes(
+      'vault kişisel personal ekip team klasör folder profil profile user settings kullanıcı ayarlar config appdata yapılandırma'.includes(
         q
       )
-    ) {
-      setCategory('profile');
-    } else if (
-      (vaultKind === 'team' &&
-        'ekip team üye member kimlik identity handle mention yazarlık author created_by last_edited_by'.includes(
-          q
-        )) ||
-      'vault kişisel personal klasör folder teamspace'.includes(q)
     ) {
       setCategory('vaults');
     } else if ('kısayol shortcut klavye keyboard'.includes(q)) {
@@ -431,11 +295,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     icon: React.ComponentType<{ size?: number }>;
   }[] = [
     { id: 'workbench', label: t('settings.cat.workbench'), icon: Monitor },
-    {
-      id: 'profile',
-      label: locale === 'en' ? 'My Profile' : 'Profilim',
-      icon: UserCircle2,
-    },
     { id: 'vaults', label: t('settings.cat.vaults'), icon: HardDrive },
     {
       id: 'interface',
@@ -1354,63 +1213,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
           )}
 
-          {category === 'profile' && vaultIdentity && (
-            <ProfileSettingsSection
-              locale={locale}
-              userProfile={userProfile}
-              deviceIdentity={deviceIdentity}
-              vaultName={vaultName}
-              vaultKind={vaultKind}
-              vaultIdentity={vaultIdentity}
-              userDataPath={userDataPath}
-              onOpenUserDataFolder={onOpenUserDataFolder}
-              resolveAssetUrl={resolveAssetUrl}
-              onSaveUserProfile={(p) => onSaveUserProfile?.(p)}
-              onPickUserAvatar={onPickUserAvatar}
-              onExportRecoveryKey={onExportRecoveryKey}
-              onImportRecoveryKey={onImportRecoveryKey}
-              onSetDefaultHomeserver={onSetDefaultHomeserver}
-            />
-          )}
-
           {category === 'vaults' && (
-            <div className="space-y-6">
-              <div className="space-y-4">
-              <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2 flex-wrap">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2">
                 <h2 className="text-sm font-semibold text-[var(--text-primary)]">
                   {t('settings.vaults.title')}
                 </h2>
-                <div className="flex items-center gap-2">
-                  {onJoinTeamspaceById && (
-                    <button
-                      type="button"
-                      onClick={() => setJoinSpaceModalOpen(true)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--accent)]/50 bg-[var(--accent-soft)]/55 hover:bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-medium cursor-pointer transition"
-                    >
-                      <Link2 size={12} />
-                      <span>
-                        {isEn ? 'Join Teamspace (ID)' : 'Teamspace ID ile Katıl'}
-                      </span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={onSwitchVault}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
-                  >
-                    <Plus size={12} />
-                    <span>{t('vaultSwitcher.addProfile')}</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={onSwitchVault}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
+                >
+                  <Plus size={12} />
+                  <span>{t('vaultSwitcher.addProfile')}</span>
+                </button>
               </div>
-              {onJoinTeamspaceById && (
-                <JoinTeamspaceModal
-                  open={joinSpaceModalOpen}
-                  locale={locale}
-                  onClose={() => setJoinSpaceModalOpen(false)}
-                  onJoinTeamspaceById={onJoinTeamspaceById}
-                />
-              )}
 
               {vaultProfiles.length === 0 ? (
                 <p className="text-xs text-[var(--text-muted)]">
@@ -1425,22 +1242,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     const commitEdit = () => {
                       const nextName = editingProfileName.trim() || prof.name;
                       const nextPath = editingProfileNewPath.trim() || prof.path;
-                      if (editingProfileKind !== prof.kind) {
-                        setPendingKindChange({
-                          path: prof.path,
-                          vaultName: nextName,
-                          targetKind: editingProfileKind,
-                          nextName,
-                          nextPath,
-                          closeEditAfter: true,
-                        });
-                        return;
-                      }
                       onUpdateVaultProfile?.({
                         path: prof.path,
                         name: nextName,
                         newPath: nextPath,
-                        kind: editingProfileKind,
                       });
                       setEditingProfilePath(null);
                     };
@@ -1503,38 +1308,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               </div>
                             </div>
 
-                            <div className="space-y-1">
-                              <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-                                {isEn ? 'Workspace Type' : 'Vault Türü'}
-                              </label>
-                              <div className="inline-flex rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] p-0.5 gap-0.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingProfileKind('personal')}
-                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11.5px] transition cursor-pointer ${
-                                    editingProfileKind === 'personal'
-                                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
-                                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                                  }`}
-                                >
-                                  <HardDrive size={11} />
-                                  <span>{t('common.personal')}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingProfileKind('team')}
-                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11.5px] transition cursor-pointer ${
-                                    editingProfileKind === 'team'
-                                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
-                                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                                  }`}
-                                >
-                                  <Users size={11} />
-                                  <span>{t('common.team')}</span>
-                                </button>
-                              </div>
-                            </div>
-
                             <div className="flex items-center justify-end gap-1.5 pt-1">
                               <button
                                 type="button"
@@ -1555,38 +1328,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         ) : (
                           <div className="flex items-center justify-between gap-3">
                             <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                              {prof.kind === 'team' ? (
-                                <Users
-                                  size={15}
-                                  className={
-                                    isCurrent
-                                      ? 'text-[var(--accent)] shrink-0'
-                                      : 'text-[var(--text-secondary)] shrink-0'
-                                  }
-                                />
-                              ) : (
-                                <HardDrive
-                                  size={15}
-                                  className={
-                                    isCurrent
-                                      ? 'text-[var(--accent)] shrink-0'
-                                      : 'text-[var(--text-secondary)] shrink-0'
-                                  }
-                                />
-                              )}
+                              <HardDrive
+                                size={15}
+                                className={
+                                  isCurrent
+                                    ? 'text-[var(--accent)] shrink-0'
+                                    : 'text-[var(--text-secondary)] shrink-0'
+                                }
+                              />
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-2">
                                   <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
                                     {prof.name}
-                                  </span>
-                                  <span
-                                    className={`px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0 ${
-                                      prof.kind === 'team'
-                                        ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                                        : 'bg-[var(--vsc-subtle)] text-[var(--text-muted)]'
-                                    }`}
-                                  >
-                                    {prof.kind === 'team' ? t('common.team') : t('common.personal')}
                                   </span>
                                   {isCurrent && (
                                     <span className="px-1.5 py-0.5 rounded text-[10px] bg-[var(--accent)] text-[var(--accent-fg)] font-medium shrink-0">
@@ -1600,72 +1353,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-                              {/* Direct Personal <-> Team Vault Switcher (Confirmation-Gated) */}
-                              <div
-                                className="inline-flex rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] p-0.5 gap-0.5"
-                                title={
-                                  isEn
-                                    ? 'Switch between Personal and Team Vault'
-                                    : 'Kişisel ve Ekip Vault arasında geçiş yap'
-                                }
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (prof.kind !== 'personal') {
-                                      setPendingKindChange({
-                                        path: prof.path,
-                                        vaultName: prof.name,
-                                        targetKind: 'personal',
-                                      });
-                                    }
-                                  }}
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] transition cursor-pointer ${
-                                    prof.kind !== 'team'
-                                      ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-semibold'
-                                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                                  }`}
-                                >
-                                  <HardDrive size={10} />
-                                  <span>{t('common.personal')}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (prof.kind !== 'team') {
-                                      setPendingKindChange({
-                                        path: prof.path,
-                                        vaultName: prof.name,
-                                        targetKind: 'team',
-                                      });
-                                    }
-                                  }}
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10.5px] transition cursor-pointer ${
-                                    prof.kind === 'team'
-                                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-semibold'
-                                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                                  }`}
-                                >
-                                  <Users size={10} />
-                                  <span>{t('common.team')}</span>
-                                </button>
-                              </div>
-
-                              {isCurrent && prof.kind === 'team' && onOpenMembers && (
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenMembers()}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[var(--accent)]/45 bg-[var(--accent-soft)]/60 hover:bg-[var(--accent-soft)] text-[11px] font-medium text-[var(--accent)] cursor-pointer transition"
-                                >
-                                  <Users size={11} />
-                                  <span>
-                                    {isEn
-                                      ? `Members (${members.filter((m) => m.status !== 'archived').length})`
-                                      : `Üyeler (${members.filter((m) => m.status !== 'archived').length})`}
-                                  </span>
-                                </button>
-                              )}
+                            <div className="flex items-center gap-1.5 shrink-0">
                               {!isCurrent && (
                                 <button
                                   type="button"
@@ -1681,7 +1369,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                   setEditingProfilePath(prof.path);
                                   setEditingProfileName(prof.name);
                                   setEditingProfileNewPath(prof.path);
-                                  setEditingProfileKind(prof.kind || 'personal');
                                 }}
                                 title={t('vaultSwitcher.edit')}
                                 className="p-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition"
@@ -1706,33 +1393,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   })}
                 </div>
               )}
-              </div>
 
-              {vaultKind === 'team' && (
-                <div className="pt-6 border-t border-[var(--vsc-border)]">
-                  <TeamSettingsSection
-                    key={vaultPath}
-                    locale={locale}
-                    vaultName={vaultName}
-                    vaultKind={vaultKind}
-                    teamConfig={
-                      teamConfig || {
-                        version: 1,
-                        enabled: true,
-                        teamName: '',
-                        autoAuthorMetadata: true,
-                        updatedAt: 0,
-                      }
-                    }
-                    members={members}
-                    currentUserHandle={currentUserHandle}
-                    onSelectCurrentUser={(h) => onSelectCurrentUser?.(h)}
-                    onSaveTeamConfig={(patch) => onSaveTeamConfig?.(patch)}
-                    onLeaveTeamspace={onLeaveTeamspace}
-                    onOpenMembers={onOpenMembers}
-                  />
+              {/* User Settings Folder */}
+              <div className="pt-4 space-y-2.5">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] border-b border-[var(--vsc-border)] pb-1.5">
+                  {t('settings.userData.title')}
+                </h3>
+                <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 px-3.5 py-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs text-[var(--text-secondary)]">
+                      {t('settings.userData.desc')}
+                    </div>
+                    <div className="text-[11px] font-mono-code text-[var(--text-muted)] truncate mt-1">
+                      {userDataPath || t('settings.userData.browserUnavailable')}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!userDataPath || !onOpenUserDataFolder}
+                    onClick={() => onOpenUserDataFolder?.()}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-primary)] disabled:opacity-50 disabled:cursor-not-allowed shrink-0 cursor-pointer transition"
+                  >
+                    <FolderOpen size={12} />
+                    <span>{t('settings.userData.openButton')}</span>
+                  </button>
                 </div>
-              )}
+              </div>
             </div>
           )}
 
@@ -1812,28 +1498,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
         </div>
       </div>
-
-      <VaultKindConfirmModal
-        open={pendingKindChange !== null}
-        locale={locale}
-        vaultName={pendingKindChange?.vaultName || vaultName}
-        targetKind={pendingKindChange?.targetKind || 'team'}
-        onCancel={() => setPendingKindChange(null)}
-        onConfirm={() => {
-          if (!pendingKindChange) return;
-          const change = pendingKindChange;
-          setPendingKindChange(null);
-          onUpdateVaultProfile?.({
-            path: change.path,
-            ...(change.nextName ? { name: change.nextName } : {}),
-            ...(change.nextPath ? { newPath: change.nextPath } : {}),
-            kind: change.targetKind,
-          });
-          if (change.closeEditAfter) {
-            setEditingProfilePath(null);
-          }
-        }}
-      />
     </div>
   );
 };

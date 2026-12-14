@@ -236,7 +236,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     inkSettings,
     updateInkSettings,
     reportInkStrokeCount,
-    readOnly = false,
   } = useWorkspace();
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const lastCursorWorldRef = useRef<{ x: number; y: number } | null>(null);
@@ -342,7 +341,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
   const commitData = useCallback(
     (updater: (prev: CanvasData) => CanvasData, recordHistory = true) => {
-      if (readOnly) return;
       setData((prev) => {
         const next = updater(prev);
         if (recordHistory) {
@@ -354,15 +352,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         return next;
       });
     },
-    [scheduleSave, readOnly]
+    [scheduleSave]
   );
-
-  useEffect(() => {
-    if (readOnly) {
-      setEditingNodeId(null);
-      setTool('pan');
-    }
-  }, [readOnly]);
 
   const handleUndo = useCallback(() => {
     const past = historyRef.current.past;

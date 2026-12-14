@@ -39,8 +39,6 @@ interface BaseViewProps {
   allBases: BaseConfig[];
   allNotes: NoteSummary[];
   inkActive?: boolean;
-  readOnlyOverride?: boolean;
-  onQuickAddOverride?: () => void;
   onSetInkActive?: (active: boolean) => void;
   onOpenNote: (noteId: string) => void;
   onUpdateNoteFrontmatter: (
@@ -77,21 +75,13 @@ export const BaseView: React.FC<BaseViewProps> = ({
   allBases,
   allNotes,
   inkActive = false,
-  readOnlyOverride,
-  onQuickAddOverride,
   onSetInkActive,
   onOpenNote,
   onUpdateNoteFrontmatter,
   onCreateRecord,
   onUpdateBaseConfig,
 }) => {
-  const {
-    inkSettings,
-    updateInkSettings,
-    reportInkStrokeCount,
-    readOnly: workspaceReadOnly = false,
-  } = useWorkspace();
-  const readOnly = readOnlyOverride ?? workspaceReadOnly;
+  const { inkSettings, updateInkSettings, reportInkStrokeCount } = useWorkspace();
   const contentScrollerRef = useRef<HTMLDivElement | null>(null);
   const [activeViewId, setActiveViewId] = useState<string>(
     base.activeViewId || base.views[0]?.id || 'view-table'
@@ -130,7 +120,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
   }, [base.id, base.name, base.description]);
 
   const commitName = () => {
-    if (readOnly) return;
     const clean = nameDraft.trim() || base.name;
     setNameDraft(clean);
     if (clean !== base.name) {
@@ -139,7 +128,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
   };
 
   const commitDescription = () => {
-    if (readOnly) return;
     const clean = descDraft.trim();
     setDescDraft(clean);
     if (clean !== (base.description || '')) {
@@ -222,11 +210,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
   };
 
   const handleQuickAdd = async (overrides: Partial<NoteFrontmatter> = {}) => {
-    if (readOnly) return;
-    if (onQuickAddOverride && Object.keys(overrides).length === 0) {
-      onQuickAddOverride();
-      return;
-    }
     const today = new Date().toISOString().slice(0, 10);
     const defaults: NoteFrontmatter = {};
     for (const prop of base.properties) {

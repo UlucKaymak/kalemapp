@@ -295,13 +295,6 @@ export const TabBar: React.FC<TabBarProps> = ({
                       size={13}
                       className="text-[var(--accent)]"
                     />
-                  ) : tab.kind === 'members' ? (
-                    <AppIcon
-                      icon="ms:group"
-                      fallback="users"
-                      size={13}
-                      className="text-[var(--accent)]"
-                    />
                   ) : tab.kind === 'settings' ? (
                     <AppIcon
                       icon="ms:settings"

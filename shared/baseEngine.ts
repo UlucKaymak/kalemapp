@@ -400,25 +400,8 @@ export function getRawPropertyValue(
   if (propDef?.type === 'last_edited_time') {
     return new Date(note.updatedAt).toISOString().slice(0, 16).replace('T', ' ');
   }
-  if (propDef?.type === 'created_by') {
-    const direct = note.frontmatter[propKey];
-    if (direct !== undefined && direct !== null && String(direct).trim() !== '') {
-      return String(direct).trim();
-    }
-    const fallback = note.frontmatter.created_by ?? note.frontmatter.createdBy;
-    return fallback ? String(fallback).trim() : '';
-  }
-  if (propDef?.type === 'last_edited_by') {
-    const direct = note.frontmatter[propKey];
-    if (direct !== undefined && direct !== null && String(direct).trim() !== '') {
-      return String(direct).trim();
-    }
-    const fallback =
-      note.frontmatter.last_edited_by ??
-      note.frontmatter.lastEditedBy ??
-      note.frontmatter.created_by ??
-      note.frontmatter.createdBy;
-    return fallback ? String(fallback).trim() : '';
+  if (propDef?.type === 'created_by' || propDef?.type === 'last_edited_by') {
+    return note.frontmatter[propKey] || 'Sen';
   }
   if (propDef?.type === 'id') {
     if (note.frontmatter[propKey]) return note.frontmatter[propKey];
