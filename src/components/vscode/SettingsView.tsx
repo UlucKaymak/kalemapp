@@ -198,7 +198,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     ) {
       setCategory('templates');
     } else if (
-      'arayüz interface buton button yeni sayfa new page sekme tab breadcrumb yoğunluk density aktivite activity floating yüzer başlık titlebar başlangıç start cmd+n ⌘n'.includes(
+      'arayüz interface buton button yeni sayfa new page sekme tab breadcrumb yoğunluk density aktivite activity floating yüzer başlık titlebar başlangıç start cmd+n ⌘n search command komut arama'.includes(
         q
       )
     ) {
@@ -780,6 +780,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </h2>
 
                 <SettingToggleRow
+                  title={t('settings.panels.titleBarSearchTitle')}
+                  description={t('settings.panels.titleBarSearchDesc')}
+                  control={
+                    <ToggleSwitch
+                      checked={interfacePrefs.titleBarSearch !== 'hidden'}
+                      onChange={() =>
+                        onChangeInterfacePrefs({
+                          titleBarSearch:
+                            interfacePrefs.titleBarSearch === 'hidden' ? 'full' : 'hidden',
+                        })
+                      }
+                    />
+                  }
+                />
+
+                <SettingToggleRow
                   title={t('settings.panels.statusBarTitle')}
                   description={t('settings.panels.statusBarDesc')}
                   control={
@@ -1035,16 +1051,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
 
                 <SettingToggleRow
-                  title={isEn ? 'Title Bar Search' : 'Üst Başlık Çubuğu Arama Alanı'}
+                  title={
+                    isEn
+                      ? 'Title Bar Search (Search or Run Command)'
+                      : 'Üst Başlık Çubuğu Arama Alanı (Ara veya Komut Çalıştır)'
+                  }
                   description={
                     isEn
-                      ? 'Control how the top Command Center search pill is shown.'
-                      : 'Üst pencere çubuğundaki arama alanının görünümünü seç.'
+                      ? 'Hidden by default for a clean title bar. Enable Full or Compact style if desired.'
+                      : 'Sade bir üst çubuk için varsayılan olarak gizlidir. İstersen Tam veya Kompakt görünümü açabilirsin.'
                   }
                   control={
                     <SettingsDropdown
                       value={interfacePrefs.titleBarSearch}
                       options={[
+                        {
+                          value: 'hidden',
+                          label: isEn ? 'Hidden (Default)' : 'Gizli (Varsayılan)',
+                        },
                         {
                           value: 'full',
                           label: isEn ? 'Full Search Bar' : 'Tam Arama Çubuğu',
@@ -1052,10 +1076,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         {
                           value: 'compact',
                           label: isEn ? 'Compact (Vault Name)' : 'Kompakt (Sadece Vault Adı)',
-                        },
-                        {
-                          value: 'hidden',
-                          label: isEn ? 'Hidden (Minimal)' : 'Gizli (Sade)',
                         },
                       ]}
                       onChange={(val) =>

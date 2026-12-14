@@ -696,6 +696,7 @@ describe('Notion Pro Base Column Calculations', () => {
   it('sanitizes and preserves Interface Customization preferences safely', () => {
     expect(sanitizeInterfacePrefs(null)).toEqual(DEFAULT_INTERFACE_PREFS);
     expect(DEFAULT_INTERFACE_PREFS.cmdNAction).toBe('home');
+    expect(DEFAULT_INTERFACE_PREFS.titleBarSearch).toBe('hidden');
     const custom = sanitizeInterfacePrefs({
       newPageSlots: ['titlebar', 'floating', 'invalid-slot', 'titlebar'],
       newCanvasSlots: ['tabBar', 'floating'],

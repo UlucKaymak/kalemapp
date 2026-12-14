@@ -52,7 +52,7 @@ export const DEFAULT_INTERFACE_PREFS: InterfacePrefs = {
   newPageAction: 'note',
   cmdNAction: 'home',
   tabBarNewStyle: 'rightActions',
-  titleBarSearch: 'full',
+  titleBarSearch: 'hidden',
   showOpenEditors: 'show',
   breadcrumbs: 'show',
   tabBarActions: 'all',
@@ -61,6 +61,7 @@ export const DEFAULT_INTERFACE_PREFS: InterfacePrefs = {
 };
 
 const STORAGE_KEY = 'kalem_ui_layout_prefs';
+const TITLEBAR_SEARCH_OPTIN_MIGRATION_KEY = 'kalem_titlebar_search_optin_v1';
 const VALID_SLOTS = new Set<QuickCreateSlot>(ALL_QUICK_CREATE_SLOTS);
 
 function sanitizeSlotList(
@@ -175,8 +176,21 @@ export function sanitizeInterfacePrefs(raw: unknown): InterfacePrefs {
 export function loadInterfacePrefs(): InterfacePrefs {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (!saved) return { ...DEFAULT_INTERFACE_PREFS };
-    return sanitizeInterfacePrefs(JSON.parse(saved));
+    if (!saved) {
+      localStorage.setItem(TITLEBAR_SEARCH_OPTIN_MIGRATION_KEY, '1');
+      return { ...DEFAULT_INTERFACE_PREFS };
+    }
+    const prefs = sanitizeInterfacePrefs(JSON.parse(saved));
+    // One-time migration: Title Bar "Search or Run Command" is now opt-in (hidden by default)
+    if (!localStorage.getItem(TITLEBAR_SEARCH_OPTIN_MIGRATION_KEY)) {
+      localStorage.setItem(TITLEBAR_SEARCH_OPTIN_MIGRATION_KEY, '1');
+      if (prefs.titleBarSearch === 'full') {
+        const migrated: InterfacePrefs = { ...prefs, titleBarSearch: 'hidden' };
+        saveInterfacePrefs(migrated);
+        return migrated;
+      }
+    }
+    return prefs;
   } catch {
     return { ...DEFAULT_INTERFACE_PREFS };
   }
