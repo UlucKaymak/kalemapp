@@ -188,18 +188,9 @@ jobs:
           prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
           files: dist-artifacts/*
 
-  # Stage 2b (starts at t=0 in parallel): Build macOS arm64 & x64 DMGs independently (never blocks app.asar.gz or Windows!)
+  # Stage 2b (starts at t=0 in parallel): Build macOS Apple Silicon (arm64) DMG independently (never blocks app.asar.gz or Windows!)
   build-mac:
     needs: prepare
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: mac-arm64
-            builder_args: --mac dmg --arm64
-          - platform: mac-x64
-            builder_args: --mac dmg --x64
-
     runs-on: macos-latest
     steps:
       - name: Checkout repository
@@ -219,9 +210,9 @@ jobs:
           path: |
             ~/Library/Caches/electron
             ~/Library/Caches/electron-builder
-          key: electron-macOS-${{ matrix.platform }}-${{ hashFiles('package-lock.json') }}
+          key: electron-macOS-mac-arm64-${{ hashFiles('package-lock.json') }}
           restore-keys: |
-            electron-macOS-${{ matrix.platform }}-
+            electron-macOS-mac-arm64-
 
       - name: Install dependencies
         run: npm ci
@@ -230,7 +221,7 @@ jobs:
         shell: bash
         run: npm version "${{ needs.prepare.outputs.version }}" --no-git-tag-version --allow-same-version
 
-      - name: Build macOS DMG
+      - name: Build macOS arm64 DMG
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
@@ -251,7 +242,7 @@ jobs:
             unset APPLE_TEAM_ID
           fi
           npm run build
-          npx electron-builder ${{ matrix.builder_args }} --publish never
+          npx electron-builder --mac dmg --arm64 --publish never
           mkdir -p artifacts
           find release -maxdepth 1 -type f -name '*.dmg' ! -name '*.blockmap' -exec cp {} artifacts/ \;
           ls -lh artifacts
@@ -259,23 +250,22 @@ jobs:
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
         with:
-          name: kalemlique-${{ matrix.platform }}-${{ needs.prepare.outputs.tag }}
+          name: kalemlique-mac-arm64-${{ needs.prepare.outputs.tag }}
           path: artifacts/*
           if-no-files-found: error
 
   attach-mac:
     needs: [prepare, fast-release, build-mac]
-    if: ${{ always() && needs.prepare.outputs.should_publish == 'true' && needs.fast-release.result == 'success' }}
+    if: ${{ needs.prepare.outputs.should_publish == 'true' && needs.fast-release.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Download macOS DMG artifacts
+      - name: Download macOS DMG artifact
         uses: actions/download-artifact@v4
         with:
-          pattern: kalemlique-mac-*-${{ needs.prepare.outputs.tag }}
+          name: kalemlique-mac-arm64-${{ needs.prepare.outputs.tag }}
           path: dist-artifacts
-          merge-multiple: true
 
-      - name: Attach macOS DMGs to live Release
+      - name: Attach macOS DMG to live Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.prepare.outputs.tag }}
