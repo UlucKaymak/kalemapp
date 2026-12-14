@@ -25,6 +25,10 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Graph View'da Sayfa Düğümüne Tıklayınca Doğrudan Side Peek (Yan Panel) Açılması
+- **`src/components/graph/GraphView.tsx`:**
+  - Bir sayfa (`note`) düğümüne tek tıklandığında artık alttaki küçük önizleme kartı yerine doğrudan **Side Peek** yan paneli açılır (`⌘/Ctrl+Tık` veya çift tık ile tam sayfa açılır); bağlı düğüm komşuluğu grafik üzerinde vurgulu kalır.
+
 ### 2026-12-15 — Graph View'da Base Parametrelerine Göre Bağlama ve Renklendirme Ayarları
 - **`src/lib/graphBaseEngine.ts`, `src/components/graph/GraphView.tsx`, `tests/core.test.ts`:**
   - Sağdaki **Grafik Ayarları** paneline her Base için ayrı **`Bağla (Link)`** ve **`Renk (Color)`** seçicileri eklendi (`localStorage` ile kalıcı, `Sıfırla` ile varsayılana döner):

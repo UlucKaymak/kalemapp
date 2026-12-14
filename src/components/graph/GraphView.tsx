@@ -33,7 +33,6 @@ import {
   ArrowUpRight,
   Crosshair,
   Database,
-  ExternalLink,
   Hash,
   Link2,
   Maximize2,
@@ -170,6 +169,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
   const {
     bases,
     onOpenBase,
+    onPeekNote,
     inkSettings,
     updateInkSettings,
     reportInkStrokeCount,
@@ -939,7 +939,16 @@ export const GraphView: React.FC<GraphViewProps> = ({
     }
 
     if (!dragMovedRef.current) {
-      setSelectedNodeId(hit ? hit.id : null);
+      if (hit?.kind === 'note' && hit.note) {
+        setSelectedNodeId(hit.id);
+        if (e.metaKey || e.ctrlKey) {
+          onOpenNote(hit.note.id);
+        } else {
+          onPeekNote(hit.note.id);
+        }
+      } else {
+        setSelectedNodeId(hit ? hit.id : null);
+      }
     }
   };
 
@@ -1357,8 +1366,8 @@ export const GraphView: React.FC<GraphViewProps> = ({
           )}
         </div>
 
-        {/* Selected Node Floating Inspector Card (bottom-left above legend) */}
-        {selectedNode && (
+        {/* Selected Hub Inspector Card (non-note nodes only — pages open directly in Side Peek) */}
+        {selectedNode && selectedNode.kind !== 'note' && (
           <div
             style={{ boxShadow: 'var(--shadow-lg)' }}
             className="absolute bottom-14 left-3.5 z-20 w-72 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-3.5 space-y-2.5"
@@ -1385,15 +1394,13 @@ export const GraphView: React.FC<GraphViewProps> = ({
                     {selectedNode.label}
                   </div>
                   <div className="text-[10.5px] font-mono-code text-[var(--text-muted)] truncate">
-                    {selectedNode.kind === 'note'
-                      ? `${selectedNode.note?.folder || (isEn ? 'Root Vault' : 'Kök Vault')} · ${selectedNode.degree} ${isEn ? (selectedNode.degree === 1 ? 'link' : 'links') : 'bağ'}`
-                      : selectedNode.kind === 'base_hub'
-                        ? `Base · ${selectedNode.degree} ${isEn ? (selectedNode.degree === 1 ? 'record' : 'records') : 'kayıt'}`
-                        : selectedNode.kind === 'prop_hub'
-                          ? `${selectedNode.baseName || 'Base'} · ${selectedNode.propLabel || ''} (${selectedNode.degree})`
-                          : selectedNode.kind === 'tag'
-                            ? `${isEn ? 'Tag' : 'Etiket'} · ${selectedNode.degree} ${isEn ? (selectedNode.degree === 1 ? 'note' : 'notes') : 'not'}`
-                            : `${isEn ? 'Unresolved link' : 'Bekleyen bağlantı'} · ${selectedNode.degree} ${isEn ? (selectedNode.degree === 1 ? 'ref' : 'refs') : 'referans'}`}
+                    {selectedNode.kind === 'base_hub'
+                      ? `Base · ${selectedNode.degree} ${isEn ? (selectedNode.degree === 1 ? 'record' : 'records') : 'kayıt'}`
+                      : selectedNode.kind === 'prop_hub'
+                        ? `${selectedNode.baseName || 'Base'} · ${selectedNode.propLabel || ''} (${selectedNode.degree})`
+                        : selectedNode.kind === 'tag'
+                          ? `${isEn ? 'Tag' : 'Etiket'} · ${selectedNode.degree} ${isEn ? (selectedNode.degree === 1 ? 'note' : 'notes') : 'not'}`
+                          : `${isEn ? 'Unresolved link' : 'Bekleyen bağlantı'} · ${selectedNode.degree} ${isEn ? (selectedNode.degree === 1 ? 'ref' : 'refs') : 'referans'}`}
                   </div>
                 </div>
               </div>
@@ -1422,7 +1429,14 @@ export const GraphView: React.FC<GraphViewProps> = ({
                     <button
                       key={nb.id}
                       type="button"
-                      onClick={() => setSelectedNodeId(nb.id)}
+                      onClick={() => {
+                        if (nb.kind === 'note' && nb.note) {
+                          setSelectedNodeId(nb.id);
+                          onPeekNote(nb.note.id);
+                        } else {
+                          setSelectedNodeId(nb.id);
+                        }
+                      }}
                       className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] border border-[var(--vsc-border)] text-[10.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] max-w-[125px] cursor-pointer transition outline-none"
                     >
                       <ArrowUpRight size={9} className="opacity-60 shrink-0" />
@@ -1431,17 +1445,6 @@ export const GraphView: React.FC<GraphViewProps> = ({
                   ))}
                 </div>
               </div>
-            )}
-
-            {selectedNode.kind === 'note' && selectedNode.note && (
-              <button
-                type="button"
-                onClick={() => onOpenNote(selectedNode.note!.id)}
-                className="w-full py-1.5 px-3 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium transition cursor-pointer flex items-center justify-center gap-1.5 outline-none"
-              >
-                <ExternalLink size={12} />
-                <span>{isEn ? 'Open Note' : 'Notu Aç'}</span>
-              </button>
             )}
 
             {(selectedNode.kind === 'base_hub' || selectedNode.kind === 'prop_hub') &&
@@ -1508,7 +1511,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
             </span>
           )}
           <span className="hidden md:inline opacity-70">
-            {isEn ? '· Double-click to open' : '· Çift tıkla aç'}
+            {isEn
+              ? '· Click to peek · Double-click to open'
+              : '· Tıkla yan panel · Çift tıkla tam sayfa'}
           </span>
         </div>
 
