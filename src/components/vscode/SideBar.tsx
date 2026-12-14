@@ -213,11 +213,11 @@ export const SideBar: React.FC<SideBarProps> = ({
   // Tags panel state
   const [expandedTag, setExpandedTag] = useState<string | null>(null);
 
-  // Right-click Context Menu & Inline Rename state
+  // Right-click Context Menu & Inline Rename state (`node: null` = Explorer empty area / root folder)
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
-    node: VaultTreeNode;
+    node: VaultTreeNode | null;
   } | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
@@ -446,6 +446,18 @@ export const SideBar: React.FC<SideBarProps> = ({
               title={isEn ? 'New page in folder' : 'Klasöre yeni sayfa ekle'}
             >
               <FilePlus size={12} />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setExpandedFolders((prev) => ({ ...prev, [node.id]: true }));
+                onCreateFolder(node.path);
+              }}
+              className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              title={isEn ? 'New subfolder' : 'Alt klasör ekle'}
+            >
+              <FolderPlus size={12} />
             </button>
           </div>
 
@@ -873,6 +885,11 @@ export const SideBar: React.FC<SideBarProps> = ({
             <button
               type="button"
               onClick={() => setSecVault((v) => !v)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setContextMenu({ x: e.clientX, y: e.clientY, node: null });
+              }}
               onDragOver={(e) => {
                 if (!draggedNoteId) return;
                 e.preventDefault();
@@ -909,7 +926,13 @@ export const SideBar: React.FC<SideBarProps> = ({
               <span className="truncate">{vaultName}</span>
             </button>
             {secVault && (
-              <div className="flex-1 overflow-y-auto py-1">
+              <div
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setContextMenu({ x: e.clientX, y: e.clientY, node: null });
+                }}
+                className="flex-1 overflow-y-auto py-1"
+              >
                 {tree.map((node) => renderTreeNode(node))}
               </div>
             )}
@@ -1711,27 +1734,25 @@ export const SideBar: React.FC<SideBarProps> = ({
         title={isEn ? 'Resize sidebar' : 'Genişliği ayarla'}
       />
 
-      {/* Right-Click Context Menu Portal (Rename / Reveal / Delete) */}
+      {/* Right-Click Context Menu Portal (Root / Folder / Base / Note / Canvas) */}
       {contextMenu &&
         createPortal(
           <div
             ref={contextMenuRef}
             style={{
-              top: Math.min(contextMenu.y, window.innerHeight - 170),
-              left: Math.min(contextMenu.x, window.innerWidth - 210),
+              top: Math.min(contextMenu.y, Math.max(12, window.innerHeight - 290)),
+              left: Math.min(contextMenu.x, Math.max(12, window.innerWidth - 220)),
               boxShadow: 'var(--shadow-lg)',
             }}
-            className="fixed z-[120] w-48 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-xs select-none"
+            className="fixed z-[120] w-52 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-xs select-none"
           >
-            {contextMenu.node.type === 'folder' && (
+            {contextMenu.node === null ? (
               <>
                 <button
                   type="button"
                   onClick={() => {
-                    const targetPath = contextMenu.node.path;
-                    setExpandedFolders((prev) => ({ ...prev, [targetPath]: true }));
                     setContextMenu(null);
-                    onCreateNote(targetPath);
+                    onCreateNote('');
                   }}
                   className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
                 >
@@ -1741,10 +1762,19 @@ export const SideBar: React.FC<SideBarProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const targetPath = contextMenu.node.path;
-                    setExpandedFolders((prev) => ({ ...prev, [targetPath]: true }));
                     setContextMenu(null);
-                    onCreateDatabase(targetPath);
+                    onCreateFolder('');
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                >
+                  <FolderPlus size={13} className="text-[var(--text-secondary)]" />
+                  <span>{t('modal.newFolder')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setContextMenu(null);
+                    onCreateDatabase('');
                   }}
                   className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
                 >
@@ -1755,10 +1785,8 @@ export const SideBar: React.FC<SideBarProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      const targetPath = contextMenu.node.path;
-                      setExpandedFolders((prev) => ({ ...prev, [targetPath]: true }));
                       setContextMenu(null);
-                      onCreateCanvas(targetPath);
+                      onCreateCanvas('');
                     }}
                     className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
                   >
@@ -1766,111 +1794,268 @@ export const SideBar: React.FC<SideBarProps> = ({
                     <span>{isEn ? 'New Canvas' : 'Yeni Canvas'}</span>
                   </button>
                 )}
-              </>
-            )}
-
-            {(contextMenu.node.type === 'folder' ||
-              contextMenu.node.type === 'note' ||
-              contextMenu.node.type === 'canvas' ||
-              contextMenu.node.type === 'base') && (
-              <>
+                <div className="my-1 border-t border-[var(--vsc-border)]" />
                 <button
                   type="button"
-                  onClick={() => startInlineRename(contextMenu.node)}
+                  onClick={async () => {
+                    setContextMenu(null);
+                    await onRevealInFileManager('');
+                  }}
                   className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
                 >
-                  <Pencil size={13} className="text-[var(--text-secondary)]" />
-                  <span>{t('common.rename')}</span>
+                  <ExternalLink size={13} className="text-[var(--text-secondary)]" />
+                  <span>
+                    {platform === 'darwin'
+                      ? t('sidebar.revealMac')
+                      : platform === 'win32'
+                        ? t('sidebar.revealWin')
+                        : t('sidebar.revealLinux')}
+                  </span>
                 </button>
-                {contextMenu.node.type === 'note' && (
+              </>
+            ) : (
+              (() => {
+                const ctxNode = contextMenu.node;
+                const matchedBase =
+                  ctxNode.type === 'base'
+                    ? databases.find((b) => b.id === ctxNode.id)
+                    : undefined;
+                const baseFolderTarget =
+                  ctxNode.type === 'base'
+                    ? matchedBase?.sourceFolder ||
+                      ctxNode.path.replace(/\.base$/i, '')
+                    : '';
+
+                return (
                   <>
-                    {onTogglePinNote && (() => {
-                      const isPinned = pinnedNoteIds.includes(contextMenu.node.id);
-                      return (
+                    {ctxNode.type === 'folder' && (
+                      <>
                         <button
                           type="button"
                           onClick={() => {
-                            const targetId = contextMenu.node.id;
+                            const targetPath = ctxNode.path;
+                            setExpandedFolders((prev) => ({
+                              ...prev,
+                              [ctxNode.id]: true,
+                              [targetPath]: true,
+                            }));
                             setContextMenu(null);
-                            onTogglePinNote(targetId);
+                            onCreateNote(targetPath);
                           }}
                           className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
                         >
-                          {isPinned ? (
-                            <PinOff size={13} className="text-[var(--accent)]" />
-                          ) : (
-                            <Pin size={13} className="text-[var(--text-secondary)]" />
-                          )}
+                          <FilePlus size={13} className="text-[var(--text-secondary)]" />
+                          <span>{t('sidebar.newNote')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const targetPath = ctxNode.path;
+                            setExpandedFolders((prev) => ({
+                              ...prev,
+                              [ctxNode.id]: true,
+                              [targetPath]: true,
+                            }));
+                            setContextMenu(null);
+                            onCreateFolder(targetPath);
+                          }}
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                        >
+                          <FolderPlus size={13} className="text-[var(--text-secondary)]" />
+                          <span>{t('modal.newFolder')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const targetPath = ctxNode.path;
+                            setExpandedFolders((prev) => ({
+                              ...prev,
+                              [ctxNode.id]: true,
+                              [targetPath]: true,
+                            }));
+                            setContextMenu(null);
+                            onCreateDatabase(targetPath);
+                          }}
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                        >
+                          <Database size={13} className="text-[var(--text-secondary)]" />
+                          <span>{isEn ? 'New Base (.base)' : 'Yeni Base (.base)'}</span>
+                        </button>
+                        {onCreateCanvas && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const targetPath = ctxNode.path;
+                              setExpandedFolders((prev) => ({
+                                ...prev,
+                                [ctxNode.id]: true,
+                                [targetPath]: true,
+                              }));
+                              setContextMenu(null);
+                              onCreateCanvas(targetPath);
+                            }}
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                          >
+                            <LayoutDashboard
+                              size={13}
+                              className="text-[var(--text-secondary)]"
+                            />
+                            <span>{isEn ? 'New Canvas' : 'Yeni Canvas'}</span>
+                          </button>
+                        )}
+                        <div className="my-1 border-t border-[var(--vsc-border)]" />
+                      </>
+                    )}
+
+                    {ctxNode.type === 'base' && baseFolderTarget && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExpandedFolders((prev) => ({
+                              ...prev,
+                              [baseFolderTarget]: true,
+                            }));
+                            setContextMenu(null);
+                            onCreateNote(baseFolderTarget);
+                          }}
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                        >
+                          <FilePlus size={13} className="text-[var(--text-secondary)]" />
                           <span>
-                            {isPinned
-                              ? isEn
-                                ? 'Unpin Page'
-                                : 'Sabitlemeyi Kaldır'
-                              : isEn
-                                ? 'Pin Page'
-                                : 'Sayfayı Sabitle'}
+                            {isEn ? 'New Page in Base' : "Base'e Yeni Sayfa"}
                           </span>
                         </button>
-                      );
-                    })()}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExpandedFolders((prev) => ({
+                              ...prev,
+                              [baseFolderTarget]: true,
+                            }));
+                            setContextMenu(null);
+                            onCreateFolder(baseFolderTarget);
+                          }}
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                        >
+                          <FolderPlus size={13} className="text-[var(--text-secondary)]" />
+                          <span>
+                            {isEn ? 'New Folder in Base' : "Base'e Yeni Klasör"}
+                          </span>
+                        </button>
+                        <div className="my-1 border-t border-[var(--vsc-border)]" />
+                      </>
+                    )}
+
+                    {(ctxNode.type === 'folder' ||
+                      ctxNode.type === 'note' ||
+                      ctxNode.type === 'canvas' ||
+                      ctxNode.type === 'base') && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => startInlineRename(ctxNode)}
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                        >
+                          <Pencil size={13} className="text-[var(--text-secondary)]" />
+                          <span>{t('common.rename')}</span>
+                        </button>
+                        {ctxNode.type === 'note' && (
+                          <>
+                            {onTogglePinNote &&
+                              (() => {
+                                const isPinned = pinnedNoteIds.includes(ctxNode.id);
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const targetId = ctxNode.id;
+                                      setContextMenu(null);
+                                      onTogglePinNote(targetId);
+                                    }}
+                                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                                  >
+                                    {isPinned ? (
+                                      <PinOff size={13} className="text-[var(--accent)]" />
+                                    ) : (
+                                      <Pin
+                                        size={13}
+                                        className="text-[var(--text-secondary)]"
+                                      />
+                                    )}
+                                    <span>
+                                      {isPinned
+                                        ? isEn
+                                          ? 'Unpin Page'
+                                          : 'Sabitlemeyi Kaldır'
+                                        : isEn
+                                          ? 'Pin Page'
+                                          : 'Sayfayı Sabitle'}
+                                    </span>
+                                  </button>
+                                );
+                              })()}
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const targetId = ctxNode.id;
+                                setContextMenu(null);
+                                await onDuplicateNote(targetId);
+                              }}
+                              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                            >
+                              <Copy size={13} className="text-[var(--text-secondary)]" />
+                              <span>{t('common.duplicate')}</span>
+                            </button>
+                          </>
+                        )}
+                      </>
+                    )}
+
                     <button
                       type="button"
                       onClick={async () => {
-                        const targetId = contextMenu.node.id;
+                        const targetPath = ctxNode.path;
                         setContextMenu(null);
-                        await onDuplicateNote(targetId);
+                        await onRevealInFileManager(targetPath);
                       }}
                       className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
                     >
-                      <Copy size={13} className="text-[var(--text-secondary)]" />
-                      <span>{t('common.duplicate')}</span>
+                      <ExternalLink size={13} className="text-[var(--text-secondary)]" />
+                      <span>
+                        {platform === 'darwin'
+                          ? t('sidebar.revealMac')
+                          : platform === 'win32'
+                            ? t('sidebar.revealWin')
+                            : t('sidebar.revealLinux')}
+                      </span>
+                    </button>
+
+                    <div className="my-1 border-t border-[var(--vsc-border)]" />
+
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setContextMenu(null);
+                        if (ctxNode.type === 'note') {
+                          await onDeleteNote(ctxNode.id);
+                        } else if (ctxNode.type === 'canvas') {
+                          await onDeleteCanvas?.(ctxNode.id);
+                        } else if (ctxNode.type === 'base') {
+                          await onDeleteDatabase?.(ctxNode.id);
+                        } else {
+                          await onDeleteFolder(ctxNode.path);
+                        }
+                      }}
+                      className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer outline-none"
+                    >
+                      <Trash2 size={13} />
+                      <span>{t('common.delete')}</span>
                     </button>
                   </>
-                )}
-              </>
+                );
+              })()
             )}
-
-            <button
-              type="button"
-              onClick={async () => {
-                const targetPath = contextMenu.node.path;
-                setContextMenu(null);
-                await onRevealInFileManager(targetPath);
-              }}
-              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
-            >
-              <ExternalLink size={13} className="text-[var(--text-secondary)]" />
-              <span>
-                {platform === 'darwin'
-                  ? t('sidebar.revealMac')
-                  : platform === 'win32'
-                    ? t('sidebar.revealWin')
-                    : t('sidebar.revealLinux')}
-              </span>
-            </button>
-
-            <div className="my-1 border-t border-[var(--vsc-border)]" />
-
-            <button
-              type="button"
-              onClick={async () => {
-                const target = contextMenu.node;
-                setContextMenu(null);
-                if (target.type === 'note') {
-                  await onDeleteNote(target.id);
-                } else if (target.type === 'canvas') {
-                  await onDeleteCanvas?.(target.id);
-                } else if (target.type === 'base') {
-                  await onDeleteDatabase?.(target.id);
-                } else {
-                  await onDeleteFolder(target.path);
-                }
-              }}
-              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer outline-none"
-            >
-              <Trash2 size={13} />
-              <span>{t('common.delete')}</span>
-            </button>
           </div>,
           document.body
         )}

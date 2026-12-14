@@ -25,6 +25,13 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Sol Panel (Page Browser) Sağ Tık Oluşturma Menüsü & Base Klasörlerinde Alt Klasör Desteği
+- **Explorer Sağ Tık Menüsü & Alt Klasör Oluşturma (`SideBar.tsx`, `App.tsx`):**
+  - Sol paneldeki dosya ağacının boş alanına veya Vault başlık satırına sağ tıklandığında kök dizinde **Yeni Sayfa**, **Yeni Klasör**, **Yeni Base (.base)**, **Yeni Canvas** ve **Finder/Explorer'da Göster** menüsü açılıyor.
+  - Herhangi bir klasöre (Base için kurulmuş klasörler ve alt klasörler dahil) sağ tıklandığında **Yeni Klasör** seçeneği ve klasör satırı hover'ında hızlı **Alt Klasör Ekle (`FolderPlus`)** düğmesi eklendi; böylece Base klasörlerinin içine sınırsız alt klasör ve bunların içine doğrudan yeni sayfa/dosya açılabiliyor (`noteMatchesBase` alt klasörlerdeki notları da otomatik kapsar).
+  - `.base` dosyalarına sağ tıklandığında doğrudan o Base'in kaynak klasörüne **Base'e Yeni Sayfa** ve **Base'e Yeni Klasör** ekleme aksiyonları sunuldu.
+  - Yeni Klasör / Yeni Base modalında hangi üst klasörün içinde oluşturulduğu (`parentFolder/`) gösteriliyor.
+
 ### 2026-12-14 — Homepage Yerine Katlanabilir `PINNED PAGES` (Sabitlenenler) Paneli
 - **Çoklu Sabitlenen Sayfa Desteği (`shared/types.ts`, `electron/main.ts`, `src/lib/vaultClient.ts`, `src/App.tsx`, `WorkspaceContext.tsx`):**
   - Tekil `homeNoteId` yapısı Vault bazlı sıralı `pinnedNoteIds: string[]` listesine dönüştürüldü (eski `homeNoteId` kayıtları otomatik olarak ilk sabitlenen sayfaya göç ettirilir).

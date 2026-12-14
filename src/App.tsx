@@ -5365,9 +5365,16 @@ export const App: React.FC = () => {
             style={{ boxShadow: 'var(--shadow-lg)' }}
           >
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-semibold text-[var(--text-primary)]">
-                {modal.type === 'folder' ? t('modal.newFolder') : t('modal.newBase')}
-              </h3>
+              <div>
+                <h3 className="text-base font-semibold text-[var(--text-primary)]">
+                  {modal.type === 'folder' ? t('modal.newFolder') : t('modal.newBase')}
+                </h3>
+                {modal.parentFolder && (
+                  <p className="text-[11px] font-mono-code text-[var(--text-muted)] mt-0.5 truncate max-w-[340px]">
+                    {modal.parentFolder}/
+                  </p>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setModal(null)}
