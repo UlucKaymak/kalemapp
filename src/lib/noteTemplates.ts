@@ -319,7 +319,7 @@ export function createBuiltInNoteTemplates(locale: ResolvedLocale = 'en'): NoteT
         : 'Özelleştirilebilir oluşturulma zamanlı sade not sayfası.',
       icon: 'ms:description',
       builtIn: true,
-      titlePattern: isEn ? 'Untitled' : 'Adsız',
+      titlePattern: 'New Page',
       defaultFolder: '',
       createdFormat: 'daily',
       tags: [],
@@ -785,9 +785,16 @@ export function sanitizeNoteTemplateSettings(
 
   if (parsed.length === 0) return defaults;
 
-  // Ensure blank template always exists so default fallback never breaks
-  if (!parsed.some((t) => t.id === 'blank')) {
+  // Ensure blank template always exists and migrates legacy default title patterns to "New Page"
+  const blankIdx = parsed.findIndex((t) => t.id === 'blank');
+  if (blankIdx === -1) {
     parsed.unshift(defaults.templates[0]);
+  } else if (
+    parsed[blankIdx].builtIn &&
+    (parsed[blankIdx].titlePattern === 'Untitled' ||
+      parsed[blankIdx].titlePattern === 'Adsız')
+  ) {
+    parsed[blankIdx] = { ...parsed[blankIdx], titlePattern: 'New Page' };
   }
 
   const defaultTemplateId =
@@ -843,7 +850,7 @@ export function renderNoteTemplate(
   const title =
     options?.titleOverride?.trim() ||
     interpolatedTitle ||
-    (locale === 'en' ? 'Untitled' : 'Adsız');
+    'New Page';
 
   const folder =
     options?.folderOverride !== undefined

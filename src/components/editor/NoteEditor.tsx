@@ -3408,7 +3408,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     }
                   }
                 }}
-                placeholder={isEn ? 'Untitled' : 'Adsız'}
+                placeholder="New Page"
                 className={`block w-full bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words font-bold leading-[1.15] pt-[0.04em] pb-[0.12em] tracking-[-0.032em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] mb-3 ${
                   compact
                     ? smallText

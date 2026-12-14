@@ -262,7 +262,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
 
   const handleQuickAdd = async (overrides: Partial<NoteFrontmatter> = {}) => {
     if (!base) return;
-    await onCreateRecord(getBaseSourceFolder(base), isEn ? 'New Record' : 'Yeni Kayıt', {
+    await onCreateRecord(getBaseSourceFolder(base), 'New Page', {
       ...(base.properties[0]?.type === 'status' && base.properties[0].options?.[0]
         ? { [base.properties[0].key]: base.properties[0].options[0].value }
         : {}),

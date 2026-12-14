@@ -178,7 +178,7 @@ function sanitizeName(
     title
       .trim()
       .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
-      .replace(/\s+/g, ' ') || (locale === 'tr' ? 'Adsız Not' : 'Untitled')
+      .replace(/\s+/g, ' ') || 'New Page'
   );
 }
 

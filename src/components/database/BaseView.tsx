@@ -264,7 +264,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
         defaults[prop.key] = false;
       }
     }
-    await onCreateRecord(getBaseSourceFolder(base), isEn ? 'New Record' : 'Yeni Kayıt', {
+    await onCreateRecord(getBaseSourceFolder(base), 'New Page', {
       ...defaults,
       ...overrides,
     });

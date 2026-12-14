@@ -25,6 +25,10 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Tüm Yeni Sayfalar İçin Varsayılan `New Page` Başlığı
+- `src/App.tsx`, `src/lib/noteTemplates.ts`, `src/components/database/BaseView.tsx`, `src/components/editor/extensions/InlineBaseNode.tsx`, `src/components/editor/NoteEditor.tsx`, `electron/vaultService.ts` ve `src/lib/vaultClient.ts` güncellendi:
+  - `⌘N`, Yeni Sayfa, klasör içi yeni not, Base/Inline Base yeni kayıt & alt öğe oluşturma, boş şablon (eski `localStorage` önbelleğindeki `Untitled`/`Adsız` geçişi dahil) ve boş başlık yedeklerinin tamamı artık **`New Page`** adıyla oluşturulur ve açılır.
+
 ### 2026-12-14 — Bases Tablo Görünümünde Çok Seviyeli Hiyerarşik Alt Öğeler (Sub-items)
 - **Çift Yönlü & Çok Seviyeli Hiyerarşi Motoru (`shared/baseEngine.ts`):**
   - `resolveSubItemConfig`, `buildBaseHierarchy`, `isSelfRelationProperty` ve `collectSubtreeRecords` eklendi.

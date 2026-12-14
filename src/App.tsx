@@ -1604,11 +1604,11 @@ export const App: React.FC = () => {
       group?: 'primary' | 'split'
     ) => {
       if (!canEditContentRef.current) return;
-      const effectiveTitle =
-        title ?? (locale === 'en' ? 'Untitled' : 'Adsız');
+      const effectiveTitle = title ?? 'New Page';
       const isGenericBlankRequest =
         !frontmatter &&
         (!effectiveTitle ||
+          effectiveTitle === 'New Page' ||
           effectiveTitle === 'Adsız' ||
           effectiveTitle === 'Untitled');
       if (isGenericBlankRequest) {

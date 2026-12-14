@@ -181,7 +181,7 @@ function sanitizeFileName(
     .trim()
     .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
     .replace(/\s+/g, ' ');
-  return cleaned || (locale === 'tr' ? 'Adsız Not' : 'Untitled');
+  return cleaned || 'New Page';
 }
 
 function ensureInsideVault(vaultPath: string, relativePath: string): string {
