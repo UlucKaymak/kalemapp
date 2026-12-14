@@ -44,6 +44,7 @@ import {
   findUnlinkedMentions,
   getNoteMatchKeys,
   normalizeNoteMatchKey,
+  stripInlineLinksToPlainText,
   parseFrontmatter,
   serializeFrontmatter,
   slugifyHandle,
@@ -174,8 +175,9 @@ function sanitizeName(
   title: string,
   locale: ResolvedLocale = getBrowserLocale()
 ): string {
+  const plain = stripInlineLinksToPlainText(title);
   return (
-    title
+    plain
       .trim()
       .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
       .replace(/\s+/g, ' ') || 'New Page'
@@ -206,7 +208,7 @@ function parseDoc(
     cover: typeof frontmatter.cover === 'string' ? frontmatter.cover : undefined,
     frontmatter,
     tags: extractTags(content, frontmatter),
-    outgoingLinks: extractWikilinks(content),
+    outgoingLinks: extractWikilinks(content, frontmatter),
     headings: extractHeadings(content),
     excerpt: extractExcerpt(content),
     wordCount: countWords(content),

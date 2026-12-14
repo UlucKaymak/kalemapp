@@ -30,7 +30,9 @@ import { BaseTableView } from './BaseTableView';
 import { BaseListView } from './BaseListView';
 import { AppIcon } from '@/components/common/AppIcon';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
+import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import { InkLayer } from '@/components/common/InkLayer';
+import { stripInlineLinksToPlainText } from '@shared/frontmatter';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
 import {
@@ -805,10 +807,12 @@ export const BaseView: React.FC<BaseViewProps> = ({
                               onOpenNote(cardParent.id);
                             }}
                             className="inline-flex items-center gap-1 text-[10.5px] text-[var(--text-muted)] hover:text-[var(--accent)] mb-1 max-w-full cursor-pointer outline-none"
-                            title={cardParent.title}
+                            title={stripInlineLinksToPlainText(cardParent.title)}
                           >
                             <CornerDownRight size={10} className="shrink-0" />
-                            <span className="truncate">{cardParent.title}</span>
+                            <span className="truncate">
+                              {stripInlineLinksToPlainText(cardParent.title)}
+                            </span>
                           </button>
                         )}
                         <div className="flex items-start gap-2 mb-2">
@@ -819,7 +823,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                             className="text-[var(--text-muted)] mt-0.5"
                           />
                           <div className="text-[13.5px] font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] leading-snug">
-                            {card.title}
+                            <InlineLinkedText text={card.title} iconSize={13} />
                           </div>
                         </div>
 
@@ -903,7 +907,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                           size={11}
                                           className="text-[var(--text-muted)]"
                                         />
-                                        <span className="truncate">{sub.title}</span>
+                                        <span className="truncate">
+                                          <InlineLinkedText text={sub.title} iconSize={11} />
+                                        </span>
                                       </span>
                                       {subStatus && statusProp && (
                                         <span
@@ -1007,7 +1013,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                       className="text-[var(--text-muted)]"
                     />
                     <div className="text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] truncate">
-                      {card.title}
+                      <InlineLinkedText text={card.title} iconSize={13} />
                     </div>
                   </div>
 
@@ -1195,7 +1201,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
                               size={11}
                               className="opacity-75"
                             />
-                            <span className="truncate">{item.title}</span>
+                            <span className="truncate">
+                              {stripInlineLinksToPlainText(item.title)}
+                            </span>
                           </button>
                         );
                       })}

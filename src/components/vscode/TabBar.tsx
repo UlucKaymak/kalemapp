@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { EditorTab } from './SideBar';
 import { useI18n } from '@/lib/i18n';
+import { stripInlineLinksToPlainText } from '@shared/frontmatter';
 import { AppIcon } from '@/components/common/AppIcon';
 import { KalemLogo } from '@/components/common/KalemLogo';
 import {
@@ -321,7 +322,9 @@ export const TabBar: React.FC<TabBarProps> = ({
                   )}
                 </span>
 
-                <span className="truncate flex-1">{tab.title}</span>
+                <span className="truncate flex-1">
+                  {stripInlineLinksToPlainText(tab.title)}
+                </span>
 
                 <button
                   type="button"

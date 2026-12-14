@@ -4,6 +4,7 @@ import {
   normalizeNoteMatchKey,
   resolveBaseByTarget,
   resolveNoteByTarget,
+  stripInlineLinksToPlainText,
 } from '@shared/frontmatter';
 import { AppIcon } from '@/components/common/AppIcon';
 import { useI18n } from '@/lib/i18n';
@@ -49,6 +50,7 @@ export function getWikilinkChoices(
     .filter(
       (n) =>
         !q ||
+        normalizeNoteMatchKey(stripInlineLinksToPlainText(n.title)).includes(q) ||
         normalizeNoteMatchKey(n.title).includes(q) ||
         normalizeNoteMatchKey(n.name).includes(q) ||
         normalizeNoteMatchKey(n.folder).includes(q)
@@ -56,7 +58,7 @@ export function getWikilinkChoices(
     .slice(0, 8)
     .map<WikilinkChoice>((n) => ({
       target: n.name,
-      label: n.title,
+      label: stripInlineLinksToPlainText(n.title) || n.name,
       subtitle: n.folder || (isEn ? 'Root Vault' : 'Kök Vault'),
       icon: n.icon,
     }));

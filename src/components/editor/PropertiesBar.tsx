@@ -12,6 +12,8 @@ import type {
   NoteSummary,
 } from '@shared/types';
 import {
+  hasInlineLinks,
+  normalizeTagToken,
   parsePageCustomProps,
   serializePageCustomProps,
 } from '@shared/frontmatter';
@@ -24,6 +26,8 @@ import {
   resolveSubItemConfig,
 } from '@shared/baseEngine';
 import { AppIcon } from '@/components/common/AppIcon';
+import { InlineLinkedText } from '@/components/common/InlineLinkedText';
+import { InlineLinkInput } from '@/components/common/InlineLinkAutocomplete';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
 import { useDismissable } from '@/hooks/useDismissable';
@@ -834,7 +838,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
   };
 
   const addTag = () => {
-    const cleaned = newTag.replace(/^#/, '').trim().toLowerCase();
+    const cleaned = normalizeTagToken(newTag);
     if (!cleaned) {
       setAddingTag(false);
       return;
@@ -1067,7 +1071,9 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
                               size={12}
                               className="text-[var(--text-muted)]"
                             />
-                            <span className="truncate">{sub.title}</span>
+                            <span className="truncate">
+                              <InlineLinkedText text={sub.title} iconSize={11} />
+                            </span>
                           </button>
 
                           {(statusProp || checkProp) && (
@@ -1096,11 +1102,11 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
                           }}
                           className="px-2 py-1"
                         >
-                          <input
+                          <InlineLinkInput
                             autoFocus
                             type="text"
                             value={subItemTitle}
-                            onChange={(e) => setSubItemTitle(e.target.value)}
+                            onChangeValue={setSubItemTitle}
                             onBlur={() => {
                               if (subItemTitle.trim()) {
                                 void handleAddSubFromPage(false);
@@ -1320,34 +1326,42 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
 
             {propKey === 'tags' ? (
               <div className="flex-1 flex items-center flex-wrap gap-1.5 px-1.5 py-1">
-                {tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] bg-[var(--pill-gray-bg)] text-[var(--pill-gray-fg)] text-[11.5px] font-medium"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onSelectTag?.(tag)}
-                      className="flex items-center gap-0.5 cursor-pointer hover:underline outline-none"
+                {tags.map((tag) => {
+                  const linked = hasInlineLinks(tag);
+                  return (
+                    <span
+                      key={tag}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] bg-[var(--pill-gray-bg)] text-[var(--pill-gray-fg)] text-[11.5px] font-medium"
                     >
-                      <Hash size={10} className="opacity-70" />
-                      {tag}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeTag(tag)}
-                      className="opacity-60 hover:opacity-100 cursor-pointer outline-none"
-                    >
-                      <X size={10} />
-                    </button>
-                  </span>
-                ))}
+                      {linked ? (
+                        <InlineLinkedText text={tag} iconSize={11} />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onSelectTag?.(tag)}
+                          className="flex items-center gap-0.5 cursor-pointer hover:underline outline-none"
+                        >
+                          <Hash size={10} className="opacity-70" />
+                          {tag}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => removeTag(tag)}
+                        className="opacity-60 hover:opacity-100 cursor-pointer outline-none"
+                      >
+                        <X size={10} />
+                      </button>
+                    </span>
+                  );
+                })}
                 {addingTag ? (
-                  <input
+                  <InlineLinkInput
                     autoFocus
                     type="text"
+                    appendSpace={false}
                     value={newTag}
-                    onChange={(e) => setNewTag(e.target.value)}
+                    onChangeValue={setNewTag}
                     onBlur={addTag}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') addTag();
@@ -1356,8 +1370,8 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
                         setNewTag('');
                       }
                     }}
-                    placeholder={isEn ? 'tag...' : 'etiket...'}
-                    className="w-24 px-1.5 py-0.5 rounded bg-[var(--vsc-elevated)] border border-[var(--accent)] outline-none text-xs text-[var(--text-primary)]"
+                    placeholder={isEn ? 'tag, @, [[...' : 'etiket, @, [[...'}
+                    className="w-36 px-1.5 py-0.5 rounded bg-[var(--vsc-elevated)] border border-[var(--accent)] outline-none text-xs text-[var(--text-primary)]"
                   />
                 ) : (
                   <button

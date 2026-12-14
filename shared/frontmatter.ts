@@ -82,6 +82,78 @@ export function normalizeNoteMatchKey(value: string): string {
     .trim();
 }
 
+export type InlineLinkSegment =
+  | { type: 'text'; text: string }
+  | { type: 'wikilink'; raw: string; target: string; heading: string; label: string }
+  | { type: 'mention'; raw: string; kind: 'member' | 'date' | 'base'; id: string; label: string };
+
+const INLINE_LINK_TOKEN_RE =
+  /\[\[([^\]]+)\]\]|@\[([^\]]+)\]\((member|date|base):([^)]+)\)/g;
+
+export function hasInlineLinks(text: string): boolean {
+  if (!text || (!text.includes('[[') && !text.includes('@['))) return false;
+  INLINE_LINK_TOKEN_RE.lastIndex = 0;
+  return INLINE_LINK_TOKEN_RE.test(text);
+}
+
+export function parseInlineLinkSegments(text: string): InlineLinkSegment[] {
+  if (!text) return [];
+  if (!text.includes('[[') && !text.includes('@[')) {
+    return [{ type: 'text', text }];
+  }
+
+  const segments: InlineLinkSegment[] = [];
+  let lastIndex = 0;
+  INLINE_LINK_TOKEN_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = INLINE_LINK_TOKEN_RE.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      segments.push({ type: 'text', text: text.slice(lastIndex, match.index) });
+    }
+    if (match[1] !== undefined) {
+      const parsed = parseWikilinkInner(match[1]);
+      if (parsed) {
+        segments.push({
+          type: 'wikilink',
+          raw: match[0],
+          target: parsed.target,
+          heading: parsed.heading,
+          label: parsed.label,
+        });
+      } else {
+        segments.push({ type: 'text', text: match[0] });
+      }
+    } else if (match[2] !== undefined && match[3] && match[4] !== undefined) {
+      segments.push({
+        type: 'mention',
+        raw: match[0],
+        kind: match[3] as 'member' | 'date' | 'base',
+        id: decodeHtmlEntities(match[4]).trim(),
+        label: decodeHtmlEntities(match[2]).trim(),
+      });
+    }
+    lastIndex = match.index + match[0].length;
+  }
+
+  if (lastIndex < text.length) {
+    segments.push({ type: 'text', text: text.slice(lastIndex) });
+  }
+  return segments;
+}
+
+export function stripInlineLinksToPlainText(text: string): string {
+  if (!text || (!text.includes('[[') && !text.includes('@['))) return text;
+  const segments = parseInlineLinkSegments(text);
+  return segments
+    .map((seg) => {
+      if (seg.type === 'text') return seg.text;
+      if (seg.type === 'wikilink') return seg.label || seg.target;
+      return seg.kind === 'base' ? seg.label : `@${seg.label}`;
+    })
+    .join('');
+}
+
 export function getNoteMatchKeys(
   note: Pick<NoteSummary, 'id' | 'name' | 'title'>
 ): string[] {
@@ -93,6 +165,9 @@ export function getNoteMatchKeys(
   };
   add(note.name);
   add(note.title);
+  if (note.title && hasInlineLinks(note.title)) {
+    add(stripInlineLinksToPlainText(note.title));
+  }
   add(note.id);
   const idBase = note.id.split('/').pop();
   if (idBase) add(idBase);
@@ -272,7 +347,44 @@ export function serializePageCustomProps(defs: BasePropertyDef[]): string | null
   return JSON.stringify(defs);
 }
 
-export function extractWikilinks(markdown: string): string[] {
+const SKIP_FRONTMATTER_LINK_KEYS = new Set([
+  'icon',
+  'cover',
+  'coverPosition',
+  'coverHeight',
+  'created',
+  'updated',
+  '_props',
+  'hideProperties',
+]);
+
+export function extractFrontmatterWikilinks(frontmatter?: NoteFrontmatter): string[] {
+  if (!frontmatter) return [];
+  const links = new Set<string>();
+  const scanString = (raw: string) => {
+    if (!raw || (!raw.includes('[[') && !raw.includes('@['))) return;
+    for (const seg of parseInlineLinkSegments(raw)) {
+      if (seg.type === 'wikilink' && seg.target) {
+        links.add(seg.target);
+      } else if (seg.type === 'mention' && seg.kind === 'base' && seg.id) {
+        links.add(seg.id);
+      }
+    }
+  };
+  for (const [key, val] of Object.entries(frontmatter)) {
+    if (SKIP_FRONTMATTER_LINK_KEYS.has(key)) continue;
+    if (typeof val === 'string') {
+      scanString(val);
+    } else if (Array.isArray(val)) {
+      for (const item of val) {
+        if (typeof item === 'string') scanString(item);
+      }
+    }
+  }
+  return Array.from(links);
+}
+
+export function extractWikilinks(markdown: string, frontmatter?: NoteFrontmatter): string[] {
   const links = new Set<string>();
   // Strip fenced code blocks and inline code spans (including double-backtick spans) before scanning
   const stripped = markdown
@@ -285,7 +397,18 @@ export function extractWikilinks(markdown: string): string[] {
     const parsed = parseWikilinkInner(match[1]);
     if (parsed?.target) links.add(parsed.target);
   }
+  if (frontmatter) {
+    for (const target of extractFrontmatterWikilinks(frontmatter)) {
+      links.add(target);
+    }
+  }
   return Array.from(links);
+}
+
+export function normalizeTagToken(raw: string): string {
+  const trimmed = raw.replace(/^#/, '').trim();
+  if (!trimmed) return '';
+  return hasInlineLinks(trimmed) ? trimmed : trimmed.toLowerCase();
 }
 
 export function extractTags(markdown: string, frontmatter: NoteFrontmatter): string[] {
@@ -293,12 +416,12 @@ export function extractTags(markdown: string, frontmatter: NoteFrontmatter): str
 
   if (Array.isArray(frontmatter.tags)) {
     for (const t of frontmatter.tags) {
-      const cleaned = String(t).replace(/^#/, '').trim().toLowerCase();
+      const cleaned = normalizeTagToken(String(t));
       if (cleaned) tags.add(cleaned);
     }
   } else if (typeof frontmatter.tags === 'string') {
     for (const t of frontmatter.tags.split(',')) {
-      const cleaned = t.replace(/^#/, '').trim().toLowerCase();
+      const cleaned = normalizeTagToken(t);
       if (cleaned) tags.add(cleaned);
     }
   }

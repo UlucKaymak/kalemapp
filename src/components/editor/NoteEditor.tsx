@@ -88,7 +88,13 @@ import { findMetCoverByUrl, MET_MUSEUM_TOP_100 } from './metMuseumCovers';
 import { PropertiesBar } from './PropertiesBar';
 import { AppIcon } from '@/components/common/AppIcon';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
+import { InlineLinkedText } from '@/components/common/InlineLinkedText';
+import {
+  InlineLinkAutocompleteMenu,
+  useInlineLinkAutocomplete,
+} from '@/components/common/InlineLinkAutocomplete';
 import { InkLayer } from '@/components/common/InkLayer';
+import { hasInlineLinks } from '@shared/frontmatter';
 import { useI18n } from '@/lib/i18n';
 import { formatEditedAgo, formatEditedTooltip } from '@/lib/timeFormat';
 import { getVaultClient, openExternalHref } from '@/lib/vaultClient';
@@ -248,6 +254,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   localeRef.current = locale;
 
   const [titleInput, setTitleInput] = useState(note.title);
+  const [titleFocused, setTitleFocused] = useState(false);
   const [frontmatter, setFrontmatter] = useState<NoteFrontmatter>(note.frontmatter);
   const [rawText, setRawText] = useState(note.raw);
   const [lastEditedAt, setLastEditedAt] = useState<number>(note.updatedAt);
@@ -649,11 +656,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     [pickAssetFile]
   );
 
+  const titleAutocomplete = useInlineLinkAutocomplete({
+    value: titleInput,
+    onChange: (nextVal) => setTitleInput(nextVal.replace(/\r?\n/g, ' ')),
+    inputRef: titleInputRef,
+    disabled: readOnly,
+  });
+
   const applyMentionChoice = useCallback(
     (ed: ReturnType<typeof useEditor>, choice: MentionChoice) => {
       const active = triggerRef.current;
       if (!ed || !active) return;
-      if (choice.kind === 'base') {
+      if (choice.kind === 'base' || choice.kind === 'page') {
         ed.chain()
           .focus()
           .deleteRange({ from: active.rangeFrom, to: active.rangeTo })
@@ -1157,7 +1171,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     membersRef.current,
                     basesRef.current,
                     active.query,
-                    localeRef.current
+                    localeRef.current,
+                    allNotesRef.current
                   ).length;
 
         if (event.key === 'ArrowDown') {
@@ -1210,7 +1225,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               membersRef.current,
               basesRef.current,
               active.query,
-              localeRef.current
+              localeRef.current,
+              allNotesRef.current
             );
             const chosen = choices[selectedIndexRef.current] || choices[0];
             if (chosen) applyMentionChoice(currentEditor, chosen);
@@ -1470,7 +1486,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         const $from = selection.$from;
         const textBefore = $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc');
         const wikiMatch = textBefore.match(/\[\[([^\[\]\n]*)$/);
-        const mentionMatch = textBefore.match(/(?:^|\s)@([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_-]*)$/);
+        const mentionMatch = textBefore.match(
+          /(?:^|[\s([{"'“‘])@([^\s@\[\]\n][^@\[\]\n]{0,38})?$/
+        );
         const slashMatch = textBefore.match(/(?:^|\s)\/([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_-]*)$/);
         const tagMatch = textBefore.match(/(?:^|[\s([{"'“‘])#([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_/-]*)$/);
 
@@ -1487,7 +1505,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           });
           setSelectedIndex(0);
         } else if (mentionMatch) {
-          const query = mentionMatch[1];
+          const query = mentionMatch[1] ?? '';
           const rangeFrom = selection.from - query.length - 1;
           const coords = ed.view.coordsAtPos(selection.from);
           setTrigger({
@@ -1727,7 +1745,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   useLayoutEffect(() => {
     syncTitleHeight();
-  }, [titleInput, notionFont, fullWidth, compact, smallText, mode, syncTitleHeight]);
+  }, [titleInput, titleFocused, notionFont, fullWidth, compact, smallText, mode, syncTitleHeight]);
 
   useEffect(() => {
     const el = titleInputRef.current;
@@ -3502,51 +3520,107 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 </div>
               )}
 
-              {/* Pure Notion Large Bold Page Title (auto-wrapping, never clips horizontally or vertically) */}
-              <textarea
-                ref={titleInputRef}
-                rows={1}
-                readOnly={readOnly}
-                value={titleInput}
-                onChange={(e) => {
-                  if (!readOnly) setTitleInput(e.target.value.replace(/\r?\n/g, ' '));
-                }}
-                onBlur={() => {
-                  if (!readOnly) void commitTitleRename();
-                }}
-                onKeyDown={(e) => {
-                  if (readOnly) return;
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    e.currentTarget.blur();
-                    editor?.commands.focus('start');
-                    return;
-                  }
-                  if (e.key === 'ArrowDown') {
-                    const el = e.currentTarget;
-                    const atEnd =
-                      el.selectionStart === el.selectionEnd &&
-                      el.selectionStart === el.value.length;
-                    const computed = window.getComputedStyle(el);
-                    const lineHeight = parseFloat(computed.lineHeight) || 51;
-                    const isSingleLine = el.scrollHeight <= lineHeight * 1.65;
-                    if (atEnd || isSingleLine) {
-                      e.preventDefault();
-                      el.blur();
-                      editor?.commands.focus('start');
+              {/* Pure Notion Large Bold Page Title (clickable inline links + @ and [[]] autocomplete) */}
+              {!titleFocused && hasInlineLinks(titleInput) ? (
+                <div
+                  onClick={() => {
+                    if (readOnly) return;
+                    setTitleFocused(true);
+                    requestAnimationFrame(() => {
+                      const el = titleInputRef.current;
+                      if (el) {
+                        el.focus();
+                        el.setSelectionRange(el.value.length, el.value.length);
+                      }
+                    });
+                  }}
+                  className={`block w-full whitespace-pre-wrap break-words font-bold leading-[1.15] pt-[0.04em] pb-[0.12em] tracking-[-0.032em] text-[var(--text-primary)] mb-3 ${
+                    readOnly ? '' : 'cursor-text'
+                  } ${
+                    compact
+                      ? smallText
+                        ? 'text-[28px]'
+                        : 'text-[34px]'
+                      : smallText
+                        ? 'text-[34px]'
+                        : 'text-[40px]'
+                  }`}
+                >
+                  <InlineLinkedText
+                    text={titleInput}
+                    iconSize={compact ? 22 : 26}
+                  />
+                </div>
+              ) : (
+                <textarea
+                  ref={titleInputRef}
+                  rows={1}
+                  readOnly={readOnly}
+                  value={titleInput}
+                  onFocus={() => setTitleFocused(true)}
+                  onChange={(e) => {
+                    if (readOnly) return;
+                    const nextVal = e.target.value.replace(/\r?\n/g, ' ');
+                    setTitleInput(nextVal);
+                    titleAutocomplete.syncFromInput(nextVal, e.target.selectionStart);
+                  }}
+                  onSelect={(e) => {
+                    if (!readOnly && titleFocused) {
+                      titleAutocomplete.syncFromInput(
+                        e.currentTarget.value,
+                        e.currentTarget.selectionStart
+                      );
                     }
-                  }
-                }}
-                placeholder="New Page"
-                className={`block w-full bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words font-bold leading-[1.15] pt-[0.04em] pb-[0.12em] tracking-[-0.032em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] mb-3 ${
-                  compact
-                    ? smallText
-                      ? 'text-[28px]'
-                      : 'text-[34px]'
-                    : smallText
-                      ? 'text-[34px]'
-                      : 'text-[40px]'
-                }`}
+                  }}
+                  onBlur={() => {
+                    if (titleAutocomplete.pickingRef.current) return;
+                    titleAutocomplete.dismiss();
+                    setTitleFocused(false);
+                    if (!readOnly) void commitTitleRename();
+                  }}
+                  onKeyDown={(e) => {
+                    if (readOnly) return;
+                    if (titleAutocomplete.handleKeyDown(e)) return;
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                      editor?.commands.focus('start');
+                      return;
+                    }
+                    if (e.key === 'ArrowDown') {
+                      const el = e.currentTarget;
+                      const atEnd =
+                        el.selectionStart === el.selectionEnd &&
+                        el.selectionStart === el.value.length;
+                      const computed = window.getComputedStyle(el);
+                      const lineHeight = parseFloat(computed.lineHeight) || 51;
+                      const isSingleLine = el.scrollHeight <= lineHeight * 1.65;
+                      if (atEnd || isSingleLine) {
+                        e.preventDefault();
+                        el.blur();
+                        editor?.commands.focus('start');
+                      }
+                    }
+                  }}
+                  placeholder="New Page"
+                  className={`block w-full bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words font-bold leading-[1.15] pt-[0.04em] pb-[0.12em] tracking-[-0.032em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] mb-3 ${
+                    compact
+                      ? smallText
+                        ? 'text-[28px]'
+                        : 'text-[34px]'
+                      : smallText
+                        ? 'text-[34px]'
+                        : 'text-[40px]'
+                  }`}
+                />
+              )}
+              <InlineLinkAutocompleteMenu
+                trigger={titleAutocomplete.trigger}
+                choices={titleAutocomplete.choices}
+                selectedIndex={titleAutocomplete.selectedIndex}
+                anchorRect={titleAutocomplete.anchorRect}
+                onSelect={titleAutocomplete.applyChoice}
+                onHoverIndex={titleAutocomplete.setSelectedIndex}
               />
             </div>
 
@@ -4844,6 +4918,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         <MentionPopup
           members={members}
           bases={bases}
+          notes={allNotes}
           query={trigger.query}
           position={trigger.position}
           selectedIndex={selectedIndex}

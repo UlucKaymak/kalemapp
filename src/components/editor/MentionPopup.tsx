@@ -1,11 +1,20 @@
 import React, { useMemo } from 'react';
-import type { BaseConfig, MemberProfile, ResolvedLocale } from '@shared/types';
+import type {
+  BaseConfig,
+  MemberProfile,
+  NoteSummary,
+  ResolvedLocale,
+} from '@shared/types';
+import {
+  normalizeNoteMatchKey,
+  stripInlineLinksToPlainText,
+} from '@shared/frontmatter';
 import { AppIcon } from '@/components/common/AppIcon';
 import { useI18n } from '@/lib/i18n';
 import { Calendar } from 'lucide-react';
 
 export interface MentionChoice {
-  kind: 'member' | 'date' | 'base';
+  kind: 'page' | 'member' | 'date' | 'base';
   id: string;
   label: string;
   subtitle: string;
@@ -24,17 +33,22 @@ export function getMentionChoices(
   members: MemberProfile[],
   bases: BaseConfig[],
   query: string,
-  locale: ResolvedLocale = 'tr'
+  locale: ResolvedLocale = 'tr',
+  notes: NoteSummary[] = []
 ): MentionChoice[] {
   const isEn = locale === 'en';
   const q = query.trim().toLowerCase();
-  const list: MentionChoice[] = [];
+  const normQ = normalizeNoteMatchKey(query);
+  const memberItems: MentionChoice[] = [];
+  const baseItems: MentionChoice[] = [];
+  const pageItems: MentionChoice[] = [];
+  const dateMatches: MentionChoice[] = [];
 
   for (const m of members) {
     if (m.status === 'archived') continue;
     const hay = `${m.name} ${m.handle} ${m.role || ''}`.toLowerCase();
     if (!q || hay.includes(q)) {
-      list.push({
+      memberItems.push({
         kind: 'member',
         id: m.handle,
         label: m.name,
@@ -46,8 +60,8 @@ export function getMentionChoices(
 
   for (const b of bases) {
     const hay = `${b.name} ${b.id} base veritabani database`.toLowerCase();
-    if (!q || hay.includes(q)) {
-      list.push({
+    if (!q || hay.includes(q) || (normQ && normalizeNoteMatchKey(b.name).includes(normQ))) {
+      baseItems.push({
         kind: 'base',
         id: b.id,
         label: b.name,
@@ -55,6 +69,25 @@ export function getMentionChoices(
           ? `Base · ${b.views.length} ${b.views.length === 1 ? 'view' : 'views'}`
           : `Base · ${b.views.length} görünüm`,
         icon: b.icon,
+      });
+    }
+  }
+
+  for (const n of notes) {
+    const plainTitle = stripInlineLinksToPlainText(n.title);
+    const matches =
+      !normQ ||
+      normalizeNoteMatchKey(plainTitle).includes(normQ) ||
+      normalizeNoteMatchKey(n.title).includes(normQ) ||
+      normalizeNoteMatchKey(n.name).includes(normQ) ||
+      normalizeNoteMatchKey(n.folder).includes(normQ);
+    if (matches) {
+      pageItems.push({
+        kind: 'page',
+        id: n.name,
+        label: plainTitle || n.name,
+        subtitle: n.folder || (isEn ? 'Page · Root Vault' : 'Sayfa · Kök Vault'),
+        icon: n.icon,
       });
     }
   }
@@ -69,7 +102,7 @@ export function getMentionChoices(
   ];
 
   if (/^\d{4}-\d{2}-\d{2}$/.test(q)) {
-    list.push({
+    dateMatches.push({
       kind: 'date',
       id: q,
       label: q,
@@ -83,17 +116,32 @@ export function getMentionChoices(
         d.id.includes(q) ||
         'tarih date bugun yarin today tomorrow next week'.includes(q)
       ) {
-        list.push(d);
+        dateMatches.push(d);
       }
     }
   }
 
-  return list.slice(0, 12);
+  if (!q) {
+    return [
+      ...pageItems.slice(0, 5),
+      ...baseItems.slice(0, 3),
+      ...memberItems.slice(0, 3),
+      ...dateMatches.slice(0, 3),
+    ].slice(0, 14);
+  }
+
+  return [
+    ...pageItems.slice(0, 6),
+    ...baseItems.slice(0, 3),
+    ...memberItems.slice(0, 3),
+    ...dateMatches.slice(0, 2),
+  ].slice(0, 14);
 }
 
 interface MentionPopupProps {
   members: MemberProfile[];
   bases: BaseConfig[];
+  notes?: NoteSummary[];
   query: string;
   position: { top: number; left: number };
   selectedIndex: number;
@@ -104,6 +152,7 @@ interface MentionPopupProps {
 export const MentionPopup: React.FC<MentionPopupProps> = ({
   members,
   bases,
+  notes = [],
   query,
   position,
   selectedIndex,
@@ -113,8 +162,8 @@ export const MentionPopup: React.FC<MentionPopupProps> = ({
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const choices = useMemo(
-    () => getMentionChoices(members, bases, query, locale),
-    [members, bases, query, locale]
+    () => getMentionChoices(members, bases, query, locale, notes),
+    [members, bases, notes, query, locale]
   );
 
   const clampedLeft = Math.min(position.left, window.innerWidth - 300);
@@ -131,7 +180,9 @@ export const MentionPopup: React.FC<MentionPopupProps> = ({
       onMouseDown={(e) => e.preventDefault()}
     >
       <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)] flex items-center justify-between">
-        <span>{isEn ? 'Member, Base, or Date' : 'Üye, Base veya Tarih'}</span>
+        <span>
+          {isEn ? 'Page, Member, Base, or Date' : 'Sayfa, Üye, Base veya Tarih'}
+        </span>
         <span className="font-mono-code text-[var(--text-secondary)]">@{query}</span>
       </div>
 
@@ -160,7 +211,13 @@ export const MentionPopup: React.FC<MentionPopupProps> = ({
                 ) : (
                   <AppIcon
                     icon={choice.icon}
-                    fallback={choice.kind === 'base' ? 'database' : 'user'}
+                    fallback={
+                      choice.kind === 'base'
+                        ? 'database'
+                        : choice.kind === 'page'
+                          ? 'file-text'
+                          : 'user'
+                    }
                     size={12}
                     className="text-[var(--text-secondary)]"
                   />

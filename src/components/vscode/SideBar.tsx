@@ -17,6 +17,7 @@ import { AppIcon } from '@/components/common/AppIcon';
 import { KalemLogo } from '@/components/common/KalemLogo';
 import { MemberAvatar } from '@/components/common/MemberAvatar';
 import { noteMatchesBase } from '@shared/baseEngine';
+import { stripInlineLinksToPlainText } from '@shared/frontmatter';
 import { buildNoteSearchIndex, queryNoteSearchIndex } from '@/lib/searchEngine';
 import { getPermissionMeta } from '@/lib/memberUtils';
 import {
@@ -716,7 +717,9 @@ export const SideBar: React.FC<SideBarProps> = ({
                             />
                           )}
                         </span>
-                        <span className="truncate flex-1">{tab.title}</span>
+                        <span className="truncate flex-1">
+                          {stripInlineLinksToPlainText(tab.title)}
+                        </span>
                       </div>
                     );
                   })}
@@ -997,7 +1000,9 @@ export const SideBar: React.FC<SideBarProps> = ({
                     size={13}
                     className="text-[var(--text-muted)]"
                   />
-                  <span className="truncate">{n.title}</span>
+                  <span className="truncate">
+                    {stripInlineLinksToPlainText(n.title)}
+                  </span>
                 </div>
                 <div className="text-[10.5px] font-mono-code text-[var(--text-muted)] truncate mt-0.5">
                   {n.path}
@@ -1229,7 +1234,9 @@ export const SideBar: React.FC<SideBarProps> = ({
                           size={12}
                           className="text-[var(--text-muted)]"
                         />
-                        <span className="truncate flex-1">{t.title}</span>
+                        <span className="truncate flex-1">
+                          {stripInlineLinksToPlainText(t.title)}
+                        </span>
                       </div>
                       <div className="flex items-center gap-2 mt-0.5 pl-5 text-[10.5px] text-[var(--text-muted)]">
                         {t.frontmatter.status && (
@@ -1361,7 +1368,9 @@ export const SideBar: React.FC<SideBarProps> = ({
                       style={{ transform: isOpen ? 'rotate(90deg)' : 'rotate(0deg)' }}
                     />
                     <Hash size={12} className="text-[var(--accent)]" />
-                    <span className="truncate flex-1 text-left">{item.tag}</span>
+                    <span className="truncate flex-1 text-left">
+                      {stripInlineLinksToPlainText(item.tag)}
+                    </span>
                     <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded-[3px] bg-[var(--vsc-subtle)] text-[var(--text-muted)]">
                       {item.count}
                     </span>
@@ -1381,7 +1390,9 @@ export const SideBar: React.FC<SideBarProps> = ({
                             size={12}
                             className="text-[var(--text-muted)]"
                           />
-                          <span className="truncate">{n.title}</span>
+                          <span className="truncate">
+                            {stripInlineLinksToPlainText(n.title)}
+                          </span>
                         </button>
                       ))}
                     </div>

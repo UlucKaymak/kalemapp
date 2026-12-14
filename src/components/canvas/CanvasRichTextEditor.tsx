@@ -194,7 +194,7 @@ const CanvasActiveRichEditor: React.FC<{
     (ed: ReturnType<typeof useEditor>, choice: MentionChoice) => {
       const active = triggerRef.current;
       if (!ed || !active) return;
-      if (choice.kind === 'base') {
+      if (choice.kind === 'base' || choice.kind === 'page') {
         ed.chain()
           .focus()
           .deleteRange({ from: active.rangeFrom, to: active.rangeTo })
@@ -366,7 +366,13 @@ const CanvasActiveRichEditor: React.FC<{
             active.type === 'slash'
               ? filterSlashCommands(active.query).length
               : active.type === 'mention'
-                ? getMentionChoices(membersRef.current, basesRef.current, active.query).length
+                ? getMentionChoices(
+                    membersRef.current,
+                    basesRef.current,
+                    active.query,
+                    'tr',
+                    notesRef.current
+                  ).length
                 : active.type === 'tag'
                   ? getTagChoices(notesRef.current, active.query).length
                   : getWikilinkChoices(notesRef.current, basesRef.current, active.query).length;
@@ -394,7 +400,9 @@ const CanvasActiveRichEditor: React.FC<{
                 const choices = getMentionChoices(
                   membersRef.current,
                   basesRef.current,
-                  active.query
+                  active.query,
+                  'tr',
+                  notesRef.current
                 );
                 if (choices[idx]) applyMentionChoice(editor, choices[idx]);
               } else if (active.type === 'tag') {
@@ -439,7 +447,9 @@ const CanvasActiveRichEditor: React.FC<{
           '\ufffc'
         );
         const wikiMatch = textBefore.match(/\[\[([^\[\]\n]*)$/);
-        const mentionMatch = textBefore.match(/(?:^|\s)@([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_-]*)$/);
+        const mentionMatch = textBefore.match(
+          /(?:^|[\s([{"'“‘])@([^\s@\[\]\n][^@\[\]\n]{0,38})?$/
+        );
         const slashMatch = textBefore.match(/(?:^|\s)\/([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_-]*)$/);
         // #tag trigger: matches `#` or `#word` (while `# ` still triggers H1 heading!)
         const tagMatch = textBefore.match(/(?:^|[\s([{"'“‘])#([a-zA-Z0-9ğüşöçıİĞÜŞÖÇ_/-]*)$/);
@@ -456,7 +466,7 @@ const CanvasActiveRichEditor: React.FC<{
           });
           setSelectedIndex(0);
         } else if (mentionMatch) {
-          const query = mentionMatch[1];
+          const query = mentionMatch[1] ?? '';
           const coords = ed.view.coordsAtPos(selection.from);
           setTrigger({
             type: 'mention',
@@ -625,6 +635,7 @@ const CanvasActiveRichEditor: React.FC<{
               <MentionPopup
                 members={members}
                 bases={bases}
+                notes={notes}
                 query={trigger.query}
                 position={trigger.position}
                 selectedIndex={selectedIndex}

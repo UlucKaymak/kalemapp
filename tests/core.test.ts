@@ -41,15 +41,24 @@ import {
   extractTasks,
   extractWikilinks,
   findUnlinkedMentions,
+  hasInlineLinks,
   linkFirstUnlinkedMention,
   normalizeNoteMatchKey,
+  normalizeTagToken,
   parseFrontmatter,
+  parseInlineLinkSegments,
   parsePageCustomProps,
   resolveNoteByTarget,
   serializeFrontmatter,
   serializePageCustomProps,
+  stripInlineLinksToPlainText,
   toggleMarkdownTaskAtLine,
 } from '../shared/frontmatter';
+import {
+  detectInlineLinkTrigger,
+  formatInlineLinkToken,
+} from '../src/components/common/InlineLinkAutocomplete';
+import { getMentionChoices } from '../src/components/editor/MentionPopup';
 import {
   clearVaultCache,
   createCanvas,
@@ -1973,6 +1982,162 @@ describe('Base Two-Way Relations & Real Rollup Engine', () => {
       // Case-only rename works cleanly on case-insensitive macOS/Windows filesystems
       const caseRes = await renameFolder(tmpDir, 'Sprint Tasks', 'sprint tasks');
       expect(caseRes).toEqual({ oldPath: 'Sprint Tasks', newPath: 'sprint tasks' });
+    } finally {
+      clearVaultCache(tmpDir);
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('Inline Page Links Everywhere (@ and [[]] in Title, Properties, Tags)', () => {
+  it('parses wikilinks and @mentions into segments and strips cleanly to plain text', () => {
+    const raw =
+      'Launch [[Voidle]] with @[Uluc](member:uluc) on @[2026-12-14](date:2026-12-14) in [[Tasks.base|Tasks]]';
+    expect(hasInlineLinks(raw)).toBe(true);
+    expect(hasInlineLinks('Just a normal title')).toBe(false);
+
+    const segments = parseInlineLinkSegments(raw);
+    expect(segments.filter((s) => s.type !== 'text')).toEqual([
+      {
+        type: 'wikilink',
+        raw: '[[Voidle]]',
+        target: 'Voidle',
+        heading: '',
+        label: 'Voidle',
+      },
+      {
+        type: 'mention',
+        raw: '@[Uluc](member:uluc)',
+        kind: 'member',
+        id: 'uluc',
+        label: 'Uluc',
+      },
+      {
+        type: 'mention',
+        raw: '@[2026-12-14](date:2026-12-14)',
+        kind: 'date',
+        id: '2026-12-14',
+        label: '2026-12-14',
+      },
+      {
+        type: 'wikilink',
+        raw: '[[Tasks.base|Tasks]]',
+        target: 'Tasks.base',
+        heading: '',
+        label: 'Tasks',
+      },
+    ]);
+
+    expect(stripInlineLinksToPlainText(raw)).toBe(
+      'Launch Voidle with @Uluc on @2026-12-14 in Tasks'
+    );
+  });
+
+  it('extracts wikilinks from frontmatter title, text properties, and tags while preserving linked tag casing', () => {
+    const fm = {
+      title: '[[Project Alpha]] Sprint Plan',
+      notes: 'Coordinate with [[Backend Spec]] and [[Tasks.base|Tasks]]',
+      tags: ['Frontend', '[[Design System]]', '@[Uluc](member:uluc)'],
+      icon: '[[ShouldIgnoreIcon]]',
+    };
+    const links = extractWikilinks('Body references [[Body Page]].', fm);
+    expect(links).toEqual(
+      expect.arrayContaining([
+        'Body Page',
+        'Project Alpha',
+        'Backend Spec',
+        'Tasks.base',
+        'Design System',
+      ])
+    );
+    expect(links).not.toContain('ShouldIgnoreIcon');
+
+    expect(normalizeTagToken('#Frontend')).toBe('frontend');
+    expect(normalizeTagToken('[[Design System]]')).toBe('[[Design System]]');
+    expect(extractTags('', fm)).toEqual([
+      'frontend',
+      '[[Design System]]',
+      '@[Uluc](member:uluc)',
+    ]);
+  });
+
+  it('detects [[ and @ inline triggers and includes Vault pages in @ mention choices', () => {
+    expect(detectInlineLinkTrigger('Work on [[Voi', 13)).toEqual({
+      type: 'wikilink',
+      query: 'Voi',
+      replaceStart: 8,
+      replaceEnd: 13,
+    });
+    expect(detectInlineLinkTrigger('Work on [[Voi]]', 13)).toEqual({
+      type: 'wikilink',
+      query: 'Voi',
+      replaceStart: 8,
+      replaceEnd: 15,
+    });
+    expect(detectInlineLinkTrigger('See @Task Tracker', 17)).toEqual({
+      type: 'mention',
+      query: 'Task Tracker',
+      replaceStart: 4,
+      replaceEnd: 17,
+    });
+    // Space right after @ cancels the mention trigger
+    expect(detectInlineLinkTrigger('See @ ', 6)).toBeNull();
+
+    const sampleNotes: NoteSummary[] = [
+      {
+        ...makeNote({}),
+        id: 'Roadmap.md',
+        path: 'Roadmap.md',
+        name: 'Roadmap',
+        title: '[[Voidle]] Roadmap',
+      },
+    ];
+    const choices = getMentionChoices([], [], 'road', 'en', sampleNotes);
+    const pageChoice = choices.find((c) => c.kind === 'page');
+    expect(pageChoice).toBeDefined();
+    expect(pageChoice?.id).toBe('Roadmap');
+    expect(pageChoice?.label).toBe('Voidle Roadmap');
+    expect(formatInlineLinkToken({ source: 'mention', item: pageChoice! })).toBe(
+      '[[Roadmap]]'
+    );
+  });
+
+  it('sanitizes filenames cleanly for linked titles, indexes frontmatter backlinks, and propagates renames into title/property/tag links', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-inline-links-'));
+    try {
+      const target = await createNote(tmpDir, {
+        title: 'Old Project',
+        content: 'Core project doc.',
+      });
+      const host = await createNote(tmpDir, {
+        title: '[[Old Project]] Launch Plan',
+        frontmatter: {
+          summary: 'Depends on [[Old Project]] milestones',
+          tags: ['release', '[[Old Project]]'],
+        },
+        content: 'Body without direct link.',
+      });
+
+      // Filename on disk is sanitized without brackets, while frontmatter.title keeps raw link markup
+      expect(host.id).toBe('Old Project Launch Plan.md');
+      expect(host.title).toBe('[[Old Project]] Launch Plan');
+
+      // Backlinks include the host note via its title/property/tag links
+      const scannedBefore = await scanVault(tmpDir, 'en');
+      expect(scannedBefore.backlinks[target.id]?.some((b) => b.sourceId === host.id)).toBe(
+        true
+      );
+
+      // Renaming Old Project propagates into host's title, summary property, and tags
+      const renamedTarget = await renameNote(tmpDir, target.id, 'New Project');
+      expect(renamedTarget?.title).toBe('New Project');
+
+      const reloadedHost = await readNote(tmpDir, host.id);
+      expect(reloadedHost?.title).toBe('[[New Project]] Launch Plan');
+      expect(reloadedHost?.frontmatter.summary).toBe(
+        'Depends on [[New Project]] milestones'
+      );
+      expect(reloadedHost?.frontmatter.tags).toEqual(['release', '[[New Project]]']);
     } finally {
       clearVaultCache(tmpDir);
       await fs.rm(tmpDir, { recursive: true, force: true });

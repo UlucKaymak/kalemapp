@@ -19,6 +19,7 @@ import {
   getOptionColors,
 } from './BasePropertyCell';
 import { AppIcon } from '@/components/common/AppIcon';
+import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import { useI18n } from '@/lib/i18n';
 import { ChevronRight, Plus } from 'lucide-react';
 
@@ -239,7 +240,7 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
               className="text-[var(--text-muted)]"
             />
             <span className="text-[13px] font-medium text-[var(--text-primary)] truncate border-b border-transparent group-hover/row:border-[var(--vsc-border-strong)] leading-snug transition-colors">
-              {rec.title}
+              <InlineLinkedText text={rec.title} iconSize={12} />
             </span>
             {hasChildren && progress && (
               <span

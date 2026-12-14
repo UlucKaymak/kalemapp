@@ -25,6 +25,19 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Her Yerde Sayfa ve Öğe Bağlama (`@` ve `[[]]` Başlık, Özellikler, Etiketler & Editör)
+- **Paylaşılan Satır İçi Bağlantı Altyapısı (`shared/frontmatter.ts`, `electron/vaultService.ts`, `src/lib/vaultClient.ts`):**
+  - `parseInlineLinkSegments`, `hasInlineLinks`, `stripInlineLinksToPlainText`, `extractFrontmatterWikilinks` ve `normalizeTagToken` yardımcıları eklendi.
+  - Başlık (`title`), metin özellikleri ve etiket (`tags`) içindeki `[[Sayfa]]` bağlantıları artık `outgoingLinks`, **Backlinks** ve **Graph View** tarafından indeksleniyor; bağlı bir sayfa yeniden adlandırıldığında `propagateNoteRename` diğer sayfaların başlık, özellik ve etiketlerindeki `[[...]]` bağlantılarını da otomatik güncelliyor.
+  - Başlıkta bağlantı içeren sayfaların disk dosya adları `sanitizeFileName` ile temiz metne (`Voidle Plan.md`) çevrilirken `frontmatter.title` ham bağlantı sözdizimini koruyor; bağlantılı etiketlerin büyük/küçük harf yapısı bozulmuyor.
+- **Tıklanabilir Bağlantı Çipleri & Evrensel Otomatik Tamamlama (`src/components/common/InlineLinkedText.tsx`, `src/components/common/InlineLinkAutocomplete.tsx`):**
+  - Herhangi bir `<input>` veya `<textarea>` alanına bağlanabilen `useInlineLinkAutocomplete`, `InlineLinkInput` ve `InlineLinkTextarea` bileşenleri eklendi; `[[` (Sayfa ve Base) ile `@` (Sayfa, Base, Üye ve Tarih) yazıldığında klavye ve fare destekli açılır seçici sunuluyor.
+  - `InlineLinkedText`, metin içindeki tüm `[[...]]` ve `@[...](member|date|base:...)` ifadelerini tıklanabilir Notion tarzı bağlantı çiplerine dönüştürüyor.
+- **Editör, Başlık, Özellikler, Etiketler & Görünümler (`MentionPopup.tsx`, `NoteEditor.tsx`, `CanvasRichTextEditor.tsx`, `BasePropertyCell.tsx`, `PropertiesBar.tsx`, `BaseTableView.tsx`, `BaseListView.tsx`, `BaseView.tsx`, `SideBar.tsx`, `TabBar.tsx`, `CommandPalette.tsx`, `SidePeekPanel.tsx`):**
+  - `@` mention menüsü artık tüm Vault sayfalarını (`kind: 'page'`) da arayarak doğrudan sayfa bağlantısı ekliyor (hem ana editörde hem Canvas kartlarında).
+  - Sayfa başlığı, Base metin (`text`) hücreleri, `select`/`multi_select`/`tags` açılır kutuları, sayfa içi `Etiketler` girişi ve hızlı alt öğe oluşturma kutuları `@` ve `[[` otomatik tamamlama + tıklanabilir bağlantı gösterimi kazandı.
+  - Tablo, Liste, Pano, Galeri, Kenar Çubuğu, Sekme Çubuğu, Hızlı Arama (`Cmd+K`) ve Yan Önizleme yüzeyleri bağlı başlık ve etiketleri ham `[[...]]` sözdizimi yerine temiz ve etkileşimli biçimde gösteriyor.
+
 ### 2026-12-14 — Kapsamlı Base Subtask Deneyimi (Tablo, Liste, Pano & Sayfa İçi Alt Öğeler)
 - **Motor Yardımcıları (`shared/baseEngine.ts`):**
   - `computeSubItemProgress` (`done/total` alt görev ilerleme hesabı), `canReparentRecord` (döngü korumalı sürükle-bırak ebeveyn değiştirme kontrolü) ve `pickDefaultStatusValue` (yeni görev/alt görevlerin `Done` yerine her zaman `not_started` durumunda açılması) eklendi.

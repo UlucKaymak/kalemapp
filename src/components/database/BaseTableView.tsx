@@ -26,6 +26,9 @@ import {
 import { reorderBaseProperties } from './BasePropertiesMenu';
 import { AddPropertyPopover } from './AddPropertyPopover';
 import { AppIcon } from '@/components/common/AppIcon';
+import { InlineLinkedText } from '@/components/common/InlineLinkedText';
+import { InlineLinkInput } from '@/components/common/InlineLinkAutocomplete';
+import { stripInlineLinksToPlainText } from '@shared/frontmatter';
 import { useI18n } from '@/lib/i18n';
 import {
   BaseCalcPopoverButton,
@@ -540,7 +543,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                 type="button"
                 onClick={(e) => onOpenRecord(rec.id, e)}
                 className="flex items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer outline-none"
-                title={rec.title}
+                title={stripInlineLinksToPlainText(rec.title)}
               >
                 {showPageIcon && (
                   <AppIcon
@@ -555,7 +558,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                     wrapTitle ? 'whitespace-normal break-words leading-snug' : 'truncate'
                   }`}
                 >
-                  {rec.title}
+                  <InlineLinkedText text={rec.title} iconSize={12} />
                 </span>
                 {hasChildren && progress && (
                   <span
@@ -707,11 +710,11 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                       }}
                       className="flex items-center gap-1.5"
                     >
-                      <input
+                      <InlineLinkInput
                         autoFocus
                         type="text"
                         value={subItemDraft}
-                        onChange={(e) => setSubItemDraft(e.target.value)}
+                        onChangeValue={setSubItemDraft}
                         onBlur={() => {
                           if (subItemDraft.trim()) {
                             void commitInlineSubItem(rec, false);

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { NoteDocument, NoteFrontmatter, NoteSummary } from '@shared/types';
 import { NoteEditor } from './NoteEditor';
+import { stripInlineLinksToPlainText } from '@shared/frontmatter';
 import { useI18n } from '@/lib/i18n';
 import { ChevronsRight, Code2, Eye, Maximize2, PenTool } from 'lucide-react';
 
@@ -121,7 +122,9 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
 
           <span className="text-[11px] text-[var(--text-muted)] truncate ml-1">
             {note.folder ? `${note.folder} / ` : ''}
-            <span className="text-[var(--text-secondary)] font-medium">{note.title}</span>
+            <span className="text-[var(--text-secondary)] font-medium">
+              {stripInlineLinksToPlainText(note.title)}
+            </span>
           </span>
         </div>
 

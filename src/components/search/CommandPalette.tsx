@@ -12,6 +12,7 @@ import { THEME_STYLES } from '@/lib/themeEngine';
 import type { NoteTemplate } from '@/lib/noteTemplates';
 import { useI18n } from '@/lib/i18n';
 import { AppIcon } from '@/components/common/AppIcon';
+import { stripInlineLinksToPlainText } from '@shared/frontmatter';
 import {
   buildNoteSearchIndex,
   normalizeTurkishSearchText,
@@ -192,8 +193,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         list.push({
           id: `note:${note.id}`,
           kind: 'note',
-          title: note.title,
-          subtitle: `${note.folder || t('palette.rootVault')}${note.tags.length ? ` · #${note.tags.slice(0, 3).join(' #')}` : ''}`,
+          title: stripInlineLinksToPlainText(note.title),
+          subtitle: `${note.folder || t('palette.rootVault')}${
+            note.tags.length
+              ? ` · ${note.tags
+                  .slice(0, 3)
+                  .map((tg) => `#${stripInlineLinksToPlainText(tg)}`)
+                  .join(' ')}`
+              : ''
+          }`,
           icon: <AppIcon icon={note.icon} fallback="file-text" size={14} />,
           run: () => {
             onSelectNote(note.id);

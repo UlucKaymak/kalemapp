@@ -44,6 +44,7 @@ import {
   findUnlinkedMentions,
   getNoteMatchKeys,
   normalizeNoteMatchKey,
+  stripInlineLinksToPlainText,
   parseFrontmatter,
   serializeFrontmatter,
   slugifyHandle,
@@ -177,7 +178,8 @@ function sanitizeFileName(
   title: string,
   locale: ResolvedLocale = detectSystemLocale()
 ): string {
-  const cleaned = title
+  const plain = stripInlineLinksToPlainText(title);
+  const cleaned = plain
     .normalize('NFC')
     .trim()
     .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
@@ -250,7 +252,7 @@ async function parseNoteFile(
     cover: typeof frontmatter.cover === 'string' ? frontmatter.cover : undefined,
     frontmatter,
     tags: extractTags(content, frontmatter),
-    outgoingLinks: extractWikilinks(content),
+    outgoingLinks: extractWikilinks(content, frontmatter),
     headings: extractHeadings(content),
     excerpt: extractExcerpt(content),
     wordCount: countWords(content),
@@ -760,18 +762,51 @@ async function propagateNoteRename(
       let fmChanged = false;
       const nextFm: NoteFrontmatter = { ...doc.frontmatter };
       for (const [key, val] of Object.entries(nextFm)) {
-        if (key === 'title' || key === 'icon' || key === 'cover' || key === 'created' || key === 'updated') {
+        if (
+          key === 'icon' ||
+          key === 'cover' ||
+          key === 'created' ||
+          key === 'updated' ||
+          key === '_props' ||
+          key === 'hideProperties'
+        ) {
           continue;
         }
-        if (typeof val === 'string' && oldSet.has(val.trim().toLowerCase())) {
-          nextFm[key] = newTarget;
-          fmChanged = true;
+        if (key === 'title') {
+          if (typeof val === 'string' && val.includes('[[')) {
+            const titleRewrite = rewriteWikilinksInMarkdown(val, oldTargets, newTarget);
+            if (titleRewrite.changed) {
+              nextFm[key] = titleRewrite.content;
+              fmChanged = true;
+            }
+          }
+          continue;
+        }
+        if (typeof val === 'string') {
+          if (oldSet.has(val.trim().toLowerCase())) {
+            nextFm[key] = newTarget;
+            fmChanged = true;
+          } else if (val.includes('[[')) {
+            const valRewrite = rewriteWikilinksInMarkdown(val, oldTargets, newTarget);
+            if (valRewrite.changed) {
+              nextFm[key] = valRewrite.content;
+              fmChanged = true;
+            }
+          }
         } else if (Array.isArray(val)) {
           let arrChanged = false;
           const mapped = val.map((item) => {
-            if (oldSet.has(String(item).trim().toLowerCase())) {
+            const strItem = String(item);
+            if (oldSet.has(strItem.trim().toLowerCase())) {
               arrChanged = true;
               return newTarget;
+            }
+            if (strItem.includes('[[')) {
+              const itemRewrite = rewriteWikilinksInMarkdown(strItem, oldTargets, newTarget);
+              if (itemRewrite.changed) {
+                arrChanged = true;
+                return itemRewrite.content;
+              }
             }
             return item;
           });
@@ -815,13 +850,15 @@ export async function renameNote(
     title: cleanTitle,
   };
 
+  const propagatedTarget = cleanTitle.includes('[[') ? safeBase : cleanTitle;
+
   if (newRelPath.normalize('NFC') === noteId.normalize('NFC')) {
     const updated = await writeNote(vaultPath, noteId, {
       content: existing.content,
       frontmatter: updatedFrontmatter,
     });
     if (normalizeNoteMatchKey(existing.title) !== normalizeNoteMatchKey(cleanTitle)) {
-      await propagateNoteRename(vaultPath, noteId, [existing.title], cleanTitle);
+      await propagateNoteRename(vaultPath, noteId, [existing.title], propagatedTarget);
     }
     return updated;
   }
@@ -847,7 +884,7 @@ export async function renameNote(
   invalidateCachedNote(vaultPath, targetRel);
   await moveInkSidecar(vaultPath, `note:${noteId}`, `note:${targetRel}`);
 
-  await propagateNoteRename(vaultPath, targetRel, oldTargets, cleanTitle);
+  await propagateNoteRename(vaultPath, targetRel, oldTargets, propagatedTarget);
   return parseNoteFile(vaultPath, targetRel);
 }
 

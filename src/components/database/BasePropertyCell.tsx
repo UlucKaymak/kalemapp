@@ -17,7 +17,11 @@ import {
   resolveRelationTargetNote,
   toStringList,
 } from '@shared/baseEngine';
-import { normalizeNoteMatchKey } from '@shared/frontmatter';
+import {
+  hasInlineLinks,
+  normalizeNoteMatchKey,
+  normalizeTagToken,
+} from '@shared/frontmatter';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
 import { useDismissable } from '@/hooks/useDismissable';
@@ -29,6 +33,11 @@ import {
 import { DatePickerCalendar } from './DatePickerCalendar';
 import { AppIcon } from '@/components/common/AppIcon';
 import { MemberAvatar } from '@/components/common/MemberAvatar';
+import { InlineLinkedText } from '@/components/common/InlineLinkedText';
+import {
+  InlineLinkInput,
+  InlineLinkTextarea,
+} from '@/components/common/InlineLinkAutocomplete';
 import {
   AlignLeft,
   ArrowUpRight,
@@ -362,7 +371,11 @@ export const TagPill: React.FC<{
           style={{ backgroundColor: colors.dot }}
         />
       )}
-      <span>{label}</span>
+      {hasInlineLinks(label) ? (
+        <InlineLinkedText text={label} iconSize={11} />
+      ) : (
+        <span>{label}</span>
+      )}
       {onRemove && (
         <button
           type="button"
@@ -377,6 +390,95 @@ export const TagPill: React.FC<{
         </button>
       )}
     </span>
+  );
+};
+
+const InlineLinkedTextCell: React.FC<{
+  value: string;
+  wrap?: boolean;
+  compact?: boolean;
+  onCommit: (nextValue: string | null) => void;
+}> = ({ value, wrap = false, compact = false, onCommit }) => {
+  const [draft, setDraft] = useState(value);
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+
+  if (compact) {
+    if (!value) return null;
+    return (
+      <span className="text-[11.5px] text-[var(--text-secondary)] truncate max-w-[160px] inline-block align-middle">
+        <InlineLinkedText text={value} iconSize={11} />
+      </span>
+    );
+  }
+
+  if (!focused && hasInlineLinks(draft)) {
+    return (
+      <div
+        onClick={(e) => {
+          e.stopPropagation();
+          setFocused(true);
+        }}
+        className={`w-full min-w-[80px] min-h-[24px] px-1 py-0.5 rounded text-xs text-[var(--text-primary)] hover:bg-[var(--notion-hover)] cursor-text transition ${
+          wrap ? 'whitespace-pre-wrap break-words leading-snug' : 'truncate'
+        }`}
+      >
+        <InlineLinkedText text={draft} iconSize={12} />
+      </div>
+    );
+  }
+
+  if (wrap) {
+    const estRows = Math.min(5, Math.max(1, Math.ceil((draft.length || 1) / 28)));
+    return (
+      <InlineLinkTextarea
+        autoFocus={focused}
+        value={draft}
+        onChangeValue={setDraft}
+        rows={estRows}
+        onFocus={() => setFocused(true)}
+        onClick={(e) => e.stopPropagation()}
+        onBlur={() => {
+          setFocused(false);
+          if (draft !== value) {
+            onCommit(draft || null);
+          }
+        }}
+        placeholder=""
+        className="bg-transparent text-xs text-[var(--text-primary)] outline-none w-full min-w-[80px] py-0.5 px-1 rounded focus:bg-[var(--vsc-elevated)] whitespace-pre-wrap break-words resize-none leading-snug"
+      />
+    );
+  }
+
+  return (
+    <InlineLinkInput
+      autoFocus={focused}
+      type="text"
+      value={draft}
+      onChangeValue={setDraft}
+      onFocus={() => setFocused(true)}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.currentTarget.blur();
+        } else if (e.key === 'Escape') {
+          setDraft(value);
+          setFocused(false);
+          e.currentTarget.blur();
+        }
+      }}
+      onBlur={() => {
+        setFocused(false);
+        if (draft !== value) {
+          onCommit(draft || null);
+        }
+      }}
+      placeholder=""
+      className="bg-transparent text-xs text-[var(--text-primary)] outline-none w-full min-w-[80px] min-h-[24px] px-1 rounded focus:bg-[var(--vsc-elevated)]"
+    />
   );
 };
 
@@ -793,11 +895,12 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                   }}
                 />
               )}
-              <input
+              <InlineLinkInput
                 autoFocus
                 type="text"
+                appendSpace={false}
                 value={draftInput}
-                onChange={(e) => setDraftInput(e.target.value)}
+                onChangeValue={setDraftInput}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && draftInput.trim()) {
                     const match = filteredOptions[0];
@@ -1161,6 +1264,8 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   // ---------- MULTI-SELECT & TAGS ----------
   if (prop.type === 'multi_select' || prop.type === 'tags') {
     const selected = prop.type === 'tags' ? note.tags : toStringList(rawVal);
+    const formatItemLabel = (item: string) =>
+      prop.type === 'tags' ? (hasInlineLinks(item) ? item : `#${item}`) : item;
 
     if (compact) {
       if (selected.length === 0) return null;
@@ -1171,7 +1276,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             return (
               <TagPill
                 key={item}
-                label={prop.type === 'tags' ? `#${item}` : item}
+                label={formatItemLabel(item)}
                 colors={prop.type === 'tags' ? null : c}
               />
             );
@@ -1215,7 +1320,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
               return (
                 <TagPill
                   key={item}
-                  label={prop.type === 'tags' ? `#${item}` : item}
+                  label={formatItemLabel(item)}
                   colors={prop.type === 'tags' ? null : c}
                 />
               );
@@ -1232,17 +1337,18 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                 return (
                   <TagPill
                     key={item}
-                    label={prop.type === 'tags' ? `#${item}` : item}
+                    label={formatItemLabel(item)}
                     colors={prop.type === 'tags' ? null : c}
                     onRemove={() => toggleItem(item)}
                   />
                 );
               })}
-              <input
+              <InlineLinkInput
                 autoFocus
                 type="text"
+                appendSpace={false}
                 value={draftInput}
-                onChange={(e) => setDraftInput(e.target.value)}
+                onChangeValue={setDraftInput}
                 onKeyDown={(e) => {
                   if (e.key === 'Backspace' && !draftInput && selected.length > 0) {
                     toggleItem(selected[selected.length - 1]);
@@ -1250,8 +1356,9 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                   if (e.key === 'Enter' && draftInput.trim()) {
                     const clean =
                       prop.type === 'tags'
-                        ? draftInput.replace(/^#/, '').trim().toLowerCase()
+                        ? normalizeTagToken(draftInput)
                         : draftInput.trim();
+                    if (!clean) return;
                     if (prop.type === 'multi_select' && onAddOption) {
                       const color =
                         COLOR_CYCLE[(prop.options?.length || 0) % COLOR_CYCLE.length];
@@ -1400,8 +1507,9 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                   onClick={() => {
                     const clean =
                       prop.type === 'tags'
-                        ? draftInput.replace(/^#/, '').trim().toLowerCase()
+                        ? normalizeTagToken(draftInput)
                         : draftInput.trim();
+                    if (!clean) return;
                     if (prop.type === 'multi_select' && onAddOption) {
                       const color =
                         COLOR_CYCLE[(prop.options?.length || 0) % COLOR_CYCLE.length];
@@ -2475,47 +2583,12 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
 
   // ---------- DEFAULT: TEXT ----------
   const val = String(rawVal || '');
-  if (compact) {
-    if (!val) return null;
-    return (
-      <span className="text-[11.5px] text-[var(--text-secondary)] truncate max-w-[160px]">
-        {val}
-      </span>
-    );
-  }
-
-  if (prop.wrap) {
-    const estRows = Math.min(5, Math.max(1, Math.ceil((val.length || 1) / 28)));
-    return (
-      <textarea
-        key={`${note.id}-${prop.key}-${val}`}
-        defaultValue={val}
-        rows={estRows}
-        onClick={(e) => e.stopPropagation()}
-        onBlur={(e) => {
-          if (e.target.value !== val) {
-            onUpdate({ [prop.key]: e.target.value || null });
-          }
-        }}
-        placeholder=""
-        className="bg-transparent text-xs text-[var(--text-primary)] outline-none w-full min-w-[80px] py-0.5 px-1 rounded focus:bg-[var(--vsc-elevated)] whitespace-pre-wrap break-words resize-none leading-snug"
-      />
-    );
-  }
-
   return (
-    <input
-      key={`${note.id}-${prop.key}-${val}`}
-      type="text"
-      defaultValue={val}
-      onClick={(e) => e.stopPropagation()}
-      onBlur={(e) => {
-        if (e.target.value !== val) {
-          onUpdate({ [prop.key]: e.target.value || null });
-        }
-      }}
-      placeholder=""
-      className="bg-transparent text-xs text-[var(--text-primary)] outline-none w-full min-w-[80px] min-h-[24px] px-1 rounded focus:bg-[var(--vsc-elevated)]"
+    <InlineLinkedTextCell
+      value={val}
+      wrap={prop.wrap}
+      compact={compact}
+      onCommit={(nextVal) => onUpdate({ [prop.key]: nextVal })}
     />
   );
 };
