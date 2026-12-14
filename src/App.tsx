@@ -2609,9 +2609,15 @@ export const App: React.FC = () => {
         setSplitActiveTabId(null);
       }
       setPeekNoteId((curr) => (curr?.startsWith(`${folderPath}/`) ? null : curr));
-      if (favoriteNoteIdsRef.current.some((id) => id.startsWith(`${folderPath}/`))) {
+      if (
+        favoriteNoteIdsRef.current.some(
+          (id) => id === folderPath || id.startsWith(`${folderPath}/`)
+        )
+      ) {
         void handleSetFavoriteNoteIds(
-          favoriteNoteIdsRef.current.filter((id) => !id.startsWith(`${folderPath}/`))
+          favoriteNoteIdsRef.current.filter(
+            (id) => id !== folderPath && !id.startsWith(`${folderPath}/`)
+          )
         );
       }
       const index = await client.scanVault();
@@ -3068,10 +3074,15 @@ export const App: React.FC = () => {
       setSplitTabs(renameInList);
       if (activeTabId === oldTabId) setActiveTabId(newTabId);
       if (splitActiveTabId === oldTabId) setSplitActiveTabId(newTabId);
+      if (renamed.id !== canvasId && favoriteNoteIdsRef.current.includes(canvasId)) {
+        void handleSetFavoriteNoteIds(
+          favoriteNoteIdsRef.current.map((id) => (id === canvasId ? renamed.id : id))
+        );
+      }
       const index = await client.scanVault();
       setVault(index);
     },
-    [client, activeTabId, splitActiveTabId]
+    [client, activeTabId, splitActiveTabId, handleSetFavoriteNoteIds]
   );
 
   const handleMoveCanvas = useCallback(
@@ -3095,10 +3106,15 @@ export const App: React.FC = () => {
       setSplitTabs(moveInList);
       if (activeTabId === oldTabId) setActiveTabId(newTabId);
       if (splitActiveTabId === oldTabId) setSplitActiveTabId(newTabId);
+      if (favoriteNoteIdsRef.current.includes(canvasId)) {
+        void handleSetFavoriteNoteIds(
+          favoriteNoteIdsRef.current.map((id) => (id === canvasId ? moved.id : id))
+        );
+      }
       const index = await client.scanVault();
       setVault(index);
     },
-    [client, activeTabId, splitActiveTabId]
+    [client, activeTabId, splitActiveTabId, handleSetFavoriteNoteIds]
   );
 
   const handleDeleteCanvas = useCallback(
@@ -3111,10 +3127,15 @@ export const App: React.FC = () => {
         delete next[canvasId];
         return next;
       });
+      if (favoriteNoteIdsRef.current.includes(canvasId)) {
+        void handleSetFavoriteNoteIds(
+          favoriteNoteIdsRef.current.filter((id) => id !== canvasId)
+        );
+      }
       const index = await client.scanVault();
       setVault(index);
     },
-    [client, closeTab, closeSplitTab]
+    [client, closeTab, closeSplitTab, handleSetFavoriteNoteIds]
   );
 
   const handleUpdateDatabaseConfig = useCallback(
@@ -3151,10 +3172,15 @@ export const App: React.FC = () => {
       setSplitTabs(renameInList);
       if (activeTabId === oldTabId) setActiveTabId(newTabId);
       if (splitActiveTabId === oldTabId) setSplitActiveTabId(newTabId);
+      if (renamed.id !== baseId && favoriteNoteIdsRef.current.includes(baseId)) {
+        void handleSetFavoriteNoteIds(
+          favoriteNoteIdsRef.current.map((id) => (id === baseId ? renamed.id : id))
+        );
+      }
       const index = await client.scanVault();
       setVault(index);
     },
-    [client, activeTabId, splitActiveTabId]
+    [client, activeTabId, splitActiveTabId, handleSetFavoriteNoteIds]
   );
 
   const handleMoveDatabase = useCallback(
@@ -3174,10 +3200,15 @@ export const App: React.FC = () => {
       setSplitTabs(moveInList);
       if (activeTabId === oldTabId) setActiveTabId(newTabId);
       if (splitActiveTabId === oldTabId) setSplitActiveTabId(newTabId);
+      if (favoriteNoteIdsRef.current.includes(baseId)) {
+        void handleSetFavoriteNoteIds(
+          favoriteNoteIdsRef.current.map((id) => (id === baseId ? moved.id : id))
+        );
+      }
       const index = await client.scanVault();
       setVault(index);
     },
-    [client, activeTabId, splitActiveTabId]
+    [client, activeTabId, splitActiveTabId, handleSetFavoriteNoteIds]
   );
 
   const handleDeleteDatabase = useCallback(
@@ -3186,10 +3217,15 @@ export const App: React.FC = () => {
       await client.deleteDatabase(baseId);
       closeTab(`db:${baseId}`);
       closeSplitTab(`db:${baseId}`);
+      if (favoriteNoteIdsRef.current.includes(baseId)) {
+        void handleSetFavoriteNoteIds(
+          favoriteNoteIdsRef.current.filter((id) => id !== baseId)
+        );
+      }
       const index = await client.scanVault();
       setVault(index);
     },
-    [client, closeTab, closeSplitTab]
+    [client, closeTab, closeSplitTab, handleSetFavoriteNoteIds]
   );
 
   const applySwitchedVault = useCallback(

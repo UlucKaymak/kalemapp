@@ -37,6 +37,7 @@ import {
   ExternalLink,
   FilePlus,
   FileText,
+  Folder,
   FolderPlus,
   HardDrive,
   Hash,
@@ -219,6 +220,31 @@ export const SideBar: React.FC<SideBarProps> = ({
   const [secFavorites, setSecFavorites] = useState(true);
   const [draggedFavoriteId, setDraggedFavoriteId] = useState<string | null>(null);
   const [favoriteDropTargetId, setFavoriteDropTargetId] = useState<string | null>(null);
+
+  const treeNodeById = useMemo(() => {
+    const map = new Map<string, VaultTreeNode>();
+    const walk = (nodes: VaultTreeNode[]) => {
+      for (const n of nodes) {
+        map.set(n.id, n);
+        if (n.children) walk(n.children);
+      }
+    };
+    walk(tree);
+    return map;
+  }, [tree]);
+
+  const revealFolderInTree = useCallback((folderPath: string) => {
+    const parts = folderPath.split('/').filter(Boolean);
+    setExpandedFolders((prev) => {
+      const next = { ...prev };
+      let acc = '';
+      for (const p of parts) {
+        acc = acc ? `${acc}/${p}` : p;
+        next[acc] = true;
+      }
+      return next;
+    });
+  }, []);
   const [secOpenEditors, setSecOpenEditors] = useState(true);
   const [secVault, setSecVault] = useState(true);
   const [secPrivate, setSecPrivate] = useState(true);
@@ -587,6 +613,14 @@ export const SideBar: React.FC<SideBarProps> = ({
                 BASE
               </span>
             )}
+            {favoriteNoteIds.includes(node.id) && (
+              <span
+                className="shrink-0 text-[var(--accent)]"
+                title={isEn ? 'Favorite' : 'Favori'}
+              >
+                <Star size={10.5} fill="currentColor" />
+              </span>
+            )}
 
             <button
               type="button"
@@ -766,7 +800,7 @@ export const SideBar: React.FC<SideBarProps> = ({
           )}
         </span>
         <span className="truncate flex-1 leading-none">{node.name}</span>
-        {!isBaseFile && !isCanvas && favoriteNoteIds.includes(node.id) && (
+        {favoriteNoteIds.includes(node.id) && (
           <span
             className="shrink-0 text-[var(--accent)]"
             title={isEn ? 'Favorite' : 'Favori'}
@@ -857,10 +891,48 @@ export const SideBar: React.FC<SideBarProps> = ({
         <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
           {/* Section 0: FAVORITES (collapsible panel like OPEN EDITORS) */}
           {(() => {
-            const favoriteNotes = favoriteNoteIds
-              .map((id) => notes.find((n) => n.id === id))
-              .filter((n): n is NoteSummary => Boolean(n));
-            if (favoriteNotes.length === 0) return null;
+            const favoriteItems = favoriteNoteIds
+              .map((id) => {
+                const treeNode = treeNodeById.get(id);
+                const note = notes.find((n) => n.id === id);
+                const db = databases.find((d) => d.id === id);
+                if (!treeNode && !note && !db) return null;
+                const kind: 'note' | 'base' | 'canvas' | 'folder' = treeNode
+                  ? treeNode.type
+                  : db
+                    ? 'base'
+                    : 'note';
+                const label =
+                  kind === 'note'
+                    ? stripInlineLinksToPlainText(note?.title || treeNode?.name || id)
+                    : kind === 'base'
+                      ? db?.name || treeNode?.name || id
+                      : treeNode?.name || id;
+                const path = treeNode?.path || note?.path || db?.filePath || id;
+                const icon =
+                  kind === 'canvas'
+                    ? 'ms:dashboard'
+                    : treeNode?.icon || note?.icon || db?.icon;
+                const isFavActive =
+                  kind === 'note'
+                    ? activeTabId === `note:${id}`
+                    : kind === 'base'
+                      ? activeTabId === `db:${id}`
+                      : kind === 'canvas'
+                        ? activeTabId === `canvas:${id}`
+                        : Boolean(treeNode?.isDatabase) && activeTabId === `db:${id}`;
+                return {
+                  id,
+                  kind,
+                  label,
+                  path,
+                  icon,
+                  isFavActive,
+                  isDatabaseFolder: Boolean(treeNode?.isDatabase),
+                };
+              })
+              .filter((item): item is NonNullable<typeof item> => Boolean(item));
+            if (favoriteItems.length === 0) return null;
             return (
               <div className="border-t border-[var(--vsc-border)] shrink-0">
                 <button
@@ -878,37 +950,36 @@ export const SideBar: React.FC<SideBarProps> = ({
                     {isEn ? 'FAVORITES' : 'FAVORİLER'}
                   </span>
                   <span className="ml-auto mr-2 text-[10px] font-mono-code text-[var(--text-muted)]">
-                    {favoriteNotes.length}
+                    {favoriteItems.length}
                   </span>
                 </button>
                 {secFavorites && (
                   <div className="max-h-40 overflow-y-auto py-0.5">
-                    {favoriteNotes.map((favNote) => {
-                      const isFavActive = activeTabId === `note:${favNote.id}`;
+                    {favoriteItems.map((fav) => {
                       const isDropTarget =
-                        favoriteDropTargetId === favNote.id &&
+                        favoriteDropTargetId === fav.id &&
                         draggedFavoriteId !== null &&
-                        draggedFavoriteId !== favNote.id;
+                        draggedFavoriteId !== fav.id;
                       return (
                         <div
-                          key={favNote.id}
+                          key={fav.id}
                           draggable={Boolean(onReorderFavoriteNotes)}
                           onDragStart={(e) => {
                             if (!onReorderFavoriteNotes) return;
-                            setDraggedFavoriteId(favNote.id);
+                            setDraggedFavoriteId(fav.id);
                             e.dataTransfer.effectAllowed = 'move';
-                            e.dataTransfer.setData('text/plain', favNote.id);
+                            e.dataTransfer.setData('text/plain', fav.id);
                           }}
                           onDragOver={(e) => {
-                            if (!draggedFavoriteId || draggedFavoriteId === favNote.id) return;
+                            if (!draggedFavoriteId || draggedFavoriteId === fav.id) return;
                             e.preventDefault();
                             e.dataTransfer.dropEffect = 'move';
-                            if (favoriteDropTargetId !== favNote.id) {
-                              setFavoriteDropTargetId(favNote.id);
+                            if (favoriteDropTargetId !== fav.id) {
+                              setFavoriteDropTargetId(fav.id);
                             }
                           }}
                           onDragLeave={() => {
-                            if (favoriteDropTargetId === favNote.id) {
+                            if (favoriteDropTargetId === fav.id) {
                               setFavoriteDropTargetId(null);
                             }
                           }}
@@ -919,13 +990,13 @@ export const SideBar: React.FC<SideBarProps> = ({
                             setFavoriteDropTargetId(null);
                             if (
                               !sourceId ||
-                              sourceId === favNote.id ||
+                              sourceId === fav.id ||
                               !onReorderFavoriteNotes
                             ) {
                               return;
                             }
                             const next = favoriteNoteIds.filter((id) => id !== sourceId);
-                            const targetIdx = next.indexOf(favNote.id);
+                            const targetIdx = next.indexOf(fav.id);
                             if (targetIdx >= 0) {
                               next.splice(targetIdx, 0, sourceId);
                               onReorderFavoriteNotes(next);
@@ -935,10 +1006,24 @@ export const SideBar: React.FC<SideBarProps> = ({
                             setDraggedFavoriteId(null);
                             setFavoriteDropTargetId(null);
                           }}
-                          onClick={() => onSelectNote(favNote.id)}
-                          title={favNote.path}
+                          onClick={() => {
+                            if (fav.kind === 'note') {
+                              onSelectNote(fav.id);
+                            } else if (fav.kind === 'base') {
+                              onSelectDatabase(fav.id);
+                            } else if (fav.kind === 'canvas') {
+                              onSelectCanvas?.(fav.id);
+                            } else if (fav.kind === 'folder') {
+                              if (fav.isDatabaseFolder) {
+                                onSelectDatabase(fav.id);
+                              } else {
+                                revealFolderInTree(fav.id);
+                              }
+                            }
+                          }}
+                          title={fav.path}
                           className={`group flex items-center gap-1.5 h-[23px] pl-5 pr-2 text-[12.5px] cursor-pointer ${
-                            isFavActive
+                            fav.isFavActive
                               ? 'bg-[var(--vsc-active)] text-[var(--text-primary)]'
                               : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
                           } ${isDropTarget ? 'border-t-2 border-[var(--accent)]' : ''}`}
@@ -948,7 +1033,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                onToggleFavoriteNote(favNote.id);
+                                onToggleFavoriteNote(fav.id);
                               }}
                               className="opacity-0 group-hover:opacity-100 hover:bg-[var(--vsc-subtle)] rounded p-0.5 text-[var(--text-muted)] cursor-pointer"
                               title={isEn ? 'Remove from favorites' : 'Favorilerden çıkar'}
@@ -957,16 +1042,43 @@ export const SideBar: React.FC<SideBarProps> = ({
                             </button>
                           )}
                           <span className="leading-none shrink-0 flex items-center">
-                            <AppIcon
-                              icon={favNote.icon}
-                              fallback="file-text"
-                              size={12}
-                              className="text-[var(--text-muted)]"
-                            />
+                            {fav.kind === 'folder' && !fav.icon ? (
+                              <Folder
+                                size={12}
+                                className="text-[var(--text-muted)]"
+                              />
+                            ) : (
+                              <AppIcon
+                                icon={fav.icon}
+                                fallback={
+                                  fav.kind === 'base'
+                                    ? 'database'
+                                    : fav.kind === 'canvas'
+                                      ? 'layers'
+                                      : fav.kind === 'folder'
+                                        ? 'folder'
+                                        : 'file-text'
+                                }
+                                size={12}
+                                className={
+                                  fav.kind === 'base' || fav.kind === 'canvas'
+                                    ? 'text-[var(--accent)]'
+                                    : 'text-[var(--text-muted)]'
+                                }
+                              />
+                            )}
                           </span>
-                          <span className="truncate flex-1">
-                            {stripInlineLinksToPlainText(favNote.title)}
-                          </span>
+                          <span className="truncate flex-1">{fav.label}</span>
+                          {fav.kind === 'base' && (
+                            <span className="text-[8.5px] font-mono-code px-1 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold shrink-0">
+                              BASE
+                            </span>
+                          )}
+                          {fav.kind === 'canvas' && (
+                            <span className="text-[8.5px] font-mono-code px-1 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)] shrink-0">
+                              CANVAS
+                            </span>
+                          )}
                         </div>
                       );
                     })}
@@ -1928,6 +2040,42 @@ export const SideBar: React.FC<SideBarProps> = ({
                       className="text-[var(--text-secondary)]"
                     />
                     <span className="truncate flex-1">{db.name}</span>
+                    {onToggleFavoriteNote && (
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleFavoriteNote(db.id);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            onToggleFavoriteNote(db.id);
+                          }
+                        }}
+                        title={
+                          favoriteNoteIds.includes(db.id)
+                            ? isEn
+                              ? 'Remove from Favorites'
+                              : 'Favorilerden Çıkar'
+                            : isEn
+                              ? 'Add to Favorites'
+                              : 'Favorilere Ekle'
+                        }
+                        className={`p-0.5 rounded hover:bg-[var(--vsc-subtle)] transition cursor-pointer ${
+                          favoriteNoteIds.includes(db.id)
+                            ? 'text-[var(--accent)]'
+                            : 'text-[var(--text-muted)] opacity-60 hover:opacity-100'
+                        }`}
+                      >
+                        <Star
+                          size={12}
+                          fill={favoriteNoteIds.includes(db.id) ? 'currentColor' : 'none'}
+                        />
+                      </span>
+                    )}
                     {db.filePath ? (
                       <span className="text-[9.5px] font-mono-code px-1 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-medium">
                         .base
@@ -2259,42 +2407,42 @@ export const SideBar: React.FC<SideBarProps> = ({
                           <Pencil size={13} className="text-[var(--text-secondary)]" />
                           <span>{t('common.rename')}</span>
                         </button>
+                        {onToggleFavoriteNote &&
+                          (() => {
+                            const isFav = favoriteNoteIds.includes(ctxNode.id);
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const targetId = ctxNode.id;
+                                  setContextMenu(null);
+                                  onToggleFavoriteNote(targetId);
+                                }}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                              >
+                                <Star
+                                  size={13}
+                                  fill={isFav ? 'currentColor' : 'none'}
+                                  className={
+                                    isFav
+                                      ? 'text-[var(--accent)]'
+                                      : 'text-[var(--text-secondary)]'
+                                  }
+                                />
+                                <span>
+                                  {isFav
+                                    ? isEn
+                                      ? 'Remove from Favorites'
+                                      : 'Favorilerden Çıkar'
+                                    : isEn
+                                      ? 'Add to Favorites'
+                                      : 'Favorilere Ekle'}
+                                </span>
+                              </button>
+                            );
+                          })()}
                         {ctxNode.type === 'note' && (
                           <>
-                            {onToggleFavoriteNote &&
-                              (() => {
-                                const isFav = favoriteNoteIds.includes(ctxNode.id);
-                                return (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const targetId = ctxNode.id;
-                                      setContextMenu(null);
-                                      onToggleFavoriteNote(targetId);
-                                    }}
-                                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
-                                  >
-                                    <Star
-                                      size={13}
-                                      fill={isFav ? 'currentColor' : 'none'}
-                                      className={
-                                        isFav
-                                          ? 'text-[var(--accent)]'
-                                          : 'text-[var(--text-secondary)]'
-                                      }
-                                    />
-                                    <span>
-                                      {isFav
-                                        ? isEn
-                                          ? 'Remove from Favorites'
-                                          : 'Favorilerden Çıkar'
-                                        : isEn
-                                          ? 'Add to Favorites'
-                                          : 'Favorilere Ekle'}
-                                    </span>
-                                  </button>
-                                );
-                              })()}
                             <button
                               type="button"
                               onClick={async () => {
