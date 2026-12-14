@@ -56,6 +56,7 @@ import {
   mergeRemoteMembersIntoLocalVault,
   pushRemoteFiles,
   readVaultSyncState,
+  type RemoteSyncedFile,
   revokeRemoteTeamspaceInvite,
   sha256Utf8,
   syncVaultAssets,
@@ -97,6 +98,8 @@ import type {
   TeamConfig,
   TeamspacePeer,
   TeamspaceSyncStatus,
+  TeamspaceYjsIncomingEvent,
+  TeamspaceYjsOutgoingMessage,
   TitleBarOverlayConfig,
   UpdateApplyOptions,
   UpdateChannel,
@@ -191,18 +194,34 @@ let suppressWatcherUntil = 0;
 let teamspaceSyncTimer: NodeJS.Timeout | null = null;
 let teamspacePushTimer: NodeJS.Timeout | null = null;
 let teamspaceSyncInFlight = false;
+let teamspaceSyncQueued: {
+  pushAllLocal?: boolean;
+  includeMembers?: boolean;
+  includeAssets?: boolean;
+} | null = null;
 let teamspaceLastError: string | undefined;
 let teamspaceWs: WebSocket | null = null;
 let teamspaceWsSpaceId = '';
 let teamspaceWsConnected = false;
 let teamspaceWsReconnectTimer: NodeJS.Timeout | null = null;
+let teamspaceWsPingTimer: NodeJS.Timeout | null = null;
 let teamspaceWsRetryAttempt = 0;
 let teamspacePeers: TeamspacePeer[] = [];
 let teamspaceConflictCount = 0;
 let teamspaceActiveNoteId: string | undefined;
 let approvedSpacesSyncInFlight = false;
 let lastApprovedSpacesCheckAt = 0;
-const pendingSyncPushes = new Map<string, { deleted: boolean }>();
+let lastFullReconcileAt = 0;
+let wsPushSeq = 0;
+const pendingSyncPushes = new Map<string, { deleted: boolean; source?: 'yjs' }>();
+const pendingWsPushAcks = new Map<
+  string,
+  {
+    vaultPath: string;
+    ops: Array<{ path: string; content?: string; deleted?: boolean; source?: 'yjs' | 'ws' }>;
+    timer: NodeJS.Timeout;
+  }
+>();
 let rendererReadyForOpenTargets = false;
 const pendingOsPaths: string[] = [];
 const pendingDeepLinks: string[] = [];
@@ -625,11 +644,39 @@ function emitTeamspaceStatus(status: TeamspaceSyncStatus): void {
   }
 }
 
+function emitTeamspaceYjsEvent(event: TeamspaceYjsIncomingEvent): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('teamspace:yjs-event', event);
+  }
+}
+
+function clearPendingWsPushAcks(requeue = false): void {
+  for (const [, entry] of pendingWsPushAcks.entries()) {
+    clearTimeout(entry.timer);
+    if (requeue) {
+      for (const op of entry.ops) {
+        if (!pendingSyncPushes.has(op.path)) {
+          pendingSyncPushes.set(op.path, {
+            deleted: Boolean(op.deleted),
+            source: op.source === 'yjs' ? 'yjs' : undefined,
+          });
+        }
+      }
+    }
+  }
+  pendingWsPushAcks.clear();
+}
+
 function disconnectTeamspaceWebSocket(): void {
   if (teamspaceWsReconnectTimer) {
     clearTimeout(teamspaceWsReconnectTimer);
     teamspaceWsReconnectTimer = null;
   }
+  if (teamspaceWsPingTimer) {
+    clearInterval(teamspaceWsPingTimer);
+    teamspaceWsPingTimer = null;
+  }
+  clearPendingWsPushAcks(true);
   teamspaceWsConnected = false;
   teamspaceWsSpaceId = '';
   teamspacePeers = [];
@@ -640,6 +687,241 @@ function disconnectTeamspaceWebSocket(): void {
       // ignore
     }
     teamspaceWs = null;
+  }
+}
+
+/**
+ * Applies inline files pushed over WebSocket directly to local disk with ZERO HTTP calls.
+ */
+async function applyInlineWsFiles(
+  rev: number,
+  files: RemoteSyncedFile[]
+): Promise<void> {
+  if (!activeVaultPath || activeVaultKind !== 'team' || files.length === 0) return;
+  const targetVault = activeVaultPath;
+  try {
+    const syncState = await readVaultSyncState(targetVault);
+    const nextHashes = { ...syncState.lastSyncedHashes };
+    suppressWatchBriefly(700);
+    const applied = await applyRemoteSyncFiles(targetVault, files, nextHashes);
+    if (applied.conflicts.length > 0) {
+      teamspaceConflictCount += applied.conflicts.length;
+      for (const conflictRel of applied.conflicts) {
+        pendingSyncPushes.set(conflictRel, { deleted: false });
+      }
+    }
+    await writeVaultSyncState(targetVault, {
+      ...syncState,
+      lastSyncedHashes: applied.updatedHashes,
+      updatedAt: Date.now(),
+    });
+
+    const now = Date.now();
+    const cur = await getActiveSpaceContext();
+    if (cur && activeVaultPath && path.resolve(activeVaultPath) === path.resolve(targetVault)) {
+      const nextRev = Math.max(cur.teamConfig.lastSyncedRev || 0, rev);
+      suppressWatchBriefly(400);
+      await writeTeamConfig(
+        targetVault,
+        { lastSyncedRev: nextRev, lastSyncedAt: now },
+        activeLocale
+      );
+      emitTeamspaceStatus({
+        connected: true,
+        wsConnected: teamspaceWsConnected,
+        spaceId: cur.spaceId,
+        host: cur.host,
+        rev: nextRev,
+        syncing: teamspaceSyncInFlight,
+        lastSyncedAt: now,
+        conflictCount: teamspaceConflictCount,
+        peers: teamspacePeers,
+        error: teamspaceLastError,
+      });
+    }
+
+    if (applied.changed > 0 && mainWindow && !mainWindow.isDestroyed()) {
+      clearVaultCache(targetVault);
+      mainWindow.webContents.send(
+        'vault:changed',
+        files.map((f) => f.path)
+      );
+    }
+
+    if (applied.conflicts.length > 0) {
+      void flushTeamspacePushes();
+    }
+  } catch {
+    // Fallback to HTTP pull if inline apply fails
+    void syncActiveTeamspace({ includeMembers: false, includeAssets: false });
+  }
+}
+
+async function handleWsPushAck(msg: Record<string, unknown>): Promise<void> {
+  const requestId = typeof msg.requestId === 'string' ? msg.requestId : '';
+  const pending = requestId ? pendingWsPushAcks.get(requestId) : undefined;
+  if (!pending) return;
+  pendingWsPushAcks.delete(requestId);
+  clearTimeout(pending.timer);
+
+  if (!msg.ok) {
+    // Re-queue and fall back to HTTP sync (e.g. token refresh or permission update)
+    for (const op of pending.ops) {
+      if (!pendingSyncPushes.has(op.path)) {
+        pendingSyncPushes.set(op.path, {
+          deleted: Boolean(op.deleted),
+          source: op.source === 'yjs' ? 'yjs' : undefined,
+        });
+      }
+    }
+    void syncActiveTeamspace({ includeMembers: false, includeAssets: false });
+    return;
+  }
+
+  try {
+    const syncState = await readVaultSyncState(pending.vaultPath);
+    const nextHashes = { ...syncState.lastSyncedHashes };
+    const nextPending = { ...syncState.pendingPushes };
+    for (const op of pending.ops) {
+      if (op.deleted) {
+        delete nextHashes[op.path];
+      } else if (typeof op.content === 'string') {
+        nextHashes[op.path] = sha256Utf8(op.content);
+      }
+      if (!pendingSyncPushes.has(op.path)) {
+        delete nextPending[op.path];
+      }
+    }
+    await writeVaultSyncState(pending.vaultPath, {
+      ...syncState,
+      lastSyncedHashes: nextHashes,
+      pendingPushes: nextPending,
+      updatedAt: Date.now(),
+    });
+
+    const cur = await getActiveSpaceContext();
+    if (cur && activeVaultPath && path.resolve(activeVaultPath) === path.resolve(pending.vaultPath)) {
+      const serverRev = typeof msg.rev === 'number' ? msg.rev : cur.teamConfig.lastSyncedRev || 0;
+      const nextRev = Math.max(cur.teamConfig.lastSyncedRev || 0, serverRev);
+      const now = Date.now();
+      suppressWatchBriefly(400);
+      await writeTeamConfig(
+        pending.vaultPath,
+        { lastSyncedRev: nextRev, lastSyncedAt: now },
+        activeLocale
+      );
+      teamspaceLastError = undefined;
+      emitTeamspaceStatus({
+        connected: true,
+        wsConnected: teamspaceWsConnected,
+        spaceId: cur.spaceId,
+        host: cur.host,
+        rev: nextRev,
+        syncing: teamspaceSyncInFlight,
+        lastSyncedAt: now,
+        conflictCount: teamspaceConflictCount,
+        peers: teamspacePeers,
+      });
+    }
+  } catch {
+    // non-fatal
+  }
+}
+
+/**
+ * Fast-path realtime push: sends queued file edits straight over the open WebSocket
+ * (0 HTTP requests, ~150ms end-to-end latency, 20 incoming WS msgs = 1 DO request).
+ * Falls back cleanly to HTTP `syncActiveTeamspace()` if WS is disconnected or batch is large.
+ */
+async function flushTeamspacePushes(): Promise<void> {
+  if (activeVaultKind !== 'team' || !activeVaultPath) return;
+  if (pendingSyncPushes.size === 0) return;
+
+  if (
+    !teamspaceWs ||
+    !teamspaceWsConnected ||
+    teamspaceWs.readyState !== 1 ||
+    teamspaceSyncInFlight
+  ) {
+    void syncActiveTeamspace({ includeMembers: false, includeAssets: false });
+    return;
+  }
+
+  const targetVault = activeVaultPath;
+  const queuedEntries = Array.from(pendingSyncPushes.entries());
+  pendingSyncPushes.clear();
+
+  const ops: Array<{
+    path: string;
+    content?: string;
+    deleted?: boolean;
+    source?: 'yjs' | 'ws';
+  }> = [];
+  let totalBytes = 0;
+
+  for (const [relPath, meta] of queuedEntries) {
+    if (meta.deleted) {
+      ops.push({ path: relPath, deleted: true, source: 'ws' });
+      totalBytes += relPath.length + 32;
+    } else {
+      try {
+        const abs = resolveSafeAssetAbsPath(targetVault, relPath);
+        const content = await fs.readFile(abs, 'utf8');
+        ops.push({
+          path: relPath,
+          content,
+          source: meta.source === 'yjs' ? 'yjs' : 'ws',
+        });
+        totalBytes += content.length + relPath.length + 64;
+      } catch {
+        ops.push({ path: relPath, deleted: true, source: 'ws' });
+      }
+    }
+  }
+
+  if (ops.length === 0) return;
+
+  // Large batch -> fall back to HTTP POST /push
+  if (totalBytes > 240_000 || !teamspaceWs || teamspaceWs.readyState !== 1) {
+    for (const [relPath, meta] of queuedEntries) {
+      if (!pendingSyncPushes.has(relPath)) pendingSyncPushes.set(relPath, meta);
+    }
+    void syncActiveTeamspace({ includeMembers: false, includeAssets: false });
+    return;
+  }
+
+  const requestId = `ws_${Date.now()}_${++wsPushSeq}`;
+  const timer = setTimeout(() => {
+    const expired = pendingWsPushAcks.get(requestId);
+    if (!expired) return;
+    pendingWsPushAcks.delete(requestId);
+    for (const op of expired.ops) {
+      if (!pendingSyncPushes.has(op.path)) {
+        pendingSyncPushes.set(op.path, {
+          deleted: Boolean(op.deleted),
+          source: op.source === 'yjs' ? 'yjs' : undefined,
+        });
+      }
+    }
+    void syncActiveTeamspace({ includeMembers: false, includeAssets: false });
+  }, 5_000);
+
+  pendingWsPushAcks.set(requestId, { vaultPath: targetVault, ops, timer });
+  try {
+    teamspaceWs.send(
+      JSON.stringify({
+        type: 'sync:push',
+        requestId,
+        operations: ops,
+      })
+    );
+  } catch {
+    clearTimeout(timer);
+    pendingWsPushAcks.delete(requestId);
+    for (const [relPath, meta] of queuedEntries) {
+      if (!pendingSyncPushes.has(relPath)) pendingSyncPushes.set(relPath, meta);
+    }
+    void syncActiveTeamspace({ includeMembers: false, includeAssets: false });
   }
 }
 
@@ -672,6 +954,19 @@ async function connectTeamspaceWebSocket(): Promise<void> {
       if (teamspaceWs !== ws) return;
       teamspaceWsConnected = true;
       teamspaceWsRetryAttempt = 0;
+
+      // Zero-cost edge keepalive: Cloudflare Hibernation auto-responds 'pong' with 0 DO wakeups / 0 requests
+      if (teamspaceWsPingTimer) clearInterval(teamspaceWsPingTimer);
+      teamspaceWsPingTimer = setInterval(() => {
+        if (teamspaceWs === ws && ws.readyState === 1) {
+          try {
+            ws.send('ping');
+          } catch {
+            // ignore
+          }
+        }
+      }, 25_000);
+
       if (teamspaceActiveNoteId) {
         try {
           ws.send(
@@ -684,6 +979,15 @@ async function connectTeamspaceWebSocket(): Promise<void> {
           // ignore
         }
       }
+
+      // Notify open Yjs editors to re-join their live room
+      emitTeamspaceYjsEvent({ type: 'yjs:ws-reconnected' });
+
+      // Flush any offline edits queued while disconnected
+      if (pendingSyncPushes.size > 0) {
+        void flushTeamspacePushes();
+      }
+
       void getActiveSpaceContext().then((cur) => {
         if (!cur) return;
         emitTeamspaceStatus({
@@ -703,12 +1007,16 @@ async function connectTeamspaceWebSocket(): Promise<void> {
 
     ws.addEventListener('message', (event) => {
       if (teamspaceWs !== ws) return;
+      const rawData = String(event.data || '');
+      if (rawData === 'pong' || !rawData) return;
+
       let msg: Record<string, unknown>;
       try {
-        msg = JSON.parse(String(event.data || '{}')) as Record<string, unknown>;
+        msg = JSON.parse(rawData) as Record<string, unknown>;
       } catch {
         return;
       }
+
       if (Array.isArray(msg.peers)) {
         teamspacePeers = (msg.peers as TeamspacePeer[]).filter(
           (p) => p && typeof p.userId === 'string'
@@ -729,17 +1037,66 @@ async function connectTeamspaceWebSocket(): Promise<void> {
           });
         });
       }
+
+      // Fast-path inline file sync (0 HTTP requests!)
+      if (msg.type === 'sync:files' && Array.isArray(msg.files)) {
+        const rev = typeof msg.rev === 'number' ? msg.rev : 0;
+        void applyInlineWsFiles(rev, msg.files as RemoteSyncedFile[]);
+        return;
+      }
+
+      // Direct WS push acknowledgment
+      if (msg.type === 'sync:ack') {
+        void handleWsPushAck(msg);
+        return;
+      }
+
+      // Live Yjs CRDT & awareness cursor frames -> forward directly to renderer
       if (
-        msg.type === 'sync:changed' ||
-        msg.type === 'members:changed' ||
-        (msg.type === 'welcome' && typeof msg.rev === 'number')
+        msg.type === 'yjs:sync' ||
+        msg.type === 'yjs:seed-needed' ||
+        msg.type === 'yjs:update' ||
+        msg.type === 'yjs:awareness' ||
+        msg.type === 'yjs:peer-left'
       ) {
-        void syncActiveTeamspace();
+        emitTeamspaceYjsEvent(msg as unknown as TeamspaceYjsIncomingEvent);
+        return;
+      }
+
+      if (msg.type === 'sync:changed') {
+        void syncActiveTeamspace({ includeMembers: false, includeAssets: false });
+        return;
+      }
+
+      if (msg.type === 'members:changed') {
+        void syncActiveTeamspace({ includeMembers: true, includeAssets: false });
+        return;
+      }
+
+      if (msg.type === 'asset:changed') {
+        void syncActiveTeamspace({ includeMembers: false, includeAssets: true });
+        return;
+      }
+
+      if (msg.type === 'welcome' && typeof msg.rev === 'number') {
+        const serverRev = msg.rev;
+        void getActiveSpaceContext().then((cur) => {
+          if (!cur) return;
+          const localRev = cur.teamConfig.lastSyncedRev || 0;
+          if (serverRev > localRev || localRev === 0 || pendingSyncPushes.size > 0) {
+            void syncActiveTeamspace({ includeMembers: true, includeAssets: true });
+          }
+        });
       }
     });
 
     const handleDrop = () => {
       if (teamspaceWs !== ws) return;
+      if (teamspaceWsPingTimer) {
+        clearInterval(teamspaceWsPingTimer);
+        teamspaceWsPingTimer = null;
+      }
+      clearPendingWsPushAcks(true);
       teamspaceWs = null;
       teamspaceWsConnected = false;
       teamspacePeers = [];
@@ -755,7 +1112,7 @@ async function connectTeamspaceWebSocket(): Promise<void> {
         peers: [],
         error: teamspaceLastError,
       });
-      const delayMs = Math.min(15_000, 2000 * Math.pow(2, teamspaceWsRetryAttempt));
+      const delayMs = Math.min(15_000, 1000 * Math.pow(2, teamspaceWsRetryAttempt));
       teamspaceWsRetryAttempt = Math.min(4, teamspaceWsRetryAttempt + 1);
       if (teamspaceWsReconnectTimer) clearTimeout(teamspaceWsReconnectTimer);
       teamspaceWsReconnectTimer = setTimeout(() => {
@@ -779,6 +1136,8 @@ async function connectTeamspaceWebSocket(): Promise<void> {
 
 async function syncActiveTeamspace(options?: {
   pushAllLocal?: boolean;
+  includeMembers?: boolean;
+  includeAssets?: boolean;
 }): Promise<TeamspaceSyncStatus> {
   const ctx = await getActiveSpaceContext();
   if (!ctx) {
@@ -794,6 +1153,16 @@ async function syncActiveTeamspace(options?: {
     return disconnected;
   }
   if (teamspaceSyncInFlight) {
+    // Never drop concurrent notifications — queue a follow-up pass with merged flags!
+    teamspaceSyncQueued = {
+      pushAllLocal: Boolean(teamspaceSyncQueued?.pushAllLocal || options?.pushAllLocal),
+      includeMembers: Boolean(
+        teamspaceSyncQueued?.includeMembers || options?.includeMembers !== false
+      ),
+      includeAssets: Boolean(
+        teamspaceSyncQueued?.includeAssets || options?.includeAssets !== false
+      ),
+    };
     return {
       connected: true,
       wsConnected: teamspaceWsConnected,
@@ -807,6 +1176,9 @@ async function syncActiveTeamspace(options?: {
       error: teamspaceLastError,
     };
   }
+
+  const includeMembers = options?.includeMembers ?? true;
+  const includeAssets = options?.includeAssets ?? true;
 
   teamspaceSyncInFlight = true;
   let currentRev = ctx.teamConfig.lastSyncedRev || 0;
@@ -868,6 +1240,7 @@ async function syncActiveTeamspace(options?: {
     }
 
     let localFilesTouched = 0;
+    const touchedPaths: string[] = [];
     let nextHashes = { ...syncState.lastSyncedHashes };
     if (changesRes.ok) {
       if (changesRes.files.length > 0) {
@@ -878,6 +1251,9 @@ async function syncActiveTeamspace(options?: {
           nextHashes
         );
         localFilesTouched += applied.changed;
+        if (applied.changed > 0) {
+          for (const f of changesRes.files) touchedPaths.push(f.path);
+        }
         nextHashes = applied.updatedHashes;
         if (applied.conflicts.length > 0) {
           teamspaceConflictCount += applied.conflicts.length;
@@ -891,10 +1267,10 @@ async function syncActiveTeamspace(options?: {
       }
     }
 
-    // 2. Merge remote member roster & space metadata (joinPolicy, name, myPermission)
+    // 2. Merge remote member roster & space metadata (only when requested to save Free-Tier quota)
     let canEdit = true;
     let remoteSpacePatch: Partial<TeamConfig> = {};
-    if (tokenRes.token) {
+    if (tokenRes.token && includeMembers) {
       const details = await fetchRemoteSpaceDetails(ctx.apiUrl, tokenRes.token, ctx.spaceId);
       if (details.ok) {
         if (details.space) {
@@ -912,13 +1288,21 @@ async function syncActiveTeamspace(options?: {
             activeVaultPath,
             details.members
           );
-          if (membersChanged) localFilesTouched += 1;
+          if (membersChanged) {
+            localFilesTouched += 1;
+            touchedPaths.push('.kalem/members.json');
+          }
         }
       }
     }
 
-    // 2b. Detect offline local edits (files whose hash changed since lastSyncedHashes)
-    if (canEdit && !options?.pushAllLocal && Object.keys(nextHashes).length > 0) {
+    // 2b. Detect offline local edits (only on full/reconcile passes, not fast text syncs)
+    if (
+      canEdit &&
+      includeMembers &&
+      !options?.pushAllLocal &&
+      Object.keys(nextHashes).length > 0
+    ) {
       const localFiles = await collectVaultSyncFiles(activeVaultPath);
       for (const f of localFiles) {
         const localHash = sha256Utf8(f.content);
@@ -931,7 +1315,12 @@ async function syncActiveTeamspace(options?: {
     // 3. Push any queued or full local files (Editors+ only)
     const remainingPending: Record<string, { deleted: boolean }> = {};
     if (tokenRes.token && canEdit && (options?.pushAllLocal || pendingSyncPushes.size > 0)) {
-      const ops: Array<{ path: string; content?: string; deleted?: boolean }> = [];
+      const ops: Array<{
+        path: string;
+        content?: string;
+        deleted?: boolean;
+        source?: 'yjs' | 'ws' | 'http';
+      }> = [];
       const queuedEntries = Array.from(pendingSyncPushes.entries());
       if (options?.pushAllLocal) {
         const allLocal = await collectVaultSyncFiles(activeVaultPath);
@@ -946,7 +1335,11 @@ async function syncActiveTeamspace(options?: {
             try {
               const abs = resolveSafeAssetAbsPath(activeVaultPath, relPath);
               const content = await fs.readFile(abs, 'utf8');
-              ops.push({ path: relPath, content });
+              ops.push({
+                path: relPath,
+                content,
+                source: meta.source === 'yjs' ? 'yjs' : 'http',
+              });
             } catch {
               ops.push({ path: relPath, deleted: true });
             }
@@ -969,16 +1362,19 @@ async function syncActiveTeamspace(options?: {
         } else {
           // Re-queue failed pushes persistently for next retry
           for (const op of ops) {
-            pendingSyncPushes.set(op.path, { deleted: Boolean(op.deleted) });
+            pendingSyncPushes.set(op.path, {
+              deleted: Boolean(op.deleted),
+              source: op.source === 'yjs' ? 'yjs' : undefined,
+            });
             remainingPending[op.path] = { deleted: Boolean(op.deleted) };
           }
         }
       }
     }
 
-    // 4. Bi-directionally sync binary assets (`_assets/` <= 2 MB)
+    // 4. Bi-directionally sync binary assets (`_assets/` <= 2 MB) only when requested
     let nextAssetHashes = { ...syncState.lastAssetHashes };
-    if (tokenRes.token) {
+    if (tokenRes.token && includeAssets) {
       suppressWatchBriefly(900);
       const assetRes = await syncVaultAssets({
         vaultPath: activeVaultPath,
@@ -1004,6 +1400,9 @@ async function syncActiveTeamspace(options?: {
     });
 
     const now = Date.now();
+    if (includeMembers && includeAssets) {
+      lastFullReconcileAt = now;
+    }
     suppressWatchBriefly(500);
     await writeTeamConfig(
       activeVaultPath,
@@ -1014,7 +1413,7 @@ async function syncActiveTeamspace(options?: {
 
     if (localFilesTouched > 0 && mainWindow && !mainWindow.isDestroyed()) {
       clearVaultCache(activeVaultPath);
-      mainWindow.webContents.send('vault:changed');
+      mainWindow.webContents.send('vault:changed', touchedPaths);
     }
 
     void connectTeamspaceWebSocket();
@@ -1050,13 +1449,22 @@ async function syncActiveTeamspace(options?: {
     return errStatus;
   } finally {
     teamspaceSyncInFlight = false;
+    if (teamspaceSyncQueued) {
+      const next = teamspaceSyncQueued;
+      teamspaceSyncQueued = null;
+      void syncActiveTeamspace(next);
+    }
   }
 }
 
-function scheduleTeamspaceFilePush(relPath: string, deleted = false): void {
+function scheduleTeamspaceFilePush(
+  relPath: string,
+  deleted = false,
+  source?: 'yjs'
+): void {
   if (!relPath || activeVaultKind !== 'team') return;
   const cleanRel = relPath.replace(/\\/g, '/').replace(/^\/+/, '');
-  pendingSyncPushes.set(cleanRel, { deleted });
+  pendingSyncPushes.set(cleanRel, { deleted, source });
   // Persist queued path immediately so offline edits survive app restarts
   const targetVault = activeVaultPath;
   if (targetVault) {
@@ -1070,8 +1478,8 @@ function scheduleTeamspaceFilePush(relPath: string, deleted = false): void {
   if (teamspacePushTimer) clearTimeout(teamspacePushTimer);
   teamspacePushTimer = setTimeout(() => {
     teamspacePushTimer = null;
-    void syncActiveTeamspace();
-  }, 900);
+    void flushTeamspacePushes();
+  }, 150);
 }
 
 async function materializeApprovedTeamspaceVault(
@@ -1226,15 +1634,25 @@ function startTeamspaceBackgroundSync(): void {
   }
   void connectTeamspaceWebSocket();
   void syncApprovedTeamspacesToSavedVaults();
+  // Zero-waste polling loop: when WS is connected, skip 20s HTTP polling completely and only
+  // run a light safety-net reconcile every 5 minutes (saves ~95% of Cloudflare Free Tier quota!).
+  // When WS is disconnected, reconnect and fallback-poll every 15s until live socket returns.
   teamspaceSyncTimer = setInterval(() => {
-    void syncApprovedTeamspacesToSavedVaults();
-    if (activeVaultKind === 'team' && activeVaultPath && !teamspaceSyncInFlight) {
+    const now = Date.now();
+    if (activeVaultKind === 'team' && activeVaultPath) {
       if (!teamspaceWsConnected) {
         void connectTeamspaceWebSocket();
+        if (!teamspaceSyncInFlight) {
+          void syncActiveTeamspace({ includeMembers: false, includeAssets: false });
+        }
+      } else if (now - lastFullReconcileAt >= 300_000 && !teamspaceSyncInFlight) {
+        void syncApprovedTeamspacesToSavedVaults();
+        void syncActiveTeamspace({ includeMembers: true, includeAssets: true });
       }
-      void syncActiveTeamspace();
+    } else if (now - lastApprovedSpacesCheckAt >= 300_000) {
+      void syncApprovedTeamspacesToSavedVaults();
     }
-  }, 20_000);
+  }, 15_000);
 }
 
 async function syncAuthUserIntoLocalProfile(authUser: AuthUser): Promise<LocalUserProfile> {
@@ -1731,7 +2149,7 @@ function registerIpcHandlers() {
     async (
       _event,
       noteId: string,
-      payload: { content: string; frontmatter: NoteFrontmatter }
+      payload: { content: string; frontmatter: NoteFrontmatter; source?: 'yjs' }
     ) => {
       if (isExternalId(noteId)) {
         const absPath = fromExternalId(noteId);
@@ -1742,7 +2160,7 @@ function registerIpcHandlers() {
       }
       suppressWatchBriefly();
       const doc = await writeNote(activeVaultPath, noteId, payload);
-      scheduleTeamspaceFilePush(doc.id, false);
+      scheduleTeamspaceFilePush(doc.id, false, payload.source);
       return doc;
     }
   );
@@ -1867,23 +2285,47 @@ function registerIpcHandlers() {
       }
     ) => {
       suppressWatchBriefly();
-      return createDatabase(activeVaultPath, options);
+      const created = await createDatabase(activeVaultPath, options);
+      const syncPath = created.filePath || created.id;
+      if (syncPath.endsWith('.base')) {
+        scheduleTeamspaceFilePush(syncPath, false);
+      }
+      return created;
     }
   );
 
   ipcMain.handle('db:update-config', async (_event, config: DatabaseConfig) => {
     suppressWatchBriefly();
-    return updateDatabaseConfig(activeVaultPath, config);
+    const updated = await updateDatabaseConfig(activeVaultPath, config);
+    const syncPath = updated.filePath || updated.id;
+    if (syncPath.endsWith('.base')) {
+      scheduleTeamspaceFilePush(syncPath, false);
+    }
+    return updated;
   });
 
   ipcMain.handle('db:rename', async (_event, baseId: string, newName: string) => {
     suppressWatchBriefly();
-    return renameDatabase(activeVaultPath, baseId, newName);
+    const renamed = await renameDatabase(activeVaultPath, baseId, newName);
+    if (renamed) {
+      const nextPath = renamed.filePath || renamed.id;
+      if (baseId.endsWith('.base') && nextPath !== baseId) {
+        scheduleTeamspaceFilePush(baseId, true);
+      }
+      if (nextPath.endsWith('.base')) {
+        scheduleTeamspaceFilePush(nextPath, false);
+      }
+    }
+    return renamed;
   });
 
   ipcMain.handle('db:delete', async (_event, baseId: string) => {
     suppressWatchBriefly();
-    return deleteDatabase(activeVaultPath, baseId);
+    const ok = await deleteDatabase(activeVaultPath, baseId);
+    if (ok && baseId.endsWith('.base')) {
+      scheduleTeamspaceFilePush(baseId, true);
+    }
+    return ok;
   });
 
   ipcMain.handle('canvas:read', async (_event, canvasId: string) => {
@@ -1906,7 +2348,9 @@ function registerIpcHandlers() {
         return writeExternalCanvas(absPath, data);
       }
       suppressWatchBriefly();
-      return writeCanvas(activeVaultPath, canvasId, data);
+      const doc = await writeCanvas(activeVaultPath, canvasId, data);
+      scheduleTeamspaceFilePush(doc.id, false);
+      return doc;
     }
   );
 
@@ -1921,7 +2365,9 @@ function registerIpcHandlers() {
       }
     ) => {
       suppressWatchBriefly();
-      return createCanvas(activeVaultPath, options);
+      const created = await createCanvas(activeVaultPath, options);
+      scheduleTeamspaceFilePush(created.id, false);
+      return created;
     }
   );
 
@@ -1929,7 +2375,12 @@ function registerIpcHandlers() {
     'canvas:rename',
     async (_event, canvasId: string, newName: string) => {
       suppressWatchBriefly();
-      return renameCanvas(activeVaultPath, canvasId, newName);
+      const renamed = await renameCanvas(activeVaultPath, canvasId, newName);
+      if (renamed) {
+        if (renamed.id !== canvasId) scheduleTeamspaceFilePush(canvasId, true);
+        scheduleTeamspaceFilePush(renamed.id, false);
+      }
+      return renamed;
     }
   );
 
@@ -1938,9 +2389,12 @@ function registerIpcHandlers() {
     try {
       const absPath = resolveSafeAssetAbsPath(activeVaultPath, canvasId);
       await shell.trashItem(absPath);
+      scheduleTeamspaceFilePush(canvasId, true);
       return true;
     } catch {
-      return deleteCanvas(activeVaultPath, canvasId);
+      const ok = await deleteCanvas(activeVaultPath, canvasId);
+      if (ok) scheduleTeamspaceFilePush(canvasId, true);
+      return ok;
     }
   });
 
@@ -2470,7 +2924,24 @@ function registerIpcHandlers() {
     }
   });
 
-  ipcMain.handle('teamspace:sync-now', async () => syncActiveTeamspace());
+  ipcMain.handle(
+    'teamspace:yjs-send',
+    async (_event, message: TeamspaceYjsOutgoingMessage): Promise<boolean> => {
+      if (!teamspaceWs || !teamspaceWsConnected || teamspaceWs.readyState !== 1) {
+        return false;
+      }
+      try {
+        teamspaceWs.send(JSON.stringify(message));
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  );
+
+  ipcMain.handle('teamspace:sync-now', async () =>
+    syncActiveTeamspace({ includeMembers: true, includeAssets: true })
+  );
 
   ipcMain.handle('teamspace:sync-status', async (): Promise<TeamspaceSyncStatus> => {
     const ctx = await getActiveSpaceContext();
@@ -2865,7 +3336,7 @@ function registerIpcHandlers() {
       const buf = Buffer.from(cleanBase64, 'base64');
       const saved = await saveAssetBuffer(activeVaultPath, payload.fileName, buf);
       if (activeVaultKind === 'team') {
-        void syncActiveTeamspace();
+        void syncActiveTeamspace({ includeMembers: false, includeAssets: true });
       }
       return {
         ...saved,
@@ -2902,7 +3373,7 @@ function registerIpcHandlers() {
         buf
       );
       if (activeVaultKind === 'team') {
-        void syncActiveTeamspace();
+        void syncActiveTeamspace({ includeMembers: false, includeAssets: true });
       }
       return {
         ...saved,

@@ -306,9 +306,10 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   });
   const [historyVersion, setHistoryVersion] = useState(0);
 
-  // Sync when switching to another .canvas document
+  // Sync when switching to another .canvas document OR receiving live remote updates
   const canvasIdRef = useRef(canvas.id);
   const saveTimerRef = useRef<number | null>(null);
+  const lastLocalSaveAtRef = useRef<number>(0);
 
   useEffect(() => {
     if (canvasIdRef.current !== canvas.id) {
@@ -319,8 +320,20 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       setEditingNodeId(null);
       historyRef.current = { past: [], future: [] };
       setHistoryVersion((v) => v + 1);
+      return;
     }
-  }, [canvas.id, canvas.data]);
+    // Live realtime sync from remote Teamspace peers (skip while local save/edit is active)
+    if (saveTimerRef.current) return;
+    if (Date.now() - lastLocalSaveAtRef.current < 650) return;
+    setData((prev) => {
+      try {
+        if (JSON.stringify(prev) === JSON.stringify(canvas.data)) return prev;
+      } catch {
+        // fall through
+      }
+      return canvas.data;
+    });
+  }, [canvas.id, canvas.updatedAt, canvas.data]);
 
   // Debounced auto-save to disk (.canvas)
   const scheduleSave = useCallback(
@@ -328,8 +341,10 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
       const targetId = canvasIdRef.current;
       saveTimerRef.current = window.setTimeout(() => {
+        saveTimerRef.current = null;
+        lastLocalSaveAtRef.current = Date.now();
         void onSave(targetId, nextData);
-      }, 400);
+      }, 260);
     },
     [onSave]
   );

@@ -3,6 +3,7 @@ import type {
   ExternalOpenTarget,
   KalemAPI,
   TeamspaceSyncStatus,
+  TeamspaceYjsIncomingEvent,
   UpdateProgressEvent,
   VaultProfile,
 } from '../shared/types';
@@ -74,6 +75,18 @@ const api: KalemAPI = {
   getTeamspaceSyncStatus: () => ipcRenderer.invoke('teamspace:sync-status'),
   setTeamspacePresence: (activeNoteId) =>
     ipcRenderer.invoke('teamspace:set-presence', activeNoteId),
+  sendTeamspaceYjs: (message) =>
+    ipcRenderer.invoke('teamspace:yjs-send', message),
+  onTeamspaceYjsEvent: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: TeamspaceYjsIncomingEvent
+    ) => callback(payload);
+    ipcRenderer.on('teamspace:yjs-event', listener);
+    return () => {
+      ipcRenderer.removeListener('teamspace:yjs-event', listener);
+    };
+  },
   onTeamspaceStatusChanged: (callback) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
@@ -182,7 +195,10 @@ const api: KalemAPI = {
     };
   },
   onVaultChanged: (callback) => {
-    const listener = () => callback();
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      changedPaths?: string[]
+    ) => callback(changedPaths);
     ipcRenderer.on('vault:changed', listener);
     return () => {
       ipcRenderer.removeListener('vault:changed', listener);

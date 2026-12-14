@@ -8,6 +8,13 @@ import type {
 import type { EffectiveVaultIdentity } from '@shared/permissions';
 import type { InkToolSettings } from '@/lib/inkEngine';
 
+export interface TeamspaceCollabContext {
+  spaceId: string;
+  userId: string;
+  displayName: string;
+  color: string;
+}
+
 export interface WorkspaceContextValue {
   bases: BaseConfig[];
   notes: NoteSummary[];
@@ -15,6 +22,7 @@ export interface WorkspaceContextValue {
   currentUserHandle: string;
   readOnly?: boolean;
   vaultIdentity?: EffectiveVaultIdentity;
+  teamspaceCollab?: TeamspaceCollabContext | null;
   onOpenNote: (noteId: string) => void;
   onPeekNote: (noteId: string) => void;
   onOpenBase: (baseId: string) => void;

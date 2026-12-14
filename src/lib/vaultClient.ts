@@ -1356,6 +1356,8 @@ function createBrowserFallbackAPI(): KalemAPI {
     syncTeamspaceNow: async () => ({ connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] }),
     getTeamspaceSyncStatus: async () => ({ connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] }),
     setTeamspacePresence: async () => undefined,
+    sendTeamspaceYjs: async () => false,
+    onTeamspaceYjsEvent: () => () => {},
     onTeamspaceStatusChanged: () => () => {},
     getAuthState: async (): Promise<AuthState> => {
       const apiUrl =

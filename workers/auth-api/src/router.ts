@@ -22,7 +22,10 @@ export interface TeamspaceRoomStub {
     actorUserId: string,
     operations: SyncPushOperation[]
   ): Promise<SyncPushResponse>;
-  notifyMembersChanged(actorUserId: string): Promise<void>;
+  notifyMembersChanged(
+    actorUserId: string,
+    options?: { updatedUserId?: string; permission?: string; removedUserId?: string }
+  ): Promise<void>;
   listAssets?(): Promise<SyncAssetManifest[]>;
   getAsset?(assetPath: string): Promise<SyncAssetRecord | null>;
   putAsset?(
@@ -1506,7 +1509,8 @@ export async function handleServerlessRequest(
           .run();
 
         await env.TEAMSPACE_ROOM?.getByName(spaceId).notifyMembersChanged(
-          auth.identity.user_id
+          auth.identity.user_id,
+          { updatedUserId: targetUserId, permission: nextPerm }
         );
         return json({ ok: true, userId: targetUserId, permission: nextPerm, status: nextStatus });
       }
@@ -1553,7 +1557,8 @@ export async function handleServerlessRequest(
           .run();
 
         await env.TEAMSPACE_ROOM?.getByName(spaceId).notifyMembersChanged(
-          auth.identity.user_id
+          auth.identity.user_id,
+          { removedUserId: targetUserId }
         );
         return json({ ok: true, removed: true, userId: targetUserId, selfLeft: isSelf });
       }
@@ -1624,12 +1629,13 @@ export async function handleServerlessRequest(
         return json({ ok: true, spaceId, asset });
       }
 
-      // GET /v1/spaces/:spaceId/ws — live WebSocket sync & presence
+      // GET /v1/spaces/:spaceId/ws — live WebSocket sync, Yjs CRDT & presence
       if (method === 'GET' && subPath === 'ws') {
         const wsUrl = new URL(request.url);
         wsUrl.searchParams.set('userId', auth.identity.user_id);
         wsUrl.searchParams.set('displayName', auth.identity.display_name);
         wsUrl.searchParams.set('color', auth.identity.color);
+        wsUrl.searchParams.set('permission', myMembership.permission);
         return room.fetch(new Request(wsUrl.toString(), request));
       }
     }

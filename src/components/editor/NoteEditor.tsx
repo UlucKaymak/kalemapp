@@ -3,6 +3,8 @@ import { useEditor, EditorContent } from '@tiptap/react';
 import { TextSelection } from '@tiptap/pm/state';
 import { deleteTopLevelBlocks } from './blockOps';
 import StarterKit from '@tiptap/starter-kit';
+import Collaboration from '@tiptap/extension-collaboration';
+import CollaborationCursor from '@tiptap/extension-collaboration-cursor';
 import Placeholder from '@tiptap/extension-placeholder';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
@@ -63,6 +65,11 @@ import { PropertiesBar } from './PropertiesBar';
 import { AppIcon } from '@/components/common/AppIcon';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { InkLayer } from '@/components/common/InkLayer';
+import { getVaultClient } from '@/lib/vaultClient';
+import {
+  resolveCollaboratorHex,
+  TeamspaceYjsProvider,
+} from '@/lib/yjsCollabProvider';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
@@ -117,7 +124,12 @@ interface NoteEditorProps {
   compact?: boolean;
   inkActive?: boolean;
   onSetInkActive?: (active: boolean) => void;
-  onSave: (noteId: string, content: string, frontmatter: NoteFrontmatter) => Promise<void>;
+  onSave: (
+    noteId: string,
+    content: string,
+    frontmatter: NoteFrontmatter,
+    source?: 'yjs'
+  ) => Promise<void>;
   onSaveRaw: (noteId: string, raw: string) => Promise<void>;
   onRename: (noteId: string, newTitle: string) => Promise<void>;
   onDelete: (noteId: string) => Promise<void>;
@@ -195,6 +207,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     reportInkStrokeCount,
     onOpenMembers,
     readOnly = false,
+    teamspaceCollab = null,
   } = useWorkspace();
 
   const [titleInput, setTitleInput] = useState(note.title);
@@ -303,6 +316,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   useDismissable(Boolean(trigger), closeTrigger);
 
   const noteIdRef = useRef(note.id);
+  const noteContentRef = useRef(note.content);
   const frontmatterRef = useRef(frontmatter);
   const saveTimerRef = useRef<number | null>(null);
   const pendingSaveRef = useRef<(() => void) | null>(null);
@@ -313,14 +327,81 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const basesRef = useRef(bases);
   const membersRef = useRef(members);
   const suppressEditorChangeRef = useRef(false);
+  const isRemoteYjsUpdateRef = useRef(false);
+  const editorRef = useRef<ReturnType<typeof useEditor>>(null);
   const prevModeRef = useRef(mode);
 
+  noteContentRef.current = note.content;
   frontmatterRef.current = frontmatter;
   triggerRef.current = trigger;
   selectedIndexRef.current = selectedIndex;
   allNotesRef.current = allNotes;
   basesRef.current = bases;
   membersRef.current = members;
+
+  // Live Yjs CRDT collaboration session for Teamspace notes (Personal vaults stay 100% local)
+  const collabKey =
+    teamspaceCollab && !note.id.startsWith('ext:')
+      ? `${teamspaceCollab.spaceId}:${note.id}`
+      : null;
+  const [collabBundle, setCollabBundle] = useState<{
+    key: string;
+    provider: TeamspaceYjsProvider;
+  } | null>(null);
+  const activeCollabProvider =
+    collabKey && collabBundle?.key === collabKey ? collabBundle.provider : null;
+  const activeCollabProviderRef = useRef<TeamspaceYjsProvider | null>(null);
+  activeCollabProviderRef.current = activeCollabProvider;
+
+  useEffect(() => {
+    if (!collabKey || !teamspaceCollab) {
+      setCollabBundle(null);
+      return;
+    }
+    const client = getVaultClient();
+    if (!client.sendTeamspaceYjs || !client.onTeamspaceYjsEvent) {
+      setCollabBundle(null);
+      return;
+    }
+    const provider = new TeamspaceYjsProvider({
+      client,
+      notePath: note.id,
+      user: {
+        userId: teamspaceCollab.userId,
+        name: teamspaceCollab.displayName,
+        color: teamspaceCollab.color,
+      },
+      readOnly,
+      onSeedNeeded: () => {
+        const ed = editorRef.current;
+        if (!ed || ed.isDestroyed) return;
+        provider.runSeedTransaction(() => {
+          suppressEditorChangeRef.current = true;
+          ed.commands.setContent(markdownToHtml(noteContentRef.current), false);
+          suppressEditorChangeRef.current = false;
+        });
+      },
+      onRemoteUpdate: () => {
+        isRemoteYjsUpdateRef.current = true;
+        window.setTimeout(() => {
+          isRemoteYjsUpdateRef.current = false;
+        }, 0);
+      },
+    });
+    setCollabBundle({ key: collabKey, provider });
+    return () => {
+      provider.destroy();
+      setCollabBundle((prev) => (prev?.provider === provider ? null : prev));
+    };
+  }, [
+    collabKey,
+    note.id,
+    teamspaceCollab?.spaceId,
+    teamspaceCollab?.userId,
+    teamspaceCollab?.displayName,
+    teamspaceCollab?.color,
+    readOnly,
+  ]);
 
   const flushPendingSave = useCallback(() => {
     if (saveTimerRef.current) {
@@ -333,18 +414,20 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   }, []);
 
   const scheduleRichSave = useCallback(
-    (nextContent: string, nextFm: NoteFrontmatter) => {
+    (nextContent: string, nextFm: NoteFrontmatter, source?: 'yjs') => {
+      if (readOnly) return;
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
       const targetId = noteIdRef.current;
       const run = () => {
         pendingSaveRef.current = null;
         lastLocalSaveAtRef.current = Date.now();
-        void onSave(targetId, nextContent, nextFm);
+        void onSave(targetId, nextContent, nextFm, source);
       };
       pendingSaveRef.current = run;
-      saveTimerRef.current = window.setTimeout(run, 360);
+      // In Yjs mode, deltas stream every 100ms over WS; persist canonical .md snapshot gently (1100ms)
+      saveTimerRef.current = window.setTimeout(run, source === 'yjs' ? 1100 : 360);
     },
-    [onSave]
+    [onSave, readOnly]
   );
 
   const scheduleRawSave = useCallback(
@@ -484,14 +567,30 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     }
   }, []);
 
-  const editor = useEditor({
-    editable: !readOnly,
-    extensions: [
-      StarterKit.configure({
-        heading: { levels: [1, 2, 3] },
-        codeBlock: false,
-      }),
-      CodeBlockNode,
+  const editor = useEditor(
+    {
+      editable: !readOnly,
+      extensions: [
+        StarterKit.configure({
+          heading: { levels: [1, 2, 3] },
+          codeBlock: false,
+          ...(activeCollabProvider ? { history: false } : {}),
+        }),
+        ...(activeCollabProvider
+          ? [
+              Collaboration.configure({
+                document: activeCollabProvider.doc,
+              }),
+              CollaborationCursor.configure({
+                provider: activeCollabProvider,
+                user: {
+                  name: teamspaceCollab?.displayName || 'Member',
+                  color: resolveCollaboratorHex(teamspaceCollab?.color),
+                },
+              }),
+            ]
+          : []),
+        CodeBlockNode,
       Placeholder.configure({
         placeholder: ({ node, pos, editor: ed }) => {
           if (node.type.name === 'heading') return 'Başlık';
@@ -536,7 +635,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       ColumnsNode,
       ColumnNode,
     ],
-    content: markdownToHtml(note.content),
+    content: activeCollabProvider ? undefined : markdownToHtml(note.content),
     editorProps: {
       handleKeyDown: (view, event) => {
         const active = triggerRef.current;
@@ -994,14 +1093,36 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
       const md = tiptapDocToMarkdown(ed.state.doc);
       setRawText(serializeFrontmatter(frontmatterRef.current, md));
-      scheduleRichSave(md, frontmatterRef.current);
+      if (!isRemoteYjsUpdateRef.current) {
+        scheduleRichSave(
+          md,
+          frontmatterRef.current,
+          activeCollabProviderRef.current ? 'yjs' : undefined
+        );
+      }
       if (ed.isActive('table') && ed.view.hasFocus()) {
         window.requestAnimationFrame(() => syncActiveTableOverlay(ed));
       } else {
         setActiveTable(null);
       }
     },
-  });
+  },
+  [collabKey, activeCollabProvider]
+  );
+
+  editorRef.current = editor;
+
+  // Complete deferred Yjs seed if server replied before TipTap finished mounting
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || !activeCollabProvider) return;
+    if (activeCollabProvider.needsSeed) {
+      activeCollabProvider.runSeedTransaction(() => {
+        suppressEditorChangeRef.current = true;
+        editor.commands.setContent(markdownToHtml(noteContentRef.current), false);
+        suppressEditorChangeRef.current = false;
+      });
+    }
+  }, [editor, activeCollabProvider]);
 
   useEffect(() => {
     if (editor && editor.isEditable !== !readOnly) {
@@ -1039,7 +1160,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       window.setTimeout(() => titleInputRef.current?.focus(), 30);
     }
 
-    if (editor) {
+    if (editor && !activeCollabProvider) {
       const currentMd = tiptapDocToMarkdown(editor.state.doc).trim();
       const nextMd = note.content.trim();
       if (currentMd !== nextMd) {
@@ -1048,9 +1169,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         suppressEditorChangeRef.current = false;
       }
     }
-  }, [note.id, editor, flushPendingSave]);
+  }, [note.id, editor, activeCollabProvider, flushPendingSave]);
 
-  // Live sync when this same note is updated externally (e.g. Base table cell edit or Git pull)
+  // Live sync when this same note is updated externally (e.g. Base table cell edit, WS sync, or Git pull)
   useEffect(() => {
     if (pendingSaveRef.current) return;
     if (Date.now() - lastLocalSaveAtRef.current < 600) return;
@@ -1063,7 +1184,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     if (document.activeElement !== titleInputRef.current) {
       setTitleInput(note.title);
     }
-    if (editor && !editor.isFocused) {
+    if (editor && !activeCollabProvider && !editor.isFocused) {
       const currentMd = tiptapDocToMarkdown(editor.state.doc).trim();
       const nextMd = note.content.trim();
       if (currentMd !== nextMd) {
@@ -1073,7 +1194,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         setRawText(note.raw);
       }
     }
-  }, [note.updatedAt, note.frontmatter, note.title, note.content, note.raw, editor]);
+  }, [
+    note.updatedAt,
+    note.frontmatter,
+    note.title,
+    note.content,
+    note.raw,
+    editor,
+    activeCollabProvider,
+  ]);
 
   useEffect(() => {
     if (!editor || !editor.isActive('table')) return;

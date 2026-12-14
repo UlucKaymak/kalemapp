@@ -775,6 +775,21 @@ export type WindowMenuCommand =
   | 'close'
   | 'quit';
 
+export type TeamspaceYjsOutgoingMessage =
+  | { type: 'yjs:join'; path: string; baseHash?: string }
+  | { type: 'yjs:leave'; path: string }
+  | { type: 'yjs:seed'; path: string; baseHash: string; state: string }
+  | { type: 'yjs:update'; path: string; update: string }
+  | { type: 'yjs:awareness'; path: string; update: string };
+
+export type TeamspaceYjsIncomingEvent =
+  | { type: 'yjs:sync'; path: string; state: string; baseHash?: string }
+  | { type: 'yjs:seed-needed'; path: string; baseHash?: string }
+  | { type: 'yjs:update'; path: string; update: string; actorUserId?: string }
+  | { type: 'yjs:awareness'; path: string; update: string; userId?: string }
+  | { type: 'yjs:peer-left'; path: string; userId: string }
+  | { type: 'yjs:ws-reconnected' };
+
 export interface KalemAPI {
   platform: string;
   hasTitleBarOverlay?: boolean;
@@ -797,7 +812,7 @@ export interface KalemAPI {
   readNote: (noteId: string) => Promise<NoteDocument | null>;
   writeNote: (
     noteId: string,
-    payload: { content: string; frontmatter: NoteFrontmatter }
+    payload: { content: string; frontmatter: NoteFrontmatter; source?: 'yjs' }
   ) => Promise<NoteDocument>;
   writeNoteRaw: (noteId: string, raw: string) => Promise<NoteDocument>;
   createNote: (options: {
@@ -892,6 +907,10 @@ export interface KalemAPI {
   syncTeamspaceNow?: () => Promise<TeamspaceSyncStatus>;
   getTeamspaceSyncStatus?: () => Promise<TeamspaceSyncStatus>;
   setTeamspacePresence?: (activeNoteId?: string) => Promise<void>;
+  sendTeamspaceYjs?: (message: TeamspaceYjsOutgoingMessage) => Promise<boolean>;
+  onTeamspaceYjsEvent?: (
+    callback: (event: TeamspaceYjsIncomingEvent) => void
+  ) => () => void;
   onTeamspaceStatusChanged?: (
     callback: (status: TeamspaceSyncStatus) => void
   ) => () => void;
@@ -959,7 +978,7 @@ export interface KalemAPI {
   onVaultProfilesChanged?: (
     callback: (profiles: VaultProfile[]) => void
   ) => () => void;
-  onVaultChanged: (callback: () => void) => () => void;
+  onVaultChanged: (callback: (changedPaths?: string[]) => void) => () => void;
 }
 
 /** @deprecated Use KalemAPI */

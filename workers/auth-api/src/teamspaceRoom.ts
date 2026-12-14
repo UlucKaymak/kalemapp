@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import * as Y from 'yjs';
 import { sha256Hex } from './crypto';
 
 export interface SyncedFileRecord {
@@ -15,6 +16,8 @@ export interface SyncPushOperation {
   path: string;
   content?: string;
   deleted?: boolean;
+  /** 'yjs' when pushed as a canonical Markdown snapshot from an active Yjs editing session */
+  source?: 'yjs' | 'ws' | 'http';
 }
 
 export interface SyncSnapshotResponse {
@@ -65,8 +68,6 @@ interface StoredAssetRow extends StoredAssetManifestRow {
   data_base64: string;
 }
 
-const MAX_ASSET_BASE64_LEN = 2_800_000; // ~2 MB raw binary limit
-
 interface StoredFileRow {
   path: string;
   content: string;
@@ -78,11 +79,32 @@ interface StoredFileRow {
   [key: string]: SqlStorageValue;
 }
 
+interface StoredYjsRow {
+  path: string;
+  base_hash: string;
+  state_b64: string;
+  updated_at: number;
+  [key: string]: SqlStorageValue;
+}
+
 interface PeerAttachment {
   userId: string;
   displayName: string;
   color: string;
+  permission?: string;
   activeNoteId?: string;
+  yjsPath?: string;
+}
+
+const MAX_ASSET_BASE64_LEN = 2_800_000; // ~2 MB raw binary limit
+const MAX_INLINE_BROADCAST_BYTES = 262_144; // 256 KB inline WS broadcast cap
+const MAX_YJS_UPDATE_B64_LEN = 360_000; // ~270 KB single delta cap
+const MAX_YJS_DOC_B64_LEN = 1_400_000; // ~1 MB merged Yjs doc state cap
+
+function canEditPermission(permission?: string): boolean {
+  // Default true for legacy connections without explicit permission query param
+  if (!permission) return true;
+  return permission === 'owner' || permission === 'admin' || permission === 'editor';
 }
 
 function isSafeSyncPath(p: string): boolean {
@@ -106,14 +128,39 @@ function isSafeAssetPath(p: string): boolean {
   return /^_assets\/[a-z0-9._/@ -]+$/i.test(clean);
 }
 
+function base64ToUint8Array(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    out[i] = bin.charCodeAt(i);
+  }
+  return out;
+}
+
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  let bin = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+    bin += String.fromCharCode(...slice);
+  }
+  return btoa(bin);
+}
+
 /**
  * One SQLite-backed Durable Object per Teamspace (`!spc_<id>:<host>`).
- * Stores all synced text/markdown/base/canvas/member files with monotonic revisions
- * and broadcasts real-time updates + live cursor/presence via WebSocket Hibernation.
+ * Designed for Cloudflare Workers Free Plan ($0):
+ * - Uses WebSocket Hibernation + `setWebSocketAutoResponse('ping', 'pong')` (0 wakeups / 0 GB-s idle cost).
+ * - Pushes & broadcasts changed files inline over WebSocket (0 receiver HTTP requests; outgoing WS is free).
+ * - Hosts live Yjs CRDT collaborative note sessions & zero-storage Awareness cursors over the same single socket.
  */
 export class TeamspaceRoom extends DurableObject {
   constructor(ctx: DurableObjectState, env: Record<string, unknown>) {
     super(ctx, env);
+    // Zero-cost edge ping/pong keepalive without waking the Durable Object
+    if (typeof WebSocketRequestResponsePair !== 'undefined' && this.ctx.setWebSocketAutoResponse) {
+      this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+    }
     ctx.blockConcurrencyWhile(async () => {
       this.ctx.storage.sql.exec(`
         CREATE TABLE IF NOT EXISTS files (
@@ -142,6 +189,12 @@ export class TeamspaceRoom extends DurableObject {
           deleted INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS idx_assets_rev ON assets (rev);
+        CREATE TABLE IF NOT EXISTS yjs_docs (
+          path TEXT PRIMARY KEY,
+          base_hash TEXT NOT NULL,
+          state_b64 TEXT NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
       `);
     });
   }
@@ -184,12 +237,44 @@ export class TeamspaceRoom extends DurableObject {
     }
   }
 
+  private broadcastToYjsPath(
+    yjsPath: string,
+    event: Record<string, unknown>,
+    exclude?: WebSocket
+  ): void {
+    const payload = JSON.stringify(event);
+    for (const ws of this.ctx.getWebSockets()) {
+      if (exclude && ws === exclude) continue;
+      const att = ws.deserializeAttachment() as PeerAttachment | null;
+      if (att?.yjsPath !== yjsPath) continue;
+      try {
+        ws.send(payload);
+      } catch {
+        // ignore broken socket
+      }
+    }
+  }
+
+  private hasActiveYjsPeers(yjsPath: string, exclude?: WebSocket): boolean {
+    for (const ws of this.ctx.getWebSockets()) {
+      if (exclude && ws === exclude) continue;
+      const att = ws.deserializeAttachment() as PeerAttachment | null;
+      if (att?.yjsPath === yjsPath) return true;
+    }
+    return false;
+  }
+
   private listPresence(): PeerAttachment[] {
     const map = new Map<string, PeerAttachment>();
     for (const ws of this.ctx.getWebSockets()) {
       const att = ws.deserializeAttachment() as PeerAttachment | null;
       if (att?.userId) {
-        map.set(att.userId, att);
+        map.set(att.userId, {
+          userId: att.userId,
+          displayName: att.displayName,
+          color: att.color,
+          activeNoteId: att.activeNoteId,
+        });
       }
     }
     return Array.from(map.values());
@@ -216,13 +301,17 @@ export class TeamspaceRoom extends DurableObject {
     return { rev, files: rows.map((r) => this.mapRow(r)) };
   }
 
-  async pushChanges(
+  private async applyPushOperations(
     actorUserId: string,
-    operations: SyncPushOperation[]
+    operations: SyncPushOperation[],
+    excludeWs?: WebSocket,
+    defaultSource: 'ws' | 'http' = 'http'
   ): Promise<SyncPushResponse> {
     let rev = this.getCurrentRev();
     const now = Date.now();
     const applied: SyncPushResponse['applied'] = [];
+    const appliedRecords: SyncedFileRecord[] = [];
+    let inlineChars = 0;
 
     for (const op of operations.slice(0, 120)) {
       const cleanPath = String(op.path || '')
@@ -236,6 +325,7 @@ export class TeamspaceRoom extends DurableObject {
         throw new Error(`File "${cleanPath}" exceeds 512 KB sync limit.`);
       }
       const hash = deleted ? 'deleted' : await sha256Hex(content);
+      const source = op.source || defaultSource;
 
       // Skip no-op writes if content hash & deleted flag already match
       const existing = this.ctx.storage.sql
@@ -271,23 +361,97 @@ export class TeamspaceRoom extends DurableObject {
         now,
         deleted ? 1 : 0
       );
+
+      // Keep yjs_docs consistent with canonical Markdown writes
+      if (deleted) {
+        this.ctx.storage.sql.exec('DELETE FROM yjs_docs WHERE path = ?', cleanPath);
+      } else if (source === 'yjs') {
+        this.ctx.storage.sql.exec(
+          'UPDATE yjs_docs SET base_hash = ?, updated_at = ? WHERE path = ?',
+          hash,
+          now,
+          cleanPath
+        );
+      } else if (!this.hasActiveYjsPeers(cleanPath)) {
+        // Non-Yjs edit while nobody has a live Yjs room open -> clear stale Yjs cache so next open re-seeds cleanly
+        this.ctx.storage.sql.exec('DELETE FROM yjs_docs WHERE path = ?', cleanPath);
+      }
+
       applied.push({ path: cleanPath, rev, hash, deleted });
+      const record: SyncedFileRecord = {
+        path: cleanPath,
+        content,
+        hash,
+        rev,
+        updatedBy: actorUserId,
+        updatedAt: now,
+        deleted,
+      };
+      appliedRecords.push(record);
+      inlineChars += content.length + cleanPath.length + 128;
     }
 
     if (applied.length > 0) {
       this.setCurrentRev(rev);
-      this.broadcast({
-        type: 'sync:changed',
-        rev,
-        actorUserId,
-        paths: applied.map((a) => a.path),
-      });
+      if (inlineChars <= MAX_INLINE_BROADCAST_BYTES) {
+        // Inline broadcast: receiving clients write straight to disk with 0 HTTP requests!
+        this.broadcast(
+          {
+            type: 'sync:files',
+            rev,
+            actorUserId,
+            files: appliedRecords,
+          },
+          excludeWs
+        );
+      } else {
+        // Large batch fallback: clients pull delta via HTTP /changes
+        this.broadcast(
+          {
+            type: 'sync:changed',
+            rev,
+            actorUserId,
+            paths: applied.map((a) => a.path),
+          },
+          excludeWs
+        );
+      }
     }
 
     return { rev, applied };
   }
 
-  async notifyMembersChanged(actorUserId: string): Promise<void> {
+  async pushChanges(
+    actorUserId: string,
+    operations: SyncPushOperation[]
+  ): Promise<SyncPushResponse> {
+    return this.applyPushOperations(actorUserId, operations, undefined, 'http');
+  }
+
+  async notifyMembersChanged(
+    actorUserId: string,
+    options?: { updatedUserId?: string; permission?: string; removedUserId?: string }
+  ): Promise<void> {
+    if (options?.removedUserId) {
+      for (const ws of this.ctx.getWebSockets()) {
+        const att = ws.deserializeAttachment() as PeerAttachment | null;
+        if (att?.userId === options.removedUserId) {
+          try {
+            ws.close(4003, 'Removed from teamspace');
+          } catch {
+            // ignore
+          }
+        }
+      }
+    } else if (options?.updatedUserId && options?.permission) {
+      for (const ws of this.ctx.getWebSockets()) {
+        const att = ws.deserializeAttachment() as PeerAttachment | null;
+        if (att?.userId === options.updatedUserId) {
+          ws.serializeAttachment({ ...att, permission: options.permission });
+        }
+      }
+    }
+
     this.broadcast({
       type: 'members:changed',
       actorUserId,
@@ -393,10 +557,11 @@ export class TeamspaceRoom extends DurableObject {
     );
     this.setCurrentRev(rev);
     this.broadcast({
-      type: 'sync:changed',
+      type: 'asset:changed',
       rev,
       actorUserId,
-      paths: [cleanPath],
+      path: cleanPath,
+      deleted,
     });
     return {
       rev,
@@ -423,6 +588,7 @@ export class TeamspaceRoom extends DurableObject {
       userId: url.searchParams.get('userId') || 'unknown',
       displayName: url.searchParams.get('displayName') || 'Member',
       color: url.searchParams.get('color') || 'terracotta',
+      permission: url.searchParams.get('permission') || undefined,
     };
 
     const pair = new WebSocketPair();
@@ -448,6 +614,11 @@ export class TeamspaceRoom extends DurableObject {
     message: string | ArrayBuffer
   ): Promise<void> {
     if (typeof message !== 'string') return;
+    if (message === 'ping') {
+      ws.send('pong');
+      return;
+    }
+
     let parsed: Record<string, unknown>;
     try {
       parsed = JSON.parse(message) as Record<string, unknown>;
@@ -455,27 +626,28 @@ export class TeamspaceRoom extends DurableObject {
       return;
     }
 
+    const att = (ws.deserializeAttachment() as PeerAttachment | null) || {
+      userId: 'unknown',
+      displayName: 'Member',
+      color: 'terracotta',
+    };
+
     if (parsed.type === 'ping') {
       ws.send(JSON.stringify({ type: 'pong', rev: this.getCurrentRev() }));
       return;
     }
 
     if (parsed.type === 'presence:update') {
-      const current = (ws.deserializeAttachment() as PeerAttachment | null) || {
-        userId: 'unknown',
-        displayName: 'Member',
-        color: 'terracotta',
-      };
       const updated: PeerAttachment = {
-        ...current,
+        ...att,
         displayName:
           typeof parsed.displayName === 'string' && parsed.displayName.trim()
             ? parsed.displayName.trim().slice(0, 64)
-            : current.displayName,
+            : att.displayName,
         color:
           typeof parsed.color === 'string' && parsed.color.trim()
             ? parsed.color.trim().slice(0, 24)
-            : current.color,
+            : att.color,
         activeNoteId:
           typeof parsed.activeNoteId === 'string'
             ? parsed.activeNoteId.slice(0, 260)
@@ -483,14 +655,284 @@ export class TeamspaceRoom extends DurableObject {
       };
       ws.serializeAttachment(updated);
       this.broadcast({ type: 'presence:list', peers: this.listPresence() });
+      return;
+    }
+
+    // Direct WebSocket file push (20 incoming WS msgs = 1 DO request; 0 receiver HTTP requests!)
+    if (parsed.type === 'sync:push') {
+      const requestId = typeof parsed.requestId === 'string' ? parsed.requestId : undefined;
+      if (!canEditPermission(att.permission)) {
+        ws.send(
+          JSON.stringify({
+            type: 'sync:ack',
+            requestId,
+            ok: false,
+            error: 'Viewers cannot push changes.',
+          })
+        );
+        return;
+      }
+      const ops = Array.isArray(parsed.operations)
+        ? (parsed.operations as SyncPushOperation[])
+        : [];
+      try {
+        const res = await this.applyPushOperations(att.userId, ops, ws, 'ws');
+        ws.send(
+          JSON.stringify({
+            type: 'sync:ack',
+            requestId,
+            ok: true,
+            rev: res.rev,
+            applied: res.applied,
+          })
+        );
+      } catch (err) {
+        ws.send(
+          JSON.stringify({
+            type: 'sync:ack',
+            requestId,
+            ok: false,
+            error: err instanceof Error ? err.message : 'Push failed.',
+          })
+        );
+      }
+      return;
+    }
+
+    // --- Yjs CRDT Live Collaborative Editing ---
+    if (parsed.type === 'yjs:join') {
+      const cleanPath = String(parsed.path || '')
+        .replace(/\\/g, '/')
+        .replace(/^\/+/, '');
+      if (!isSafeSyncPath(cleanPath)) return;
+
+      const prevYjsPath = att.yjsPath;
+      if (prevYjsPath && prevYjsPath !== cleanPath) {
+        this.broadcastToYjsPath(
+          prevYjsPath,
+          { type: 'yjs:peer-left', path: prevYjsPath, userId: att.userId },
+          ws
+        );
+      }
+
+      ws.serializeAttachment({
+        ...att,
+        activeNoteId: cleanPath,
+        yjsPath: cleanPath,
+      });
+      this.broadcast({ type: 'presence:list', peers: this.listPresence() });
+
+      const yjsRow = this.ctx.storage.sql
+        .exec<StoredYjsRow>(
+          'SELECT path, base_hash, state_b64, updated_at FROM yjs_docs WHERE path = ? LIMIT 1',
+          cleanPath
+        )
+        .toArray()[0];
+      const fileRow = this.ctx.storage.sql
+        .exec<{ hash: string; deleted: number }>(
+          'SELECT hash, deleted FROM files WHERE path = ? LIMIT 1',
+          cleanPath
+        )
+        .toArray()[0];
+      const activeFileHash = fileRow && !fileRow.deleted ? fileRow.hash : '';
+      const otherPeersInDoc = this.hasActiveYjsPeers(cleanPath, ws);
+
+      if (
+        yjsRow &&
+        (otherPeersInDoc || !activeFileHash || yjsRow.base_hash === activeFileHash)
+      ) {
+        ws.send(
+          JSON.stringify({
+            type: 'yjs:sync',
+            path: cleanPath,
+            state: yjsRow.state_b64,
+            baseHash: yjsRow.base_hash,
+          })
+        );
+      } else {
+        ws.send(
+          JSON.stringify({
+            type: 'yjs:seed-needed',
+            path: cleanPath,
+            baseHash: activeFileHash || String(parsed.baseHash || ''),
+          })
+        );
+      }
+      return;
+    }
+
+    if (parsed.type === 'yjs:leave') {
+      const targetPath =
+        String(parsed.path || '')
+          .replace(/\\/g, '/')
+          .replace(/^\/+/, '') || att.yjsPath;
+      if (att.yjsPath) {
+        const leftPath = att.yjsPath;
+        ws.serializeAttachment({ ...att, yjsPath: undefined });
+        if (!targetPath || targetPath === leftPath) {
+          this.broadcastToYjsPath(
+            leftPath,
+            { type: 'yjs:peer-left', path: leftPath, userId: att.userId },
+            ws
+          );
+        }
+      }
+      return;
+    }
+
+    if (parsed.type === 'yjs:seed') {
+      const cleanPath = String(parsed.path || '')
+        .replace(/\\/g, '/')
+        .replace(/^\/+/, '');
+      const stateB64 = typeof parsed.state === 'string' ? parsed.state : '';
+      const baseHash = typeof parsed.baseHash === 'string' ? parsed.baseHash.slice(0, 128) : '';
+      if (!isSafeSyncPath(cleanPath) || !stateB64 || stateB64.length > MAX_YJS_DOC_B64_LEN) {
+        return;
+      }
+
+      const now = Date.now();
+      // Atomic single-winner seed: if a concurrent peer seeded 1ms earlier, existing state wins!
+      this.ctx.storage.sql.exec(
+        `INSERT OR IGNORE INTO yjs_docs (path, base_hash, state_b64, updated_at)
+         VALUES (?, ?, ?, ?)`,
+        cleanPath,
+        baseHash,
+        stateB64,
+        now
+      );
+
+      const authoritative = this.ctx.storage.sql
+        .exec<StoredYjsRow>(
+          'SELECT path, base_hash, state_b64, updated_at FROM yjs_docs WHERE path = ? LIMIT 1',
+          cleanPath
+        )
+        .toArray()[0];
+      if (!authoritative) return;
+
+      if (authoritative.state_b64 === stateB64) {
+        // Our seed won -> notify any other peers already joined on this path
+        this.broadcastToYjsPath(
+          cleanPath,
+          {
+            type: 'yjs:sync',
+            path: cleanPath,
+            state: authoritative.state_b64,
+            baseHash: authoritative.base_hash,
+          },
+          ws
+        );
+      } else {
+        // Another peer won the race -> send canonical state back so we never duplicate content
+        ws.send(
+          JSON.stringify({
+            type: 'yjs:sync',
+            path: cleanPath,
+            state: authoritative.state_b64,
+            baseHash: authoritative.base_hash,
+          })
+        );
+      }
+      return;
+    }
+
+    if (parsed.type === 'yjs:update') {
+      if (!canEditPermission(att.permission)) return;
+      const cleanPath = String(parsed.path || '')
+        .replace(/\\/g, '/')
+        .replace(/^\/+/, '');
+      const updateB64 = typeof parsed.update === 'string' ? parsed.update : '';
+      if (!isSafeSyncPath(cleanPath) || !updateB64 || updateB64.length > MAX_YJS_UPDATE_B64_LEN) {
+        return;
+      }
+
+      try {
+        const updateBytes = base64ToUint8Array(updateB64);
+        const existing = this.ctx.storage.sql
+          .exec<StoredYjsRow>(
+            'SELECT path, base_hash, state_b64, updated_at FROM yjs_docs WHERE path = ? LIMIT 1',
+            cleanPath
+          )
+          .toArray()[0];
+
+        let mergedB64 = updateB64;
+        let baseHash = existing?.base_hash || '';
+        if (existing?.state_b64) {
+          const prevBytes = base64ToUint8Array(existing.state_b64);
+          const merged = Y.mergeUpdates([prevBytes, updateBytes]);
+          mergedB64 = uint8ArrayToBase64(merged);
+        }
+        if (mergedB64.length > MAX_YJS_DOC_B64_LEN) {
+          // Compact via fresh Y.Doc if update history grew large
+          const tempDoc = new Y.Doc();
+          Y.applyUpdate(tempDoc, base64ToUint8Array(mergedB64));
+          mergedB64 = uint8ArrayToBase64(Y.encodeStateAsUpdate(tempDoc));
+          tempDoc.destroy();
+        }
+
+        const now = Date.now();
+        this.ctx.storage.sql.exec(
+          `INSERT INTO yjs_docs (path, base_hash, state_b64, updated_at)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(path) DO UPDATE SET
+             state_b64 = excluded.state_b64,
+             updated_at = excluded.updated_at`,
+          cleanPath,
+          baseHash,
+          mergedB64,
+          now
+        );
+
+        this.broadcastToYjsPath(
+          cleanPath,
+          {
+            type: 'yjs:update',
+            path: cleanPath,
+            update: updateB64,
+            actorUserId: att.userId,
+          },
+          ws
+        );
+      } catch {
+        // Ignore malformed Yjs binary frames
+      }
+      return;
+    }
+
+    // Live cursors & selection awareness — pure in-memory relay (0 SQLite writes!)
+    if (parsed.type === 'yjs:awareness') {
+      const cleanPath = String(parsed.path || '')
+        .replace(/\\/g, '/')
+        .replace(/^\/+/, '');
+      const updateB64 = typeof parsed.update === 'string' ? parsed.update : '';
+      if (!isSafeSyncPath(cleanPath) || !updateB64 || updateB64.length > 32_768) {
+        return;
+      }
+      this.broadcastToYjsPath(
+        cleanPath,
+        {
+          type: 'yjs:awareness',
+          path: cleanPath,
+          update: updateB64,
+          userId: att.userId,
+        },
+        ws
+      );
     }
   }
 
   override async webSocketClose(ws: WebSocket): Promise<void> {
+    const att = ws.deserializeAttachment() as PeerAttachment | null;
     try {
       ws.close();
     } catch {
       // ignore
+    }
+    if (att?.yjsPath) {
+      this.broadcastToYjsPath(
+        att.yjsPath,
+        { type: 'yjs:peer-left', path: att.yjsPath, userId: att.userId },
+        ws
+      );
     }
     this.broadcast({ type: 'presence:list', peers: this.listPresence() }, ws);
   }

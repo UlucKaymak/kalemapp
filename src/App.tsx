@@ -1245,22 +1245,56 @@ export const App: React.FC = () => {
       sessionRestoredRef.current = index.vaultPath;
     })();
 
-    const unsubscribe = client.onVaultChanged(async () => {
+    const unsubscribe = client.onVaultChanged(async (changedPaths) => {
       const index = await client.scanVault();
       if (!mounted) return;
       setVault(index);
       appendLog(`Harici dosya değişikliği senkronlandı (${index.notes.length} not)`);
 
-      // Refresh any currently loaded open notes whose mtime changed on disk (external edit / Git pull)
+      const changedSet =
+        changedPaths && changedPaths.length > 0 ? new Set(changedPaths) : null;
+
+      // Refresh any currently loaded open notes whose mtime changed on disk (WS sync / external edit / Git pull)
       setLoadedNotes((prev) => {
         const idsToCheck = Object.keys(prev);
         for (const id of idsToCheck) {
           const summary = index.notes.find((n) => n.id === id);
-          if (summary && summary.updatedAt > prev[id].updatedAt) {
+          if (
+            summary &&
+            (summary.updatedAt > prev[id].updatedAt ||
+              (changedSet && changedSet.has(id)))
+          ) {
             void client.readNote(id).then((fresh) => {
               if (!mounted || !fresh) return;
               setLoadedNotes((curr) =>
-                curr[id] && fresh.updatedAt > curr[id].updatedAt
+                curr[id] &&
+                (fresh.updatedAt >= curr[id].updatedAt ||
+                  (changedSet && changedSet.has(id)))
+                  ? { ...curr, [id]: fresh }
+                  : curr
+              );
+            });
+          }
+        }
+        return prev;
+      });
+
+      // Refresh any currently loaded open canvases updated by remote Teamspace peers
+      setLoadedCanvases((prev) => {
+        const idsToCheck = Object.keys(prev);
+        for (const id of idsToCheck) {
+          const summary = index.canvases.find((c) => c.id === id);
+          if (
+            summary &&
+            (summary.updatedAt > prev[id].updatedAt ||
+              (changedSet && changedSet.has(id)))
+          ) {
+            void client.readCanvas(id).then((fresh) => {
+              if (!mounted || !fresh) return;
+              setLoadedCanvases((curr) =>
+                curr[id] &&
+                (fresh.updatedAt >= curr[id].updatedAt ||
+                  (changedSet && changedSet.has(id)))
                   ? { ...curr, [id]: fresh }
                   : curr
               );
@@ -1535,7 +1569,12 @@ export const App: React.FC = () => {
   ]);
 
   const handleSaveNote = useCallback(
-    async (noteId: string, content: string, frontmatter: NoteFrontmatter) => {
+    async (
+      noteId: string,
+      content: string,
+      frontmatter: NoteFrontmatter,
+      source?: 'yjs'
+    ) => {
       if (!noteId.startsWith('ext::') && !canEditContentRef.current) return;
       const stampedFrontmatter = noteId.startsWith('ext::')
         ? frontmatter
@@ -1547,6 +1586,7 @@ export const App: React.FC = () => {
       const updated = await client.writeNote(noteId, {
         content,
         frontmatter: stampedFrontmatter,
+        source,
       });
       setLoadedNotes((prev) => ({ ...prev, [noteId]: updated }));
       const syncTab = (list: EditorTab[]) =>
@@ -2781,6 +2821,36 @@ export const App: React.FC = () => {
     [client]
   );
 
+  const teamspaceCollab = useMemo(() => {
+    if (vaultKind !== 'team' || !vault?.teamConfig?.spaceId) return null;
+    const uid = deviceIdentity?.userId || userProfile?.userId || 'local';
+    const name =
+      userProfile?.displayName ||
+      vaultIdentity.member?.name ||
+      effectiveAuthorHandle ||
+      'Member';
+    const color =
+      userProfile?.color ||
+      vaultIdentity.member?.color ||
+      'terracotta';
+    return {
+      spaceId: vault.teamConfig.spaceId,
+      userId: uid,
+      displayName: name,
+      color,
+    };
+  }, [
+    vaultKind,
+    vault?.teamConfig?.spaceId,
+    deviceIdentity?.userId,
+    userProfile?.userId,
+    userProfile?.displayName,
+    userProfile?.color,
+    vaultIdentity.member?.name,
+    vaultIdentity.member?.color,
+    effectiveAuthorHandle,
+  ]);
+
   const workspaceCtxValue = useMemo(
     () => ({
       bases: vault?.bases || [],
@@ -2789,6 +2859,7 @@ export const App: React.FC = () => {
       currentUserHandle: effectiveAuthorHandle,
       readOnly: vaultIdentity.isReadOnly,
       vaultIdentity,
+      teamspaceCollab,
       onOpenNote: openNote,
       onPeekNote: openPeekNote,
       onOpenBase: (baseId: string) => openDatabase(baseId),
@@ -2813,6 +2884,7 @@ export const App: React.FC = () => {
       vault,
       effectiveAuthorHandle,
       vaultIdentity,
+      teamspaceCollab,
       openNote,
       openPeekNote,
       openDatabase,

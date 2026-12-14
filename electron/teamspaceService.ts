@@ -599,7 +599,12 @@ export async function pushRemoteFiles(
   apiUrl: string,
   token: string,
   spaceId: string,
-  operations: Array<{ path: string; content?: string; deleted?: boolean }>
+  operations: Array<{
+    path: string;
+    content?: string;
+    deleted?: boolean;
+    source?: 'yjs' | 'ws' | 'http';
+  }>
 ): Promise<{ ok: boolean; rev?: number; appliedCount?: number; error?: string }> {
   if (operations.length === 0) return { ok: true, appliedCount: 0 };
   const res = await hsFetchJson<{

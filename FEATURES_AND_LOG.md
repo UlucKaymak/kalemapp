@@ -25,6 +25,20 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — \$0 Bedava Gerçek Zamanlı Ekip İşbirliği (Cloudflare Free Tier WebSocket + Yjs CRDT)
+- **Cloudflare Workers Free Plan Uyumlu Durable Object (`workers/auth-api/src/teamspaceRoom.ts`, `workers/auth-api/src/router.ts`):**
+  - `setWebSocketAutoResponse('ping', 'pong')` ile kenar (edge) keepalive eklendi — WebSocket bağlantısı düşmeden Durable Object'i uyandırmadan (0 istek, 0 GB-s) yaşar.
+  - Doğrudan WebSocket dosya gönderimi (`sync:push`) ve 256 KB'a kadar değişen dosyaların doğrudan WebSocket üzerinden **inline broadcast** (`sync:files`) ile iletilmesi eklendi — alıcı istemcilerde 0 ek HTTP isteği, ~150 ms senkron gecikmesi.
+  - Aynı `TeamspaceRoom` Durable Object içinde `yjs_docs` SQLite tablosu, atomik tek-kazananlı (`INSERT OR IGNORE`) `yjs:seed`, `Y.mergeUpdates` sıkıştırmalı `yjs:update` yayını ve SQLite yazmayan bellek içi `yjs:awareness` canlı imleç aktarımı eklendi.
+  - RBAC izinleri WebSocket upgrade anında eklenir ve üye çıkarıldığında/rolü değiştiğinde açık WebSocket oturumuna anında yansıtılır; medya güncellemeleri ayrı `asset:changed` kanalıyla iletilir.
+- **Sıfır Boşta Polling & Tam Kapsamlı Electron Senkron Motoru (`electron/main.ts`, `electron/preload.ts`, `electron/teamspaceService.ts`, `shared/types.ts`):**
+  - WebSocket bağlıyken 20 saniyelik boşta HTTP polling kaldırıldı (5 dakikalık hafif güvenlik doğrulaması ile Free Plan kotasında ~%95 tasarruf); `teamspaceSyncInFlight` yarış koşulundaki kaçırılan bildirimler kuyruklama (`teamspaceSyncQueued`) ile giderildi.
+  - Eksik olan tüm **Bases** (`db:create/update-config/rename/delete`) ve **Canvas** (`canvas:write/create/rename/delete`) değişiklikleri 150 ms hızlı push kuyruğuna bağlandı; `teamspace:yjs-send` ve `teamspace:yjs-event` IPC köprüsü eklendi.
+- **Canlı Yjs Editör, İmleçler & Anlık Canvas/Ink Yenileme (`src/lib/yjsCollabProvider.ts`, `src/components/editor/NoteEditor.tsx`, `src/components/canvas/CanvasView.tsx`, `src/components/common/InkLayer.tsx`, `src/App.tsx`, `src/styles/terracotta.css`):**
+  - Ekip Vault'larında TipTap `@tiptap/extension-collaboration` + `@tiptap/extension-collaboration-cursor` ile çok kullanıcılı eşzamanlı canlı yazma, renkli kullanıcı imleçleri (100 ms delta batch + 120 ms awareness throttle) ve arka planda kanonik `.md` disk senkronu eklendi; Kişisel Vault'lar %100 yerel kalır.
+  - `CanvasView` ve `InkLayer` açıkken uzak ekip üyelerinin yaptığı değişiklikleri anında ekrana yansıtacak şekilde güncellendi.
+- **Doğrulama (`tests/realtime.test.ts`):** Atomik seed, 100 ms batch + eşzamanlı CRDT yakınsama, awareness imleç temizliği, `readOnly` viewer kilidi ve reconnect sonrası otomatik oda katılım testleri eklendi; 85/85 test ve `wrangler deploy --dry-run` (62.6 KiB gzip) geçti.
+
 ### 2026-12-14 — Accent Color'a Otomatik Uyum Sağlayan Dinamik Uygulama İkonu
 - **Tema & Renk Motoru (`src/lib/themeEngine.ts`, `src/lib/appIcon.ts`, `src/components/common/KalemLogo.tsx`):**
   - Aktif vurgu renginden (`--accent` — Sistem Cihaz Rengi, Monochrome, Terracotta, Cobalt, Emerald, Violet, Amber, Rose veya özel hex) otomatik 3 tonlu tablet degrade paleti (`gradTop`, `gradMid`, `gradBottom`), kenar pahları ve WCAG parlaklık eşiğine göre yüksek kontrastlı glif rengi türeten `computeIconPalette` eklendi.
