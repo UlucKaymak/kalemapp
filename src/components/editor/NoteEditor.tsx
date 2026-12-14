@@ -1954,11 +1954,79 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     }
   }, [mode, editor, rawText]);
 
+  // Apply frontmatter Undo/Redo immediately even within the local-save cooldown window
+  useEffect(() => {
+    const onFrontmatterReplayed = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{
+          noteId: string;
+          frontmatter: NoteFrontmatter;
+          raw: string;
+        }>
+      ).detail;
+      if (!detail || detail.noteId !== noteIdRef.current) return;
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      pendingSaveRef.current = null;
+      frontmatterRef.current = detail.frontmatter;
+      setFrontmatter(detail.frontmatter);
+      setRawText(detail.raw);
+    };
+    window.addEventListener('kalemlique:frontmatter-replayed', onFrontmatterReplayed);
+    return () => {
+      window.removeEventListener('kalemlique:frontmatter-replayed', onFrontmatterReplayed);
+    };
+  }, []);
+
+  // Route macOS/Windows menu Edit -> Undo/Redo to focused TipTap (local & Yjs collab)
+  useEffect(() => {
+    const onEditHistory = (event: Event) => {
+      const custom = event as CustomEvent<{
+        direction: 'undo' | 'redo';
+        topFrontmatterNoteId?: string;
+        allowFrontmatterFallback?: boolean;
+      }>;
+      if (custom.defaultPrevented) return;
+      if (!editor || !editor.isFocused) return;
+      const dir = custom.detail?.direction;
+      if (dir !== 'undo' && dir !== 'redo') return;
+      const handled =
+        dir === 'undo' ? editor.commands.undo() : editor.commands.redo();
+      if (handled) {
+        custom.preventDefault();
+        return;
+      }
+      if (custom.detail?.topFrontmatterNoteId === noteIdRef.current) {
+        custom.detail.allowFrontmatterFallback = true;
+      } else {
+        custom.preventDefault();
+      }
+    };
+    window.addEventListener('kalemlique:edit-history', onEditHistory);
+    return () => {
+      window.removeEventListener('kalemlique:edit-history', onEditHistory);
+    };
+  }, [editor]);
+
   const handleFrontmatterChange = (nextFm: NoteFrontmatter) => {
     setFrontmatter(nextFm);
+    frontmatterRef.current = nextFm;
     const md = editor ? tiptapDocToMarkdown(editor.state.doc) : note.content;
     setRawText(serializeFrontmatter(nextFm, md));
-    scheduleRichSave(
+    if (readOnly) return;
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    pendingSaveRef.current = null;
+    const now = Date.now();
+    lastLocalSaveAtRef.current = now;
+    setLastEditedAt(now);
+    const targetId = noteIdRef.current;
+    void onSave(
+      targetId,
       md,
       nextFm,
       activeCollabProviderRef.current ? 'yjs' : undefined

@@ -144,6 +144,13 @@ import {
   isExternalFileDrag,
 } from '@/lib/externalDrop';
 import {
+  FrontmatterUndoStack,
+  applyFrontmatterDeltas,
+  computeFrontmatterDeltas,
+  formatFrontmatterHistoryToast,
+  isTextEditableElement,
+} from '@/lib/frontmatterUndo';
+import {
   FilePlus,
   FolderPlus,
   LayoutDashboard,
@@ -365,6 +372,14 @@ export const App: React.FC = () => {
   >(null);
   const [splitRatio, setSplitRatio] = useState<number>(50);
   const [loadedNotes, setLoadedNotes] = useState<Record<string, NoteDocument>>({});
+  const loadedNotesRef = useRef<Record<string, NoteDocument>>({});
+  loadedNotesRef.current = loadedNotes;
+  const frontmatterUndoStackRef = useRef<FrontmatterUndoStack>(
+    new FrontmatterUndoStack(50)
+  );
+  const isReplayingFrontmatterHistoryRef = useRef(false);
+  const pendingFrontmatterByNoteRef = useRef<Record<string, NoteFrontmatter>>({});
+  const handleEditHistoryActionRef = useRef<(direction: 'undo' | 'redo') => void>(() => {});
   const [loadedCanvases, setLoadedCanvases] = useState<Record<string, CanvasDocument>>({});
   const [peekNoteId, setPeekNoteId] = useState<string | null>(null);
   const [editorMode, setEditorMode] = useState<'rich' | 'source'>('rich');
@@ -1921,6 +1936,28 @@ export const App: React.FC = () => {
       const key = e.key.toLowerCase();
       const code = e.code;
 
+      // Global Undo / Redo fallback (browser mode & Ctrl+Shift+Z on Windows/Linux)
+      // when focus is not in a text input / contentEditable element.
+      if ((key === 'z' || code === 'KeyZ') && !e.altKey) {
+        if (!isTextEditableElement(document.activeElement)) {
+          e.preventDefault();
+          handleEditHistoryActionRef.current(e.shiftKey ? 'redo' : 'undo');
+        }
+        return;
+      }
+      if (
+        (key === 'y' || code === 'KeyY') &&
+        !e.shiftKey &&
+        !e.altKey &&
+        !(typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent))
+      ) {
+        if (!isTextEditableElement(document.activeElement)) {
+          e.preventDefault();
+          handleEditHistoryActionRef.current('redo');
+        }
+        return;
+      }
+
       if ((key === 'p' || code === 'KeyP') && e.shiftKey && !e.altKey) {
         e.preventDefault();
         openCommandPalette();
@@ -2108,6 +2145,23 @@ export const App: React.FC = () => {
       const prevSummary = !noteId.startsWith('ext::')
         ? vaultRef.current?.notes.find((n) => n.id === noteId)
         : undefined;
+      if (!noteId.startsWith('ext::') && !isReplayingFrontmatterHistoryRef.current) {
+        const beforeFm =
+          pendingFrontmatterByNoteRef.current[noteId] ??
+          loadedNotesRef.current[noteId]?.frontmatter ??
+          prevSummary?.frontmatter;
+        const deltas = computeFrontmatterDeltas(beforeFm, frontmatter);
+        if (deltas.length > 0) {
+          frontmatterUndoStackRef.current.push({
+            noteId,
+            noteTitle:
+              loadedNotesRef.current[noteId]?.title || prevSummary?.title || '',
+            deltas,
+            timestamp: Date.now(),
+          });
+        }
+        pendingFrontmatterByNoteRef.current[noteId] = frontmatter;
+      }
       const stampedFrontmatter = noteId.startsWith('ext::')
         ? frontmatter
         : applyAutoAuthorOnSave(
@@ -2120,6 +2174,9 @@ export const App: React.FC = () => {
         frontmatter: stampedFrontmatter,
         source,
       });
+      if (pendingFrontmatterByNoteRef.current[noteId] === frontmatter) {
+        delete pendingFrontmatterByNoteRef.current[noteId];
+      }
       setLoadedNotes((prev) => ({ ...prev, [noteId]: updated }));
       const syncTab = (list: EditorTab[]) =>
         list.map((t) =>
@@ -2787,7 +2844,25 @@ export const App: React.FC = () => {
       if (!canEditContentRef.current) return;
       const existing = await client.readNote(noteId);
       if (!existing) return;
-      const mergedFm: NoteFrontmatter = { ...existing.frontmatter, ...patch };
+      const mergedFm: NoteFrontmatter = { ...existing.frontmatter };
+      for (const [k, v] of Object.entries(patch)) {
+        if (v === null || v === undefined) {
+          delete mergedFm[k];
+        } else {
+          mergedFm[k] = v;
+        }
+      }
+      if (!isReplayingFrontmatterHistoryRef.current) {
+        const deltas = computeFrontmatterDeltas(existing.frontmatter, mergedFm);
+        if (deltas.length > 0) {
+          frontmatterUndoStackRef.current.push({
+            noteId,
+            noteTitle: existing.title || '',
+            deltas,
+            timestamp: Date.now(),
+          });
+        }
+      }
       const nextFm = applyAutoAuthorOnSave(
         mergedFm,
         effectiveAuthorHandle,
@@ -2797,6 +2872,7 @@ export const App: React.FC = () => {
         content: existing.content,
         frontmatter: nextFm,
       });
+      delete pendingFrontmatterByNoteRef.current[noteId];
       setLoadedNotes((prev) => (prev[noteId] ? { ...prev, [noteId]: updated } : prev));
       await syncTwoWayRelations(updated, existing.frontmatter, updated.frontmatter);
       const index = await client.scanVault();
@@ -2804,6 +2880,131 @@ export const App: React.FC = () => {
     },
     [client, effectiveAuthorHandle, autoAuthorEnabled, syncTwoWayRelations]
   );
+
+  // Clear frontmatter undo/redo history when switching vaults
+  const currentVaultPath = vault?.vaultPath ?? null;
+  useEffect(() => {
+    frontmatterUndoStackRef.current.clear();
+    pendingFrontmatterByNoteRef.current = {};
+  }, [currentVaultPath]);
+
+  const handleReplayFrontmatterHistory = useCallback(
+    async (direction: 'undo' | 'redo'): Promise<boolean> => {
+      if (!canEditContentRef.current) return false;
+      if (isReplayingFrontmatterHistoryRef.current) return false;
+      const stack = frontmatterUndoStackRef.current;
+      const entry = direction === 'undo' ? stack.popUndo() : stack.popRedo();
+      if (!entry) return false;
+
+      isReplayingFrontmatterHistoryRef.current = true;
+      try {
+        const existing = await client.readNote(entry.noteId);
+        if (!existing) return false;
+
+        const restoredFm = applyFrontmatterDeltas(
+          existing.frontmatter,
+          entry.deltas,
+          direction
+        );
+        const nextFm = applyAutoAuthorOnSave(
+          restoredFm,
+          effectiveAuthorHandle,
+          autoAuthorEnabled
+        );
+        const updated = await client.writeNote(entry.noteId, {
+          content: existing.content,
+          frontmatter: nextFm,
+        });
+        delete pendingFrontmatterByNoteRef.current[entry.noteId];
+        setLoadedNotes((prev) =>
+          prev[entry.noteId] ? { ...prev, [entry.noteId]: updated } : prev
+        );
+        const syncTab = (list: EditorTab[]) =>
+          list.map((t) =>
+            t.id === `note:${entry.noteId}`
+              ? { ...t, title: updated.title, icon: updated.icon }
+              : t
+          );
+        setOpenTabs(syncTab);
+        setSplitTabs(syncTab);
+        window.dispatchEvent(
+          new CustomEvent('kalemlique:frontmatter-replayed', {
+            detail: {
+              noteId: entry.noteId,
+              frontmatter: updated.frontmatter,
+              raw: updated.raw,
+            },
+          })
+        );
+        await syncTwoWayRelations(updated, existing.frontmatter, updated.frontmatter);
+        const index = await client.scanVault();
+        setVault(index);
+        showShortcutToast(formatFrontmatterHistoryToast(entry, direction, locale));
+        return true;
+      } finally {
+        isReplayingFrontmatterHistoryRef.current = false;
+      }
+    },
+    [
+      client,
+      effectiveAuthorHandle,
+      autoAuthorEnabled,
+      syncTwoWayRelations,
+      showShortcutToast,
+      locale,
+    ]
+  );
+
+  const handleEditHistoryAction = useCallback(
+    (direction: 'undo' | 'redo') => {
+      const stack = frontmatterUndoStackRef.current;
+      const topEntry = direction === 'undo' ? stack.peekUndo() : stack.peekRedo();
+      const focusedTab =
+        focusedGroup === 'split'
+          ? splitTabs.find((t) => t.id === splitActiveTabId) ?? null
+          : openTabs.find((t) => t.id === activeTabId) ?? null;
+
+      const detail: {
+        direction: 'undo' | 'redo';
+        topFrontmatterNoteId?: string;
+        activeTabType?: string;
+        allowFrontmatterFallback?: boolean;
+      } = {
+        direction,
+        topFrontmatterNoteId: topEntry?.noteId,
+        activeTabType: focusedTab?.kind,
+      };
+      const historyEvent = new CustomEvent('kalemlique:edit-history', {
+        detail,
+        cancelable: true,
+      });
+      window.dispatchEvent(historyEvent);
+      if (historyEvent.defaultPrevented) return;
+
+      if (!detail.allowFrontmatterFallback && isTextEditableElement(document.activeElement)) {
+        if (client.runWindowMenuCommand) {
+          void client.runWindowMenuCommand(direction);
+        } else {
+          document.execCommand?.(direction);
+        }
+        return;
+      }
+
+      if (direction === 'undo' ? stack.canUndo() : stack.canRedo()) {
+        void handleReplayFrontmatterHistory(direction);
+      }
+    },
+    [
+      client,
+      focusedGroup,
+      openTabs,
+      activeTabId,
+      splitTabs,
+      splitActiveTabId,
+      handleReplayFrontmatterHistory,
+    ]
+  );
+  handleEditHistoryActionRef.current = handleEditHistoryAction;
 
   const handleCreateDatabaseRecord = useCallback(
     async (
@@ -3805,6 +4006,12 @@ export const App: React.FC = () => {
           setActivePanel('databases');
           setSidebarOpen(true);
           break;
+        case 'edit-undo':
+          handleEditHistoryAction('undo');
+          break;
+        case 'edit-redo':
+          handleEditHistoryAction('redo');
+          break;
         default:
           break;
       }
@@ -3829,14 +4036,19 @@ export const App: React.FC = () => {
       openSettingsTab,
       openQuickOpen,
       openCommandPalette,
+      handleEditHistoryAction,
     ]
   );
 
   const handleWindowMenuCommand = useCallback(
     (command: WindowMenuCommand) => {
+      if (command === 'undo' || command === 'redo') {
+        handleEditHistoryAction(command);
+        return;
+      }
       void client.runWindowMenuCommand?.(command);
     },
-    [client]
+    [client, handleEditHistoryAction]
   );
 
   // Native Electron Application Menu IPC Actions

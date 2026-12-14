@@ -25,6 +25,12 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-15 — Status ve Frontmatter Özellik Değişiklikleri İçin Cmd+Z / Cmd+Shift+Z (Undo / Redo) Desteği
+- **`src/lib/frontmatterUndo.ts`, `src/App.tsx`, `electron/appMenu.ts`, `NoteEditor.tsx`, `CanvasView.tsx`, `tests/core.test.ts`:**
+  - Base görünümlerinde (Tablo, Kanban sürükle-bırak, Galeri, Liste, Takvim, Inline Base, Alt öğeler) ve Not / Side Peek `PropertiesBar` alanında yapılan Status ve tüm frontmatter özellik değişiklikleri için alan bazlı (`FrontmatterFieldDelta`) geri alma / yineleme yığını (`FrontmatterUndoStack`) eklendi.
+  - macOS Electron menüsündeki `{ role: 'undo' }` / `{ role: 'redo' }` kısayollarının `Cmd+Z` / `Cmd+Shift+Z` olaylarını yutması giderildi; tüm platformlarda metin girişleri, yerel TipTap, Teamspace Yjs editörü ve Canvas geri alma akışlarını bozmadan `edit-undo` / `edit-redo` yönlendirmesi sağlandı.
+  - `PropertiesBar` değişiklikleri artık gecikmesiz kaydedilir ve `kalemlique:frontmatter-replayed` olayı ile açık not/Side Peek anında güncellenir; geri alma/yineleme sonrası bildirim (toast) gösterilir (`170/170` test geçti).
+
 ### 2026-12-15 — Base Filtre Seçenekleri Yalnızca İlgili Özelliğin Alanına Sınırlandırıldı
 - **`shared/baseEngine.ts`, `BaseFilterSortBar.tsx`, `tests/core.test.ts`:**
   - `resolveRelationFilterOptions` eklendi: `relation` tipi filtrelerde artık tüm Vault notları yerine yalnızca ilgili hedefteki Base kayıtları (iç içe başka Base klasörleri ve mevcut Base'in kendi satırları hariç) veya hedef belirtilmemişse yalnızca o özellikte gerçekten kullanılan değerler listelenir.

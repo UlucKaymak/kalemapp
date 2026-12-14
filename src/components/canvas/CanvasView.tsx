@@ -819,11 +819,40 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       if (e.code === 'Space') setSpacePressed(false);
     };
 
+    const onEditHistory = (event: Event) => {
+      const custom = event as CustomEvent<{
+        direction: 'undo' | 'redo';
+        activeTabType?: string;
+      }>;
+      if (custom.defaultPrevented) return;
+      const activeEl = document.activeElement as HTMLElement | null;
+      const inEditable =
+        activeEl &&
+        (activeEl.tagName === 'INPUT' ||
+          activeEl.tagName === 'TEXTAREA' ||
+          activeEl.isContentEditable);
+      if (inEditable) return;
+      const isCanvasActive =
+        (activeEl && viewportRef.current?.contains(activeEl)) ||
+        custom.detail?.activeTabType === 'canvas';
+      if (!isCanvasActive) return;
+      const dir = custom.detail?.direction;
+      if (dir === 'undo' && historyRef.current.past.length > 0) {
+        custom.preventDefault();
+        handleUndo();
+      } else if (dir === 'redo' && historyRef.current.future.length > 0) {
+        custom.preventDefault();
+        handleRedo();
+      }
+    };
+
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('kalemlique:edit-history', onEditHistory);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('kalemlique:edit-history', onEditHistory);
     };
   }, [
     tool,

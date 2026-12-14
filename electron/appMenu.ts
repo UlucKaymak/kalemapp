@@ -30,7 +30,9 @@ export type NativeMenuAction =
   | 'go-search'
   | 'go-inbox'
   | 'go-tags'
-  | 'go-bases';
+  | 'go-bases'
+  | 'edit-undo'
+  | 'edit-redo';
 
 const MENU_TEXT: Record<
   ResolvedLocale,
@@ -350,8 +352,16 @@ export function buildApplicationMenu(options: {
     {
       label: m.edit,
       submenu: [
-        { role: 'undo', label: m.undo },
-        { role: 'redo', label: m.redo },
+        {
+          label: m.undo,
+          accelerator: 'CmdOrCtrl+Z',
+          click: () => sendAction('edit-undo'),
+        },
+        {
+          label: m.redo,
+          accelerator: isMac ? 'CmdOrCtrl+Shift+Z' : 'CmdOrCtrl+Y',
+          click: () => sendAction('edit-redo'),
+        },
         { type: 'separator' },
         { role: 'cut', label: m.cut },
         { role: 'copy', label: m.copy },

@@ -13,6 +13,13 @@ import {
   getTitleBarOverlayColors,
 } from '../src/lib/themeEngine';
 import { buildKalemIconSvg } from '../src/lib/appIcon';
+import {
+  FrontmatterUndoStack,
+  applyFrontmatterDeltas,
+  computeFrontmatterDeltas,
+  formatFrontmatterHistoryToast,
+  isTextEditableElement,
+} from '../src/lib/frontmatterUndo';
 import { buildWindowMenus } from '../src/components/vscode/WindowMenuBar';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -3179,5 +3186,160 @@ describe('Base & Property Option Rename Propagation', () => {
       allNotes
     );
     expect(unscopedOpts.map((o) => o.value)).toEqual(['The Tales of the Trade']);
+  });
+});
+
+describe('Frontmatter Undo / Redo Stack', () => {
+  it('computes field-level deltas, ignores last_edited_by, and treats null/undefined as absent', () => {
+    const deltas = computeFrontmatterDeltas(
+      { status: 'To Do', priority: 'Low', last_edited_by: 'alice' },
+      { status: 'In Progress', priority: 'Low', last_edited_by: 'bob', done: false }
+    );
+    expect(deltas).toEqual([
+      { key: 'status', before: 'To Do', after: 'In Progress' },
+      { key: 'done', before: undefined, after: false },
+    ]);
+
+    // Pure last_edited_by or no-op changes produce zero deltas
+    expect(
+      computeFrontmatterDeltas(
+        { status: 'Done', last_edited_by: 'alice', extra: undefined },
+        { status: 'Done', last_edited_by: 'bob', extra: null }
+      )
+    ).toEqual([]);
+  });
+
+  it('applies undo/redo deltas without clobbering unrelated concurrent properties', () => {
+    const deltas = computeFrontmatterDeltas(
+      { status: 'To Do', done: false },
+      { status: 'Done', done: true }
+    );
+
+    // Suppose `tags` and `assignee` changed concurrently while status was Done
+    const current = {
+      status: 'Done',
+      done: true,
+      tags: ['urgent'],
+      assignee: 'uluc',
+    };
+
+    const undone = applyFrontmatterDeltas(current, deltas, 'undo');
+    expect(undone).toEqual({
+      status: 'To Do',
+      done: false,
+      tags: ['urgent'],
+      assignee: 'uluc',
+    });
+
+    const redone = applyFrontmatterDeltas(undone, deltas, 'redo');
+    expect(redone).toEqual({
+      status: 'Done',
+      done: true,
+      tags: ['urgent'],
+      assignee: 'uluc',
+    });
+  });
+
+  it('deletes newly added keys on undo and restores cleared keys cleanly', () => {
+    const addedDeltas = computeFrontmatterDeltas({}, { status: 'In Progress' });
+    expect(applyFrontmatterDeltas({ status: 'In Progress', tags: ['a'] }, addedDeltas, 'undo')).toEqual({
+      tags: ['a'],
+    });
+    expect(applyFrontmatterDeltas({ tags: ['a'] }, addedDeltas, 'redo')).toEqual({
+      status: 'In Progress',
+      tags: ['a'],
+    });
+
+    const clearedDeltas = computeFrontmatterDeltas({ status: 'Done' }, { status: null });
+    expect(applyFrontmatterDeltas({}, clearedDeltas, 'undo')).toEqual({ status: 'Done' });
+    expect(applyFrontmatterDeltas({ status: 'Done' }, clearedDeltas, 'redo')).toEqual({});
+  });
+
+  it('manages undo/redo stacks with redo invalidation on new push, deep cloning, and max depth', () => {
+    const stack = new FrontmatterUndoStack(2);
+    const mutableTags = ['v1'];
+    stack.push({
+      noteId: 'Tasks/A.md',
+      noteTitle: 'A',
+      deltas: [{ key: 'tags', before: [], after: mutableTags }],
+      timestamp: 1,
+    });
+    mutableTags.push('mutated');
+
+    stack.push({
+      noteId: 'Tasks/A.md',
+      noteTitle: 'A',
+      deltas: [{ key: 'status', before: 'To Do', after: 'In Progress' }],
+      timestamp: 2,
+    });
+    stack.push({
+      noteId: 'Tasks/A.md',
+      noteTitle: 'A',
+      deltas: [{ key: 'status', before: 'In Progress', after: 'Done' }],
+      timestamp: 3,
+    });
+
+    // Respects maxSize = 2 (oldest entry evicted)
+    expect(stack.getCounts()).toEqual({ undo: 2, redo: 0 });
+    const popped1 = stack.popUndo();
+    expect(popped1?.deltas[0]).toEqual({ key: 'status', before: 'In Progress', after: 'Done' });
+    expect(stack.canRedo()).toBe(true);
+
+    // Pushing a new change clears redo stack
+    stack.push({
+      noteId: 'Tasks/A.md',
+      noteTitle: 'A',
+      deltas: [{ key: 'status', before: 'In Progress', after: 'Blocked' }],
+      timestamp: 4,
+    });
+    expect(stack.canRedo()).toBe(false);
+    expect(stack.popRedo()).toBeUndefined();
+
+    // Deep-cloned arrays are insulated from external mutation
+    const cloneStack = new FrontmatterUndoStack(5);
+    const arr = ['alpha'];
+    cloneStack.push({
+      noteId: 'Tasks/B.md',
+      noteTitle: 'B',
+      deltas: [{ key: 'tags', before: [], after: arr }],
+      timestamp: 5,
+    });
+    arr.push('beta');
+    expect(cloneStack.popUndo()?.deltas[0].after).toEqual(['alpha']);
+  });
+
+  it('classifies text-editable vs non-text controls and formats localized toasts', () => {
+    expect(isTextEditableElement(null)).toBe(false);
+    expect(
+      isTextEditableElement({ tagName: 'INPUT', type: 'checkbox', readOnly: false, disabled: false } as unknown as Element)
+    ).toBe(false);
+    expect(
+      isTextEditableElement({ tagName: 'BUTTON' } as unknown as Element)
+    ).toBe(false);
+    expect(
+      isTextEditableElement({ tagName: 'INPUT', type: 'text', readOnly: false, disabled: false } as unknown as Element)
+    ).toBe(true);
+    expect(
+      isTextEditableElement({ tagName: 'TEXTAREA', readOnly: false, disabled: false } as unknown as Element)
+    ).toBe(true);
+    expect(
+      isTextEditableElement({ tagName: 'DIV', isContentEditable: true } as unknown as Element)
+    ).toBe(true);
+
+    const entry = {
+      noteId: 'Tasks/T1.md',
+      noteTitle: 'Release',
+      deltas: [
+        { key: 'done', before: false, after: true },
+        { key: 'status', before: 'In Progress', after: 'Done' },
+      ],
+      timestamp: 10,
+    };
+    expect(formatFrontmatterHistoryToast(entry, 'undo', 'tr')).toBe(
+      'Geri alındı: status → In Progress (Release)'
+    );
+    expect(formatFrontmatterHistoryToast(entry, 'redo', 'en')).toBe(
+      'Redone: status → Done (Release)'
+    );
   });
 });
