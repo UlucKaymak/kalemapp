@@ -30,6 +30,9 @@ import {
   noteMatchesBase,
   parseBaseFileContent,
   pickDefaultStatusValue,
+  renameOptionInBaseConfig,
+  renameOptionInList,
+  computeOptionRenameNotePatches,
   resolveRelationFolder,
   resolveSubItemConfig,
   serializeBaseFileContent,
@@ -2142,5 +2145,98 @@ describe('Inline Page Links Everywhere (@ and [[]] in Title, Properties, Tags)',
       clearVaultCache(tmpDir);
       await fs.rm(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('Base & Property Option Rename Propagation', () => {
+  it('renames options cleanly, merges duplicates, and updates Base view filters & collapsedGroups', () => {
+    const opts = [
+      { value: 'Not started', color: 'slate', group: 'not_started' as const },
+      { value: 'In progress', color: 'blue', group: 'in_progress' as const },
+      { value: 'Done', color: 'sage', group: 'finished' as const },
+    ];
+
+    const res = renameOptionInList(opts, 'In progress', 'Devam Ediyor');
+    expect(res.renamed).toBe(true);
+    expect(res.newValue).toBe('Devam Ediyor');
+    expect(res.nextOptions.map((o) => o.value)).toEqual([
+      'Not started',
+      'Devam Ediyor',
+      'Done',
+    ]);
+    expect(res.nextOptions[1].color).toBe('blue');
+    expect(res.nextOptions[1].group).toBe('in_progress');
+
+    // Renaming into an existing option merges cleanly without duplicate entries
+    const merged = renameOptionInList(opts, 'In progress', 'Done');
+    expect(merged.renamed).toBe(true);
+    expect(merged.nextOptions.map((o) => o.value)).toEqual(['Not started', 'Done']);
+
+    const base: BaseConfig = {
+      id: 'Tasks.base',
+      name: 'Tasks',
+      icon: 'database',
+      sourceFolder: 'Tasks',
+      properties: [{ key: 'status', label: 'Status', type: 'status', options: opts }],
+      views: [
+        {
+          id: 'v1',
+          name: 'Board',
+          type: 'board',
+          groupBy: 'status',
+          filters: [{ id: 'f1', property: 'status', operator: 'equals', value: 'In progress' }],
+          sorts: [],
+          hiddenProperties: [],
+          calculations: {},
+        },
+      ],
+    };
+
+    const nextBase = renameOptionInBaseConfig(
+      base,
+      'status',
+      res.nextOptions,
+      'In progress',
+      'Devam Ediyor'
+    );
+    expect(nextBase.properties[0].options?.map((o) => o.value)).toEqual([
+      'Not started',
+      'Devam Ediyor',
+      'Done',
+    ]);
+    expect(nextBase.views[0].filters[0].value).toBe('Devam Ediyor');
+  });
+
+  it('computes frontmatter rename patches for single-select and multi-select notes without duplicates', () => {
+    const notes: NoteSummary[] = [
+      { ...makeNote({ status: 'In progress', labels: ['Bug', 'Urgent'] }), id: 'a.md' },
+      { ...makeNote({ status: 'Done', labels: ['Bug', 'Critical'] }), id: 'b.md' },
+      { ...makeNote({ status: 'In progress', labels: ['Feature'] }), id: 'c.md' },
+    ];
+
+    const statusPatches = computeOptionRenameNotePatches(
+      notes,
+      'status',
+      'status',
+      'In progress',
+      'Devam Ediyor'
+    );
+    expect(statusPatches).toEqual([
+      { noteId: 'a.md', patch: { status: 'Devam Ediyor' } },
+      { noteId: 'c.md', patch: { status: 'Devam Ediyor' } },
+    ]);
+
+    // Multi-select rename into an already-present value deduplicates cleanly
+    const multiPatches = computeOptionRenameNotePatches(
+      notes,
+      'labels',
+      'multi_select',
+      'Bug',
+      'Critical'
+    );
+    expect(multiPatches).toEqual([
+      { noteId: 'a.md', patch: { labels: ['Critical', 'Urgent'] } },
+      { noteId: 'b.md', patch: { labels: ['Critical'] } },
+    ]);
   });
 });

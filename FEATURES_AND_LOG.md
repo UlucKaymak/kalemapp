@@ -25,6 +25,14 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Seçenek (Option) Yeniden Adlandırma & Tüm Kayıtlara Yayılım
+- **Motor Yardımcıları (`shared/baseEngine.ts`):**
+  - `renameOptionInList` (tekrarlı adları birleştirerek güvenli yeniden adlandırma), `renameOptionInBaseConfig` (`.base` özellik seçeneklerini ve ilgili görünüm filtrelerini birlikte güncelleme) ve `computeOptionRenameNotePatches` (tekli `select`/`status`/`priority` ile çoklu `multi_select` alanlarındaki mevcut kayıt değerlerini otomatik güncelleme) eklendi.
+- **Hücre Seçicisi & Özellik Düzenleme Menülerinde Option Adı Değiştirme (`BasePropertyCell.tsx`, `BaseColumnHeaderMenu.tsx`, `PropertiesBar.tsx`, `BaseTableView.tsx`, `BaseListView.tsx`):**
+  - `Select`, `Multi-select`, `Status` ve `Priority` hücre açılır menülerindeki `...` düzenleme çekmecesine satır içi **seçenek adı düzenleme** kutusu (renk paleti ve silme ile birlikte, `@`/`[[` destekli) eklendi.
+  - Sütun başlığı **Özelliği düzenle** menüsü (`BaseColumnHeaderMenu`) ve sayfa içi özellik düzenleyici (`PropertiesBar`) içine tüm seçeneklerin adını tıklayarak değiştirme, rengini değiştirme, ekleme ve silme sağlayan `PropertyOptionsEditor` eklendi.
+  - Bir seçenek yeniden adlandırıldığında değişiklik hem Base şemasına/filtrelerine hem de o seçeneği kullanan tüm notların frontmatter değerlerine otomatik yansır.
+
 ### 2026-12-14 — Her Yerde Sayfa ve Öğe Bağlama (`@` ve `[[]]` Başlık, Özellikler, Etiketler & Editör)
 - **Paylaşılan Satır İçi Bağlantı Altyapısı (`shared/frontmatter.ts`, `electron/vaultService.ts`, `src/lib/vaultClient.ts`):**
   - `parseInlineLinkSegments`, `hasInlineLinks`, `stripInlineLinksToPlainText`, `extractFrontmatterWikilinks` ve `normalizeTagToken` yardımcıları eklendi.

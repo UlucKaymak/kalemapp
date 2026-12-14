@@ -19,10 +19,12 @@ import {
 } from '@shared/frontmatter';
 import {
   buildBaseHierarchy,
+  computeOptionRenameNotePatches,
   computeSubItemProgress,
   getBaseSourceFolder,
   noteMatchesBase,
   pickDefaultStatusValue,
+  renameOptionInBaseConfig,
   resolveSubItemConfig,
 } from '@shared/baseEngine';
 import { AppIcon } from '@/components/common/AppIcon';
@@ -33,6 +35,7 @@ import { useI18n } from '@/lib/i18n';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
   BasePropertyCell,
+  PropertyOptionsEditor,
   PropertyTypeIcon,
 } from '@/components/database/BasePropertyCell';
 import { reorderBaseProperties } from '@/components/database/BasePropertiesMenu';
@@ -130,6 +133,11 @@ interface PropertyEditPopoverProps {
   bases: BaseConfig[];
   isBaseProperty: boolean;
   onUpdate: (updated: BasePropertyDef) => void;
+  onRenameOption?: (
+    oldValue: string,
+    newValue: string,
+    nextOptions: BaseOption[]
+  ) => void;
   onDuplicate: () => void;
   onDelete: () => void;
   onClose: () => void;
@@ -141,6 +149,7 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
   bases,
   isBaseProperty,
   onUpdate,
+  onRenameOption,
   onDuplicate,
   onDelete,
   onClose,
@@ -389,6 +398,27 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
           )}
 
           {/* Type-specific configuration fields */}
+          {(prop.type === 'select' ||
+            prop.type === 'multi_select' ||
+            prop.type === 'status' ||
+            prop.type === 'priority') && (
+            <div className="px-2 py-1.5 border-t border-[var(--vsc-border)]/70">
+              <PropertyOptionsEditor
+                prop={prop}
+                onUpdateOptions={(nextOptions) =>
+                  onUpdate({ ...prop, options: nextOptions })
+                }
+                onRenameOption={(oldVal, newVal, nextOptions) => {
+                  if (onRenameOption) {
+                    onRenameOption(oldVal, newVal, nextOptions);
+                  } else {
+                    onUpdate({ ...prop, options: nextOptions });
+                  }
+                }}
+              />
+            </div>
+          )}
+
           {(prop.type === 'number' || prop.type === 'formula') && (
             <div className="px-2 py-1 space-y-1.5 border-t border-[var(--vsc-border)]/70">
               <div className="text-[10.5px] font-medium text-[var(--text-muted)]">
@@ -765,6 +795,34 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
     patchFrontmatter({ _props: serialized });
   };
 
+  const handleStandaloneRenameOption = (
+    propKey: string,
+    oldValue: string,
+    newValue: string,
+    nextOptions: BaseOption[]
+  ) => {
+    const baseDef =
+      customPageProps.find((p) => p.key === propKey) ||
+      standalonePropDefs[propKey];
+    if (!baseDef) return;
+    const updatedDef: BasePropertyDef = { ...baseDef, options: nextOptions };
+    const nextCustom = customPageProps.some((p) => p.key === propKey)
+      ? customPageProps.map((p) => (p.key === propKey ? updatedDef : p))
+      : [...customPageProps, updatedDef];
+    const serialized = serializePageCustomProps(nextCustom);
+    const selfPatches = computeOptionRenameNotePatches(
+      [liveNoteSummary],
+      propKey,
+      baseDef.type,
+      oldValue,
+      newValue
+    );
+    patchFrontmatter({
+      _props: serialized,
+      ...(selfPatches[0]?.patch || {}),
+    });
+  };
+
   const handleCreateStandaloneProperty = (prop: BasePropertyDef) => {
     const nextCustom = [...customPageProps.filter((p) => p.key !== prop.key), prop];
     const serialized = serializePageCustomProps(nextCustom);
@@ -835,6 +893,35 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
       p.key === propKey ? { ...p, options: nextOptions } : p
     );
     void onUpdateBaseConfig({ ...ownerBase, properties: nextProps });
+  };
+
+  const handleRenameOption = (
+    propKey: string,
+    oldValue: string,
+    newValue: string,
+    nextOptions: BaseOption[]
+  ) => {
+    if (!ownerBase) return;
+    const targetProp = ownerBase.properties.find((p) => p.key === propKey);
+    void onUpdateBaseConfig(
+      renameOptionInBaseConfig(ownerBase, propKey, nextOptions, oldValue, newValue)
+    );
+    if (!targetProp) return;
+    const baseNotes = notes.filter((n) => noteMatchesBase(n, ownerBase));
+    const patches = computeOptionRenameNotePatches(
+      baseNotes,
+      propKey,
+      targetProp.type,
+      oldValue,
+      newValue
+    );
+    for (const { noteId, patch } of patches) {
+      if (noteId === note.id) {
+        patchFrontmatter(patch);
+      } else {
+        void onUpdateNoteFrontmatter(noteId, patch);
+      }
+    }
   };
 
   const addTag = () => {
@@ -952,6 +1039,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
                   onUpdate={patchFrontmatter}
                   onAddOption={handleAddOption}
                   onUpdateOptions={handleUpdateOptions}
+                  onRenameOption={handleRenameOption}
                   onOpenNote={(id) => onPeekNote(id)}
                 />
               </div>
@@ -1164,6 +1252,9 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
                   p.key === updated.key ? updated : p
                 ),
               });
+            }}
+            onRenameOption={(oldVal, newVal, nextOptions) => {
+              handleRenameOption(activeEditProp.key, oldVal, newVal, nextOptions);
             }}
             onDuplicate={() => {
               const newLabel = isEn
@@ -1392,6 +1483,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
                   onUpdate={patchFrontmatter}
                   onAddOption={handleStandaloneAddOption}
                   onUpdateOptions={handleStandaloneUpdateOptions}
+                  onRenameOption={handleStandaloneRenameOption}
                   onOpenNote={(id) => onOpenNote(id)}
                 />
               </div>
@@ -1434,6 +1526,14 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
           bases={bases}
           isBaseProperty={false}
           onUpdate={handleUpdateStandaloneProperty}
+          onRenameOption={(oldVal, newVal, nextOptions) => {
+            handleStandaloneRenameOption(
+              activeStandaloneEditProp.key,
+              oldVal,
+              newVal,
+              nextOptions
+            );
+          }}
           onDuplicate={() =>
             handleDuplicateStandaloneProperty(activeStandaloneEditProp, [
               ...orderedVisibleKeys,

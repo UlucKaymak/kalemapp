@@ -9,10 +9,14 @@ import type {
   NoteSummary,
 } from '@shared/types';
 import {
+  computeOptionRenameNotePatches,
   evaluateFormula,
   evaluateRollup,
   formatNumberValue,
   getBaseSourceFolder,
+  noteMatchesBase,
+  renameOptionInBaseConfig,
+  renameOptionInList,
   resolveRelationFolder,
   resolveRelationTargetNote,
   toStringList,
@@ -482,6 +486,266 @@ const InlineLinkedTextCell: React.FC<{
   );
 };
 
+const OptionEditDrawer: React.FC<{
+  option: BaseOption;
+  onRename: (newValue: string) => void;
+  onRecolor: (color: string) => void;
+  onDelete: () => void;
+  onClose: () => void;
+}> = ({ option, onRename, onRecolor, onDelete, onClose }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  const [nameDraft, setNameDraft] = useState(option.value);
+
+  useEffect(() => {
+    setNameDraft(option.value);
+  }, [option.value]);
+
+  const commitRename = () => {
+    const trimmed = nameDraft.trim();
+    if (trimmed && trimmed !== option.value) {
+      onRename(trimmed);
+    } else {
+      setNameDraft(option.value);
+      onClose();
+    }
+  };
+
+  return (
+    <div
+      className="px-2 py-1.5 mb-1 mx-1 rounded-md bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] space-y-1.5"
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+    >
+      <div className="flex items-center gap-1">
+        <InlineLinkInput
+          autoFocus
+          type="text"
+          appendSpace={false}
+          value={nameDraft}
+          onChangeValue={setNameDraft}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              e.stopPropagation();
+              commitRename();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              onClose();
+            }
+          }}
+          placeholder={isEn ? 'Option name...' : 'Seçenek adı...'}
+          className="flex-1 min-w-0 px-1.5 py-1 rounded border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)] outline-none"
+        />
+        <button
+          type="button"
+          onClick={commitRename}
+          disabled={!nameDraft.trim() || nameDraft.trim() === option.value}
+          className="p-1 rounded bg-[var(--accent-soft)] text-[var(--accent)] hover:brightness-95 disabled:opacity-35 disabled:cursor-default cursor-pointer outline-none shrink-0"
+          title={isEn ? 'Save name' : 'Adı kaydet'}
+        >
+          <Check size={11} />
+        </button>
+      </div>
+
+      <div className="flex items-center justify-between gap-1">
+        <div className="flex items-center gap-1 flex-wrap">
+          {PALETTE_SWATCHES.map((sw) => (
+            <button
+              key={sw.key}
+              type="button"
+              title={isEn ? sw.enLabel : sw.label}
+              onClick={() => onRecolor(sw.key)}
+              style={{
+                backgroundColor: BADGE_STYLES[sw.key].bg,
+              }}
+              className={`w-4 h-4 rounded-full cursor-pointer border ${
+                option.color === sw.key
+                  ? 'border-[var(--text-primary)] scale-110'
+                  : 'border-transparent hover:scale-110'
+              } transition`}
+            />
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={onDelete}
+          className="p-1 rounded hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer outline-none"
+          title={isEn ? 'Delete option' : 'Seçeneği sil'}
+        >
+          <Trash2 size={11} />
+        </button>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Compact Options manager for Property Edit popovers (Column Header & PropertiesBar):
+ * inline rename (propagates to notes), color dot cycle, delete, and add new option.
+ */
+export const PropertyOptionsEditor: React.FC<{
+  prop: BasePropertyDef;
+  onRenameOption: (
+    oldValue: string,
+    newValue: string,
+    nextOptions: BaseOption[]
+  ) => void;
+  onUpdateOptions: (nextOptions: BaseOption[]) => void;
+}> = ({ prop, onRenameOption, onUpdateOptions }) => {
+  const { locale } = useI18n();
+  const isEn = locale === 'en';
+  const isStatus = prop.type === 'status';
+  const effectiveOptions =
+    isStatus && (!prop.options || prop.options.length === 0)
+      ? DEFAULT_STATUS_OPTIONS
+      : prop.options || [];
+
+  const [newOptDraft, setNewOptDraft] = useState('');
+  const [editingIdx, setEditingIdx] = useState<number | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+
+  const commitRename = (opt: BaseOption) => {
+    const { nextOptions, newValue, renamed } = renameOptionInList(
+      effectiveOptions,
+      opt.value,
+      renameDraft
+    );
+    setEditingIdx(null);
+    if (renamed) {
+      onRenameOption(opt.value, newValue, nextOptions);
+    }
+  };
+
+  const addNewOption = () => {
+    const trimmed = newOptDraft.trim();
+    if (!trimmed) return;
+    if (effectiveOptions.some((o) => o.value.toLowerCase() === trimmed.toLowerCase())) {
+      setNewOptDraft('');
+      return;
+    }
+    const color = COLOR_CYCLE[effectiveOptions.length % COLOR_CYCLE.length];
+    const nextOpt: BaseOption = isStatus
+      ? { value: trimmed, color, group: 'in_progress' }
+      : { value: trimmed, color };
+    onUpdateOptions([...effectiveOptions, nextOpt]);
+    setNewOptDraft('');
+  };
+
+  const cycleColor = (opt: BaseOption) => {
+    const idx = PALETTE_SWATCHES.findIndex((s) => s.key === opt.color);
+    const nextColor = PALETTE_SWATCHES[(idx + 1) % PALETTE_SWATCHES.length].key;
+    onUpdateOptions(
+      effectiveOptions.map((o) =>
+        o.value === opt.value ? { ...o, color: nextColor } : o
+      )
+    );
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+        {isEn ? 'Options' : 'Seçenekler'}
+      </div>
+
+      <div className="max-h-40 overflow-y-auto space-y-1 pr-0.5">
+        {effectiveOptions.map((opt, idx) => {
+          const style = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
+          const isEditing = editingIdx === idx;
+          return (
+            <div
+              key={`${opt.value}-${idx}`}
+              className="flex items-center gap-1.5 group/optrow"
+            >
+              <button
+                type="button"
+                onClick={() => cycleColor(opt)}
+                style={{ backgroundColor: style.bg, borderColor: style.dot }}
+                className="w-3.5 h-3.5 rounded-full border shrink-0 cursor-pointer transition hover:scale-110"
+                title={isEn ? 'Change color' : 'Rengi değiştir'}
+              />
+              {isEditing ? (
+                <InlineLinkInput
+                  autoFocus
+                  type="text"
+                  appendSpace={false}
+                  value={renameDraft}
+                  onChangeValue={setRenameDraft}
+                  onBlur={() => commitRename(opt)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      commitRename(opt);
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setEditingIdx(null);
+                    }
+                  }}
+                  className="flex-1 min-w-0 px-1.5 py-0.5 rounded border border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)] outline-none"
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingIdx(idx);
+                    setRenameDraft(opt.value);
+                  }}
+                  className="flex-1 min-w-0 text-left px-1.5 py-0.5 rounded hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-primary)] truncate cursor-text outline-none"
+                  title={isEn ? 'Click to rename option' : 'Seçeneği yeniden adlandırmak için tıkla'}
+                >
+                  {opt.value}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateOptions(
+                    effectiveOptions.filter((o) => o.value !== opt.value)
+                  )
+                }
+                className="opacity-0 group-hover/optrow:opacity-65 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer outline-none shrink-0"
+                title={isEn ? 'Delete option' : 'Seçeneği sil'}
+              >
+                <Trash2 size={10} />
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="flex items-center gap-1 pt-0.5">
+        <input
+          type="text"
+          value={newOptDraft}
+          onChange={(e) => setNewOptDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              e.stopPropagation();
+              addNewOption();
+            }
+          }}
+          placeholder={isEn ? '+ Add option...' : '+ Seçenek ekle...'}
+          className="flex-1 min-w-0 px-1.5 py-1 rounded border border-[var(--vsc-border)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+        />
+        {newOptDraft.trim() && (
+          <button
+            type="button"
+            onClick={addNewOption}
+            className="p-1 rounded bg-[var(--accent-soft)] text-[var(--accent)] cursor-pointer outline-none shrink-0"
+            title={isEn ? 'Add' : 'Ekle'}
+          >
+            <Plus size={11} />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};
+
 interface BasePropertyCellProps {
   note: NoteSummary;
   prop: BasePropertyDef;
@@ -490,6 +754,12 @@ interface BasePropertyCellProps {
   onUpdate: (patch: Partial<NoteFrontmatter>) => void;
   onAddOption?: (propKey: string, option: BaseOption) => void;
   onUpdateOptions?: (propKey: string, nextOptions: BaseOption[]) => void;
+  onRenameOption?: (
+    propKey: string,
+    oldValue: string,
+    newValue: string,
+    nextOptions: BaseOption[]
+  ) => void;
   onOpenNote?: (noteId: string) => void;
 }
 
@@ -501,6 +771,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   onUpdate,
   onAddOption,
   onUpdateOptions,
+  onRenameOption,
   onOpenNote,
 }) => {
   const {
@@ -511,6 +782,8 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     resolveAssetUrl,
     onOpenMembers,
     onCreateRecord,
+    onUpdateNoteFrontmatter,
+    onUpdateBaseConfig,
   } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
@@ -595,6 +868,60 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
       options.filter((o) => o.value !== optVal)
     );
     setEditingOptVal(null);
+  };
+
+  const renameOption = (options: BaseOption[], oldVal: string, newVal: string) => {
+    const { nextOptions, newValue, renamed } = renameOptionInList(
+      options,
+      oldVal,
+      newVal
+    );
+    setEditingOptVal(null);
+    if (!renamed) return;
+
+    if (onRenameOption) {
+      onRenameOption(prop.key, oldVal, newValue, nextOptions);
+      return;
+    }
+
+    const ownerBase = bases.find(
+      (b) =>
+        noteMatchesBase(note, b) && b.properties.some((p) => p.key === prop.key)
+    );
+    if (ownerBase) {
+      const nextBase = renameOptionInBaseConfig(
+        ownerBase,
+        prop.key,
+        nextOptions,
+        oldVal,
+        newValue
+      );
+      void onUpdateBaseConfig(nextBase);
+      const affectedNotes = allNotes.filter((n) => noteMatchesBase(n, ownerBase));
+      const patches = computeOptionRenameNotePatches(
+        affectedNotes,
+        prop.key,
+        prop.type,
+        oldVal,
+        newValue
+      );
+      for (const { noteId, patch } of patches) {
+        void onUpdateNoteFrontmatter(noteId, patch);
+      }
+      return;
+    }
+
+    onUpdateOptions?.(prop.key, nextOptions);
+    const selfPatches = computeOptionRenameNotePatches(
+      [note],
+      prop.key,
+      prop.type,
+      oldVal,
+      newValue
+    );
+    if (selfPatches[0]) {
+      onUpdate(selfPatches[0].patch);
+    }
   };
 
   const rawVal = note.frontmatter[prop.key];
@@ -1055,7 +1382,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                                         );
                                       }}
                                       className="opacity-0 group-hover/opt:opacity-70 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] cursor-pointer outline-none"
-                                      title={isEn ? 'Color / Delete' : 'Renk / Sil'}
+                                      title={isEn ? 'Rename / Color / Delete' : 'Yeniden Adlandır / Renk / Sil'}
                                     >
                                       <MoreHorizontal size={12} />
                                     </button>
@@ -1064,36 +1391,17 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                               </div>
 
                               {editingOptVal === opt.value && onUpdateOptions && (
-                                <div className="px-2 py-1.5 mb-1 mx-1 rounded-md bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] flex items-center justify-between gap-1">
-                                  <div className="flex items-center gap-1 flex-wrap">
-                                    {PALETTE_SWATCHES.map((sw) => (
-                                      <button
-                                        key={sw.key}
-                                        type="button"
-                                        title={isEn ? sw.enLabel : sw.label}
-                                        onClick={() =>
-                                          recolorOption(effectiveOptions, opt.value, sw.key)
-                                        }
-                                        style={{
-                                          backgroundColor: BADGE_STYLES[sw.key].bg,
-                                        }}
-                                        className={`w-4 h-4 rounded-full cursor-pointer border ${
-                                          opt.color === sw.key
-                                            ? 'border-[var(--text-primary)] scale-110'
-                                            : 'border-transparent hover:scale-110'
-                                        } transition`}
-                                      />
-                                    ))}
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => deleteOption(effectiveOptions, opt.value)}
-                                    className="p-1 rounded hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer outline-none"
-                                    title={isEn ? 'Delete option' : 'Seçeneği sil'}
-                                  >
-                                    <Trash2 size={11} />
-                                  </button>
-                                </div>
+                                <OptionEditDrawer
+                                  option={opt}
+                                  onRename={(newVal) =>
+                                    renameOption(effectiveOptions, opt.value, newVal)
+                                  }
+                                  onRecolor={(color) =>
+                                    recolorOption(effectiveOptions, opt.value, color)
+                                  }
+                                  onDelete={() => deleteOption(effectiveOptions, opt.value)}
+                                  onClose={() => setEditingOptVal(null)}
+                                />
                               )}
                             </div>
                           );
@@ -1173,7 +1481,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                                   );
                                 }}
                                 className="opacity-0 group-hover/opt:opacity-70 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] cursor-pointer outline-none"
-                                title={isEn ? 'Color / Delete' : 'Renk / Sil'}
+                                title={isEn ? 'Rename / Color / Delete' : 'Yeniden Adlandır / Renk / Sil'}
                               >
                                 <MoreHorizontal size={12} />
                               </button>
@@ -1182,36 +1490,17 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                         </div>
 
                         {editingOptVal === opt.value && onUpdateOptions && (
-                          <div className="px-2 py-1.5 mb-1 mx-1 rounded-md bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] flex items-center justify-between gap-1">
-                            <div className="flex items-center gap-1 flex-wrap">
-                              {PALETTE_SWATCHES.map((sw) => (
-                                <button
-                                  key={sw.key}
-                                  type="button"
-                                  title={isEn ? sw.enLabel : sw.label}
-                                  onClick={() =>
-                                    recolorOption(effectiveOptions, opt.value, sw.key)
-                                  }
-                                  style={{
-                                    backgroundColor: BADGE_STYLES[sw.key].bg,
-                                  }}
-                                  className={`w-4 h-4 rounded-full cursor-pointer border ${
-                                    opt.color === sw.key
-                                      ? 'border-[var(--text-primary)] scale-110'
-                                      : 'border-transparent hover:scale-110'
-                                  } transition`}
-                                />
-                              ))}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => deleteOption(effectiveOptions, opt.value)}
-                              className="p-1 rounded hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer outline-none"
-                              title={isEn ? 'Delete option' : 'Seçeneği sil'}
-                            >
-                              <Trash2 size={11} />
-                            </button>
-                          </div>
+                          <OptionEditDrawer
+                            option={opt}
+                            onRename={(newVal) =>
+                              renameOption(effectiveOptions, opt.value, newVal)
+                            }
+                            onRecolor={(color) =>
+                              recolorOption(effectiveOptions, opt.value, color)
+                            }
+                            onDelete={() => deleteOption(effectiveOptions, opt.value)}
+                            onClose={() => setEditingOptVal(null)}
+                          />
                         )}
                       </div>
                     );
@@ -1455,7 +1744,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                               );
                             }}
                             className="opacity-0 group-hover/opt:opacity-70 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] cursor-pointer outline-none"
-                            title={isEn ? 'Color / Delete' : 'Renk / Sil'}
+                            title={isEn ? 'Rename / Color / Delete' : 'Yeniden Adlandır / Renk / Sil'}
                           >
                             <MoreHorizontal size={12} />
                           </button>
@@ -1466,36 +1755,17 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                     {editingOptVal === opt.value &&
                       onUpdateOptions &&
                       prop.options && (
-                        <div className="px-2 py-1.5 mb-1 mx-1 rounded-md bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] flex items-center justify-between gap-1">
-                          <div className="flex items-center gap-1 flex-wrap">
-                            {PALETTE_SWATCHES.map((sw) => (
-                              <button
-                                key={sw.key}
-                                type="button"
-                                title={isEn ? sw.enLabel : sw.label}
-                                onClick={() =>
-                                  recolorOption(prop.options!, opt.value, sw.key)
-                                }
-                                style={{
-                                  backgroundColor: BADGE_STYLES[sw.key].bg,
-                                }}
-                                className={`w-4 h-4 rounded-full cursor-pointer border ${
-                                  opt.color === sw.key
-                                    ? 'border-[var(--text-primary)] scale-110'
-                                    : 'border-transparent hover:scale-110'
-                                } transition`}
-                              />
-                            ))}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => deleteOption(prop.options!, opt.value)}
-                            className="p-1 rounded hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer outline-none"
-                            title={isEn ? 'Delete option' : 'Seçeneği sil'}
-                          >
-                            <Trash2 size={11} />
-                          </button>
-                        </div>
+                        <OptionEditDrawer
+                          option={opt}
+                          onRename={(newVal) =>
+                            renameOption(prop.options!, opt.value, newVal)
+                          }
+                          onRecolor={(color) =>
+                            recolorOption(prop.options!, opt.value, color)
+                          }
+                          onDelete={() => deleteOption(prop.options!, opt.value)}
+                          onClose={() => setEditingOptVal(null)}
+                        />
                       )}
                   </div>
                 );

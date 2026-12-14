@@ -13,7 +13,10 @@ import {
   canReparentRecord,
   collectSubtreeRecords,
   computeColumnCalculation,
+  computeOptionRenameNotePatches,
   computeSubItemProgress,
+  noteMatchesBase,
+  renameOptionInBaseConfig,
   resolveSubItemConfig,
   toStringList,
 } from '@shared/baseEngine';
@@ -674,6 +677,28 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                         p.key === propKey ? { ...p, options: nextOptions } : p
                       ),
                     });
+                  }}
+                  onRenameOption={(propKey, oldValue, newValue, nextOptions) => {
+                    onUpdateBase(
+                      renameOptionInBaseConfig(
+                        base,
+                        propKey,
+                        nextOptions,
+                        oldValue,
+                        newValue
+                      )
+                    );
+                    const baseNotes = allNotes.filter((n) => noteMatchesBase(n, base));
+                    const patches = computeOptionRenameNotePatches(
+                      baseNotes,
+                      propKey,
+                      prop.type,
+                      oldValue,
+                      newValue
+                    );
+                    for (const { noteId, patch } of patches) {
+                      onUpdateNoteFrontmatter(noteId, patch);
+                    }
                   }}
                   onOpenNote={(id) => onOpenRecord(id)}
                 />

@@ -9,7 +9,10 @@ import type {
 } from '@shared/types';
 import {
   buildBaseHierarchy,
+  computeOptionRenameNotePatches,
   computeSubItemProgress,
+  noteMatchesBase,
+  renameOptionInBaseConfig,
   resolveSubItemConfig,
   toStringList,
 } from '@shared/baseEngine';
@@ -134,6 +137,30 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
         p.key === propKey ? { ...p, options: nextOptions } : p
       ),
     });
+  };
+
+  const handleRenameOption = (
+    propKey: string,
+    oldValue: string,
+    newValue: string,
+    nextOptions: BaseOption[]
+  ) => {
+    const targetProp = base.properties.find((p) => p.key === propKey);
+    onUpdateBase(
+      renameOptionInBaseConfig(base, propKey, nextOptions, oldValue, newValue)
+    );
+    if (!targetProp) return;
+    const baseNotes = allNotes.filter((n) => noteMatchesBase(n, base));
+    const patches = computeOptionRenameNotePatches(
+      baseNotes,
+      propKey,
+      targetProp.type,
+      oldValue,
+      newValue
+    );
+    for (const { noteId, patch } of patches) {
+      onUpdateNoteFrontmatter(noteId, patch);
+    }
   };
 
   // Only render properties that actually have a value on this row (clean Notion List look)
@@ -285,6 +312,7 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
                   onUpdate={(patch) => onUpdateNoteFrontmatter(rec.id, patch)}
                   onAddOption={onAddOption}
                   onUpdateOptions={handleUpdateOptions}
+                  onRenameOption={handleRenameOption}
                   onOpenNote={(id) => onOpenRecord(id)}
                 />
               </div>

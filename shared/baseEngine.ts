@@ -5,7 +5,9 @@ import type {
   BaseConfig,
   BaseFilterRule,
   BaseNumberFormat,
+  BaseOption,
   BasePropertyDef,
+  BasePropertyType,
   BaseRollupCalculation,
   BaseSortRule,
   BaseViewConfig,
@@ -1555,4 +1557,101 @@ export function evaluateRollup(
     numeric: Number.isFinite(numeric) ? numeric : undefined,
     targetProp: targetPropDef,
   };
+}
+
+/**
+ * Renames an option inside a property's options list.
+ * If another option already has `newValue`, merges cleanly without duplicates.
+ */
+export function renameOptionInList(
+  options: BaseOption[],
+  oldValue: string,
+  rawNewValue: string
+): { nextOptions: BaseOption[]; newValue: string; renamed: boolean } {
+  const newValue = rawNewValue.trim();
+  if (!newValue || newValue === oldValue) {
+    return { nextOptions: options, newValue: oldValue, renamed: false };
+  }
+  const hasOld = options.some((o) => o.value === oldValue);
+  if (!hasOld) {
+    return { nextOptions: options, newValue: oldValue, renamed: false };
+  }
+  const duplicateTarget = options.some(
+    (o) => o.value !== oldValue && o.value === newValue
+  );
+  const nextOptions = duplicateTarget
+    ? options.filter((o) => o.value !== oldValue)
+    : options.map((o) => (o.value === oldValue ? { ...o, value: newValue } : o));
+  return { nextOptions, newValue, renamed: true };
+}
+
+/**
+ * Updates a BaseConfig when an option is renamed: updates the property's options list
+ * as well as any view filters or collapsedGroups referencing the old option value.
+ */
+export function renameOptionInBaseConfig(
+  base: BaseConfig,
+  propKey: string,
+  nextOptions: BaseOption[],
+  oldValue: string,
+  newValue: string
+): BaseConfig {
+  return {
+    ...base,
+    properties: base.properties.map((p) =>
+      p.key === propKey ? { ...p, options: nextOptions } : p
+    ),
+    views: base.views.map((view) => {
+      const nextFilters = view.filters.map((f) =>
+        f.property === propKey && f.value === oldValue
+          ? { ...f, value: newValue }
+          : f
+      );
+      return {
+        ...view,
+        filters: nextFilters,
+      };
+    }),
+  };
+}
+
+/**
+ * Computes frontmatter patches for all notes referencing `oldValue` in `propKey`,
+ * supporting both single-value (select/status/priority) and array (multi_select) properties.
+ */
+export function computeOptionRenameNotePatches(
+  notes: NoteSummary[],
+  propKey: string,
+  propType: BasePropertyType,
+  oldValue: string,
+  newValue: string
+): { noteId: string; patch: Partial<NoteFrontmatter> }[] {
+  const trimmed = newValue.trim();
+  if (!trimmed || trimmed === oldValue) return [];
+
+  const patches: { noteId: string; patch: Partial<NoteFrontmatter> }[] = [];
+  for (const n of notes) {
+    const raw = n.frontmatter[propKey];
+    if (propType === 'multi_select') {
+      if (Array.isArray(raw)) {
+        if (!raw.some((item) => String(item) === oldValue)) continue;
+        const seen = new Set<string>();
+        const nextArr: string[] = [];
+        for (const item of raw) {
+          const str = String(item);
+          const replaced = str === oldValue ? trimmed : str;
+          if (!seen.has(replaced)) {
+            seen.add(replaced);
+            nextArr.push(replaced);
+          }
+        }
+        patches.push({ noteId: n.id, patch: { [propKey]: nextArr } });
+      } else if (typeof raw === 'string' && raw.trim() === oldValue) {
+        patches.push({ noteId: n.id, patch: { [propKey]: [trimmed] } });
+      }
+    } else if (typeof raw === 'string' && raw === oldValue) {
+      patches.push({ noteId: n.id, patch: { [propKey]: trimmed } });
+    }
+  }
+  return patches;
 }

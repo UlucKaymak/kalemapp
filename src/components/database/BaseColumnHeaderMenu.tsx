@@ -15,12 +15,15 @@ import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
 import { AppIcon } from '@/components/common/AppIcon';
 import {
+  computeOptionRenameNotePatches,
   findPairedRelation,
   getBaseSourceFolder,
   isSelfRelationProperty,
+  noteMatchesBase,
+  renameOptionInBaseConfig,
   resolveRelationTargetBase,
 } from '@shared/baseEngine';
-import { PropertyTypeIcon } from './BasePropertyCell';
+import { PropertyOptionsEditor, PropertyTypeIcon } from './BasePropertyCell';
 import {
   ArrowDown,
   ArrowLeftToLine,
@@ -143,7 +146,8 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
   onChangeView,
 }) => {
   const { locale } = useI18n();
-  const { onUpdateBaseConfig } = useWorkspace();
+  const { notes: allNotes, onUpdateBaseConfig, onUpdateNoteFrontmatter } =
+    useWorkspace();
   const isEn = locale === 'en';
   const defaultTitleLabel = isEn ? 'Note' : 'Not';
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -488,6 +492,45 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                     })}
                   </div>
                 </div>
+
+                {/* Select / Multi-Select / Status / Priority Options Editor */}
+                {(prop.type === 'select' ||
+                  prop.type === 'multi_select' ||
+                  prop.type === 'status' ||
+                  prop.type === 'priority') && (
+                  <div className="border-t border-[var(--vsc-border)] pt-2">
+                    <PropertyOptionsEditor
+                      prop={prop}
+                      onUpdateOptions={(nextOptions) =>
+                        updateProp({ options: nextOptions })
+                      }
+                      onRenameOption={(oldVal, newVal, nextOptions) => {
+                        onUpdateBase(
+                          renameOptionInBaseConfig(
+                            base,
+                            prop.key,
+                            nextOptions,
+                            oldVal,
+                            newVal
+                          )
+                        );
+                        const baseNotes = allNotes.filter((n) =>
+                          noteMatchesBase(n, base)
+                        );
+                        const patches = computeOptionRenameNotePatches(
+                          baseNotes,
+                          prop.key,
+                          prop.type,
+                          oldVal,
+                          newVal
+                        );
+                        for (const { noteId, patch } of patches) {
+                          void onUpdateNoteFrontmatter(noteId, patch);
+                        }
+                      }}
+                    />
+                  </div>
+                )}
 
                 {/* Number / Formula Format + Notion Pro Progress Bar/Ring */}
                 {(prop.type === 'number' || prop.type === 'formula') && (
@@ -1186,7 +1229,6 @@ export const BaseCalcPopoverButton: React.FC<{
   onChange: (next: BaseCalculationType) => void;
 }> = ({ propType, calcType, result, onChange }) => {
   const { locale } = useI18n();
-  const { onUpdateBaseConfig } = useWorkspace();
   const isEn = locale === 'en';
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
