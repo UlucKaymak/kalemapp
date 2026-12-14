@@ -7,12 +7,10 @@ import type {
 } from '@shared/types';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { MemberAvatar } from '@/components/common/MemberAvatar';
-import { VaultKindConfirmModal } from '@/components/common/VaultKindConfirmModal';
 import { getPermissionMeta } from '@/lib/memberUtils';
 import {
   ArrowUpRight,
   Check,
-  HardDrive,
   Sparkles,
   UserCheck,
   Users,
@@ -45,7 +43,6 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
   const { resolveAssetUrl } = useWorkspace();
   const [teamNameDraft, setTeamNameDraft] = useState(teamConfig.teamName || '');
   const [configSavedNotice, setConfigSavedNotice] = useState(false);
-  const [pendingKind, setPendingKind] = useState<VaultKind | null>(null);
 
   const activeMembers = useMemo(
     () => members.filter((m) => m.status !== 'archived'),
@@ -60,109 +57,27 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
     [activeMembers, currentUserHandle]
   );
 
-  const handleToggleVaultKind = (nextKind: VaultKind) => {
-    if (nextKind === vaultKind) return;
-    setPendingKind(nextKind);
-  };
-
-  const handleConfirmVaultKind = async () => {
-    if (!pendingKind) return;
-    const target = pendingKind;
-    setPendingKind(null);
-    await onSaveTeamConfig({ enabled: target === 'team' });
-  };
-
   const handleSaveTeamName = async () => {
     await onSaveTeamConfig({ teamName: teamNameDraft.trim() });
     setConfigSavedNotice(true);
     window.setTimeout(() => setConfigSavedNotice(false), 1800);
   };
 
+  if (vaultKind !== 'team') return null;
+
   return (
-    <div className="space-y-7">
-      {/* 1. Workspace Mode: Personal vs Team Vault */}
+    <div className="space-y-6">
+      {/* 1. Team Config */}
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2">
           <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
             <Users size={14} className="text-[var(--accent)]" />
-            <span>{isEn ? 'Workspace Mode & Team Config' : 'Çalışma Alanı Modu ve Ekip Ayarları'}</span>
+            <span>{isEn ? 'Team & Identity' : 'Ekip & Kimlik'}</span>
           </h2>
-          <span
-            className={`px-2 py-0.5 rounded-full text-[10.5px] font-medium ${
-              vaultKind === 'team'
-                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                : 'bg-[var(--vsc-subtle)] text-[var(--text-muted)]'
-            }`}
-          >
-            {vaultKind === 'team'
-              ? isEn
-                ? 'Team Vault'
-                : 'Ekip Vault'
-              : isEn
-                ? 'Personal Vault'
-                : 'Kişisel Vault'}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={() => handleToggleVaultKind('personal')}
-            className={`text-left rounded-lg border p-3.5 transition cursor-pointer ${
-              vaultKind === 'personal'
-                ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50'
-                : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 hover:border-[var(--vsc-border-strong)]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-                <HardDrive size={14} className="text-[var(--accent)]" />
-                {isEn ? 'Personal Vault' : 'Kişisel Vault'}
-              </span>
-              {vaultKind === 'personal' && (
-                <span className="w-4 h-4 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center">
-                  <Check size={10} strokeWidth={3} />
-                </span>
-              )}
-            </div>
-            <p className="text-[11px] text-[var(--text-muted)] mt-1.5 leading-relaxed">
-              {isEn
-                ? 'Solo local-first workspace. Team Members UI stays completely hidden.'
-                : 'Bireysel yerel çalışma alanı. Üye yönetim alanları tamamen gizli kalır.'}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleToggleVaultKind('team')}
-            className={`text-left rounded-lg border p-3.5 transition cursor-pointer ${
-              vaultKind === 'team'
-                ? 'border-[var(--accent)] bg-[var(--accent-soft)]/50'
-                : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 hover:border-[var(--vsc-border-strong)]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-                <Users size={14} className="text-[var(--accent)]" />
-                {isEn ? 'Team Vault' : 'Ekip Vault'}
-              </span>
-              {vaultKind === 'team' && (
-                <span className="w-4 h-4 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center">
-                  <Check size={10} strokeWidth={3} />
-                </span>
-              )}
-            </div>
-            <p className="text-[11px] text-[var(--text-muted)] mt-1.5 leading-relaxed">
-              {isEn
-                ? 'Enables per-vault .kalem/members.json, permission roles, TitleBar avatars, Explorer Members section, and full Members tab.'
-                : 'Vault\'a özel .kalem/members.json, yetki rolleri, üst bar avatarları, Gezgin Üyeler bölümü ve tam Üyeler sekmesini açar.'}
-            </p>
-          </button>
         </div>
 
         {/* Team Metadata Card */}
-        {vaultKind === 'team' && (
-          <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 p-3.5 space-y-3">
+        <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 p-3.5 space-y-3">
             <div className="flex flex-wrap items-end gap-2.5">
               <div className="space-y-1 flex-1 min-w-[220px]">
                 <label className="block text-[11px] font-medium text-[var(--text-muted)]">
@@ -234,13 +149,10 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
               </button>
             </div>
           </div>
-        )}
       </div>
 
-      {/* 2. Local Identity & Members Shortcut (Only when Team Vault is active) */}
-      {vaultKind === 'team' && (
-        <>
-          <div className="space-y-3">
+      {/* 2. Local Identity & Members Shortcut */}
+      <div className="space-y-3">
             <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2">
               <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
                 <UserCheck size={14} className="text-[var(--accent)]" />
@@ -370,8 +282,6 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
               </div>
             )}
           </div>
-        </>
-      )}
 
       {/* Architecture Note */}
       <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/40 p-3.5 flex items-start gap-2.5">
@@ -389,15 +299,6 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
           </p>
         </div>
       </div>
-
-      <VaultKindConfirmModal
-        open={pendingKind !== null}
-        locale={locale}
-        vaultName={vaultName}
-        targetKind={pendingKind || 'personal'}
-        onCancel={() => setPendingKind(null)}
-        onConfirm={() => void handleConfirmVaultKind()}
-      />
     </div>
   );
 };
