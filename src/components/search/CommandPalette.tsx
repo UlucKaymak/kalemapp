@@ -231,8 +231,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   : 'Kalem Modunu Aç — Her Yerde Çiz (⇧⌘D)',
               subtitle:
                 locale === 'en'
-                  ? 'Pen, highlighter, object eraser, and stylus pressure across Notes, Bases, Graph, and Canvas'
-                  : 'Notlar, Base, Graph ve Canvas üstünde kalem, fosforlu, silgi ve stylus basıncı',
+                  ? 'Pen, highlighter, object eraser, and stylus / Force Touch trackpad pressure across Notes, Bases, Graph, and Canvas'
+                  : 'Notlar, Base, Graph ve Canvas üstünde kalem, fosforlu, silgi ve stylus / Force Touch trackpad basıncı',
               icon: <PenTool size={14} className="text-[var(--accent)]" />,
               run: () => {
                 onClose();

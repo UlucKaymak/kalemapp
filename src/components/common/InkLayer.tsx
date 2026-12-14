@@ -13,6 +13,11 @@ import {
   unregisterActiveInkLayer,
   type InkToolSettings,
 } from '@/lib/inkEngine';
+import {
+  acquireTrackpadPressureSession,
+  createStrokePressureSampler,
+  subscribeLiveTrackpadPressure,
+} from '@/lib/trackpadPressure';
 import { InkStrokePath, InkToolbar } from './InkToolbar';
 
 export type InkCoordOrigin = 'center-x' | 'top-left' | 'center';
@@ -58,6 +63,7 @@ export const InkLayer: React.FC<InkLayerProps> = ({
   const [activeStroke, setActiveStroke] = useState<CanvasStroke | null>(null);
   const [erasingIds, setErasingIds] = useState<Set<string>>(() => new Set());
   const [cursorPos, setCursorPos] = useState<{ x: number; y: number } | null>(null);
+  const [liveCursorPressure, setLiveCursorPressure] = useState<number | null>(null);
   const [surfaceSize, setSurfaceSize] = useState<{
     width: number;
     height: number;
@@ -253,10 +259,13 @@ export const InkLayer: React.FC<InkLayerProps> = ({
   }, [commitStrokes]);
 
   // Track focus order across Split View / Side Peek so shortcuts only target the top active layer
+  // and enable native macOS Force Touch trackpad pressure while Ink Mode is active.
   useEffect(() => {
     if (!active) return;
     registerActiveInkLayer(instanceId);
+    const releasePressure = acquireTrackpadPressureSession();
     return () => {
+      releasePressure();
       unregisterActiveInkLayer(instanceId);
     };
   }, [active, instanceId]);
@@ -416,11 +425,13 @@ export const InkLayer: React.FC<InkLayerProps> = ({
       const strokeColor = resolveStrokeColor(settings.colorCode, drawTool);
       const strokeWidth =
         drawTool === 'highlighter' ? settings.highlighterWidth : settings.penWidth;
-      const isStylus = e.pointerType === 'pen';
-      const initialPressure = isStylus && e.pressure > 0 ? e.pressure : 0.5;
+      const pressureSampler = createStrokePressureSampler(e.nativeEvent);
+      const initialPressures = pressureSampler.getLivePressures();
+      if (drawTool === 'pen' && initialPressures && initialPressures.length > 0) {
+        setLiveCursorPressure(initialPressures[0]);
+      }
 
       let points: [number, number][] = [[start.sx, start.sy]];
-      let pressures: number[] | undefined = isStylus ? [initialPressure] : undefined;
 
       const strokeBase: CanvasStroke = {
         id: genStrokeId(),
@@ -429,9 +440,25 @@ export const InkLayer: React.FC<InkLayerProps> = ({
         tool: drawTool,
         ...(drawTool === 'highlighter' ? { opacity: HIGHLIGHTER_OPACITY } : {}),
         points,
-        ...(pressures ? { pressures } : {}),
+        ...(initialPressures ? { pressures: initialPressures } : {}),
       };
       setActiveStroke(strokeBase);
+
+      const unsubscribeLivePressure = subscribeLiveTrackpadPressure((state) => {
+        if (!state.active || state.pressure <= 0) return;
+        const changed = pressureSampler.applyLiveTrackpadPressure(state.pressure);
+        if (drawTool === 'pen') {
+          setLiveCursorPressure(state.pressure);
+        }
+        if (changed) {
+          const livePressures = pressureSampler.getLivePressures();
+          setActiveStroke({
+            ...strokeBase,
+            points,
+            ...(livePressures ? { pressures: livePressures } : {}),
+          });
+        }
+      });
 
       const onMove = (ev: PointerEvent) => {
         const pt = clientToStoredPoint(ev.clientX, ev.clientY);
@@ -439,27 +466,31 @@ export const InkLayer: React.FC<InkLayerProps> = ({
         const last = points[points.length - 1];
         if (Math.hypot(pt.sx - last[0], pt.sy - last[1]) < 2.2) return;
         points = [...points, [pt.sx, pt.sy]];
-        if (pressures) {
-          const p = ev.pressure > 0 ? ev.pressure : 0.5;
-          pressures = [...pressures, Math.round(p * 100) / 100];
+        const sampledP = pressureSampler.sampleMove(ev);
+        const livePressures = pressureSampler.getLivePressures();
+        if (drawTool === 'pen' && livePressures) {
+          setLiveCursorPressure(sampledP);
         }
         setActiveStroke({
           ...strokeBase,
           points,
-          ...(pressures ? { pressures } : {}),
+          ...(livePressures ? { pressures: livePressures } : {}),
         });
       };
 
       const onUp = () => {
+        unsubscribeLivePressure();
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
         window.removeEventListener('pointercancel', onUp);
         setActiveStroke(null);
+        setLiveCursorPressure(null);
         if (points.length >= 1) {
+          const finalPressures = pressureSampler.finalize(points.length);
           const finalStroke: CanvasStroke = {
             ...strokeBase,
             points,
-            ...(pressures ? { pressures } : {}),
+            ...(finalPressures ? { pressures: finalPressures } : {}),
           };
           commitStrokes((prev) => [...prev, finalStroke]);
         }
@@ -492,7 +523,7 @@ export const InkLayer: React.FC<InkLayerProps> = ({
   const canRedo = historyVersion >= 0 && historyRef.current.future.length > 0;
 
   const shouldRenderStrokes = settings.visible && (strokes.length > 0 || activeStroke !== null);
-  const cursorRadius =
+  const baseCursorRadius =
     settings.tool === 'eraser'
       ? 14
       : Math.max(
@@ -501,6 +532,10 @@ export const InkLayer: React.FC<InkLayerProps> = ({
             ? settings.highlighterWidth
             : settings.penWidth) / 2
         );
+  const cursorRadius =
+    settings.tool === 'pen' && liveCursorPressure !== null
+      ? Math.max(2, baseCursorRadius * (0.55 + 1.15 * liveCursorPressure))
+      : baseCursorRadius;
 
   return (
     <>

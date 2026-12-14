@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type {
   ExternalOpenTarget,
   KalemAPI,
+  TrackpadPressureEvent,
   UpdateProgressEvent,
 } from '../shared/types';
 
@@ -39,6 +40,17 @@ const api: KalemAPI = {
   deleteCanvas: (canvasId) => ipcRenderer.invoke('canvas:delete', canvasId),
   readInk: (docKey) => ipcRenderer.invoke('ink:read', docKey),
   writeInk: (docKey, strokes) => ipcRenderer.invoke('ink:write', docKey, strokes),
+  setInkPressureMode: (enabled) => ipcRenderer.invoke('ink:set-pressure-mode', enabled),
+  onTrackpadPressure: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: TrackpadPressureEvent
+    ) => callback(payload);
+    ipcRenderer.on('ink:trackpad-pressure', listener);
+    return () => {
+      ipcRenderer.removeListener('ink:trackpad-pressure', listener);
+    };
+  },
   saveAsset: (payload) => ipcRenderer.invoke('asset:save', payload),
   pickAssetFile: (options) => ipcRenderer.invoke('asset:pick', options),
   openAsset: (relativePath) => ipcRenderer.invoke('asset:open', relativePath),

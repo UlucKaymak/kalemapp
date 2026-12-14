@@ -25,6 +25,16 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Ink Mode: MacBook Force Touch Trackpad Basınç Algılama (Stylus / Apple Pencil Desteği)
+- **Yerel macOS Force Touch Köprüsü (`electron/native/macos_force_touch.mm`, `scripts/build-electron.mjs`, `electron/main.ts`, `electron/preload.ts`, `package.json`):**
+  - Chromium/Electron üzerinde standart `PointerEvent.pressure` MacBook Force Touch trackpad basıncını iletmediği için saf N-API v8 (`<node_api.h>` + AppKit) tabanlı, harici npm bağımlılığı olmayan ve `arm64 + x86_64` Universal Binary olarak derlenen `macos-force-touch.node` eklentisi geliştirildi.
+  - Ink Mode aktifken pencere görünümlerine `NSPressureBehaviorPrimaryGeneric` atanarak çizim sırasında istenmeyen Stage 2 Force Click / Sözlük (Look Up) tetiklenmesi önlendi ve geniş dinamik aralıklı sürekli basınç (`NSEventTypePressure`) yakalanıp IPC (`ink:trackpad-pressure`) ile arayüze aktarıldı; Ink Mode kapatıldığında varsayılan macOS trackpad davranışı geri yüklenir.
+  - `package.json` içinde `asarUnpack: ["dist-electron/*.node"]` yapılandırıldı; Windows/Linux derlemelerinde eklenti güvenle atlanır.
+- **Birleşik Basınç Motoru & Çizim Katmanları (`src/lib/trackpadPressure.ts`, `src/lib/inkEngine.ts`, `src/components/common/InkLayer.tsx`, `src/components/canvas/CanvasView.tsx`):**
+  - Apple Pencil / Wacom (`pointerType === 'pen'`), yerel macOS Force Touch trackpad, Safari/WebKit `webkitForce` ve donanım basınçlı `PointerEvent` kaynaklarını tek bir pürüzsüzleştirilmiş kaligrafik basınç eğrisinde birleştiren `createStrokePressureSampler` ve ref-count tabanlı oturum yöneticisi (`acquireTrackpadPressureSession`) eklendi.
+  - Notlar, Base, Graph (`InkLayer`) ve Canvas (`CanvasView`) genelinde Force Touch trackpad basıncıyla gerçek değişken kalınlıklı çizim ve canlı fırça imleci boyut geri bildirimi sağlandı; standart farelerde mevcut hız-tabanlı `perfect-freehand` davranışı korundu.
+- **Doğrulama (`tests/ink.test.ts`):** Force Touch basınç normalizasyonu, `pointerdown` sonrası IPC geri doldurma, standart fare ayrımı ve stylus uyumluluğu birim testleriyle doğrulandı.
+
 ### 2026-12-14 — Wikilink HTML Entity Çift Kaçış (`&amp;`) ve macOS NFD/NFC Çözümleme Düzeltmesi
 - **Markdown → HTML Dönüşümü (`src/lib/markdown.ts`):**
   - `[[Wikilink]]` ve `@[Mention]` ifadeleri `marked.parse` öncesinde (kod blokları ve satır içi kod aralıkları korunarak) işlenecek şekilde güncellendi; son işleme adımına da HTML entity çözümleme (`decodeHtmlEntities`) eklenerek `&` → `&amp;amp;` çift kaçış hatası ve tırnak/kesme (`&#39;`) kırılmaları tamamen giderildi.

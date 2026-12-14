@@ -11,6 +11,13 @@ import {
   strokeToSvgPath,
 } from '../src/lib/inkEngine';
 import {
+  createStrokePressureSampler,
+  ingestNativeTrackpadPressure,
+  normalizeTrackpadPressure,
+  normalizeWebkitForce,
+  resetTrackpadPressureStateForTests,
+} from '../src/lib/trackpadPressure';
+import {
   clearVaultCache,
   createNote,
   deleteNote,
@@ -82,6 +89,112 @@ describe('Ink Engine (Smoothing, Stylus Pressure & Object Eraser)', () => {
     expect(hitTestStroke(stroke, 104, 60, 12)).toBe(true);
     expect(hitTestStroke(stroke, 50, 60, 12)).toBe(false);
     expect(hitTestStroke(stroke, -50, -50, 12)).toBe(false);
+  });
+
+  it('normalizes macOS Force Touch trackpad pressure identically to stylus pressure', () => {
+    resetTrackpadPressureStateForTests();
+
+    // Stage 0 = released -> 0
+    expect(normalizeTrackpadPressure(0.5, 0)).toBe(0);
+
+    // Stage 1 (NSPressureBehaviorPrimaryGeneric) scales smoothly across [0.08, 1.0]
+    const light = normalizeTrackpadPressure(0.05, 1);
+    const medium = normalizeTrackpadPressure(0.5, 1);
+    const firm = normalizeTrackpadPressure(0.95, 1);
+    expect(light).toBeGreaterThanOrEqual(0.08);
+    expect(light).toBeLessThan(medium);
+    expect(medium).toBeLessThan(firm);
+    expect(firm).toBeLessThanOrEqual(1);
+
+    // Stage 2 (deep-click fallback) continues smoothly at the upper end without dropping
+    const deep = normalizeTrackpadPressure(0.6, 2);
+    expect(deep).toBeGreaterThanOrEqual(0.78);
+    expect(deep).toBeLessThanOrEqual(1);
+
+    // WebKit webkitForce fallback normalizes click (1.0) -> deep press (2.5) smoothly
+    const wkLight = normalizeWebkitForce(1.05);
+    const wkHeavy = normalizeWebkitForce(2.4);
+    expect(wkLight).not.toBeNull();
+    expect(wkHeavy).not.toBeNull();
+    expect(wkHeavy!).toBeGreaterThan(wkLight!);
+
+    // Steady delicate / firm hardware pressure is honored while flat mouse sentinels are rejected
+    expect(hasPressureVariation([0, 0, 0, 0])).toBe(false);
+    expect(hasPressureVariation([0.5, 0.5, 0.5, 0.5])).toBe(false);
+    expect(hasPressureVariation([1, 1, 1, 1])).toBe(false);
+    expect(hasPressureVariation([0.18, 0.19, 0.18])).toBe(true);
+    expect(hasPressureVariation([0.84, 0.85, 0.83])).toBe(true);
+  });
+
+  it('samples MacBook Force Touch trackpad strokes like Apple Pencil while keeping plain mouse strokes clean', () => {
+    resetTrackpadPressureStateForTests();
+
+    // 1. Plain external mouse without Force Touch: produces undefined pressures (uses velocity simulation)
+    const mouseSampler = createStrokePressureSampler({ pointerType: 'mouse', pressure: 0.5 });
+    mouseSampler.sampleMove({ pointerType: 'mouse', pressure: 0.5 });
+    mouseSampler.sampleMove({ pointerType: 'mouse', pressure: 0.5 });
+    expect(mouseSampler.hasHardwarePressure()).toBe(false);
+    expect(mouseSampler.finalize(3)).toBeUndefined();
+
+    // 2. MacBook Force Touch trackpad: native IPC pressure arriving right after pointerdown backfills & tracks smoothly
+    const trackpadSampler = createStrokePressureSampler({ pointerType: 'mouse', pressure: 0.5 });
+    const now = Date.now();
+    ingestNativeTrackpadPressure({
+      pressure: 0.12,
+      stage: 1,
+      stageTransition: 0,
+      phase: 'change',
+      timestamp: now,
+    });
+    expect(
+      trackpadSampler.applyLiveTrackpadPressure(normalizeTrackpadPressure(0.12, 1))
+    ).toBe(true);
+
+    ingestNativeTrackpadPressure({
+      pressure: 0.55,
+      stage: 1,
+      stageTransition: 0,
+      phase: 'change',
+      timestamp: now + 16,
+    });
+    trackpadSampler.sampleMove({ pointerType: 'mouse', pressure: 0.5 }, now + 16);
+
+    ingestNativeTrackpadPressure({
+      pressure: 0.95,
+      stage: 1,
+      stageTransition: 0,
+      phase: 'change',
+      timestamp: now + 32,
+    });
+    trackpadSampler.sampleMove({ pointerType: 'mouse', pressure: 0.5 }, now + 32);
+
+    const trackpadPressures = trackpadSampler.finalize(3);
+    expect(trackpadPressures).toBeDefined();
+    expect(trackpadPressures).toHaveLength(3);
+    expect(trackpadPressures![2]).toBeGreaterThan(trackpadPressures![0]);
+    expect(hasPressureVariation(trackpadPressures)).toBe(true);
+
+    // Releasing trackpad clears active live state so subsequent mouse strokes aren't polluted
+    ingestNativeTrackpadPressure({
+      pressure: 0,
+      stage: 0,
+      stageTransition: 0,
+      phase: 'end',
+      timestamp: now + 48,
+    });
+    const nextMouseSampler = createStrokePressureSampler(
+      { pointerType: 'mouse', pressure: 0.5 },
+      now + 60
+    );
+    nextMouseSampler.sampleMove({ pointerType: 'mouse', pressure: 0.5 }, now + 76);
+    expect(nextMouseSampler.finalize(2)).toBeUndefined();
+
+    // 3. Dedicated Apple Pencil / Wacom stylus continues to capture native PointerEvent.pressure
+    const stylusSampler = createStrokePressureSampler({ pointerType: 'pen', pressure: 0.25 });
+    stylusSampler.sampleMove({ pointerType: 'pen', pressure: 0.85 });
+    const stylusPressures = stylusSampler.finalize(2);
+    expect(stylusPressures).toBeDefined();
+    expect(stylusPressures![1]).toBeGreaterThan(stylusPressures![0]);
   });
 });
 
