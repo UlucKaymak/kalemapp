@@ -796,16 +796,14 @@ export class TeamspaceRoom extends DurableObject {
         String(parsed.path || '')
           .replace(/\\/g, '/')
           .replace(/^\/+/, '') || att.yjsPath;
-      if (att.yjsPath) {
+      if (att.yjsPath && (!targetPath || targetPath === att.yjsPath)) {
         const leftPath = att.yjsPath;
         ws.serializeAttachment({ ...att, yjsPath: undefined });
-        if (!targetPath || targetPath === leftPath) {
-          this.broadcastToYjsPath(
-            leftPath,
-            { type: 'yjs:peer-left', path: leftPath, userId: att.userId },
-            ws
-          );
-        }
+        this.broadcastToYjsPath(
+          leftPath,
+          { type: 'yjs:peer-left', path: leftPath, userId: att.userId },
+          ws
+        );
       }
       return;
     }

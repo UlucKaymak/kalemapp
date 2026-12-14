@@ -25,6 +25,17 @@
 
 ## Geliştirme Günlüğü
 
+### 2026-12-14 — Canvas Canlı Çoklu Kullanıcı İmleçleri (Multiuser Cursors) & Seçim Varlığı
+- **Sıfır SQLite Yazımlı Canvas Awareness Sağlayıcısı (`src/lib/canvasPresenceProvider.ts`):**
+  - Mevcut Teamspace WebSocket (`yjs:join` / `yjs:awareness` / `yjs:leave` / `yjs:peer-left`) kanalı üzerinden dünya koordinatlı (world-space) imleç konumu ve seçili kart ID'lerini yayınlayan `CanvasPresenceProvider` eklendi.
+  - Yeni katılan kullanıcılar için karşılıklı anında tanıtım (reciprocal awareness intro), 55ms akıcı throttle, WebSocket yeniden bağlanmada otomatik odaya dönüş (`yjs:ws-reconnected`) ve pencere terk edildiğinde imleç temizleme desteklenir.
+- **Figma / Miro Tarzı Canvas İmleç & Seçim Arayüzü (`src/components/canvas/CanvasView.tsx`, `src/App.tsx`):**
+  - Her uzak kullanıcı için yakınlaştırmadan bağımsız (`1 / zoom` ölçekli) renkli ok imleci ve isim rozeti (`translate3d` + 65ms akıcı geçiş), seçili kartlarda renkli çerçeve + kullanıcı rozeti ve sağ üstte tıklayınca kullanıcının imlecine odaklanan çevrimiçi üye şeridi eklendi.
+  - `App.tsx` içindeki `setTeamspacePresence` artık yalnızca `.md` notları değil aktif `.canvas` sekmelerini de bildirir.
+- **Worker `yjs:leave` Yarış Koruması & Doğrulama (`workers/auth-api/src/teamspaceRoom.ts`, `tests/canvasPresence.test.ts`):**
+  - Sekme geçişlerinde eski bir belgenin gecikmeli `yjs:leave` mesajının yeni katılınan belgenin `yjsPath` değerini silmesini önleyen eşleşme kontrolü eklendi.
+  - `tests/canvasPresence.test.ts` eklendi (`100/100` birim testi, kök + worker `tsc --noEmit` ve `npm run build` geçti).
+
 ### 2026-12-14 — Canvas Yerleşim Araçları: Hizala, Eşit Dağıt, Tidy Up, Dizi (Array), Çerçeveye Al, Smart Guides ve Alt+Sürükle
 - **Saf Canvas Yerleşim & Hizalama Motoru (`src/lib/canvasLayout.ts`):**
   - **Hizala (Align):** 2+ seçili kart için 6 yönlü hizalama (Sol, Yatay Orta, Sağ, Üst, Dikey Orta, Alt) ve **Boyut Eşitle** (Aynı Genişlik / Aynı Yükseklik).

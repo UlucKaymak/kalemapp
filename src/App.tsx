@@ -2353,10 +2353,12 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (vaultKind !== 'team' || !vault?.teamConfig?.spaceId) return;
-    const noteId = activeTabId?.startsWith('note:')
+    const activeDocId = activeTabId?.startsWith('note:')
       ? activeTabId.slice('note:'.length)
-      : undefined;
-    void client.setTeamspacePresence?.(noteId);
+      : activeTabId?.startsWith('canvas:')
+        ? activeTabId.slice('canvas:'.length)
+        : undefined;
+    void client.setTeamspacePresence?.(activeDocId);
   }, [client, vaultKind, vault?.teamConfig?.spaceId, activeTabId]);
 
   const handleRefreshAuthState = useCallback(async () => {

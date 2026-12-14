@@ -24,6 +24,11 @@ import {
 } from '@/lib/inkEngine';
 import { CanvasRichText } from './CanvasRichTextEditor';
 import {
+  CanvasPresenceProvider,
+  type CanvasRemotePeer,
+} from '@/lib/canvasPresenceProvider';
+import { getVaultClient } from '@/lib/vaultClient';
+import {
   alignNodes,
   computeSmartGuides,
   createArrayDuplicates,
@@ -264,6 +269,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     updateInkSettings,
     reportInkStrokeCount,
     readOnly = false,
+    teamspaceCollab = null,
   } = useWorkspace();
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const lastCursorWorldRef = useRef<{ x: number; y: number } | null>(null);
@@ -303,8 +309,63 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const [smartGuides, setSmartGuides] = useState<SmartGuide[]>([]);
   const [toolbarPopover, setToolbarPopover] = useState<'align' | 'array' | null>(null);
   const [arrayConfig, setArrayConfig] = useState({ rows: 2, cols: 3, gap: 24 });
+  const [remotePeers, setRemotePeers] = useState<CanvasRemotePeer[]>([]);
+  const presenceRef = useRef<CanvasPresenceProvider | null>(null);
   const dataRef = useRef(data);
   dataRef.current = data;
+
+  // Live multiuser cursors & card selection presence for Teamspace canvases
+  const canvasCollabKey =
+    teamspaceCollab && !canvas.id.startsWith('ext:')
+      ? `${teamspaceCollab.spaceId}:${canvas.id}`
+      : null;
+
+  useEffect(() => {
+    if (!canvasCollabKey || !teamspaceCollab) {
+      presenceRef.current?.destroy();
+      presenceRef.current = null;
+      setRemotePeers([]);
+      return;
+    }
+    const client = getVaultClient();
+    if (!client.sendTeamspaceYjs || !client.onTeamspaceYjsEvent) {
+      setRemotePeers([]);
+      return;
+    }
+
+    const provider = new CanvasPresenceProvider({
+      client,
+      canvasPath: canvas.id,
+      user: {
+        userId: teamspaceCollab.userId,
+        name: teamspaceCollab.displayName,
+        color: teamspaceCollab.color,
+      },
+      onPeersChange: (peers) => {
+        setRemotePeers(peers);
+      },
+    });
+    presenceRef.current = provider;
+
+    return () => {
+      provider.destroy();
+      if (presenceRef.current === provider) {
+        presenceRef.current = null;
+      }
+      setRemotePeers([]);
+    };
+  }, [
+    canvasCollabKey,
+    canvas.id,
+    teamspaceCollab?.spaceId,
+    teamspaceCollab?.userId,
+    teamspaceCollab?.displayName,
+    teamspaceCollab?.color,
+  ]);
+
+  useEffect(() => {
+    presenceRef.current?.setSelection(selectedNodeIds, tool);
+  }, [selectedNodeIds, tool]);
 
   // Close contextual toolbar popovers whenever selection clears or draw mode activates
   useEffect(() => {
@@ -1288,6 +1349,9 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     const snapshotBefore = data;
 
     const onMove = (ev: PointerEvent) => {
+      const worldPt = screenToWorld(ev.clientX, ev.clientY);
+      lastCursorWorldRef.current = worldPt;
+      presenceRef.current?.setCursor(worldPt);
       const rawDx = (ev.clientX - startX) / cameraRef.current.zoom;
       const rawDy = (ev.clientY - startY) / cameraRef.current.zoom;
       if (!moved && Math.hypot(rawDx, rawDy) < 3) return;
@@ -1528,6 +1592,39 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     [data.edges, selectedEdgeId]
   );
 
+  const remoteSelectionByNodeId = useMemo(() => {
+    const map = new Map<string, CanvasRemotePeer[]>();
+    for (const peer of remotePeers) {
+      for (const nid of peer.selectedNodeIds) {
+        const list = map.get(nid);
+        if (list) list.push(peer);
+        else map.set(nid, [peer]);
+      }
+    }
+    return map;
+  }, [remotePeers]);
+
+  const jumpToPeer = useCallback(
+    (peer: CanvasRemotePeer) => {
+      const vp = viewportRef.current?.getBoundingClientRect();
+      if (!vp) return;
+      let target: { x: number; y: number } | null = peer.cursor;
+      if (!target && peer.selectedNodeIds.length > 0) {
+        const n = nodeMap.get(peer.selectedNodeIds[0]);
+        if (n) {
+          target = { x: n.x + n.width / 2, y: n.y + n.height / 2 };
+        }
+      }
+      if (!target) return;
+      setCamera((prev) => ({
+        ...prev,
+        x: vp.width / 2 - target!.x * prev.zoom,
+        y: vp.height / 2 - target!.y * prev.zoom,
+      }));
+    },
+    [nodeMap]
+  );
+
   const filteredNotesForPicker = useMemo(() => {
     const q = notePickerQuery.trim().toLowerCase();
     if (!q) return allNotes.slice(0, 12);
@@ -1603,7 +1700,12 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         ref={viewportRef}
         onPointerDown={handleCanvasPointerDown}
         onPointerMove={(e) => {
-          lastCursorWorldRef.current = screenToWorld(e.clientX, e.clientY);
+          const pt = screenToWorld(e.clientX, e.clientY);
+          lastCursorWorldRef.current = pt;
+          presenceRef.current?.setCursor(pt);
+        }}
+        onPointerLeave={() => {
+          presenceRef.current?.setCursor(null);
         }}
         onWheel={handleWheel}
         onDragOver={handleCanvasDragOver}
@@ -1837,6 +1939,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
             const isImage = node.type === 'image';
             const isSticky = Boolean(node.sticky);
             const linkedNote = isFile && node.file ? noteLookup.get(node.file) : undefined;
+            const remoteSelectors = remoteSelectionByNodeId.get(node.id);
+            const remoteColor = remoteSelectors?.[0]?.color;
 
             const shapeRadius =
               isShape && node.shape === 'circle'
@@ -1880,12 +1984,18 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                           ? colorMeta.bg
                           : 'var(--vsc-sidebar-bg)'
                         : colorMeta.bg,
-                  borderColor: isSelected ? 'var(--accent)' : colorMeta.border,
+                  borderColor: isSelected
+                    ? 'var(--accent)'
+                    : remoteColor || colorMeta.border,
                   boxShadow: isSticky
-                    ? undefined
+                    ? remoteColor && !isSelected
+                      ? `0 0 0 2px ${remoteColor}`
+                      : undefined
                     : isSelected
                       ? '0 0 0 1px var(--accent)'
-                      : 'var(--shadow-sm)',
+                      : remoteColor
+                        ? `0 0 0 2px ${remoteColor}`
+                        : 'var(--shadow-sm)',
                 }}
                 className={`group/node absolute pointer-events-auto border transition-shadow ${
                   isSticky ? 'terracota-sticky-note' : ''
@@ -1893,6 +2003,26 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   isSelected ? 'ring-2 ring-[var(--accent)]/45' : ''
                 }`}
               >
+                {/* Remote Collaborator Selection Badge */}
+                {remoteSelectors && remoteSelectors.length > 0 && (
+                  <div
+                    style={{
+                      transform: `scale(${1 / Math.max(0.45, Math.min(1.2, camera.zoom))})`,
+                      transformOrigin: 'bottom right',
+                    }}
+                    className="absolute -top-6 right-0 z-30 flex items-center gap-1 pointer-events-none select-none"
+                  >
+                    {remoteSelectors.map((peer) => (
+                      <span
+                        key={`sel-${peer.clientId}`}
+                        style={{ backgroundColor: peer.color }}
+                        className="px-1.5 py-0.5 rounded text-[10px] font-semibold text-white whitespace-nowrap shadow-sm"
+                      >
+                        {peer.name}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 {/* GROUP / MIRO FRAME */}
                 {isGroup && (
                   <div className="absolute -top-7 left-0 flex items-center gap-1.5">
@@ -2184,7 +2314,82 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
               className="absolute border border-[var(--accent)] rounded-[3px] pointer-events-none"
             />
           )}
+
+          {/* Live Multiuser Remote Cursors (World-Space, Zoom-Invariant Figma/Miro Style) */}
+          {remotePeers.map((peer) => {
+            if (!peer.cursor) return null;
+            return (
+              <div
+                key={`remote-cursor-${peer.clientId}`}
+                style={{
+                  transform: `translate3d(${peer.cursor.x}px, ${peer.cursor.y}px, 0) scale(${1 / Math.max(0.2, camera.zoom)})`,
+                  transformOrigin: '0 0',
+                  transition: 'transform 65ms linear',
+                }}
+                className="absolute top-0 left-0 z-40 pointer-events-none select-none will-change-transform"
+              >
+                <svg
+                  width="18"
+                  height="20"
+                  viewBox="0 0 18 20"
+                  fill="none"
+                  className="drop-shadow-[0_1px_3px_rgba(0,0,0,0.35)]"
+                >
+                  <path
+                    d="M1.5 1.5L15.5 9.2L9.2 11.1L6.6 17.5L1.5 1.5Z"
+                    fill={peer.color}
+                    stroke="#FFFFFF"
+                    strokeWidth="1.5"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <div
+                  style={{ backgroundColor: peer.color }}
+                  className="ml-3.5 -mt-1.5 inline-flex items-center px-1.5 py-0.5 rounded-md text-[10.5px] font-semibold text-white whitespace-nowrap shadow-sm"
+                >
+                  {peer.name}
+                </div>
+              </div>
+            );
+          })}
         </div>
+
+        {/* Top-Right Active Canvas Collaborators Pill (click to jump to peer cursor) */}
+        {remotePeers.length > 0 && (
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            style={{ boxShadow: 'var(--shadow-sm)' }}
+            className="absolute top-3.5 right-3.5 z-30 flex items-center gap-1 px-2 py-1 rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/92 backdrop-blur-md text-[11px]"
+          >
+            {remotePeers.map((peer) => {
+              const canJump = Boolean(peer.cursor || peer.selectedNodeIds.length > 0);
+              return (
+                <button
+                  key={`peer-pill-${peer.clientId}`}
+                  type="button"
+                  disabled={!canJump}
+                  onClick={() => jumpToPeer(peer)}
+                  title={
+                    canJump
+                      ? `${peer.name} konumuna odaklan`
+                      : `${peer.name} bu canvas'ta çevrimiçi`
+                  }
+                  className={`inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-lg transition outline-none ${
+                    canJump
+                      ? 'hover:bg-[var(--vsc-hover)] cursor-pointer text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] cursor-default'
+                  }`}
+                >
+                  <span
+                    style={{ backgroundColor: peer.color }}
+                    className="w-2 h-2 rounded-full shrink-0"
+                  />
+                  <span className="max-w-[96px] truncate font-medium">{peer.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Miro-Style Left Vertical Floating Tool Dock */}
         <div
