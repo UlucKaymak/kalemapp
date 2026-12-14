@@ -192,8 +192,8 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
           onClick={() => selectTool('pen')}
           title={
             isEn
-              ? 'Pen (P) — Hold Shift for straight line'
-              : 'Kalem (P) — Düz çizgi için Shift basılı tut'
+              ? 'Pen (B) — Hold Shift for straight line'
+              : 'Kalem (B) — Düz çizgi için Shift basılı tut'
           }
           className={`flex items-center gap-1 px-2 py-1 rounded-[3px] transition cursor-pointer outline-none ${
             settings.tool === 'pen'

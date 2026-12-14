@@ -422,7 +422,7 @@ export const InkLayer: React.FC<InkLayerProps> = ({
     };
   }, [effectiveActive, instanceId]);
 
-  // Keyboard shortcuts while Pen Mode is active (Esc, Cmd+Z/Y, P/H/E, Space pass-through)
+  // Keyboard shortcuts while Pen Mode is active (Esc, Cmd+Z/Y, B/H/E, Space pass-through)
   useEffect(() => {
     if (!effectiveActive) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -466,7 +466,7 @@ export const InkLayer: React.FC<InkLayerProps> = ({
         return;
       }
       if (!meta && !e.altKey) {
-        if (k === 'p' || k === '1') {
+        if (k === 'b' || k === '1') {
           e.preventDefault();
           onUpdateSettings({
             tool: 'pen',

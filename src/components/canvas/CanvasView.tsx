@@ -1306,7 +1306,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       } else if (!e.metaKey && !e.ctrlKey && !e.altKey) {
         const k = e.key.toLowerCase();
         if (tool === 'draw' && !readOnly) {
-          if (k === 'p' || k === '1') {
+          if (k === 'b' || k === '1') {
             e.preventDefault();
             updateInkSettings({
               tool: 'pen',
@@ -1341,7 +1341,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           else if (k === 'g') setTool('group');
           else if (k === 'n') setTool('note');
           else if (k === 'l') setTool('link');
-          else if (k === 'p') setTool('draw');
+          else if (k === 'b') setTool('draw');
           else if (k === 'i') void handlePickImageForCanvas(lastCursorWorldRef.current || undefined);
         }
       }
@@ -2624,7 +2624,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     {
       id: 'flow',
       items: [
-        { id: 'draw', label: isEn ? 'Freehand Draw' : 'Serbest Çizim', shortcut: 'P', Icon: PenTool },
+        { id: 'draw', label: isEn ? 'Freehand Draw' : 'Serbest Çizim', shortcut: 'B', Icon: PenTool },
       ],
     },
   ];

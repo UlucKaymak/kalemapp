@@ -467,7 +467,7 @@ export function broadcastInkSync(
 
 /**
  * Focus stack for simultaneously active InkLayer instances (e.g. Split View / Side Peek)
- * so global shortcuts (Esc, ⌘Z, P/H/E) only apply to the most recently active/interacted layer.
+ * so global shortcuts (Esc, ⌘Z, B/H/E) only apply to the most recently active/interacted layer.
  */
 const activeInkLayerStack: string[] = [];
 
