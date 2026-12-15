@@ -1866,7 +1866,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       setActiveH1Tab((prev) => (prev === targetIdx ? prev : targetIdx));
     };
 
-    const handleUpdate = () => {
+    const handleTransaction = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+      if (!transaction.docChanged) return;
       const next = computeTabs();
       if (next) syncCursorToTab(next);
     };
@@ -1882,13 +1883,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     };
 
     computeTabs();
-    editor.on('update', handleUpdate);
+    editor.on('transaction', handleTransaction);
     editor.on('selectionUpdate', handleSelection);
     return () => {
-      editor.off('update', handleUpdate);
+      editor.off('transaction', handleTransaction);
       editor.off('selectionUpdate', handleSelection);
     };
-  }, [editor, useTabsForPages, compact]);
+  }, [editor, useTabsForPages, compact, note.id]);
 
   useEffect(() => {
     setActiveH1Tab((prev) => {
@@ -1898,7 +1899,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   }, [h1Tabs.length]);
 
   // Toggle visibility of top-level ProseMirror blocks so only the active H1 tab section shows
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!editor || editor.isDestroyed) return;
     const pmDom = editor.view?.dom;
     if (!pmDom) return;
@@ -3612,6 +3613,82 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         </div>
       )}
       {mode === 'rich' ? (
+        <div className="flex-1 flex min-h-0 overflow-hidden">
+          {Boolean(useTabsForPages) && !compact && h1Tabs.length > 0 && (
+            <nav
+              aria-label={isEn ? 'Page sections' : 'Sayfa sekmeleri'}
+              className="w-[220px] shrink-0 border-r border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/30 overflow-y-auto px-3 py-6 flex flex-col gap-0.5 select-none"
+            >
+              <div className="px-2.5 pb-2 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                {isEn ? 'Sections' : 'Bölümler'}
+              </div>
+              {h1Tabs.map((tab) => {
+                const active = tab.index === activeH1Tab;
+                return (
+                  <button
+                    key={`${tab.index}:${tab.pos}`}
+                    type="button"
+                    onClick={() => {
+                      setActiveH1Tab(tab.index);
+                      if (editor && !editor.isDestroyed) {
+                        const targetPos = Math.min(
+                          tab.pos + 1,
+                          editor.state.doc.content.size
+                        );
+                        editor.chain().focus().setTextSelection(targetPos).run();
+                      }
+                    }}
+                    className={`relative flex items-center gap-2 px-2.5 py-2 rounded-[2px] text-[13px] text-left cursor-pointer ${
+                      active
+                        ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]/60 hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-1 bottom-1 w-[2px] bg-[var(--accent)]"
+                      />
+                    )}
+                    <Heading1
+                      size={14}
+                      className="shrink-0 text-[var(--text-muted)]"
+                    />
+                    <span className="truncate flex-1">
+                      {tab.label || (isEn ? 'Untitled' : 'Başlıksız')}
+                    </span>
+                  </button>
+                );
+              })}
+              {!readOnly && editor && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const endPos = editor.state.doc.content.size;
+                    editor
+                      .chain()
+                      .focus()
+                      .insertContentAt(endPos, {
+                        type: 'heading',
+                        attrs: { level: 1 },
+                        content: [
+                          {
+                            type: 'text',
+                            text: isEn ? 'New Section' : 'Yeni Bölüm',
+                          },
+                        ],
+                      })
+                      .setTextSelection(endPos + 2)
+                      .run();
+                  }}
+                  className="mt-2 flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] border border-[var(--vsc-border)] hover:bg-[var(--vsc-hover)] text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <Plus size={12} />
+                  <span>{isEn ? 'New Tab (H1)' : 'Yeni Sekme (H1)'}</span>
+                </button>
+              )}
+            </nav>
+          )}
         <div
           ref={scrollerRef}
           onPointerDown={handleScrollerPointerDown}
@@ -4437,90 +4514,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               </div>
             )}
 
-            {/* Pure Notion Block Editor with Optional Settings-Style H1 Tab Rail */}
-            {(() => {
-              const showH1TabsRail =
-                Boolean(useTabsForPages) && !compact && h1Tabs.length > 0;
-              return (
-                <div className={showH1TabsRail ? 'flex items-start gap-6' : ''}>
-                  {showH1TabsRail && (
-                    <nav
-                      aria-label={isEn ? 'Page sections' : 'Sayfa sekmeleri'}
-                      className="w-[205px] shrink-0 sticky top-6 select-none border-r border-[var(--vsc-border)] pr-3 flex flex-col gap-0.5"
-                    >
-                      {h1Tabs.map((tab) => {
-                        const active = tab.index === activeH1Tab;
-                        return (
-                          <button
-                            key={`${tab.index}:${tab.pos}`}
-                            type="button"
-                            onClick={() => {
-                              setActiveH1Tab(tab.index);
-                              if (editor && !editor.isDestroyed) {
-                                const targetPos = Math.min(
-                                  tab.pos + 1,
-                                  editor.state.doc.content.size
-                                );
-                                editor.chain().focus().setTextSelection(targetPos).run();
-                              }
-                            }}
-                            className={`relative flex items-center gap-2 px-2.5 py-1.5 rounded-[2px] text-[12.5px] text-left cursor-pointer ${
-                              active
-                                ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
-                                : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]/60 hover:text-[var(--text-primary)]'
-                            }`}
-                          >
-                            {active && (
-                              <span
-                                aria-hidden="true"
-                                className="absolute left-0 top-1 bottom-1 w-[2px] bg-[var(--accent)]"
-                              />
-                            )}
-                            <Heading1
-                              size={13}
-                              className="shrink-0 text-[var(--text-muted)]"
-                            />
-                            <span className="truncate flex-1">
-                              {tab.label || (isEn ? 'Untitled' : 'Başlıksız')}
-                            </span>
-                          </button>
-                        );
-                      })}
-                      {!readOnly && editor && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const endPos = editor.state.doc.content.size;
-                            editor
-                              .chain()
-                              .focus()
-                              .insertContentAt(endPos, {
-                                type: 'heading',
-                                attrs: { level: 1 },
-                                content: [
-                                  {
-                                    type: 'text',
-                                    text: isEn ? 'New Section' : 'Yeni Bölüm',
-                                  },
-                                ],
-                              })
-                              .run();
-                          }}
-                          className="mt-2 flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] border border-[var(--vsc-border)] hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                        >
-                          <Plus size={12} />
-                          <span>{isEn ? 'New Tab (H1)' : 'Yeni Sekme (H1)'}</span>
-                        </button>
-                      )}
-                    </nav>
-                  )}
-
-                  <div
-                    ref={editorContainerRef}
-                    className={`terracota-editor relative ${
-                      showH1TabsRail ? 'flex-1 min-w-0' : ''
-                    } ${smallText ? 'notion-small-text' : ''}`}
-                  >
+            {/* Pure Notion Block Editor with Left-Gutter (+ and ⋮⋮) Handle */}
+            <div
+              ref={editorContainerRef}
+              className={`terracota-editor relative ${smallText ? 'notion-small-text' : ''}`}
+            >
               {/* Notion-style Translucent Block Selection Overlays (renders cleanly on top of text, images, code, callouts & tables) */}
               {selectedBlockOverlays.length > 0 && (
                 <div
@@ -5207,10 +5205,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
               <EditorContent editor={editor} />
             </div>
-                </div>
-              );
-            })()}
           </div>
+        </div>
         </div>
       ) : (
         /* VS Code Monospace Raw Markdown Source View (no Ink Overlay on raw source) */
