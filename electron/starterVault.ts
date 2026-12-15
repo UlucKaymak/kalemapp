@@ -134,16 +134,20 @@ title: Hoş Geldiniz
 icon: pen-line
 cover: ${covers[0]}
 created: ${created}
+coverPosition: 50
 ---
 
-**Kalemlique** çalışma alanınız hazır. Tüm belgeleriniz doğrudan diskinizde standart \`.md\`, \`.base\` ve \`.canvas\` dosyaları olarak saklanır.
+**Kalemlique**'i kullandığınız için teşekkürler. <3
 
-Yeni sayfa açmak için \`⌘N\`, blok eklemek için \`/\`, hızlı arama için \`⌘K\` kullanabilirsiniz.
+Tüm belgeleriniz doğrudan diskinizde \`.md\`, \`.base\` veya \`.canvas\` dosyası olarak saklanır.
 
-Başlamak için **Rehber** klasörüne göz atın:
+## Başlamak için **Rehber** klasörüne göz atın
+
 - [[Nasıl Kullanılır]] — Hızlı başlangıç ve temel kısayollar
 - [[Kalemlique Rehberi]] — Çalışma alanı, Bases, Canvas, Kalem Modu ve Teamspaces
 - [[Markdown Rehberi]] — Yazım biçimleri, bloklar ve canlı örnekler
+
+Yeni sayfa açmak için \`⌘N\`, yeni sekme için \`⌘T\`, blok eklemek için \`/\` kullanabilirsiniz.
 `,
       },
       {
@@ -153,6 +157,7 @@ title: Nasıl Kullanılır
 icon: compass
 cover: ${covers[1]}
 created: ${created}
+coverPosition: 50
 ---
 
 Bu klasör, Kalemlique'i hızlıca tanımanız için hazırlanmış küçük bir kullanım wiki'sidir. Alıştıktan sonra bu sayfaları dilediğiniz gibi düzenleyebilir veya silebilirsiniz.
@@ -198,6 +203,7 @@ title: Kalemlique Rehberi
 icon: sparkles
 cover: ${covers[2]}
 created: ${created}
+coverPosition: 50
 ---
 
 **Kalemlique**, veri egemenliğini merkeze alan **yerel öncelikli bir iş birliği çalışma alanıdır (Local-First Collaborative Workspace)**. Notlarınız, veritabanlarınız ve görsel panolarınız buluta kilitlenmeden doğrudan kendi diskinizde durur.
@@ -249,6 +255,7 @@ title: Markdown Rehberi
 icon: book-open
 cover: ${covers[3]}
 created: ${created}
+coverPosition: 50
 ---
 
 Markdown, sade düz metin kullanarak zengin biçimli belgeler yazmanızı sağlayan evrensel bir yazım biçimidir. Kalemlique'te yazdığınız her şey standart \`.md\` dosyası olarak kaydedilir; dilerseniz sağ üstten **Kaynak Modu**'na geçerek ham Markdown metnini görebilirsiniz.
@@ -342,16 +349,20 @@ title: Welcome
 icon: pen-line
 cover: ${covers[0]}
 created: ${created}
+coverPosition: 50
 ---
 
-Your **Kalemlique** workspace is ready. Every document lives directly on your disk as a standard \`.md\`, \`.base\`, or \`.canvas\` file.
+Thanks for using **Kalemlique**. <3
 
-Press \`⌘N\` for a new page, \`⌘T\` for a new tab, type \`/\` to insert blocks, or press \`⌘K\` for quick search.
+Every document lives directly on your disk as \`.md\`, \`.base\`, or \`.canvas\` file.
 
-Explore the **Guide** folder to get started:
+## Explore the **Guide** folder to get started
+
 - [[How to Use]] — Quick start and essential shortcuts
 - [[Kalemlique Guide]] — Workspace, Bases, Canvas, Ink Mode, and Teamspaces
 - [[Markdown Guide]] — Formatting syntax, blocks, and live examples
+
+Press \`⌘N\` for a new page, \`⌘T\` for a new tab, type \`/\` to insert blocks.
 `,
     },
     {
@@ -361,6 +372,7 @@ title: How to Use
 icon: compass
 cover: ${covers[1]}
 created: ${created}
+coverPosition: 50
 ---
 
 This folder is a compact usage wiki designed to help you get comfortable with Kalemlique. Feel free to edit or delete these pages once you are settled in.
@@ -406,6 +418,7 @@ title: Kalemlique Guide
 icon: sparkles
 cover: ${covers[2]}
 created: ${created}
+coverPosition: 50
 ---
 
 **Kalemlique** is a **Local-First Collaborative Workspace** built for data sovereignty. Your notes, structured databases, and visual boards live directly on your disk with zero vendor lock-in.
@@ -457,6 +470,7 @@ title: Markdown Guide
 icon: book-open
 cover: ${covers[3]}
 created: ${created}
+coverPosition: 50
 ---
 
 Markdown is a clean plain-text format for writing structured documents. Everything you write in Kalemlique is saved as standard \`.md\` files, and you can switch to **Source Mode** from the top-right editor bar at any time.
