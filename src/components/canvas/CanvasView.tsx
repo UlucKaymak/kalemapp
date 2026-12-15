@@ -4222,29 +4222,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           })}
         </div>
 
-        {/* Empty Canvas Onboarding Hint */}
-        {data.nodes.length === 0 && (data.strokes?.length ?? 0) === 0 && !readOnly && (
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-10">
-            <div className="px-5 py-4 rounded-xl border border-dashed border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]/75 backdrop-blur-xs text-center max-w-xs space-y-1.5">
-              <div className="text-xs font-semibold text-[var(--text-primary)]">
-                {isEn ? 'Infinite Prototyping Canvas' : 'Sonsuz Prototipleme Kanvası'}
-              </div>
-              <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
-                {isEn
-                  ? 'Double-click anywhere to add a card, drag notes from the sidebar, paste images, or right-click for quick actions.'
-                  : 'Kart eklemek için boş alana çift tıkla, yan panelden not sürükle, görsel yapıştır veya sağ tıkla.'}
-              </p>
-              <div className="pt-1 flex items-center justify-center gap-2 text-[10px] font-mono-code text-[var(--text-muted)]">
-                <span>Alt+Drag {isEn ? 'Clone' : 'Klonla'}</span>
-                <span>·</span>
-                <span>⌘D {isEn ? 'Repeat' : 'Tekrarla'}</span>
-                <span>·</span>
-                <span>⌘F {isEn ? 'Find' : 'Ara'}</span>
-              </div>
-            </div>
-          </div>
-        )}
-
         {/* Top-Left Utility Pill: Undo / Redo + Canvas Search (Cmd+F) */}
         <div
           onPointerDown={(e) => e.stopPropagation()}
