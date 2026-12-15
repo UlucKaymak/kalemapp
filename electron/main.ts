@@ -1445,17 +1445,37 @@ async function syncActiveTeamspace(options?: {
     const touchedPaths: string[] = [];
     let nextHashes = { ...syncState.lastSyncedHashes };
     if (changesRes.ok) {
-      if (changesRes.files.length > 0) {
+      const filesToApply = [...changesRes.files];
+      if (currentRev === 0) {
+        const remotePathSet = new Set(
+          changesRes.files.map((f) => normalizeTeamspacePath(f.path))
+        );
+        for (const prevPath of Object.keys(nextHashes)) {
+          const normPrev = normalizeTeamspacePath(prevPath);
+          if (!remotePathSet.has(normPrev) && !pendingSyncPushes.has(normPrev)) {
+            filesToApply.push({
+              path: normPrev,
+              content: '',
+              hash: 'deleted',
+              rev: changesRes.rev,
+              updatedBy: '',
+              updatedAt: Date.now(),
+              deleted: true,
+            });
+          }
+        }
+      }
+      if (filesToApply.length > 0) {
         suppressWatchBriefly(900);
         const applied = await applyRemoteSyncFiles(
           activeVaultPath,
-          changesRes.files,
+          filesToApply,
           nextHashes,
           { skipConflictPaths: getYjsManagedPaths() }
         );
         localFilesTouched += applied.changed;
         if (applied.changed > 0) {
-          for (const f of changesRes.files) touchedPaths.push(f.path);
+          for (const f of filesToApply) touchedPaths.push(f.path);
         }
         nextHashes = applied.updatedHashes;
         if (applied.conflicts.length > 0) {
@@ -2702,7 +2722,27 @@ function resetTeamspaceSessionForVaultSwitch(): void {
     'folder:rename',
     async (_event, folderPath: string, newName: string) => {
       suppressWatchBriefly();
-      return renameFolder(activeVaultPath, folderPath, newName);
+      const prevFiles =
+        activeVaultKind === 'team'
+          ? (await collectVaultSyncFiles(activeVaultPath)).filter((f) =>
+              f.path.startsWith(`${normalizeTeamspacePath(folderPath)}/`)
+            )
+          : [];
+      const res = await renameFolder(activeVaultPath, folderPath, newName);
+      if (res && res.oldPath !== res.newPath && activeVaultKind === 'team') {
+        const oldPrefix = `${normalizeTeamspacePath(res.oldPath)}/`;
+        const newPrefix = `${normalizeTeamspacePath(res.newPath)}/`;
+        for (const f of prevFiles) {
+          scheduleTeamspaceFilePush(f.path, true);
+          if (f.path.startsWith(oldPrefix)) {
+            scheduleTeamspaceFilePush(
+              `${newPrefix}${f.path.slice(oldPrefix.length)}`,
+              false
+            );
+          }
+        }
+      }
+      return res;
     }
   );
 
@@ -2710,19 +2750,53 @@ function resetTeamspaceSessionForVaultSwitch(): void {
     'folder:move',
     async (_event, folderPath: string, targetFolder: string) => {
       suppressWatchBriefly();
-      return moveFolder(activeVaultPath, folderPath, targetFolder);
+      const prevFiles =
+        activeVaultKind === 'team'
+          ? (await collectVaultSyncFiles(activeVaultPath)).filter((f) =>
+              f.path.startsWith(`${normalizeTeamspacePath(folderPath)}/`)
+            )
+          : [];
+      const res = await moveFolder(activeVaultPath, folderPath, targetFolder);
+      if (res && res.oldPath !== res.newPath && activeVaultKind === 'team') {
+        const oldPrefix = `${normalizeTeamspacePath(res.oldPath)}/`;
+        const newPrefix = `${normalizeTeamspacePath(res.newPath)}/`;
+        for (const f of prevFiles) {
+          scheduleTeamspaceFilePush(f.path, true);
+          if (f.path.startsWith(oldPrefix)) {
+            scheduleTeamspaceFilePush(
+              `${newPrefix}${f.path.slice(oldPrefix.length)}`,
+              false
+            );
+          }
+        }
+      }
+      return res;
     }
   );
 
   ipcMain.handle('folder:delete', async (_event, folderPath: string) => {
     suppressWatchBriefly();
+    const normFolder = normalizeTeamspacePath(folderPath).replace(/\/+$/, '');
+    const affectedFiles =
+      activeVaultKind === 'team' && normFolder
+        ? (await collectVaultSyncFiles(activeVaultPath)).filter(
+            (f) => f.path === normFolder || f.path.startsWith(`${normFolder}/`)
+          )
+        : [];
+    let ok = false;
     try {
       const absPath = resolveSafeAssetAbsPath(activeVaultPath, folderPath);
       await shell.trashItem(absPath);
-      return true;
+      ok = true;
     } catch {
-      return deleteFolder(activeVaultPath, folderPath);
+      ok = await deleteFolder(activeVaultPath, folderPath);
     }
+    if (ok && affectedFiles.length > 0) {
+      for (const f of affectedFiles) {
+        scheduleTeamspaceFilePush(f.path, true);
+      }
+    }
+    return ok;
   });
 
   ipcMain.handle(
@@ -2777,26 +2851,49 @@ function resetTeamspaceSessionForVaultSwitch(): void {
   ipcMain.handle(
     'file:write-text',
     async (_event, relativePath: string, content: string) => {
-      return writeVaultTextFile(activeVaultPath, relativePath, content);
+      suppressWatchBriefly();
+      const ok = await writeVaultTextFile(activeVaultPath, relativePath, content);
+      if (ok) scheduleTeamspaceFilePush(relativePath, false);
+      return ok;
     }
   );
 
   ipcMain.handle(
     'file:rename',
     async (_event, relativePath: string, newName: string) => {
-      return renameVaultFile(activeVaultPath, relativePath, newName);
+      suppressWatchBriefly();
+      const res = await renameVaultFile(activeVaultPath, relativePath, newName);
+      if (res && res.oldPath !== res.newPath) {
+        scheduleTeamspaceFilePush(res.oldPath, true);
+        scheduleTeamspaceFilePush(res.newPath, false);
+      }
+      return res;
     }
   );
 
   ipcMain.handle(
     'file:move',
     async (_event, relativePath: string, targetFolder: string) => {
-      return moveVaultFile(activeVaultPath, relativePath, targetFolder);
+      suppressWatchBriefly();
+      const res = await moveVaultFile(activeVaultPath, relativePath, targetFolder);
+      if (res && res.oldPath !== res.newPath) {
+        scheduleTeamspaceFilePush(res.oldPath, true);
+        scheduleTeamspaceFilePush(res.newPath, false);
+      }
+      return res;
     }
   );
 
   ipcMain.handle('file:delete', async (_event, relativePath: string) => {
-    return deleteVaultFile(activeVaultPath, relativePath);
+    suppressWatchBriefly();
+    const ok = await deleteVaultFile(activeVaultPath, relativePath);
+    if (ok) {
+      scheduleTeamspaceFilePush(relativePath, true);
+      if (activeVaultKind === 'team' && normalizeTeamspacePath(relativePath).startsWith('_assets/')) {
+        void syncActiveTeamspace({ includeMembers: false, includeAssets: true });
+      }
+    }
+    return ok;
   });
 
   ipcMain.handle(

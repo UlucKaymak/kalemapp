@@ -985,7 +985,26 @@ export async function syncVaultAssets(params: {
     }
 
     const local = localByPath.get(remote.path);
-    if (!local || (local.hash !== remote.hash && assetHashes[remote.path] !== remote.hash)) {
+    if (!local) {
+      if (canEdit && assetHashes[remote.path] === remote.hash) {
+        const del = await uploadRemoteAsset(apiUrl, token, spaceId, {
+          path: remote.path,
+          deleted: true,
+        });
+        if (del.ok) {
+          delete assetHashes[remote.path];
+          if (typeof del.rev === 'number') latestRev = Math.max(latestRev || 0, del.rev);
+        }
+        continue;
+      }
+      const fetched = await fetchRemoteAsset(apiUrl, token, spaceId, remote.path);
+      if (fetched.ok && fetched.asset?.dataBase64) {
+        await fs.mkdir(path.dirname(abs), { recursive: true });
+        await fs.writeFile(abs, Buffer.from(fetched.asset.dataBase64, 'base64'));
+        assetHashes[remote.path] = remote.hash;
+        changed += 1;
+      }
+    } else if (local.hash !== remote.hash && assetHashes[remote.path] !== remote.hash) {
       const fetched = await fetchRemoteAsset(apiUrl, token, spaceId, remote.path);
       if (fetched.ok && fetched.asset?.dataBase64) {
         await fs.mkdir(path.dirname(abs), { recursive: true });
