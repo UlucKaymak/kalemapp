@@ -11,12 +11,10 @@ import { useI18n } from '@/lib/i18n';
 import {
   extractClipboardFiles,
   isImageFile,
-  readImageFromClipboard,
   uploadImageFileToAsset,
 } from '@/lib/clipboardImage';
 import {
   Check,
-  ClipboardPaste,
   Landmark,
   Link2,
   Palette,
@@ -56,11 +54,14 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
   const [category, setCategory] = useState<MetCoverCategory>('all');
   const [query, setQuery] = useState('');
   const [urlInput, setUrlInput] = useState(
-    currentCover && /^https?:\/\//i.test(currentCover) ? currentCover : ''
+    currentCover &&
+      /^https?:\/\//i.test(currentCover) &&
+      !MET_MUSEUM_TOP_100.some((a) => a.imageUrl === currentCover)
+      ? currentCover
+      : ''
   );
   const [dragOver, setDragOver] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [pasteHint, setPasteHint] = useState<string | null>(null);
 
   const searchRef = useRef<HTMLInputElement | null>(null);
 
@@ -90,7 +91,6 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
     async (file: File) => {
       if (!isImageFile(file)) return;
       setUploading(true);
-      setPasteHint(null);
       try {
         const saved = await uploadImageFileToAsset(file, saveAsset, 'cover');
         onSelect(saved.relativePath);
@@ -100,20 +100,6 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
     },
     [saveAsset, onSelect]
   );
-
-  const handlePasteFromClipboardButton = async () => {
-    setPasteHint(null);
-    const file = await readImageFromClipboard('cover');
-    if (!file) {
-      setPasteHint(
-        isEn
-          ? 'No image found in clipboard. Copy an image or screenshot first.'
-          : 'Panoda görsel bulunamadı. Önce bir görsel veya ekran görüntüsü kopyala.'
-      );
-      return;
-    }
-    await handleUploadFile(file);
-  };
 
   // Support Cmd/Ctrl+V image paste while CoverPickerPopover is open
   useEffect(() => {
@@ -355,47 +341,38 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
                 onSelect(picked.relativePath);
               }
             }}
-            className={`rounded-md border border-dashed p-5 text-center space-y-1.5 cursor-pointer transition ${
+            className={`rounded-lg border border-dashed px-4 py-6 text-center space-y-2 cursor-pointer transition ${
               dragOver
                 ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
-                : 'border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)]/60 hover:border-[var(--accent)] hover:bg-[var(--vsc-hover)]'
+                : 'border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)]/50 hover:border-[var(--accent)] hover:bg-[var(--vsc-hover)]'
             }`}
           >
-            <div className="w-8 h-8 rounded-lg bg-[var(--vsc-elevated)] border border-[var(--vsc-border)] mx-auto flex items-center justify-center text-[var(--text-secondary)]">
-              <Upload size={14} />
+            <div className="w-9 h-9 rounded-lg bg-[var(--vsc-elevated)] border border-[var(--vsc-border)] mx-auto flex items-center justify-center text-[var(--text-secondary)]">
+              <Upload size={15} />
             </div>
-            <div className="text-xs font-medium text-[var(--text-primary)]">
-              {uploading
-                ? isEn
-                  ? 'Uploading...'
-                  : 'Yükleniyor...'
-                : isEn
-                  ? 'Choose, Drag & Drop, or Paste (⌘V)'
-                  : 'Seç, Sürükle-Bırak veya Yapıştır (⌘V)'}
-            </div>
-            <div className="text-[10.5px] text-[var(--text-muted)]">
-              {isEn
-                ? 'PNG, JPG, WebP · Saved to Vault _assets folder'
-                : 'PNG, JPG, WebP · Vault _assets klasörüne kaydedilir'}
+            <div className="space-y-0.5">
+              <div className="text-xs font-medium text-[var(--text-primary)]">
+                {uploading
+                  ? isEn
+                    ? 'Uploading...'
+                    : 'Yükleniyor...'
+                  : isEn
+                    ? 'Choose a file, drag & drop, or paste (⌘V)'
+                    : 'Dosya seçin, sürükleyip bırakın veya yapıştırın (⌘V)'}
+              </div>
+              <div className="text-[10.5px] text-[var(--text-muted)]">
+                {isEn
+                  ? 'PNG, JPG, WebP · Saved to Vault _assets folder'
+                  : 'PNG, JPG, WebP · Vault _assets klasörüne kaydedilir'}
+              </div>
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={uploading}
-            onClick={() => void handlePasteFromClipboardButton()}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] hover:border-[var(--accent)] text-xs font-medium text-[var(--text-primary)] cursor-pointer transition disabled:opacity-50"
-          >
-            <ClipboardPaste size={12.5} className="text-[var(--accent)]" />
-            <span>
-              {isEn ? 'Paste Image from Clipboard (⌘V)' : 'Panodan Görsel Yapıştır (⌘V)'}
-            </span>
-          </button>
-          {pasteHint && (
-            <div className="text-[11px] text-[var(--text-muted)] text-center">
-              {pasteHint}
-            </div>
-          )}
+          <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+            <div className="flex-1 h-px bg-[var(--vsc-border)]" />
+            <span>{isEn ? 'or link' : 'veya bağlantı'}</span>
+            <div className="flex-1 h-px bg-[var(--vsc-border)]" />
+          </div>
 
           <form
             onSubmit={(e) => {
@@ -409,7 +386,7 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
             }}
             className="flex items-center gap-1.5"
           >
-            <div className="flex-1 flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus-within:border-[var(--accent)] bg-[var(--vsc-bg)]/50">
+            <div className="flex-1 flex items-center gap-2 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus-within:border-[var(--accent)] bg-[var(--vsc-bg)]/60 transition-colors">
               <Link2 size={12} className="text-[var(--text-muted)] shrink-0" />
               <input
                 type="text"
@@ -420,11 +397,20 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
                 }
                 className="flex-1 min-w-0 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
               />
+              {urlInput && (
+                <button
+                  type="button"
+                  onClick={() => setUrlInput('')}
+                  className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none transition"
+                >
+                  <X size={11} />
+                </button>
+              )}
             </div>
             <button
               type="submit"
               disabled={!urlInput.trim()}
-              className="px-3 py-1.5 rounded-md bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-medium disabled:opacity-40 cursor-pointer transition outline-none"
+              className="px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium disabled:opacity-40 cursor-pointer transition outline-none"
             >
               {isEn ? 'Apply' : 'Uygula'}
             </button>
