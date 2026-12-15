@@ -43,6 +43,7 @@ import {
   resolveHdCoverUrl,
 } from '@/components/editor/metMuseumCovers';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { useContextMenu, type ContextMenuItem } from '@/context/ContextMenuContext';
 import { useI18n } from '@/lib/i18n';
 import {
   ChevronLeft,
@@ -107,6 +108,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
   } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
+  const { openContextMenu } = useContextMenu();
   const readOnly = readOnlyOverride ?? workspaceReadOnly;
   const effectiveRenameNote = onRenameNote || workspaceRenameNote;
   const canRenameRecord =
@@ -1140,6 +1142,65 @@ export const BaseView: React.FC<BaseViewProps> = ({
       {/* ================= ACTIVE BASE VIEW CONTENT ================= */}
       <div
         ref={contentScrollerRef}
+        onContextMenu={(e) => {
+          if (e.defaultPrevented) return;
+          const items: ContextMenuItem[] = [];
+          if (!readOnly) {
+            items.push({
+              id: 'new-record',
+              label: isEn ? 'New record' : 'Yeni kayıt',
+              icon: <Plus size={13} />,
+              onClick: () => void handleQuickAdd(),
+            });
+          }
+          items.push({
+            id: 'toggle-filter-bar',
+            label: filterBarHidden
+              ? isEn
+                ? 'Show filter & sort bar'
+                : 'Filtre ve sıralama çubuğunu göster'
+              : isEn
+                ? 'Hide filter & sort bar'
+                : 'Filtre ve sıralama çubuğunu gizle',
+            icon: <Search size={13} />,
+            onClick: () => setFilterBarHidden((v) => !v),
+          });
+          if (!readOnly) {
+            items.push({
+              id: 'add-filter',
+              label: isEn ? 'Add filter' : 'Filtre ekle',
+              icon: <LayoutGrid size={13} />,
+              onClick: () => {
+                setFilterBarHidden(false);
+                setFilterBarRequest({ type: 'advanced', nonce: Date.now() });
+              },
+            });
+            items.push({
+              id: 'add-sort',
+              label: isEn ? 'Add sort' : 'Sıralama ekle',
+              icon: <MoveVertical size={13} />,
+              onClick: () => {
+                setFilterBarHidden(false);
+                setFilterBarRequest({ type: 'sort', nonce: Date.now() });
+              },
+            });
+          }
+          if (onSetInkActive && !readOnly) {
+            items.push({ id: 'div-ink', divider: true });
+            items.push({
+              id: 'toggle-ink',
+              label: inkActive
+                ? isEn
+                  ? 'Exit Pen Mode'
+                  : 'Kalem Modundan Çık'
+                : isEn
+                  ? 'Draw on this view'
+                  : 'Bu görünümde çiz',
+              onClick: () => onSetInkActive(!inkActive),
+            });
+          }
+          openContextMenu(e, items, `${base.name} · ${activeView.name}`);
+        }}
         className="flex-1 overflow-auto px-8 py-6 relative"
       >
         <InkLayer

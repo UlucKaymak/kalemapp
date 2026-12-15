@@ -89,6 +89,7 @@ import {
   type TranslationKey,
 } from '@/lib/i18n';
 import { WorkspaceProvider } from '@/context/WorkspaceContext';
+import { ContextMenuProvider } from '@/context/ContextMenuContext';
 import { useDismissable } from '@/hooks/useDismissable';
 import { useGoogleCalendarAutoSync } from '@/hooks/useGoogleCalendarAutoSync';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
@@ -1931,20 +1932,6 @@ export const App: React.FC = () => {
         e.preventDefault();
         switchRelativeTab(e.shiftKey ? -1 : 1);
         return;
-      }
-
-      // Alt+Left / Alt+Right -> Back / Forward (Windows/Linux Notion parity)
-      if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
-        if (e.key === 'ArrowLeft') {
-          e.preventDefault();
-          navigateHistory(-1);
-          return;
-        }
-        if (e.key === 'ArrowRight') {
-          e.preventDefault();
-          navigateHistory(1);
-          return;
-        }
       }
 
       const meta = e.metaKey || e.ctrlKey;
@@ -4788,6 +4775,7 @@ export const App: React.FC = () => {
   return (
     <I18nProvider value={i18nCtxValue}>
     <WorkspaceProvider value={workspaceCtxValue}>
+    <ContextMenuProvider>
     <div
       className="h-screen w-screen flex flex-col overflow-hidden bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] relative"
       onDragOverCapture={(e) => {
@@ -6384,6 +6372,7 @@ export const App: React.FC = () => {
         onJoinTeamspaceById={handleJoinTeamspaceById}
       />
     </div>
+    </ContextMenuProvider>
     </WorkspaceProvider>
     </I18nProvider>
   );
