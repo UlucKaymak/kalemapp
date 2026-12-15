@@ -127,7 +127,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   const isEn = locale === 'en';
   const resizingRef = useRef(false);
 
-  const [noteSubTab, setNoteSubTab] = useState<'links' | 'outline' | 'info'>('links');
+  const [noteSubTab, setNoteSubTab] = useState<'links' | 'outline' | 'info'>('outline');
   const [canvasFilter, setCanvasFilter] = useState('');
 
   const handleStartResize = (e: React.MouseEvent) => {
