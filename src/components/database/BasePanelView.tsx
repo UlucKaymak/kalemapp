@@ -21,9 +21,6 @@ import {
   Folder,
   Layers,
   PanelRightOpen,
-  Plus,
-  Search,
-  X,
 } from 'lucide-react';
 
 const EMPTY_GROUP_KEY = '__empty__';
@@ -93,7 +90,6 @@ export const BasePanelView: React.FC<BasePanelViewProps> = ({
 }) => {
   const { locale } = useI18n();
   const isEn = locale === 'en';
-  const [localQuery, setLocalQuery] = useState('');
   const [internalEditingId, setInternalEditingId] = useState<string | null>(null);
 
   const activeEditingId =
@@ -146,28 +142,13 @@ export const BasePanelView: React.FC<BasePanelViewProps> = ({
     [visibleProps, effectiveGroupKey, descProp]
   );
 
-  const normalizedQuery = (localQuery || searchQuery).trim().toLowerCase();
-
-  const matchesLocalQuery = (rec: NoteSummary) => {
-    if (!normalizedQuery) return true;
-    if (rec.title.toLowerCase().includes(normalizedQuery)) return true;
-    const desc = getDescriptionText(rec, descProp?.key);
-    if (desc.toLowerCase().includes(normalizedQuery)) return true;
-    for (const p of controlProps) {
-      const val = rec.frontmatter[p.key];
-      if (val !== undefined && val !== null && String(val).toLowerCase().includes(normalizedQuery)) {
-        return true;
-      }
-    }
-    return false;
-  };
+  const normalizedQuery = searchQuery.trim().toLowerCase();
 
   const groups: PanelGroup[] = useMemo(() => {
     if (isFolderGrouped) {
       const buckets = new Map<string, NoteSummary[]>();
       const order: string[] = [];
       for (const rec of records) {
-        if (!matchesLocalQuery(rec)) continue;
         const sub = getRecordSubfolderLabel(rec, base) || EMPTY_GROUP_KEY;
         if (!buckets.has(sub)) {
           order.push(sub);
@@ -188,12 +169,11 @@ export const BasePanelView: React.FC<BasePanelViewProps> = ({
     }
 
     if (!groupProp) {
-      const filtered = records.filter(matchesLocalQuery);
       return [
         {
           key: '__all__',
           label: isEn ? 'All Items' : 'Tüm Öğeler',
-          items: filtered,
+          items: records,
         },
       ];
     }
@@ -213,7 +193,6 @@ export const BasePanelView: React.FC<BasePanelViewProps> = ({
       groupProp.type === 'tags';
 
     for (const rec of records) {
-      if (!matchesLocalQuery(rec)) continue;
       const raw = rec.frontmatter[groupProp.key];
       const extracted = isMulti
         ? toStringList(raw)
@@ -277,76 +256,8 @@ export const BasePanelView: React.FC<BasePanelViewProps> = ({
 
   const activeGroup = groups.find((g) => g.key === activeGroupKey) || groups[0] || null;
 
-  const handleCreateInGroup = () => {
-    if (readOnly) return;
-    const overrides: Partial<NoteFrontmatter> = {};
-    if (
-      groupProp &&
-      activeGroup &&
-      activeGroup.key !== EMPTY_GROUP_KEY &&
-      activeGroup.key !== '__all__'
-    ) {
-      const isMulti =
-        groupProp.type === 'multi_select' ||
-        groupProp.type === 'person' ||
-        groupProp.type === 'tags';
-      overrides[groupProp.key] = isMulti ? [activeGroup.key] : activeGroup.key;
-    }
-    void onCreateRecord(overrides);
-  };
-
   return (
     <div className="flex-1 flex flex-col min-h-0 min-w-0 bg-[var(--vsc-editor-bg)] overflow-hidden">
-      {/* Top Panel Search Bar */}
-      <div
-        className={`shrink-0 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/40 flex items-center justify-between gap-3 ${
-          compact ? 'px-3 py-2' : 'px-6 py-2.5'
-        }`}
-      >
-        <div className="relative flex-1 max-w-[420px]">
-          <Search
-            size={13}
-            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
-          />
-          <input
-            type="text"
-            value={localQuery}
-            onChange={(e) => setLocalQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape' && localQuery) {
-                e.stopPropagation();
-                setLocalQuery('');
-              }
-            }}
-            placeholder={
-              isEn ? 'Search items in panel...' : 'Panel öğelerinde ara...'
-            }
-            className="w-full pl-8 pr-7 py-1 rounded-[2px] border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)]"
-          />
-          {localQuery && (
-            <button
-              type="button"
-              onClick={() => setLocalQuery('')}
-              aria-label={isEn ? 'Clear search' : 'Aramayı temizle'}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded-[2px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer"
-            >
-              <X size={12} />
-            </button>
-          )}
-        </div>
-
-        {!readOnly && (
-          <button
-            type="button"
-            onClick={handleCreateInGroup}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-[12px] text-[var(--text-primary)] cursor-pointer shrink-0"
-          >
-            <Plus size={13} />
-            <span>{isEn ? 'New Item' : 'Yeni Öğe'}</span>
-          </button>
-        )}
-      </div>
-
       {/* Split Category Nav + Settings-Style Rows */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {/* Left Category Rail */}
