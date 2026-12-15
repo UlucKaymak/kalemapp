@@ -153,7 +153,7 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
     <div className="space-y-6">
       {/* 1. Team Config */}
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-2">
           <div className="flex items-center gap-2.5">
             <h2 className="flex items-center gap-2.5">
               <Users size={14} className="text-[var(--accent)]" />
@@ -199,7 +199,7 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
         <div className="py-2 space-y-3">
             {/* Serverless Teamspace ID & Sync */}
             {(teamConfig.spaceId || (canManageMembers && onPublishTeamspace)) && (
-              <div className="pt-2.5 border-t border-[var(--vsc-border)] space-y-2">
+              <div className="pt-2.5 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-xs font-medium text-[var(--text-primary)]">
@@ -281,7 +281,7 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
 
             {/* Role Preview (Owners & Admins) */}
             {vaultIdentity?.canPreviewRoles && onChangeRolePreview && (
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-[var(--vsc-border)]">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5">
                 <div>
                   <div className="text-xs font-medium text-[var(--text-primary)] flex items-center gap-1.5">
                     <Eye size={12.5} className="text-[var(--accent)]" />
@@ -319,7 +319,7 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
             )}
 
             {teamConfig.spaceId && (
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--vsc-border)]">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                 <div>
                   <div className="text-xs font-medium text-[var(--text-primary)]">
                     {isEn ? 'Teamspace Join Policy' : 'Teamspace Katılım Politikası'}
@@ -362,7 +362,7 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
             )}
 
             {teamConfig.spaceId && onLeaveTeamspace && (
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--vsc-border)]">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                 <div className="min-w-0">
                   <div className="text-xs font-medium text-[var(--text-primary)]">
                     {isEn ? 'Leave Connected Teamspace' : 'Bağlı Teamspace’den Ayrıl'}
@@ -431,7 +431,7 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
             )}
 
             {teamConfig.spaceId && onDeleteTeamspace && isOwner && (
-              <div className="pt-3 border-t border-[var(--vsc-border)] space-y-2.5">
+              <div className="pt-3 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-xs font-medium text-[var(--crimson)] flex items-center gap-1.5">
