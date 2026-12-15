@@ -1224,6 +1224,15 @@ export function buildPosixAsarSwapScript(params: {
   return lines.join('\n');
 }
 
+export function resolveWindowsPowerShellPath(): string {
+  const sysRoot = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows';
+  return path.win32.join(sysRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+}
+
+export function withUtf8Bom(content: string): string {
+  return content.startsWith('\uFEFF') ? content : `\uFEFF${content}`;
+}
+
 export function buildWindowsAsarSwapScript(params: {
   pid: number;
   targetAsarPath: string;
@@ -1231,24 +1240,46 @@ export function buildWindowsAsarSwapScript(params: {
   backupAsarPath: string;
   execPath: string;
   stageDir: string;
+  relaunchOnExit?: boolean;
+  cleanupStageDir?: boolean;
 }): string {
-  const { pid, targetAsarPath, stagedAsarPath, backupAsarPath, execPath, stageDir } = params;
-  return [
+  const {
+    pid,
+    targetAsarPath,
+    stagedAsarPath,
+    backupAsarPath,
+    execPath,
+    stageDir,
+    relaunchOnExit = true,
+    cleanupStageDir = true,
+  } = params;
+  const logPath = path.win32.join(path.win32.dirname(stageDir), 'last-update.log');
+  const lines = [
     `$oldPid = ${Math.max(0, Math.floor(pid))}`,
     `$targetAsar = ${psQuoteSingle(targetAsarPath)}`,
     `$stagedAsar = ${psQuoteSingle(stagedAsarPath)}`,
     `$backupAsar = ${psQuoteSingle(backupAsarPath)}`,
     `$execPath = ${psQuoteSingle(execPath)}`,
     `$stageDir = ${psQuoteSingle(stageDir)}`,
+    `$logPath = ${psQuoteSingle(logPath)}`,
     '',
+    'function Write-UpdateLog([string]$msg) {',
+    '  try {',
+    '    $ts = (Get-Date).ToString("o")',
+    '    Add-Content -LiteralPath $logPath -Value "[$ts] $msg" -Encoding UTF8',
+    '  } catch {}',
+    '}',
+    '',
+    'Write-UpdateLog "ASAR swap started (oldPid=$oldPid, target=$targetAsar)"',
     'if ($oldPid -gt 0) {',
     '  try { Wait-Process -Id $oldPid -Timeout 30 -ErrorAction SilentlyContinue } catch {}',
     '}',
-    'Start-Sleep -Milliseconds 350',
+    'Start-Sleep -Milliseconds 400',
     '',
     '# Direct in-place app.asar file swap (no setup installer!) with retry for Windows file locks',
     '$swapped = $false',
-    'for ($attempt = 0; $attempt -lt 25; $attempt++) {',
+    '$lastErr = ""',
+    'for ($attempt = 0; $attempt -lt 40; $attempt++) {',
     '  try {',
     '    if (Test-Path -LiteralPath $backupAsar) {',
     '      Remove-Item -LiteralPath $backupAsar -Force -ErrorAction SilentlyContinue',
@@ -1256,10 +1287,16 @@ export function buildWindowsAsarSwapScript(params: {
     '    if (Test-Path -LiteralPath $targetAsar) {',
     '      Move-Item -LiteralPath $targetAsar -Destination $backupAsar -Force',
     '    }',
-    '    Move-Item -LiteralPath $stagedAsar -Destination $targetAsar -Force',
+    '    try {',
+    '      Move-Item -LiteralPath $stagedAsar -Destination $targetAsar -Force',
+    '    } catch {',
+    '      Copy-Item -LiteralPath $stagedAsar -Destination $targetAsar -Force',
+    '      Remove-Item -LiteralPath $stagedAsar -Force -ErrorAction SilentlyContinue',
+    '    }',
     '    $swapped = $true',
     '    break',
     '  } catch {',
+    '    $lastErr = $_.Exception.Message',
     '    if ((Test-Path -LiteralPath $backupAsar) -and -not (Test-Path -LiteralPath $targetAsar)) {',
     '      try { Move-Item -LiteralPath $backupAsar -Destination $targetAsar -Force } catch {}',
     '    }',
@@ -1268,19 +1305,35 @@ export function buildWindowsAsarSwapScript(params: {
     '}',
     '',
     'if ($swapped) {',
+    '  Write-UpdateLog "ASAR swap succeeded"',
     '  Remove-Item -LiteralPath $backupAsar -Force -ErrorAction SilentlyContinue',
     '} else {',
+    '  Write-UpdateLog "ASAR swap failed: $lastErr"',
     '  if ((Test-Path -LiteralPath $backupAsar) -and -not (Test-Path -LiteralPath $targetAsar)) {',
     '    try { Move-Item -LiteralPath $backupAsar -Destination $targetAsar -Force } catch {}',
     '  }',
     '}',
     '',
-    'if (Test-Path -LiteralPath $execPath) {',
-    '  Start-Process -FilePath $execPath',
-    '}',
-    'try { Remove-Item -LiteralPath $stageDir -Recurse -Force -ErrorAction SilentlyContinue } catch {}',
-    '',
-  ].join('\r\n');
+  ];
+
+  if (relaunchOnExit) {
+    lines.push(
+      'if (Test-Path -LiteralPath $execPath) {',
+      '  Write-UpdateLog "Relaunching $execPath"',
+      '  $execDir = Split-Path -Parent $execPath',
+      '  Start-Process -FilePath $execPath -WorkingDirectory $execDir',
+      '} else {',
+      '  Write-UpdateLog "Executable not found for relaunch: $execPath"',
+      '}'
+    );
+  }
+  if (cleanupStageDir) {
+    lines.push(
+      'try { Remove-Item -LiteralPath $stageDir -Recurse -Force -ErrorAction SilentlyContinue } catch {}'
+    );
+  }
+  lines.push('');
+  return lines.join('\r\n');
 }
 
 export function buildMacSwapScript(params: {
@@ -1339,13 +1392,23 @@ export function buildWindowsSilentUpdateScript(params: {
   stageDir: string;
 }): string {
   const { pid, installerPath, installDir, execPath, stageDir } = params;
+  const logPath = path.win32.join(path.win32.dirname(stageDir), 'last-update.log');
   return [
     `$oldPid = ${Math.max(0, Math.floor(pid))}`,
     `$installer = ${psQuoteSingle(installerPath)}`,
     `$installDir = ${psQuoteSingle(installDir)}`,
     `$execPath = ${psQuoteSingle(execPath)}`,
     `$stageDir = ${psQuoteSingle(stageDir)}`,
+    `$logPath = ${psQuoteSingle(logPath)}`,
     '',
+    'function Write-UpdateLog([string]$msg) {',
+    '  try {',
+    '    $ts = (Get-Date).ToString("o")',
+    '    Add-Content -LiteralPath $logPath -Value "[$ts] $msg" -Encoding UTF8',
+    '  } catch {}',
+    '}',
+    '',
+    'Write-UpdateLog "Silent NSIS update started (oldPid=$oldPid, installer=$installer)"',
     'if ($oldPid -gt 0) {',
     '  try { Wait-Process -Id $oldPid -Timeout 30 -ErrorAction SilentlyContinue } catch {}',
     '}',
@@ -1353,11 +1416,20 @@ export function buildWindowsSilentUpdateScript(params: {
     '',
     '# NSIS silent in-place upgrade into existing installation directory (no setup wizard)',
     '$argLine = "/S /D=$installDir"',
-    '$proc = Start-Process -FilePath $installer -ArgumentList $argLine -PassThru -Wait -WindowStyle Hidden',
+    'try {',
+    '  $proc = Start-Process -FilePath $installer -ArgumentList $argLine -PassThru -Wait -WindowStyle Hidden',
+    '  Write-UpdateLog "NSIS installer exited with code $($proc.ExitCode)"',
+    '} catch {',
+    '  Write-UpdateLog "NSIS installer failed: $($_.Exception.Message)"',
+    '}',
     'Start-Sleep -Milliseconds 500',
     '',
-    'if (Test-Path $execPath) {',
-    '  Start-Process -FilePath $execPath',
+    'if (Test-Path -LiteralPath $execPath) {',
+    '  Write-UpdateLog "Relaunching $execPath"',
+    '  $execDir = Split-Path -Parent $execPath',
+    '  Start-Process -FilePath $execPath -WorkingDirectory $execDir',
+    '} else {',
+    '  Write-UpdateLog "Executable not found for relaunch: $execPath"',
     '}',
     'try { Remove-Item -LiteralPath $stageDir -Recurse -Force -ErrorAction SilentlyContinue } catch {}',
     '',
@@ -1532,11 +1604,11 @@ async function prepareWindowsInPlaceUpdate(params: {
     execPath: params.execPath,
     stageDir: params.stageDir,
   });
-  await fs.writeFile(scriptPath, scriptContent, 'utf8');
+  await fs.writeFile(scriptPath, withUtf8Bom(scriptContent), 'utf8');
 
   return {
     platform: 'win32',
-    command: 'powershell.exe',
+    command: resolveWindowsPowerShellPath(),
     args: [
       '-NoProfile',
       '-ExecutionPolicy',
@@ -1674,20 +1746,51 @@ async function prepareAsarInPlaceUpdate(params: {
       backupAsarPath,
       execPath: params.execPath,
       stageDir: params.stageDir,
+      relaunchOnExit: resourcesWritable,
+      cleanupStageDir: resourcesWritable,
     });
-    await fs.writeFile(swapScriptPath, swapScript, 'utf8');
+    await fs.writeFile(swapScriptPath, withUtf8Bom(swapScript), 'utf8');
+
+    const psExe = resolveWindowsPowerShellPath();
 
     if (!resourcesWritable) {
       const elevateScriptPath = path.join(params.stageDir, 'elevate-asar-update.ps1');
+      const logPath = path.win32.join(path.win32.dirname(params.stageDir), 'last-update.log');
       const elevateScript = [
         `$swapScript = ${psQuoteSingle(swapScriptPath)}`,
-        'Start-Process -FilePath "powershell.exe" -Verb RunAs -WindowStyle Hidden -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", $swapScript)',
+        `$execPath = ${psQuoteSingle(params.execPath)}`,
+        `$stageDir = ${psQuoteSingle(params.stageDir)}`,
+        `$psExe = ${psQuoteSingle(psExe)}`,
+        `$logPath = ${psQuoteSingle(logPath)}`,
+        '',
+        'function Write-UpdateLog([string]$msg) {',
+        '  try {',
+        '    $ts = (Get-Date).ToString("o")',
+        '    Add-Content -LiteralPath $logPath -Value "[$ts] $msg" -Encoding UTF8',
+        '  } catch {}',
+        '}',
+        '',
+        'if (-not (Test-Path -LiteralPath $psExe)) { $psExe = "powershell.exe" }',
+        'Write-UpdateLog "Requesting elevation for ASAR swap: $swapScript"',
+        'try {',
+        '  $argLine = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$swapScript`""',
+        '  $elevProc = Start-Process -FilePath $psExe -Verb RunAs -WindowStyle Hidden -PassThru -Wait -ArgumentList $argLine',
+        '  Write-UpdateLog "Elevated swap exited with code $($elevProc.ExitCode)"',
+        '} catch {',
+        '  Write-UpdateLog "Elevation failed or cancelled: $($_.Exception.Message)"',
+        '}',
+        'if (Test-Path -LiteralPath $execPath) {',
+        '  Write-UpdateLog "Relaunching $execPath as current user"',
+        '  $execDir = Split-Path -Parent $execPath',
+        '  Start-Process -FilePath $execPath -WorkingDirectory $execDir',
+        '}',
+        'try { Remove-Item -LiteralPath $stageDir -Recurse -Force -ErrorAction SilentlyContinue } catch {}',
         '',
       ].join('\r\n');
-      await fs.writeFile(elevateScriptPath, elevateScript, 'utf8');
+      await fs.writeFile(elevateScriptPath, withUtf8Bom(elevateScript), 'utf8');
       return {
         platform: 'win32',
-        command: 'powershell.exe',
+        command: psExe,
         args: [
           '-NoProfile',
           '-ExecutionPolicy',
@@ -1705,7 +1808,7 @@ async function prepareAsarInPlaceUpdate(params: {
 
     return {
       platform: 'win32',
-      command: 'powershell.exe',
+      command: psExe,
       args: [
         '-NoProfile',
         '-ExecutionPolicy',
@@ -1758,12 +1861,32 @@ async function prepareAsarInPlaceUpdate(params: {
 }
 
 export function launchPreparedInPlaceUpdate(prepared: PreparedInPlaceUpdate): void {
-  const child = spawn(prepared.command, prepared.args, {
-    detached: true,
-    stdio: 'ignore',
-    windowsHide: true,
-  });
-  child.unref();
+  const spawnCmd = (cmd: string) => {
+    const child = spawn(cmd, prepared.args, {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    child.on('error', (err) => {
+      if (prepared.platform === 'win32' && cmd !== 'powershell.exe') {
+        try {
+          const fallback = spawn('powershell.exe', prepared.args, {
+            detached: true,
+            stdio: 'ignore',
+            windowsHide: true,
+          });
+          fallback.on('error', () => {});
+          fallback.unref();
+        } catch {
+          // ignore
+        }
+      } else {
+        void err;
+      }
+    });
+    child.unref();
+  };
+  spawnCmd(prepared.command);
 }
 
 export async function applyGitHubUpdate(options: {

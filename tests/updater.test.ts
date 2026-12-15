@@ -22,9 +22,11 @@ import {
   resolveEffectiveChannel,
   resolveInstalledAsarPath,
   resolveMacAppBundlePath,
+  resolveWindowsPowerShellPath,
   selectReleaseForChannel,
   shouldRunNpmInstall,
   verifyAsarBundleFile,
+  withUtf8Bom,
   type GitHubReleaseApiItem,
 } from '../electron/updaterService';
 
@@ -533,5 +535,36 @@ describe('GitHub Release Channel & Self-Updater Service', () => {
       },
     });
     expect(info.version).toBe('0.6.3');
+  });
+
+  it('writes Windows PowerShell scripts with UTF-8 BOM, Copy-Item fallback, and safe relaunch options', () => {
+    expect(withUtf8Bom('Write-Host "hi"').startsWith('\uFEFF')).toBe(true);
+    expect(withUtf8Bom('\uFEFFalready').startsWith('\uFEFF\uFEFF')).toBe(false);
+    expect(resolveWindowsPowerShellPath().toLowerCase()).toContain('powershell.exe');
+
+    const nonElevatedSwap = buildWindowsAsarSwapScript({
+      pid: 1234,
+      targetAsarPath: 'C:\\Users\\Uluç Kaymak\\AppData\\Local\\Programs\\Kalemlique\\resources\\app.asar',
+      stagedAsarPath: 'C:\\Users\\Uluç Kaymak\\AppData\\Local\\Programs\\Kalemlique\\resources\\.app-update.stage',
+      backupAsarPath: 'C:\\Users\\Uluç Kaymak\\AppData\\Local\\Programs\\Kalemlique\\resources\\.app-backup.bak',
+      execPath: 'C:\\Users\\Uluç Kaymak\\AppData\\Local\\Programs\\Kalemlique\\Kalemlique.exe',
+      stageDir: 'C:\\Users\\Uluç Kaymak\\AppData\\Local\\Temp\\kalemlique-updater\\upd-1',
+    });
+    expect(nonElevatedSwap).toContain('Copy-Item -LiteralPath $stagedAsar -Destination $targetAsar -Force');
+    expect(nonElevatedSwap).toContain('Start-Process -FilePath $execPath -WorkingDirectory $execDir');
+    expect(nonElevatedSwap).toContain('Test-Path -LiteralPath $execPath');
+
+    const elevatedInnerSwap = buildWindowsAsarSwapScript({
+      pid: 1234,
+      targetAsarPath: 'C:\\Program Files\\Kalemlique\\resources\\app.asar',
+      stagedAsarPath: 'C:\\Users\\Uluç Kaymak\\AppData\\Local\\Temp\\kalemlique-updater\\upd-1\\app-update.stage',
+      backupAsarPath: 'C:\\Program Files\\Kalemlique\\resources\\.app-backup.bak',
+      execPath: 'C:\\Program Files\\Kalemlique\\Kalemlique.exe',
+      stageDir: 'C:\\Users\\Uluç Kaymak\\AppData\\Local\\Temp\\kalemlique-updater\\upd-1',
+      relaunchOnExit: false,
+      cleanupStageDir: false,
+    });
+    expect(elevatedInnerSwap).not.toContain('Start-Process -FilePath $execPath');
+    expect(elevatedInnerSwap).not.toContain('Remove-Item -LiteralPath $stageDir');
   });
 });

@@ -4766,7 +4766,9 @@ function resetTeamspaceSessionForVaultSwitch(): void {
                 vaultWatcher = null;
               }
               launchPreparedInPlaceUpdate(toRun);
-              app.exit(0);
+              setTimeout(() => {
+                app.exit(0);
+              }, 150);
             })();
           }, 650);
         } else if (result.downloadedFilePath) {
