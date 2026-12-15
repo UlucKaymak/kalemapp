@@ -512,12 +512,7 @@ body,
   margin-bottom: 0.38em;
   padding-top: 0;
   padding-bottom: 0.24em;
-  border-bottom: 1px solid var(--vsc-border);
   color: var(--text-primary);
-}
-
-.terracota-editor .ProseMirror h1[data-block-bg] {
-  border-bottom-color: transparent;
 }
 
 .terracota-editor .ProseMirror h2 {
