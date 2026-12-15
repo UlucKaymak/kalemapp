@@ -398,7 +398,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2">
+      <div className="flex items-center justify-between gap-3">
         <h2 className="flex items-center gap-2.5">
           <RefreshCw size={14} className="text-[var(--accent)]" />
           <span>
@@ -479,7 +479,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
                 ? 'border-amber-500/40 bg-amber-500/[0.06]'
                 : statusMeta.tone === 'error'
                   ? 'border-rose-500/40 bg-rose-500/[0.06]'
-                  : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/70'
+                  : 'border-transparent bg-transparent'
         }`}
       >
         <div className="flex items-start justify-between gap-4">
@@ -754,7 +754,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
                 <ExternalLink size={10} />
               </button>
             </div>
-            <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 p-3.5 space-y-3">
+            <div className="py-2 space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2">
                   <span className="text-[13px] font-semibold text-[var(--text-primary)]">
@@ -839,7 +839,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
                 ? `Incoming Commits on origin/main (${updateCheck.incomingCommits.length})`
                 : `origin/main Üzerindeki Yeni Commit'ler (${updateCheck.incomingCommits.length})`}
             </div>
-            <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 divide-y divide-[var(--vsc-border)] overflow-hidden">
+            <div className="space-y-1 overflow-hidden">
               {updateCheck.incomingCommits.map((commit) => (
                 <div
                   key={commit.hash}
@@ -879,7 +879,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
         <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
           {isEn ? 'Current Build & Commit' : 'Mevcut Derleme & Commit'}
         </div>
-        <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/70 divide-y divide-[var(--vsc-border)] text-[12px]">
+        <div className="space-y-1 text-[13px]">
           <div className="px-3.5 py-2.5 flex items-center justify-between gap-4">
             <span className="text-[var(--text-muted)]">Commit ID</span>
             <div className="flex items-center gap-1.5 min-w-0">
@@ -960,7 +960,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
       </div>
 
       {/* Automatic Update Check Preference */}
-      <div className="flex items-center justify-between gap-4 p-3 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/70">
+      <div className="flex items-center justify-between gap-4 py-2.5">
         <div className="min-w-0">
           <div className="text-[12.5px] font-medium text-[var(--text-primary)]">
             {isEn
@@ -991,7 +991,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
       </div>
       {/* Optional GitHub Token for Private Repos / Rate-Limit Protection */}
       {secretAvail && (
-        <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/70 p-3 space-y-2.5">
+        <div className="py-2 space-y-2.5">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[12.5px] font-medium text-[var(--text-primary)] flex items-center gap-1.5">

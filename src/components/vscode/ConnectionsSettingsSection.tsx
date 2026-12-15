@@ -15,7 +15,7 @@ export const ConnectionsSettingsSection: React.FC<
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-[var(--vsc-border)] pb-3">
+      <div>
         <div className="flex items-center gap-2">
           <Plug size={18} className="text-[var(--accent)]" />
           <h2>

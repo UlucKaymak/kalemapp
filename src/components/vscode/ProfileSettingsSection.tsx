@@ -346,7 +346,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="border-b border-[var(--vsc-border)] pb-2 flex items-center justify-between gap-2 flex-wrap">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <h2 className="flex items-center gap-2.5">
           <UserCircle2 size={15} className="text-[var(--accent)]" />
           <span>{isEn ? 'Global User Profile' : 'Global Kullanıcı Profilim'}</span>
@@ -361,7 +361,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
           e.preventDefault();
           void handleApplyAvatarFile(images[0]);
         }}
-        className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-4 flex items-center justify-between gap-3 flex-wrap"
+        className="py-2 flex items-center justify-between gap-3 flex-wrap"
       >
         <div className="flex items-center gap-3.5 min-w-0">
           <button
@@ -446,7 +446,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
       {/* Edit Global Profile Form */}
       <form
         onSubmit={handleSubmitProfile}
-        className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-4 space-y-4"
+        className="py-2 space-y-4"
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div className="space-y-1">
@@ -588,7 +588,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
       </form>
 
       {/* Seed Phrase & Identity Recovery Card */}
-      <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-4 space-y-3">
+      <div className="py-2 space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
             <ShieldCheck size={14} className="text-[var(--sage)]" />
@@ -772,7 +772,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
         <h2>
           {t('settings.userData.title')}
         </h2>
-        <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 px-4 py-3 flex items-center justify-between gap-3">
+        <div className="py-2 flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="text-xs text-[var(--text-secondary)]">
               {t('settings.userData.desc')}

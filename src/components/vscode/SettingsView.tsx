@@ -761,7 +761,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <Globe size={18} className="text-[var(--accent)] shrink-0" />
                   <span>{t('settings.lang.title')}</span>
                 </h2>
-                <div className="flex items-center justify-between gap-4 py-3 border-b border-[var(--vsc-border)]/70">
+                <div className="flex items-center justify-between gap-4 py-2.5">
                   <div className="min-w-0">
                     <div className="text-[14.5px] font-semibold text-[var(--text-primary)]">
                       {t('settings.lang.title')}
@@ -835,7 +835,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <Sun size={18} className="text-[var(--accent)] shrink-0" />
                   <span>{t('settings.appearance.title')}</span>
                 </h2>
-                <div className="flex items-center justify-between gap-4 py-3 border-b border-[var(--vsc-border)]/70">
+                <div className="flex items-center justify-between gap-4 py-2.5">
                   <div className="min-w-0">
                     <div className="text-[14.5px] font-semibold text-[var(--text-primary)]">
                       {t('settings.appearance.title')}
@@ -1784,10 +1784,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     return (
                       <div
                         key={prof.id}
-                        className={`rounded-lg border px-3.5 py-3 transition ${
+                        className={`py-2.5 ${
                           isCurrent
-                            ? 'border-[var(--accent)]/60 bg-[var(--accent-soft)]/45'
-                            : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60'
+                            ? 'pl-3 border-l-2 border-[var(--accent)]'
+                            : ''
                         }`}
                       >
                         {isEditing ? (
@@ -2164,7 +2164,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     : 'Aramanızla eşleşen kısayol bulunamadı.'}
                 </div>
               ) : (
-              <div className="divide-y divide-[var(--vsc-border)]/70">
+              <div className="space-y-1">
                 {filteredShortcuts.map((s) => (
                   <div
                     key={s.keys}
@@ -2374,7 +2374,7 @@ const SettingToggleRow: React.FC<{
   description: string;
   control: React.ReactNode;
 }> = ({ title, description, control }) => (
-  <div className="flex items-center justify-between gap-4 py-3 border-b border-[var(--vsc-border)]/70">
+  <div className="flex items-center justify-between gap-4 py-2.5">
     <div>
       <div className="text-[14.5px] font-semibold text-[var(--text-primary)]">{title}</div>
       <div className="text-[13px] text-[var(--text-secondary)] mt-0.5 leading-snug">{description}</div>
