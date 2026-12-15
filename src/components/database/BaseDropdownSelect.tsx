@@ -135,6 +135,7 @@ export const BaseDropdownSelect: React.FC<{
   align?: 'left' | 'right';
   menuWidth?: number;
   title?: string;
+  iconOnly?: boolean;
   disabled?: boolean;
   triggerClassName?: string;
   onChange: (value: string) => void;
@@ -150,6 +151,7 @@ export const BaseDropdownSelect: React.FC<{
   align = 'left',
   menuWidth,
   title,
+  iconOnly = false,
   disabled = false,
   triggerClassName = '',
   onChange,
@@ -180,7 +182,13 @@ export const BaseDropdownSelect: React.FC<{
         ref={btnRef}
         type="button"
         disabled={disabled}
-        title={title}
+        title={
+          iconOnly
+            ? selected?.value
+              ? `${title ? `${title}: ` : ''}${selected.label}`
+              : title || placeholder || value
+            : title
+        }
         onClick={(e) => {
           e.stopPropagation();
           if (disabled) return;
@@ -193,13 +201,17 @@ export const BaseDropdownSelect: React.FC<{
         } ${triggerClassName}`}
       >
         {icon && <span className="shrink-0 opacity-80">{icon}</span>}
-        <span className="truncate">
-          {prefix && selected?.value ? `${prefix}: ${selected.label}` : selected?.label || placeholder || value}
-        </span>
-        <ChevronDown
-          size={11}
-          className={`shrink-0 opacity-70 transition-transform ${open ? 'rotate-180' : ''}`}
-        />
+        {!iconOnly && (
+          <>
+            <span className="truncate">
+              {prefix && selected?.value ? `${prefix}: ${selected.label}` : selected?.label || placeholder || value}
+            </span>
+            <ChevronDown
+              size={11}
+              className={`shrink-0 opacity-70 transition-transform ${open ? 'rotate-180' : ''}`}
+            />
+          </>
+        )}
       </button>
 
       {open && (

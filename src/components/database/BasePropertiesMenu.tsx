@@ -80,6 +80,7 @@ interface BasePropertiesTriggerProps {
   base: BaseConfig;
   allBases: BaseConfig[];
   view: BaseViewConfig;
+  iconOnly?: boolean;
   addOnly?: boolean;
   readOnly?: boolean;
   onUpdateBase: (nextBase: BaseConfig) => void;
@@ -90,6 +91,7 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
   base,
   allBases,
   view,
+  iconOnly = false,
   addOnly = false,
   readOnly = false,
   onUpdateBase,
@@ -181,8 +183,8 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
               : 'Özellikleri yönet / sırayı değiştir / sütun ekle'
           }
         >
-          <SlidersHorizontal size={12} />
-          <span>{isEn ? 'Properties' : 'Özellikler'}</span>
+          <SlidersHorizontal size={iconOnly ? 13 : 12} />
+          {!iconOnly && <span>{isEn ? 'Properties' : 'Özellikler'}</span>}
         </button>
       )}
 

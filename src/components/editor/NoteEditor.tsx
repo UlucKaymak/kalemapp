@@ -3675,15 +3675,26 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       return (
                         <button
                           type="button"
+                          role="switch"
+                          aria-checked={isFav}
                           onClick={() => {
                             onToggleFavoriteNote(note.id);
                             setShowPageMenu(false);
                           }}
-                          className="w-full flex items-center justify-between cursor-pointer pt-0.5"
+                          className="w-full flex items-center justify-between cursor-pointer outline-none"
                         >
-                          <span className="inline-flex items-center gap-1.5 text-[var(--text-primary)]">
+                          <span className="text-[var(--text-primary)]">
+                            {isFav
+                              ? isEn
+                                ? 'Remove from Favorites'
+                                : 'Favorilerden Çıkar'
+                              : isEn
+                                ? 'Add to Favorites'
+                                : 'Favorilere Ekle'}
+                          </span>
+                          <span className="w-8 flex items-center justify-end">
                             <Star
-                              size={12.5}
+                              size={15}
                               fill={isFav ? 'currentColor' : 'none'}
                               className={
                                 isFav
@@ -3691,19 +3702,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                                   : 'text-[var(--text-muted)]'
                               }
                             />
-                            <span>
-                              {isFav
-                                ? isEn
-                                  ? 'Remove from Favorites'
-                                  : 'Favorilerden Çıkar'
-                                : isEn
-                                  ? 'Add to Favorites'
-                                  : 'Favorilere Ekle'}
-                            </span>
                           </span>
-                          {isFav && (
-                            <Check size={12.5} className="text-[var(--accent)]" />
-                          )}
                         </button>
                       );
                     })()}

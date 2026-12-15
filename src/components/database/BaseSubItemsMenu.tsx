@@ -8,6 +8,7 @@ interface BaseSubItemsTriggerProps {
   base: BaseConfig;
   allBases: BaseConfig[];
   view: BaseViewConfig;
+  iconOnly?: boolean;
   readOnly?: boolean;
   onUpdateBase: (nextBase: BaseConfig) => void;
   onChangeView: (patch: Partial<BaseViewConfig>) => void;
@@ -17,6 +18,7 @@ export const BaseSubItemsTrigger: React.FC<BaseSubItemsTriggerProps> = ({
   base,
   allBases,
   view,
+  iconOnly = false,
   readOnly = false,
   onUpdateBase,
   onChangeView,
@@ -107,8 +109,8 @@ export const BaseSubItemsTrigger: React.FC<BaseSubItemsTriggerProps> = ({
           : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)]'
       }`}
     >
-      <ListTree size={12} />
-      <span>{isEn ? 'Sub-items' : 'Alt öğeler'}</span>
+      <ListTree size={iconOnly ? 13 : 12} />
+      {!iconOnly && <span>{isEn ? 'Sub-items' : 'Alt öğeler'}</span>}
     </button>
   );
 };

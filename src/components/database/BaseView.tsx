@@ -945,30 +945,30 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   )}
 
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-start gap-2">
-                      <textarea
-                        ref={baseTitleRef}
-                        rows={1}
-                        value={nameDraft}
-                        onChange={(e) => setNameDraft(e.target.value.replace(/\r?\n/g, ' '))}
-                        onBlur={commitName}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            e.currentTarget.blur();
-                          }
-                          if (e.key === 'Escape') {
-                            setNameDraft(base.name);
-                            e.currentTarget.blur();
-                          }
-                        }}
-                        placeholder={isEn ? 'Base name...' : 'Base adı...'}
-                        className="block flex-1 min-w-0 bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words text-[36px] font-bold tracking-[-0.03em] leading-[1.18] pt-[0.04em] pb-[0.12em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
-                      />
-                      <span className="mt-2.5 text-[10px] font-mono-code uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold shrink-0">
+                    <div className="mb-1">
+                      <span className="inline-block text-[10px] font-mono-code uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold">
                         Base
                       </span>
                     </div>
+                    <textarea
+                      ref={baseTitleRef}
+                      rows={1}
+                      value={nameDraft}
+                      onChange={(e) => setNameDraft(e.target.value.replace(/\r?\n/g, ' '))}
+                      onBlur={commitName}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          e.currentTarget.blur();
+                        }
+                        if (e.key === 'Escape') {
+                          setNameDraft(base.name);
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      placeholder={isEn ? 'Base name...' : 'Base adı...'}
+                      className="block w-full bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words text-[36px] font-bold tracking-[-0.03em] leading-[1.18] pt-[0.04em] pb-[0.12em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                    />
                     <input
                       type="text"
                       value={descDraft}
@@ -1163,6 +1163,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 <FilterSortTriggers
                   base={base}
                   view={activeView}
+                  iconOnly
                   barOpen={!filterBarHidden}
                   onToggleBar={() => setFilterBarHidden((v) => !v)}
                   onOpenBarForRule={(ruleId) => {
@@ -1205,6 +1206,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     onChange={(val) =>
                       patchActiveView({ tableGroupBy: val || undefined })
                     }
+                    iconOnly
                     triggerClassName="max-w-[132px]"
                   />
                 )}
@@ -1223,6 +1225,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                       icon: <PropertyTypeIcon type={p.type} size={11} />,
                     }))}
                     onChange={(val) => patchActiveView({ groupBy: val })}
+                    iconOnly
                     triggerClassName="max-w-[152px]"
                   />
                 )}
@@ -1235,6 +1238,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     base={base}
                     allBases={allBases}
                     view={activeView}
+                    iconOnly
                     readOnly={readOnly}
                     onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
                     onChangeView={patchActiveView}
@@ -1246,27 +1250,28 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   base={base}
                   allBases={allBases}
                   view={activeView}
+                  iconOnly
                   readOnly={readOnly}
                   onUpdateBase={(nextBase) => onUpdateBaseConfig(nextBase)}
                   onChangeView={patchActiveView}
                 />
-
-                {/* Quick Search */}
-                <div className="relative ml-1">
-                  <Search
-                    size={12}
-                    className="absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
-                  />
-                  <input
-                    type="text"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder={isEn ? 'Search...' : 'Ara...'}
-                    className="pl-6 pr-2 py-1 rounded bg-transparent hover:bg-[var(--notion-hover)] focus:bg-[var(--vsc-sidebar-bg)] border border-transparent focus:border-[var(--vsc-border-strong)] text-xs text-[var(--text-primary)] outline-none w-28 focus:w-44 transition-all"
-                  />
-                </div>
               </>
             )}
+
+            {/* Quick Search (always visible) */}
+            <div className="relative ml-1">
+              <Search
+                size={12}
+                className="absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+              />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={isEn ? 'Search...' : 'Ara...'}
+                className="pl-6 pr-2 py-1 rounded bg-transparent hover:bg-[var(--notion-hover)] focus:bg-[var(--vsc-sidebar-bg)] border border-transparent focus:border-[var(--vsc-border-strong)] text-xs text-[var(--text-primary)] outline-none w-28 focus:w-44 transition-all"
+              />
+            </div>
 
             <button
               type="button"

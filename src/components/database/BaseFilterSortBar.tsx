@@ -986,6 +986,7 @@ const AddFilterPropertyPopover: React.FC<{
 interface FilterSortTriggersProps {
   base: BaseConfig;
   view: BaseViewConfig;
+  iconOnly?: boolean;
   barOpen?: boolean;
   onToggleBar?: () => void;
   onOpenBarForRule?: (ruleId: string) => void;
@@ -997,6 +998,7 @@ interface FilterSortTriggersProps {
 export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
   base,
   view,
+  iconOnly = false,
   barOpen,
   onToggleBar,
   onOpenBarForRule,
@@ -1083,8 +1085,8 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
               : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)]'
         }`}
       >
-        <Filter size={12} />
-        <span>{isEn ? 'Filter' : 'Filtrele'}</span>
+        <Filter size={iconOnly ? 13 : 12} />
+        {!iconOnly && <span>{isEn ? 'Filter' : 'Filtrele'}</span>}
         {hasFilters && (
           <span className="font-mono-code text-[10px]">{totalFilterCount}</span>
         )}
@@ -1108,8 +1110,8 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
             : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)]'
         }`}
       >
-        <ArrowUpDown size={12} />
-        <span>{isEn ? 'Sort' : 'Sırala'}</span>
+        <ArrowUpDown size={iconOnly ? 13 : 12} />
+        {!iconOnly && <span>{isEn ? 'Sort' : 'Sırala'}</span>}
         {hasSorts && (
           <span className="font-mono-code text-[10px]">{view.sorts.length}</span>
         )}
