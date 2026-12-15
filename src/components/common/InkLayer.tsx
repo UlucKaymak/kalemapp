@@ -125,6 +125,7 @@ export const InkLayer: React.FC<InkLayerProps> = ({
   effectiveActiveRef.current = effectiveActive;
   const surfaceSizeRef = useRef(surfaceSize);
   surfaceSizeRef.current = surfaceSize;
+  const svgRef = useRef<SVGSVGElement | null>(null);
   const worldGroupRef = useRef<SVGGElement | null>(null);
   const lastCameraTransformStrRef = useRef<string>('');
   const measuredAnchorsRef = useRef<MeasuredInkAnchor[]>([]);
@@ -251,10 +252,23 @@ export const InkLayer: React.FC<InkLayerProps> = ({
 
     const measureNow = () => {
       rafId = null;
+      // Collapse the ink SVG overlay briefly while measuring so an older wider/taller
+      // surface never inflates host.scrollWidth / host.scrollHeight when shrinking into Sideview.
+      const svg = svgRef.current;
+      const prevSvgW = svg?.style.width;
+      const prevSvgH = svg?.style.height;
+      if (svg) {
+        svg.style.width = '0px';
+        svg.style.height = '0px';
+      }
       const nextW = Math.max(host.scrollWidth, host.clientWidth, 1);
       const nextH = Math.max(host.scrollHeight, host.clientHeight, 1);
       const cw = Math.max(host.clientWidth, 1);
       const ch = Math.max(host.clientHeight, 1);
+      if (svg) {
+        svg.style.width = prevSvgW || `${surfaceSizeRef.current.width}px`;
+        svg.style.height = prevSvgH || `${surfaceSizeRef.current.height}px`;
+      }
       setSurfaceSize((prev) =>
         prev.width === nextW &&
         prev.height === nextH &&
@@ -860,6 +874,7 @@ export const InkLayer: React.FC<InkLayerProps> = ({
       {/* Full-Document SVG Ink Overlay */}
       {(effectiveActive || shouldRenderStrokes) && (
         <svg
+          ref={svgRef}
           data-ink-overlay="true"
           width={surfaceSize.width}
           height={surfaceSize.height}
