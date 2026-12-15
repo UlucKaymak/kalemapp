@@ -62,6 +62,7 @@ import {
   toggleMarkdownTaskAtLine,
 } from '@shared/frontmatter';
 import {
+  computeMainViewFolderMoves,
   computeTwoWayRelationSyncPatches,
   evaluateFormula,
   noteMatchesBase,
@@ -2885,7 +2886,27 @@ export const App: React.FC = () => {
       setLoadedNotes((prev) => (prev[noteId] ? { ...prev, [noteId]: updated } : prev));
       await syncTwoWayRelations(updated, existing.frontmatter, updated.frontmatter);
       const index = await client.scanVault();
-      setVault(index);
+      let finalIndex = index;
+      const matchingMainBases = index.databases.filter(
+        (b) => b.mainViewId && noteMatchesBase(updated, b)
+      );
+      if (matchingMainBases.length > 0 && client.moveNote) {
+        let movedAny = false;
+        for (const ownerBase of matchingMainBases) {
+          const moves = computeMainViewFolderMoves(
+            ownerBase,
+            finalIndex.notes.filter((n) => n.id === updated.id)
+          );
+          for (const mv of moves) {
+            const moved = await client.moveNote(mv.noteId, mv.targetFolder);
+            if (moved) movedAny = true;
+          }
+        }
+        if (movedAny) {
+          finalIndex = await client.scanVault();
+        }
+      }
+      setVault(finalIndex);
     },
     [client, effectiveAuthorHandle, autoAuthorEnabled, syncTwoWayRelations]
   );
@@ -3153,7 +3174,21 @@ export const App: React.FC = () => {
       setOpenTabs(syncDb);
       setSplitTabs(syncDb);
       const index = await client.scanVault();
-      setVault(index);
+      let finalIndex = index;
+      if (config.mainViewId && client.moveNote) {
+        const moves = computeMainViewFolderMoves(config, index.notes);
+        if (moves.length > 0) {
+          let movedAny = false;
+          for (const mv of moves) {
+            const moved = await client.moveNote(mv.noteId, mv.targetFolder);
+            if (moved) movedAny = true;
+          }
+          if (movedAny) {
+            finalIndex = await client.scanVault();
+          }
+        }
+      }
+      setVault(finalIndex);
     },
     [client]
   );

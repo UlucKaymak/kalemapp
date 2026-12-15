@@ -34,6 +34,7 @@ import {
   evaluateRollup,
   applyBaseFiltersAndSorts,
   buildBaseHierarchy,
+  computeMainViewFolderMoves,
   getNoteRelationRef,
   buildNewRecordFromFilters,
   canReparentRecord,
@@ -3566,5 +3567,62 @@ describe('Graph View Base Connections & Coloring Engine', () => {
     expect(aug.hubNodes[0].label).toBe('Task Tracker');
     expect(aug.edges).toHaveLength(2);
     expect(aug.nodeColors.get('Tasks/Build Graph.md')?.legendLabel).toBe('Task Tracker');
+  });
+
+  it('computes automatic subfolder moves from Main View grouping', () => {
+    const base: BaseConfig = {
+      id: '00_Bases/Tasks.base',
+      name: 'Tasks',
+      sourceFolder: '00_Bases/Base_Tasks',
+      mainViewId: 'view-main',
+      properties: [
+        { key: 'relation', label: 'Project', type: 'relation' },
+      ],
+      views: [
+        {
+          id: 'view-main',
+          name: 'By Project',
+          type: 'table',
+          tableGroupBy: 'relation',
+          columnOrder: ['title', 'relation'],
+          hiddenProperties: [],
+          filters: [],
+          sorts: [],
+        },
+      ],
+    };
+
+    const n1: NoteSummary = {
+      id: '00_Bases/Base_Tasks/A.md',
+      path: '00_Bases/Base_Tasks/A.md',
+      folder: '00_Bases/Base_Tasks',
+      name: 'A',
+      title: 'A',
+      frontmatter: { relation: 'Kalemlique' },
+      updatedAt: 1,
+    };
+    const n2: NoteSummary = {
+      id: '00_Bases/Base_Tasks/Voidle/B.md',
+      path: '00_Bases/Base_Tasks/Voidle/B.md',
+      folder: '00_Bases/Base_Tasks/Voidle',
+      name: 'B',
+      title: 'B',
+      frontmatter: {},
+      updatedAt: 1,
+    };
+    const n3: NoteSummary = {
+      id: '00_Bases/Base_Tasks/Voidle/C.md',
+      path: '00_Bases/Base_Tasks/Voidle/C.md',
+      folder: '00_Bases/Base_Tasks/Voidle',
+      name: 'C',
+      title: 'C',
+      frontmatter: { relation: 'Voidle' },
+      updatedAt: 1,
+    };
+
+    expect(computeMainViewFolderMoves(base, [n1, n2, n3])).toEqual([
+      { noteId: n1.id, targetFolder: '00_Bases/Base_Tasks/Kalemlique' },
+      { noteId: n2.id, targetFolder: '00_Bases/Base_Tasks' },
+    ]);
   });
 });

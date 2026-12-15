@@ -62,6 +62,56 @@ export function noteMatchesBase(
   return note.folder === target || note.folder.startsWith(`${target}/`);
 }
 
+export function sanitizeBaseSubfolderName(raw: string): string {
+  return raw
+    .replace(/^\[\[/, '')
+    .replace(/\]\]$/, '')
+    .split('|')[0]
+    .replace(/\\/g, '/')
+    .split('/')
+    .pop()!
+    .replace(/\.md$/i, '')
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^\.+|\.+$/g, '')
+    .slice(0, 80);
+}
+
+export function computeMainViewFolderMoves(
+  base: BaseConfig,
+  allNotes: NoteSummary[]
+): Array<{ noteId: string; targetFolder: string }> {
+  if (!base.mainViewId) return [];
+  const mainView = base.views.find((v) => v.id === base.mainViewId);
+  if (!mainView) return [];
+  const groupKey =
+    mainView.type === 'board'
+      ? mainView.groupBy || base.groupBy
+      : mainView.tableGroupBy;
+  if (!groupKey || groupKey === FOLDER_GROUP_KEY) return [];
+
+  const sourceFolder = getBaseSourceFolder(base);
+  if (!sourceFolder) return [];
+
+  const moves: Array<{ noteId: string; targetFolder: string }> = [];
+  for (const note of allNotes) {
+    if (!noteMatchesBase(note, base)) continue;
+    const rawVal = note.frontmatter[groupKey];
+    const firstVal = Array.isArray(rawVal)
+      ? rawVal.find((x) => x !== null && x !== undefined && String(x).trim() !== '')
+      : rawVal;
+    const strVal =
+      firstVal !== undefined && firstVal !== null ? String(firstVal).trim() : '';
+    const subName = strVal ? sanitizeBaseSubfolderName(strVal) : '';
+    const targetFolder = subName ? `${sourceFolder}/${subName}` : sourceFolder;
+    if (note.folder !== targetFolder) {
+      moves.push({ noteId: note.id, targetFolder });
+    }
+  }
+  return moves;
+}
+
 export const FOLDER_GROUP_KEY = '__folder';
 
 export function getRecordSubfolderLabel(
@@ -279,6 +329,7 @@ export function serializeBaseFileContent(config: BaseConfig): string {
   if (config.titleLabel) payload.titleLabel = config.titleLabel;
   if (config.titleDescription) payload.titleDescription = config.titleDescription;
   if (config.activeViewId) payload.activeViewId = config.activeViewId;
+  if (config.mainViewId) payload.mainViewId = config.mainViewId;
   if (config.groupBy) payload.groupBy = config.groupBy;
   if (config.dateProperty) payload.dateProperty = config.dateProperty;
   if (config.googleCalendarSync && config.googleCalendarSync.calendarId) {
@@ -468,6 +519,7 @@ export function normalizeBaseConfig(
     titleLabel: raw.titleLabel,
     titleDescription: raw.titleDescription,
     activeViewId: raw.activeViewId || views[0].id,
+    ...(raw.mainViewId ? { mainViewId: raw.mainViewId } : {}),
     groupBy,
     dateProperty,
     ...(raw.googleCalendarSync &&

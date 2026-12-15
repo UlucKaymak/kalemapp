@@ -9,6 +9,7 @@ import {
   LayoutGrid,
   List as ListIcon,
   Plus,
+  Star,
   Table2,
   Trash2,
 } from 'lucide-react';
@@ -285,6 +286,12 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
           >
             <Icon size={isInline ? 11 : 13} />
             <span>{v.name}</span>
+            {base.mainViewId === v.id && (
+              <Star
+                size={isInline ? 9 : 11}
+                className="text-[var(--accent)] fill-[var(--accent)] shrink-0"
+              />
+            )}
 
             {!isInline && isActive && (
               <span className="absolute bottom-0 left-1 right-1 h-[2px] bg-[var(--text-primary)] rounded-t" />
@@ -437,6 +444,44 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
             </div>
 
             <div className="border-t border-[var(--vsc-border)] pt-1.5 space-y-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const isAlreadyMain = base.mainViewId === menuView.id;
+                  onUpdateBase({
+                    ...base,
+                    mainViewId: isAlreadyMain ? undefined : menuView.id,
+                  });
+                  closeViewMenu();
+                }}
+                className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                title={
+                  isEn
+                    ? 'Automatically organize notes into subfolders matching this view’s grouping'
+                    : 'Notları bu görünümün gruplamasına göre otomatik alt klasörlere yerleştirir'
+                }
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <Star
+                    size={12}
+                    className={
+                      base.mainViewId === menuView.id
+                        ? 'text-[var(--accent)] fill-[var(--accent)] shrink-0'
+                        : 'text-[var(--text-secondary)] shrink-0'
+                    }
+                  />
+                  <span className="truncate">
+                    {base.mainViewId === menuView.id
+                      ? isEn
+                        ? 'Unset Main View'
+                        : 'Ana Görünümü Kaldır'
+                      : isEn
+                        ? 'Set as Main View'
+                        : 'Ana Görünüm Yap'}
+                  </span>
+                </span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => handleDuplicateView(menuView)}

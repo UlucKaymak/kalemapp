@@ -213,6 +213,8 @@ export interface BaseConfig {
   titleLabel?: string;
   titleDescription?: string;
   activeViewId?: string;
+  /** Optional view ID whose grouping automatically drives the subfolder structure on disk */
+  mainViewId?: string;
   // Legacy single-view fields preserved for smooth migration
   defaultView?: BaseViewType | 'kanban';
   groupBy?: string;
