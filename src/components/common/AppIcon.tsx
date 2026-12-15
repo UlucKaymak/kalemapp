@@ -239,7 +239,7 @@ export const AppIcon: React.FC<AppIconProps> = ({
         src={src}
         alt=""
         style={{ width: size, height: size }}
-        className={`${isHero ? 'object-contain rounded-xl' : 'rounded-sm object-cover'} shrink-0 ${className}`}
+        className={`${isHero ? 'object-contain rounded-lg' : 'rounded-sm object-cover'} shrink-0 ${className}`}
       />
     );
   }

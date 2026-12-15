@@ -1226,7 +1226,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           key={f.id}
                           type="button"
                           onClick={() => onChangeInterfacePrefs({ appFont: f.id })}
-                          className={`flex flex-col items-start gap-1 px-3.5 py-3 rounded-[2px] border text-left cursor-pointer ${
+                          className={`flex flex-col items-start gap-1 px-3.5 py-3 rounded-lg border text-left cursor-pointer ${
                             active
                               ? 'border-[var(--accent)] bg-[var(--vsc-hover)] text-[var(--text-primary)]'
                               : 'border-[var(--vsc-border-strong)] bg-transparent hover:bg-[var(--vsc-hover)]/60 text-[var(--text-secondary)]'
@@ -1265,7 +1265,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         onChangeInterfacePrefs({ appFont: 'custom' });
                       }
                     }}
-                    className={`flex flex-col items-start gap-2 px-3.5 py-3 rounded-[2px] border text-left cursor-pointer ${
+                    className={`flex flex-col items-start gap-2 px-3.5 py-3 rounded-lg border text-left cursor-pointer ${
                       interfacePrefs.appFont === 'custom'
                         ? 'border-[var(--accent)] bg-[var(--vsc-hover)] text-[var(--text-primary)]'
                         : 'border-[var(--vsc-border-strong)] bg-transparent hover:bg-[var(--vsc-hover)]/60 text-[var(--text-secondary)]'
@@ -1352,12 +1352,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             <div className="text-[10.5px] font-mono-code uppercase tracking-wider text-[var(--text-muted)]">
                               {stepper.title}
                             </div>
-                            <div className="flex items-center justify-between gap-1 h-8 px-1 rounded-[2px] border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]/70">
+                            <div className="flex items-center justify-between gap-1 h-8 px-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]/70">
                               <button
                                 type="button"
                                 onClick={() => step(-1)}
                                 aria-label={`Previous ${stepper.title}`}
-                                className="p-1 rounded-[2px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer"
+                                className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer"
                               >
                                 <ChevronLeft size={14} />
                               </button>
@@ -1368,7 +1368,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                 type="button"
                                 onClick={() => step(1)}
                                 aria-label={`Next ${stepper.title}`}
-                                className="p-1 rounded-[2px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer"
+                                className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer"
                               >
                                 <ChevronRight size={14} />
                               </button>
@@ -2505,7 +2505,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               aria-modal="true"
               onClick={(e) => e.stopPropagation()}
               style={{ boxShadow: 'var(--shadow-lg)' }}
-              className="w-full max-w-md rounded-xl border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-5 space-y-4"
+              className="w-full max-w-md rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-5 space-y-4"
             >
               <div className="space-y-1">
                 <h3 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">

@@ -4092,7 +4092,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           setShowCoverPicker(false);
                         }}
                         style={{ width: heroBoxSize, height: heroBoxSize }}
-                        className="rounded-xl bg-transparent hover:bg-[var(--kalem-hover)]/45 transition cursor-pointer select-none inline-flex items-center justify-center text-[var(--text-primary)] overflow-hidden shrink-0"
+                        className="rounded-lg bg-transparent hover:bg-[var(--kalem-hover)]/45 transition cursor-pointer select-none inline-flex items-center justify-center text-[var(--text-primary)] overflow-hidden shrink-0"
                         title={isEn ? 'Change icon' : 'İkonu değiştir'}
                       >
                         <AppIcon

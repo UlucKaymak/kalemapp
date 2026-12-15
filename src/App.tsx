@@ -6448,7 +6448,7 @@ export const App: React.FC = () => {
         <div className="fixed inset-0 z-50 pointer-events-none flex items-center justify-center bg-[var(--vsc-editor-bg)]/55 backdrop-blur-[1px]">
           <div
             style={{ boxShadow: 'var(--shadow-lg)' }}
-            className="flex flex-col items-center gap-2 px-6 py-4 rounded-xl border-2 border-dashed border-[var(--accent)] bg-[var(--vsc-elevated)]/95 text-[var(--text-primary)]"
+            className="flex flex-col items-center gap-2 px-6 py-4 rounded-lg border-2 border-dashed border-[var(--accent)] bg-[var(--vsc-elevated)]/95 text-[var(--text-primary)]"
           >
             <Upload size={22} className="text-[var(--accent)]" />
             <span className="text-sm font-semibold">

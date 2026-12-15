@@ -864,7 +864,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         setShowCoverPicker(false);
                       }}
                       style={{ width: heroBoxSize, height: heroBoxSize }}
-                      className="rounded-xl bg-transparent hover:bg-[var(--kalem-hover)]/45 transition cursor-pointer select-none outline-none inline-flex items-center justify-center text-[var(--text-primary)] overflow-hidden"
+                      className="rounded-lg bg-transparent hover:bg-[var(--kalem-hover)]/45 transition cursor-pointer select-none outline-none inline-flex items-center justify-center text-[var(--text-primary)] overflow-hidden"
                       title={isEn ? 'Change base icon' : 'Base ikonunu değiştir'}
                     >
                       <AppIcon
@@ -939,7 +939,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           setIconPickerOpen((v) => !v);
                           setShowCoverPicker(false);
                         }}
-                        className="mt-1 p-1 -m-1 rounded-xl hover:bg-[var(--kalem-hover)] text-[var(--text-primary)] transition cursor-pointer outline-none flex items-center justify-center"
+                        className="mt-1 p-1 -m-1 rounded-lg hover:bg-[var(--kalem-hover)] text-[var(--text-primary)] transition cursor-pointer outline-none flex items-center justify-center"
                         title={isEn ? 'Change base icon' : 'Base ikonunu değiştir'}
                       >
                         <AppIcon icon={base.icon} fallback="database" size={34} strokeWidth={1.6} />

@@ -217,7 +217,7 @@ export const GoogleDrivePickerModal: React.FC<GoogleDrivePickerModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 backdrop-blur-[1px] p-4">
-      <div className="w-full max-w-3xl h-[540px] rounded-xl border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] shadow-2xl flex flex-col overflow-hidden">
+      <div className="w-full max-w-3xl h-[540px] rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]">
           <div className="flex items-center gap-2">

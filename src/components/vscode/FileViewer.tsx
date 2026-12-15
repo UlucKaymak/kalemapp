@@ -285,7 +285,7 @@ export const FileViewer: React.FC<FileViewerProps> = ({
       <div className="flex-1 flex flex-col h-full overflow-hidden bg-[var(--vsc-editor-bg)]">
         {headerBar}
         <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8">
-          <div className="w-16 h-16 rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center">
+          <div className="w-16 h-16 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center">
             <Music size={28} />
           </div>
           <div className="text-sm font-medium text-[var(--text-primary)]">{fileName}</div>
@@ -300,7 +300,7 @@ export const FileViewer: React.FC<FileViewerProps> = ({
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-[var(--vsc-editor-bg)]">
       {headerBar}
       <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-        <div className="w-14 h-14 rounded-2xl bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] flex items-center justify-center text-[var(--text-muted)] mb-4">
+        <div className="w-14 h-14 rounded-lg bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] flex items-center justify-center text-[var(--text-muted)] mb-4">
           <FileIcon size={26} />
         </div>
         <h3 className="text-sm font-semibold text-[var(--text-primary)] mb-1">

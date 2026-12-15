@@ -412,7 +412,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
                   type="button"
                   onClick={() => void handleCopyUserTag()}
                   title={isEn ? 'Copy user tag' : 'Kullanıcı etiketini kopyala'}
-                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[2px] border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] font-mono-code text-[12px] text-[var(--text-primary)] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] font-mono-code text-[12px] text-[var(--text-primary)] cursor-pointer"
                 >
                   <span>{activeUsername}</span>
                   <span className="text-[var(--text-muted)]">#{discriminator}</span>
@@ -423,7 +423,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
                   )}
                 </button>
               ) : (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-[2px] border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] font-mono-code text-[12px] text-[var(--text-muted)]">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] font-mono-code text-[12px] text-[var(--text-muted)]">
                   #{discriminator}
                 </span>
               )}
@@ -432,7 +432,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleRemoveAvatar()}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border border-[var(--vsc-border)] hover:bg-[var(--crimson-soft)] text-[11.5px] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border)] hover:bg-[var(--crimson-soft)] text-[11.5px] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer"
                 >
                   <Trash2 size={10.5} />
                   <span>{isEn ? 'Remove Photo' : 'Fotoğrafı Kaldır'}</span>

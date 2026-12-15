@@ -3437,7 +3437,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 {/* EMBEDDED VAULT NOTE OR BASE CARD (Vault JSON Canvas file node) */}
                 {isFile && linkedBase && (
                   <div
-                    className="w-full h-full flex flex-col overflow-hidden rounded-[2px] bg-[var(--vsc-editor-bg)]"
+                    className="w-full h-full flex flex-col overflow-hidden rounded-lg bg-[var(--vsc-editor-bg)]"
                     onPointerDown={(e) => e.stopPropagation()}
                     onWheel={(e) => e.stopPropagation()}
                   >
@@ -3460,7 +3460,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                             e.stopPropagation();
                             onOpenBase(linkedBase.id);
                           }}
-                          className="p-1 rounded-[2px] hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer outline-none"
+                          className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer outline-none"
                           title={isEn ? 'Open Base full page' : 'Base sayfasını tam aç'}
                         >
                           <ExternalLink size={11} />
@@ -3490,7 +3490,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 )}
 
                 {isFile && !linkedBase && (
-                  <div className="w-full h-full flex flex-col overflow-hidden rounded-[11px]">
+                  <div className="w-full h-full flex flex-col overflow-hidden rounded-lg">
                     <div className="px-3 py-2 border-b border-[var(--vsc-border)] flex items-center justify-between gap-2 bg-[var(--vsc-sidebar-bg)]/60 shrink-0">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <AppIcon
@@ -3560,7 +3560,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
                 {/* PASTED / DROPPED IMAGE CARD (with Non-Destructive Crop & Editable Caption) */}
                 {isImage && node.src && (
-                  <div className="w-full h-full flex flex-col rounded-[11px] overflow-hidden bg-[var(--vsc-sidebar-bg)]">
+                  <div className="w-full h-full flex flex-col rounded-lg overflow-hidden bg-[var(--vsc-sidebar-bg)]">
                     <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
                       <CroppedImage
                         src={resolveAssetUrl(node.src)}
@@ -4151,7 +4151,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                     ? getColorMeta('5').flatBg
                     : 'var(--vsc-sidebar-bg)',
               }}
-              className={`absolute pointer-events-none z-30 rounded-[10px] ring-2 ring-[var(--accent)] ${
+              className={`absolute pointer-events-none z-30 rounded-lg ring-2 ring-[var(--accent)] ${
                 drawingBox.kind === 'group'
                   ? 'border border-[var(--vsc-border-strong)] opacity-75'
                   : 'opacity-85'
