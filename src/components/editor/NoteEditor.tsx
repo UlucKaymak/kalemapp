@@ -369,12 +369,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const editorRootRef = useRef<HTMLDivElement | null>(null);
   const suppressNextHandleClickRef = useRef(false);
 
-  // Kalem-style Find in Page (Cmd/Ctrl + F)
+  // Kalem-style Find & Replace in Page (Cmd/Ctrl + F, Cmd/Ctrl + H)
   const [findOpen, setFindOpen] = useState(false);
+  const [replaceOpen, setReplaceOpen] = useState(false);
   const [findQuery, setFindQuery] = useState('');
+  const [replaceQuery, setReplaceQuery] = useState('');
   const [findMatchCount, setFindMatchCount] = useState(0);
   const [findActiveIndex, setFindActiveIndex] = useState(0);
   const findInputRef = useRef<HTMLInputElement | null>(null);
+  const replaceInputRef = useRef<HTMLInputElement | null>(null);
   const findRangesRef = useRef<Range[]>([]);
   const findSourceOffsetsRef = useRef<{ start: number; end: number }[]>([]);
 
@@ -2878,7 +2881,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const onFindKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       const mod = e.metaKey || e.ctrlKey;
-      if (!mod || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'f') return;
+      if (!mod) return;
+      const key = e.key.toLowerCase();
+      const isFind = !e.shiftKey && !e.altKey && key === 'f';
+      const isReplace =
+        !readOnly &&
+        ((!e.shiftKey && !e.altKey && key === 'h') ||
+          (!e.shiftKey && e.altKey && key === 'f'));
+      if (!isFind && !isReplace) return;
 
       // Only intercept for the focused editor root (or primary non-compact editor when focus is elsewhere)
       const root = editorRootRef.current;
@@ -2898,14 +2908,27 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         setFindQuery(selText);
       }
       setFindOpen(true);
-      window.requestAnimationFrame(() => {
-        findInputRef.current?.focus();
-        findInputRef.current?.select();
-      });
+      if (isReplace) {
+        setReplaceOpen(true);
+        window.requestAnimationFrame(() => {
+          if (selText || findQuery) {
+            replaceInputRef.current?.focus();
+            replaceInputRef.current?.select();
+          } else {
+            findInputRef.current?.focus();
+            findInputRef.current?.select();
+          }
+        });
+      } else {
+        window.requestAnimationFrame(() => {
+          findInputRef.current?.focus();
+          findInputRef.current?.select();
+        });
+      }
     };
     window.addEventListener('keydown', onFindKeyDown);
     return () => window.removeEventListener('keydown', onFindKeyDown);
-  }, [compact]);
+  }, [compact, readOnly, findQuery]);
 
   const stepFindMatch = useCallback(
     (delta: number) => {
@@ -2915,6 +2938,112 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     },
     [findMatchCount, findActiveIndex, findQuery, applyFindHighlights]
   );
+
+  const collectRichMatchPositions = useCallback((needle: string) => {
+    const ed = editorRef.current;
+    if (!ed || !needle) return [] as { from: number; to: number }[];
+    const lowerNeedle = needle.toLowerCase();
+    const matches: { from: number; to: number }[] = [];
+    ed.state.doc.descendants((node, pos) => {
+      if (!node.isText || !node.text) return;
+      const hay = node.text.toLowerCase();
+      let idx = hay.indexOf(lowerNeedle);
+      while (idx !== -1) {
+        matches.push({ from: pos + idx, to: pos + idx + needle.length });
+        idx = hay.indexOf(lowerNeedle, idx + needle.length);
+      }
+    });
+    return matches;
+  }, []);
+
+  const replaceCurrentMatch = useCallback(() => {
+    if (readOnly) return;
+    const needle = findQuery.trim();
+    if (!needle || findMatchCount === 0) return;
+
+    if (mode === 'source') {
+      const offsets = findSourceOffsetsRef.current;
+      if (offsets.length === 0) return;
+      const safeIdx = Math.max(0, Math.min(findActiveIndex, offsets.length - 1));
+      const target = offsets[safeIdx];
+      const nextRaw =
+        rawText.slice(0, target.start) + replaceQuery + rawText.slice(target.end);
+      setRawText(nextRaw);
+      scheduleRawSave(nextRaw);
+      window.requestAnimationFrame(() => {
+        applyFindHighlights(findQuery, safeIdx, true);
+      });
+      return;
+    }
+
+    const ed = editorRef.current;
+    if (!ed) return;
+    const matches = collectRichMatchPositions(needle);
+    if (matches.length === 0) return;
+    const safeIdx = Math.max(0, Math.min(findActiveIndex, matches.length - 1));
+    const target = matches[safeIdx];
+    ed.view.dispatch(ed.state.tr.insertText(replaceQuery, target.from, target.to));
+    window.requestAnimationFrame(() => {
+      applyFindHighlights(findQuery, safeIdx, true);
+    });
+  }, [
+    readOnly,
+    findQuery,
+    replaceQuery,
+    findMatchCount,
+    findActiveIndex,
+    mode,
+    rawText,
+    scheduleRawSave,
+    applyFindHighlights,
+    collectRichMatchPositions,
+  ]);
+
+  const replaceAllMatches = useCallback(() => {
+    if (readOnly) return;
+    const needle = findQuery.trim();
+    if (!needle || findMatchCount === 0) return;
+
+    if (mode === 'source') {
+      const offsets = findSourceOffsetsRef.current;
+      if (offsets.length === 0) return;
+      let nextRaw = rawText;
+      for (let i = offsets.length - 1; i >= 0; i--) {
+        const m = offsets[i];
+        nextRaw = nextRaw.slice(0, m.start) + replaceQuery + nextRaw.slice(m.end);
+      }
+      setRawText(nextRaw);
+      scheduleRawSave(nextRaw);
+      window.requestAnimationFrame(() => {
+        applyFindHighlights(findQuery, 0, false);
+      });
+      return;
+    }
+
+    const ed = editorRef.current;
+    if (!ed) return;
+    const matches = collectRichMatchPositions(needle);
+    if (matches.length === 0) return;
+    const tr = ed.state.tr;
+    for (let i = matches.length - 1; i >= 0; i--) {
+      const m = matches[i];
+      tr.insertText(replaceQuery, m.from, m.to);
+    }
+    ed.view.dispatch(tr);
+    window.requestAnimationFrame(() => {
+      applyFindHighlights(findQuery, 0, false);
+    });
+  }, [
+    readOnly,
+    findQuery,
+    replaceQuery,
+    findMatchCount,
+    mode,
+    rawText,
+    scheduleRawSave,
+    applyFindHighlights,
+    collectRichMatchPositions,
+  ]);
 
   const closeFindBar = useCallback(() => {
     setFindOpen(false);
@@ -3434,63 +3563,119 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       data-note-editor-root="true"
       className="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--vsc-editor-bg)] relative"
     >
-      {/* Kalem-style Floating Find in Page Bar (Cmd/Ctrl + F) */}
+      {/* Kalem-style Floating Find & Replace Bar (Cmd/Ctrl + F, Cmd/Ctrl + H) */}
       {findOpen && (
         <div
           style={{ boxShadow: 'var(--shadow-lg)' }}
-          className="absolute top-3 right-4 z-40 flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs"
+          className="absolute top-3 right-4 z-40 flex flex-col gap-1.5 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs"
         >
-          <Search size={13} className="text-[var(--text-muted)] shrink-0" />
-          <input
-            ref={findInputRef}
-            type="text"
-            value={findQuery}
-            onChange={(e) => setFindQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.preventDefault();
-                closeFindBar();
-              } else if (e.key === 'Enter') {
-                e.preventDefault();
-                stepFindMatch(e.shiftKey ? -1 : 1);
-              }
-            }}
-            placeholder={isEn ? 'Find in page...' : 'Sayfada bul...'}
-            className="w-44 bg-transparent border-none outline-none text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
-          />
-          <span className="text-[10.5px] font-mono-code tabular-nums text-[var(--text-muted)] min-w-[36px] text-right">
-            {findQuery.trim()
-              ? findMatchCount > 0
-                ? `${findActiveIndex + 1}/${findMatchCount}`
-                : '0/0'
-              : ''}
-          </span>
-          <button
-            type="button"
-            onClick={() => stepFindMatch(-1)}
-            disabled={findMatchCount === 0}
-            className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] disabled:opacity-35 cursor-pointer"
-            title={isEn ? 'Previous match (⇧↵)' : 'Önceki eşleşme (⇧↵)'}
-          >
-            <ArrowUp size={12} />
-          </button>
-          <button
-            type="button"
-            onClick={() => stepFindMatch(1)}
-            disabled={findMatchCount === 0}
-            className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] disabled:opacity-35 cursor-pointer"
-            title={isEn ? 'Next match (↵)' : 'Sonraki eşleşme (↵)'}
-          >
-            <ArrowDown size={12} />
-          </button>
-          <button
-            type="button"
-            onClick={closeFindBar}
-            className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-            title={isEn ? 'Close (Esc)' : 'Kapat (Esc)'}
-          >
-            <X size={12} />
-          </button>
+          <div className="flex items-center gap-1.5">
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => setReplaceOpen((v) => !v)}
+                className="p-0.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0"
+                title={isEn ? 'Toggle Replace (⌘H)' : 'Değiştir Panelini Aç/Kapat (⌘H)'}
+              >
+                <ChevronRight
+                  size={12}
+                  className={`transition-transform duration-100 ${replaceOpen ? 'rotate-90' : ''}`}
+                />
+              </button>
+            )}
+            <Search size={13} className="text-[var(--text-muted)] shrink-0" />
+            <input
+              ref={findInputRef}
+              type="text"
+              value={findQuery}
+              onChange={(e) => setFindQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  closeFindBar();
+                } else if (e.key === 'Enter') {
+                  e.preventDefault();
+                  stepFindMatch(e.shiftKey ? -1 : 1);
+                }
+              }}
+              placeholder={isEn ? 'Find in page...' : 'Sayfada bul...'}
+              className="w-44 bg-transparent border-none outline-none text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+            />
+            <span className="text-[10.5px] font-mono-code tabular-nums text-[var(--text-muted)] min-w-[36px] text-right">
+              {findQuery.trim()
+                ? findMatchCount > 0
+                  ? `${findActiveIndex + 1}/${findMatchCount}`
+                  : '0/0'
+                : ''}
+            </span>
+            <button
+              type="button"
+              onClick={() => stepFindMatch(-1)}
+              disabled={findMatchCount === 0}
+              className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] disabled:opacity-35 cursor-pointer"
+              title={isEn ? 'Previous match (⇧↵)' : 'Önceki eşleşme (⇧↵)'}
+            >
+              <ArrowUp size={12} />
+            </button>
+            <button
+              type="button"
+              onClick={() => stepFindMatch(1)}
+              disabled={findMatchCount === 0}
+              className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] disabled:opacity-35 cursor-pointer"
+              title={isEn ? 'Next match (↵)' : 'Sonraki eşleşme (↵)'}
+            >
+              <ArrowDown size={12} />
+            </button>
+            <button
+              type="button"
+              onClick={closeFindBar}
+              className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              title={isEn ? 'Close (Esc)' : 'Kapat (Esc)'}
+            >
+              <X size={12} />
+            </button>
+          </div>
+
+          {replaceOpen && !readOnly && (
+            <div className="flex items-center gap-1.5 pt-1 border-t border-[var(--vsc-border)]">
+              <span className="w-[16px] shrink-0" />
+              <input
+                ref={replaceInputRef}
+                type="text"
+                value={replaceQuery}
+                onChange={(e) => setReplaceQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    closeFindBar();
+                  } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    replaceCurrentMatch();
+                  }
+                }}
+                placeholder={isEn ? 'Replace with...' : 'Bununla değiştir...'}
+                className="w-44 bg-transparent border-none outline-none text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+              />
+              <button
+                type="button"
+                onClick={replaceCurrentMatch}
+                disabled={findMatchCount === 0}
+                className="px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] disabled:opacity-35 cursor-pointer outline-none"
+                title={isEn ? 'Replace current match (↵)' : 'Seçili eşleşmeyi değiştir (↵)'}
+              >
+                {isEn ? 'Replace' : 'Değiştir'}
+              </button>
+              <button
+                type="button"
+                onClick={replaceAllMatches}
+                disabled={findMatchCount === 0}
+                className="px-2 py-0.5 rounded bg-[var(--accent-soft)] hover:bg-[var(--accent)]/20 text-[11px] font-medium text-[var(--accent)] disabled:opacity-35 cursor-pointer outline-none"
+                title={isEn ? 'Replace all matches' : 'Tüm eşleşmeleri değiştir'}
+              >
+                {isEn ? 'All' : 'Tümü'}
+              </button>
+            </div>
+          )}
         </div>
       )}
       {mode === 'rich' ? (

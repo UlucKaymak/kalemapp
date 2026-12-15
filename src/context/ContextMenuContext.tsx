@@ -138,12 +138,16 @@ export const ContextMenuProvider: React.FC<{ children: React.ReactNode }> = ({ c
                         : 'text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer'
                   }`}
                 >
-                  <span className="flex items-center gap-2 min-w-0">
-                    {item.icon && <span className="shrink-0 opacity-80">{item.icon}</span>}
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    {item.icon && (
+                      <span className="shrink-0 opacity-85 flex items-center justify-center [&>svg]:w-[15px] [&>svg]:h-[15px]">
+                        {item.icon}
+                      </span>
+                    )}
                     <span className="truncate">{item.label}</span>
                   </span>
                   {item.shortcut && (
-                    <span className="text-[10px] text-[var(--text-muted)] shrink-0 font-mono">
+                    <span className="text-[12px] leading-none text-[var(--text-secondary)] opacity-75 shrink-0 font-sans tracking-wide">
                       {item.shortcut}
                     </span>
                   )}

@@ -500,8 +500,8 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
                     </div>
                     <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
                       {isEn
-                        ? 'Wipes all synced notes, invites, and members from the homeserver for everyone. Teammates retain their local offline copies on disk.'
-                        : 'Tüm senkronize notları, davetleri ve üyeleri Homeserver üzerinden herkes için siler. Ekip üyelerinin yerel kopyaları kendi disklerinde korunur.'}
+                        ? 'Wipes all synced data for everyone. Teammates retain their local offline copies on disk.'
+                        : 'Tüm senkronize verileri herkes için siler. Ekip üyelerinin yerel kopyaları kendi disklerinde korunur.'}
                     </div>
                     {deleteError && (
                       <div className="text-[11px] text-[var(--crimson)] mt-1">

@@ -311,6 +311,16 @@ export const App: React.FC = () => {
   // VS Code Shell Layout State
   const [activePanel, setActivePanel] = useState<ActivityPanel>('explorer');
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [revealInSidebarReq, setRevealInSidebarReq] = useState<{
+    id: string;
+    kind?: EditorTab['kind'];
+    seq: number;
+  } | null>(null);
+  const handleRevealTabInSidebar = useCallback((tab: EditorTab) => {
+    setActivePanel('explorer');
+    setSidebarOpen(true);
+    setRevealInSidebarReq({ id: tab.id, kind: tab.kind, seq: Date.now() });
+  }, []);
   const [sidebarWidth, setSidebarWidth] = useState(262);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorWidth, setInspectorWidth] = useState<number>(() => {
@@ -5012,6 +5022,7 @@ export const App: React.FC = () => {
           <SideBar
             width={sidebarWidth}
             activePanel={activePanel}
+            revealRequest={revealInSidebarReq}
             vaultName={vault.vaultName}
             vaultPath={vault.vaultPath}
             vaultKind={vaultKind}
@@ -5251,6 +5262,7 @@ export const App: React.FC = () => {
                 onTogglePinTab={(id) => handleTogglePinTab(id, 'primary')}
                 onCloseOtherTabs={(id) => handleCloseOtherTabs(id, 'primary')}
                 onCloseTabsToRight={(id) => handleCloseTabsToRight(id, 'primary')}
+                onRevealInSidebar={handleRevealTabInSidebar}
                 onToggleDraw={() => setPrimaryInkActive((v) => !v)}
                 onToggleSplit={handleToggleSplit}
                 onNewNote={(anchorEl) => handleNewPageButtonAction(anchorEl, 'primary')}
@@ -5669,6 +5681,7 @@ export const App: React.FC = () => {
                     onTogglePinTab={(id) => handleTogglePinTab(id, 'split')}
                     onCloseOtherTabs={(id) => handleCloseOtherTabs(id, 'split')}
                     onCloseTabsToRight={(id) => handleCloseTabsToRight(id, 'split')}
+                    onRevealInSidebar={handleRevealTabInSidebar}
                     onToggleDraw={() => setSplitInkActive((v) => !v)}
                     onCloseGroup={closeSplitGroup}
                     onNewNote={(anchorEl) => handleNewPageButtonAction(anchorEl, 'split')}
@@ -6473,24 +6486,19 @@ export const App: React.FC = () => {
       )}
 
       {windowExternalDropActive && (
-        <div className="fixed inset-0 z-50 pointer-events-none flex items-center justify-center bg-[var(--vsc-editor-bg)]/55 backdrop-blur-[1px]">
-          <div
-            style={{ boxShadow: 'var(--shadow-lg)' }}
-            className="flex flex-col items-center gap-2 px-6 py-4 rounded-lg border-2 border-dashed border-[var(--accent)] bg-[var(--vsc-elevated)]/95 text-[var(--text-primary)]"
-          >
-            <Upload size={22} className="text-[var(--accent)]" />
-            <span className="text-sm font-semibold">
-              {locale === 'en'
-                ? `Drop to import into ${vault.vaultName}`
-                : `${vault.vaultName} içine aktarmak için bırakın`}
-            </span>
-            <span className="text-[11px] text-[var(--text-muted)]">
-              {locale === 'en'
-                ? 'Folders, Markdown notes, Canvas, Base, PDFs & media supported'
-                : 'Klasör, Markdown not, Canvas, Base, PDF ve medya desteklenir'}
-            </span>
-          </div>
-        </div>
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-50 pointer-events-none transition-opacity duration-150"
+          style={{
+            background: [
+              'linear-gradient(to bottom, color-mix(in srgb, var(--accent) 28%, transparent) 0%, transparent 14%)',
+              'linear-gradient(to top, color-mix(in srgb, var(--accent) 28%, transparent) 0%, transparent 14%)',
+              'linear-gradient(to right, color-mix(in srgb, var(--accent) 24%, transparent) 0%, transparent 10%)',
+              'linear-gradient(to left, color-mix(in srgb, var(--accent) 24%, transparent) 0%, transparent 10%)',
+            ].join(', '),
+            boxShadow: 'inset 0 0 42px 2px color-mix(in srgb, var(--accent) 22%, transparent)',
+          }}
+        />
       )}
 
       {shortcutToast && (

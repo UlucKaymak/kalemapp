@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type {
+  BaseButtonActionType,
   BaseConfig,
   BaseNumberDisplay,
   BaseNumberFormat,
@@ -388,6 +389,9 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
                 onUpdateOptions={(nextOptions) =>
                   onUpdate({ ...prop, options: nextOptions })
                 }
+                onUpdateOptionGroups={(nextGroups) =>
+                  onUpdate({ ...prop, optionGroups: nextGroups })
+                }
                 onRenameOption={(oldVal, newVal, nextOptions) => {
                   if (onRenameOption) {
                     onRenameOption(oldVal, newVal, nextOptions);
@@ -671,23 +675,191 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
           )}
 
           {prop.type === 'button' && (
-            <div className="px-2 py-1 space-y-1 border-t border-[var(--vsc-border)]/70">
-              <div className="text-[10.5px] font-medium text-[var(--text-muted)]">
-                {isEn ? 'Button Label' : 'Düğme Etiketi'}
+            <div className="px-2 py-1.5 space-y-2 border-t border-[var(--vsc-border)]/70">
+              <div className="space-y-1">
+                <div className="text-[10.5px] font-medium text-[var(--text-muted)]">
+                  {isEn ? 'Button Label' : 'Düğme Etiketi'}
+                </div>
+                <input
+                  type="text"
+                  value={buttonLabelDraft}
+                  onChange={(e) => setButtonLabelDraft(e.target.value)}
+                  onBlur={() =>
+                    onUpdate({
+                      ...prop,
+                      buttonLabel: buttonLabelDraft.trim() || prop.label,
+                    })
+                  }
+                  placeholder={isEn ? 'Click' : 'Tıkla'}
+                  className="w-full px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)] outline-none"
+                />
               </div>
-              <input
-                type="text"
-                value={buttonLabelDraft}
-                onChange={(e) => setButtonLabelDraft(e.target.value)}
-                onBlur={() =>
-                  onUpdate({
-                    ...prop,
-                    buttonLabel: buttonLabelDraft.trim() || prop.label,
-                  })
-                }
-                placeholder={isEn ? 'Click' : 'Tıkla'}
-                className="w-full px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)] outline-none"
-              />
+
+              <div className="space-y-1">
+                <div className="text-[10.5px] font-medium text-[var(--text-muted)]">
+                  {isEn ? 'Button Purpose / Action' : 'Düğme Amacı / Aksiyonu'}
+                </div>
+                <div className="grid grid-cols-2 gap-1">
+                  {(
+                    [
+                      {
+                        type: 'increment',
+                        label: isEn ? 'Increment count' : 'Sayaç artır',
+                      },
+                      {
+                        type: 'set_property',
+                        label: isEn ? 'Set property' : 'Özellik ata',
+                      },
+                      {
+                        type: 'toggle_checkbox',
+                        label: isEn ? 'Toggle checkbox' : 'Onay kutusu değiştir',
+                      },
+                      {
+                        type: 'open_url',
+                        label: isEn ? 'Open URL' : 'URL aç',
+                      },
+                    ] as { type: BaseButtonActionType; label: string }[]
+                  ).map((act) => {
+                    const currentType = prop.buttonAction?.type || 'increment';
+                    const active = currentType === act.type;
+                    return (
+                      <button
+                        key={act.type}
+                        type="button"
+                        onClick={() =>
+                          onUpdate({
+                            ...prop,
+                            buttonAction: {
+                              ...(prop.buttonAction || {}),
+                              type: act.type,
+                            },
+                          })
+                        }
+                        className={`px-2 py-1 rounded text-[11px] text-left truncate transition cursor-pointer outline-none ${
+                          active
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                            : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
+                        }`}
+                      >
+                        {act.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {(prop.buttonAction?.type === 'set_property' ||
+                prop.buttonAction?.type === 'toggle_checkbox') && (
+                <div className="space-y-1.5">
+                  <div className="text-[10.5px] font-medium text-[var(--text-muted)]">
+                    {isEn ? 'Target Property' : 'Hedef Özellik'}
+                  </div>
+                  <BaseDropdownSelect
+                    value={prop.buttonAction?.targetKey || ''}
+                    placeholder={isEn ? 'Select property…' : 'Özellik seç…'}
+                    options={(ownerBase?.properties || [])
+                      .filter((p) => {
+                        if (p.key === prop.key) return false;
+                        if (prop.buttonAction?.type === 'toggle_checkbox') {
+                          return p.type === 'checkbox';
+                        }
+                        return (
+                          p.type !== 'button' &&
+                          p.type !== 'formula' &&
+                          p.type !== 'rollup' &&
+                          p.type !== 'created_time' &&
+                          p.type !== 'created_by' &&
+                          p.type !== 'last_edited_time' &&
+                          p.type !== 'last_edited_by'
+                        );
+                      })
+                      .map((p) => ({ value: p.key, label: p.label }))}
+                    onChange={(val) =>
+                      onUpdate({
+                        ...prop,
+                        buttonAction: {
+                          type: prop.buttonAction?.type || 'set_property',
+                          ...prop.buttonAction,
+                          targetKey: val,
+                        },
+                      })
+                    }
+                    triggerClassName="w-full justify-between border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] py-1 text-[11.5px]"
+                  />
+
+                  {prop.buttonAction?.type === 'set_property' &&
+                    prop.buttonAction?.targetKey && (() => {
+                      const targetProp = (ownerBase?.properties || []).find(
+                        (p) => p.key === prop.buttonAction?.targetKey
+                      );
+                      if (targetProp?.options && targetProp.options.length > 0) {
+                        return (
+                          <BaseDropdownSelect
+                            value={prop.buttonAction?.targetValue || ''}
+                            placeholder={isEn ? 'Select value…' : 'Değer seç…'}
+                            options={targetProp.options.map((o) => ({
+                              value: o.value,
+                              label: o.value,
+                            }))}
+                            onChange={(val) =>
+                              onUpdate({
+                                ...prop,
+                                buttonAction: {
+                                  type: 'set_property',
+                                  ...prop.buttonAction,
+                                  targetValue: val,
+                                },
+                              })
+                            }
+                            triggerClassName="w-full justify-between border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] py-1 text-[11.5px]"
+                          />
+                        );
+                      }
+                      return (
+                        <input
+                          type="text"
+                          defaultValue={prop.buttonAction?.targetValue || ''}
+                          onBlur={(e) =>
+                            onUpdate({
+                              ...prop,
+                              buttonAction: {
+                                type: 'set_property',
+                                ...prop.buttonAction,
+                                targetValue: e.target.value,
+                              },
+                            })
+                          }
+                          placeholder={isEn ? 'Value to set…' : 'Atanacak değer…'}
+                          className="w-full px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)] outline-none"
+                        />
+                      );
+                    })()}
+                </div>
+              )}
+
+              {prop.buttonAction?.type === 'open_url' && (
+                <div className="space-y-1">
+                  <div className="text-[10.5px] font-medium text-[var(--text-muted)]">
+                    {isEn ? 'URL to open' : 'Açılacak URL'}
+                  </div>
+                  <input
+                    type="url"
+                    defaultValue={prop.buttonAction?.url || ''}
+                    onBlur={(e) =>
+                      onUpdate({
+                        ...prop,
+                        buttonAction: {
+                          type: 'open_url',
+                          ...prop.buttonAction,
+                          url: e.target.value.trim(),
+                        },
+                      })
+                    }
+                    placeholder="https://..."
+                    className="w-full px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)] outline-none"
+                  />
+                </div>
+              )}
             </div>
           )}
 

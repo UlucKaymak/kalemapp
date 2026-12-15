@@ -41,6 +41,7 @@ import {
   type BaseRecordContextMenuTarget,
 } from './BaseRecordContextMenu';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { useContextMenu } from '@/context/ContextMenuContext';
 import { AppIcon } from '@/components/common/AppIcon';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import { InlineLinkInput } from '@/components/common/InlineLinkAutocomplete';
@@ -55,6 +56,7 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  Copy,
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
@@ -165,7 +167,13 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   onChangeView,
   onFilterActivated,
 }) => {
-  const { onOpenNote: workspaceOpenNote, onDeleteNote } = useWorkspace();
+  const {
+    onOpenNote: workspaceOpenNote,
+    onDeleteNote,
+    onDuplicateNote,
+    members,
+  } = useWorkspace();
+  const { openContextMenu } = useContextMenu();
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const emptyGroupLabel = isEn ? 'Empty' : 'Boş';
@@ -188,6 +196,8 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   const [subItemDraft, setSubItemDraft] = useState('');
   const [selectedRowIds, setSelectedRowIds] = useState<Set<string>>(() => new Set());
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [bulkPropKey, setBulkPropKey] = useState<string>('');
+  const [bulkValueDraft, setBulkValueDraft] = useState<string>('');
   const [focusedRowId, setFocusedRowId] = useState<string | null>(null);
   const [internalEditingId, setInternalEditingId] = useState<string | null>(null);
   const activeEditingId =
@@ -216,6 +226,99 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   const resizingRef = useRef(false);
 
   const canBulkMutate = !readOnly && base.systemKind !== 'members';
+
+  const editableBulkProps = useMemo(
+    () =>
+      base.properties.filter(
+        (p) =>
+          p.type !== 'formula' &&
+          p.type !== 'rollup' &&
+          p.type !== 'button' &&
+          p.type !== 'created_time' &&
+          p.type !== 'created_by' &&
+          p.type !== 'last_edited_time' &&
+          p.type !== 'last_edited_by' &&
+          p.type !== 'id'
+      ),
+    [base.properties]
+  );
+
+  const bulkSelectedProp = useMemo(
+    () => editableBulkProps.find((p) => p.key === bulkPropKey) || null,
+    [editableBulkProps, bulkPropKey]
+  );
+
+  const applyBulkPatch = (patch: Partial<NoteFrontmatter>) => {
+    const ids = Array.from(selectedRowIds);
+    for (const id of ids) {
+      void onUpdateNoteFrontmatter(id, patch);
+    }
+  };
+
+  const openBulkRowContextMenu = (e: React.MouseEvent) => {
+    const count = selectedRowIds.size;
+    const ids = Array.from(selectedRowIds);
+    const items = [
+      ...(bulkStatusProp && (bulkStatusProp.options?.length || 0) > 0
+        ? (bulkStatusProp.options || []).slice(0, 6).map((opt) => ({
+            id: `bulk-status-${opt.value}`,
+            label: `${bulkStatusProp.label}: ${opt.value}`,
+            onClick: () =>
+              applyBulkPatch({
+                [bulkStatusProp.key]: opt.value,
+                ...(bulkStatusProp.type === 'status'
+                  ? { done: isStatusOptionFinished(bulkStatusProp.options, opt.value) }
+                  : {}),
+              }),
+          }))
+        : []),
+      ...(bulkStatusProp && (bulkStatusProp.options?.length || 0) > 0
+        ? [{ id: 'bulk-div-1', divider: true }]
+        : []),
+      ...(onDuplicateNote
+        ? [
+            {
+              id: 'bulk-duplicate',
+              label: isEn ? `Duplicate (${count})` : `Çoğalt (${count})`,
+              icon: <Copy size={13} />,
+              onClick: () => {
+                for (const id of ids) void onDuplicateNote(id);
+              },
+            },
+          ]
+        : []),
+      {
+        id: 'bulk-clear',
+        label: isEn ? 'Clear selection' : 'Seçimi temizle',
+        icon: <X size={13} />,
+        onClick: () => {
+          setSelectedRowIds(new Set());
+          setConfirmBulkDelete(false);
+        },
+      },
+      ...(onDeleteNote
+        ? [
+            { id: 'bulk-div-2', divider: true },
+            {
+              id: 'bulk-delete',
+              label: isEn ? `Delete (${count})` : `Sil (${count})`,
+              icon: <Trash2 size={13} />,
+              danger: true,
+              onClick: () => {
+                setSelectedRowIds(new Set());
+                setConfirmBulkDelete(false);
+                for (const id of ids) void onDeleteNote(id);
+              },
+            },
+          ]
+        : []),
+    ];
+    openContextMenu(
+      e,
+      items,
+      isEn ? `${count} items selected` : `${count} öğe seçili`
+    );
+  };
 
   // Prune stale selected row IDs when records change
   useEffect(() => {
@@ -689,6 +792,10 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
             e.preventDefault();
             e.stopPropagation();
             setColMenuTarget(null);
+            if (canBulkMutate && selectedRowIds.size > 1 && selectedRowIds.has(rec.id)) {
+              openBulkRowContextMenu(e);
+              return;
+            }
             setRecordMenuTarget({
               record: rec,
               x: e.clientX,
@@ -1024,6 +1131,10 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                   e.preventDefault();
                   e.stopPropagation();
                   setColMenuTarget(null);
+                  if (canBulkMutate && selectedRowIds.size > 1 && selectedRowIds.has(rec.id)) {
+                    openBulkRowContextMenu(e);
+                    return;
+                  }
                   setRecordMenuTarget({
                     record: rec,
                     x: e.clientX,
@@ -1632,18 +1743,160 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
               }))}
               onChange={(val) => {
                 if (!val) return;
-                const ids = Array.from(selectedRowIds);
-                for (const id of ids) {
-                  void onUpdateNoteFrontmatter(id, {
-                    [bulkStatusProp.key]: val,
-                    ...(bulkStatusProp.type === 'status'
-                      ? { done: isStatusOptionFinished(bulkStatusProp.options, val) }
-                      : {}),
-                  });
-                }
+                applyBulkPatch({
+                  [bulkStatusProp.key]: val,
+                  ...(bulkStatusProp.type === 'status'
+                    ? { done: isStatusOptionFinished(bulkStatusProp.options, val) }
+                    : {}),
+                });
               }}
               triggerClassName="border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] py-0.5 text-[11.5px] text-[var(--text-primary)]"
             />
+          )}
+
+          {editableBulkProps.length > 0 && (
+            <div className="inline-flex items-center gap-1">
+              <BaseDropdownSelect
+                value={bulkPropKey}
+                placeholder={isEn ? 'Set property…' : 'Özellik ata…'}
+                options={editableBulkProps.map((p) => ({
+                  value: p.key,
+                  label: p.label,
+                }))}
+                onChange={(val) => {
+                  setBulkPropKey(val);
+                  setBulkValueDraft('');
+                }}
+                triggerClassName="border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] py-0.5 text-[11.5px] text-[var(--text-primary)]"
+              />
+              {bulkSelectedProp && (
+                <>
+                  {bulkSelectedProp.options && bulkSelectedProp.options.length > 0 ? (
+                    <BaseDropdownSelect
+                      value=""
+                      placeholder={isEn ? 'Choose value…' : 'Değer seç…'}
+                      options={bulkSelectedProp.options.map((o) => ({
+                        value: o.value,
+                        label: o.value,
+                      }))}
+                      onChange={(val) => {
+                        if (!val) return;
+                        if (bulkSelectedProp.type === 'multi_select') {
+                          for (const id of Array.from(selectedRowIds)) {
+                            const rec = records.find((r) => r.id === id);
+                            const existing = toStringList(rec?.frontmatter[bulkSelectedProp.key]);
+                            if (!existing.includes(val)) {
+                              void onUpdateNoteFrontmatter(id, {
+                                [bulkSelectedProp.key]: [...existing, val],
+                              });
+                            }
+                          }
+                        } else {
+                          applyBulkPatch({
+                            [bulkSelectedProp.key]: val,
+                            ...(bulkSelectedProp.type === 'status'
+                              ? {
+                                  done: isStatusOptionFinished(
+                                    bulkSelectedProp.options,
+                                    val
+                                  ),
+                                }
+                              : {}),
+                          });
+                        }
+                      }}
+                      triggerClassName="border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] py-0.5 text-[11.5px] text-[var(--text-primary)]"
+                    />
+                  ) : bulkSelectedProp.type === 'checkbox' ? (
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => applyBulkPatch({ [bulkSelectedProp.key]: true })}
+                        className="px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer outline-none"
+                      >
+                        {isEn ? 'Check' : 'İşaretle'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyBulkPatch({ [bulkSelectedProp.key]: false })}
+                        className="px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer outline-none"
+                      >
+                        {isEn ? 'Uncheck' : 'Kaldır'}
+                      </button>
+                    </div>
+                  ) : bulkSelectedProp.type === 'person' ? (
+                    <BaseDropdownSelect
+                      value=""
+                      placeholder={isEn ? 'Assign member…' : 'Üye ata…'}
+                      options={members
+                        .filter((m) => m.status !== 'archived' && m.status !== 'removed')
+                        .map((m) => ({
+                          value: m.name,
+                          label: `${m.name} (@${m.handle})`,
+                        }))}
+                      onChange={(val) => {
+                        if (!val) return;
+                        applyBulkPatch({ [bulkSelectedProp.key]: val });
+                      }}
+                      triggerClassName="border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] py-0.5 text-[11.5px] text-[var(--text-primary)]"
+                    />
+                  ) : (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!bulkValueDraft.trim() && bulkSelectedProp.type !== 'text') return;
+                        const nextVal =
+                          bulkSelectedProp.type === 'number'
+                            ? Number(bulkValueDraft)
+                            : bulkSelectedProp.type === 'tags'
+                              ? bulkValueDraft
+                                  .split(',')
+                                  .map((s) => s.trim())
+                                  .filter(Boolean)
+                              : bulkValueDraft;
+                        applyBulkPatch({ [bulkSelectedProp.key]: nextVal });
+                        setBulkValueDraft('');
+                      }}
+                      className="inline-flex items-center gap-1"
+                    >
+                      <input
+                        type={
+                          bulkSelectedProp.type === 'date'
+                            ? 'date'
+                            : bulkSelectedProp.type === 'number'
+                              ? 'number'
+                              : 'text'
+                        }
+                        value={bulkValueDraft}
+                        onChange={(e) => setBulkValueDraft(e.target.value)}
+                        placeholder={isEn ? 'Value…' : 'Değer…'}
+                        className="w-28 px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                      />
+                      <button
+                        type="submit"
+                        className="px-2 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer outline-none"
+                      >
+                        {isEn ? 'Apply' : 'Uygula'}
+                      </button>
+                    </form>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          {onDuplicateNote && (
+            <button
+              type="button"
+              onClick={() => {
+                const ids = Array.from(selectedRowIds);
+                for (const id of ids) void onDuplicateNote(id);
+              }}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:bg-[var(--vsc-hover)] text-[11px] font-medium text-[var(--text-primary)] cursor-pointer outline-none transition"
+            >
+              <Copy size={11} />
+              <span>{isEn ? 'Duplicate' : 'Çoğalt'}</span>
+            </button>
           )}
 
           {onDeleteNote && (

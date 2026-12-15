@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type {
   BaseConfig,
@@ -146,6 +146,7 @@ interface SideBarProps {
   showNewFolderButton?: boolean;
   showOpenEditors?: boolean;
   compactDensity?: boolean;
+  revealRequest?: { id: string; kind?: EditorTab['kind']; seq: number } | null;
   onNewPageAction?: (anchorEl: HTMLElement) => void;
   onStartResize: (e: React.MouseEvent) => void;
 }
@@ -219,6 +220,7 @@ export const SideBar: React.FC<SideBarProps> = ({
   showNewFolderButton = true,
   showOpenEditors = true,
   compactDensity = false,
+  revealRequest,
   onNewPageAction,
   onStartResize,
 }) => {
@@ -289,6 +291,8 @@ export const SideBar: React.FC<SideBarProps> = ({
   } | null>(null);
   const [dropTargetFolder, setDropTargetFolder] = useState<string | null>(null);
   const [externalDragOverTarget, setExternalDragOverTarget] = useState<string | null>(null);
+  const [selectedNodeIds, setSelectedNodeIds] = useState<Set<string>>(() => new Set());
+  const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
 
   const TREE_DRAG_MIME = 'application/x-kalem-tree-item';
@@ -432,6 +436,128 @@ export const SideBar: React.FC<SideBarProps> = ({
     setExpandedFolders({});
   };
 
+  const visibleTreeNodes = useMemo(() => {
+    const out: VaultTreeNode[] = [];
+    const walk = (nodes: VaultTreeNode[]) => {
+      for (const n of nodes) {
+        out.push(n);
+        if (n.type === 'folder' && (expandedFolders[n.id] ?? false) && n.children) {
+          walk(n.children);
+        }
+      }
+    };
+    walk(tree);
+    return out;
+  }, [tree, expandedFolders]);
+
+  useEffect(() => {
+    if (selectedNodeIds.size === 0) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedNodeIds(new Set());
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedNodeIds.size]);
+
+  useEffect(() => {
+    if (!revealRequest) return;
+    const rawId = revealRequest.id;
+    const filePathTarget = rawId.startsWith('file:') ? rawId.slice(5) : null;
+    let foundNode: VaultTreeNode | null = treeNodeById.get(rawId) || null;
+    const ancestors: string[] = [];
+
+    const findWithAncestors = (nodes: VaultTreeNode[], trail: string[]): boolean => {
+      for (const n of nodes) {
+        const matches =
+          n.id === rawId || (filePathTarget !== null && n.path === filePathTarget);
+        if (matches) {
+          foundNode = n;
+          ancestors.push(...trail);
+          return true;
+        }
+        if (n.children && findWithAncestors(n.children, [...trail, n.id])) {
+          return true;
+        }
+      }
+      return false;
+    };
+    findWithAncestors(tree, []);
+
+    if (!foundNode) return;
+    const targetId = foundNode.id;
+    if (ancestors.length > 0) {
+      setExpandedFolders((prev) => {
+        const next = { ...prev };
+        for (const ancId of ancestors) {
+          next[ancId] = true;
+        }
+        return next;
+      });
+    }
+    setSelectedNodeIds(new Set([targetId]));
+    setSelectionAnchorId(targetId);
+
+    const timer = window.setTimeout(() => {
+      const el = document.querySelector<HTMLElement>(
+        `[data-tree-node-id="${CSS.escape(targetId)}"]`
+      );
+      el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [revealRequest, tree, treeNodeById]);
+
+  const handleTreeItemMultiSelectClick = useCallback(
+    (e: React.MouseEvent, node: VaultTreeNode): boolean => {
+      if (e.metaKey || e.ctrlKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        setSelectedNodeIds((prev) => {
+          const next = new Set(prev);
+          if (next.has(node.id)) {
+            next.delete(node.id);
+          } else {
+            next.add(node.id);
+          }
+          return next;
+        });
+        setSelectionAnchorId(node.id);
+        return true;
+      }
+      if (e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        const anchorId =
+          selectionAnchorId ||
+          (activeTabId?.startsWith('file:') ? undefined : activeTabId) ||
+          node.id;
+        const idxA = visibleTreeNodes.findIndex((n) => n.id === anchorId);
+        const idxB = visibleTreeNodes.findIndex((n) => n.id === node.id);
+        if (idxA >= 0 && idxB >= 0) {
+          const start = Math.min(idxA, idxB);
+          const end = Math.max(idxA, idxB);
+          const rangeIds = visibleTreeNodes.slice(start, end + 1).map((n) => n.id);
+          setSelectedNodeIds((prev) => {
+            const next = new Set(prev);
+            for (const id of rangeIds) next.add(id);
+            return next;
+          });
+        } else {
+          setSelectedNodeIds(new Set([node.id]));
+        }
+        if (!selectionAnchorId) setSelectionAnchorId(node.id);
+        return true;
+      }
+      if (selectedNodeIds.size > 0) {
+        setSelectedNodeIds(new Set());
+      }
+      setSelectionAnchorId(node.id);
+      return false;
+    },
+    [activeTabId, selectionAnchorId, selectedNodeIds.size, visibleTreeNodes]
+  );
+
   const noteSearchIndex = useMemo(() => buildNoteSearchIndex(notes), [notes]);
 
   const searchResults = useMemo(() => {
@@ -523,6 +649,7 @@ export const SideBar: React.FC<SideBarProps> = ({
           }
         >
           <div
+            data-tree-node-id={node.id}
             draggable={!isPrivateRoot && renamingId !== node.id}
             onDragStart={(e) => {
               if (isPrivateRoot || renamingId === node.id) return;
@@ -540,7 +667,8 @@ export const SideBar: React.FC<SideBarProps> = ({
               setDraggedItem(null);
               setDropTargetFolder(null);
             }}
-            onClick={() => {
+            onClick={(e) => {
+              if (handleTreeItemMultiSelectClick(e, node)) return;
               if (node.isDatabase) {
                 onSelectDatabase(node.id);
               } else {
@@ -550,6 +678,9 @@ export const SideBar: React.FC<SideBarProps> = ({
             onContextMenu={(e) => {
               e.preventDefault();
               e.stopPropagation();
+              if (!(selectedNodeIds.has(node.id) && selectedNodeIds.size > 1)) {
+                setSelectedNodeIds(new Set());
+              }
               setContextMenu({ x: e.clientX, y: e.clientY, node });
             }}
             className={`group flex items-center gap-1 ${
@@ -561,9 +692,11 @@ export const SideBar: React.FC<SideBarProps> = ({
             } ${
               dropTargetFolder === node.path
                 ? 'text-[var(--text-primary)]'
-                : isActiveDb
-                  ? 'bg-[var(--vsc-active)] text-[var(--text-primary)]'
-                  : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+                : selectedNodeIds.has(node.id)
+                  ? 'bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                  : isActiveDb
+                    ? 'bg-[var(--vsc-active)] text-[var(--text-primary)]'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
             }`}
             style={{ paddingLeft: `${8 + depth * 12}px` }}
           >
@@ -790,6 +923,7 @@ export const SideBar: React.FC<SideBarProps> = ({
     return (
       <button
         key={node.id}
+        data-tree-node-id={node.id}
         type="button"
         draggable={!isSystemMembersBase}
         onDragStart={(e) => {
@@ -817,18 +951,24 @@ export const SideBar: React.FC<SideBarProps> = ({
           setDraggedItem(null);
           setDropTargetFolder(null);
         }}
-        onClick={() =>
-          isBaseFile
-            ? onSelectDatabase(node.id)
-            : isCanvas
-              ? onSelectCanvas?.(node.id)
-              : isGenericFile
-                ? onSelectFile?.(node)
-                : onSelectNote(node.id)
-        }
+        onClick={(e) => {
+          if (handleTreeItemMultiSelectClick(e, node)) return;
+          if (isBaseFile) {
+            onSelectDatabase(node.id);
+          } else if (isCanvas) {
+            onSelectCanvas?.(node.id);
+          } else if (isGenericFile) {
+            onSelectFile?.(node);
+          } else {
+            onSelectNote(node.id);
+          }
+        }}
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
+          if (!(selectedNodeIds.has(node.id) && selectedNodeIds.size > 1)) {
+            setSelectedNodeIds(new Set());
+          }
           setContextMenu({ x: e.clientX, y: e.clientY, node });
         }}
         className={`group w-full flex items-center gap-1.5 ${
@@ -836,9 +976,11 @@ export const SideBar: React.FC<SideBarProps> = ({
         } pr-2 text-[13px] text-left cursor-pointer select-none transition-colors outline-none ${
           draggedItem?.id === node.id ? 'opacity-45' : ''
         } ${
-          isActive
-            ? 'bg-[var(--vsc-active)] text-[var(--text-primary)] font-medium'
-            : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+          selectedNodeIds.has(node.id)
+            ? 'bg-[var(--accent-soft)] text-[var(--text-primary)]'
+            : isActive
+              ? 'bg-[var(--vsc-active)] text-[var(--text-primary)] font-medium'
+              : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
         }`}
         style={{ paddingLeft: `${22 + depth * 12}px` }}
       >
@@ -2379,6 +2521,64 @@ export const SideBar: React.FC<SideBarProps> = ({
                       : platform === 'win32'
                         ? t('sidebar.revealWin')
                         : t('sidebar.revealLinux')}
+                  </span>
+                </button>
+              </>
+            ) : contextMenu.node &&
+              selectedNodeIds.size > 1 &&
+              selectedNodeIds.has(contextMenu.node.id) ? (
+              <>
+                <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)] border-b border-[var(--vsc-border)] mb-1">
+                  {isEn
+                    ? `${selectedNodeIds.size} items selected`
+                    : `${selectedNodeIds.size} öğe seçili`}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setContextMenu(null);
+                    setSelectedNodeIds(new Set());
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                >
+                  <X size={13} className="text-[var(--text-secondary)]" />
+                  <span>{isEn ? 'Clear Selection' : 'Seçimi Temizle'}</span>
+                </button>
+                <div className="my-1 border-t border-[var(--vsc-border)]" />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const targets = Array.from(selectedNodeIds)
+                      .map((id) => treeNodeById.get(id))
+                      .filter(
+                        (n): n is VaultTreeNode =>
+                          Boolean(n) &&
+                          n!.id !== MEMBERS_BASE_ID &&
+                          n!.path !== PRIVATE_FOLDER_NAME
+                      );
+                    setContextMenu(null);
+                    setSelectedNodeIds(new Set());
+                    for (const target of targets) {
+                      if (target.type === 'note') {
+                        await onDeleteNote(target.id);
+                      } else if (target.type === 'canvas') {
+                        await onDeleteCanvas?.(target.id);
+                      } else if (target.type === 'base') {
+                        await onDeleteDatabase?.(target.id);
+                      } else if (target.type === 'file') {
+                        await onDeleteFile?.(target.path);
+                      } else if (target.type === 'folder') {
+                        await onDeleteFolder(target.path);
+                      }
+                    }
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer outline-none"
+                >
+                  <Trash2 size={13} />
+                  <span>
+                    {isEn
+                      ? `Delete Selected (${selectedNodeIds.size})`
+                      : `Seçilileri Sil (${selectedNodeIds.size})`}
                   </span>
                 </button>
               </>

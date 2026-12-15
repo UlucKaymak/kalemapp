@@ -150,6 +150,7 @@ export function getMemberStatusLabel(
   const isEn = locale === 'en';
   if (status === 'invited') return isEn ? 'Invited' : 'Davetli';
   if (status === 'pending') return isEn ? 'Pending' : 'Onay Bekliyor';
+  if (status === 'removed') return isEn ? 'Removed' : 'Çıkarıldı';
   if (status === 'archived') return isEn ? 'Archived' : 'Arşivli';
   return isEn ? 'Active' : 'Aktif';
 }

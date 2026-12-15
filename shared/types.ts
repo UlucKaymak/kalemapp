@@ -105,10 +105,29 @@ export type BaseCalculationType =
 
 export type BaseStatusGroup = 'not_started' | 'in_progress' | 'finished';
 
+export interface BaseOptionGroup {
+  id: string;
+  label: string;
+  color?: string;
+}
+
 export interface BaseOption {
   value: string;
   color: string;
-  group?: BaseStatusGroup;
+  group?: BaseStatusGroup | string;
+}
+
+export type BaseButtonActionType =
+  | 'increment'
+  | 'set_property'
+  | 'toggle_checkbox'
+  | 'open_url';
+
+export interface BaseButtonAction {
+  type: BaseButtonActionType;
+  targetKey?: string;
+  targetValue?: string;
+  url?: string;
 }
 
 export type BaseRollupCalculation =
@@ -139,6 +158,7 @@ export interface BasePropertyDef {
   type: BasePropertyType;
   description?: string;
   options?: BaseOption[];
+  optionGroups?: BaseOptionGroup[];
   numberFormat?: BaseNumberFormat;
   numberDisplay?: BaseNumberDisplay;
   progressTarget?: number;
@@ -151,6 +171,7 @@ export interface BasePropertyDef {
   formulaExpr?: string; // e.g. "adet * fiyat"
   idPrefix?: string; // e.g. "KLM" for ID properties
   buttonLabel?: string; // Custom label for button properties
+  buttonAction?: BaseButtonAction; // Configurable action when clicking button cell
   width?: number;
   wrap?: boolean;
 }
@@ -548,7 +569,7 @@ export interface TagCount {
 }
 
 export type MemberPermissionRole = 'owner' | 'admin' | 'editor' | 'viewer';
-export type MemberStatus = 'active' | 'invited' | 'pending' | 'archived';
+export type MemberStatus = 'active' | 'invited' | 'pending' | 'removed' | 'archived';
 
 export interface LocalUserProfile {
   userId: string; // immutable global id, e.g. "usr_..."

@@ -102,6 +102,7 @@ export function createDefaultMembersBaseConfig(
         { value: 'active', color: 'sage', group: 'in_progress' },
         { value: 'invited', color: 'ochre', group: 'not_started' },
         { value: 'pending', color: 'blue', group: 'not_started' },
+        { value: 'removed', color: 'rose', group: 'finished' },
         { value: 'archived', color: 'slate', group: 'finished' },
       ],
     },
@@ -354,6 +355,7 @@ const VALID_STATUSES = new Set<MemberStatus>([
   'active',
   'invited',
   'pending',
+  'removed',
   'archived',
 ]);
 

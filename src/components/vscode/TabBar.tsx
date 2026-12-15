@@ -16,6 +16,7 @@ import {
   FilePlus,
   FolderPlus,
   LayoutDashboard,
+  PanelLeft,
   PenTool,
   Pin,
   PinOff,
@@ -62,6 +63,7 @@ interface TabBarProps {
   onTogglePinTab?: (tabId: string) => void;
   onCloseOtherTabs?: (tabId: string) => void;
   onCloseTabsToRight?: (tabId: string) => void;
+  onRevealInSidebar?: (tab: EditorTab) => void;
   onToggleDraw?: () => void;
   onToggleSplit?: () => void;
   onCloseGroup?: () => void;
@@ -118,6 +120,7 @@ export const TabBar: React.FC<TabBarProps> = ({
   onTogglePinTab,
   onCloseOtherTabs,
   onCloseTabsToRight,
+  onRevealInSidebar,
   onToggleDraw,
   onToggleSplit,
   onCloseGroup,
@@ -575,6 +578,25 @@ export const TabBar: React.FC<TabBarProps> = ({
                 </span>
               </button>
             )}
+
+            {onRevealInSidebar &&
+              (tabMenu.tab.kind === 'note' ||
+                tabMenu.tab.kind === 'database' ||
+                tabMenu.tab.kind === 'canvas' ||
+                tabMenu.tab.kind === 'file') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetTab = tabMenu.tab;
+                    setTabMenu(null);
+                    onRevealInSidebar(targetTab);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                >
+                  <PanelLeft size={13} className="text-[var(--text-secondary)]" />
+                  <span>{isEn ? 'Reveal in Sidebar' : 'Sol Panelde Göster'}</span>
+                </button>
+              )}
 
             <div className="my-1 border-t border-[var(--vsc-border)]" />
 

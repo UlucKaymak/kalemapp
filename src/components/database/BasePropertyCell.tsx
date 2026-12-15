@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   BaseOption,
+  BaseOptionGroup,
   BasePropertyDef,
   BasePropertyType,
   BaseStatusGroup,
@@ -243,7 +244,13 @@ const STATUS_GROUPS: {
 ];
 
 function inferStatusGroup(opt: BaseOption): BaseStatusGroup {
-  if (opt.group) return opt.group;
+  if (
+    opt.group === 'not_started' ||
+    opt.group === 'in_progress' ||
+    opt.group === 'finished'
+  ) {
+    return opt.group;
+  }
   const v = opt.value.toLowerCase();
   if (
     v.includes('done') ||
@@ -566,16 +573,32 @@ export const PropertyOptionsEditor: React.FC<{
     nextOptions: BaseOption[]
   ) => void;
   onUpdateOptions: (nextOptions: BaseOption[]) => void;
-}> = ({ prop, onRenameOption, onUpdateOptions }) => {
+  onUpdateOptionGroups?: (nextGroups: BaseOptionGroup[]) => void;
+}> = ({ prop, onRenameOption, onUpdateOptions, onUpdateOptionGroups }) => {
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const isStatus = prop.type === 'status';
+  const canGroup =
+    prop.type === 'status' ||
+    prop.type === 'select' ||
+    prop.type === 'multi_select';
   const effectiveOptions =
     isStatus && (!prop.options || prop.options.length === 0)
       ? DEFAULT_STATUS_OPTIONS
       : prop.options || [];
 
+  const groups: BaseOptionGroup[] = isStatus
+    ? prop.optionGroups && prop.optionGroups.length > 0
+      ? prop.optionGroups
+      : STATUS_GROUPS.map((g) => ({
+          id: g.id,
+          label: g.label,
+          color: g.defaultColor,
+        }))
+    : prop.optionGroups || [];
+
   const [newOptDraft, setNewOptDraft] = useState('');
+  const [newGroupDraft, setNewGroupDraft] = useState('');
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [colorPickerIdx, setColorPickerIdx] = useState<number | null>(null);
@@ -731,6 +754,30 @@ export const PropertyOptionsEditor: React.FC<{
                     <TagPill label={opt.value} colors={style} pill={isStatus} />
                   </button>
                 )}
+                {canGroup && groups.length > 0 && (
+                  <select
+                    value={opt.group || ''}
+                    onChange={(e) => {
+                      const nextGroup = e.target.value || undefined;
+                      onUpdateOptions(
+                        effectiveOptions.map((o) =>
+                          o.value === opt.value ? { ...o, group: nextGroup } : o
+                        )
+                      );
+                    }}
+                    title={isEn ? 'Assign group' : 'Grup ata'}
+                    className="max-w-[82px] px-1 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] text-[10px] text-[var(--text-secondary)] outline-none cursor-pointer"
+                  >
+                    {!isStatus && (
+                      <option value="">{isEn ? 'No group' : 'Grupsuz'}</option>
+                    )}
+                    {groups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -796,6 +843,102 @@ export const PropertyOptionsEditor: React.FC<{
           </button>
         )}
       </div>
+
+      {canGroup && onUpdateOptionGroups && (
+        <div className="pt-1.5 mt-1 border-t border-[var(--vsc-border)]/70 space-y-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              {isEn ? 'Groups' : 'Gruplar'}
+            </span>
+            {!isStatus && groups.length === 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  onUpdateOptionGroups([
+                    { id: 'not_started', label: isEn ? 'Not started' : 'Başlanmadı', color: 'slate' },
+                    { id: 'in_progress', label: isEn ? 'In progress' : 'Devam ediyor', color: 'blue' },
+                    { id: 'finished', label: isEn ? 'Done' : 'Tamamlandı', color: 'sage' },
+                  ])
+                }
+                className="text-[10px] text-[var(--accent)] hover:underline cursor-pointer outline-none"
+              >
+                {isEn ? '+ Status presets' : '+ Durum şablonu'}
+              </button>
+            )}
+          </div>
+          {groups.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {groups.map((g) => (
+                <span
+                  key={g.id}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] text-[10.5px] text-[var(--text-secondary)]"
+                >
+                  <span>{g.label}</span>
+                  {!isStatus && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateOptionGroups(groups.filter((x) => x.id !== g.id));
+                        onUpdateOptions(
+                          effectiveOptions.map((o) =>
+                            o.group === g.id ? { ...o, group: undefined } : o
+                          )
+                        );
+                      }}
+                      className="text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer outline-none"
+                    >
+                      <X size={9} />
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+          )}
+          <div className="flex items-center gap-1">
+            <input
+              type="text"
+              value={newGroupDraft}
+              onChange={(e) => setNewGroupDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && newGroupDraft.trim()) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const label = newGroupDraft.trim();
+                  const id = label
+                    .toLowerCase()
+                    .replace(/[^a-z0-9]+/g, '_')
+                    .replace(/^_|_$/g, '') || `grp_${Date.now()}`;
+                  if (!groups.some((g) => g.id === id || g.label.toLowerCase() === label.toLowerCase())) {
+                    onUpdateOptionGroups([...groups, { id, label }]);
+                  }
+                  setNewGroupDraft('');
+                }
+              }}
+              placeholder={isEn ? '+ Add group...' : '+ Grup ekle...'}
+              className="flex-1 min-w-0 px-2 py-0.5 rounded border border-[var(--vsc-border)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+            />
+            {newGroupDraft.trim() && (
+              <button
+                type="button"
+                onClick={() => {
+                  const label = newGroupDraft.trim();
+                  const id = label
+                    .toLowerCase()
+                    .replace(/[^a-z0-9]+/g, '_')
+                    .replace(/^_|_$/g, '') || `grp_${Date.now()}`;
+                  if (!groups.some((g) => g.id === id || g.label.toLowerCase() === label.toLowerCase())) {
+                    onUpdateOptionGroups([...groups, { id, label }]);
+                  }
+                  setNewGroupDraft('');
+                }}
+                className="p-1 rounded bg-[var(--accent-soft)] text-[var(--accent)] cursor-pointer outline-none shrink-0"
+              >
+                <Plus size={11} />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -1327,20 +1470,9 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
         </button>
 
         {popoverOpen && (
-          <FloatingPopover anchorEl={triggerRef.current} width={256} onClose={closePopover}>
-            {/* Top Combined Selected Pill + Search/Create Bar */}
-            <div className="px-2 py-1.5 border-b border-[var(--vsc-border)] flex flex-wrap items-center gap-1.5 bg-[var(--vsc-sidebar-bg)]/50 rounded-t-md">
-              {val && (
-                <TagPill
-                  label={val}
-                  colors={colors}
-                  pill={isStatus}
-                  onRemove={() => {
-                    onUpdate({ [prop.key]: null });
-                    if (isStatus) closePopover();
-                  }}
-                />
-              )}
+          <FloatingPopover anchorEl={triggerRef.current} width={236} onClose={closePopover}>
+            {/* p_panel-style Compact Search / Create Bar */}
+            <div className="px-3 py-1.5 border-b border-[var(--vsc-border)] flex items-center gap-1.5">
               <InlineLinkInput
                 autoFocus
                 type="text"
@@ -1357,258 +1489,72 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                     }
                   }
                 }}
-                placeholder={val ? '' : isEn ? 'Search or create...' : 'Ara veya oluştur...'}
-                className="flex-1 min-w-[60px] bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none py-0.5"
+                placeholder={isEn ? 'Search or create...' : 'Ara veya oluştur...'}
+                className="flex-1 min-w-[60px] bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
               />
+              {val && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdate({ [prop.key]: null });
+                    closePopover();
+                  }}
+                  className="text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0"
+                  title={isEn ? 'Clear' : 'Temizle'}
+                >
+                  <X size={12} />
+                </button>
+              )}
             </div>
 
-            {!isStatus && (
-              <div className="px-2.5 pt-2 pb-1 text-[11px] text-[var(--text-muted)]">
-                {isEn ? 'Select an option or create one' : 'Bir seçenek seç veya oluştur'}
-              </div>
-            )}
+            <div className="max-h-72 overflow-y-auto py-1">
+              {(() => {
+                const customGroups = !isStatus ? prop.optionGroups || [] : [];
+                const activeGroups = isStatus
+                  ? STATUS_GROUPS.map((g) => ({ id: g.id as string, label: g.label }))
+                  : customGroups;
+                const hasGroups = activeGroups.length > 0;
 
-            <div className="max-h-72 overflow-y-auto py-1 space-y-0.5">
-              {isStatus ? (
-                STATUS_GROUPS.map((grp, grpIdx) => {
-                  const grpOpts = filteredOptions.filter(
-                    (o) => inferStatusGroup(o) === grp.id
-                  );
-                  if (grpOpts.length === 0 && !dragOptVal) return null;
-                  const isGroupOver = overStatusGroup === grp.id && !overOptVal;
+                const renderOptionRow = (opt: BaseOption) => {
+                  const c = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
+                  const isSelected = opt.value === val;
                   return (
-                    <div
-                      key={grp.id}
-                      onDragOver={(e) => {
-                        if (!dragOptVal || !onUpdateOptions) return;
-                        e.preventDefault();
-                        setOverStatusGroup(grp.id);
-                      }}
-                      onDragLeave={() => {
-                        setOverStatusGroup((curr) => (curr === grp.id ? null : curr));
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        const from = dragOptVal || e.dataTransfer.getData('text/plain');
-                        setDragOptVal(null);
-                        setOverOptVal(null);
-                        setOverStatusGroup(null);
-                        if (from) {
-                          moveStatusOption(effectiveOptions, from, grp.id);
-                        }
-                      }}
-                      className={`rounded-md transition ${
-                        grpIdx > 0
-                          ? 'mt-1.5 pt-1.5 border-t border-[var(--vsc-border)]/80'
-                          : ''
-                      } ${isGroupOver ? 'bg-[var(--vsc-hover)]/70' : ''}`}
-                    >
-                      <div className="px-2.5 pt-0.5 pb-1 text-[11px] font-medium text-[var(--text-muted)]">
-                        {grp.label}
-                      </div>
-                      <div className="space-y-0.5 px-1">
-                        {grpOpts.map((opt) => {
-                          const c = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
-                          const isSelected = opt.value === val;
-                          const isOver =
-                            overOptVal === opt.value &&
-                            dragOptVal &&
-                            dragOptVal !== opt.value;
-                          return (
-                            <div key={opt.value}>
-                              <div
-                                draggable={Boolean(onUpdateOptions)}
-                                onDragStart={(e) => {
-                                  setDragOptVal(opt.value);
-                                  e.dataTransfer.setData('text/plain', opt.value);
-                                  e.dataTransfer.effectAllowed = 'move';
-                                }}
-                                onDragOver={(e) => {
-                                  if (!dragOptVal || dragOptVal === opt.value) return;
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  setOverOptVal(opt.value);
-                                  setOverStatusGroup(grp.id);
-                                }}
-                                onDragLeave={() => {
-                                  setOverOptVal((curr) =>
-                                    curr === opt.value ? null : curr
-                                  );
-                                }}
-                                onDrop={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  const from =
-                                    dragOptVal || e.dataTransfer.getData('text/plain');
-                                  setDragOptVal(null);
-                                  setOverOptVal(null);
-                                  setOverStatusGroup(null);
-                                  if (from && from !== opt.value) {
-                                    moveStatusOption(
-                                      effectiveOptions,
-                                      from,
-                                      grp.id,
-                                      opt.value
-                                    );
-                                  }
-                                }}
-                                onDragEnd={() => {
-                                  setDragOptVal(null);
-                                  setOverOptVal(null);
-                                  setOverStatusGroup(null);
-                                }}
-                                className={`group/opt flex items-center gap-1.5 px-1.5 py-1 rounded-md hover:bg-[var(--vsc-hover)] transition ${
-                                  dragOptVal === opt.value ? 'opacity-40' : ''
-                                } ${
-                                  isOver
-                                    ? 'border-t-2 border-[var(--text-primary)]'
-                                    : ''
-                                }`}
-                              >
-                                {onUpdateOptions && (
-                                  <span
-                                    className="text-[var(--text-muted)] opacity-55 group-hover/opt:opacity-100 cursor-grab active:cursor-grabbing shrink-0"
-                                    title={
-                                      isEn
-                                        ? 'Drag to reorder or change group'
-                                        : 'Sırayı veya grubu değiştirmek için sürükle'
-                                    }
-                                  >
-                                    <GripVertical size={12} />
-                                  </span>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => selectOption(opt)}
-                                  className="flex-1 flex items-center gap-2 text-left cursor-pointer outline-none"
-                                >
-                                  <TagPill label={opt.value} colors={c} pill />
-                                </button>
-                                <div className="flex items-center gap-0.5 shrink-0">
-                                  {isSelected && (
-                                    <Check
-                                      size={12}
-                                      className="text-[var(--text-secondary)] mr-0.5"
-                                    />
-                                  )}
-                                  {onUpdateOptions && (
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setEditingOptVal((curr) =>
-                                          curr === opt.value ? null : opt.value
-                                        );
-                                      }}
-                                      className="opacity-0 group-hover/opt:opacity-70 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] cursor-pointer outline-none"
-                                      title={isEn ? 'Rename / Color / Delete' : 'Yeniden Adlandır / Renk / Sil'}
-                                    >
-                                      <MoreHorizontal size={12} />
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
-
-                              {editingOptVal === opt.value && onUpdateOptions && (
-                                <OptionEditDrawer
-                                  option={opt}
-                                  onRename={(newVal) =>
-                                    renameOption(effectiveOptions, opt.value, newVal)
-                                  }
-                                  onRecolor={(color) =>
-                                    recolorOption(effectiveOptions, opt.value, color)
-                                  }
-                                  onDelete={() => deleteOption(effectiveOptions, opt.value)}
-                                  onClose={() => setEditingOptVal(null)}
-                                />
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })
-              ) : (
-                <div className="px-1 space-y-0.5">
-                  {filteredOptions.map((opt) => {
-                    const c = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
-                    const isSelected = opt.value === val;
-                    const isOver =
-                      overOptVal === opt.value && dragOptVal && dragOptVal !== opt.value;
-                    return (
-                      <div key={opt.value}>
-                        <div
-                          draggable={Boolean(onUpdateOptions)}
-                          onDragStart={(e) => {
-                            setDragOptVal(opt.value);
-                            e.dataTransfer.setData('text/plain', opt.value);
-                            e.dataTransfer.effectAllowed = 'move';
-                          }}
-                          onDragOver={(e) => {
-                            if (!dragOptVal || dragOptVal === opt.value) return;
-                            e.preventDefault();
-                            setOverOptVal(opt.value);
-                          }}
-                          onDragLeave={() => {
-                            setOverOptVal((curr) => (curr === opt.value ? null : curr));
-                          }}
-                          onDrop={(e) => {
-                            e.preventDefault();
-                            const from = dragOptVal || e.dataTransfer.getData('text/plain');
-                            setDragOptVal(null);
-                            setOverOptVal(null);
-                            if (from && from !== opt.value) {
-                              reorderOption(effectiveOptions, from, opt.value);
-                            }
-                          }}
-                          onDragEnd={() => {
-                            setDragOptVal(null);
-                            setOverOptVal(null);
-                          }}
-                          className={`group/opt flex items-center gap-1.5 px-1.5 py-1 rounded-md hover:bg-[var(--vsc-hover)] transition ${
-                            dragOptVal === opt.value ? 'opacity-40' : ''
-                          } ${isOver ? 'border-t-2 border-[var(--text-primary)]' : ''}`}
+                    <div key={opt.value} className="group/opt">
+                      <div className="flex items-center hover:bg-[var(--vsc-hover)] transition">
+                        <button
+                          type="button"
+                          onClick={() => selectOption(opt)}
+                          className="flex-1 px-3 py-1.5 text-left flex items-center gap-2.5 text-xs text-[var(--text-primary)] cursor-pointer outline-none min-w-0"
                         >
                           <span
-                            className="text-[var(--text-muted)] opacity-55 group-hover/opt:opacity-100 cursor-grab active:cursor-grabbing shrink-0"
-                            title={isEn ? 'Drag to reorder' : 'Sırayı değiştirmek için sürükle'}
-                          >
-                            <GripVertical size={12} />
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => selectOption(opt)}
-                            className="flex-1 flex items-center text-left cursor-pointer outline-none"
-                          >
-                            <TagPill label={opt.value} colors={c} />
-                          </button>
-                          <div className="flex items-center gap-0.5 shrink-0">
-                            {isSelected && (
-                              <Check
-                                size={12}
-                                className="text-[var(--text-secondary)] mr-0.5"
-                              />
-                            )}
-                            {onUpdateOptions && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setEditingOptVal((curr) =>
-                                    curr === opt.value ? null : opt.value
-                                  );
-                                }}
-                                className="opacity-0 group-hover/opt:opacity-70 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] cursor-pointer outline-none"
-                                title={isEn ? 'Rename / Color / Delete' : 'Yeniden Adlandır / Renk / Sil'}
-                              >
-                                <MoreHorizontal size={12} />
-                              </button>
-                            )}
-                          </div>
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: c.dot }}
+                          />
+                          <span className="truncate flex-1">{opt.value}</span>
+                        </button>
+                        <div className="flex items-center gap-1 pr-2 shrink-0">
+                          {isSelected && (
+                            <Check size={12} className="text-[var(--accent)]" />
+                          )}
+                          {onUpdateOptions && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingOptVal((curr) =>
+                                  curr === opt.value ? null : opt.value
+                                );
+                              }}
+                              className="opacity-0 group-hover/opt:opacity-70 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] cursor-pointer outline-none"
+                              title={isEn ? 'Edit option' : 'Seçeneği düzenle'}
+                            >
+                              <MoreHorizontal size={12} />
+                            </button>
+                          )}
                         </div>
-
-                        {editingOptVal === opt.value && onUpdateOptions && (
+                      </div>
+                      {editingOptVal === opt.value && onUpdateOptions && (
+                        <div className="px-2 pb-1">
                           <OptionEditDrawer
                             option={opt}
                             onRename={(newVal) =>
@@ -1620,12 +1566,59 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                             onDelete={() => deleteOption(effectiveOptions, opt.value)}
                             onClose={() => setEditingOptVal(null)}
                           />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                };
+
+                if (hasGroups) {
+                  const groupedSections = activeGroups.map((grp) => ({
+                    ...grp,
+                    opts: filteredOptions.filter((o) =>
+                      isStatus ? inferStatusGroup(o) === grp.id : o.group === grp.id
+                    ),
+                  }));
+                  const ungrouped = isStatus
+                    ? []
+                    : filteredOptions.filter(
+                        (o) => !o.group || !activeGroups.some((g) => g.id === o.group)
+                      );
+                  return (
+                    <>
+                      {groupedSections.map((sec, idx) => {
+                        if (sec.opts.length === 0) return null;
+                        return (
+                          <div
+                            key={sec.id}
+                            className={
+                              idx > 0 ? 'mt-1 pt-1 border-t border-[var(--vsc-border)]' : ''
+                            }
+                          >
+                            <div className="px-3 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)] truncate">
+                              {sec.label}
+                            </div>
+                            {sec.opts.map(renderOptionRow)}
+                          </div>
+                        );
+                      })}
+                      {ungrouped.length > 0 && (
+                        <div
+                          className={
+                            groupedSections.some((s) => s.opts.length > 0)
+                              ? 'mt-1 pt-1 border-t border-[var(--vsc-border)]'
+                              : ''
+                          }
+                        >
+                          {ungrouped.map(renderOptionRow)}
+                        </div>
+                      )}
+                    </>
+                  );
+                }
+
+                return filteredOptions.map(renderOptionRow);
+              })()}
 
               {q && !exactExists && onAddOption && (
                 <div className="pt-1.5 px-1 border-t border-[var(--vsc-border)] space-y-1.5">
@@ -1742,20 +1735,8 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
         </button>
 
         {popoverOpen && (
-          <FloatingPopover anchorEl={triggerRef.current} width={264} onClose={closePopover}>
-            {/* Combined Selected Pills + Inline Search/Create Input */}
-            <div className="px-2 py-1.5 border-b border-[var(--vsc-border)] flex flex-wrap items-center gap-1 bg-[var(--vsc-sidebar-bg)]/50 rounded-t-md">
-              {selected.map((item) => {
-                const c = getOptionColors(prop.options, item);
-                return (
-                  <TagPill
-                    key={item}
-                    label={formatItemLabel(item)}
-                    colors={prop.type === 'tags' ? null : c}
-                    onRemove={() => toggleItem(item)}
-                  />
-                );
-              })}
+          <FloatingPopover anchorEl={triggerRef.current} width={236} onClose={closePopover}>
+            <div className="px-3 py-1.5 border-b border-[var(--vsc-border)] flex items-center gap-1.5">
               <InlineLinkInput
                 autoFocus
                 type="text"
@@ -1783,117 +1764,127 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                     setDraftInput('');
                   }
                 }}
-                placeholder={
-                  selected.length === 0
-                    ? isEn
-                      ? 'Search or create...'
-                      : 'Ara veya oluştur...'
-                    : ''
-                }
-                className="flex-1 min-w-[60px] bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none py-0.5"
+                placeholder={isEn ? 'Search or create...' : 'Ara veya oluştur...'}
+                className="flex-1 min-w-[60px] bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
               />
+              {selected.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdate({ [prop.key]: [] });
+                  }}
+                  className="text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0"
+                  title={isEn ? 'Clear all' : 'Tümünü temizle'}
+                >
+                  <X size={12} />
+                </button>
+              )}
             </div>
 
-            <div className="px-2.5 pt-2 pb-1 text-[11px] text-[var(--text-muted)]">
-              {isEn ? 'Select an option or create one' : 'Bir seçenek seç veya oluştur'}
-            </div>
-
-            <div className="max-h-72 overflow-y-auto px-1 pb-1 space-y-0.5">
-              {filteredOptions.map((opt) => {
-                const active = selected.includes(opt.value);
-                const c = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
-                const isOver =
-                  overOptVal === opt.value && dragOptVal && dragOptVal !== opt.value;
-                return (
-                  <div key={opt.value}>
-                    <div
-                      draggable={Boolean(onUpdateOptions && prop.type === 'multi_select')}
-                      onDragStart={(e) => {
-                        setDragOptVal(opt.value);
-                        e.dataTransfer.setData('text/plain', opt.value);
-                        e.dataTransfer.effectAllowed = 'move';
-                      }}
-                      onDragOver={(e) => {
-                        if (!dragOptVal || dragOptVal === opt.value) return;
-                        e.preventDefault();
-                        setOverOptVal(opt.value);
-                      }}
-                      onDragLeave={() => {
-                        setOverOptVal((curr) => (curr === opt.value ? null : curr));
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        const from = dragOptVal || e.dataTransfer.getData('text/plain');
-                        setDragOptVal(null);
-                        setOverOptVal(null);
-                        if (from && from !== opt.value && prop.options) {
-                          reorderOption(prop.options, from, opt.value);
-                        }
-                      }}
-                      onDragEnd={() => {
-                        setDragOptVal(null);
-                        setOverOptVal(null);
-                      }}
-                      className={`group/opt flex items-center gap-1.5 px-1.5 py-1 rounded-md hover:bg-[var(--vsc-hover)] transition ${
-                        dragOptVal === opt.value ? 'opacity-40' : ''
-                      } ${isOver ? 'border-t-2 border-[var(--text-primary)]' : ''}`}
-                    >
-                      <span
-                        className="text-[var(--text-muted)] opacity-55 group-hover/opt:opacity-100 cursor-grab active:cursor-grabbing shrink-0"
-                        title={isEn ? 'Drag to reorder' : 'Sırayı değiştirmek için sürükle'}
-                      >
-                        <GripVertical size={12} />
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => toggleItem(opt.value)}
-                        className="flex-1 flex items-center text-left cursor-pointer outline-none"
-                      >
-                        <TagPill label={opt.value} colors={c} />
-                      </button>
-                      <div className="flex items-center gap-0.5 shrink-0">
-                        {active && (
-                          <Check
-                            size={12}
-                            className="text-[var(--text-secondary)] mr-0.5"
+            <div className="max-h-72 overflow-y-auto py-1">
+              {(() => {
+                const customGroups =
+                  prop.type === 'multi_select' ? prop.optionGroups || [] : [];
+                const renderMultiOptRow = (opt: BaseOption) => {
+                  const active = selected.includes(opt.value);
+                  const c = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
+                  return (
+                    <div key={opt.value} className="group/opt">
+                      <div className="flex items-center hover:bg-[var(--vsc-hover)] transition">
+                        <button
+                          type="button"
+                          onClick={() => toggleItem(opt.value)}
+                          className="flex-1 px-3 py-1.5 text-left flex items-center gap-2.5 text-xs text-[var(--text-primary)] cursor-pointer outline-none min-w-0"
+                        >
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: c.dot }}
                           />
-                        )}
-                        {onUpdateOptions && prop.type === 'multi_select' && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setEditingOptVal((curr) =>
-                                curr === opt.value ? null : opt.value
-                              );
-                            }}
-                            className="opacity-0 group-hover/opt:opacity-70 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] cursor-pointer outline-none"
-                            title={isEn ? 'Rename / Color / Delete' : 'Yeniden Adlandır / Renk / Sil'}
-                          >
-                            <MoreHorizontal size={12} />
-                          </button>
-                        )}
+                          <span className="truncate flex-1">{opt.value}</span>
+                        </button>
+                        <div className="flex items-center gap-1 pr-2 shrink-0">
+                          {active && <Check size={12} className="text-[var(--accent)]" />}
+                          {onUpdateOptions && prop.type === 'multi_select' && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingOptVal((curr) =>
+                                  curr === opt.value ? null : opt.value
+                                );
+                              }}
+                              className="opacity-0 group-hover/opt:opacity-70 hover:!opacity-100 p-0.5 rounded hover:bg-[var(--vsc-subtle)] text-[var(--text-muted)] cursor-pointer outline-none"
+                              title={isEn ? 'Edit option' : 'Seçeneği düzenle'}
+                            >
+                              <MoreHorizontal size={12} />
+                            </button>
+                          )}
+                        </div>
                       </div>
+                      {editingOptVal === opt.value &&
+                        onUpdateOptions &&
+                        prop.options && (
+                          <div className="px-2 pb-1">
+                            <OptionEditDrawer
+                              option={opt}
+                              onRename={(newVal) =>
+                                renameOption(prop.options!, opt.value, newVal)
+                              }
+                              onRecolor={(color) =>
+                                recolorOption(prop.options!, opt.value, color)
+                              }
+                              onDelete={() => deleteOption(prop.options!, opt.value)}
+                              onClose={() => setEditingOptVal(null)}
+                            />
+                          </div>
+                        )}
                     </div>
+                  );
+                };
 
-                    {editingOptVal === opt.value &&
-                      onUpdateOptions &&
-                      prop.options && (
-                        <OptionEditDrawer
-                          option={opt}
-                          onRename={(newVal) =>
-                            renameOption(prop.options!, opt.value, newVal)
+                if (customGroups.length > 0) {
+                  const sections = customGroups.map((g) => ({
+                    ...g,
+                    opts: filteredOptions.filter((o) => o.group === g.id),
+                  }));
+                  const ungrouped = filteredOptions.filter(
+                    (o) => !o.group || !customGroups.some((g) => g.id === o.group)
+                  );
+                  return (
+                    <>
+                      {sections.map((sec, idx) => {
+                        if (sec.opts.length === 0) return null;
+                        return (
+                          <div
+                            key={sec.id}
+                            className={
+                              idx > 0 ? 'mt-1 pt-1 border-t border-[var(--vsc-border)]' : ''
+                            }
+                          >
+                            <div className="px-3 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)] truncate">
+                              {sec.label}
+                            </div>
+                            {sec.opts.map(renderMultiOptRow)}
+                          </div>
+                        );
+                      })}
+                      {ungrouped.length > 0 && (
+                        <div
+                          className={
+                            sections.some((s) => s.opts.length > 0)
+                              ? 'mt-1 pt-1 border-t border-[var(--vsc-border)]'
+                              : ''
                           }
-                          onRecolor={(color) =>
-                            recolorOption(prop.options!, opt.value, color)
-                          }
-                          onDelete={() => deleteOption(prop.options!, opt.value)}
-                          onClose={() => setEditingOptVal(null)}
-                        />
+                        >
+                          {ungrouped.map(renderMultiOptRow)}
+                        </div>
                       )}
-                  </div>
-                );
-              })}
+                    </>
+                  );
+                }
+
+                return filteredOptions.map(renderMultiOptRow);
+              })()}
 
               {q && !exactExists && (
                 <button
@@ -2291,16 +2282,12 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
               key={p.raw}
               className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)]"
             >
-              <span
-                className="w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center shrink-0"
-                style={
-                  p.colorStyle
-                    ? { backgroundColor: p.colorStyle.bg, color: p.colorStyle.fg }
-                    : { backgroundColor: 'var(--vsc-subtle)', color: 'var(--text-primary)' }
-                }
-              >
-                {p.initials}
-              </span>
+              <MemberAvatar
+                member={p.member}
+                fallbackName={p.display}
+                resolveAssetUrl={resolveAssetUrl}
+                size="xs"
+              />
               <span className="truncate max-w-[110px]">{p.display}</span>
             </span>
           ))}
@@ -2323,16 +2310,12 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                 key={p.raw}
                 className="group/pchip inline-flex items-center gap-1.5 pr-1 rounded-full text-xs text-[var(--text-primary)] max-w-[165px]"
               >
-                <span
-                  className="w-5 h-5 rounded-full text-[9.5px] font-bold flex items-center justify-center shrink-0"
-                  style={
-                    p.colorStyle
-                      ? { backgroundColor: p.colorStyle.bg, color: p.colorStyle.fg }
-                      : { backgroundColor: 'var(--vsc-subtle)', color: 'var(--text-primary)' }
-                  }
-                >
-                  {p.initials}
-                </span>
+                <MemberAvatar
+                  member={p.member}
+                  fallbackName={p.display}
+                  resolveAssetUrl={resolveAssetUrl}
+                  size="sm"
+                />
                 <span className="truncate">{p.display}</span>
                 <button
                   type="button"
@@ -2387,12 +2370,11 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                     onClick={() => togglePerson(m.name, m.id)}
                     className="w-full text-left px-2 py-1.5 rounded-md text-xs text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] flex items-center gap-2 cursor-pointer outline-none"
                   >
-                    <span
-                      className="w-5 h-5 rounded-full text-[9.5px] font-bold flex items-center justify-center shrink-0"
-                      style={{ backgroundColor: mStyle.bg, color: mStyle.fg }}
-                    >
-                      {getMemberInitials(m.name)}
-                    </span>
+                    <MemberAvatar
+                      member={m}
+                      resolveAssetUrl={resolveAssetUrl}
+                      size="sm"
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium">{m.name}</div>
                       <div className="text-[10px] text-[var(--text-muted)] truncate">
@@ -2844,16 +2826,12 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
         className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] px-1 max-w-full"
         title={matchedMember ? `@${matchedMember.handle}` : display}
       >
-        <span
-          className="w-4 h-4 rounded-full text-[8.5px] font-bold flex items-center justify-center shrink-0"
-          style={
-            colorStyle
-              ? { backgroundColor: colorStyle.bg, color: colorStyle.fg }
-              : { backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }
-          }
-        >
-          {initials}
-        </span>
+        <MemberAvatar
+          member={matchedMember}
+          fallbackName={display}
+          resolveAssetUrl={resolveAssetUrl}
+          size="xs"
+        />
         <span className="truncate">{display}</span>
       </span>
     );
@@ -2935,19 +2913,56 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
   if (prop.type === 'button') {
     const count = Number(rawVal || 0);
     const btnLabel = prop.buttonLabel || prop.label || (isEn ? 'Run' : 'Çalıştır');
+    const action = prop.buttonAction;
+    const actionType = action?.type || 'increment';
+
+    const handleButtonClick = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (actionType === 'toggle_checkbox') {
+        const targetKey = action?.targetKey || 'done';
+        onUpdate({ [targetKey]: !Boolean(note.frontmatter[targetKey]) });
+      } else if (actionType === 'set_property' && action?.targetKey) {
+        const patch: Partial<NoteFrontmatter> = {
+          [action.targetKey]: action.targetValue ?? '',
+        };
+        if (action.targetKey === 'status') {
+          patch.done = isStatusOptionFinished(undefined, action.targetValue || '');
+        }
+        onUpdate(patch);
+      } else if (actionType === 'open_url' && action?.url) {
+        const rawUrl = action.url.trim();
+        const href = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+        window.open(href, '_blank', 'noreferrer');
+      } else {
+        onUpdate({ [prop.key]: count + 1 });
+      }
+    };
+
+    const actionTooltip =
+      actionType === 'toggle_checkbox'
+        ? isEn
+          ? `Toggle ${action?.targetKey || 'done'}`
+          : `${action?.targetKey || 'done'} değiştir`
+        : actionType === 'set_property' && action?.targetKey
+          ? isEn
+            ? `Set ${action.targetKey} = ${action.targetValue || ''}`
+            : `${action.targetKey} = ${action.targetValue || ''} ata`
+          : actionType === 'open_url' && action?.url
+            ? action.url
+            : isEn
+              ? 'Click (increments counter)'
+              : 'Tıkla (sayacı artırır)';
+
     return (
       <button
         type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          onUpdate({ [prop.key]: count + 1 });
-        }}
+        onClick={handleButtonClick}
         className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:bg-[var(--kalem-hover)] hover:border-[var(--accent)] text-[11.5px] font-medium text-[var(--text-primary)] cursor-pointer transition outline-none"
-        title={isEn ? 'Click (increments counter)' : 'Tıkla (sayacı artırır)'}
+        title={actionTooltip}
       >
         <MousePointerClick size={11} className="text-[var(--accent)]" />
         <span>{btnLabel}</span>
-        {count > 0 && (
+        {actionType === 'increment' && count > 0 && (
           <span className="text-[10px] font-mono-code text-[var(--text-muted)]">
             · {count}
           </span>

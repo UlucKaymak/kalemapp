@@ -67,7 +67,6 @@ import {
   ArchiveRestore,
   Check,
   ClipboardPaste,
-  Clock,
   Copy,
   Fingerprint,
   ImagePlus,
@@ -239,11 +238,6 @@ export const MembersView: React.FC<MembersViewProps> = ({
   const virtualNotes = useMemo(
     () => members.map((m) => memberToVirtualNote(m, resolveMemberNote(notes, m))),
     [members, notes]
-  );
-
-  const pendingRequests = useMemo(
-    () => members.filter((m) => m.status === 'pending'),
-    [members]
   );
 
   const editingMember = useMemo(
@@ -781,72 +775,6 @@ export const MembersView: React.FC<MembersViewProps> = ({
 
   return (
     <div className="flex-1 flex flex-col h-full min-w-0 bg-[var(--vsc-editor-bg)] overflow-hidden">
-      {/* Pending Join Requests Banner (Owners & Admins) */}
-      {canApprove && pendingRequests.length > 0 && (
-        <div className="shrink-0 px-6 py-2.5 border-b border-[var(--vsc-border)] bg-[var(--accent-soft)]/35 space-y-2">
-          <div className="text-[11.5px] font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
-            <Clock size={12.5} className="text-[var(--accent)]" />
-            <span>
-              {isEn
-                ? `Pending Join Requests (${pendingRequests.length})`
-                : `Onay Bekleyen Katılım İstekleri (${pendingRequests.length})`}
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {pendingRequests.map((req) => (
-              <div
-                key={req.id}
-                className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] px-3 py-1.5 flex items-center gap-2.5"
-              >
-                <MemberAvatar
-                  member={req}
-                  resolveAssetUrl={resolveAssetUrl}
-                  size="xs"
-                />
-                <span className="text-xs font-medium text-[var(--text-primary)]">
-                  {req.name}
-                </span>
-                <span className="text-[11px] font-mono-code text-[var(--text-muted)]">
-                  @{req.handle}
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void onUpdateMember({
-                      id: req.id,
-                      status: 'active',
-                      permission: 'editor',
-                    })
-                  }
-                  className="px-2 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-[10.5px] font-medium cursor-pointer"
-                >
-                  {isEn ? 'Approve Editor' : 'Düzenleyici Onayla'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void onUpdateMember({
-                      id: req.id,
-                      status: 'active',
-                      permission: 'viewer',
-                    })
-                  }
-                  className="px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)] text-[10.5px] text-[var(--text-primary)] cursor-pointer"
-                >
-                  {isEn ? 'Viewer' : 'İzleyici'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void onDeleteMember(req.id)}
-                  className="px-1.5 py-0.5 rounded text-[10.5px] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer"
-                >
-                  {isEn ? 'Decline' : 'Reddet'}
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* Action / RBAC Error Banner */}
       {actionError && (
@@ -1828,6 +1756,11 @@ export const MembersView: React.FC<MembersViewProps> = ({
                                 value: 'pending',
                                 label: isEn ? 'Pending' : 'Onay Bekliyor',
                                 dotColor: 'var(--pill-yellow-dot)',
+                              },
+                              {
+                                value: 'removed',
+                                label: isEn ? 'Removed' : 'Çıkarıldı',
+                                dotColor: 'var(--crimson)',
                               },
                               {
                                 value: 'archived',
