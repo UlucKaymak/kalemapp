@@ -920,6 +920,12 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 </div>
               )}
 
+              <div className="mb-1.5">
+                <span className="inline-block text-[10px] font-mono-code uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold">
+                  Base
+                </span>
+              </div>
+
               <div className="flex items-start justify-between gap-4 flex-wrap mb-4">
                 <div className="flex items-start gap-3 flex-1 min-w-0">
                   {!base.cover && (
@@ -930,7 +936,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           setIconPickerOpen((v) => !v);
                           setShowCoverPicker(false);
                         }}
-                        className="mt-0.5 p-1 -m-1 rounded-xl hover:bg-[var(--notion-hover)] text-[var(--text-primary)] transition cursor-pointer outline-none flex items-center justify-center"
+                        className="mt-1 p-1 -m-1 rounded-xl hover:bg-[var(--notion-hover)] text-[var(--text-primary)] transition cursor-pointer outline-none flex items-center justify-center"
                         title={isEn ? 'Change base icon' : 'Base ikonunu değiştir'}
                       >
                         <AppIcon icon={base.icon} fallback="database" size={34} strokeWidth={1.6} />
@@ -955,11 +961,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   )}
 
                   <div className="flex-1 min-w-0">
-                    <div className="mb-1">
-                      <span className="inline-block text-[10px] font-mono-code uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold">
-                        Base
-                      </span>
-                    </div>
                     <textarea
                       ref={baseTitleRef}
                       rows={1}
