@@ -761,12 +761,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <Globe size={18} className="text-[var(--accent)] shrink-0" />
                   <span>{t('settings.lang.title')}</span>
                 </h2>
-                <div className="flex items-center justify-between gap-4 p-3 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/70">
+                <div className="flex items-center justify-between gap-4 py-3 border-b border-[var(--vsc-border)]/70">
                   <div className="min-w-0">
-                    <div className="text-[12.5px] font-medium text-[var(--text-primary)]">
+                    <div className="text-[14.5px] font-semibold text-[var(--text-primary)]">
                       {t('settings.lang.title')}
                     </div>
-                    <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                    <div className="text-[13px] text-[var(--text-secondary)] mt-0.5 leading-snug">
                       {t('settings.lang.desc')}
                     </div>
                   </div>
@@ -835,12 +835,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <Sun size={18} className="text-[var(--accent)] shrink-0" />
                   <span>{t('settings.appearance.title')}</span>
                 </h2>
-                <div className="flex items-center justify-between gap-4 p-3 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/70">
+                <div className="flex items-center justify-between gap-4 py-3 border-b border-[var(--vsc-border)]/70">
                   <div className="min-w-0">
-                    <div className="text-[12.5px] font-medium text-[var(--text-primary)]">
+                    <div className="text-[14.5px] font-semibold text-[var(--text-primary)]">
                       {t('settings.appearance.title')}
                     </div>
-                    <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                    <div className="text-[13px] text-[var(--text-secondary)] mt-0.5 leading-snug">
                       {t('settings.appearance.desc')}
                     </div>
                   </div>
@@ -2164,11 +2164,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     : 'Aramanızla eşleşen kısayol bulunamadı.'}
                 </div>
               ) : (
-              <div className="rounded-lg border border-[var(--vsc-border)] overflow-hidden">
+              <div className="divide-y divide-[var(--vsc-border)]/70">
                 {filteredShortcuts.map((s) => (
                   <div
                     key={s.keys}
-                    className="flex items-center justify-between gap-3 px-3.5 py-2.5 border-b last:border-b-0 border-[var(--vsc-border)] text-xs"
+                    className="flex items-center justify-between gap-3 py-2.5 text-[13.5px]"
                   >
                     <div className="min-w-0">
                       <span className="text-[var(--text-primary)] font-medium">
