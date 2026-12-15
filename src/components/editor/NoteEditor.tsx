@@ -1837,17 +1837,34 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
     const computeTabs = () => {
       if (editor.isDestroyed) return;
-      const next: { index: number; label: string; pos: number; childIndex: number }[] = [];
+      const bodyH1s: { label: string; pos: number; childIndex: number }[] = [];
       editor.state.doc.forEach((child, offset, childIndex) => {
         if (child.type.name === 'heading' && child.attrs?.level === 1) {
-          next.push({
-            index: next.length,
+          bodyH1s.push({
             label: child.textContent.trim(),
             pos: offset,
             childIndex,
           });
         }
       });
+      if (bodyH1s.length === 0) {
+        setH1Tabs([]);
+        return [];
+      }
+      const next: { index: number; label: string; pos: number; childIndex: number }[] = [
+        {
+          index: 0,
+          label: titleInput.trim() || note.title || (isEn ? 'Untitled' : 'Başlıksız'),
+          pos: -1,
+          childIndex: 0,
+        },
+        ...bodyH1s.map((h, i) => ({
+          index: i + 1,
+          label: h.label,
+          pos: h.pos,
+          childIndex: h.childIndex,
+        })),
+      ];
       setH1Tabs(next);
       return next;
     };
@@ -1856,7 +1873,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       if (!useTabsForPages || compact || tabs.length === 0) return;
       const selPos = editor.state.selection.from;
       let targetIdx = 0;
-      for (let i = 0; i < tabs.length; i++) {
+      for (let i = 1; i < tabs.length; i++) {
         if (selPos >= tabs[i].pos) {
           targetIdx = i;
         } else {
@@ -1873,13 +1890,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     };
 
     const handleSelection = () => {
-      const next: { index: number; pos: number }[] = [];
+      const bodyH1s: { index: number; pos: number }[] = [];
       editor.state.doc.forEach((child, offset) => {
         if (child.type.name === 'heading' && child.attrs?.level === 1) {
-          next.push({ index: next.length, pos: offset });
+          bodyH1s.push({ index: bodyH1s.length + 1, pos: offset });
         }
       });
-      syncCursorToTab(next);
+      if (bodyH1s.length === 0) return;
+      syncCursorToTab([{ index: 0, pos: -1 }, ...bodyH1s]);
     };
 
     computeTabs();
@@ -1889,7 +1907,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       editor.off('transaction', handleTransaction);
       editor.off('selectionUpdate', handleSelection);
     };
-  }, [editor, useTabsForPages, compact, note.id]);
+  }, [editor, useTabsForPages, compact, note.id, note.title, titleInput]);
 
   useEffect(() => {
     setActiveH1Tab((prev) => {
@@ -3631,10 +3649,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     onClick={() => {
                       setActiveH1Tab(tab.index);
                       if (editor && !editor.isDestroyed) {
-                        const targetPos = Math.min(
-                          tab.pos + 1,
-                          editor.state.doc.content.size
-                        );
+                        const targetPos =
+                          tab.pos < 0
+                            ? 0
+                            : Math.min(tab.pos + 1, editor.state.doc.content.size);
                         editor.chain().focus().setTextSelection(targetPos).run();
                       }
                     }}
