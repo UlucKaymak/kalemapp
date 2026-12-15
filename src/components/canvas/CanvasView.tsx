@@ -13,7 +13,6 @@ import type {
   NoteSummary,
 } from '@shared/types';
 import { BaseView } from '@/components/database/BaseView';
-import { CanvasTabsNode } from './CanvasTabsNode';
 import { isPrivateVaultPath } from '@shared/teamspace';
 import { AppIcon } from '@/components/common/AppIcon';
 import {
@@ -120,7 +119,6 @@ import {
   Rows3,
   Scissors,
   Search,
-  SlidersHorizontal,
   Spline,
   Square,
   StickyNote,
@@ -137,7 +135,6 @@ type CanvasTool =
   | 'sticky'
   | 'shape'
   | 'group'
-  | 'tabs'
   | 'note'
   | 'link'
   | 'draw';
@@ -1440,51 +1437,13 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   // Create node at world coordinates
   const createNodeAt = useCallback(
     (
-      kind: 'text' | 'sticky' | 'shape' | 'group' | 'link' | 'tabs',
+      kind: 'text' | 'sticky' | 'shape' | 'group' | 'link',
       wx: number,
       wy: number
     ) => {
       if (readOnly) return;
       let node: CanvasNode;
-      if (kind === 'tabs') {
-        node = {
-          id: genId('tabs'),
-          type: 'tabs',
-          x: Math.round(wx - 290),
-          y: Math.round(wy - 180),
-          width: 580,
-          height: 360,
-          color: 'default',
-          title: isEn ? 'Tabbed Panel' : 'Sekmeli Panel',
-          layout: 'auto',
-          tabs: [
-            {
-              id: 'tab_general',
-              title: isEn ? 'General' : 'Genel',
-              icon: 'info',
-              kind: 'markdown',
-              content: isEn
-                ? '### Overview\nAdd notes, checklists, or settings rows.'
-                : '### Genel Bakış\nNotlar, kontrol listeleri veya ayar satırları ekleyin.',
-            },
-            {
-              id: 'tab_settings',
-              title: isEn ? 'Settings' : 'Ayarlar',
-              icon: 'sliders',
-              kind: 'rows',
-              rows: [
-                {
-                  id: 'row_active',
-                  label: isEn ? 'Active' : 'Aktif',
-                  desc: isEn ? 'Enable this feature' : 'Bu özelliği etkinleştir',
-                  control: 'toggle',
-                  value: true,
-                },
-              ],
-            },
-          ],
-        };
-      } else if (kind === 'sticky') {
+      if (kind === 'sticky') {
         node = {
           id: genId('sticky'),
           type: 'text',
@@ -1877,7 +1836,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       return;
     }
 
-    if (!readOnly && (tool === 'text' || tool === 'sticky' || tool === 'link' || tool === 'tabs')) {
+    if (!readOnly && (tool === 'text' || tool === 'sticky' || tool === 'link')) {
       createNodeAt(tool, world.x, world.y);
       return;
     }
@@ -2688,7 +2647,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         { id: 'sticky', label: isEn ? 'Sticky Note' : 'Yapışkan Not', shortcut: 'S', Icon: StickyNote },
         { id: 'shape', label: isEn ? 'Diagram Shape' : 'Diyagram Şekli', shortcut: 'R', Icon: Square },
         { id: 'group', label: isEn ? 'Frame / Group' : 'Çerçeve / Grup', shortcut: 'G', Icon: Frame },
-        { id: 'tabs', label: isEn ? 'Tabbed Panel' : 'Sekmeli Panel', shortcut: 'P', Icon: SlidersHorizontal },
       ],
     },
     {
@@ -3019,14 +2977,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         disabled: readOnly,
         onClick: () => createNodeAt('group', x, y),
       },
-      {
-        id: 'add-tabs',
-        label: isEn ? 'Add Tabbed Panel' : 'Sekmeli Panel Ekle',
-        shortcut: 'P',
-        icon: <SlidersHorizontal size={12} />,
-        disabled: readOnly,
-        onClick: () => createNodeAt('tabs', x, y),
-      },
       { kind: 'divider', id: 'div-add-media' },
       {
         id: 'add-note',
@@ -3318,7 +3268,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
             const isGroup = node.type === 'group';
             const isShape = node.type === 'shape';
             const isFile = node.type === 'file';
-            const isTabs = node.type === 'tabs';
             const isLink = node.type === 'link';
             const isImage = node.type === 'image';
             const isSticky = Boolean(node.sticky);
@@ -3362,7 +3311,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         : 'var(--vsc-sidebar-bg)'
                       : colorMeta.bg;
 
-            const hasSurfaceBorder = isGroup || isFile || isLink || isImage || isTabs;
+            const hasSurfaceBorder = isGroup || isFile || isLink || isImage;
             const showHighlightRing =
               isSelected || isConnectTarget || isSearchHit || Boolean(remoteColor);
 
@@ -3395,7 +3344,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                     }
                   } else if (isFile && linkedBase) {
                     onOpenBase?.(linkedBase.id);
-                  } else if (!isImage && !isTabs && !readOnly) {
+                  } else if (!isImage && !readOnly) {
                     beginInlineEdit('node', node.id);
                     setSelectedNodeIds([node.id]);
                   }
@@ -3613,23 +3562,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                       </div>
                     </div>
                   </div>
-                )}
-
-                {/* TABBED SETTINGS-STYLE PANEL NODE */}
-                {isTabs && (
-                  <CanvasTabsNode
-                    node={node}
-                    readOnly={readOnly}
-                    onUpdateNode={(patch) => {
-                      if (readOnly) return;
-                      commitData((prev) => ({
-                        ...prev,
-                        nodes: prev.nodes.map((n) =>
-                          n.id === node.id ? { ...n, ...patch } : n
-                        ),
-                      }));
-                    }}
-                  />
                 )}
 
                 {/* PASTED / DROPPED IMAGE CARD (with Non-Destructive Crop & Editable Caption) */}
