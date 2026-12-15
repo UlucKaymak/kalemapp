@@ -1270,9 +1270,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 isSettingMatch('if.newPageDefaultAction') ||
                 isSettingMatch('if.tabNewPosition')) && (
               <div className="space-y-1">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] pb-1">
+                <h3>
                   {isEn ? 'Quick-Create Buttons' : 'Hızlı Oluşturma Butonları'}
-                </div>
+                </h3>
 
                 {isSettingMatch('if.newPageSlots') && (
                 <SettingToggleRow
@@ -1498,10 +1498,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 isSettingMatch('if.openEditors') ||
                 isSettingMatch('if.activityBar') ||
                 isSettingMatch('if.density')) && (
-              <div className="space-y-1">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] pb-1">
+              <div className="space-y-1 pt-2">
+                <h3>
                   {isEn ? 'Bars, Navigation & Density' : 'Çubuklar, Gezinme ve Yoğunluk'}
-                </div>
+                </h3>
 
                 {isSettingMatch('if.titleBarSearch') && (
                 <SettingToggleRow

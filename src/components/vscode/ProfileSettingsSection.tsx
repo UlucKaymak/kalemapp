@@ -393,25 +393,26 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
             className="hidden"
           />
 
-          <div className="min-w-0">
+          <div className="min-w-0 space-y-1">
+            <div
+              className={`text-[24px] sm:text-[28px] font-extrabold tracking-[-0.035em] leading-[1.05] truncate ${
+                displayName.trim() || userProfile?.displayName
+                  ? 'text-[var(--text-primary)]'
+                  : 'text-[var(--text-muted)]'
+              }`}
+            >
+              {displayName.trim() ||
+                userProfile?.displayName ||
+                (isEn ? 'New User' : 'Yeni Kullanıcı')}
+            </div>
+
             <div className="flex items-center gap-2 flex-wrap">
-              <span
-                className={`text-sm font-semibold truncate ${
-                  displayName.trim() || userProfile?.displayName
-                    ? 'text-[var(--text-primary)]'
-                    : 'text-[var(--text-muted)]'
-                }`}
-              >
-                {displayName.trim() ||
-                  userProfile?.displayName ||
-                  (isEn ? 'New User' : 'Yeni Kullanıcı')}
-              </span>
               {activeUsername ? (
                 <button
                   type="button"
                   onClick={() => void handleCopyUserTag()}
                   title={isEn ? 'Copy user tag' : 'Kullanıcı etiketini kopyala'}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] font-mono-code text-xs text-[var(--text-primary)] cursor-pointer transition"
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[2px] border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] font-mono-code text-[12px] text-[var(--text-primary)] cursor-pointer"
                 >
                   <span>{activeUsername}</span>
                   <span className="text-[var(--text-muted)]">#{discriminator}</span>
@@ -422,23 +423,22 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
                   )}
                 </button>
               ) : (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] font-mono-code text-xs text-[var(--text-muted)]">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-[2px] border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] font-mono-code text-[12px] text-[var(--text-muted)]">
                   #{discriminator}
                 </span>
               )}
-            </div>
-            {avatar && (
-              <div className="mt-1.5">
+
+              {avatar && (
                 <button
                   type="button"
                   onClick={() => void handleRemoveAvatar()}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border)] hover:bg-[var(--crimson-soft)] text-[11px] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer transition"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border border-[var(--vsc-border)] hover:bg-[var(--crimson-soft)] text-[11.5px] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer"
                 >
                   <Trash2 size={10.5} />
                   <span>{isEn ? 'Remove Photo' : 'Fotoğrafı Kaldır'}</span>
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
       </div>
