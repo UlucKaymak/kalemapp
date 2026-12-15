@@ -19,7 +19,7 @@ import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { slugifyHandle } from '../shared/frontmatter';
 import { buildApplicationMenu } from './appMenu';
 import { GoogleCalendarService } from './googleCalendarService';
@@ -4800,7 +4800,17 @@ function resetTeamspaceSessionForVaultSwitch(): void {
   });
 
   ipcMain.handle('app:open-external-url', async (_event, rawUrl: string) => {
-    if (!rawUrl || !/^(https?:\/\/|mailto:)/i.test(rawUrl)) return false;
+    if (!rawUrl) return false;
+    if (/^file:\/\//i.test(rawUrl)) {
+      try {
+        const localPath = fileURLToPath(rawUrl);
+        const err = await shell.openPath(localPath);
+        return !err;
+      } catch {
+        return false;
+      }
+    }
+    if (!/^(https?:\/\/|mailto:)/i.test(rawUrl)) return false;
     try {
       await shell.openExternal(rawUrl);
       return true;

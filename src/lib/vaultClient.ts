@@ -2365,7 +2365,11 @@ export function openExternalHref(
   }
 
   let normalized = trimmed;
-  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(normalized)) {
+  if (normalized.startsWith('/') && !normalized.startsWith('//')) {
+    normalized = `file://${encodeURI(normalized)}`;
+  } else if (/^[a-zA-Z]:[\\/]/.test(normalized)) {
+    normalized = `file:///${encodeURI(normalized.replace(/\\/g, '/'))}`;
+  } else if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(normalized)) {
     // Bare web domain like "github.com/..." or "www.example.com"
     if (/^(?:www\.|[a-zA-Z0-9-]+\.[a-zA-Z]{2,})(?:[/?#]|$)/.test(normalized)) {
       normalized = `https://${normalized}`;
@@ -2374,7 +2378,7 @@ export function openExternalHref(
     }
   }
 
-  if (!/^(https?:\/\/|mailto:)/i.test(normalized)) {
+  if (!/^(https?:\/\/|mailto:|file:\/\/)/i.test(normalized)) {
     return false;
   }
 

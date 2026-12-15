@@ -112,13 +112,40 @@ const BookmarkView: React.FC<NodeViewProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const normalized = normalizeWebUrl(urlDraft);
+    const rawDraft = urlDraft.trim();
+    const normalized = /^file:\/\//i.test(rawDraft)
+      ? rawDraft
+      : rawDraft.startsWith('/') && !rawDraft.startsWith('//')
+        ? `file://${encodeURI(rawDraft)}`
+        : /^[a-zA-Z]:[\\/]/.test(rawDraft)
+          ? `file:///${encodeURI(rawDraft.replace(/\\/g, '/'))}`
+          : normalizeWebUrl(rawDraft);
     if (!normalized) {
       setError(
         isEn
           ? 'Please enter a valid web URL (https://...)'
           : 'Lütfen geçerli bir web adresi girin (https://...)'
       );
+      return;
+    }
+    if (/^file:\/\//i.test(normalized)) {
+      let readablePath = normalized;
+      try {
+        readablePath = decodeURIComponent(normalized.replace(/^file:\/\//i, ''));
+      } catch {
+        // ignore
+      }
+      const folderName = readablePath.split('/').filter(Boolean).pop() || readablePath;
+      setError('');
+      setEditing(false);
+      updateAttributes({
+        url: normalized,
+        title: `📁 ${folderName}`,
+        description: readablePath,
+        image: '',
+        favicon: '',
+        siteName: isEn ? 'Local Folder' : 'Yerel Klasör',
+      });
       return;
     }
     setError('');
@@ -218,10 +245,18 @@ const BookmarkView: React.FC<NodeViewProps> = ({
 
   let displayHost = siteName;
   if (!displayHost) {
-    try {
-      displayHost = new URL(url).hostname.replace(/^www\./, '');
-    } catch {
-      displayHost = url;
+    if (/^file:\/\//i.test(url)) {
+      try {
+        displayHost = decodeURIComponent(url.replace(/^file:\/\//i, ''));
+      } catch {
+        displayHost = url;
+      }
+    } else {
+      try {
+        displayHost = new URL(url).hostname.replace(/^www\./, '');
+      } catch {
+        displayHost = url;
+      }
     }
   }
 

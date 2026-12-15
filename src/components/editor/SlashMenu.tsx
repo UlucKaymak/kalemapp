@@ -22,6 +22,7 @@ import {
   Globe,
   Bookmark,
   Paperclip,
+  FolderOpen,
   HardDrive,
   AtSign,
   Columns2,
@@ -262,6 +263,20 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     group: 'Medya & Gömülü İçerikler',
     groupEn: 'Media & Embeds',
     icon: Paperclip,
+    run: () => {
+      // Handled asynchronously in NoteEditor via custom command id
+    },
+  },
+  {
+    id: 'folder',
+    label: 'Bilgisayardan Klasör Linki',
+    labelEn: 'Local Folder Link',
+    description: 'Bilgisayardaki bir klasöre tıklanabilir bağlantı ekle',
+    descriptionEn: 'Insert a clickable link to a folder on your computer',
+    keywords: ['folder', 'klasör', 'klasor', 'finder', 'explorer', 'directory', 'local', 'link'],
+    group: 'Medya & Gömülü İçerikler',
+    groupEn: 'Media & Embeds',
+    icon: FolderOpen,
     run: () => {
       // Handled asynchronously in NoteEditor via custom command id
     },

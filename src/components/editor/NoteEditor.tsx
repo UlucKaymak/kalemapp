@@ -736,6 +736,28 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         }
         return;
       }
+      if (item.id === 'folder') {
+        const pickedFolder = await getVaultClient().pickFolderPath?.();
+        if (pickedFolder) {
+          const cleanPath = pickedFolder.replace(/\\/g, '/');
+          const folderUrl = cleanPath.startsWith('/')
+            ? `file://${encodeURI(cleanPath)}`
+            : `file:///${encodeURI(cleanPath)}`;
+          const folderName =
+            cleanPath.split('/').filter(Boolean).pop() || cleanPath;
+          ed.chain()
+            .focus()
+            .insertBookmarkBlock({
+              url: folderUrl,
+              title: `📁 ${folderName}`,
+              description: pickedFolder,
+              siteName:
+                localeRef.current === 'en' ? 'Local Folder' : 'Yerel Klasör',
+            })
+            .run();
+        }
+        return;
+      }
       if (item.id === 'gdrive') {
         setShowDrivePicker(true);
         return;
