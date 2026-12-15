@@ -981,7 +981,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         }
                       }}
                       placeholder={isEn ? 'Base name...' : 'Base adı...'}
-                      className="block w-full bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words text-[36px] font-bold tracking-[-0.03em] leading-[1.18] pt-[0.04em] pb-[0.12em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                      className="block w-full bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words text-[40px] sm:text-[48px] font-extrabold tracking-[-0.045em] leading-[0.98] pt-[0.04em] pb-[0.12em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
                     />
                     <input
                       type="text"
@@ -996,7 +996,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         }
                       }}
                       placeholder={isEn ? 'Add a description...' : 'Açıklama ekle...'}
-                      className="w-full max-w-3xl bg-transparent border-none outline-none text-xs text-[var(--text-muted)] focus:text-[var(--text-secondary)] placeholder:text-[var(--text-muted)]/50 mt-1 transition-colors"
+                      className="w-full max-w-3xl bg-transparent border-none outline-none text-[14.5px] text-[var(--text-secondary)] focus:text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/50 mt-1.5 transition-colors"
                     />
                   </div>
                 </div>

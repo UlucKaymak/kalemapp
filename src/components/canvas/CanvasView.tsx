@@ -3287,13 +3287,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 ? '9999px'
                 : isShape && node.shape === 'pill'
                   ? '9999px'
-                  : isShape && node.shape === 'rect'
-                    ? '4px'
-                    : isSticky
-                      ? '2px'
-                      : isPlainText
-                        ? '8px'
-                        : '10px';
+                  : '2px';
 
             const stickyBg =
               STICKY_PAPER_COLORS[node.color || '3'] || STICKY_PAPER_COLORS['3'];

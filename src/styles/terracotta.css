@@ -1444,27 +1444,27 @@ body,
 
 /* Canvas Card Rich Text Typography */
 .terracota-canvas-richtext h1 {
-  font-size: 1.35rem;
-  font-weight: 700;
-  line-height: 1.24;
-  letter-spacing: -0.02em;
-  padding-bottom: 0.18rem;
-  border-bottom: 1px solid var(--vsc-border);
-  margin: 0.2rem 0 0.35rem;
+  font-size: 2.35rem;
+  font-weight: 800;
+  line-height: 0.96;
+  letter-spacing: -0.045em;
+  margin: 0.25rem 0 0.35rem;
 }
 .terracota-canvas-richtext h2 {
-  font-size: 1.1rem;
-  font-weight: 650;
-  line-height: 1.28;
-  letter-spacing: -0.012em;
-  margin: 0.18rem 0 0.24rem;
+  font-size: 1.55rem;
+  font-weight: 750;
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+  margin: 0.2rem 0 0.24rem;
 }
 .terracota-canvas-richtext h3 {
-  font-size: 0.96rem;
-  font-weight: 600;
-  line-height: 1.34;
-  margin: 0.14rem 0 0.18rem;
-  color: color-mix(in srgb, var(--text-primary) 86%, var(--text-secondary));
+  font-size: 1.05rem;
+  font-weight: 750;
+  line-height: 1.18;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  margin: 0.16rem 0 0.18rem;
+  color: color-mix(in srgb, var(--text-primary) 88%, var(--text-secondary));
 }
 .terracota-canvas-richtext p {
   margin: 0.15rem 0;
