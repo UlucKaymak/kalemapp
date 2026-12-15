@@ -165,7 +165,7 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
       {/* 1. Team Config */}
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2">
-          <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+          <h2 className="flex items-center gap-2.5">
             <Users size={14} className="text-[var(--accent)]" />
             <span>{isEn ? 'Team & Identity' : 'Ekip & Kimlik'}</span>
           </h2>
@@ -607,7 +607,7 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
       {/* 2. Local Identity & Members Shortcut */}
       <div className="space-y-3">
             <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+              <h2 className="flex items-center gap-2.5">
                 <UserCheck size={14} className="text-[var(--accent)]" />
                 <span>
                   {isEn
@@ -683,7 +683,7 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
           {/* Members Summary & Launch Card */}
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              <h2>
                 {isEn
                   ? `Vault Members (${activeMembers.length})`
                   : `Vault Üyeleri (${activeMembers.length})`}

@@ -347,7 +347,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
     <div className="space-y-5">
       {/* Header */}
       <div className="border-b border-[var(--vsc-border)] pb-2 flex items-center justify-between gap-2 flex-wrap">
-        <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+        <h2 className="flex items-center gap-2.5">
           <UserCircle2 size={15} className="text-[var(--accent)]" />
           <span>{isEn ? 'Global User Profile' : 'Global Kullanıcı Profilim'}</span>
         </h2>
@@ -769,7 +769,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
 
       {/* User Settings Folder */}
       <div className="pt-1 space-y-3">
-        <h2 className="text-sm font-semibold text-[var(--text-primary)] border-b border-[var(--vsc-border)] pb-2">
+        <h2>
           {t('settings.userData.title')}
         </h2>
         <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 px-4 py-3 flex items-center justify-between gap-3">

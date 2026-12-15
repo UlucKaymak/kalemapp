@@ -417,7 +417,7 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h2 className="text-sm font-semibold text-[var(--text-primary)] mb-1">
+          <h2 className="mb-1">
             {isEn ? 'New Note Templates' : 'Yeni Not Şablonları'}
           </h2>
           <p className="text-xs text-[var(--text-muted)]">

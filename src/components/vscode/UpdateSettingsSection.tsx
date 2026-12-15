@@ -399,7 +399,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2">
-        <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+        <h2 className="flex items-center gap-2.5">
           <RefreshCw size={14} className="text-[var(--accent)]" />
           <span>
             {isEn ? 'GitHub Updates & Build Info' : 'GitHub Güncellemeleri & Derleme Bilgisi'}

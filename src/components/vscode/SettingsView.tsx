@@ -611,8 +611,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* VS Code Settings Search Header */}
       <div className="shrink-0 px-6 lg:px-10 pt-6 pb-4 border-b border-[var(--vsc-border)]">
         <div className="max-w-[1360px] w-full mx-auto">
-          <div className="flex items-center justify-between gap-3 mb-3">
-            <h1 className="text-3xl font-extrabold tracking-[-0.04em] leading-none text-[var(--text-primary)]">
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <h1 className="text-[40px] sm:text-[48px] font-extrabold leading-[0.98] tracking-[-0.045em] text-[var(--text-primary)]">
               {t('settings.title')}
             </h1>
           </div>
@@ -689,7 +689,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           })}
         </nav>
 
-        <div className="flex-1 overflow-y-auto pr-2 space-y-6">
+        <div className="flex-1 overflow-y-auto pr-2">
+          <div className="terracota-settings-doc max-w-[820px] space-y-6 pb-16">
           {q && totalSearchMatches === 0 ? (
             <div className="flex flex-col items-center justify-center py-14 px-4 text-center rounded-lg border border-dashed border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)]/40">
               <Search size={24} className="text-[var(--text-muted)] mb-2.5" />
@@ -713,13 +714,51 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           ) : (
             <>
+              {!q && (() => {
+                const activeCat = categories.find((c) => c.id === category);
+                const introByCategory: Record<SettingsCategory, string> = {
+                  workbench: isEn
+                    ? 'Configure language, appearance mode, theme style, accent color, and workbench panels.'
+                    : 'Uygulama dili, görünüm modu, tema stili, vurgu rengi ve çalışma alanı panellerini yapılandırın.',
+                  profile: isEn
+                    ? 'Manage your account, display identity, avatar, and recovery keys.'
+                    : 'Hesabınızı, görünen kimliğinizi, avatarınızı ve kurtarma anahtarlarınızı yönetin.',
+                  vaults: isEn
+                    ? 'Switch between local or team vaults, inspect storage paths, and manage saved profiles.'
+                    : 'Yerel veya takım vaultları arasında geçiş yapın, klasör yollarını ve kayıtlı profilleri yönetin.',
+                  team: isEn
+                    ? 'Configure teamspace publishing, member invitations, and synchronization.'
+                    : 'Takım alanı yayını, üye davetleri ve senkronizasyon ayarlarını yapılandırın.',
+                  interface: isEn
+                    ? 'Customize quick-create button placement, navigation elements, and interface density.'
+                    : 'Hızlı oluşturma butonlarının yerlerini, gezinme öğelerini ve arayüz yoğunluğunu özelleştirin.',
+                  templates: isEn
+                    ? 'Create and organize reusable Markdown note templates and date formats.'
+                    : 'Yeniden kullanılabilir Markdown not şablonlarını ve tarih biçimlerini düzenleyin.',
+                  integrations: isEn
+                    ? 'Connect external services such as Google Drive and Google Calendar.'
+                    : 'Google Drive ve Google Calendar gibi harici servisleri bağlayın.',
+                  shortcuts: isEn
+                    ? 'Browse keyboard shortcuts and customize quick-create command behavior.'
+                    : 'Klavye kısayollarını inceleyin ve hızlı oluşturma komut davranışını özelleştirin.',
+                  updates: isEn
+                    ? 'Choose your release channel, inspect build metadata, and check for updates.'
+                    : 'Sürüm kanalını seçin, derleme bilgilerini inceleyin ve güncellemeleri denetleyin.',
+                };
+                return activeCat ? (
+                  <header className="pb-2">
+                    <h1>{activeCat.label}</h1>
+                    <p className="settings-doc-intro">{introByCategory[category]}</p>
+                  </header>
+                ) : null;
+              })()}
           {category === 'workbench' && (
             <div className="space-y-6">
               {/* Language Setting */}
               {isSettingMatch('wb.language') && (
               <div className="space-y-3">
-                <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2 border-b border-[var(--vsc-border)] pb-2">
-                  <Globe size={14} className="text-[var(--accent)]" />
+                <h2 className="flex items-center gap-2.5">
+                  <Globe size={18} className="text-[var(--accent)] shrink-0" />
                   <span>{t('settings.lang.title')}</span>
                 </h2>
                 <div className="flex items-center justify-between gap-4 p-3 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/70">
@@ -792,8 +831,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {/* Light Mode (Appearance: Dark / Light / System) */}
               {isSettingMatch('wb.appearance') && (
               <div className="space-y-3">
-                <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2 border-b border-[var(--vsc-border)] pb-2">
-                  <Sun size={14} className="text-[var(--accent)]" />
+                <h2 className="flex items-center gap-2.5">
+                  <Sun size={18} className="text-[var(--accent)] shrink-0" />
                   <span>{t('settings.appearance.title')}</span>
                 </h2>
                 <div className="flex items-center justify-between gap-4 p-3 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/70">
@@ -857,9 +896,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {/* 3 Theme Styles + Inline Accent Color Circles */}
               {isSettingMatch('wb.themes') && (
               <div className="space-y-3">
-                <div className="flex items-center justify-between gap-4 border-b border-[var(--vsc-border)] pb-2">
-                  <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
-                    <Palette size={14} className="text-[var(--accent)]" />
+                <div className="flex items-center justify-between gap-4">
+                  <h2 className="flex items-center gap-2.5">
+                    <Palette size={18} className="text-[var(--accent)] shrink-0" />
                     <span>{t('settings.themes.title')}</span>
                   </h2>
 
@@ -1124,7 +1163,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 isSettingMatch('wb.panel.sidebar') ||
                 isSettingMatch('wb.panel.openEditors')) && (
               <div className="space-y-2">
-                <h2 className="text-sm font-semibold text-[var(--text-primary)] border-b border-[var(--vsc-border)] pb-2">
+                <h2>
                   {t('settings.panels.title')}
                 </h2>
 
@@ -1207,9 +1246,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {category === 'interface' && (
             <div className="space-y-6">
-              <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2">
-                <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
-                  <SlidersHorizontal size={14} className="text-[var(--accent)]" />
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="flex items-center gap-2.5">
+                  <SlidersHorizontal size={18} className="text-[var(--accent)] shrink-0" />
                   <span>{isEn ? 'Interface Layout' : 'Arayüz Düzenleme'}</span>
                 </h2>
                 <button
@@ -1672,8 +1711,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {category === 'vaults' && (
             <div className="space-y-6">
               <div className="space-y-4">
-              <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2 flex-wrap">
-                <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <h2>
                   {t('settings.vaults.title')}
                 </h2>
                 <div className="flex items-center gap-2">
@@ -2115,7 +2154,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {category === 'shortcuts' && (
             <div className="space-y-3">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)] border-b border-[var(--vsc-border)] pb-2">
+              <h2>
                 {t('settings.shortcuts.title')}
               </h2>
               {filteredShortcuts.length === 0 ? (
@@ -2197,6 +2236,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
             </>
           )}
+          </div>
         </div>
       </div>
 
@@ -2336,8 +2376,8 @@ const SettingToggleRow: React.FC<{
 }> = ({ title, description, control }) => (
   <div className="flex items-center justify-between gap-4 py-3 border-b border-[var(--vsc-border)]/70">
     <div>
-      <div className="text-[13px] font-medium text-[var(--text-primary)]">{title}</div>
-      <div className="text-xs text-[var(--text-muted)] mt-0.5">{description}</div>
+      <div className="text-[14.5px] font-semibold text-[var(--text-primary)]">{title}</div>
+      <div className="text-[13px] text-[var(--text-secondary)] mt-0.5 leading-snug">{description}</div>
     </div>
     <div className="shrink-0">{control}</div>
   </div>

@@ -18,7 +18,7 @@ export const ConnectionsSettingsSection: React.FC<
       <div className="border-b border-[var(--vsc-border)] pb-3">
         <div className="flex items-center gap-2">
           <Plug size={18} className="text-[var(--accent)]" />
-          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+          <h2>
             Connections
           </h2>
         </div>
