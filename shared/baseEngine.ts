@@ -1448,16 +1448,20 @@ export function buildBaseHierarchy(
     allBaseNotes && allBaseNotes.length >= records.length ? allBaseNotes : records;
 
   const byId = new Map<string, NoteSummary>();
-  const byKey = new Map<string, NoteSummary>();
+  const byIdKey = new Map<string, NoteSummary>();
+  const byNameKey = new Map<string, NoteSummary>();
+  const byTitleKey = new Map<string, NoteSummary>();
   const registerLookup = (n: NoteSummary) => {
     byId.set(n.id, n);
     const idKey = normalizeNoteMatchKey(n.id);
     const nameKey = normalizeNoteMatchKey(n.name);
     const titleKey = normalizeNoteMatchKey(n.title);
-    if (idKey && !byKey.has(idKey)) byKey.set(idKey, n);
-    if (nameKey && !byKey.has(nameKey)) byKey.set(nameKey, n);
-    if (titleKey && !byKey.has(titleKey)) byKey.set(titleKey, n);
+    if (idKey && !byIdKey.has(idKey)) byIdKey.set(idKey, n);
+    if (nameKey && !byNameKey.has(nameKey)) byNameKey.set(nameKey, n);
+    if (titleKey && !byTitleKey.has(titleKey)) byTitleKey.set(titleKey, n);
   };
+  const resolveRef = (ref: string): NoteSummary | undefined =>
+    byIdKey.get(ref) || byNameKey.get(ref) || byTitleKey.get(ref);
   // Register visible records first so duplicate names prefer records in the active view
   for (const r of records) registerLookup(r);
   for (const n of pool) registerLookup(n);
@@ -1487,7 +1491,7 @@ export function buildBaseHierarchy(
     for (const note of pool) {
       const refs = extractRelationRefs(note.frontmatter[pKey]);
       for (const ref of refs) {
-        const parent = byKey.get(ref);
+        const parent = resolveRef(ref);
         if (parent && parent.id !== note.id) {
           attachEdge(note.id, parent.id);
           break;
@@ -1502,7 +1506,7 @@ export function buildBaseHierarchy(
     for (const note of pool) {
       const refs = extractRelationRefs(note.frontmatter[cKey]);
       for (const ref of refs) {
-        const child = byKey.get(ref);
+        const child = resolveRef(ref);
         if (child && child.id !== note.id) {
           attachEdge(child.id, note.id);
         }
@@ -1747,6 +1751,35 @@ export function resolveRelationTargetBase<
   });
 }
 
+export function hasNoteNameCollision(
+  targetNote: Pick<NoteSummary, 'id' | 'name' | 'title'>,
+  pool: Pick<NoteSummary, 'id' | 'name' | 'title'>[] = []
+): boolean {
+  const targetNameKey = normalizeNoteMatchKey(targetNote.name);
+  const targetTitleKey = normalizeNoteMatchKey(targetNote.title);
+  return pool.some((n) => {
+    if (n.id === targetNote.id) return false;
+    const nNameKey = normalizeNoteMatchKey(n.name);
+    const nTitleKey = normalizeNoteMatchKey(n.title);
+    return (
+      (targetNameKey !== '' && (nNameKey === targetNameKey || nTitleKey === targetNameKey)) ||
+      (targetTitleKey !== '' && (nNameKey === targetTitleKey || nTitleKey === targetTitleKey))
+    );
+  });
+}
+
+/**
+ * Returns a relation reference string for `targetNote`.
+ * Uses `targetNote.name` when unique for human readability, and falls back to
+ * `targetNote.id` (full path) whenever another note shares the same name or title.
+ */
+export function getNoteRelationRef(
+  targetNote: Pick<NoteSummary, 'id' | 'name' | 'title'>,
+  pool: Pick<NoteSummary, 'id' | 'name' | 'title'>[] = []
+): string {
+  return hasNoteNameCollision(targetNote, pool) ? targetNote.id : targetNote.name;
+}
+
 export function resolveRelationTargetNote(
   rawRef: string,
   allNotes: NoteSummary[],
@@ -1762,20 +1795,20 @@ export function resolveRelationTargetNote(
   );
   if (!refKey) return undefined;
 
-  const matches = (n: NoteSummary) =>
-    normalizeNoteMatchKey(n.id) === refKey ||
-    normalizeNoteMatchKey(n.name) === refKey ||
-    normalizeNoteMatchKey(n.title) === refKey;
+  const findInList = (notes: NoteSummary[]): NoteSummary | undefined =>
+    notes.find((n) => normalizeNoteMatchKey(n.id) === refKey) ||
+    notes.find((n) => normalizeNoteMatchKey(n.name) === refKey) ||
+    notes.find((n) => normalizeNoteMatchKey(n.title) === refKey);
 
   if (targetFolder) {
-    const inTarget = allNotes.find(
-      (n) =>
-        (n.folder === targetFolder || n.folder.startsWith(`${targetFolder}/`)) &&
-        matches(n)
+    const inTarget = findInList(
+      allNotes.filter(
+        (n) => n.folder === targetFolder || n.folder.startsWith(`${targetFolder}/`)
+      )
     );
     if (inTarget) return inTarget;
   }
-  return allNotes.find(matches);
+  return findInList(allNotes);
 }
 
 export function resolveLinkedNotes(
@@ -1899,11 +1932,16 @@ export function computeTwoWayRelationSyncPatches(
         ? pending[pairedProp.key]
         : targetNote.frontmatter[pairedProp.key];
     const currentList = toStringList(currentRaw);
-    const sourceKeys = new Set([
-      normalizeNoteMatchKey(sourceNote.name),
-      normalizeNoteMatchKey(sourceNote.title),
-      normalizeNoteMatchKey(sourceNote.id),
-    ]);
+    const sourceIdKey = normalizeNoteMatchKey(sourceNote.id);
+    const sourceHasCollision = hasNoteNameCollision(sourceNote, allNotes);
+    const sourceKeys = sourceHasCollision
+      ? new Set([sourceIdKey])
+      : new Set([
+          normalizeNoteMatchKey(sourceNote.name),
+          normalizeNoteMatchKey(sourceNote.title),
+          sourceIdKey,
+        ]);
+    const refToWrite = getNoteRelationRef(sourceNote, allNotes);
 
     const alreadyLinked = currentList.some((v) =>
       sourceKeys.has(normalizeNoteMatchKey(v))
@@ -1912,7 +1950,7 @@ export function computeTwoWayRelationSyncPatches(
 
     if (action === 'add') {
       if (alreadyLinked) return;
-      const nextList = isMulti ? [...currentList, sourceNote.name] : [sourceNote.name];
+      const nextList = isMulti ? [...currentList, refToWrite] : [refToWrite];
       pending[pairedProp.key] = isMulti ? nextList : nextList[0];
       patchesByNoteId.set(targetNote.id, pending);
     } else {

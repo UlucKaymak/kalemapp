@@ -11,6 +11,7 @@ import {
   buildBaseHierarchy,
   computeOptionRenameNotePatches,
   computeSubItemProgress,
+  getNoteRelationRef,
   noteMatchesBase,
   renameOptionInBaseConfig,
   resolveSubItemConfig,
@@ -234,9 +235,10 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
     const overrides: Partial<NoteFrontmatter> = {};
     if (subConfig.parentKey) {
       const pProp = base.properties.find((p) => p.key === subConfig.parentKey);
+      const parentRef = getNoteRelationRef(parentRec, allNotes);
       overrides[subConfig.parentKey] = pProp?.multiRelation
-        ? [parentRec.name]
-        : parentRec.name;
+        ? [parentRef]
+        : parentRef;
     }
     if (groupProp && parentRec.frontmatter[groupProp.key] !== undefined) {
       overrides[groupProp.key] = parentRec.frontmatter[groupProp.key];

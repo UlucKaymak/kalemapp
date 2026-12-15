@@ -11,6 +11,7 @@ import {
   buildBaseHierarchy,
   computeOptionRenameNotePatches,
   computeSubItemProgress,
+  getNoteRelationRef,
   isStatusOptionFinished,
   noteMatchesBase,
   renameOptionInBaseConfig,
@@ -266,11 +267,12 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
   const addSubItemForRecord = (parentRec: NoteSummary) => {
     if (!activeSubConfig.parentKey || readOnly) return;
     const parentProp = base.properties.find((p) => p.key === activeSubConfig.parentKey);
+    const parentRef = getNoteRelationRef(parentRec, allNotes);
     setExpandedCards((prev) => ({ ...prev, [parentRec.id]: true }));
     void onCreateRecord({
       [activeSubConfig.parentKey]: parentProp?.multiRelation
-        ? [parentRec.name]
-        : parentRec.name,
+        ? [parentRef]
+        : parentRef,
     });
   };
 

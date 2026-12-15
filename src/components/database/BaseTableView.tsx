@@ -15,6 +15,7 @@ import {
   computeColumnCalculation,
   computeOptionRenameNotePatches,
   computeSubItemProgress,
+  getNoteRelationRef,
   isStatusOptionFinished,
   noteMatchesBase,
   renameOptionInBaseConfig,
@@ -576,9 +577,10 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     const targetParentKey = subConfig.parentKey;
     if (targetParentKey) {
       const parentProp = base.properties.find((p) => p.key === targetParentKey);
+      const parentRef = getNoteRelationRef(parentRec, allNotes);
       overrides[targetParentKey] = parentProp?.multiRelation
-        ? [parentRec.name]
-        : parentRec.name;
+        ? [parentRef]
+        : parentRef;
     }
     if (tableGroupProp && parentRec.frontmatter[tableGroupProp.key] !== undefined) {
       overrides[tableGroupProp.key] = parentRec.frontmatter[tableGroupProp.key];
@@ -614,10 +616,11 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
       return;
     }
     const parentProp = base.properties.find((p) => p.key === subConfig.parentKey);
+    const parentRef = newParentRec ? getNoteRelationRef(newParentRec, allNotes) : '';
     const nextVal = newParentRec
       ? parentProp?.multiRelation
-        ? [newParentRec.name]
-        : newParentRec.name
+        ? [parentRef]
+        : parentRef
       : null;
     if (newParentRec) {
       setExpandedParents((prev) => ({ ...prev, [newParentRec.id]: true }));

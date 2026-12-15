@@ -13,6 +13,8 @@ import {
   evaluateRollup,
   formatNumberValue,
   getBaseSourceFolder,
+  getNoteRelationRef,
+  hasNoteNameCollision,
   isStatusOptionFinished,
   noteMatchesBase,
   renameOptionInBaseConfig,
@@ -2013,22 +2015,27 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
       onUpdate({ [prop.key]: next.length > 0 ? next : null });
     };
 
-    const toggleCandidate = (candName: string) => {
-      const candKey = normalizeNoteMatchKey(candName);
+    const toggleCandidate = (cand: NoteSummary) => {
+      const candRef = getNoteRelationRef(cand, allNotes);
+      const candIdKey = normalizeNoteMatchKey(cand.id);
+      const candNameKey = normalizeNoteMatchKey(cand.name);
+      const candTitleKey = normalizeNoteMatchKey(cand.title);
+      const hasCollision = hasNoteNameCollision(cand, allNotes);
+      const matchesCand = (v: string) => {
+        const vk = normalizeNoteMatchKey(v);
+        if (vk === candIdKey) return true;
+        return !hasCollision && (vk === candNameKey || vk === candTitleKey);
+      };
       if (!isMulti) {
-        const alreadySame =
-          linkedList.length === 1 &&
-          normalizeNoteMatchKey(linkedList[0]) === candKey;
-        onUpdate({ [prop.key]: alreadySame ? null : candName });
+        const alreadySame = linkedList.length === 1 && matchesCand(linkedList[0]);
+        onUpdate({ [prop.key]: alreadySame ? null : candRef });
         closePopover();
         return;
       }
-      const exists = linkedList.some(
-        (v) => normalizeNoteMatchKey(v) === candKey
-      );
+      const exists = linkedList.some(matchesCand);
       const next = exists
-        ? linkedList.filter((v) => normalizeNoteMatchKey(v) !== candKey)
-        : [...linkedList, candName];
+        ? linkedList.filter((v) => !matchesCand(v))
+        : [...linkedList, candRef];
       onUpdate({ [prop.key]: next.length > 0 ? next : null });
     };
 
@@ -2136,7 +2143,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && draftInput.trim()) {
                     if (filteredCandidates.length > 0 && hasExactMatch) {
-                      toggleCandidate(filteredCandidates[0].name);
+                      toggleCandidate(filteredCandidates[0]);
                     } else if (!hasExactMatch) {
                       void createAndLinkCandidate();
                     }
@@ -2148,17 +2155,20 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             </div>
             <div className="p-1.5 max-h-56 overflow-y-auto space-y-0.5">
               {filteredCandidates.map((cand) => {
+                const candIdKey = normalizeNoteMatchKey(cand.id);
                 const candNameKey = normalizeNoteMatchKey(cand.name);
                 const candTitleKey = normalizeNoteMatchKey(cand.title);
+                const hasCollision = hasNoteNameCollision(cand, allNotes);
                 const isSelected = linkedList.some((v) => {
                   const vk = normalizeNoteMatchKey(v);
-                  return vk === candNameKey || vk === candTitleKey;
+                  if (vk === candIdKey) return true;
+                  return !hasCollision && (vk === candNameKey || vk === candTitleKey);
                 });
                 return (
                   <button
                     key={cand.id}
                     type="button"
-                    onClick={() => toggleCandidate(cand.name)}
+                    onClick={() => toggleCandidate(cand)}
                     className="w-full text-left px-2 py-1.5 rounded-md text-xs text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] flex items-center justify-between gap-2 cursor-pointer outline-none"
                   >
                     <span className="flex items-center gap-1.5 min-w-0">

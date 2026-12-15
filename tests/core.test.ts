@@ -34,6 +34,7 @@ import {
   evaluateRollup,
   applyBaseFiltersAndSorts,
   buildBaseHierarchy,
+  getNoteRelationRef,
   buildNewRecordFromFilters,
   canReparentRecord,
   collectSubtreeRecords,
@@ -1811,6 +1812,37 @@ describe('Base Table View — Hierarchical Sub-Items Engine', () => {
         ],
       })
     ).toBe('Not started');
+  });
+
+  it('keeps subtasks separate when two pages share the same name or title', () => {
+    const p1: NoteSummary = {
+      ...makeTask('Overview'),
+      id: 'Tasks/GroupA/Overview.md',
+      path: 'Tasks/GroupA/Overview.md',
+      folder: 'Tasks/GroupA',
+    };
+    const p2: NoteSummary = {
+      ...makeTask('Overview'),
+      id: 'Tasks/GroupB/Overview.md',
+      path: 'Tasks/GroupB/Overview.md',
+      folder: 'Tasks/GroupB',
+    };
+    const all = [p1, p2];
+    const ref1 = getNoteRelationRef(p1, all);
+    const ref2 = getNoteRelationRef(p2, all);
+    expect(ref1).toBe(p1.id);
+    expect(ref2).toBe(p2.id);
+
+    const c1 = makeTask('Child A', { parent_task: [ref1] });
+    const c2 = makeTask('Child B', { parent_task: [ref2] });
+    const tree = buildBaseHierarchy([p1, p2, c1, c2], [p1, p2, c1, c2], {
+      enabled: true,
+      parentKey: 'parent_task',
+      childrenKey: 'sub_task',
+    });
+
+    expect((tree.childrenByParent.get(p1.id) || []).map((n) => n.name)).toEqual(['Child A']);
+    expect((tree.childrenByParent.get(p2.id) || []).map((n) => n.name)).toEqual(['Child B']);
   });
 });
 
