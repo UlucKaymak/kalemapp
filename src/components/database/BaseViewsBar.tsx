@@ -9,7 +9,6 @@ import {
   LayoutGrid,
   List as ListIcon,
   Plus,
-  SlidersHorizontal,
   Star,
   Table2,
   Trash2,
@@ -24,10 +23,9 @@ export const VIEW_TYPE_META: Record<
   gallery: { label: 'Galeri', enLabel: 'Gallery', icon: LayoutGrid },
   list: { label: 'Liste', enLabel: 'List', icon: ListIcon },
   calendar: { label: 'Takvim', enLabel: 'Calendar', icon: Calendar },
-  panel: { label: 'Panel', enLabel: 'Panel', icon: SlidersHorizontal },
 };
 
-const VIEW_TYPES: BaseViewType[] = ['table', 'board', 'gallery', 'list', 'calendar', 'panel'];
+const VIEW_TYPES: BaseViewType[] = ['table', 'board', 'gallery', 'list', 'calendar'];
 
 interface PortalPopoverProps {
   anchorEl: HTMLElement | null;

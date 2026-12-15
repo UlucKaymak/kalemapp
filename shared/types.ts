@@ -38,7 +38,7 @@ export interface VaultProfile {
   lastOpenedAt: number;
 }
 
-export type BaseViewType = 'table' | 'board' | 'gallery' | 'list' | 'calendar' | 'panel';
+export type BaseViewType = 'table' | 'board' | 'gallery' | 'list' | 'calendar';
 
 export type BasePropertyType =
   | 'text'
