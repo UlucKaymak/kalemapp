@@ -175,9 +175,9 @@ Tüm belgeleriniz doğrudan diskinizde \`.md\`, \`.base\` veya \`.canvas\` dosya
 
 ## Başlamak için **Rehber** klasörüne göz atın
 
-- [[Nasıl Kullanılır]] — Hızlı başlangıç ve temel kısayollar
-- [[Kalemlique Rehberi]] — Çalışma alanı, Bases, Canvas, Kalem Modu ve Teamspaces
-- [[Markdown Rehberi]] — Yazım biçimleri, bloklar ve canlı örnekler
+- [[Nasıl Kullanılır]]: Hızlı başlangıç ve temel kısayollar
+- [[Kalemlique Rehberi]]: Çalışma alanı, Bases, Canvas, Kalem Modu ve Teamspaces
+- [[Markdown Rehberi]]: Yazım biçimleri, bloklar ve canlı örnekler
 
 Yeni sayfa açmak için \`${k.newNote}\`, yeni sekme için \`${k.newTab}\`, blok eklemek için \`/\` kullanabilirsiniz.
 `,
@@ -206,9 +206,9 @@ Bu klasör, Kalemlique'i hızlıca tanımanız için hazırlanmış küçük bir
 
 ## Wiki Sayfaları
 
-- [[Kalemlique Rehberi]] — Yerel öncelikli mimari, Bases, Canvas, Kalem Modu ve Ekip Çalışma Alanları
-- [[Markdown Rehberi]] — Başlıklar, biçimlendirme, callout, toggle, tablo ve kod blokları
-- [[Hoş Geldiniz]] — Ana açılış sayfasına dön
+- [[Kalemlique Rehberi]]: Yerel öncelikli mimari, Bases, Canvas, Kalem Modu ve Ekip Çalışma Alanları
+- [[Markdown Rehberi]]: Başlıklar, biçimlendirme, callout, toggle, tablo ve kod blokları
+- [[Hoş Geldiniz]]: Ana açılış sayfasına dön
 
 ## Temel Kısayollar
 
@@ -420,9 +420,9 @@ Every document lives directly on your disk as \`.md\`, \`.base\`, or \`.canvas\`
 
 ## Explore the **Guide** folder to get started
 
-- [[How to Use]] — Quick start and essential shortcuts
-- [[Kalemlique Guide]] — Workspace, Bases, Canvas, Ink Mode, and Teamspaces
-- [[Markdown Guide]] — Formatting syntax, blocks, and live examples
+- [[How to Use]]: Quick start and essential shortcuts
+- [[Kalemlique Guide]]: Workspace, Bases, Canvas, Ink Mode, and Teamspaces
+- [[Markdown Guide]]: Formatting syntax, blocks, and live examples
 
 Press \`${k.newNote}\` for a new page, \`${k.newTab}\` for a new tab, type \`/\` to insert blocks.
 `,
@@ -451,9 +451,9 @@ This folder is a compact usage wiki designed to help you get comfortable with Ka
 
 ## Wiki Pages
 
-- [[Kalemlique Guide]] — Local-first architecture, Bases, Canvas, Ink Mode, and Teamspaces
-- [[Markdown Guide]] — Headings, formatting, callouts, toggles, tables, and code blocks
-- [[Welcome]] — Back to the landing page
+- [[Kalemlique Guide]]: Local-first architecture, Bases, Canvas, Ink Mode, and Teamspaces
+- [[Markdown Guide]]: Headings, formatting, callouts, toggles, tables, and code blocks
+- [[Welcome]]: Back to the landing page
 
 ## Essential Shortcuts
 
@@ -483,7 +483,7 @@ created: ${created}
 coverPosition: 50
 ---
 
-**Kalemlique** is a local-first workspace built to keep things not so simple, but versatile and connected—to you, and to each other. Your notes, databases, and visual boards live directly on your disk.
+**Kalemlique** is a local-first workspace built to keep things not so simple, but versatile and connected to you and to each other. Your notes, databases, and visual boards live directly on your disk.
 
 ## Local File Architecture
 
@@ -498,7 +498,7 @@ Your vault is a plain folder on disk that stays fast even completely offline:
 
 ### Block Editor
 
-Type \`/\` anywhere to insert headings, callouts, toggles, tables, or embedded Bases—and grab the left \`⋮⋮\` drag handle to reorder, color, or transform blocks and list items.
+Type \`/\` anywhere to insert headings, callouts, toggles, tables, or embedded Bases, and grab the left \`⋮⋮\` drag handle to reorder, color, or transform blocks and list items.
 
 ### Bidirectional Links, Tags & Mentions
 
@@ -510,7 +510,7 @@ Type \`/\` anywhere to insert headings, callouts, toggles, tables, or embedded B
 
 ### Bases (\`.base\`)
 
-Turn any folder or your entire vault into a **Table, Board, Gallery, List, or Calendar** with filters, sorting, grouping, \`Relation\`, \`Rollup\`, and formulas—or embed a live Base directly inside any note.
+Turn any folder or your entire vault into a **Table, Board, Gallery, List, or Calendar** with filters, sorting, grouping, \`Relation\`, \`Rollup\`, and formulas, or embed a live Base directly inside any note.
 
 ### Infinite Canvas (\`.canvas\`)
 
@@ -526,7 +526,7 @@ Keep the right-side **Note Inspector** open while you write to see the full cont
 
 ### Links & Mini Local Graph
 
-Inspect incoming **Backlinks**, **Outgoing Links**, and an interactive **Mini Local Graph**—plus spot **Unlinked Mentions** and convert them into \`[[Wikilinks]]\` with one click.
+Inspect incoming **Backlinks**, **Outgoing Links**, and an interactive **Mini Local Graph**, plus spot **Unlinked Mentions** and convert them into \`[[Wikilinks]]\` with one click.
 
 ### Clickable Outline
 
@@ -541,7 +541,7 @@ Track word counts, timestamps, tags, and local \`_assets/\` attachments at a gla
 Convert any vault into a Team Vault or join via Teamspace ID from **Settings → Saved Vaults**:
 
 - **Real-Time Collaboration:** Edit notes together and see live cursors on Canvas boards.
-- **Self-Hosted or Shared Servers:** Run your own Teamspace server—or connect to a team's server using a Teamspace ID.
+- **Self-Hosted or Shared Servers:** Run your own Teamspace server, or connect to a team's server using a Teamspace ID.
 - **Role-Based Access:** Manage who can view, edit, or administer your workspace with \`Owner\`, \`Admin\`, \`Editor\`, and \`Viewer\` roles.
 
 ## Workspace Layout
@@ -607,7 +607,7 @@ Prefix a line with \`>\` to write a blockquote:
 
 > Well-structured notes are the clearest map you can leave for your future self.
 
-For highlighted boxes, use \`> [!note]\`, \`> [!info]\`, \`> [!tip]\`, or \`> [!warning]\`—or run \`/callout\`:
+For highlighted boxes, use \`> [!note]\`, \`> [!info]\`, \`> [!tip]\`, or \`> [!warning]\`, or run \`/callout\`:
 
 > [!tip] Callout Example
 > Highlight key takeaways, tips, or warnings inside a structured callout block.
