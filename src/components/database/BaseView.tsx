@@ -40,7 +40,6 @@ import { CoverPickerPopover } from '@/components/editor/CoverPickerPopover';
 import {
   findMetCoverByUrl,
   getFallbackCoverUrl,
-  MET_MUSEUM_TOP_100,
   resolveHdCoverUrl,
 } from '@/components/editor/metMuseumCovers';
 import { useWorkspace } from '@/context/WorkspaceContext';
@@ -58,7 +57,6 @@ import {
   Plus,
   Search,
   Settings,
-  Shuffle,
   Smile,
 } from 'lucide-react';
 
@@ -722,29 +720,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         )}
                       </button>
                       <span className="w-px h-3 bg-[var(--vsc-border)] mx-0.5 shrink-0" />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const pool = MET_MUSEUM_TOP_100.filter((a) => a.imageUrl !== coverVal);
-                          const nextArt = pool[Math.floor(Math.random() * pool.length)];
-                          if (nextArt) {
-                            void onUpdateBaseConfig({
-                              ...base,
-                              cover: nextArt.imageUrl,
-                              coverPosition: 50,
-                            });
-                          }
-                        }}
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)] text-[11px] cursor-pointer transition"
-                        title={
-                          isEn
-                            ? 'Random cover from The Met Top 100'
-                            : 'The Met Top 100 koleksiyonundan rastgele kapak'
-                        }
-                      >
-                        <Shuffle size={10.5} />
-                        <span>{isEn ? 'Random' : 'Rastgele'}</span>
-                      </button>
                       {isImgCover && (
                         <button
                           type="button"
