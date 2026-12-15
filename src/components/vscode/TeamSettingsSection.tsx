@@ -10,7 +10,7 @@ import type {
 } from '@shared/types';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { AppCheckbox, AppSelect } from '@/components/common/AppFormControls';
-import { getPermissionMeta, MEMBER_PERMISSION_ROLES } from '@/lib/memberUtils';
+import { MEMBER_PERMISSION_ROLES } from '@/lib/memberUtils';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -101,9 +101,6 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
     vaultIdentity?.actualPermission === 'owner' ||
     activeMember?.permission === 'owner';
   const canManageMembers = Boolean(vaultIdentity?.canManageMembers);
-  const effectivePermMeta = vaultIdentity
-    ? getPermissionMeta(vaultIdentity.effectivePermission)
-    : null;
 
   const handleCopySpaceId = async () => {
     if (!teamConfig.spaceId) return;
@@ -154,24 +151,11 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
       {/* 1. Team Config */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-2">
-          <div className="flex items-center gap-2.5">
-            <h2 className="flex items-center gap-2.5">
-              <Users size={14} className="text-[var(--accent)]" />
-              <span>{isEn ? 'Team & Identity' : 'Ekip & Kimlik'}</span>
-            </h2>
-            {effectivePermMeta && (
-              <span
-                className="px-2 py-0.5 rounded text-[10.5px] font-semibold"
-                style={{
-                  backgroundColor: effectivePermMeta.badgeBg,
-                  color: effectivePermMeta.badgeFg,
-                }}
-              >
-                {isEn ? effectivePermMeta.labelEn : effectivePermMeta.labelTr}
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
+          <h2 className="!m-0 flex items-center gap-2.5 leading-none">
+            <Users size={15} className="text-[var(--accent)] shrink-0" />
+            <span>{isEn ? 'Team & Identity' : 'Ekip & Kimlik'}</span>
+          </h2>
+          <div className="flex items-center gap-2 shrink-0">
             {canManageMembers && onOpenInviteMembers && (
               <button
                 type="button"
