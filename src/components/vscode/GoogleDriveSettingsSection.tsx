@@ -89,7 +89,12 @@ export const GoogleDriveSettingsSection: React.FC<
   };
 
   const handleImported = (result: GoogleDriveImportOutput) => {
-    const name = result.kind === 'note' ? `${result.title}.md` : result.fileName;
+    const name =
+      result.kind === 'note'
+        ? `${result.title}.md`
+        : result.kind === 'link'
+          ? result.name
+          : result.fileName;
     setImportedMsg(
       isEn
         ? `Imported "${name}" into your Vault.`

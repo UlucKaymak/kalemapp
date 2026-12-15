@@ -34,7 +34,18 @@ export interface ImportedDriveNote {
   title: string;
 }
 
-export type GoogleDriveImportOutput = ImportedDriveAsset | ImportedDriveNote;
+export interface ImportedDriveLink {
+  kind: 'link';
+  url: string;
+  name: string;
+  isFolder: boolean;
+  fileId: string;
+}
+
+export type GoogleDriveImportOutput =
+  | ImportedDriveAsset
+  | ImportedDriveNote
+  | ImportedDriveLink;
 
 interface GoogleDrivePickerModalProps {
   open: boolean;
@@ -410,23 +421,47 @@ export const GoogleDrivePickerModal: React.FC<GoogleDrivePickerModalProps> = ({
                 </button>
               </form>
 
-              <div className="flex items-center gap-1 text-[11.5px] text-[var(--text-muted)] overflow-x-auto">
-                {breadcrumbs.map((crumb, idx) => (
-                  <React.Fragment key={`${crumb.id || 'root'}-${idx}`}>
-                    {idx > 0 && <ChevronRight size={12} className="shrink-0" />}
-                    <button
-                      type="button"
-                      onClick={() => handleBreadcrumbClick(idx)}
-                      className={`hover:text-[var(--text-primary)] truncate max-w-[160px] cursor-pointer ${
-                        idx === breadcrumbs.length - 1
-                          ? 'text-[var(--text-primary)] font-medium'
-                          : ''
-                      }`}
-                    >
-                      {crumb.name}
-                    </button>
-                  </React.Fragment>
-                ))}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1 text-[11.5px] text-[var(--text-muted)] overflow-x-auto min-w-0">
+                  {breadcrumbs.map((crumb, idx) => (
+                    <React.Fragment key={`${crumb.id || 'root'}-${idx}`}>
+                      {idx > 0 && <ChevronRight size={12} className="shrink-0" />}
+                      <button
+                        type="button"
+                        onClick={() => handleBreadcrumbClick(idx)}
+                        className={`hover:text-[var(--text-primary)] truncate max-w-[160px] cursor-pointer ${
+                          idx === breadcrumbs.length - 1
+                            ? 'text-[var(--text-primary)] font-medium'
+                            : ''
+                        }`}
+                      >
+                        {crumb.name}
+                      </button>
+                    </React.Fragment>
+                  ))}
+                </div>
+                {breadcrumbs[breadcrumbs.length - 1]?.id && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const current = breadcrumbs[breadcrumbs.length - 1];
+                      if (!current?.id) return;
+                      onImported({
+                        kind: 'link',
+                        url: `https://drive.google.com/drive/folders/${current.id}`,
+                        name: current.name,
+                        isFolder: true,
+                        fileId: current.id,
+                      });
+                      onClose();
+                    }}
+                    className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:border-[var(--accent)] text-[11px] text-[var(--text-primary)] cursor-pointer transition"
+                    title={isEn ? 'Insert link to this folder' : 'Bu klasörün bağlantısını ekle'}
+                  >
+                    <Link2 size={11} className="text-[var(--accent)]" />
+                    <span>{isEn ? 'Link Folder' : 'Klasör Linki Ekle'}</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -493,21 +528,53 @@ export const GoogleDrivePickerModal: React.FC<GoogleDrivePickerModalProps> = ({
                         </div>
                       </button>
 
-                      {!file.isFolder && (
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
-                          disabled={Boolean(importingId)}
-                          onClick={() => void handleImportFile(file)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-[11px] font-medium opacity-90 hover:opacity-100 cursor-pointer disabled:opacity-45"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const fallbackUrl = file.isFolder
+                              ? `https://drive.google.com/drive/folders/${file.id}`
+                              : `https://drive.google.com/file/d/${file.id}/view`;
+                            onImported({
+                              kind: 'link',
+                              url: file.webViewLink || fallbackUrl,
+                              name: file.name,
+                              isFolder: file.isFolder,
+                              fileId: file.id,
+                            });
+                            onClose();
+                          }}
+                          title={
+                            file.isFolder
+                              ? isEn
+                                ? 'Insert Google Drive folder link'
+                                : 'Google Drive klasör linki ekle'
+                              : isEn
+                                ? 'Insert Google Drive link'
+                                : 'Google Drive linki ekle'
+                          }
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:border-[var(--accent)] text-[11px] font-medium text-[var(--text-primary)] cursor-pointer transition"
                         >
-                          {isBusy ? (
-                            <Loader2 size={11} className="animate-spin" />
-                          ) : (
-                            <Download size={11} />
-                          )}
-                          <span>{isEn ? 'Import' : 'Al'}</span>
+                          <Link2 size={11} className="text-[var(--accent)]" />
+                          <span>{isEn ? 'Link' : 'Link Ekle'}</span>
                         </button>
-                      )}
+                        {!file.isFolder && (
+                          <button
+                            type="button"
+                            disabled={Boolean(importingId)}
+                            onClick={() => void handleImportFile(file)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-[11px] font-medium opacity-90 hover:opacity-100 cursor-pointer disabled:opacity-45"
+                          >
+                            {isBusy ? (
+                              <Loader2 size={11} className="animate-spin" />
+                            ) : (
+                              <Download size={11} />
+                            )}
+                            <span>{isEn ? 'Import' : 'Al'}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })

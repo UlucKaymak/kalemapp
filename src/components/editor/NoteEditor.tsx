@@ -5675,6 +5675,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               .focus()
               .insertContent(`[[${res.title}]] `)
               .run();
+          } else if (res.kind === 'link') {
+            editor
+              .chain()
+              .focus()
+              .insertBookmarkBlock({
+                url: res.url,
+                title: res.isFolder ? `📁 ${res.name}` : res.name,
+              })
+              .run();
           }
         }}
       />
