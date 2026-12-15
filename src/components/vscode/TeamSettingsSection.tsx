@@ -38,7 +38,7 @@ interface TeamSettingsSectionProps {
   currentUserHandle: string;
   rolePreview?: MemberPermissionRole | null;
   onChangeRolePreview?: (role: MemberPermissionRole | null) => void;
-  onSelectCurrentUser: (handle: string) => void;
+  onSelectCurrentUser?: (handle: string) => void;
   onSaveTeamConfig: (patch: Partial<TeamConfig>) => Promise<void> | void;
   onPublishTeamspace?: () => Promise<{
     ok: boolean;
@@ -64,7 +64,7 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
   currentUserHandle,
   rolePreview = null,
   onChangeRolePreview,
-  onSelectCurrentUser,
+  onSelectCurrentUser: _onSelectCurrentUser,
   onSaveTeamConfig,
   onPublishTeamspace,
   onSyncTeamspaceNow,
@@ -650,33 +650,11 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
                         ? 'Add your first member from the Members page.'
                         : 'İlk üyeyi Üyeler sayfasından ekleyin.'
                       : isEn
-                        ? 'Select your profile on the right.'
-                        : 'Sağdaki listeden bu cihazdaki profilinizi seçin.'}
+                        ? 'No active member linked to this device.'
+                        : 'Bu cihaza bağlı aktif üye yok.'}
                   </div>
                 )}
               </div>
-
-              {activeMembers.length > 0 && (
-                <AppSelect
-                  value={currentUserHandle}
-                  onChange={onSelectCurrentUser}
-                  align="right"
-                  searchPlaceholder={isEn ? 'Search member...' : 'Üye ara...'}
-                  emptyText={isEn ? 'No members found' : 'Üye bulunamadı'}
-                  className="min-w-[210px]"
-                  options={[
-                    {
-                      value: '',
-                      label: isEn ? 'Not selected (Anonymous)' : 'Seçilmedi (Anonim)',
-                    },
-                    ...activeMembers.map((m) => ({
-                      value: m.handle,
-                      label: m.name,
-                      description: `@${m.handle}`,
-                    })),
-                  ]}
-                />
-              )}
             </div>
           </div>
 
