@@ -45,6 +45,7 @@ import {
 } from '@/lib/memberUtils';
 import { resolveVaultIdentity } from '@shared/permissions';
 import {
+  MEMBERS_BASE_ID,
   buildInviteEmailContent,
   createDefaultMembersBaseConfig,
   frontmatterPatchToMemberUpdate,
@@ -980,6 +981,10 @@ export const App: React.FC = () => {
   // Open a Database in a VS Code Tab
   const openDatabase = useCallback(
     (dbId: string, dbMeta?: DatabaseConfig, group?: 'primary' | 'split') => {
+      if (dbId === MEMBERS_BASE_ID) {
+        openMembersTab(undefined, group);
+        return;
+      }
       const db = dbMeta || vault?.databases.find((d) => d.id === dbId);
       openTabInGroup(
         {
@@ -4620,6 +4625,8 @@ export const App: React.FC = () => {
       onDeleteNote: handleDeleteNote,
       onOpenBase: (baseId: string) => openDatabase(baseId),
       onOpenMembers: (highlightId?: string) => openMembersTab(highlightId),
+      onEditMemberPermissions: (memberId: string) =>
+        openMembersTab(`__edit__:${memberId}:${Date.now()}`),
       onOpenMemberPage: handleOpenMemberPage,
       onUpdateNoteFrontmatter: handleUpdateRecordFrontmatter,
       onUpdateMemberFrontmatter: handleUpdateMemberFrontmatter,
@@ -4938,6 +4945,7 @@ export const App: React.FC = () => {
             tree={vault.tree}
             notes={vault.notes}
             databases={vault.databases}
+            membersBase={effectiveMembersBase}
             allTags={vault.allTags}
             members={vault.members}
             onlinePeers={teamspaceStatus?.peers}

@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type {
+  BaseConfig,
   DatabaseConfig,
   MemberProfile,
   MentionEntry,
@@ -11,6 +12,7 @@ import type {
   VaultProfile,
   VaultTreeNode,
 } from '@shared/types';
+import { MEMBERS_BASE_ID } from '@shared/membersBase';
 import { PRIVATE_FOLDER_NAME, isPrivateVaultPath } from '@shared/teamspace';
 import { isExternalFileDrag } from '@/lib/externalDrop';
 import type { ActivityPanel } from './ActivityBar';
@@ -83,6 +85,7 @@ interface SideBarProps {
   tree: VaultTreeNode[];
   notes: NoteSummary[];
   databases: DatabaseConfig[];
+  membersBase?: BaseConfig;
   allTags: TagCount[];
   members: MemberProfile[];
   onlinePeers?: TeamspacePeer[];
@@ -160,6 +163,7 @@ export const SideBar: React.FC<SideBarProps> = ({
   tree,
   notes,
   databases,
+  membersBase,
   allTags,
   members,
   onlinePeers = [],
@@ -682,15 +686,18 @@ export const SideBar: React.FC<SideBarProps> = ({
 
     const isCanvas = node.type === 'canvas';
     const isBaseFile = node.type === 'base';
+    const isSystemMembersBase = node.id === MEMBERS_BASE_ID;
     const isGenericFile = node.type === 'file';
     const isExternalFile = isGenericFile && node.fileKind === 'external';
-    const isActive = isBaseFile
-      ? activeTabId === `db:${node.id}`
-      : isCanvas
-        ? activeTabId === `canvas:${node.id}`
-        : isGenericFile
-          ? activeTabId === `file:${node.id}`
-          : activeTabId === `note:${node.id}`;
+    const isActive = isSystemMembersBase
+      ? activeTabId === 'members:main'
+      : isBaseFile
+        ? activeTabId === `db:${node.id}`
+        : isCanvas
+          ? activeTabId === `canvas:${node.id}`
+          : isGenericFile
+            ? activeTabId === `file:${node.id}`
+            : activeTabId === `note:${node.id}`;
     const isRenaming = renamingId === node.id;
 
     const openInFmText =
@@ -784,7 +791,7 @@ export const SideBar: React.FC<SideBarProps> = ({
       <button
         key={node.id}
         type="button"
-        draggable
+        draggable={!isSystemMembersBase}
         onDragStart={(e) => {
           e.stopPropagation();
           const itemType: 'note' | 'base' | 'canvas' | 'file' = isBaseFile
@@ -1336,16 +1343,38 @@ export const SideBar: React.FC<SideBarProps> = ({
                     : ''
                 }`}
               >
-                {(vaultKind === 'team'
-                  ? tree.filter(
-                      (n) =>
-                        !(
-                          n.type === 'folder' &&
-                          n.name.toLowerCase() === PRIVATE_FOLDER_NAME.toLowerCase()
+                {(() => {
+                  const visibleTree =
+                    vaultKind === 'team'
+                      ? tree.filter(
+                          (n) =>
+                            !(
+                              n.type === 'folder' &&
+                              n.name.toLowerCase() === PRIVATE_FOLDER_NAME.toLowerCase()
+                            )
                         )
-                    )
-                  : tree
-                ).map((node) => renderTreeNode(node))}
+                      : tree;
+                  const hasMembersBaseNode = visibleTree.some(
+                    (n) => n.id === MEMBERS_BASE_ID
+                  );
+                  const explorerNodes: VaultTreeNode[] =
+                    vaultKind === 'team' && !hasMembersBaseNode
+                      ? [
+                          {
+                            id: MEMBERS_BASE_ID,
+                            name:
+                              membersBase?.name ||
+                              (isEn ? 'Members' : 'Üyeler'),
+                            path: MEMBERS_BASE_ID,
+                            type: 'base',
+                            icon: membersBase?.icon || 'ms:group',
+                            isDatabase: true,
+                          },
+                          ...visibleTree,
+                        ]
+                      : visibleTree;
+                  return explorerNodes.map((node) => renderTreeNode(node));
+                })()}
               </div>
             )}
           </div>
@@ -2356,12 +2385,15 @@ export const SideBar: React.FC<SideBarProps> = ({
             ) : (
               (() => {
                 const ctxNode = contextMenu.node;
+                const isSystemMembersBase = ctxNode.id === MEMBERS_BASE_ID;
                 const matchedBase =
                   ctxNode.type === 'base'
-                    ? databases.find((b) => b.id === ctxNode.id)
+                    ? isSystemMembersBase
+                      ? membersBase
+                      : databases.find((b) => b.id === ctxNode.id)
                     : undefined;
                 const baseFolderTarget =
-                  ctxNode.type === 'base'
+                  ctxNode.type === 'base' && !isSystemMembersBase
                     ? matchedBase?.sourceFolder ||
                       ctxNode.path.replace(/\.base$/i, '')
                     : '';
@@ -2492,14 +2524,16 @@ export const SideBar: React.FC<SideBarProps> = ({
                       ctxNode.type === 'canvas' ||
                       ctxNode.type === 'base') && (
                       <>
-                        <button
-                          type="button"
-                          onClick={() => startInlineRename(ctxNode)}
-                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
-                        >
-                          <Pencil size={13} className="text-[var(--text-secondary)]" />
-                          <span>{t('common.rename')}</span>
-                        </button>
+                        {!isSystemMembersBase && (
+                          <button
+                            type="button"
+                            onClick={() => startInlineRename(ctxNode)}
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                          >
+                            <Pencil size={13} className="text-[var(--text-secondary)]" />
+                            <span>{t('common.rename')}</span>
+                          </button>
+                        )}
                         {onToggleFavoriteNote &&
                           (() => {
                             const isFav = favoriteNoteIds.includes(ctxNode.id);
@@ -2584,29 +2618,33 @@ export const SideBar: React.FC<SideBarProps> = ({
                       </span>
                     </button>
 
-                    <div className="my-1 border-t border-[var(--vsc-border)]" />
+                    {!isSystemMembersBase && (
+                      <>
+                        <div className="my-1 border-t border-[var(--vsc-border)]" />
 
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        setContextMenu(null);
-                        if (ctxNode.type === 'note') {
-                          await onDeleteNote(ctxNode.id);
-                        } else if (ctxNode.type === 'canvas') {
-                          await onDeleteCanvas?.(ctxNode.id);
-                        } else if (ctxNode.type === 'base') {
-                          await onDeleteDatabase?.(ctxNode.id);
-                        } else if (ctxNode.type === 'file') {
-                          await onDeleteFile?.(ctxNode.path);
-                        } else {
-                          await onDeleteFolder(ctxNode.path);
-                        }
-                      }}
-                      className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer outline-none"
-                    >
-                      <Trash2 size={13} />
-                      <span>{t('common.delete')}</span>
-                    </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setContextMenu(null);
+                            if (ctxNode.type === 'note') {
+                              await onDeleteNote(ctxNode.id);
+                            } else if (ctxNode.type === 'canvas') {
+                              await onDeleteCanvas?.(ctxNode.id);
+                            } else if (ctxNode.type === 'base') {
+                              await onDeleteDatabase?.(ctxNode.id);
+                            } else if (ctxNode.type === 'file') {
+                              await onDeleteFile?.(ctxNode.path);
+                            } else {
+                              await onDeleteFolder(ctxNode.path);
+                            }
+                          }}
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer outline-none"
+                        >
+                          <Trash2 size={13} />
+                          <span>{t('common.delete')}</span>
+                        </button>
+                      </>
+                    )}
                   </>
                 );
               })()

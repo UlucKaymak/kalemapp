@@ -36,6 +36,7 @@ export interface WorkspaceContextValue {
   onDeleteNote?: (noteId: string) => Promise<void> | void;
   onOpenBase: (baseId: string) => void;
   onOpenMembers?: (highlightMemberId?: string) => void;
+  onEditMemberPermissions?: (memberId: string) => void;
   onOpenMemberPage?: (
     memberRef: string,
     opts?: { peek?: boolean; fallbackLabel?: string }

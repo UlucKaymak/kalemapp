@@ -12,6 +12,7 @@ import {
   Maximize2,
   PanelRightOpen,
   Pencil,
+  ShieldCheck,
   SlidersHorizontal,
   Star,
   Trash2,
@@ -51,6 +52,7 @@ export const BaseRecordContextMenu: React.FC<BaseRecordContextMenuProps> = ({
     members,
     favoriteNoteIds = [],
     onToggleFavoriteNote,
+    onEditMemberPermissions,
     onDuplicateNote,
     onDeleteNote,
     readOnly: workspaceReadOnly = false,
@@ -148,6 +150,21 @@ export const BaseRecordContextMenu: React.FC<BaseRecordContextMenuProps> = ({
       <div className="my-1 border-t border-[var(--vsc-border)]" />
 
       {/* Edit / Organization actions */}
+      {isMembersBase && !isReadOnly && onEditMemberPermissions && (
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            onEditMemberPermissions(record.id);
+          }}
+          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none text-left"
+        >
+          <ShieldCheck size={13} className="text-[var(--accent)] shrink-0" />
+          <span className="truncate">
+            {isEn ? 'Permissions & Member' : 'Yetkiler & Üyeyi Düzenle'}
+          </span>
+        </button>
+      )}
       {canMutate && onRename && (
         <button
           type="button"
