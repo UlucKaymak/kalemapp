@@ -3065,6 +3065,12 @@ export async function updateMember(
     name: nextName,
     handle: nextHandle,
     permission: nextPermission,
+    permissionOverrides:
+      payload.permissionOverrides !== undefined
+        ? Object.keys(payload.permissionOverrides).length > 0
+          ? { ...payload.permissionOverrides }
+          : undefined
+        : existing.permissionOverrides,
     status: nextStatus,
     role:
       payload.role !== undefined

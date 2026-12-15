@@ -205,4 +205,41 @@ describe('Global User Identity & Vault RBAC Permissions', () => {
     expect(roleCan('admin', 'team.settings')).toBe(false);
     expect(roleCan('owner', 'team.settings')).toBe(true);
   });
+
+  it('supports Discord-style per-area permissionOverrides including independent ink.draw permission', () => {
+    const customRoster: MemberProfile[] = [
+      {
+        ...ROSTER[2], // carol (viewer)
+        permissionOverrides: {
+          'ink.draw': true,
+          'base.edit': true,
+        },
+      },
+      {
+        ...ROSTER[1], // bob (editor)
+        permissionOverrides: {
+          'ink.draw': false,
+          'canvas.edit': false,
+        },
+      },
+    ];
+
+    const carolProfile: LocalUserProfile = {
+      ...GUEST_PROFILE,
+      userId: 'usr_carol003',
+      username: 'carol',
+    };
+    const carolId = resolveVaultIdentity('team', carolProfile, customRoster);
+    expect(carolId.effectivePermission).toBe('viewer');
+    expect(carolId.isReadOnly).toBe(true);
+    expect(carolId.canDrawInk).toBe(true);
+    expect(carolId.canEditBases).toBe(true);
+    expect(carolId.canEditCanvas).toBe(false);
+
+    const bobId = resolveVaultIdentity('team', BOB_PROFILE, customRoster);
+    expect(bobId.effectivePermission).toBe('editor');
+    expect(bobId.canEditContent).toBe(true);
+    expect(bobId.canDrawInk).toBe(false);
+    expect(bobId.canEditCanvas).toBe(false);
+  });
 });

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type {
   AuthState,
   BaseConfig,
+  GranularPermissionKey,
   InviteMemberPayload,
   LocalUserProfile,
   MemberPermissionRole,
@@ -18,7 +19,10 @@ import type {
   UpdateMemberPayload,
 } from '@shared/types';
 import {
+  GRANULAR_PERMISSION_ITEMS,
   canManageTargetMember,
+  memberCan,
+  roleCan,
   type EffectiveVaultIdentity,
 } from '@shared/permissions';
 import {
@@ -128,6 +132,7 @@ interface MemberFormState {
   handle: string;
   handleTouched: boolean;
   permission: MemberPermissionRole;
+  permissionOverrides: Partial<Record<GranularPermissionKey, boolean>>;
   status: MemberStatus;
   email: string;
   color: string;
@@ -139,6 +144,7 @@ const EMPTY_FORM: MemberFormState = {
   handle: '',
   handleTouched: false,
   permission: 'editor',
+  permissionOverrides: {},
   status: 'active',
   email: '',
   color: 'terracotta',
@@ -306,6 +312,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
       handle: m.handle,
       handleTouched: true,
       permission: m.permission,
+      permissionOverrides: m.permissionOverrides ? { ...m.permissionOverrides } : {},
       status: m.status,
       email: m.email || '',
       color: m.color || 'terracotta',
@@ -689,6 +696,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
         name: cleanName,
         handle: cleanHandle || slugifyHandle(cleanName),
         permission: form.permission,
+        permissionOverrides: form.permissionOverrides,
         status: form.status,
         email: form.email.trim(),
         color: form.color,
@@ -1679,6 +1687,97 @@ export const MembersView: React.FC<MembersViewProps> = ({
                       }))}
                     />
                   </div>
+
+                  {/* Discord-style Per-Area Granular Permissions */}
+                  {modalMode === 'edit' && (
+                    <div className="space-y-2 pt-1">
+                      <div className="flex items-center justify-between">
+                        <label className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                          {isEn ? 'Area Permissions (Discord-style)' : 'Alan Bazlı Yetkiler'}
+                        </label>
+                        {Object.keys(form.permissionOverrides).length > 0 && canEditModalTarget && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setForm((prev) => ({ ...prev, permissionOverrides: {} }))
+                            }
+                            className="text-[10.5px] text-[var(--accent)] hover:underline cursor-pointer"
+                          >
+                            {isEn ? 'Reset to role' : 'Role sıfırla'}
+                          </button>
+                        )}
+                      </div>
+                      <div className="max-h-52 overflow-y-auto rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 divide-y divide-[var(--vsc-border)]">
+                        {GRANULAR_PERMISSION_ITEMS.map((item) => {
+                          const roleDefault = roleCan(form.permission, item.key);
+                          const effective = memberCan(
+                            form.permission,
+                            form.permissionOverrides,
+                            item.key
+                          );
+                          const isOverridden = item.key in form.permissionOverrides;
+                          return (
+                            <div
+                              key={item.key}
+                              className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-medium text-[var(--text-primary)] truncate">
+                                    {isEn ? item.labelEn : item.labelTr}
+                                  </span>
+                                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-[var(--vsc-hover)] text-[var(--text-muted)] shrink-0">
+                                    {isEn ? item.areaEn : item.areaTr}
+                                  </span>
+                                  {isOverridden && (
+                                    <span className="text-[9.5px] text-[var(--accent)] font-medium shrink-0">
+                                      {isEn ? 'Custom' : 'Özel'}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[10.5px] text-[var(--text-muted)] truncate">
+                                  {isEn ? item.descEn : item.descTr}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={effective}
+                                disabled={!canEditModalTarget || form.permission === 'owner'}
+                                onClick={() => {
+                                  const nextVal = !effective;
+                                  setForm((prev) => {
+                                    const nextOverrides = { ...prev.permissionOverrides };
+                                    if (nextVal === roleDefault) {
+                                      delete nextOverrides[item.key];
+                                    } else {
+                                      nextOverrides[item.key] = nextVal;
+                                    }
+                                    return { ...prev, permissionOverrides: nextOverrides };
+                                  });
+                                }}
+                                className={`relative inline-flex h-5 w-9 shrink-0 rounded-full border transition-colors ${
+                                  effective
+                                    ? 'bg-[var(--sage)] border-[var(--sage)]'
+                                    : 'bg-[var(--vsc-editor-bg)] border-[var(--vsc-border-strong)]'
+                                } ${
+                                  !canEditModalTarget || form.permission === 'owner'
+                                    ? 'opacity-50 cursor-not-allowed'
+                                    : 'cursor-pointer'
+                                }`}
+                              >
+                                <span
+                                  className={`pointer-events-none inline-block h-3.5 w-3.5 rounded-full bg-white shadow transform transition-transform mt-0.5 ${
+                                    effective ? 'translate-x-4.5 ml-0.5' : 'translate-x-0.5'
+                                  }`}
+                                />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="space-y-1">
                     <label className="block text-[11px] font-medium text-[var(--text-muted)]">

@@ -1,4 +1,5 @@
 import type {
+  GranularPermissionKey,
   LocalUserProfile,
   MemberPermissionRole,
   MemberProfile,
@@ -6,15 +7,8 @@ import type {
 } from './types';
 
 export type VaultAction =
-  | 'content.read'
-  | 'content.write'
-  | 'content.delete'
-  | 'ink.draw'
-  | 'members.view'
-  | 'members.manage'
-  | 'members.manageOwners'
-  | 'members.approveJoin'
-  | 'team.settings';
+  | GranularPermissionKey
+  | 'members.manageOwners';
 
 export type VaultAccessMode =
   | 'personal'
@@ -39,6 +33,8 @@ export interface EffectiveVaultIdentity {
   canEditContent: boolean;
   canDeleteContent: boolean;
   canDrawInk: boolean;
+  canEditBases: boolean;
+  canEditCanvas: boolean;
   canManageMembers: boolean;
   canManageOwners: boolean;
   canApproveJoinRequests: boolean;
@@ -52,6 +48,8 @@ const ROLE_CAPABILITIES: Record<MemberPermissionRole, Set<VaultAction>> = {
     'content.write',
     'content.delete',
     'ink.draw',
+    'base.edit',
+    'canvas.edit',
     'members.view',
     'members.manage',
     'members.manageOwners',
@@ -63,6 +61,8 @@ const ROLE_CAPABILITIES: Record<MemberPermissionRole, Set<VaultAction>> = {
     'content.write',
     'content.delete',
     'ink.draw',
+    'base.edit',
+    'canvas.edit',
     'members.view',
     'members.manage',
     'members.approveJoin',
@@ -72,16 +72,133 @@ const ROLE_CAPABILITIES: Record<MemberPermissionRole, Set<VaultAction>> = {
     'content.write',
     'content.delete',
     'ink.draw',
+    'base.edit',
+    'canvas.edit',
     'members.view',
   ]),
   viewer: new Set<VaultAction>(['content.read', 'members.view']),
 };
+
+export interface GranularPermissionMeta {
+  key: GranularPermissionKey;
+  areaEn: string;
+  areaTr: string;
+  labelEn: string;
+  labelTr: string;
+  descEn: string;
+  descTr: string;
+}
+
+export const GRANULAR_PERMISSION_ITEMS: GranularPermissionMeta[] = [
+  {
+    key: 'content.read',
+    areaEn: 'Notes & Content',
+    areaTr: 'Notlar ve İçerik',
+    labelEn: 'View notes & files',
+    labelTr: 'Notları ve dosyaları görüntüleme',
+    descEn: 'Read pages, attachments, and folders in the vault.',
+    descTr: 'Vault içindeki sayfaları, ekleri ve klasörleri okur.',
+  },
+  {
+    key: 'content.write',
+    areaEn: 'Notes & Content',
+    areaTr: 'Notlar ve İçerik',
+    labelEn: 'Create & edit notes',
+    labelTr: 'Not oluşturma ve düzenleme',
+    descEn: 'Write, rename, and edit markdown notes and properties.',
+    descTr: 'Markdown notlarını ve özelliklerini oluşturur ve düzenler.',
+  },
+  {
+    key: 'content.delete',
+    areaEn: 'Notes & Content',
+    areaTr: 'Notlar ve İçerik',
+    labelEn: 'Delete notes & files',
+    labelTr: 'Not ve dosya silme',
+    descEn: 'Move pages or folders to trash / delete them.',
+    descTr: 'Sayfaları veya klasörleri silebilir.',
+  },
+  {
+    key: 'ink.draw',
+    areaEn: 'Drawing & Ink',
+    areaTr: 'Çizim ve Kalem',
+    labelEn: 'Draw with Pen / Ink',
+    labelTr: 'Çizim yapma yetkisi (Kalem / Ink)',
+    descEn: 'Draw, highlight, and erase ink annotations on notes, bases, and graph.',
+    descTr: 'Notlar, base görünümleri ve grafik üzerinde kalemle çizim yapar.',
+  },
+  {
+    key: 'base.edit',
+    areaEn: 'Bases & Databases',
+    areaTr: 'Base ve Veritabanları',
+    labelEn: 'Edit Base views & properties',
+    labelTr: 'Base görünümleri ve özellikleri düzenleme',
+    descEn: 'Add/edit Base columns, views, filters, and records.',
+    descTr: 'Base sütunları, görünümleri, filtreleri ve kayıtları düzenler.',
+  },
+  {
+    key: 'canvas.edit',
+    areaEn: 'Canvas',
+    areaTr: 'Canvas',
+    labelEn: 'Edit Canvas boards',
+    labelTr: 'Canvas panolarını düzenleme',
+    descEn: 'Add, move, connect, and edit cards on .canvas boards.',
+    descTr: '.canvas panolarında kart ekler, taşır ve düzenler.',
+  },
+  {
+    key: 'members.view',
+    areaEn: 'Team & Members',
+    areaTr: 'Ekip ve Üyeler',
+    labelEn: 'View team members',
+    labelTr: 'Ekip üyelerini görüntüleme',
+    descEn: 'See the member directory and roles.',
+    descTr: 'Üye listesini ve rollerini görüntüler.',
+  },
+  {
+    key: 'members.manage',
+    areaEn: 'Team & Members',
+    areaTr: 'Ekip ve Üyeler',
+    labelEn: 'Manage members & invites',
+    labelTr: 'Üyeleri ve davetleri yönetme',
+    descEn: 'Invite members and update member permissions.',
+    descTr: 'Üye davet eder ve üye yetkilerini günceller.',
+  },
+  {
+    key: 'members.approveJoin',
+    areaEn: 'Team & Members',
+    areaTr: 'Ekip ve Üyeler',
+    labelEn: 'Approve join requests',
+    labelTr: 'Katılma isteklerini onaylama',
+    descEn: 'Accept or reject pending Teamspace join requests.',
+    descTr: 'Bekleyen Teamspace katılma isteklerini onaylar veya reddeder.',
+  },
+  {
+    key: 'team.settings',
+    areaEn: 'Team & Members',
+    areaTr: 'Ekip ve Üyeler',
+    labelEn: 'Manage Teamspace settings',
+    labelTr: 'Teamspace ayarlarını yönetme',
+    descEn: 'Change Teamspace join policy, server, and space settings.',
+    descTr: 'Teamspace katılım politikasını ve sunucu ayarlarını yönetir.',
+  },
+];
 
 export function roleCan(
   permission: MemberPermissionRole,
   action: VaultAction
 ): boolean {
   return ROLE_CAPABILITIES[permission].has(action);
+}
+
+export function memberCan(
+  permission: MemberPermissionRole,
+  overrides: Partial<Record<GranularPermissionKey, boolean>> | undefined,
+  action: VaultAction
+): boolean {
+  if (action !== 'members.manageOwners' && overrides && action in overrides) {
+    const val = overrides[action as GranularPermissionKey];
+    if (typeof val === 'boolean') return val;
+  }
+  return roleCan(permission, action);
 }
 
 /**
@@ -154,7 +271,9 @@ export function resolveVaultIdentity(
     isPreviewingRole: boolean,
     canPreviewRoles: boolean
   ): EffectiveVaultIdentity => {
-    const canEditContent = roleCan(effectivePermission, 'content.write');
+    const overrides =
+      !isPreviewingRole && mode === 'member' ? member?.permissionOverrides : undefined;
+    const canEditContent = memberCan(effectivePermission, overrides, 'content.write');
     return {
       mode,
       effectivePermission,
@@ -164,15 +283,18 @@ export function resolveVaultIdentity(
       isPreviewingRole,
       canPreviewRoles,
       canEditContent,
-      canDeleteContent: roleCan(effectivePermission, 'content.delete'),
-      canDrawInk: roleCan(effectivePermission, 'ink.draw'),
-      canManageMembers: roleCan(effectivePermission, 'members.manage'),
-      canManageOwners: roleCan(effectivePermission, 'members.manageOwners'),
-      canApproveJoinRequests: roleCan(
+      canDeleteContent: memberCan(effectivePermission, overrides, 'content.delete'),
+      canDrawInk: memberCan(effectivePermission, overrides, 'ink.draw'),
+      canEditBases: memberCan(effectivePermission, overrides, 'base.edit'),
+      canEditCanvas: memberCan(effectivePermission, overrides, 'canvas.edit'),
+      canManageMembers: memberCan(effectivePermission, overrides, 'members.manage'),
+      canManageOwners: memberCan(effectivePermission, overrides, 'members.manageOwners'),
+      canApproveJoinRequests: memberCan(
         effectivePermission,
+        overrides,
         'members.approveJoin'
       ),
-      canEditTeamSettings: roleCan(effectivePermission, 'team.settings'),
+      canEditTeamSettings: memberCan(effectivePermission, overrides, 'team.settings'),
       isReadOnly: !canEditContent,
     };
   };

@@ -82,20 +82,21 @@ export const InkLayer: React.FC<InkLayerProps> = ({
   cameraSyncRef,
   disableBlockAnchors = false,
 }) => {
-  const { readOnly = false } = useWorkspace();
+  const { readOnly = false, vaultIdentity } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const client = useMemo(() => getVaultClient(), []);
   const instanceId = useId();
 
-  // Strictly enforce read-only vaults: show existing drawings, never allow editing
-  const effectiveActive = active && !readOnly;
+  // Strictly enforce drawing permission (`ink.draw` / `canDrawInk`): show existing drawings, never allow editing without permission
+  const canDrawInk = vaultIdentity ? vaultIdentity.canDrawInk : !readOnly;
+  const effectiveActive = active && canDrawInk;
 
   useEffect(() => {
-    if (readOnly && active) {
+    if (!canDrawInk && active) {
       onDeactivate();
     }
-  }, [readOnly, active, onDeactivate]);
+  }, [canDrawInk, active, onDeactivate]);
 
   const [strokes, setStrokes] = useState<CanvasStroke[]>([]);
   const [activeStroke, setActiveStroke] = useState<CanvasStroke | null>(null);
@@ -357,7 +358,7 @@ export const InkLayer: React.FC<InkLayerProps> = ({
   // automatically enters Pen Mode without interfering with mouse/trackpad clicks.
   useEffect(() => {
     const host = hostRef.current;
-    if (!host || effectiveActive || readOnly || !onAutoActivate) return;
+    if (!host || effectiveActive || !canDrawInk || !onAutoActivate) return;
     const onPointerDownCapture = (e: PointerEvent) => {
       if (e.pointerType === 'pen') {
         seenStylusRef.current = true;
@@ -368,7 +369,7 @@ export const InkLayer: React.FC<InkLayerProps> = ({
     return () => {
       host.removeEventListener('pointerdown', onPointerDownCapture, { capture: true });
     };
-  }, [hostRef, effectiveActive, readOnly, onAutoActivate]);
+  }, [hostRef, effectiveActive, canDrawInk, onAutoActivate]);
 
   const commitStrokes = useCallback(
     (updater: (prev: CanvasStroke[]) => CanvasStroke[]) => {

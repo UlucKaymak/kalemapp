@@ -569,12 +569,26 @@ export interface SaveUserProfilePayload {
   avatar?: string;
 }
 
+export type GranularPermissionKey =
+  | 'content.read'
+  | 'content.write'
+  | 'content.delete'
+  | 'ink.draw'
+  | 'base.edit'
+  | 'canvas.edit'
+  | 'members.view'
+  | 'members.manage'
+  | 'members.approveJoin'
+  | 'team.settings';
+
 export interface MemberProfile {
   id: string; // stable immutable vault membership id, e.g. "mem_..."
   userId?: string; // linked immutable global userId ("usr_...")
   handle: string; // lowercase handle without @, e.g. "uluc"
   name: string;
   permission: MemberPermissionRole;
+  /** Discord-like per-area permission overrides (true = allow, false = deny, undefined = inherit from role) */
+  permissionOverrides?: Partial<Record<GranularPermissionKey, boolean>>;
   role?: string; // job title / department
   email?: string;
   color: string;
@@ -777,6 +791,7 @@ export interface CreateMemberPayload {
   userId?: string;
   handle?: string;
   permission?: MemberPermissionRole;
+  permissionOverrides?: Partial<Record<GranularPermissionKey, boolean>>;
   role?: string;
   email?: string;
   color?: string;
@@ -793,6 +808,7 @@ export interface UpdateMemberPayload {
   name?: string;
   handle?: string;
   permission?: MemberPermissionRole;
+  permissionOverrides?: Partial<Record<GranularPermissionKey, boolean>>;
   role?: string;
   email?: string;
   color?: string;
