@@ -388,6 +388,7 @@ export const App: React.FC = () => {
   const handleEditHistoryActionRef = useRef<(direction: 'undo' | 'redo') => void>(() => {});
   const [loadedCanvases, setLoadedCanvases] = useState<Record<string, CanvasDocument>>({});
   const [peekNoteId, setPeekNoteId] = useState<string | null>(null);
+  const [renderedPeekNoteId, setRenderedPeekNoteId] = useState<string | null>(null);
   const [editorMode, setEditorMode] = useState<'rich' | 'source'>('rich');
   const [splitEditorMode, setSplitEditorMode] = useState<'rich' | 'source'>('rich');
   const [graphLocalMode, setGraphLocalMode] = useState(false);
@@ -4263,6 +4264,20 @@ export const App: React.FC = () => {
     activeTab?.kind === 'note' ? activeTab.id.replace(/^note:/, '') : null;
   const activeNote = activeNoteId ? loadedNotes[activeNoteId] || null : null;
   const peekNote = peekNoteId ? loadedNotes[peekNoteId] || null : null;
+  const renderedPeekNote = renderedPeekNoteId ? loadedNotes[renderedPeekNoteId] || null : null;
+  const isPeekClosing = Boolean(!peekNote && renderedPeekNote);
+
+  useEffect(() => {
+    if (peekNoteId) {
+      setRenderedPeekNoteId(peekNoteId);
+      return;
+    }
+    if (!renderedPeekNoteId) return;
+    const timer = window.setTimeout(() => {
+      setRenderedPeekNoteId(null);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [peekNoteId, renderedPeekNoteId]);
 
   const activeDatabaseId =
     activeTab?.kind === 'database' ? activeTab.id.replace(/^db:/, '') : null;
@@ -6067,10 +6082,11 @@ export const App: React.FC = () => {
         </main>
 
         {/* Notion Side Peek Panel (opens Base records right alongside your page/Base) */}
-        {peekNote && (
+        {renderedPeekNote && (
           <SidePeekPanel
-            note={peekNote}
+            note={renderedPeekNote}
             allNotes={vault.notes}
+            isClosing={isPeekClosing}
             onClose={() => setPeekNoteId(null)}
             onExpandFull={(id) => {
               setPeekNoteId(null);

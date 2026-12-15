@@ -8,6 +8,7 @@ import { ChevronsRight, Code2, Eye, Maximize2, PenTool } from 'lucide-react';
 interface SidePeekPanelProps {
   note: NoteDocument;
   allNotes: NoteSummary[];
+  isClosing?: boolean;
   onClose: () => void;
   onExpandFull: (noteId: string) => void;
   onSave: (noteId: string, content: string, frontmatter: NoteFrontmatter) => Promise<void>;
@@ -21,6 +22,7 @@ interface SidePeekPanelProps {
 export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
   note,
   allNotes,
+  isClosing = false,
   onClose,
   onExpandFull,
   onSave,
@@ -90,7 +92,9 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
         width,
         boxShadow: 'var(--shadow-lg)',
       }}
-      className="h-full shrink-0 border-l border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] flex flex-col relative z-30 kalem-side-peek-enter"
+      className={`h-full shrink-0 border-l border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] flex flex-col relative z-30 ${
+        isClosing ? 'kalem-side-peek-exit' : 'kalem-side-peek-enter'
+      }`}
     >
       {/* Left Resizable Sash */}
       <div
