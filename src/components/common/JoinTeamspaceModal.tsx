@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { JoinTeamspaceResult, ResolvedLocale } from '@shared/types';
-import { parseTeamspaceAddress } from '@shared/teamspace';
+import { normalizeInviteCodeInput, parseTeamspaceAddress } from '@shared/teamspace';
 import {
   AlertCircle,
   Check,
@@ -72,8 +72,8 @@ export const JoinTeamspaceModal: React.FC<JoinTeamspaceModalProps> = ({
     if (!parsed) {
       setError(
         isEn
-          ? 'Enter a valid Teamspace ID (e.g. !spc_...:server) or join link.'
-          : 'Geçerli bir Teamspace ID (!spc_...:sunucu) veya davet bağlantısı girin.'
+          ? 'Enter a valid Teamspace ID (e.g. amber-fox-482) or join link.'
+          : 'Geçerli bir Teamspace ID (örn. amber-fox-482) veya davet bağlantısı girin.'
       );
       return;
     }
@@ -83,7 +83,7 @@ export const JoinTeamspaceModal: React.FC<JoinTeamspaceModalProps> = ({
     try {
       const res = await onJoinTeamspaceById(
         parsed.spaceId,
-        inviteCode.trim() || parsed.inviteCode
+        normalizeInviteCodeInput(inviteCode) || parsed.inviteCode
       );
       if (!res.ok) {
         setError(
@@ -144,7 +144,7 @@ export const JoinTeamspaceModal: React.FC<JoinTeamspaceModalProps> = ({
                 setSpaceInput(e.target.value);
                 setError(null);
               }}
-              placeholder="!spc_9f3a8c21b40e:kalemlique-auth-api.uluckaymak.workers.dev"
+              placeholder="amber-fox-482"
               spellCheck={false}
               className="w-full px-3 py-2 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] font-mono-code text-xs text-[var(--text-primary)] outline-none"
             />

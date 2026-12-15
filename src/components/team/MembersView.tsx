@@ -35,7 +35,11 @@ import {
   sanitizeUsernameInput,
   slugifyHandle,
 } from '@shared/frontmatter';
-import { formatDiscordUserTag } from '@shared/teamspace';
+import {
+  formatDiscordUserTag,
+  formatShortTeamspaceId,
+  parseTeamspaceAddress,
+} from '@shared/teamspace';
 import { getVaultClient } from '@/lib/vaultClient';
 import { useI18n } from '@/lib/i18n';
 import { useWorkspace } from '@/context/WorkspaceContext';
@@ -926,14 +930,18 @@ export const MembersView: React.FC<MembersViewProps> = ({
                           type="button"
                           onClick={() =>
                             void handleCopyText(
-                              generatedSpaceInvite.spaceId || teamConfig?.spaceId || '',
+                              formatShortTeamspaceId(
+                                generatedSpaceInvite.spaceId || teamConfig?.spaceId || ''
+                              ),
                               'space'
                             )
                           }
                           className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] font-mono-code text-[11px] text-[var(--text-primary)] cursor-pointer max-w-[290px]"
                         >
                           <span className="truncate">
-                            {generatedSpaceInvite.spaceId || teamConfig?.spaceId}
+                            {formatShortTeamspaceId(
+                              generatedSpaceInvite.spaceId || teamConfig?.spaceId || ''
+                            )}
                           </span>
                           {copiedInvitePart === 'space' ? (
                             <Check size={11} className="text-[var(--sage)] shrink-0" />

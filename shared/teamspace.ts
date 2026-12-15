@@ -61,6 +61,15 @@ export function formatShortTeamspaceId(spaceId: string): string {
   return parsed.spaceId;
 }
 
+export function normalizeInviteCodeInput(raw?: string | null): string | undefined {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return undefined;
+  if (/^[a-z]+-[a-z]+-\d{2,6}$/i.test(trimmed)) {
+    return `inv_${trimmed.toLowerCase()}`;
+  }
+  return trimmed;
+}
+
 export function isLocalHostName(host: string): boolean {
   const lower = host.toLowerCase();
   const hostname = lower.startsWith('[')
