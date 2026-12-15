@@ -297,42 +297,6 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-3 pt-2 border-t border-[var(--vsc-border)]">
-              <div>
-                <div className="text-xs font-medium text-[var(--text-primary)]">
-                  {isEn
-                    ? 'Auto-stamp Created by & Last edited by'
-                    : 'Oluşturan ve Son Düzenleyen bilgisini otomatik yaz'}
-                </div>
-                <div className="text-[11px] text-[var(--text-muted)]">
-                  {isEn
-                    ? 'Records created_by and last_edited_by in YAML frontmatter using your local device identity.'
-                    : 'Aktif cihaz kimliğini not oluşturma/kaydetmede YAML frontmatter (created_by / last_edited_by) içine işler.'}
-                </div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={teamConfig.autoAuthorMetadata}
-                onClick={() =>
-                  onSaveTeamConfig({
-                    autoAuthorMetadata: !teamConfig.autoAuthorMetadata,
-                  })
-                }
-                className={`relative w-9 h-5 rounded-full transition-colors cursor-pointer shrink-0 ${
-                  teamConfig.autoAuthorMetadata
-                    ? 'bg-[var(--accent)]'
-                    : 'bg-[var(--vsc-border-strong)]'
-                }`}
-              >
-                <span
-                  className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
-                    teamConfig.autoAuthorMetadata ? 'translate-x-4' : 'translate-x-0'
-                  }`}
-                />
-              </button>
-            </div>
-
             {teamConfig.spaceId && (
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--vsc-border)]">
                 <div>
