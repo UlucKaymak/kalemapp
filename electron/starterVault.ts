@@ -295,8 +295,9 @@ Kelime sayısı, tarihler, etiketler ve sayfaya bağlı yerel \`_assets/\` dosya
 
 **Ayarlar → Kayıtlı Vaultlar** üzerinden mevcut bir kasayı Ekip Vault'una dönüştürebilir veya paylaşılan bir Teamspace ID ile katılabilirsiniz:
 
-- **Gerçek Zamanlı Eşzamanlı Düzenleme:** Notlarda Yjs CRDT senkronizasyonu ve Canvas tahtalarında canlı çoklu kullanıcı imleçleri.
-- **Kriptografik Kimlik & Yetkilendirme:** Cihazınızda üretilen Ed25519 kimlik anahtarı ve \`Owner\`, \`Admin\`, \`Editor\`, \`Viewer\` rolleriyle kontrollü erişim.
+- **Gerçek Zamanlı İş Birliği:** Notları birlikte düzenleyin ve Canvas tahtalarında canlı imleçleri görün.
+- **Kendi Sunucunuzu Kurun:** İsterseniz kendi Teamspace sunucunuzu barındırın, isterseniz bir Teamspace ID ile mevcut bir sunucuya bağlanın.
+- **Rol Tabanlı Erişim:** \`Owner\`, \`Admin\`, \`Editor\` ve \`Viewer\` rolleriyle çalışma alanınızı kimin görüntüleyip düzenleyebileceğini kolayca yönetin.
 
 ## Çalışma Alanı Düzeni
 
@@ -539,8 +540,9 @@ Track word counts, timestamps, tags, and local \`_assets/\` attachments at a gla
 
 Convert any vault into a Team Vault or join via Teamspace ID from **Settings → Saved Vaults**:
 
-- **Real-Time Collaboration:** Live Yjs CRDT note editing and real-time multi-user cursors on Canvas boards.
-- **Cryptographic Identity & RBAC:** Device-generated Ed25519 keys with \`Owner\`, \`Admin\`, \`Editor\`, and \`Viewer\` roles.
+- **Real-Time Collaboration:** Edit notes together and see live cursors on Canvas boards.
+- **Self-Hosted or Shared Servers:** Run your own Teamspace server—or connect to a team's server using a Teamspace ID.
+- **Role-Based Access:** Manage who can view, edit, or administer your workspace with \`Owner\`, \`Admin\`, \`Editor\`, and \`Viewer\` roles.
 
 ## Workspace Layout
 
