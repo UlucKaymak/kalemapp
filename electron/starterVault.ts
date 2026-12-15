@@ -1,4 +1,5 @@
 import type { BasePropertyDef, NoteSummary, ResolvedLocale } from '../shared/types';
+import { MET_MUSEUM_TOP_100 } from '../src/components/editor/metMuseumCovers';
 
 export interface StarterFile {
   relativePath: string;
@@ -111,8 +112,18 @@ function todayIsoDate(): string {
   return `${year}-${month}-${day}`;
 }
 
+function pickRandomMetCoverUrls(count: number): string[] {
+  const pool = [...MET_MUSEUM_TOP_100];
+  for (let i = pool.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, count).map((item) => item.imageUrl);
+}
+
 export function getStarterVaultFiles(locale: ResolvedLocale = 'en'): StarterFile[] {
   const created = todayIsoDate();
+  const covers = pickRandomMetCoverUrls(4);
 
   if (locale === 'tr') {
     return [
@@ -121,6 +132,7 @@ export function getStarterVaultFiles(locale: ResolvedLocale = 'en'): StarterFile
         content: `---
 title: Hoş Geldiniz
 icon: pen-line
+cover: ${covers[0]}
 created: ${created}
 ---
 
@@ -139,6 +151,7 @@ Başlamak için **Rehber** klasörüne göz atın:
         content: `---
 title: Nasıl Kullanılır
 icon: compass
+cover: ${covers[1]}
 created: ${created}
 ---
 
@@ -183,6 +196,7 @@ Bu klasör, Kalemlique'i hızlıca tanımanız için hazırlanmış küçük bir
         content: `---
 title: Kalemlique Rehberi
 icon: sparkles
+cover: ${covers[2]}
 created: ${created}
 ---
 
@@ -233,6 +247,7 @@ Devam etmek için: [[Nasıl Kullanılır]] · [[Markdown Rehberi]]
         content: `---
 title: Markdown Rehberi
 icon: book-open
+cover: ${covers[3]}
 created: ${created}
 ---
 
@@ -325,6 +340,7 @@ Devam etmek için: [[Nasıl Kullanılır]] · [[Kalemlique Rehberi]]
       content: `---
 title: Welcome
 icon: pen-line
+cover: ${covers[0]}
 created: ${created}
 ---
 
@@ -343,6 +359,7 @@ Explore the **Guide** folder to get started:
       content: `---
 title: How to Use
 icon: compass
+cover: ${covers[1]}
 created: ${created}
 ---
 
@@ -387,6 +404,7 @@ This folder is a compact usage wiki designed to help you get comfortable with Ka
       content: `---
 title: Kalemlique Guide
 icon: sparkles
+cover: ${covers[2]}
 created: ${created}
 ---
 
@@ -437,6 +455,7 @@ Continue reading: [[How to Use]] · [[Markdown Guide]]
       content: `---
 title: Markdown Guide
 icon: book-open
+cover: ${covers[3]}
 created: ${created}
 ---
 
