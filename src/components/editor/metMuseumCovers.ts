@@ -13,7 +13,7 @@ export interface MetMuseumCover {
 }
 
 export const MET_COVER_CATEGORIES: { id: MetCoverCategory; label: string; labelEn: string }[] = [
-  { id: 'all', label: 'Tümü (100)', labelEn: 'All (100)' },
+  { id: 'all', label: 'Tümü', labelEn: 'All' },
   { id: 'impressionism', label: 'Empresyonizm', labelEn: 'Impressionism' },
   { id: 'european', label: 'Avrupa Klasikleri', labelEn: 'European Classics' },
   { id: 'american', label: 'Amerikan', labelEn: 'American' },

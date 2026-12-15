@@ -135,8 +135,8 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
     >
-      {/* Top Tabs + Shuffle & Clear */}
-      <div className="flex items-center justify-between gap-2 px-3 pt-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/40">
+      {/* Top Tabs + Remove */}
+      <div className="flex items-center justify-between gap-2 px-3 pt-1.5 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50">
         <div className="flex items-center gap-1 min-w-0">
           {(
             [
@@ -165,84 +165,85 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
           })}
         </div>
 
-        <div className="flex items-center gap-1 mb-1.5 shrink-0">
-          {tab === 'met' && (
-            <button
-              type="button"
-              onClick={pickRandomMet}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium whitespace-nowrap text-[var(--text-secondary)] hover:text-[var(--accent)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-              title={isEn ? 'Pick a random artwork from The Met collection' : 'The Met koleksiyonundan rastgele eser seç'}
-            >
-              <Shuffle size={11.5} />
-              <span>{isEn ? 'Random' : 'Rastgele'}</span>
-            </button>
-          )}
-          {onClear && currentCover && (
-            <button
-              type="button"
-              onClick={onClear}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium whitespace-nowrap text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-soft)] transition cursor-pointer outline-none"
-              title={isEn ? 'Remove cover' : 'Kapağı kaldır'}
-            >
-              <RotateCcw size={10.5} />
-              <span>{isEn ? 'Remove' : 'Kaldır'}</span>
-            </button>
-          )}
-        </div>
+        {onClear && currentCover && (
+          <button
+            type="button"
+            onClick={onClear}
+            className="inline-flex items-center gap-1 px-2 py-1 mb-1 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-soft)] transition cursor-pointer outline-none"
+            title={isEn ? 'Remove cover' : 'Kapağı kaldır'}
+          >
+            <RotateCcw size={10.5} />
+            <span>{isEn ? 'Remove' : 'Kaldır'}</span>
+          </button>
+        )}
       </div>
 
       {/* TAB 1: The Metropolitan Museum of Art — Top 100 Masterpieces */}
       {tab === 'met' && (
-        <div className="p-3 space-y-2.5">
-          {/* Search Bar */}
-          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus-within:border-[var(--accent)] bg-[var(--vsc-bg)]/60 transition-colors">
-            <Search size={12.5} className="text-[var(--text-muted)] shrink-0" />
-            <input
-              ref={searchRef}
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={
-                isEn
-                  ? 'Search artwork, artist, or year (Van Gogh, Monet, Hokusai...)'
-                  : 'Eser, sanatçı veya yıl ara (Van Gogh, Monet, Hokusai...)'
-              }
-              className="flex-1 min-w-0 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
-            />
-            {query && (
+        <div className="flex flex-col">
+          {/* Search + Random + Category Filters */}
+          <div className="px-3 pt-3 pb-2 space-y-2 border-b border-[var(--vsc-border)]/70">
+            <div className="flex items-center gap-1.5">
+              <div className="flex-1 flex items-center gap-2 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus-within:border-[var(--accent)] bg-[var(--vsc-bg)]/60 transition-colors">
+                <Search size={12.5} className="text-[var(--text-muted)] shrink-0" />
+                <input
+                  ref={searchRef}
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={
+                    isEn
+                      ? 'Search artwork, artist, or year...'
+                      : 'Eser, sanatçı veya yıl ara...'
+                  }
+                  className="flex-1 min-w-0 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery('')}
+                    className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none transition"
+                  >
+                    <X size={11.5} />
+                  </button>
+                )}
+              </div>
+
               <button
                 type="button"
-                onClick={() => setQuery('')}
-                className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none transition"
+                onClick={pickRandomMet}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[11px] font-medium whitespace-nowrap shrink-0 text-[var(--text-secondary)] transition cursor-pointer outline-none"
+                title={isEn ? 'Pick a random artwork' : 'Rastgele eser seç'}
               >
-                <X size={11.5} />
+                <Shuffle size={11.5} />
+                <span>{isEn ? 'Random' : 'Rastgele'}</span>
               </button>
-            )}
+            </div>
+
+            {/* Category Filter Pills */}
+            <div className="flex items-center flex-wrap gap-1">
+              {MET_COVER_CATEGORIES.map((cat) => {
+                const active = category === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setCategory(cat.id)}
+                    className={`px-2 py-1 rounded-md text-[11px] font-medium whitespace-nowrap transition cursor-pointer outline-none ${
+                      active
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                    }`}
+                  >
+                    {isEn ? cat.labelEn : cat.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Category Filter Pills (wrap cleanly, no horizontal scrollbar) */}
-          <div className="flex items-center flex-wrap gap-1">
-            {MET_COVER_CATEGORIES.map((cat) => {
-              const active = category === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setCategory(cat.id)}
-                  className={`px-2 py-1 rounded-md text-[11px] font-medium whitespace-nowrap transition cursor-pointer outline-none ${
-                    active
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-                  }`}
-                >
-                  {isEn ? cat.labelEn : cat.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* 3-Column Artwork Grid */}
-          <div className="max-h-[284px] overflow-y-auto pr-1">
+          {/* 3-Column Museum Gallery Grid */}
+          <div className="max-h-[296px] overflow-y-auto px-3 py-2.5">
             {filteredArtworks.length === 0 ? (
               <div className="py-10 text-center text-xs text-[var(--text-muted)]">
                 {isEn ? 'No matching artworks found.' : 'Eşleşen eser bulunamadı.'}
@@ -261,29 +262,31 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
                       type="button"
                       onClick={() => onSelect(art.imageUrl)}
                       title={`${art.title} — ${art.artist}${displayDate ? ` (${displayDate})` : ''}`}
-                      className={`group relative h-[82px] rounded-md overflow-hidden border bg-[var(--vsc-sidebar-bg)] text-left cursor-pointer transition outline-none ${
+                      className={`group relative flex flex-col rounded-md overflow-hidden border bg-[var(--vsc-sidebar-bg)] text-left cursor-pointer transition outline-none ${
                         isActive
                           ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/60'
                           : 'border-[var(--vsc-border)] hover:border-[var(--accent)]/80'
                       }`}
                     >
-                      <img
-                        src={art.thumbUrl}
-                        alt={art.title}
-                        loading="lazy"
-                        decoding="async"
-                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      />
-                      {isActive && (
-                        <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center shadow-sm">
-                          <Check size={10} strokeWidth={2.5} />
-                        </span>
-                      )}
-                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent px-2 pt-5 pb-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                        <div className="text-[10px] font-medium text-white truncate leading-tight">
+                      <div className="relative w-full h-[74px] overflow-hidden bg-[var(--vsc-bg)]">
+                        <img
+                          src={art.thumbUrl}
+                          alt={art.title}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                        {isActive && (
+                          <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center shadow-sm">
+                            <Check size={10} strokeWidth={2.5} />
+                          </span>
+                        )}
+                      </div>
+                      <div className="px-2 py-1.5 w-full bg-[var(--vsc-sidebar-bg)]">
+                        <div className="text-[10.5px] font-medium text-[var(--text-primary)] truncate leading-tight">
                           {art.title}
                         </div>
-                        <div className="text-[9px] text-white/75 truncate leading-tight mt-0.5">
+                        <div className="text-[9.5px] text-[var(--text-muted)] truncate leading-tight mt-0.5">
                           {art.artist}
                         </div>
                       </div>
@@ -294,7 +297,7 @@ export const CoverPickerPopover: React.FC<CoverPickerPopoverProps> = ({
             )}
           </div>
 
-          <div className="flex items-center justify-between text-[10.5px] text-[var(--text-muted)] pt-2 px-0.5 border-t border-[var(--vsc-border)]">
+          <div className="flex items-center justify-between text-[10.5px] text-[var(--text-muted)] px-3 py-2 border-t border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/40">
             <span>The Metropolitan Museum of Art · Open Access (CC0)</span>
             <span className="font-mono-code text-[var(--text-secondary)]">
               {isEn
