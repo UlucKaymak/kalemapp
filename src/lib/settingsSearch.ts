@@ -61,6 +61,15 @@ export function buildSettingsSearchEntries(options: {
       keywords: 'language dil turkce english auto locale ceviri',
     },
     {
+      id: 'wb.useTabsForPages',
+      category: 'workbench',
+      title: isEn ? 'Use tabs for pages' : 'Sayfalar için sekme kullan',
+      description: isEn
+        ? 'Render each H1 heading in a Markdown page as a Settings-style tab.'
+        : 'Markdown sayfasındaki her H1 başlığını Ayarlar tarzı bir sekme olarak gösterir.',
+      keywords: 'tabs h1 heading pages markdown sekme baslik sayfa',
+    },
+    {
       id: 'wb.appearance',
       category: 'workbench',
       title: isEn ? 'Appearance Mode' : 'Görünüm Modu',
