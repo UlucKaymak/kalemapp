@@ -867,6 +867,12 @@ describe('Kalem Pro Base Column Calculations', () => {
 
   it('seeds a default vault with a concise welcome note and a usage wiki folder per locale', async () => {
     const enStarter = getStarterVaultFiles('en');
+    const enWinStarter = getStarterVaultFiles('en', { isMac: false });
+    expect(enWinStarter.every((f) => !/[⌘⇧⌥]/.test(f.content))).toBe(true);
+    expect(enWinStarter[0].content).toContain('Ctrl+N');
+    const trWinStarter = getStarterVaultFiles('tr', { isMac: false });
+    expect(trWinStarter.every((f) => !/[⌘⇧⌥]/.test(f.content))).toBe(true);
+    expect(trWinStarter[0].content).toContain('Ctrl+N');
     expect(enStarter.map((f) => f.relativePath)).toEqual([
       'Welcome.md',
       'Guide/How to Use.md',

@@ -121,9 +121,41 @@ function pickRandomMetCoverUrls(count: number): string[] {
   return pool.slice(0, count).map((item) => item.imageUrl);
 }
 
-export function getStarterVaultFiles(locale: ResolvedLocale = 'en'): StarterFile[] {
+function detectIsMac(override?: boolean): boolean {
+  if (typeof override === 'boolean') return override;
+  if (typeof process !== 'undefined' && typeof process.platform === 'string') {
+    return process.platform === 'darwin';
+  }
+  if (typeof navigator !== 'undefined') {
+    return /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent || '');
+  }
+  return true;
+}
+
+export function getStarterVaultFiles(
+  locale: ResolvedLocale = 'en',
+  options?: { isMac?: boolean }
+): StarterFile[] {
   const created = todayIsoDate();
   const covers = pickRandomMetCoverUrls(4);
+  const isMac = detectIsMac(options?.isMac);
+  const k = {
+    newNote: isMac ? '⌘N' : 'Ctrl+N',
+    newTab: isMac ? '⌘T' : 'Ctrl+T',
+    graph: isMac ? '⌘G' : 'Ctrl+G',
+    quickOpen: isMac ? '⌘K' : 'Ctrl+K',
+    quickOpenAlt: isMac ? '⌘P' : 'Ctrl+P',
+    find: isMac ? '⌘F' : 'Ctrl+F',
+    sidebar: isMac ? '⌘\\' : 'Ctrl+\\',
+    theme: isMac ? '⇧⌘L' : 'Ctrl+Shift+L',
+    back: isMac ? '⌘[' : 'Ctrl+[',
+    forward: isMac ? '⌘]' : 'Ctrl+]',
+    split: isMac ? '⌘⌥\\' : 'Ctrl+Alt+\\',
+    cmdPalette: isMac ? '⇧⌘P' : 'Ctrl+Shift+P',
+    ink: isMac ? '⇧⌘D' : 'Ctrl+Shift+D',
+    bottomPanel: isMac ? '⌘J' : 'Ctrl+J',
+    settings: isMac ? '⌘,' : 'Ctrl+,',
+  };
 
   if (locale === 'tr') {
     return [
@@ -147,7 +179,7 @@ Tüm belgeleriniz doğrudan diskinizde \`.md\`, \`.base\` veya \`.canvas\` dosya
 - [[Kalemlique Rehberi]] — Çalışma alanı, Bases, Canvas, Kalem Modu ve Teamspaces
 - [[Markdown Rehberi]] — Yazım biçimleri, bloklar ve canlı örnekler
 
-Yeni sayfa açmak için \`⌘N\`, yeni sekme için \`⌘T\`, blok eklemek için \`/\` kullanabilirsiniz.
+Yeni sayfa açmak için \`${k.newNote}\`, yeni sekme için \`${k.newTab}\`, blok eklemek için \`/\` kullanabilirsiniz.
 `,
       },
       {
@@ -164,10 +196,10 @@ Bu klasör, Kalemlique'i hızlıca tanımanız için hazırlanmış küçük bir
 
 ## İlk Adımlar
 
-1. **Yeni bir sayfa açın:** \`⌘N\` ile anında yeni sayfa oluşturun veya \`⌘T\` ile Başlangıç ekranını açıp \`1\` (Sayfa), \`2\` (Canvas) ya da \`3\` (Base) tuşuna basın.
+1. **Yeni bir sayfa açın:** \`${k.newNote}\` ile anında yeni sayfa oluşturun veya \`${k.newTab}\` ile Başlangıç ekranını açıp \`1\` (Sayfa), \`2\` (Canvas) ya da \`3\` (Base) tuşuna basın.
 2. **Blok ekleyin:** Herhangi bir satırda \`/\` yazarak başlık, liste, tablo, callout, toggle, sütun düzeni veya gömülü Base ekleyin.
-3. **Notları birbirine bağlayın:** \`[[\` yazarak diğer notlara çift yönlü bağlantı verin; bağlantıları görmek için **Graph View** (\`⌘G\`) görünümünü açın.
-4. **Her şeye anında ulaşın:** \`⌘K\` veya \`⌘P\` ile notlar, başlıklar ve komutlar arasında arama yapın.
+3. **Notları birbirine bağlayın:** \`[[\` yazarak diğer notlara çift yönlü bağlantı verin; bağlantıları görmek için **Graph View** (\`${k.graph}\`) görünümünü açın.
+4. **Her şeye anında ulaşın:** \`${k.quickOpen}\` veya \`${k.quickOpenAlt}\` ile notlar, başlıklar ve komutlar arasında arama yapın.
 
 > [!tip] İpucu
 > Sayfanın sağ üstündeki kaynak modu düğmesiyle istediğiniz an ham Markdown ve YAML özelliklerini doğrudan düzenleyebilirsiniz.
@@ -180,20 +212,20 @@ Bu klasör, Kalemlique'i hızlıca tanımanız için hazırlanmış küçük bir
 
 ## Temel Kısayollar
 
-| Kısayol (macOS / Win-Linux) | İşlev |
+| Kısayol | İşlev |
 |---|---|
-| \`⌘K\` / \`⌘P\` (\`Ctrl+K\` / \`Ctrl+P\`) | Hızlı Açıcı & Arama |
-| \`⌘F\` (\`Ctrl+F\`) | Sayfa İçi Bul |
-| \`⌘N\` / \`⌘T\` (\`Ctrl+N\` / \`Ctrl+T\`) | Yeni Sayfa / Yeni Sekme |
-| \`⌘\\\` (\`Ctrl+\\\`) | Sol Kenar Çubuğunu Aç / Kapat |
-| \`⇧⌘L\` (\`Ctrl+Shift+L\`) | Koyu / Açık Tema Değiştir |
-| \`⌘[\` / \`⌘]\` (\`Ctrl+[\` / \`Ctrl+]\`) | Sayfa Geçmişinde Geri / İleri |
-| \`⌘⌥\\\` (\`Ctrl+Alt+\\\`) | Editörü Yan Yana Böl (Split View) |
-| \`⇧⌘P\` (\`Ctrl+Shift+P\`) | Komut Paleti |
-| \`⌘G\` (\`Ctrl+G\`) | Graph View |
-| \`⇧⌘D\` (\`Ctrl+Shift+D\`) | Kalem Modunu Aç / Kapat |
-| \`⌘J\` (\`Ctrl+J\`) | Alt Panel (Görevler, Karalama & Vault Sağlığı) |
-| \`⌘,\` (\`Ctrl+,\`) | Ayarlar |
+| \`${k.quickOpen}\` / \`${k.quickOpenAlt}\` | Hızlı Açıcı & Arama |
+| \`${k.find}\` | Sayfa İçi Bul |
+| \`${k.newNote}\` / \`${k.newTab}\` | Yeni Sayfa / Yeni Sekme |
+| \`${k.sidebar}\` | Sol Kenar Çubuğunu Aç / Kapat |
+| \`${k.theme}\` | Koyu / Açık Tema Değiştir |
+| \`${k.back}\` / \`${k.forward}\` | Sayfa Geçmişinde Geri / İleri |
+| \`${k.split}\` | Editörü Yan Yana Böl (Split View) |
+| \`${k.cmdPalette}\` | Komut Paleti |
+| \`${k.graph}\` | Graph View |
+| \`${k.ink}\` | Kalem Modunu Aç / Kapat |
+| \`${k.bottomPanel}\` | Alt Panel (Görevler, Karalama & Vault Sağlığı) |
+| \`${k.settings}\` | Ayarlar |
 `,
       },
       {
@@ -227,7 +259,7 @@ Herhangi bir satırda \`/\` yazarak başlık, callout, toggle, tablo veya gömü
 
 - **Wikilink (\`[[Not Adı]]\`):** Otomatik olarak Geri Bağlantılar (Backlinks) oluşturur; bir notu yeniden adlandırdığınızda ona giden tüm bağlantılar vault genelinde otomatik güncellenir.
 - **Etiketler & Bahsetmeler:** Satır içi \`#etiket\` kullanın ve \`@\` yazarak tarih, Base veya ekip üyesi referansları ekleyin.
-- **Graph View (\`⌘G\`):** Tüm Vault'un veya aktif notun bağlantı haritasını etkileşimli olarak keşfedin.
+- **Graph View (\`${k.graph}\`):** Tüm Vault'un veya aktif notun bağlantı haritasını etkileşimli olarak keşfedin.
 
 ## Bases, Canvas ve Kalem Modu
 
@@ -239,7 +271,7 @@ Aynı klasördeki veya tüm Vault'taki notları **Tablo, Pano, Galeri, Liste ve 
 
 Kartlar, yapışkan notlar, diyagram şekilleri, çerçeveler, ok bağlantıları ve canlı Vault notlarıyla fikirlerinizi sonsuz bir tahtada düzenleyin.
 
-### Kalem Modu (\`⇧⌘D\`)
+### Kalem Modu (\`${k.ink}\`)
 
 Not, Base, Canvas veya Graph fark etmeksizin herhangi bir görünüm üzerinde serbest el çizimi ve fosforlu işaretleme yapın. Çizimler \`.md\` dosyalarınıza dokunmadan \`.kalem/ink/\` altında ayrı saklanır.
 
@@ -268,9 +300,9 @@ Kelime sayısı, tarihler, etiketler ve sayfaya bağlı yerel \`_assets/\` dosya
 
 ## Çalışma Alanı Düzeni
 
-- **Çoklu Sekme & Split View (\`⌘⌥\\\`):** Sekmeleri yan yana bölerek iki belgeyi aynı anda inceleyin.
+- **Çoklu Sekme & Split View (\`${k.split}\`):** Sekmeleri yan yana bölerek iki belgeyi aynı anda inceleyin.
 - **Side Peek:** Bağlantılara yan panelden hızlıca göz atın; aktif sayfanızdan kopmadan düzenleyin.
-- **Alt Panel (\`⌘J\`):** Vault genelindeki görevler, hızlı karalama alanı ve Vault sağlığı kontrolleri her zaman elinizin altındadır.
+- **Alt Panel (\`${k.bottomPanel}\`):** Vault genelindeki görevler, hızlı karalama alanı ve Vault sağlığı kontrolleri her zaman elinizin altındadır.
 
 ---
 
@@ -391,7 +423,7 @@ Every document lives directly on your disk as \`.md\`, \`.base\`, or \`.canvas\`
 - [[Kalemlique Guide]] — Workspace, Bases, Canvas, Ink Mode, and Teamspaces
 - [[Markdown Guide]] — Formatting syntax, blocks, and live examples
 
-Press \`⌘N\` for a new page, \`⌘T\` for a new tab, type \`/\` to insert blocks.
+Press \`${k.newNote}\` for a new page, \`${k.newTab}\` for a new tab, type \`/\` to insert blocks.
 `,
     },
     {
@@ -408,10 +440,10 @@ This folder is a compact usage wiki designed to help you get comfortable with Ka
 
 ## First Steps
 
-1. **Create something new:** Press \`⌘N\` for a new page right away, or press \`⌘T\` to open the Start Page and tap \`1\` (Page), \`2\` (Canvas), or \`3\` (Base).
+1. **Create something new:** Press \`${k.newNote}\` for a new page right away, or press \`${k.newTab}\` to open the Start Page and tap \`1\` (Page), \`2\` (Canvas), or \`3\` (Base).
 2. **Insert rich blocks:** Type \`/\` on any line to insert headings, lists, tables, callouts, toggles, columns, or an embedded Base.
-3. **Connect your notes:** Type \`[[\` to link any note bidirectionally, then open **Graph View** (\`⌘G\`) to explore your knowledge network.
-4. **Jump anywhere fast:** Press \`⌘K\` or \`⌘P\` to search across notes, headings, and commands.
+3. **Connect your notes:** Type \`[[\` to link any note bidirectionally, then open **Graph View** (\`${k.graph}\`) to explore your knowledge network.
+4. **Jump anywhere fast:** Press \`${k.quickOpen}\` or \`${k.quickOpenAlt}\` to search across notes, headings, and commands.
 
 > [!tip] Tip
 > Use the Source Mode toggle in the top-right editor bar whenever you want to inspect or edit raw Markdown and YAML properties directly.
@@ -424,20 +456,20 @@ This folder is a compact usage wiki designed to help you get comfortable with Ka
 
 ## Essential Shortcuts
 
-| Shortcut (macOS / Win-Linux) | Action |
+| Shortcut | Action |
 |---|---|
-| \`⌘K\` / \`⌘P\` (\`Ctrl+K\` / \`Ctrl+P\`) | Quick Open & Search |
-| \`⌘F\` (\`Ctrl+F\`) | Find in Page |
-| \`⌘N\` / \`⌘T\` (\`Ctrl+N\` / \`Ctrl+T\`) | New Page / New Tab |
-| \`⌘\\\` (\`Ctrl+\\\`) | Toggle Left Sidebar |
-| \`⇧⌘L\` (\`Ctrl+Shift+L\`) | Toggle Dark / Light Mode |
-| \`⌘[\` / \`⌘]\` (\`Ctrl+[\` / \`Ctrl+]\`) | Back / Forward in Page History |
-| \`⌘⌥\\\` (\`Ctrl+Alt+\\\`) | Split Editor Side by Side |
-| \`⇧⌘P\` (\`Ctrl+Shift+P\`) | Command Palette |
-| \`⌘G\` (\`Ctrl+G\`) | Graph View |
-| \`⇧⌘D\` (\`Ctrl+Shift+D\`) | Toggle Ink Mode |
-| \`⌘J\` (\`Ctrl+J\`) | Bottom Panel (Tasks, Scratchpad & Vault Health) |
-| \`⌘,\` (\`Ctrl+,\`) | Settings |
+| \`${k.quickOpen}\` / \`${k.quickOpenAlt}\` | Quick Open & Search |
+| \`${k.find}\` | Find in Page |
+| \`${k.newNote}\` / \`${k.newTab}\` | New Page / New Tab |
+| \`${k.sidebar}\` | Toggle Left Sidebar |
+| \`${k.theme}\` | Toggle Dark / Light Mode |
+| \`${k.back}\` / \`${k.forward}\` | Back / Forward in Page History |
+| \`${k.split}\` | Split Editor Side by Side |
+| \`${k.cmdPalette}\` | Command Palette |
+| \`${k.graph}\` | Graph View |
+| \`${k.ink}\` | Toggle Ink Mode |
+| \`${k.bottomPanel}\` | Bottom Panel (Tasks, Scratchpad & Vault Health) |
+| \`${k.settings}\` | Settings |
 `,
     },
     {
@@ -471,7 +503,7 @@ Type \`/\` anywhere to insert headings, callouts, toggles, tables, or embedded B
 
 - **Wikilinks (\`[[Note Name]]\`):** Automatically populate Backlinks, and renaming a note updates every link pointing to it across your vault.
 - **Tags & Mentions:** Organize with inline \`#tag\` labels and type \`@\` to reference dates, Bases, or team members.
-- **Graph View (\`⌘G\`):** Explore global or local note connections interactively.
+- **Graph View (\`${k.graph}\`):** Explore global or local note connections interactively.
 
 ## Bases, Canvas & Ink Mode
 
@@ -483,7 +515,7 @@ Turn any folder or your entire vault into a **Table, Board, Gallery, List, or Ca
 
 Arrange cards, sticky notes, shapes, frames, connectors, and live Vault notes on an infinite visual board.
 
-### Ink Mode (\`⇧⌘D\`)
+### Ink Mode (\`${k.ink}\`)
 
 Sketch and highlight over any note, Base, Canvas, or Graph view. Drawings are stored cleanly in \`.kalem/ink/\` without touching your Markdown files.
 
@@ -512,9 +544,9 @@ Convert any vault into a Team Vault or join via Teamspace ID from **Settings →
 
 ## Workspace Layout
 
-- **Tabs & Split View (\`⌘⌥\\\`):** Open multiple documents and work side by side.
+- **Tabs & Split View (\`${k.split}\`):** Open multiple documents and work side by side.
 - **Side Peek:** Preview and edit linked notes in a slide-over panel without leaving your current page.
-- **Bottom Panel (\`⌘J\`):** Keep vault-wide Tasks, Scratchpad, and Vault Health one click away.
+- **Bottom Panel (\`${k.bottomPanel}\`):** Keep vault-wide Tasks, Scratchpad, and Vault Health one click away.
 
 ---
 
