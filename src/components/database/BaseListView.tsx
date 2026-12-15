@@ -8,10 +8,12 @@ import type {
   NoteSummary,
 } from '@shared/types';
 import {
+  FOLDER_GROUP_KEY,
   buildBaseHierarchy,
   computeOptionRenameNotePatches,
   computeSubItemProgress,
   getNoteRelationRef,
+  getRecordSubfolderLabel,
   noteMatchesBase,
   renameOptionInBaseConfig,
   resolveSubItemConfig,
@@ -121,12 +123,33 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
 
   const isSearching = Boolean(searchQuery.trim());
 
+  const isFolderGrouped = view.tableGroupBy === FOLDER_GROUP_KEY;
+
   const groupProp = useMemo(() => {
-    if (!view.tableGroupBy) return null;
+    if (!view.tableGroupBy || view.tableGroupBy === FOLDER_GROUP_KEY) return null;
     return base.properties.find((p) => p.key === view.tableGroupBy) || null;
   }, [base.properties, view.tableGroupBy]);
 
   const groupedSections = useMemo(() => {
+    if (isFolderGrouped) {
+      const order: { value: string; color: string }[] = [];
+      const buckets = new Map<string, NoteSummary[]>();
+      for (const rec of rootRecords) {
+        const subLabel = getRecordSubfolderLabel(rec, base) || EMPTY_GROUP_KEY;
+        if (!buckets.has(subLabel)) {
+          order.push({ value: subLabel, color: 'slate' });
+          buckets.set(subLabel, []);
+        }
+        buckets.get(subLabel)!.push(rec);
+      }
+      order.sort((a, b) => {
+        if (a.value === EMPTY_GROUP_KEY) return -1;
+        if (b.value === EMPTY_GROUP_KEY) return 1;
+        return a.value.localeCompare(b.value);
+      });
+      return order.map((b) => ({ ...b, items: buckets.get(b.value) || [] }));
+    }
+
     if (!groupProp) return null;
     const order: { value: string; color: string }[] = [];
     const buckets = new Map<string, NoteSummary[]>();
@@ -164,7 +187,7 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
     return order
       .map((b) => ({ ...b, items: buckets.get(b.value) || [] }))
       .filter((g) => g.items.length > 0);
-  }, [groupProp, rootRecords]);
+  }, [isFolderGrouped, groupProp, rootRecords, base]);
 
   useEffect(() => {
     if (!activeEditingId || !groupedSections) return;

@@ -8,6 +8,7 @@ import type {
   NoteSummary,
 } from '@shared/types';
 import {
+  FOLDER_GROUP_KEY,
   applyBaseFiltersAndSorts,
   buildNewRecordFromFilters,
   getBaseSourceFolder,
@@ -48,6 +49,7 @@ import { useI18n } from '@/lib/i18n';
 import {
   ChevronLeft,
   ChevronRight,
+  Folder,
   GripVertical,
   Image as ImageIcon,
   LayoutGrid,
@@ -1011,8 +1013,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 />
 
                 {/* Group By selector for Table & List view (custom Notion popover) */}
-                {(activeView.type === 'table' || activeView.type === 'list') &&
-                  groupableProps.length > 0 && (
+                {(activeView.type === 'table' || activeView.type === 'list') && (
                   <BaseDropdownSelect
                     value={activeView.tableGroupBy || ''}
                     placeholder={isEn ? 'Group' : 'Grupla'}
@@ -1022,6 +1023,11 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     title={isEn ? 'Group rows' : 'Satırları grupla'}
                     options={[
                       { value: '', label: isEn ? 'No grouping' : 'Gruplama yok' },
+                      {
+                        value: FOLDER_GROUP_KEY,
+                        label: isEn ? 'Subfolder' : 'Alt Klasör',
+                        icon: <Folder size={11} />,
+                      },
                       ...groupableProps.map((p) => ({
                         value: p.key,
                         label: p.label,

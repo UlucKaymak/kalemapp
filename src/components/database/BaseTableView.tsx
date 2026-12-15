@@ -9,6 +9,7 @@ import type {
   NoteSummary,
 } from '@shared/types';
 import {
+  FOLDER_GROUP_KEY,
   buildBaseHierarchy,
   canReparentRecord,
   collectSubtreeRecords,
@@ -16,6 +17,7 @@ import {
   computeOptionRenameNotePatches,
   computeSubItemProgress,
   getNoteRelationRef,
+  getRecordSubfolderLabel,
   isStatusOptionFinished,
   noteMatchesBase,
   renameOptionInBaseConfig,
@@ -357,12 +359,36 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   };
 
   // Optional Table Grouping (e.g. Group by Status, Priority, Project)
+  const isFolderGrouped = view.tableGroupBy === FOLDER_GROUP_KEY;
+
   const tableGroupProp = useMemo(() => {
-    if (!view.tableGroupBy) return null;
+    if (!view.tableGroupBy || view.tableGroupBy === FOLDER_GROUP_KEY) return null;
     return base.properties.find((p) => p.key === view.tableGroupBy) || null;
   }, [base.properties, view.tableGroupBy]);
 
   const allGroupedSections = useMemo(() => {
+    if (isFolderGrouped) {
+      const bucketOrder: { value: string; color: string }[] = [];
+      const buckets = new Map<string, NoteSummary[]>();
+      for (const rec of rootRecords) {
+        const subLabel = getRecordSubfolderLabel(rec, base) || EMPTY_GROUP_KEY;
+        if (!buckets.has(subLabel)) {
+          bucketOrder.push({ value: subLabel, color: 'slate' });
+          buckets.set(subLabel, []);
+        }
+        buckets.get(subLabel)!.push(rec);
+      }
+      bucketOrder.sort((a, b) => {
+        if (a.value === EMPTY_GROUP_KEY) return -1;
+        if (b.value === EMPTY_GROUP_KEY) return 1;
+        return a.value.localeCompare(b.value);
+      });
+      return bucketOrder.map((b) => ({
+        ...b,
+        items: buckets.get(b.value) || [],
+      }));
+    }
+
     if (!tableGroupProp) return null;
 
     const bucketOrder: { value: string; color: string }[] = [];
@@ -402,7 +428,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
       ...b,
       items: buckets.get(b.value) || [],
     }));
-  }, [tableGroupProp, rootRecords]);
+  }, [isFolderGrouped, tableGroupProp, rootRecords, base]);
 
   const emptyGroupSectionCount = useMemo(
     () => (allGroupedSections ? allGroupedSections.filter((g) => g.items.length === 0).length : 0),

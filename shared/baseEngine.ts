@@ -62,6 +62,21 @@ export function noteMatchesBase(
   return note.folder === target || note.folder.startsWith(`${target}/`);
 }
 
+export const FOLDER_GROUP_KEY = '__folder';
+
+export function getRecordSubfolderLabel(
+  note: Pick<NoteSummary, 'folder'>,
+  base: Pick<BaseConfig, 'id' | 'sourceFolder'>
+): string {
+  const src = getBaseSourceFolder(base);
+  if (!src) return note.folder || '';
+  if (note.folder === src) return '';
+  if (note.folder.startsWith(`${src}/`)) {
+    return note.folder.slice(src.length + 1);
+  }
+  return note.folder;
+}
+
 export interface RelationFilterOption {
   value: string;
   label: string;
