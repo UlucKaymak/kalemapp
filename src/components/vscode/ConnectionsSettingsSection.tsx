@@ -1,5 +1,4 @@
 import React from 'react';
-import { Plug } from 'lucide-react';
 import type { ResolvedLocale } from '@shared/types';
 import { GoogleCalendarSettingsSection } from './GoogleCalendarSettingsSection';
 import { GoogleDriveSettingsSection } from './GoogleDriveSettingsSection';
@@ -11,26 +10,10 @@ interface ConnectionsSettingsSectionProps {
 export const ConnectionsSettingsSection: React.FC<
   ConnectionsSettingsSectionProps
 > = ({ locale }) => {
-  const isEn = locale === 'en';
-
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="flex items-center gap-2.5">
-          <Plug size={18} className="text-[var(--accent)] shrink-0" />
-          <span>Connections</span>
-        </h2>
-        <p className="text-xs text-[var(--text-muted)] mt-1">
-          {isEn
-            ? 'Connect external calendars, apps, and services to your Kalemlique workspace.'
-            : 'Harici takvimleri, uygulamaları ve servisleri Kalemlique çalışma alanınıza bağlayın.'}
-        </p>
-      </div>
-
-      <div className="space-y-4">
-        <GoogleCalendarSettingsSection locale={locale} embedded />
-        <GoogleDriveSettingsSection locale={locale} />
-      </div>
+    <div className="space-y-8">
+      <GoogleCalendarSettingsSection locale={locale} embedded />
+      <GoogleDriveSettingsSection locale={locale} />
     </div>
   );
 };

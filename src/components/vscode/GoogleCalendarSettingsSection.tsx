@@ -183,22 +183,18 @@ export const GoogleCalendarSettingsSection: React.FC<
           <span>{isEn ? 'Checking connection...' : 'Bağlantı kontrol ediliyor...'}</span>
         </div>
       ) : (
-        <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-4 space-y-4">
+        <div className="space-y-4">
           {embedded && (
-            <div className="flex items-start gap-2.5 border-b border-[var(--vsc-border)] pb-3">
-              <div className="mt-0.5 p-1.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)]">
-                <Calendar size={16} />
-              </div>
-              <div className="min-w-0">
-                <h3 className="text-xs font-semibold text-[var(--text-primary)]">
-                  Google Calendar
-                </h3>
-                <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                  {isEn
-                    ? 'Free two-way sync with any Base Calendar view (personal vaults & teamspaces).'
-                    : 'Base Takvim görünümleriyle ücretsiz iki yönlü senkronizasyon (kişisel kasalar ve takım alanları).'}
-                </p>
-              </div>
+            <div className="space-y-1">
+              <h2 className="flex items-center gap-2.5">
+                <Calendar size={18} className="text-[var(--accent)] shrink-0" />
+                <span>Google Calendar</span>
+              </h2>
+              <p className="text-[13px] text-[var(--text-secondary)] leading-snug">
+                {isEn
+                  ? 'Free two-way sync with any Base Calendar view (personal vaults & teamspaces).'
+                  : 'Base Takvim görünümleriyle ücretsiz iki yönlü senkronizasyon (kişisel kasalar ve takım alanları).'}
+              </p>
             </div>
           )}
           <div className="flex items-center justify-between gap-3 flex-wrap">

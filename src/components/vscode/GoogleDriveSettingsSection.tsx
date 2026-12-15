@@ -98,21 +98,17 @@ export const GoogleDriveSettingsSection: React.FC<
   };
 
   return (
-    <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-4 space-y-4">
-      <div className="flex items-start gap-2.5 border-b border-[var(--vsc-border)] pb-3">
-        <div className="mt-0.5 p-1.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)]">
-          <HardDrive size={16} />
-        </div>
-        <div className="min-w-0">
-          <h3 className="text-xs font-semibold text-[var(--text-primary)]">
-            Google Drive (Shared Drives)
-          </h3>
-          <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
-            {isEn
-              ? 'Browse team Shared Drives and insert Google Drive links directly into your notes without downloading files.'
-              : "Ekip Ortak Drive'larınıza göz atın ve dosyaları indirmeden doğrudan notlarınıza Google Drive linki ekleyin."}
-          </p>
-        </div>
+    <div className="space-y-4">
+      <div className="space-y-1">
+        <h2 className="flex items-center gap-2.5">
+          <HardDrive size={18} className="text-[var(--accent)] shrink-0" />
+          <span>Google Drive (Shared Drives)</span>
+        </h2>
+        <p className="text-[13px] text-[var(--text-secondary)] leading-snug">
+          {isEn
+            ? 'Browse team Shared Drives and insert Google Drive links directly into your notes without downloading files.'
+            : "Ekip Ortak Drive'larınıza göz atın ve dosyaları indirmeden doğrudan notlarınıza Google Drive linki ekleyin."}
+        </p>
       </div>
 
       {loading ? (
