@@ -1733,11 +1733,11 @@ function createBrowserFallbackAPI(): KalemAPI {
         cur = null;
       }
       const now = Date.now();
-      const displayName = payload.displayName.trim() || cur?.displayName || 'Kalemlique User';
+      const displayName = payload.displayName.trim() || cur?.displayName || 'Kalem Quill';
       const username =
         slugifyHandle(payload.username?.trim() || displayName) ||
         cur?.username ||
-        'kalemuser';
+        'kalemquill';
       const next: LocalUserProfile = {
         userId:
           cur?.userId ||
@@ -2103,8 +2103,8 @@ function createBrowserFallbackAPI(): KalemAPI {
         ? (JSON.parse(raw) as LocalUserProfile)
         : {
             userId: `usr_${Math.random().toString(36).slice(2, 10)}`,
-            username: 'kalemuser',
-            displayName: 'Kalemlique User',
+            username: 'kalemquill',
+            displayName: 'Kalem Quill',
             color: 'terracotta',
             createdAt: now,
             updatedAt: now,

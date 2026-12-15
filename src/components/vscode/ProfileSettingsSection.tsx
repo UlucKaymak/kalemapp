@@ -113,8 +113,12 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
   const isEn = locale === 'en';
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [displayName, setDisplayName] = useState(userProfile?.displayName || '');
-  const [username, setUsername] = useState(userProfile?.username || '');
+  const [displayName, setDisplayName] = useState(
+    userProfile?.displayName || 'Kalem Quill'
+  );
+  const [username, setUsername] = useState(
+    userProfile?.username || 'kalemquill'
+  );
   const [color, setColor] = useState(userProfile?.color || 'terracotta');
   const [avatar, setAvatar] = useState(userProfile?.avatar || '');
   const [saving, setSaving] = useState(false);
@@ -143,8 +147,8 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
 
   useEffect(() => {
     if (!userProfile) return;
-    setDisplayName(userProfile.displayName);
-    setUsername(userProfile.username);
+    setDisplayName(userProfile.displayName || 'Kalem Quill');
+    setUsername(userProfile.username || 'kalemquill');
     setColor(userProfile.color || 'terracotta');
     setAvatar(userProfile.avatar || '');
   }, [userProfile]);
@@ -163,7 +167,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
   const discriminator =
     deviceIdentity?.discriminator ||
     (effectiveUserId ? deriveUserDiscriminator(effectiveUserId) : '0000');
-  const activeUsername = username || userProfile?.username || '';
+  const activeUsername = username || userProfile?.username || 'kalemquill';
   const discordTag = activeUsername
     ? formatDiscordUserTag(activeUsername, effectiveUserId)
     : '';
@@ -372,7 +376,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
           >
             <MemberAvatar
               member={{
-                name: displayName || userProfile?.displayName || '?',
+                name: displayName || userProfile?.displayName || 'Kalem Quill',
                 color,
                 avatar: avatar || undefined,
                 status: 'active',
@@ -403,7 +407,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
             >
               {displayName.trim() ||
                 userProfile?.displayName ||
-                (isEn ? 'New User' : 'Yeni Kullanıcı')}
+                'Kalem Quill'}
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
@@ -457,7 +461,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
               type="text"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              placeholder={isEn ? 'e.g. Alex Rivera' : 'örn. Uluç Kaymak'}
+              placeholder={isEn ? 'e.g. Kalem Quill' : 'örn. Kalem Quill'}
               className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none"
             />
           </div>
@@ -471,7 +475,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(sanitizeUsernameInput(e.target.value))}
-                placeholder="uluckaymak"
+                placeholder="kalemquill"
                 autoComplete="off"
                 spellCheck={false}
                 className="w-full pl-2.5 pr-14 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] font-mono-code text-xs text-[var(--text-primary)] outline-none"
@@ -556,7 +560,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
                     color: activeColorStyle.textOnDot || '#ffffff',
                   }}
                 >
-                  {displayName.trim() || userProfile?.displayName || 'User'}
+                  {displayName.trim() || userProfile?.displayName || 'Kalem Quill'}
                 </span>
               </span>
             </div>

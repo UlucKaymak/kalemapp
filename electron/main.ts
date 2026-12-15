@@ -362,8 +362,8 @@ async function getOrCreateLocalUserProfile(): Promise<LocalUserProfile> {
   const now = Date.now();
   return {
     userId: '',
-    username: '',
-    displayName: '',
+    username: 'kalemquill',
+    displayName: 'Kalem Quill',
     color: 'terracotta',
     createdAt: now,
     updatedAt: now,
@@ -376,9 +376,9 @@ async function saveLocalUserProfile(
   const { seed } = await getOrCreateEd25519Seed();
   const derived = deriveEd25519FromSeed(seed);
   const current = await readStoredLocalUserProfile();
-  const displayName = payload.displayName.trim() || current?.displayName || '';
+  const displayName = payload.displayName.trim() || current?.displayName || 'Kalem Quill';
   const username =
-    slugifyHandle(payload.username?.trim() || displayName) || current?.username || '';
+    slugifyHandle(payload.username?.trim() || displayName) || current?.username || 'kalemquill';
   const now = Date.now();
   const next: LocalUserProfile = {
     userId: derived.userId,
@@ -682,8 +682,8 @@ async function ensureEd25519Profile(): Promise<{
     return {
       profile: {
         userId: derived.userId,
-        username: '',
-        displayName: '',
+        username: 'kalemquill',
+        displayName: 'Kalem Quill',
         color: 'terracotta',
         createdAt: now,
         updatedAt: now,

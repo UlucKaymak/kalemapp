@@ -4618,7 +4618,7 @@ export const App: React.FC = () => {
       userProfile?.displayName ||
       vaultIdentity.member?.name ||
       effectiveAuthorHandle ||
-      'Member';
+      'Kalem Quill';
     const color =
       userProfile?.color ||
       vaultIdentity.member?.color ||
