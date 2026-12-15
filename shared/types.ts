@@ -38,7 +38,7 @@ export interface VaultProfile {
   lastOpenedAt: number;
 }
 
-export type BaseViewType = 'table' | 'board' | 'gallery' | 'list' | 'calendar';
+export type BaseViewType = 'table' | 'board' | 'gallery' | 'list' | 'calendar' | 'panel';
 
 export type BasePropertyType =
   | 'text'
@@ -421,10 +421,30 @@ export interface MissingAssetEntry {
   assetPath: string;
 }
 
-export type CanvasNodeType = 'text' | 'file' | 'group' | 'shape' | 'link' | 'image';
+export type CanvasNodeType = 'text' | 'file' | 'group' | 'shape' | 'link' | 'image' | 'tabs';
 export type CanvasEdgeSide = 'top' | 'right' | 'bottom' | 'left';
 export type CanvasShapeKind = 'rect' | 'rounded' | 'diamond' | 'pill' | 'circle';
 export type CanvasColorCode = 'default' | '1' | '2' | '3' | '4' | '5' | '6';
+export type CanvasTabsLayout = 'auto' | 'sidebar' | 'topbar';
+export type CanvasTabRowControl = 'toggle' | 'select' | 'text' | 'number';
+
+export interface CanvasTabRow {
+  id: string;
+  label: string;
+  desc?: string;
+  control: CanvasTabRowControl;
+  value?: string | number | boolean;
+  options?: string[];
+}
+
+export interface CanvasTabItem {
+  id: string;
+  title: string;
+  icon?: string;
+  kind: 'markdown' | 'rows';
+  content?: string;
+  rows?: CanvasTabRow[];
+}
 
 export interface ImageCropRect {
   x: number; // left % (0..100)
@@ -454,6 +474,10 @@ export interface CanvasNode {
   caption?: string;
   // group (Miro Frame / Obsidian Group)
   label?: string;
+  // tabs (Settings-style tabbed panel node)
+  title?: string;
+  layout?: CanvasTabsLayout;
+  tabs?: CanvasTabItem[];
 }
 
 export interface CanvasEdge {

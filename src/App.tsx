@@ -5338,13 +5338,18 @@ export const App: React.FC = () => {
                   <CanvasView
                     canvas={activeCanvas}
                     allNotes={vault.notes}
+                    allBases={vault.bases}
                     mode={editorMode}
                     inkActive={primaryInkActive}
                     onSetInkActive={setPrimaryInkActive}
                     onSave={handleSaveCanvas}
                     onRename={handleRenameCanvas}
                     onOpenNote={openPeekNote}
+                    onOpenBase={openDatabase}
                     onTurnIntoPage={handleNavigateWikilink}
+                    onUpdateNoteFrontmatter={handleUpdateRecordFrontmatter}
+                    onCreateDatabaseRecord={handleCreateDatabaseRecord}
+                    onUpdateBaseConfig={handleUpdateDatabaseConfig}
                   />
                 )}
 
@@ -5720,13 +5725,18 @@ export const App: React.FC = () => {
                         <CanvasView
                           canvas={splitCanvas}
                           allNotes={vault.notes}
+                          allBases={vault.bases}
                           mode={splitEditorMode}
                           inkActive={splitInkActive}
                           onSetInkActive={setSplitInkActive}
                           onSave={handleSaveCanvas}
                           onRename={handleRenameCanvas}
                           onOpenNote={openPeekNote}
+                          onOpenBase={openDatabase}
                           onTurnIntoPage={handleNavigateWikilink}
+                          onUpdateNoteFrontmatter={handleUpdateRecordFrontmatter}
+                          onCreateDatabaseRecord={handleCreateDatabaseRecord}
+                          onUpdateBaseConfig={handleUpdateDatabaseConfig}
                         />
                       )}
                       {splitTab.kind === 'file' && (() => {

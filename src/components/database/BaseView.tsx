@@ -30,6 +30,7 @@ import { BaseListView } from './BaseListView';
 import { BaseBoardView } from './BaseBoardView';
 import { BaseGalleryView } from './BaseGalleryView';
 import { BaseCalendarView } from './BaseCalendarView';
+import { BasePanelView } from './BasePanelView';
 import { BaseDropdownSelect } from './BaseDropdownSelect';
 import { PropertyTypeIcon } from './BasePropertyCell';
 import { AppIcon } from '@/components/common/AppIcon';
@@ -66,6 +67,7 @@ interface BaseViewProps {
   allBases: BaseConfig[];
   allNotes: NoteSummary[];
   mode?: 'rich' | 'source';
+  embedded?: boolean;
   inkActive?: boolean;
   readOnlyOverride?: boolean;
   onQuickAddOverride?: () => void;
@@ -90,6 +92,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
   allBases,
   allNotes,
   mode = 'rich',
+  embedded = false,
   inkActive = false,
   readOnlyOverride,
   onQuickAddOverride,
@@ -1560,6 +1563,31 @@ export const BaseView: React.FC<BaseViewProps> = ({
             }
             onChangeView={patchActiveView}
             onUpdateBaseConfig={onUpdateBaseConfig}
+          />
+        )}
+
+        {/* ---------- 6. PANEL VIEW ---------- */}
+        {activeView.type === 'panel' && (
+          <BasePanelView
+            base={base}
+            allBases={allBases}
+            allNotes={allNotes}
+            searchQuery={search}
+            view={activeView}
+            records={visibleRecords}
+            visibleProps={visibleProps}
+            readOnly={readOnly}
+            onOpenRecord={(id, e) => onOpenNote(id, e)}
+            onOpenRecordFull={openRecordFullPage}
+            onRenameRecord={canRenameRecord ? effectiveRenameNote : undefined}
+            editingRecordId={editingRecordId}
+            onEditingRecordChange={setEditingRecordId}
+            onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
+            onCreateRecord={(overrides, customTitle) =>
+              handleQuickAdd(overrides, customTitle)
+            }
+            onAddOption={handleAddOptionToProperty}
+            compact={embedded}
           />
         )}
       </div>

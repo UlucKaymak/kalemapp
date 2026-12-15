@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  BaseConfig,
   CanvasColorCode,
   CanvasData,
   CanvasDocument,
@@ -8,8 +9,11 @@ import type {
   CanvasNode,
   CanvasShapeKind,
   CanvasStroke,
+  NoteFrontmatter,
   NoteSummary,
 } from '@shared/types';
+import { BaseView } from '@/components/database/BaseView';
+import { CanvasTabsNode } from './CanvasTabsNode';
 import { isPrivateVaultPath } from '@shared/teamspace';
 import { AppIcon } from '@/components/common/AppIcon';
 import {
@@ -116,6 +120,7 @@ import {
   Rows3,
   Scissors,
   Search,
+  SlidersHorizontal,
   Spline,
   Square,
   StickyNote,
@@ -132,6 +137,7 @@ type CanvasTool =
   | 'sticky'
   | 'shape'
   | 'group'
+  | 'tabs'
   | 'note'
   | 'link'
   | 'draw';
@@ -147,13 +153,26 @@ let sharedCanvasClipboard: {
 interface CanvasViewProps {
   canvas: CanvasDocument;
   allNotes: NoteSummary[];
+  allBases?: BaseConfig[];
   mode?: 'rich' | 'source';
   inkActive?: boolean;
   onSetInkActive?: (active: boolean) => void;
   onSave: (canvasId: string, data: CanvasData) => Promise<void>;
   onRename: (canvasId: string, newName: string) => Promise<void>;
   onOpenNote: (noteId: string) => void;
+  onOpenBase?: (baseId: string) => void;
   onTurnIntoPage?: (title: string) => void;
+  onUpdateNoteFrontmatter?: (
+    noteId: string,
+    patch: Partial<NoteFrontmatter>
+  ) => Promise<void>;
+  onCreateDatabaseRecord?: (
+    folder: string,
+    title: string,
+    frontmatter: NoteFrontmatter,
+    options?: { openPeek?: boolean }
+  ) => Promise<NoteSummary | void>;
+  onUpdateBaseConfig?: (config: BaseConfig) => Promise<void>;
 }
 
 const CANVAS_COLORS: {
@@ -333,12 +352,17 @@ const SHAPE_OPTIONS: { id: CanvasShapeKind; label: string; labelEn: string }[] =
 export const CanvasView: React.FC<CanvasViewProps> = ({
   canvas,
   allNotes,
+  allBases = [],
   mode = 'rich',
   inkActive,
   onSetInkActive,
   onSave,
   onOpenNote,
+  onOpenBase,
   onTurnIntoPage,
+  onUpdateNoteFrontmatter,
+  onCreateDatabaseRecord,
+  onUpdateBaseConfig,
 }) => {
   const {
     saveAsset,
@@ -1416,13 +1440,51 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   // Create node at world coordinates
   const createNodeAt = useCallback(
     (
-      kind: 'text' | 'sticky' | 'shape' | 'group' | 'link',
+      kind: 'text' | 'sticky' | 'shape' | 'group' | 'link' | 'tabs',
       wx: number,
       wy: number
     ) => {
       if (readOnly) return;
       let node: CanvasNode;
-      if (kind === 'sticky') {
+      if (kind === 'tabs') {
+        node = {
+          id: genId('tabs'),
+          type: 'tabs',
+          x: Math.round(wx - 290),
+          y: Math.round(wy - 180),
+          width: 580,
+          height: 360,
+          color: 'default',
+          title: isEn ? 'Tabbed Panel' : 'Sekmeli Panel',
+          layout: 'auto',
+          tabs: [
+            {
+              id: 'tab_general',
+              title: isEn ? 'General' : 'Genel',
+              icon: 'info',
+              kind: 'markdown',
+              content: isEn
+                ? '### Overview\nAdd notes, checklists, or settings rows.'
+                : '### Genel Bakış\nNotlar, kontrol listeleri veya ayar satırları ekleyin.',
+            },
+            {
+              id: 'tab_settings',
+              title: isEn ? 'Settings' : 'Ayarlar',
+              icon: 'sliders',
+              kind: 'rows',
+              rows: [
+                {
+                  id: 'row_active',
+                  label: isEn ? 'Active' : 'Aktif',
+                  desc: isEn ? 'Enable this feature' : 'Bu özelliği etkinleştir',
+                  control: 'toggle',
+                  value: true,
+                },
+              ],
+            },
+          ],
+        };
+      } else if (kind === 'sticky') {
         node = {
           id: genId('sticky'),
           type: 'text',
@@ -1815,7 +1877,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       return;
     }
 
-    if (!readOnly && (tool === 'text' || tool === 'sticky' || tool === 'link')) {
+    if (!readOnly && (tool === 'text' || tool === 'sticky' || tool === 'link' || tool === 'tabs')) {
       createNodeAt(tool, world.x, world.y);
       return;
     }
@@ -2411,6 +2473,21 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     [allNotes]
   );
 
+  const baseLookup = useMemo(() => {
+    const map = new Map<string, BaseConfig>();
+    for (const b of allBases) {
+      map.set(b.id, b);
+      if (b.filePath) {
+        map.set(b.filePath, b);
+        const baseName = b.filePath.split('/').pop();
+        if (baseName && !map.has(baseName)) {
+          map.set(baseName, b);
+        }
+      }
+    }
+    return map;
+  }, [allBases]);
+
   const selectedNodes = useMemo(
     () => data.nodes.filter((n) => selectedNodeIds.includes(n.id)),
     [data.nodes, selectedNodeIds]
@@ -2611,6 +2688,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         { id: 'sticky', label: isEn ? 'Sticky Note' : 'Yapışkan Not', shortcut: 'S', Icon: StickyNote },
         { id: 'shape', label: isEn ? 'Diagram Shape' : 'Diyagram Şekli', shortcut: 'R', Icon: Square },
         { id: 'group', label: isEn ? 'Frame / Group' : 'Çerçeve / Grup', shortcut: 'G', Icon: Frame },
+        { id: 'tabs', label: isEn ? 'Tabbed Panel' : 'Sekmeli Panel', shortcut: 'P', Icon: SlidersHorizontal },
       ],
     },
     {
@@ -2941,6 +3019,14 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         disabled: readOnly,
         onClick: () => createNodeAt('group', x, y),
       },
+      {
+        id: 'add-tabs',
+        label: isEn ? 'Add Tabbed Panel' : 'Sekmeli Panel Ekle',
+        shortcut: 'P',
+        icon: <SlidersHorizontal size={12} />,
+        disabled: readOnly,
+        onClick: () => createNodeAt('tabs', x, y),
+      },
       { kind: 'divider', id: 'div-add-media' },
       {
         id: 'add-note',
@@ -3232,6 +3318,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
             const isGroup = node.type === 'group';
             const isShape = node.type === 'shape';
             const isFile = node.type === 'file';
+            const isTabs = node.type === 'tabs';
             const isLink = node.type === 'link';
             const isImage = node.type === 'image';
             const isSticky = Boolean(node.sticky);
@@ -3242,6 +3329,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
             const isDiamondShape = isShape && node.shape === 'diamond';
             const isFlatFilled = isShape || isTintedText;
             const linkedNote = isFile && node.file ? noteLookup.get(node.file) : undefined;
+            const linkedBase = isFile && node.file ? baseLookup.get(node.file) : undefined;
             const remoteSelectors = remoteSelectionByNodeId.get(node.id);
             const remoteColor = remoteSelectors?.[0]?.color;
 
@@ -3274,7 +3362,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         : 'var(--vsc-sidebar-bg)'
                       : colorMeta.bg;
 
-            const hasSurfaceBorder = isGroup || isFile || isLink || isImage;
+            const hasSurfaceBorder = isGroup || isFile || isLink || isImage || isTabs;
             const showHighlightRing =
               isSelected || isConnectTarget || isSearchHit || Boolean(remoteColor);
 
@@ -3305,7 +3393,9 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                     } else {
                       onPeekNote(linkedNote.id);
                     }
-                  } else if (!isImage && !readOnly) {
+                  } else if (isFile && linkedBase) {
+                    onOpenBase?.(linkedBase.id);
+                  } else if (!isImage && !isTabs && !readOnly) {
                     beginInlineEdit('node', node.id);
                     setSelectedNodeIds([node.id]);
                   }
@@ -3401,8 +3491,62 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   </div>
                 )}
 
-                {/* EMBEDDED VAULT NOTE CARD (Obsidian JSON Canvas file node) */}
-                {isFile && (
+                {/* EMBEDDED VAULT NOTE OR BASE CARD (Obsidian JSON Canvas file node) */}
+                {isFile && linkedBase && (
+                  <div
+                    className="w-full h-full flex flex-col overflow-hidden rounded-[2px] bg-[var(--vsc-editor-bg)]"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onWheel={(e) => e.stopPropagation()}
+                  >
+                    <div className="px-3 py-1.5 border-b border-[var(--vsc-border)] flex items-center justify-between gap-2 bg-[var(--vsc-sidebar-bg)] shrink-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <AppIcon
+                          icon={linkedBase.icon}
+                          fallback="database"
+                          size={13}
+                          className="text-[var(--text-secondary)]"
+                        />
+                        <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                          {linkedBase.name}
+                        </span>
+                      </div>
+                      {onOpenBase && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenBase(linkedBase.id);
+                          }}
+                          className="p-1 rounded-[2px] hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer outline-none"
+                          title={isEn ? 'Open Base full page' : 'Base sayfasını tam aç'}
+                        >
+                          <ExternalLink size={11} />
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                      <BaseView
+                        embedded
+                        base={linkedBase}
+                        allBases={allBases}
+                        allNotes={allNotes}
+                        readOnlyOverride={readOnly}
+                        onOpenNote={(id) => onOpenNote(id)}
+                        onUpdateNoteFrontmatter={
+                          onUpdateNoteFrontmatter || (async () => {})
+                        }
+                        onCreateRecord={
+                          onCreateDatabaseRecord || (async () => {})
+                        }
+                        onUpdateBaseConfig={
+                          onUpdateBaseConfig || (async () => {})
+                        }
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {isFile && !linkedBase && (
                   <div className="w-full h-full flex flex-col overflow-hidden rounded-[11px]">
                     <div className="px-3 py-2 border-b border-[var(--vsc-border)] flex items-center justify-between gap-2 bg-[var(--vsc-sidebar-bg)]/60 shrink-0">
                       <div className="flex items-center gap-1.5 min-w-0">
@@ -3469,6 +3613,23 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                       </div>
                     </div>
                   </div>
+                )}
+
+                {/* TABBED SETTINGS-STYLE PANEL NODE */}
+                {isTabs && (
+                  <CanvasTabsNode
+                    node={node}
+                    readOnly={readOnly}
+                    onUpdateNode={(patch) => {
+                      if (readOnly) return;
+                      commitData((prev) => ({
+                        ...prev,
+                        nodes: prev.nodes.map((n) =>
+                          n.id === node.id ? { ...n, ...patch } : n
+                        ),
+                      }));
+                    }}
+                  />
                 )}
 
                 {/* PASTED / DROPPED IMAGE CARD (with Non-Destructive Crop & Editable Caption) */}

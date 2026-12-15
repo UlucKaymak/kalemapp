@@ -471,6 +471,7 @@ export function normalizeBaseConfig(
       gallery: isTr ? 'Galeri' : 'Gallery',
       list: isTr ? 'Liste' : 'List',
       calendar: isTr ? 'Takvim' : 'Calendar',
+      panel: 'Panel',
     };
 
     views = [
