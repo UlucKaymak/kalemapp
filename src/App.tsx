@@ -5272,10 +5272,13 @@ export const App: React.FC = () => {
                   }
                 }}
               >
+                <div
+                  key={activeTabId || 'empty'}
+                  className="flex-1 flex min-w-0 min-h-0 overflow-hidden kalem-page-transition"
+                >
                 <ErrorBoundary
                   compact
                   fallbackTitle={t('error.viewTitle')}
-                  key={activeTabId || 'empty'}
                 >
                 {activeTab?.kind === 'note' && activeNote && (
                   <NoteEditor
@@ -5540,6 +5543,7 @@ export const App: React.FC = () => {
                   />
                 )}
                 </ErrorBoundary>
+                </div>
 
                 {/* Primary Pane / Drag-to-Split Drop Overlays */}
                 {paneDropZone === 'primary' && (
@@ -5652,10 +5656,13 @@ export const App: React.FC = () => {
                       handleDragTabEnd();
                     }}
                   >
+                    <div
+                      key={`split:${splitTab.id}`}
+                      className="flex-1 flex min-w-0 min-h-0 overflow-hidden kalem-page-transition"
+                    >
                     <ErrorBoundary
                       compact
                       fallbackTitle={t('error.splitTitle')}
-                      key={`split:${splitTab.id}`}
                     >
                       {splitTab.kind === 'note' && splitNote && (
                         <NoteEditor
@@ -5912,6 +5919,7 @@ export const App: React.FC = () => {
                         />
                       )}
                     </ErrorBoundary>
+                    </div>
 
                     {/* Split Pane Drop Overlay */}
                     {paneDropZone === 'split' && (

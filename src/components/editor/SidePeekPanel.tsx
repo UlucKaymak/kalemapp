@@ -90,7 +90,7 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
         width,
         boxShadow: 'var(--shadow-lg)',
       }}
-      className="h-full shrink-0 border-l border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] flex flex-col relative z-30"
+      className="h-full shrink-0 border-l border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] flex flex-col relative z-30 kalem-side-peek-enter"
     >
       {/* Left Resizable Sash */}
       <div

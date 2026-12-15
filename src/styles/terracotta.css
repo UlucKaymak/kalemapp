@@ -1676,3 +1676,45 @@ body,
   background-color: var(--accent);
   color: var(--accent-fg);
 }
+
+/* ============================================================================
+ * Snappy Page Switch & Side Peek Slide Transitions
+ * ============================================================================ */
+@keyframes kalem-page-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.kalem-page-transition {
+  animation: kalem-page-enter 500ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+
+@keyframes kalem-side-peek-slide {
+  0% {
+    opacity: 0;
+    transform: translateX(36px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.kalem-side-peek-enter {
+  animation: kalem-side-peek-slide 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kalem-page-transition,
+  .kalem-side-peek-enter {
+    animation: none;
+  }
+}
