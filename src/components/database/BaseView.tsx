@@ -105,6 +105,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
     updateInkSettings,
     reportInkStrokeCount,
     resolveAssetUrl,
+    folders: workspaceFolders,
     onOpenNote: workspaceOpenNote,
     onRenameNote: workspaceRenameNote,
     readOnly: workspaceReadOnly = false,
@@ -230,8 +231,6 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const [showCoverPicker, setShowCoverPicker] = useState(false);
   const [baseSettingsOpen, setBaseSettingsOpen] = useState(false);
-  const [titleLabelDraft, setTitleLabelDraft] = useState(base.titleLabel || '');
-  const [sourceFolderDraft, setSourceFolderDraft] = useState(base.sourceFolder || '');
   const [repositioningCover, setRepositioningCover] = useState(false);
   const [coverPosDraft, setCoverPosDraft] = useState<number>(50);
   const [coverHeightDraft, setCoverHeightDraft] = useState<number | null>(null);
@@ -278,9 +277,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
   useEffect(() => {
     setNameDraft(base.name);
     setDescDraft(base.description || '');
-    setTitleLabelDraft(base.titleLabel || '');
-    setSourceFolderDraft(base.sourceFolder || '');
-  }, [base.id, base.name, base.description, base.titleLabel, base.sourceFolder]);
+  }, [base.id, base.name, base.description]);
 
   useEffect(() => {
     if (!baseSettingsOpen) return;
@@ -346,6 +343,19 @@ export const BaseView: React.FC<BaseViewProps> = ({
       }
     );
   }, [base.views, activeViewId, isEn]);
+
+  const availableFolders = useMemo(() => {
+    const set = new Set<string>(workspaceFolders || []);
+    for (const n of allNotes) {
+      if (n.folder && !n.folder.startsWith('.')) {
+        set.add(n.folder);
+      }
+    }
+    if (base.sourceFolder && !base.sourceFolder.startsWith('.')) {
+      set.add(base.sourceFolder);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, locale));
+  }, [workspaceFolders, allNotes, base.sourceFolder, locale]);
 
   const baseNotes = useMemo(
     () => allNotes.filter((n) => noteMatchesBase(n, base)),
@@ -1019,111 +1029,133 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           )}
                         </div>
 
+                        {base.systemKind !== 'members' && (
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                              {isEn ? 'Source Folder' : 'Kaynak Klasör'}
+                            </label>
+                            <select
+                              value={base.sourceFolder || ''}
+                              onChange={(e) => {
+                                const nextFolder = e.target.value;
+                                if (nextFolder === (base.sourceFolder || '')) return;
+                                if (nextFolder) {
+                                  const existingList = base.views.find(
+                                    (v) => v.type === 'list'
+                                  );
+                                  if (existingList) {
+                                    setActiveViewId(existingList.id);
+                                    onUpdateBaseConfig({
+                                      ...base,
+                                      sourceFolder: nextFolder,
+                                      activeViewId: existingList.id,
+                                    });
+                                  } else {
+                                    const newListView: BaseViewConfig = {
+                                      id: `view-list-${Date.now()}`,
+                                      name: isEn ? 'List' : 'Liste',
+                                      type: 'list',
+                                      filters: [],
+                                      sorts: [],
+                                      hiddenProperties: [],
+                                      calculations: {},
+                                      showPageIcon: false,
+                                    };
+                                    setActiveViewId(newListView.id);
+                                    onUpdateBaseConfig({
+                                      ...base,
+                                      sourceFolder: nextFolder,
+                                      activeViewId: newListView.id,
+                                      views: [...base.views, newListView],
+                                    });
+                                  }
+                                } else {
+                                  onUpdateBaseConfig({
+                                    ...base,
+                                    sourceFolder: '',
+                                  });
+                                }
+                              }}
+                              className="w-full px-2.5 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                            >
+                              <option value="">
+                                {isEn ? 'Entire Vault' : 'Tüm Vault'}
+                              </option>
+                              {availableFolders.map((folderPath) => (
+                                <option key={folderPath} value={folderPath}>
+                                  {folderPath}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+
                         <div className="space-y-1">
                           <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-                            {isEn ? 'Title column label' : 'Başlık sütunu adı'}
+                            {isEn ? 'Group By' : 'Gruplama'}
                           </label>
-                          <input
-                            type="text"
-                            value={titleLabelDraft}
-                            onChange={(e) => setTitleLabelDraft(e.target.value)}
-                            onBlur={() => {
-                              const clean = titleLabelDraft.trim();
-                              if (clean !== (base.titleLabel || '')) {
-                                onUpdateBaseConfig({
-                                  ...base,
-                                  titleLabel: clean || undefined,
-                                });
+                          <select
+                            value={
+                              activeView.type === 'board'
+                                ? activeGroupProp?.key || ''
+                                : activeView.tableGroupBy || ''
+                            }
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (activeView.type === 'board') {
+                                if (val) patchActiveView({ groupBy: val });
+                              } else {
+                                patchActiveView({ tableGroupBy: val || undefined });
                               }
                             }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') e.currentTarget.blur();
-                            }}
-                            placeholder={isEn ? 'Title' : 'Başlık'}
                             className="w-full px-2.5 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                          />
+                          >
+                            {activeView.type !== 'board' && (
+                              <>
+                                <option value="">
+                                  {isEn ? 'No grouping' : 'Gruplama yok'}
+                                </option>
+                                <option value={FOLDER_GROUP_KEY}>
+                                  {isEn ? 'Subfolder' : 'Alt Klasör'}
+                                </option>
+                              </>
+                            )}
+                            {groupableProps.map((p) => (
+                              <option key={p.key} value={p.key}>
+                                {p.label}
+                              </option>
+                            ))}
+                          </select>
                         </div>
 
                         {base.systemKind !== 'members' && (
-                          <>
-                            <div className="space-y-1">
-                              <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-                                {isEn ? 'Source folder' : 'Kaynak klasör'}
-                              </label>
-                              <input
-                                type="text"
-                                value={sourceFolderDraft}
-                                onChange={(e) => setSourceFolderDraft(e.target.value)}
-                                onBlur={() => {
-                                  const clean = sourceFolderDraft.trim();
-                                  if (clean !== (base.sourceFolder || '')) {
-                                    onUpdateBaseConfig({
-                                      ...base,
-                                      sourceFolder: clean,
-                                    });
-                                  }
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') e.currentTarget.blur();
-                                }}
-                                placeholder={isEn ? 'Entire Vault (empty)' : 'Tüm Vault (boş)'}
-                                className="w-full px-2.5 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] font-mono-code text-[11px] outline-none focus:border-[var(--accent)]"
-                              />
-                            </div>
-
-                            <div className="space-y-1">
-                              <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-                                {isEn
-                                  ? 'Main View (Folder Sync)'
-                                  : 'Ana Görünüm (Klasör Eşitleme)'}
-                              </label>
-                              <select
-                                value={base.mainViewId || ''}
-                                onChange={(e) =>
-                                  onUpdateBaseConfig({
-                                    ...base,
-                                    mainViewId: e.target.value || undefined,
-                                  })
-                                }
-                                className="w-full px-2.5 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-                              >
-                                <option value="">
-                                  {isEn ? 'None' : 'Yok'}
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                              {isEn
+                                ? 'Main View (Folder Sync)'
+                                : 'Ana Görünüm (Klasör Eşitleme)'}
+                            </label>
+                            <select
+                              value={base.mainViewId || ''}
+                              onChange={(e) =>
+                                onUpdateBaseConfig({
+                                  ...base,
+                                  mainViewId: e.target.value || undefined,
+                                })
+                              }
+                              className="w-full px-2.5 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                            >
+                              <option value="">
+                                {isEn ? 'None' : 'Yok'}
+                              </option>
+                              {base.views.map((v) => (
+                                <option key={v.id} value={v.id}>
+                                  {v.name}
                                 </option>
-                                {base.views.map((v) => (
-                                  <option key={v.id} value={v.id}>
-                                    {v.name}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          </>
+                              ))}
+                            </select>
+                          </div>
                         )}
-
-                        <div className="pt-1 border-t border-[var(--vsc-border)] flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setBaseSettingsOpen(false);
-                              setIconPickerOpen(true);
-                            }}
-                            className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded border border-[var(--vsc-border)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer"
-                          >
-                            <Smile size={12} />
-                            <span>{isEn ? 'Icon' : 'İkon'}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setBaseSettingsOpen(false);
-                              setShowCoverPicker(true);
-                            }}
-                            className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded border border-[var(--vsc-border)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer"
-                          >
-                            <ImageIcon size={12} />
-                            <span>{isEn ? 'Cover' : 'Kapak'}</span>
-                          </button>
-                        </div>
                       </div>
                     )}
 

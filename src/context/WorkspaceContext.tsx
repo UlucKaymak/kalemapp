@@ -21,6 +21,7 @@ export interface WorkspaceContextValue {
   bases: BaseConfig[];
   membersBase?: BaseConfig;
   notes: NoteSummary[];
+  folders?: string[];
   members: MemberProfile[];
   currentUserHandle: string;
   readOnly?: boolean;

@@ -4613,11 +4613,27 @@ export const App: React.FC = () => {
     onCreateRecord: handleCreateDatabaseRecord,
   });
 
+  const vaultFolders = useMemo(() => {
+    if (!vault) return [];
+    const out: string[] = [];
+    const walk = (nodes: typeof vault.tree) => {
+      for (const n of nodes) {
+        if (n.type === 'folder') {
+          if (n.path && !n.path.startsWith('.')) out.push(n.path);
+          if (n.children) walk(n.children);
+        }
+      }
+    };
+    walk(vault.tree);
+    return out.sort((a, b) => a.localeCompare(b, locale));
+  }, [vault, locale]);
+
   const workspaceCtxValue = useMemo(
     () => ({
       bases: vault?.bases || [],
       membersBase: effectiveMembersBase,
       notes: vault?.notes || [],
+      folders: vaultFolders,
       members: vault?.members || [],
       currentUserHandle: effectiveAuthorHandle,
       readOnly: vaultIdentity.isReadOnly,
@@ -4659,6 +4675,7 @@ export const App: React.FC = () => {
     }),
     [
       vault,
+      vaultFolders,
       effectiveMembersBase,
       effectiveAuthorHandle,
       vaultIdentity,
