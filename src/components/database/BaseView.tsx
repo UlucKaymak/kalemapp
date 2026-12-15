@@ -56,6 +56,7 @@ import {
   MoveVertical,
   Plus,
   Search,
+  Settings,
   Shuffle,
   Smile,
 } from 'lucide-react';
@@ -228,11 +229,15 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const [descDraft, setDescDraft] = useState(base.description || '');
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const [showCoverPicker, setShowCoverPicker] = useState(false);
+  const [baseSettingsOpen, setBaseSettingsOpen] = useState(false);
+  const [titleLabelDraft, setTitleLabelDraft] = useState(base.titleLabel || '');
+  const [sourceFolderDraft, setSourceFolderDraft] = useState(base.sourceFolder || '');
   const [repositioningCover, setRepositioningCover] = useState(false);
   const [coverPosDraft, setCoverPosDraft] = useState<number>(50);
   const [coverHeightDraft, setCoverHeightDraft] = useState<number | null>(null);
   const iconPickerRef = useRef<HTMLDivElement | null>(null);
   const coverPickerRef = useRef<HTMLDivElement | null>(null);
+  const baseSettingsRef = useRef<HTMLDivElement | null>(null);
   const baseTitleRef = useRef<HTMLTextAreaElement | null>(null);
   const closeIconPicker = useCallback(() => setIconPickerOpen(false), []);
   const closeCoverPicker = useCallback(() => setShowCoverPicker(false), []);
@@ -273,7 +278,30 @@ export const BaseView: React.FC<BaseViewProps> = ({
   useEffect(() => {
     setNameDraft(base.name);
     setDescDraft(base.description || '');
-  }, [base.id, base.name, base.description]);
+    setTitleLabelDraft(base.titleLabel || '');
+    setSourceFolderDraft(base.sourceFolder || '');
+  }, [base.id, base.name, base.description, base.titleLabel, base.sourceFolder]);
+
+  useEffect(() => {
+    if (!baseSettingsOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (
+        baseSettingsRef.current &&
+        !baseSettingsRef.current.contains(e.target as Node)
+      ) {
+        setBaseSettingsOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setBaseSettingsOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [baseSettingsOpen]);
 
   const commitName = () => {
     if (readOnly) return;
@@ -960,14 +988,154 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 </div>
 
                 {!readOnly && (
-                  <button
-                    type="button"
-                    onClick={() => handleQuickAdd()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-semibold transition cursor-pointer outline-none"
-                  >
-                    <Plus size={14} />
-                    {isEn ? 'New Note' : 'Yeni Not'}
-                  </button>
+                  <div className="relative flex items-center gap-1.5 shrink-0" ref={baseSettingsRef}>
+                    <button
+                      type="button"
+                      onClick={() => setBaseSettingsOpen((v) => !v)}
+                      title={isEn ? 'Base settings' : 'Base ayarları'}
+                      className={`inline-flex items-center justify-center p-1.5 rounded-md border transition cursor-pointer outline-none ${
+                        baseSettingsOpen
+                          ? 'bg-[var(--vsc-active)] border-[var(--accent-border)] text-[var(--text-primary)]'
+                          : 'border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                      }`}
+                    >
+                      <Settings size={14} />
+                    </button>
+
+                    {baseSettingsOpen && (
+                      <div
+                        style={{ boxShadow: 'var(--shadow-lg)' }}
+                        className="absolute right-0 top-full mt-1.5 z-50 w-72 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-3.5 space-y-3 text-xs"
+                      >
+                        <div className="flex items-center justify-between border-b border-[var(--vsc-border)] pb-2">
+                          <span className="font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
+                            <Settings size={13} className="text-[var(--accent)]" />
+                            <span>{isEn ? 'Base Settings' : 'Base Ayarları'}</span>
+                          </span>
+                          {base.filePath && (
+                            <span className="text-[10px] font-mono-code text-[var(--text-muted)] truncate max-w-[130px]">
+                              {base.filePath}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                            {isEn ? 'Title column label' : 'Başlık sütunu adı'}
+                          </label>
+                          <input
+                            type="text"
+                            value={titleLabelDraft}
+                            onChange={(e) => setTitleLabelDraft(e.target.value)}
+                            onBlur={() => {
+                              const clean = titleLabelDraft.trim();
+                              if (clean !== (base.titleLabel || '')) {
+                                onUpdateBaseConfig({
+                                  ...base,
+                                  titleLabel: clean || undefined,
+                                });
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') e.currentTarget.blur();
+                            }}
+                            placeholder={isEn ? 'Title' : 'Başlık'}
+                            className="w-full px-2.5 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                          />
+                        </div>
+
+                        {base.systemKind !== 'members' && (
+                          <>
+                            <div className="space-y-1">
+                              <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                                {isEn ? 'Source folder' : 'Kaynak klasör'}
+                              </label>
+                              <input
+                                type="text"
+                                value={sourceFolderDraft}
+                                onChange={(e) => setSourceFolderDraft(e.target.value)}
+                                onBlur={() => {
+                                  const clean = sourceFolderDraft.trim();
+                                  if (clean !== (base.sourceFolder || '')) {
+                                    onUpdateBaseConfig({
+                                      ...base,
+                                      sourceFolder: clean,
+                                    });
+                                  }
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') e.currentTarget.blur();
+                                }}
+                                placeholder={isEn ? 'Entire Vault (empty)' : 'Tüm Vault (boş)'}
+                                className="w-full px-2.5 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] font-mono-code text-[11px] outline-none focus:border-[var(--accent)]"
+                              />
+                            </div>
+
+                            <div className="space-y-1">
+                              <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                                {isEn
+                                  ? 'Main View (Folder Sync)'
+                                  : 'Ana Görünüm (Klasör Eşitleme)'}
+                              </label>
+                              <select
+                                value={base.mainViewId || ''}
+                                onChange={(e) =>
+                                  onUpdateBaseConfig({
+                                    ...base,
+                                    mainViewId: e.target.value || undefined,
+                                  })
+                                }
+                                className="w-full px-2.5 py-1.5 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+                              >
+                                <option value="">
+                                  {isEn ? 'None' : 'Yok'}
+                                </option>
+                                {base.views.map((v) => (
+                                  <option key={v.id} value={v.id}>
+                                    {v.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </>
+                        )}
+
+                        <div className="pt-1 border-t border-[var(--vsc-border)] flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBaseSettingsOpen(false);
+                              setIconPickerOpen(true);
+                            }}
+                            className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded border border-[var(--vsc-border)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer"
+                          >
+                            <Smile size={12} />
+                            <span>{isEn ? 'Icon' : 'İkon'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setBaseSettingsOpen(false);
+                              setShowCoverPicker(true);
+                            }}
+                            className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded border border-[var(--vsc-border)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-primary)] cursor-pointer"
+                          >
+                            <ImageIcon size={12} />
+                            <span>{isEn ? 'Cover' : 'Kapak'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => handleQuickAdd()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-semibold transition cursor-pointer outline-none"
+                    >
+                      <Plus size={14} />
+                      {isEn ? 'New Note' : 'Yeni Not'}
+                    </button>
+                  </div>
                 )}
               </div>
             </>
