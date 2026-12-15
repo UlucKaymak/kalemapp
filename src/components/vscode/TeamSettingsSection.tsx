@@ -9,7 +9,6 @@ import type {
   VaultKind,
 } from '@shared/types';
 import { useWorkspace } from '@/context/WorkspaceContext';
-import { MemberAvatar } from '@/components/common/MemberAvatar';
 import { AppCheckbox, AppSelect } from '@/components/common/AppFormControls';
 import { getPermissionMeta, MEMBER_PERMISSION_ROLES } from '@/lib/memberUtils';
 import {
@@ -24,7 +23,6 @@ import {
   LogOut,
   RefreshCw,
   Trash2,
-  UserCheck,
   Users,
 } from 'lucide-react';
 
@@ -73,7 +71,7 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
   onOpenInviteMembers,
 }) => {
   const isEn = locale === 'en';
-  const { resolveAssetUrl, vaultIdentity } = useWorkspace();
+  const { vaultIdentity } = useWorkspace();
   const [copiedSpaceId, setCopiedSpaceId] = useState(false);
   const [syncingSpace, setSyncingSpace] = useState(false);
   const [publishingSpace, setPublishingSpace] = useState(false);
@@ -155,22 +153,46 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
     <div className="space-y-6">
       {/* 1. Team Config */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2">
-          <h2 className="flex items-center gap-2.5">
-            <Users size={14} className="text-[var(--accent)]" />
-            <span>{isEn ? 'Team & Identity' : 'Ekip & Kimlik'}</span>
-          </h2>
-          {effectivePermMeta && (
-            <span
-              className="px-2 py-0.5 rounded text-[10.5px] font-semibold"
-              style={{
-                backgroundColor: effectivePermMeta.badgeBg,
-                color: effectivePermMeta.badgeFg,
-              }}
-            >
-              {isEn ? effectivePermMeta.labelEn : effectivePermMeta.labelTr}
-            </span>
-          )}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2">
+          <div className="flex items-center gap-2.5">
+            <h2 className="flex items-center gap-2.5">
+              <Users size={14} className="text-[var(--accent)]" />
+              <span>{isEn ? 'Team & Identity' : 'Ekip & Kimlik'}</span>
+            </h2>
+            {effectivePermMeta && (
+              <span
+                className="px-2 py-0.5 rounded text-[10.5px] font-semibold"
+                style={{
+                  backgroundColor: effectivePermMeta.badgeBg,
+                  color: effectivePermMeta.badgeFg,
+                }}
+              >
+                {isEn ? effectivePermMeta.labelEn : effectivePermMeta.labelTr}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {canManageMembers && onOpenInviteMembers && (
+              <button
+                type="button"
+                onClick={onOpenInviteMembers}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-xs font-medium text-[var(--text-primary)] cursor-pointer transition"
+              >
+                <Link2 size={12} className="text-[var(--accent)]" />
+                <span>{isEn ? 'Invite by ID' : 'ID ile Davet Et'}</span>
+              </button>
+            )}
+            {onOpenMembers && (
+              <button
+                type="button"
+                onClick={() => onOpenMembers()}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
+              >
+                <span>{isEn ? 'Open Members Page' : 'Üyeler Sayfasını Aç'}</span>
+                <ArrowUpRight size={13} />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Teamspace Settings Card */}
@@ -524,82 +546,6 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
               </div>
             )}
           </div>
-      </div>
-
-      {/* 2. Local Identity & Members Shortcut */}
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="flex items-center gap-2.5">
-            <UserCheck size={14} className="text-[var(--accent)]" />
-            <span>
-              {isEn
-                ? 'Device Identity & Active Member'
-                : 'Cihaz Kimliği & Aktif Üye'}
-            </span>
-          </h2>
-          <div className="flex items-center gap-2">
-            {canManageMembers && onOpenInviteMembers && (
-              <button
-                type="button"
-                onClick={onOpenInviteMembers}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-xs font-medium text-[var(--text-primary)] cursor-pointer transition"
-              >
-                <Link2 size={12} className="text-[var(--accent)]" />
-                <span>{isEn ? 'Invite by ID' : 'ID ile Davet Et'}</span>
-              </button>
-            )}
-            {onOpenMembers && (
-              <button
-                type="button"
-                onClick={() => onOpenMembers()}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
-              >
-                <span>{isEn ? 'Open Members Page' : 'Üyeler Sayfasını Aç'}</span>
-                <ArrowUpRight size={13} />
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="py-2 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            {activeMember ? (
-              <>
-                <MemberAvatar
-                  member={activeMember}
-                  resolveAssetUrl={resolveAssetUrl}
-                  size="md"
-                  ring
-                />
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                      {activeMember.name}
-                    </span>
-                    <span className="text-[11px] font-mono-code text-[var(--accent)]">
-                      @{activeMember.handle}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
-                    {isEn
-                      ? 'Stored only on this device for this Vault.'
-                      : 'Yalnızca bu cihazda, bu Vault için saklanır.'}
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div className="text-xs text-[var(--text-muted)]">
-                {activeMembers.length === 0
-                  ? isEn
-                    ? 'Add your first member from the Members page.'
-                    : 'İlk üyeyi Üyeler sayfasından ekleyin.'
-                  : isEn
-                    ? 'No active member linked to this device.'
-                    : 'Bu cihaza bağlı aktif üye yok.'}
-              </div>
-            )}
-          </div>
-        </div>
       </div>
     </div>
   );
