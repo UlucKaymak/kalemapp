@@ -773,8 +773,9 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
 
       {/* User Settings Folder */}
       <div className="pt-1 space-y-3">
-        <h2>
-          {t('settings.userData.title')}
+        <h2 className="flex items-center gap-2.5">
+          <FolderOpen size={18} className="text-[var(--accent)] shrink-0" />
+          <span>{t('settings.userData.title')}</span>
         </h2>
         <div className="py-2 flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">

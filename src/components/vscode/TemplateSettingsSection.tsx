@@ -23,6 +23,7 @@ import {
   ChevronDown,
   Copy,
   Eye,
+  FileCode2,
   Folder,
   Hash,
   Play,
@@ -417,8 +418,9 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h2 className="mb-1">
-            {isEn ? 'New Note Templates' : 'Yeni Not Şablonları'}
+          <h2 className="mb-1 flex items-center gap-2.5">
+            <FileCode2 size={18} className="text-[var(--accent)] shrink-0" />
+            <span>{isEn ? 'New Note Templates' : 'Yeni Not Şablonları'}</span>
           </h2>
           <p className="text-xs text-[var(--text-muted)]">
             {isEn

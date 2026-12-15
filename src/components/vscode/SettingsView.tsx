@@ -1392,8 +1392,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 isSettingMatch('wb.panel.sidebar') ||
                 isSettingMatch('wb.panel.openEditors')) && (
               <div className="space-y-2">
-                <h2>
-                  {t('settings.panels.title')}
+                <h2 className="flex items-center gap-2.5">
+                  <Monitor size={18} className="text-[var(--accent)] shrink-0" />
+                  <span>{t('settings.panels.title')}</span>
                 </h2>
 
                 {isSettingMatch('wb.panel.titleBarSearch') && (
@@ -1941,8 +1942,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="space-y-6">
               <div className="space-y-4">
               <div className="flex items-center justify-between gap-3 flex-wrap">
-                <h2>
-                  {t('settings.vaults.title')}
+                <h2 className="flex items-center gap-2.5">
+                  <HardDrive size={18} className="text-[var(--accent)] shrink-0" />
+                  <span>{t('settings.vaults.title')}</span>
                 </h2>
                 <div className="flex items-center gap-2">
                   {onJoinTeamspaceById && (
