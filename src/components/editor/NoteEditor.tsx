@@ -4420,16 +4420,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       }
                     });
                   }}
-                  className={`block w-full whitespace-pre-wrap break-words font-bold leading-[1.15] pt-[0.04em] pb-[0.12em] tracking-[-0.032em] text-[var(--text-primary)] mb-3 ${
+                  className={`block w-full whitespace-pre-wrap break-words font-extrabold leading-[0.98] pt-[0.04em] pb-[0.12em] tracking-[-0.045em] text-[var(--text-primary)] mb-4 ${
                     readOnly ? '' : 'cursor-text'
                   } ${
                     compact
                       ? smallText
-                        ? 'text-[28px]'
-                        : 'text-[34px]'
+                        ? 'text-[32px]'
+                        : 'text-[38px]'
                       : smallText
-                        ? 'text-[34px]'
-                        : 'text-[40px]'
+                        ? 'text-[42px]'
+                        : 'text-[52px]'
                   }`}
                 >
                   <InlineLinkedText
@@ -4497,14 +4497,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     }
                   }}
                   placeholder="New Page"
-                  className={`block w-full bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words font-bold leading-[1.15] pt-[0.04em] pb-[0.12em] tracking-[-0.032em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] mb-3 ${
+                  className={`block w-full bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words font-extrabold leading-[0.98] pt-[0.04em] pb-[0.12em] tracking-[-0.045em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] mb-4 ${
                     compact
                       ? smallText
-                        ? 'text-[28px]'
-                        : 'text-[34px]'
+                        ? 'text-[32px]'
+                        : 'text-[38px]'
                       : smallText
-                        ? 'text-[34px]'
-                        : 'text-[40px]'
+                        ? 'text-[42px]'
+                        : 'text-[52px]'
                   }`}
                 />
               )}

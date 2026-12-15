@@ -612,7 +612,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="shrink-0 px-6 lg:px-10 pt-6 pb-4 border-b border-[var(--vsc-border)]">
         <div className="max-w-[1360px] w-full mx-auto">
           <div className="flex items-center justify-between gap-3 mb-3">
-            <h1 className="text-lg font-semibold text-[var(--text-primary)]">
+            <h1 className="text-3xl font-extrabold tracking-[-0.04em] leading-none text-[var(--text-primary)]">
               {t('settings.title')}
             </h1>
           </div>
