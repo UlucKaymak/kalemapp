@@ -56,8 +56,8 @@ const CodeBlockView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
 
   return (
     <NodeViewWrapper className="my-2.5">
-      <div className="group/code relative rounded-lg border border-[var(--vsc-border)] bg-[var(--notion-code-bg)] overflow-hidden">
-        {/* Compact Notion Code Block Header */}
+      <div className="group/code relative rounded-lg border border-[var(--vsc-border)] bg-[var(--kalem-code-bg)] overflow-hidden">
+        {/* Compact Kalem Code Block Header */}
         <div
           contentEditable={false}
           className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--vsc-border)]/70 select-none"

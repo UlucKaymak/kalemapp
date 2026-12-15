@@ -28,7 +28,7 @@ import {
 
 export const COVER_GRADIENT_PRESETS = [
   { id: 'terracotta', label: 'Kömür', labelEn: 'Charcoal' },
-  { id: 'kiln', label: 'Obsidyen', labelEn: 'Obsidian' },
+  { id: 'kiln', label: 'Kömür', labelEn: 'Charcoal' },
   { id: 'sage', label: 'Grafit', labelEn: 'Graphite' },
   { id: 'desert', label: 'Gümüş', labelEn: 'Silver' },
   { id: 'mediterranean', label: 'Bazalt', labelEn: 'Basalt' },

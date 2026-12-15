@@ -252,7 +252,7 @@ describe('Ink Engine (Smoothing, Stylus Pressure & Object Eraser)', () => {
 
     const stroke: CanvasStroke = {
       id: 'st-card',
-      color: 'var(--notion-fg-red)',
+      color: 'var(--kalem-fg-red)',
       width: 3,
       points: circlePts,
       anchor,
@@ -292,7 +292,7 @@ describe('Vault Ink Sidecar Storage (.kalem/ink + legacy .terracota/ink)', () =>
     const sampleStrokes: CanvasStroke[] = [
       {
         id: 's1',
-        color: 'var(--notion-fg-red)',
+        color: 'var(--kalem-fg-red)',
         width: 3.5,
         tool: 'pen',
         points: [

@@ -440,7 +440,7 @@ export function applyThemeAndAccentToDom(
     root.style.setProperty('--accent-fg', tokens.accentFg);
     root.style.setProperty('--accent-soft', tokens.accentSoft);
     root.style.setProperty('--accent-border', tokens.accentBorder);
-    root.style.setProperty('--notion-selection', tokens.selection);
+    root.style.setProperty('--kalem-selection', tokens.selection);
     root.style.setProperty('--kalem-icon-top', iconPalette.gradTop);
     root.style.setProperty('--kalem-icon-mid', iconPalette.gradMid);
     root.style.setProperty('--kalem-icon-bottom', iconPalette.gradBottom);

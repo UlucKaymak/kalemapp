@@ -198,67 +198,67 @@ const CANVAS_COLORS: {
     code: '1',
     label: 'Kırmızı',
     labelEn: 'Red',
-    swatch: 'var(--notion-fg-red)',
-    bg: 'var(--notion-bg-red)',
+    swatch: 'var(--kalem-fg-red)',
+    bg: 'var(--kalem-bg-red)',
     flatBg: 'var(--pill-red-bg)',
     flatFg: 'var(--pill-red-fg)',
-    border: 'var(--notion-fg-red)',
-    stroke: 'var(--notion-fg-red)',
+    border: 'var(--kalem-fg-red)',
+    stroke: 'var(--kalem-fg-red)',
   },
   {
     code: '2',
     label: 'Turuncu',
     labelEn: 'Orange',
-    swatch: 'var(--notion-fg-orange)',
-    bg: 'var(--notion-bg-orange)',
+    swatch: 'var(--kalem-fg-orange)',
+    bg: 'var(--kalem-bg-orange)',
     flatBg: 'var(--pill-orange-bg)',
     flatFg: 'var(--pill-orange-fg)',
-    border: 'var(--notion-fg-orange)',
-    stroke: 'var(--notion-fg-orange)',
+    border: 'var(--kalem-fg-orange)',
+    stroke: 'var(--kalem-fg-orange)',
   },
   {
     code: '3',
     label: 'Sarı',
     labelEn: 'Yellow',
-    swatch: 'var(--notion-fg-yellow)',
-    bg: 'var(--notion-bg-yellow)',
+    swatch: 'var(--kalem-fg-yellow)',
+    bg: 'var(--kalem-bg-yellow)',
     flatBg: 'var(--pill-yellow-bg)',
     flatFg: 'var(--pill-yellow-fg)',
-    border: 'var(--notion-fg-yellow)',
-    stroke: 'var(--notion-fg-yellow)',
+    border: 'var(--kalem-fg-yellow)',
+    stroke: 'var(--kalem-fg-yellow)',
   },
   {
     code: '4',
     label: 'Yeşil',
     labelEn: 'Green',
-    swatch: 'var(--notion-fg-green)',
-    bg: 'var(--notion-bg-green)',
+    swatch: 'var(--kalem-fg-green)',
+    bg: 'var(--kalem-bg-green)',
     flatBg: 'var(--pill-green-bg)',
     flatFg: 'var(--pill-green-fg)',
-    border: 'var(--notion-fg-green)',
-    stroke: 'var(--notion-fg-green)',
+    border: 'var(--kalem-fg-green)',
+    stroke: 'var(--kalem-fg-green)',
   },
   {
     code: '5',
     label: 'Mavi',
     labelEn: 'Blue',
-    swatch: 'var(--notion-fg-blue)',
-    bg: 'var(--notion-bg-blue)',
+    swatch: 'var(--kalem-fg-blue)',
+    bg: 'var(--kalem-bg-blue)',
     flatBg: 'var(--pill-blue-bg)',
     flatFg: 'var(--pill-blue-fg)',
-    border: 'var(--notion-fg-blue)',
-    stroke: 'var(--notion-fg-blue)',
+    border: 'var(--kalem-fg-blue)',
+    stroke: 'var(--kalem-fg-blue)',
   },
   {
     code: '6',
     label: 'Mor',
     labelEn: 'Purple',
-    swatch: 'var(--notion-fg-purple)',
-    bg: 'var(--notion-bg-purple)',
+    swatch: 'var(--kalem-fg-purple)',
+    bg: 'var(--kalem-bg-purple)',
     flatBg: 'var(--pill-purple-bg)',
     flatFg: 'var(--pill-purple-fg)',
-    border: 'var(--notion-fg-purple)',
-    stroke: 'var(--notion-fg-purple)',
+    border: 'var(--kalem-fg-purple)',
+    stroke: 'var(--kalem-fg-purple)',
   },
 ];
 
@@ -1006,7 +1006,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     [readOnly, selectedNodeIds, commitData]
   );
 
-  // Figma / Miro-style layout actions (Align, Distribute, Tidy Up, Match Size, Wrap in Group, Array Duplicate)
+  // Figma / Canvas-style layout actions (Align, Distribute, Tidy Up, Match Size, Wrap in Group, Array Duplicate)
   const handleAlignSelection = useCallback(
     (alignment: CanvasAlignment) => {
       if (readOnly || selectedNodeIds.length < 2) return;
@@ -1541,7 +1541,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     [readOnly, commitData]
   );
 
-  // Figma/Miro-standard Trackpad Pan + Pinch / Cmd+Wheel Zoom to Cursor
+  // Figma/Canvas-standard Trackpad Pan + Pinch / Cmd+Wheel Zoom to Cursor
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     e.preventDefault();
     const rect = viewportRef.current?.getBoundingClientRect();
@@ -1731,7 +1731,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
     const world = screenToWorld(e.clientX, e.clientY);
 
-    // Click-and-drag creation for Shape (Rectangle) & Frame/Group (Figma/Miro style)
+    // Click-and-drag creation for Shape (Rectangle) & Frame/Group (Figma/Canvas style)
     if (!readOnly && (tool === 'shape' || tool === 'group')) {
       e.preventDefault();
       exitInlineEdit();
@@ -2349,7 +2349,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         return;
       }
 
-      // Dropped on empty canvas (> 40px from port) -> auto-create connected card (Figma/Miro flow!)
+      // Dropped on empty canvas (> 40px from port) -> auto-create connected card (Figma/Canvas flow!)
       if (Math.hypot(pt.x - anchor.x, pt.y - anchor.y) < 40) return;
 
       const isStickySource = Boolean(fromNode.sticky);
@@ -3169,7 +3169,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   }
 
   return (
-    <div className="flex-1 flex flex-col h-full w-full overflow-hidden bg-[var(--vsc-editor-bg)] relative select-none notion-font-sans">
+    <div className="flex-1 flex flex-col h-full w-full overflow-hidden bg-[var(--vsc-editor-bg)] relative select-none kalem-font-sans">
       {/* Infinite Canvas Viewport */}
       <div
         ref={viewportRef}
@@ -3226,7 +3226,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           }}
           className="absolute inset-0 pointer-events-none"
         >
-          {/* SVG Layer (Base): Freehand Miro Strokes */}
+          {/* SVG Layer (Base): Freehand Canvas Strokes */}
           <svg
             className="overflow-visible absolute top-0 left-0 w-1 h-1"
             style={{ pointerEvents: 'none' }}
@@ -3367,7 +3367,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 className={`group/node absolute pointer-events-auto transition-shadow ${
                   hasSurfaceBorder ? 'border border-solid' : 'border-0'
                 } ${isSticky ? 'terracota-sticky-note' : ''} ${
-                  isFlatFilled ? 'terracota-miro-flat-fill' : ''
+                  isFlatFilled ? 'terracota-flat-fill' : ''
                 } ${isGroup ? 'opacity-95' : ''} ${
                   isSelected
                     ? 'ring-2 ring-[var(--accent)]'
@@ -3400,7 +3400,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                     ))}
                   </div>
                 )}
-                {/* GROUP / MIRO FRAME */}
+                {/* GROUP / CANVAS FRAME */}
                 {isGroup && (
                   <div className="absolute -top-7 left-0 flex items-center gap-1.5">
                     {isEditing ? (
@@ -3434,7 +3434,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   </div>
                 )}
 
-                {/* EMBEDDED VAULT NOTE OR BASE CARD (Obsidian JSON Canvas file node) */}
+                {/* EMBEDDED VAULT NOTE OR BASE CARD (Vault JSON Canvas file node) */}
                 {isFile && linkedBase && (
                   <div
                     className="w-full h-full flex flex-col overflow-hidden rounded-[2px] bg-[var(--vsc-editor-bg)]"
@@ -3683,7 +3683,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   </div>
                 )}
 
-                {/* TEXT / MIRO STICKY NOTE / MIRO FLAT DIAGRAM SHAPE */}
+                {/* TEXT / CANVAS STICKY NOTE / CANVAS FLAT DIAGRAM SHAPE */}
                 {(node.type === 'text' || isShape) && (
                   <>
                     {isSticky && (
@@ -4183,7 +4183,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
             />
           )}
 
-          {/* Live Multiuser Remote Cursors (World-Space, Zoom-Invariant Figma/Miro Style) */}
+          {/* Live Multiuser Remote Cursors (World-Space, Zoom-Invariant Figma/Canvas Style) */}
           {remotePeers.map((peer) => {
             if (!peer.cursor) return null;
             return (
@@ -4368,7 +4368,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           </div>
         )}
 
-        {/* Miro/Figma-Style Grouped Left Vertical Floating Tool Dock */}
+        {/* Canvas/Figma-Style Grouped Left Vertical Floating Tool Dock */}
         <div
           onPointerDown={(e) => e.stopPropagation()}
           style={{ boxShadow: 'var(--shadow-md)' }}

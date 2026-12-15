@@ -20,7 +20,7 @@ import {
   PropertyTypeIcon,
 } from './BasePropertyCell';
 import { BaseDropdownSelect } from './BaseDropdownSelect';
-import { NOTION_PROPERTY_TYPES } from './AddPropertyPopover';
+import { KALEM_PROPERTY_TYPES } from './AddPropertyPopover';
 import {
   Check,
   ChevronRight,
@@ -243,8 +243,8 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
 
   const filteredTypes = useMemo(() => {
     const q = typeQuery.trim().toLowerCase();
-    if (!q) return NOTION_PROPERTY_TYPES;
-    return NOTION_PROPERTY_TYPES.filter(
+    if (!q) return KALEM_PROPERTY_TYPES;
+    return KALEM_PROPERTY_TYPES.filter(
       (item) =>
         item.label.toLowerCase().includes(q) ||
         item.enLabel.toLowerCase().includes(q) ||
@@ -252,7 +252,7 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
     );
   }, [typeQuery]);
 
-  const currentTypeMeta = NOTION_PROPERTY_TYPES.find((m) => m.type === prop.type);
+  const currentTypeMeta = KALEM_PROPERTY_TYPES.find((m) => m.type === prop.type);
   const currentTypeLabel = currentTypeMeta
     ? isEn
       ? currentTypeMeta.enLabel
@@ -277,7 +277,7 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
         maxHeight: coords.maxHeight,
         boxShadow: 'var(--shadow-lg)',
       }}
-      className="fixed z-[170] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none overflow-y-auto notion-font-sans"
+      className="fixed z-[170] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none overflow-y-auto kalem-font-sans"
     >
       {pickingType ? (
         <div className="p-1.5 space-y-1">

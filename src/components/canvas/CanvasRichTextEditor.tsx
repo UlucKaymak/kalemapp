@@ -23,9 +23,9 @@ import { EmbedBlockNode } from '@/components/editor/extensions/EmbedBlockNode';
 import { isPdfSource } from '@/lib/embeds';
 import { CodeBlockNode } from '@/components/editor/extensions/CodeBlockNode';
 import {
-  NotionShortcutsExtension,
+  KalemShortcutsExtension,
   UnderlineMark,
-} from '@/components/editor/extensions/NotionShortcuts';
+} from '@/components/editor/extensions/KalemShortcuts';
 import {
   InlineTagExtension,
   INLINE_TAG_REGEX,
@@ -33,10 +33,10 @@ import {
 } from '@/components/editor/extensions/InlineTagExtension';
 import {
   BlockColorExtension,
-  NOTION_COLORS,
+  KALEM_COLORS,
   TextBgMark,
   TextColorMark,
-  type NotionColorId,
+  type KalemColorId,
 } from '@/components/editor/extensions/ColorSystem';
 import {
   SlashMenu,
@@ -266,7 +266,7 @@ const CanvasActiveRichEditor: React.FC<{
       }),
       CodeBlockNode,
       UnderlineMark,
-      NotionShortcutsExtension.configure({
+      KalemShortcutsExtension.configure({
         onOpenLinkPopover: () => {
           const ed = editorRef.current;
           if (!ed || ed.isDestroyed) return false;
@@ -707,7 +707,7 @@ const CanvasActiveRichEditor: React.FC<{
           document.body
         )}
 
-      {/* Identical Notion Floating Selection Bubble Toolbar (portaled above canvas zoom) */}
+      {/* Identical Kalem Floating Selection Bubble Toolbar (portaled above canvas zoom) */}
       {bubble &&
         editor &&
         createPortal(
@@ -866,7 +866,7 @@ const CanvasActiveRichEditor: React.FC<{
                   <Code size={13} />
                 </button>
 
-                {/* Notion Text & Background Color Picker ("A") */}
+                {/* Kalem Text & Background Color Picker ("A") */}
                 <div className="relative">
                   <button
                     type="button"
@@ -884,13 +884,13 @@ const CanvasActiveRichEditor: React.FC<{
                       className="text-[12px] font-bold leading-none px-1 py-0.5 rounded-[3px]"
                       style={{
                         color:
-                          NOTION_COLORS.find(
+                          KALEM_COLORS.find(
                             (c) =>
                               c.id ===
                               (editor.getAttributes('textColor')?.color || 'default')
                           )?.textVar || 'var(--text-primary)',
                         backgroundColor:
-                          NOTION_COLORS.find(
+                          KALEM_COLORS.find(
                             (c) =>
                               c.id ===
                               (editor.getAttributes('textBg')?.bg || 'default')
@@ -911,7 +911,7 @@ const CanvasActiveRichEditor: React.FC<{
                           {isEn ? 'Text Color' : 'Yazı Rengi'}
                         </div>
                         <div className="grid grid-cols-5 gap-1">
-                          {NOTION_COLORS.map((c) => {
+                          {KALEM_COLORS.map((c) => {
                             const active =
                               (editor.getAttributes('textColor')?.color || 'default') ===
                               c.id;
@@ -921,7 +921,7 @@ const CanvasActiveRichEditor: React.FC<{
                                 type="button"
                                 title={isEn ? c.labelEn : c.labelTr}
                                 onClick={() => {
-                                  editor.chain().focus().setTextColor(c.id as NotionColorId).run();
+                                  editor.chain().focus().setTextColor(c.id as KalemColorId).run();
                                   setColorOpen(false);
                                 }}
                                 className={`h-7 rounded-md border flex items-center justify-center text-[12px] font-semibold transition cursor-pointer outline-none ${
@@ -942,7 +942,7 @@ const CanvasActiveRichEditor: React.FC<{
                           {isEn ? 'Background' : 'Arka Plan'}
                         </div>
                         <div className="grid grid-cols-5 gap-1">
-                          {NOTION_COLORS.map((c) => {
+                          {KALEM_COLORS.map((c) => {
                             const active =
                               (editor.getAttributes('textBg')?.bg || 'default') === c.id;
                             return (
@@ -951,7 +951,7 @@ const CanvasActiveRichEditor: React.FC<{
                                 type="button"
                                 title={isEn ? c.labelEn : c.labelTr}
                                 onClick={() => {
-                                  editor.chain().focus().setTextBg(c.id as NotionColorId).run();
+                                  editor.chain().focus().setTextBg(c.id as KalemColorId).run();
                                   setColorOpen(false);
                                 }}
                                 className={`h-7 rounded-md border flex items-center justify-center text-[11px] font-semibold transition cursor-pointer outline-none ${

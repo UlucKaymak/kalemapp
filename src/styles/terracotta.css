@@ -2,8 +2,8 @@
 
 :root {
   --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', Helvetica, Arial, sans-serif;
-  --font-notion-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Display', 'Segoe UI', Helvetica, 'Inter', Arial, sans-serif;
-  --font-notion-serif: 'Source Serif 4', Lyon-Text, Georgia, ui-serif, Cambria, 'Times New Roman', serif;
+  --font-kalem-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Display', 'Segoe UI', Helvetica, 'Inter', Arial, sans-serif;
+  --font-kalem-serif: 'Source Serif 4', Lyon-Text, Georgia, ui-serif, Cambria, 'Times New Roman', serif;
   --font-mono: 'IBM Plex Mono', 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
@@ -41,10 +41,10 @@
   --text-secondary: #a3a3a3;
   --text-muted: #6b6b6b;
 
-  --notion-callout-bg: #222222;
-  --notion-code-bg: #202020;
-  --notion-hover: rgba(255, 255, 255, 0.06);
-  --notion-selection: rgba(255, 255, 255, 0.18);
+  --kalem-callout-bg: #222222;
+  --kalem-code-bg: #202020;
+  --kalem-hover: rgba(255, 255, 255, 0.06);
+  --kalem-selection: rgba(255, 255, 255, 0.18);
 
   /* Pure Neutral Monochrome Accent */
   --accent: #f0f0f0;
@@ -53,7 +53,7 @@
   --accent-soft: rgba(255, 255, 255, 0.1);
   --accent-border: rgba(255, 255, 255, 0.24);
 
-  /* Exact Notion-calibrated Dark Matte Pill Palette */
+  /* Exact Kalem-calibrated Dark Matte Pill Palette */
   --pill-gray-bg: #5a5a5a;
   --pill-gray-fg: #ebebeb;
   --pill-gray-dot: #a3a3a3;
@@ -101,26 +101,26 @@
   --callout-warning-bg: rgba(224, 173, 67, 0.1);
   --callout-warning-border: rgba(224, 173, 67, 0.24);
 
-  /* Notion-calibrated Inline & Block Color Palette (Dark) */
-  --notion-fg-gray: #9b9b9b;
-  --notion-fg-brown: #ba856f;
-  --notion-fg-orange: #d98236;
-  --notion-fg-yellow: #dfab01;
-  --notion-fg-green: #4dab77;
-  --notion-fg-blue: #529cca;
-  --notion-fg-purple: #9a6dd7;
-  --notion-fg-pink: #e255a1;
-  --notion-fg-red: #ff7369;
+  /* Kalem-calibrated Inline & Block Color Palette (Dark) */
+  --kalem-fg-gray: #9b9b9b;
+  --kalem-fg-brown: #ba856f;
+  --kalem-fg-orange: #d98236;
+  --kalem-fg-yellow: #dfab01;
+  --kalem-fg-green: #4dab77;
+  --kalem-fg-blue: #529cca;
+  --kalem-fg-purple: #9a6dd7;
+  --kalem-fg-pink: #e255a1;
+  --kalem-fg-red: #ff7369;
 
-  --notion-bg-gray: rgba(155, 155, 155, 0.16);
-  --notion-bg-brown: rgba(186, 133, 111, 0.18);
-  --notion-bg-orange: rgba(217, 130, 54, 0.18);
-  --notion-bg-yellow: rgba(223, 171, 1, 0.17);
-  --notion-bg-green: rgba(77, 171, 119, 0.17);
-  --notion-bg-blue: rgba(82, 156, 202, 0.18);
-  --notion-bg-purple: rgba(154, 109, 215, 0.18);
-  --notion-bg-pink: rgba(226, 85, 161, 0.18);
-  --notion-bg-red: rgba(255, 115, 105, 0.18);
+  --kalem-bg-gray: rgba(155, 155, 155, 0.16);
+  --kalem-bg-brown: rgba(186, 133, 111, 0.18);
+  --kalem-bg-orange: rgba(217, 130, 54, 0.18);
+  --kalem-bg-yellow: rgba(223, 171, 1, 0.17);
+  --kalem-bg-green: rgba(77, 171, 119, 0.17);
+  --kalem-bg-blue: rgba(82, 156, 202, 0.18);
+  --kalem-bg-purple: rgba(154, 109, 215, 0.18);
+  --kalem-bg-pink: rgba(226, 85, 161, 0.18);
+  --kalem-bg-red: rgba(255, 115, 105, 0.18);
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);
@@ -159,10 +159,10 @@
   --text-secondary: #525252;
   --text-muted: #8a8a8a;
 
-  --notion-callout-bg: #f4f4f4;
-  --notion-code-bg: #f7f7f7;
-  --notion-hover: rgba(0, 0, 0, 0.05);
-  --notion-selection: rgba(0, 0, 0, 0.14);
+  --kalem-callout-bg: #f4f4f4;
+  --kalem-code-bg: #f7f7f7;
+  --kalem-hover: rgba(0, 0, 0, 0.05);
+  --kalem-selection: rgba(0, 0, 0, 0.14);
 
   --accent: #141414;
   --accent-hover: #2e2e2e;
@@ -170,7 +170,7 @@
   --accent-soft: rgba(0, 0, 0, 0.075);
   --accent-border: rgba(0, 0, 0, 0.22);
 
-  /* Exact Notion-calibrated Light Pill Palette */
+  /* Exact Kalem-calibrated Light Pill Palette */
   --pill-gray-bg: #e3e2e0;
   --pill-gray-fg: #32302c;
   --pill-gray-dot: #8c8b87;
@@ -218,26 +218,26 @@
   --callout-warning-bg: rgba(203, 145, 47, 0.1);
   --callout-warning-border: rgba(203, 145, 47, 0.24);
 
-  /* Notion-calibrated Inline & Block Color Palette (Light) */
-  --notion-fg-gray: #787774;
-  --notion-fg-brown: #9f6b53;
-  --notion-fg-orange: #d9730d;
-  --notion-fg-yellow: #cb912f;
-  --notion-fg-green: #448361;
-  --notion-fg-blue: #337ea9;
-  --notion-fg-purple: #9065b0;
-  --notion-fg-pink: #c14c8a;
-  --notion-fg-red: #d44c47;
+  /* Kalem-calibrated Inline & Block Color Palette (Light) */
+  --kalem-fg-gray: #787774;
+  --kalem-fg-brown: #9f6b53;
+  --kalem-fg-orange: #d9730d;
+  --kalem-fg-yellow: #cb912f;
+  --kalem-fg-green: #448361;
+  --kalem-fg-blue: #337ea9;
+  --kalem-fg-purple: #9065b0;
+  --kalem-fg-pink: #c14c8a;
+  --kalem-fg-red: #d44c47;
 
-  --notion-bg-gray: rgba(120, 119, 116, 0.13);
-  --notion-bg-brown: rgba(159, 107, 83, 0.14);
-  --notion-bg-orange: rgba(217, 115, 13, 0.14);
-  --notion-bg-yellow: rgba(203, 145, 47, 0.16);
-  --notion-bg-green: rgba(68, 131, 97, 0.14);
-  --notion-bg-blue: rgba(51, 126, 169, 0.14);
-  --notion-bg-purple: rgba(144, 101, 176, 0.14);
-  --notion-bg-pink: rgba(193, 76, 138, 0.14);
-  --notion-bg-red: rgba(212, 76, 71, 0.14);
+  --kalem-bg-gray: rgba(120, 119, 116, 0.13);
+  --kalem-bg-brown: rgba(159, 107, 83, 0.14);
+  --kalem-bg-orange: rgba(217, 115, 13, 0.14);
+  --kalem-bg-yellow: rgba(203, 145, 47, 0.16);
+  --kalem-bg-green: rgba(68, 131, 97, 0.14);
+  --kalem-bg-blue: rgba(51, 126, 169, 0.14);
+  --kalem-bg-purple: rgba(144, 101, 176, 0.14);
+  --kalem-bg-pink: rgba(193, 76, 138, 0.14);
+  --kalem-bg-red: rgba(212, 76, 71, 0.14);
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.1);
@@ -269,8 +269,8 @@
   --text-primary: var(--dim-text-primary, #e7e9ed);
   --text-secondary: var(--dim-text-secondary, #a5abb6);
   --text-muted: var(--dim-text-muted, #757c88);
-  --notion-callout-bg: var(--dim-callout-bg, #252930);
-  --notion-code-bg: var(--dim-code-bg, #1c1f25);
+  --kalem-callout-bg: var(--dim-callout-bg, #252930);
+  --kalem-code-bg: var(--dim-code-bg, #1c1f25);
 }
 
 /* Accent-Tinted Dim — Light */
@@ -294,8 +294,8 @@
   --text-primary: var(--dim-text-primary, #1e2228);
   --text-secondary: var(--dim-text-secondary, #515864);
   --text-muted: var(--dim-text-muted, #7d8592);
-  --notion-callout-bg: var(--dim-callout-bg, #ebedf1);
-  --notion-code-bg: var(--dim-code-bg, #e7eaee);
+  --kalem-callout-bg: var(--dim-callout-bg, #ebedf1);
+  --kalem-code-bg: var(--dim-code-bg, #e7eaee);
 }
 
 /* Catppuccin — Dark (Mocha) */
@@ -319,8 +319,8 @@
   --text-primary: #cdd6f4;
   --text-secondary: #a6adc8;
   --text-muted: #7f849c;
-  --notion-callout-bg: #262637;
-  --notion-code-bg: #181825;
+  --kalem-callout-bg: #262637;
+  --kalem-code-bg: #181825;
 }
 
 /* Catppuccin — Light (Latte) */
@@ -344,8 +344,8 @@
   --text-primary: #4c4f69;
   --text-secondary: #6c6f85;
   --text-muted: #8c8fa1;
-  --notion-callout-bg: #e6e9ef;
-  --notion-code-bg: #e6e9ef;
+  --kalem-callout-bg: #e6e9ef;
+  --kalem-code-bg: #e6e9ef;
 }
 
 * {
@@ -370,7 +370,7 @@ body,
 }
 
 ::selection {
-  background: var(--notion-selection);
+  background: var(--kalem-selection);
 }
 
 /* Custom draggable titlebar region (macOS hiddenInset & Windows WCO) */
@@ -413,7 +413,7 @@ body,
 }
 
 .font-serif-display {
-  font-family: var(--font-notion-serif);
+  font-family: var(--font-kalem-serif);
   font-optical-sizing: auto;
 }
 
@@ -423,27 +423,27 @@ body,
 }
 
 /* ========================================================
-   PURE NOTION PAGE CANVAS STYLING (ProseMirror / TipTap)
+   PURE BLOCK PAGE CANVAS STYLING (ProseMirror / TipTap)
    ======================================================== */
-.notion-font-sans {
-  font-family: var(--font-notion-sans);
+.kalem-font-sans {
+  font-family: var(--font-kalem-sans);
 }
 
-.notion-font-serif {
-  font-family: var(--font-notion-serif);
+.kalem-font-serif {
+  font-family: var(--font-kalem-serif);
   font-optical-sizing: auto;
 }
 
-.notion-font-mono {
+.kalem-font-mono {
   font-family: var(--font-mono);
 }
 
 html[data-app-font='sans'] body {
-  font-family: var(--font-notion-sans);
+  font-family: var(--font-kalem-sans);
 }
 
 html[data-app-font='serif'] body {
-  font-family: var(--font-notion-serif);
+  font-family: var(--font-kalem-serif);
   font-optical-sizing: auto;
 }
 
@@ -462,27 +462,27 @@ html[data-app-font='mono'] body {
   caret-color: var(--text-primary);
 }
 
-.terracota-editor.notion-small-text .ProseMirror {
+.terracota-editor.kalem-small-text .ProseMirror {
   font-size: 13px;
   line-height: 1.52;
 }
 
-.notion-font-serif .terracota-editor .ProseMirror {
+.kalem-font-serif .terracota-editor .ProseMirror {
   font-size: 16.5px;
   line-height: 1.68;
   letter-spacing: 0;
 }
 
-.notion-font-serif .terracota-editor.notion-small-text .ProseMirror {
+.kalem-font-serif .terracota-editor.kalem-small-text .ProseMirror {
   font-size: 14.5px;
 }
 
-.notion-font-mono .terracota-editor .ProseMirror {
+.kalem-font-mono .terracota-editor .ProseMirror {
   font-size: 14.5px;
   line-height: 1.65;
 }
 
-.notion-font-mono .terracota-editor.notion-small-text .ProseMirror {
+.kalem-font-mono .terracota-editor.kalem-small-text .ProseMirror {
   font-size: 13px;
 }
 
@@ -664,11 +664,11 @@ html[data-app-font='mono'] body {
 }
 
 /* ========================================================
-   NOTION INDEPENDENT FLAT LIST BLOCKS (Bullet, Numbered, To-do)
+   KALEM INDEPENDENT FLAT LIST BLOCKS (Bullet, Numbered, To-do)
    Each item is a standalone top-level ProseMirror block with
    per-item drag handle, selection, color, and indentation.
    ======================================================== */
-.terracota-editor .ProseMirror .notion-list-block {
+.terracota-editor .ProseMirror .kalem-list-block {
   position: relative;
   min-height: 1.65em;
   padding-top: 2px;
@@ -678,12 +678,12 @@ html[data-app-font='mono'] body {
   border-radius: 4px;
 }
 
-.terracota-editor .ProseMirror .notion-bullet-item,
-.terracota-editor .ProseMirror .notion-ordered-item {
+.terracota-editor .ProseMirror .kalem-bullet-item,
+.terracota-editor .ProseMirror .kalem-ordered-item {
   padding-left: calc(1.55rem + var(--list-indent, 0) * 1.5rem);
 }
 
-.terracota-editor .ProseMirror .notion-bullet-item::before {
+.terracota-editor .ProseMirror .kalem-bullet-item::before {
   content: '•';
   position: absolute;
   left: calc(0.18rem + var(--list-indent, 0) * 1.5rem);
@@ -697,18 +697,18 @@ html[data-app-font='mono'] body {
   user-select: none;
 }
 
-.terracota-editor .ProseMirror .notion-bullet-item[data-bullet-level="1"]::before {
+.terracota-editor .ProseMirror .kalem-bullet-item[data-bullet-level="1"]::before {
   content: '◦';
   font-size: 1.15em;
 }
 
-.terracota-editor .ProseMirror .notion-bullet-item[data-bullet-level="2"]::before {
+.terracota-editor .ProseMirror .kalem-bullet-item[data-bullet-level="2"]::before {
   content: '▪';
   font-size: 0.9em;
   top: 3px;
 }
 
-.terracota-editor .ProseMirror .notion-ordered-item::before {
+.terracota-editor .ProseMirror .kalem-ordered-item::before {
   content: attr(data-list-marker);
   position: absolute;
   left: calc(var(--list-indent, 0) * 1.5rem);
@@ -724,14 +724,14 @@ html[data-app-font='mono'] body {
   user-select: none;
 }
 
-.terracota-editor .ProseMirror .notion-todo-item {
+.terracota-editor .ProseMirror .kalem-todo-item {
   display: flex;
   align-items: flex-start;
   gap: 0.55rem;
   padding-left: calc(var(--list-indent, 0) * 1.5rem);
 }
 
-.terracota-editor .ProseMirror .notion-todo-check-wrap {
+.terracota-editor .ProseMirror .kalem-todo-check-wrap {
   flex: 0 0 auto;
   margin-top: 0.24rem;
   display: inline-flex;
@@ -740,19 +740,19 @@ html[data-app-font='mono'] body {
   user-select: none;
 }
 
-.terracota-editor .ProseMirror .notion-todo-content {
+.terracota-editor .ProseMirror .kalem-todo-content {
   flex: 1 1 auto;
   min-width: 0;
 }
 
-.terracota-editor .ProseMirror .notion-todo-item[data-checked="true"] .notion-todo-content {
+.terracota-editor .ProseMirror .kalem-todo-item[data-checked="true"] .kalem-todo-content {
   text-decoration: line-through;
   text-decoration-color: var(--text-muted);
   color: var(--text-muted);
   transition: color 0.14s ease;
 }
 
-.terracota-editor .ProseMirror .notion-list-block.is-empty::after {
+.terracota-editor .ProseMirror .kalem-list-block.is-empty::after {
   content: attr(data-placeholder);
   position: absolute;
   left: calc(1.55rem + var(--list-indent, 0) * 1.5rem);
@@ -812,7 +812,7 @@ html[data-app-font='mono'] body {
 .terracota-checkbox:hover,
 .terracota-editor .ProseMirror ul[data-type="taskList"] li > label input[type="checkbox"]:hover {
   border-color: var(--text-secondary);
-  background: var(--notion-hover);
+  background: var(--kalem-hover);
 }
 
 .terracota-checkbox:active,
@@ -866,7 +866,7 @@ html[data-app-font='mono'] body {
   transition: color 0.14s ease;
 }
 
-/* Pure Notion Quote */
+/* Pure Kalem Quote */
 .terracota-editor .ProseMirror blockquote {
   border-left: 3px solid var(--text-primary);
   padding: 0.15rem 0 0.15rem 0.95rem;
@@ -875,44 +875,44 @@ html[data-app-font='mono'] body {
   background: transparent;
 }
 
-.notion-font-serif .terracota-editor .ProseMirror h1 {
+.kalem-font-serif .terracota-editor .ProseMirror h1 {
   font-weight: 700;
   letter-spacing: -0.022em;
 }
 
-.notion-font-serif .terracota-editor .ProseMirror h2 {
+.kalem-font-serif .terracota-editor .ProseMirror h2 {
   font-weight: 650;
   letter-spacing: -0.014em;
 }
 
-.notion-font-serif .terracota-editor .ProseMirror h3 {
+.kalem-font-serif .terracota-editor .ProseMirror h3 {
   font-weight: 600;
   letter-spacing: -0.004em;
 }
 
-.notion-font-serif .terracota-editor .ProseMirror blockquote {
+.kalem-font-serif .terracota-editor .ProseMirror blockquote {
   font-style: italic;
 }
 
-/* Pure Notion Inline Code (Monochrome) */
+/* Pure Kalem Inline Code (Monochrome) */
 .terracota-editor .ProseMirror code {
   font-family: var(--font-mono);
   font-variant-ligatures: contextual;
   font-size: 85%;
-  background: var(--notion-hover);
+  background: var(--kalem-hover);
   color: var(--text-primary);
   border: 1px solid var(--vsc-border);
   padding: 0.12em 0.38em;
   border-radius: 4px;
 }
 
-/* Pure Notion Code Block */
+/* Pure Kalem Code Block */
 .terracota-editor .ProseMirror pre {
   font-family: var(--font-mono);
   font-variant-ligatures: contextual;
   font-size: 0.85rem;
   line-height: 1.58;
-  background: var(--notion-code-bg);
+  background: var(--kalem-code-bg);
   border-radius: 6px;
   padding: 1.15rem 1.35rem;
   overflow-x: auto;
@@ -1052,7 +1052,7 @@ html[data-app-font='mono'] body {
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48'/%3E%3C/svg%3E");
 }
 
-/* Pure Notion-style inline linked page (no boxy pill, real icon + clean underline) */
+/* Pure Kalem-style inline linked page (no boxy pill, real icon + clean underline) */
 .terracota-wikilink {
   display: inline-flex;
   align-items: center;
@@ -1070,7 +1070,7 @@ html[data-app-font='mono'] body {
 }
 
 .terracota-wikilink:hover {
-  background: var(--notion-hover);
+  background: var(--kalem-hover);
 }
 
 .terracota-wikilink-icon {
@@ -1100,7 +1100,7 @@ html[data-app-font='mono'] body {
   border-bottom-style: dashed;
 }
 
-/* Pure Notion-style inline @Member and @Date mentions */
+/* Pure Kalem-style inline @Member and @Date mentions */
 .terracota-mention {
   display: inline-flex;
   align-items: center;
@@ -1120,7 +1120,7 @@ html[data-app-font='mono'] body {
 }
 
 .terracota-mention-member:hover {
-  background: var(--notion-hover);
+  background: var(--kalem-hover);
   color: var(--text-primary);
 }
 
@@ -1130,7 +1130,7 @@ html[data-app-font='mono'] body {
 }
 
 .terracota-mention-date:hover {
-  background: var(--notion-hover);
+  background: var(--kalem-hover);
   color: var(--text-primary);
 }
 
@@ -1160,12 +1160,12 @@ html[data-app-font='mono'] body {
   opacity: 0.88;
 }
 
-/* Pure Notion Callout Block */
+/* Pure Kalem Callout Block */
 .terracota-callout {
   border-radius: 8px;
   padding: 0.9rem 1rem;
   margin: 0.5rem 0;
-  background: var(--notion-callout-bg);
+  background: var(--kalem-callout-bg);
   border: 1px solid var(--vsc-border);
 }
 
@@ -1192,14 +1192,14 @@ html[data-app-font='mono'] body {
   border-color: var(--callout-warning-border);
 }
 
-/* Pure Notion Borderless Toggle Block */
+/* Pure Kalem Borderless Toggle Block */
 .terracota-toggle {
   padding: 0.2rem 0;
   margin: 0.25rem 0;
   background: transparent;
 }
 
-/* Pure Notion Multi-Column Layout */
+/* Pure Kalem Multi-Column Layout */
 .terracota-columns {
   display: grid;
   grid-auto-flow: column;
@@ -1234,7 +1234,7 @@ html[data-app-font='mono'] body {
   margin-bottom: 0;
 }
 
-/* Pure Notion Simple Table (strictly Markdown tables, not Inline Base tables) */
+/* Pure Kalem Simple Table (strictly Markdown tables, not Inline Base tables) */
 .terracota-editor .ProseMirror .tableWrapper {
   overflow-x: auto;
   max-width: 100%;
@@ -1286,7 +1286,7 @@ html[data-app-font='mono'] body {
 .terracota-editor .ProseMirror table:not(.terracota-base-table) th {
   font-weight: 600;
   text-align: left;
-  background-color: var(--notion-callout-bg);
+  background-color: var(--kalem-callout-bg);
   color: var(--text-primary);
 }
 
@@ -1315,8 +1315,8 @@ html[data-app-font='mono'] body {
   cursor: col-resize;
 }
 
-/* Full-width breakout container for Inline Bases inside Notion pages */
-.notion-page-scroller {
+/* Full-width breakout container for Inline Bases inside Kalem pages */
+.kalem-page-scroller {
   container-type: inline-size;
 }
 
@@ -1359,18 +1359,18 @@ html[data-app-font='mono'] body {
 }
 
 /* ============================================================================
-   Notion-style Inline Text Color, Text Background & Block Color Styling
+   Kalem-style Inline Text Color, Text Background & Block Color Styling
    ============================================================================ */
 
-.ProseMirror [data-text-color="gray"], .terracota-canvas-richtext [data-text-color="gray"] { color: var(--notion-fg-gray); }
-.ProseMirror [data-text-color="brown"], .terracota-canvas-richtext [data-text-color="brown"] { color: var(--notion-fg-brown); }
-.ProseMirror [data-text-color="orange"], .terracota-canvas-richtext [data-text-color="orange"] { color: var(--notion-fg-orange); }
-.ProseMirror [data-text-color="yellow"], .terracota-canvas-richtext [data-text-color="yellow"] { color: var(--notion-fg-yellow); }
-.ProseMirror [data-text-color="green"], .terracota-canvas-richtext [data-text-color="green"] { color: var(--notion-fg-green); }
-.ProseMirror [data-text-color="blue"], .terracota-canvas-richtext [data-text-color="blue"] { color: var(--notion-fg-blue); }
-.ProseMirror [data-text-color="purple"], .terracota-canvas-richtext [data-text-color="purple"] { color: var(--notion-fg-purple); }
-.ProseMirror [data-text-color="pink"], .terracota-canvas-richtext [data-text-color="pink"] { color: var(--notion-fg-pink); }
-.ProseMirror [data-text-color="red"], .terracota-canvas-richtext [data-text-color="red"] { color: var(--notion-fg-red); }
+.ProseMirror [data-text-color="gray"], .terracota-canvas-richtext [data-text-color="gray"] { color: var(--kalem-fg-gray); }
+.ProseMirror [data-text-color="brown"], .terracota-canvas-richtext [data-text-color="brown"] { color: var(--kalem-fg-brown); }
+.ProseMirror [data-text-color="orange"], .terracota-canvas-richtext [data-text-color="orange"] { color: var(--kalem-fg-orange); }
+.ProseMirror [data-text-color="yellow"], .terracota-canvas-richtext [data-text-color="yellow"] { color: var(--kalem-fg-yellow); }
+.ProseMirror [data-text-color="green"], .terracota-canvas-richtext [data-text-color="green"] { color: var(--kalem-fg-green); }
+.ProseMirror [data-text-color="blue"], .terracota-canvas-richtext [data-text-color="blue"] { color: var(--kalem-fg-blue); }
+.ProseMirror [data-text-color="purple"], .terracota-canvas-richtext [data-text-color="purple"] { color: var(--kalem-fg-purple); }
+.ProseMirror [data-text-color="pink"], .terracota-canvas-richtext [data-text-color="pink"] { color: var(--kalem-fg-pink); }
+.ProseMirror [data-text-color="red"], .terracota-canvas-richtext [data-text-color="red"] { color: var(--kalem-fg-red); }
 
 .ProseMirror [data-bg-color], .terracota-canvas-richtext [data-bg-color] {
   border-radius: 4px;
@@ -1378,26 +1378,26 @@ html[data-app-font='mono'] body {
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
-.ProseMirror [data-bg-color="gray"], .terracota-canvas-richtext [data-bg-color="gray"] { background-color: var(--notion-bg-gray); }
-.ProseMirror [data-bg-color="brown"], .terracota-canvas-richtext [data-bg-color="brown"] { background-color: var(--notion-bg-brown); }
-.ProseMirror [data-bg-color="orange"], .terracota-canvas-richtext [data-bg-color="orange"] { background-color: var(--notion-bg-orange); }
-.ProseMirror [data-bg-color="yellow"], .terracota-canvas-richtext [data-bg-color="yellow"] { background-color: var(--notion-bg-yellow); }
-.ProseMirror [data-bg-color="green"], .terracota-canvas-richtext [data-bg-color="green"] { background-color: var(--notion-bg-green); }
-.ProseMirror [data-bg-color="blue"], .terracota-canvas-richtext [data-bg-color="blue"] { background-color: var(--notion-bg-blue); }
-.ProseMirror [data-bg-color="purple"], .terracota-canvas-richtext [data-bg-color="purple"] { background-color: var(--notion-bg-purple); }
-.ProseMirror [data-bg-color="pink"], .terracota-canvas-richtext [data-bg-color="pink"] { background-color: var(--notion-bg-pink); }
-.ProseMirror [data-bg-color="red"], .terracota-canvas-richtext [data-bg-color="red"] { background-color: var(--notion-bg-red); }
+.ProseMirror [data-bg-color="gray"], .terracota-canvas-richtext [data-bg-color="gray"] { background-color: var(--kalem-bg-gray); }
+.ProseMirror [data-bg-color="brown"], .terracota-canvas-richtext [data-bg-color="brown"] { background-color: var(--kalem-bg-brown); }
+.ProseMirror [data-bg-color="orange"], .terracota-canvas-richtext [data-bg-color="orange"] { background-color: var(--kalem-bg-orange); }
+.ProseMirror [data-bg-color="yellow"], .terracota-canvas-richtext [data-bg-color="yellow"] { background-color: var(--kalem-bg-yellow); }
+.ProseMirror [data-bg-color="green"], .terracota-canvas-richtext [data-bg-color="green"] { background-color: var(--kalem-bg-green); }
+.ProseMirror [data-bg-color="blue"], .terracota-canvas-richtext [data-bg-color="blue"] { background-color: var(--kalem-bg-blue); }
+.ProseMirror [data-bg-color="purple"], .terracota-canvas-richtext [data-bg-color="purple"] { background-color: var(--kalem-bg-purple); }
+.ProseMirror [data-bg-color="pink"], .terracota-canvas-richtext [data-bg-color="pink"] { background-color: var(--kalem-bg-pink); }
+.ProseMirror [data-bg-color="red"], .terracota-canvas-richtext [data-bg-color="red"] { background-color: var(--kalem-bg-red); }
 
 /* Block-level foreground text color */
-.ProseMirror [data-block-color="gray"] { color: var(--notion-fg-gray); }
-.ProseMirror [data-block-color="brown"] { color: var(--notion-fg-brown); }
-.ProseMirror [data-block-color="orange"] { color: var(--notion-fg-orange); }
-.ProseMirror [data-block-color="yellow"] { color: var(--notion-fg-yellow); }
-.ProseMirror [data-block-color="green"] { color: var(--notion-fg-green); }
-.ProseMirror [data-block-color="blue"] { color: var(--notion-fg-blue); }
-.ProseMirror [data-block-color="purple"] { color: var(--notion-fg-purple); }
-.ProseMirror [data-block-color="pink"] { color: var(--notion-fg-pink); }
-.ProseMirror [data-block-color="red"] { color: var(--notion-fg-red); }
+.ProseMirror [data-block-color="gray"] { color: var(--kalem-fg-gray); }
+.ProseMirror [data-block-color="brown"] { color: var(--kalem-fg-brown); }
+.ProseMirror [data-block-color="orange"] { color: var(--kalem-fg-orange); }
+.ProseMirror [data-block-color="yellow"] { color: var(--kalem-fg-yellow); }
+.ProseMirror [data-block-color="green"] { color: var(--kalem-fg-green); }
+.ProseMirror [data-block-color="blue"] { color: var(--kalem-fg-blue); }
+.ProseMirror [data-block-color="purple"] { color: var(--kalem-fg-purple); }
+.ProseMirror [data-block-color="pink"] { color: var(--kalem-fg-pink); }
+.ProseMirror [data-block-color="red"] { color: var(--kalem-fg-red); }
 
 /* Block-level background fill (paragraphs, headings, lists, toggles, callouts, quotes) */
 .ProseMirror [data-block-bg] {
@@ -1407,17 +1407,17 @@ html[data-app-font='mono'] body {
 .ProseMirror .terracota-callout[data-block-bg] {
   padding: 14px 16px;
 }
-.ProseMirror [data-block-bg="gray"] { background-color: var(--notion-bg-gray) !important; }
-.ProseMirror [data-block-bg="brown"] { background-color: var(--notion-bg-brown) !important; }
-.ProseMirror [data-block-bg="orange"] { background-color: var(--notion-bg-orange) !important; }
-.ProseMirror [data-block-bg="yellow"] { background-color: var(--notion-bg-yellow) !important; }
-.ProseMirror [data-block-bg="green"] { background-color: var(--notion-bg-green) !important; }
-.ProseMirror [data-block-bg="blue"] { background-color: var(--notion-bg-blue) !important; }
-.ProseMirror [data-block-bg="purple"] { background-color: var(--notion-bg-purple) !important; }
-.ProseMirror [data-block-bg="pink"] { background-color: var(--notion-bg-pink) !important; }
-.ProseMirror [data-block-bg="red"] { background-color: var(--notion-bg-red) !important; }
+.ProseMirror [data-block-bg="gray"] { background-color: var(--kalem-bg-gray) !important; }
+.ProseMirror [data-block-bg="brown"] { background-color: var(--kalem-bg-brown) !important; }
+.ProseMirror [data-block-bg="orange"] { background-color: var(--kalem-bg-orange) !important; }
+.ProseMirror [data-block-bg="yellow"] { background-color: var(--kalem-bg-yellow) !important; }
+.ProseMirror [data-block-bg="green"] { background-color: var(--kalem-bg-green) !important; }
+.ProseMirror [data-block-bg="blue"] { background-color: var(--kalem-bg-blue) !important; }
+.ProseMirror [data-block-bg="purple"] { background-color: var(--kalem-bg-purple) !important; }
+.ProseMirror [data-block-bg="pink"] { background-color: var(--kalem-bg-pink) !important; }
+.ProseMirror [data-block-bg="red"] { background-color: var(--kalem-bg-red) !important; }
 
-/* Notion-style Multi-Block Marquee Selection Highlight
+/* Kalem-style Multi-Block Marquee Selection Highlight
    (Primary visual overlay is rendered in the dedicated z-20 overlay layer inside NoteEditor
     so images, code blocks, tables, and callouts are tinted cleanly without clashing with ::before/::after) */
 .terracota-editor .ProseMirror > [data-block-selected="true"] {
@@ -1492,7 +1492,7 @@ html[data-app-font='mono'] body {
   font-size: 85%;
   padding: 0.1em 0.32em;
   border-radius: 4px;
-  background: var(--notion-hover);
+  background: var(--kalem-hover);
   border: 1px solid var(--vsc-border);
 }
 .terracota-canvas-richtext a {
@@ -1523,12 +1523,12 @@ html[data-app-font='mono'] body {
   padding: 0 0.32em;
   border-radius: 4px;
   color: var(--text-primary);
-  background: var(--notion-hover);
+  background: var(--kalem-hover);
   font-weight: 500;
   cursor: pointer;
 }
 
-/* Authentic Tactile Miro / Post-it Sticky Note (True Cut-Out Corner Fold) */
+/* Authentic Tactile Flat / Post-it Sticky Note (True Cut-Out Corner Fold) */
 .terracota-sticky-note {
   border: none !important;
   border-radius: 2px !important;
@@ -1600,18 +1600,18 @@ html[data-app-font='mono'] body {
   background: rgba(31, 28, 20, 0.1);
 }
 
-/* Miro-style Flat Filled Canvas Shapes & Tinted Text Blocks */
-.terracota-miro-flat-fill .terracota-canvas-richtext,
-.terracota-miro-flat-fill .terracota-canvas-richtext .ProseMirror,
-.terracota-miro-flat-fill .terracota-canvas-richtext p,
-.terracota-miro-flat-fill .terracota-canvas-richtext h1,
-.terracota-miro-flat-fill .terracota-canvas-richtext h2,
-.terracota-miro-flat-fill .terracota-canvas-richtext h3,
-.terracota-miro-flat-fill .terracota-canvas-richtext li {
+/* Flat-style Flat Filled Canvas Shapes & Tinted Text Blocks */
+.terracota-flat-fill .terracota-canvas-richtext,
+.terracota-flat-fill .terracota-canvas-richtext .ProseMirror,
+.terracota-flat-fill .terracota-canvas-richtext p,
+.terracota-flat-fill .terracota-canvas-richtext h1,
+.terracota-flat-fill .terracota-canvas-richtext h2,
+.terracota-flat-fill .terracota-canvas-richtext h3,
+.terracota-flat-fill .terracota-canvas-richtext li {
   color: inherit;
 }
-.terracota-miro-flat-fill .terracota-sticky-placeholder,
-.terracota-miro-flat-fill .terracota-canvas-richtext .is-editor-empty::before {
+.terracota-flat-fill .terracota-sticky-placeholder,
+.terracota-flat-fill .terracota-canvas-richtext .is-editor-empty::before {
   color: inherit !important;
   opacity: 0.55;
 }
@@ -1640,32 +1640,32 @@ html[data-app-font='mono'] body {
 .ProseMirror pre .hljs-selector-tag,
 .ProseMirror pre .hljs-subst,
 .ProseMirror pre .hljs-meta {
-  color: var(--notion-fg-purple);
+  color: var(--kalem-fg-purple);
 }
 .ProseMirror pre .hljs-string,
 .ProseMirror pre .hljs-doctag,
 .ProseMirror pre .hljs-regexp,
 .ProseMirror pre .hljs-template-variable {
-  color: var(--notion-fg-green);
+  color: var(--kalem-fg-green);
 }
 .ProseMirror pre .hljs-number,
 .ProseMirror pre .hljs-literal,
 .ProseMirror pre .hljs-symbol,
 .ProseMirror pre .hljs-bullet,
 .ProseMirror pre .hljs-variable {
-  color: var(--notion-fg-orange);
+  color: var(--kalem-fg-orange);
 }
 .ProseMirror pre .hljs-title,
 .ProseMirror pre .hljs-title\.function_,
 .ProseMirror pre .hljs-section,
 .ProseMirror pre .hljs-selector-id {
-  color: var(--notion-fg-blue);
+  color: var(--kalem-fg-blue);
 }
 .ProseMirror pre .hljs-type,
 .ProseMirror pre .hljs-title\.class_,
 .ProseMirror pre .hljs-built_in,
 .ProseMirror pre .hljs-class .hljs-title {
-  color: var(--notion-fg-yellow);
+  color: var(--kalem-fg-yellow);
 }
 .ProseMirror pre .hljs-attr,
 .ProseMirror pre .hljs-attribute,
@@ -1673,10 +1673,10 @@ html[data-app-font='mono'] body {
   color: var(--accent);
 }
 .ProseMirror pre .hljs-deletion {
-  color: var(--notion-fg-red);
+  color: var(--kalem-fg-red);
 }
 .ProseMirror pre .hljs-addition {
-  color: var(--notion-fg-green);
+  color: var(--kalem-fg-green);
 }
 .ProseMirror pre .hljs-emphasis {
   font-style: italic;
@@ -1717,7 +1717,7 @@ html[data-app-font='mono'] body {
 }
 
 /* ============================================================================
- * Notion Find in Page (Cmd/Ctrl + F) CSS Custom Highlights
+ * Kalem Find in Page (Cmd/Ctrl + F) CSS Custom Highlights
  * ============================================================================ */
 ::highlight(kalem-find) {
   background-color: rgba(234, 179, 8, 0.32);

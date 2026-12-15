@@ -568,7 +568,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     onChangeView({ columnOrder: nextOrder });
   };
 
-  // Notion Pro Frozen Columns sticky left offset calculation (works with arbitrary column order!)
+  // Kalem Pro Frozen Columns sticky left offset calculation (works with arbitrary column order!)
   const frozenMeta = useMemo(() => {
     const offsets = new Map<string, number>();
     let lastFrozenKey: string | null = null;
@@ -722,8 +722,8 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
               : selectedRowIds.has(rec.id)
                 ? 'bg-[var(--accent-soft)]/50'
                 : focusedRowId === rec.id || recordMenuTarget?.record.id === rec.id
-                  ? 'bg-[var(--notion-hover)]'
-                  : 'hover:bg-[var(--notion-hover)]'
+                  ? 'bg-[var(--kalem-hover)]'
+                  : 'hover:bg-[var(--kalem-hover)]'
           } ${isDragSource ? 'opacity-45' : ''} ${
             isDimmed ? 'opacity-55 hover:opacity-90' : ''
           }`}
@@ -1101,8 +1101,8 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
         {((isExpanded && hasChildren) || isAddingSubHere) && (
           <>
             {isExpanded && children.map((child) => renderRow(child, depth + 1, nextAncestors))}
-            {/* Notion-style inline "+ New sub-item" row aligned directly under the Title column */}
-            <tr className="border-b border-[var(--vsc-border)]/55 hover:bg-[var(--notion-hover)]/60 transition-colors">
+            {/* Kalem-style inline "+ New sub-item" row aligned directly under the Title column */}
+            <tr className="border-b border-[var(--vsc-border)]/55 hover:bg-[var(--kalem-hover)]/60 transition-colors">
               {titleColumnIndex > 0 && <td colSpan={titleColumnIndex} />}
               <td
                 style={{
@@ -1269,7 +1269,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                       : 'Düzenlemek / Hesaplamak için tıkla veya sağ tıkla · Sıralamak için sürükle (Başlık soluna da taşınabilir)')
               }
               className={`py-1.5 px-2.5 font-normal whitespace-nowrap select-none border-r border-[var(--vsc-border)]/55 relative bg-[var(--vsc-editor-bg)] ${
-                readOnly ? '' : 'cursor-grab active:cursor-grabbing hover:bg-[var(--notion-hover)]'
+                readOnly ? '' : 'cursor-grab active:cursor-grabbing hover:bg-[var(--kalem-hover)]'
               } transition-colors ${
                 dragColKey === colKey ? 'opacity-40' : ''
               } ${isDropLeft ? 'border-l-2 border-l-[var(--accent)]' : ''} ${
@@ -1703,7 +1703,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
       </div>
     ) : null;
 
-  // ---------- GROUPED TABLE RENDERING (Exact Notion Collapsible Groups) ----------
+  // ---------- GROUPED TABLE RENDERING (Exact Kalem Collapsible Groups) ----------
   if (tableGroupProp && groupedSections) {
     const canAddNewGroupOption =
       !readOnly &&
@@ -1767,7 +1767,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                         [grp.value]: !prev[grp.value],
                       }))
                     }
-                    className="p-0.5 rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                    className="p-0.5 rounded hover:bg-[var(--kalem-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
                   >
                     <ChevronRight
                       size={13}
@@ -1892,7 +1892,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
               <button
                 type="button"
                 onClick={() => setAddingGroup(true)}
-                className="inline-flex items-center gap-1.5 px-1.5 py-1 rounded text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] cursor-pointer outline-none"
+                className="inline-flex items-center gap-1.5 px-1.5 py-1 rounded text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] cursor-pointer outline-none"
               >
                 <Plus size={12} /> {isEn ? 'New group' : 'Yeni grup'}
               </button>
@@ -1903,7 +1903,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
             <button
               type="button"
               onClick={() => onChangeView({ hideEmptyGroups: !view.hideEmptyGroups })}
-              className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] cursor-pointer outline-none"
+              className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] cursor-pointer outline-none"
             >
               {view.hideEmptyGroups ? <Eye size={12} /> : <EyeOff size={12} />}
               <span>
@@ -1942,7 +1942,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     );
   }
 
-  // ---------- FLAT NOTION TABLE RENDERING ----------
+  // ---------- FLAT KALEM TABLE RENDERING ----------
   return (
     <div
       tabIndex={-1}

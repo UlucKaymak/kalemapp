@@ -249,7 +249,7 @@ const FileAttachmentView: React.FC<NodeViewProps> = ({
       <NodeViewWrapper className="my-3.5 select-none" contentEditable={false}>
         <div className="group rounded-lg overflow-hidden border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50">
           {/* Header Bar */}
-          <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[var(--vsc-border)] bg-[var(--notion-callout-bg)]">
+          <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[var(--vsc-border)] bg-[var(--kalem-callout-bg)]">
             <div className="flex items-center gap-2 min-w-0">
               <span className="w-6 h-6 rounded bg-[var(--crimson-soft)] text-[var(--crimson)] flex items-center justify-center shrink-0">
                 <FileText size={13} />
@@ -304,7 +304,7 @@ const FileAttachmentView: React.FC<NodeViewProps> = ({
           {/* Bottom Resize Handle */}
           <div
             onMouseDown={handleStartResize}
-            className="h-3 flex items-center justify-center border-t border-[var(--vsc-border)] bg-[var(--notion-callout-bg)]/70 hover:bg-[var(--vsc-hover)] cursor-ns-resize text-[var(--text-muted)] transition"
+            className="h-3 flex items-center justify-center border-t border-[var(--vsc-border)] bg-[var(--kalem-callout-bg)]/70 hover:bg-[var(--vsc-hover)] cursor-ns-resize text-[var(--text-muted)] transition"
             title={isEn ? 'Drag to resize height' : 'Yüksekliği ayarlamak için sürükle'}
           >
             <GripHorizontal size={12} />
@@ -319,7 +319,7 @@ const FileAttachmentView: React.FC<NodeViewProps> = ({
     <NodeViewWrapper className="my-2 select-none" contentEditable={false}>
       <div
         onClick={handleOpen}
-        className="group flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg border border-[var(--vsc-border)] bg-[var(--notion-callout-bg)] hover:border-[var(--accent)] transition cursor-pointer"
+        className="group flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg border border-[var(--vsc-border)] bg-[var(--kalem-callout-bg)] hover:border-[var(--accent)] transition cursor-pointer"
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <span

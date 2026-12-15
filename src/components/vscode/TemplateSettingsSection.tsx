@@ -130,7 +130,7 @@ function PortalSelect<T extends string>({
               width: coords.width,
               boxShadow: 'var(--shadow-lg)',
             }}
-            className="fixed z-[170] max-h-[300px] overflow-y-auto rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-[12px] select-none notion-font-sans space-y-0.5"
+            className="fixed z-[170] max-h-[300px] overflow-y-auto rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-[12px] select-none kalem-font-sans space-y-0.5"
           >
             {options.map((opt) => {
               const selected = opt.value === value;

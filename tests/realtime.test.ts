@@ -241,7 +241,7 @@ describe('Free-Tier Realtime Yjs Collaboration Provider', () => {
     viewer.destroy();
   });
 
-  it('formats Notion-style "Edited X ago" labels and tooltips accurately in EN and TR', () => {
+  it('formats Kalem-style "Edited X ago" labels and tooltips accurately in EN and TR', () => {
     const now = new Date('2026-12-14T15:00:00Z').getTime();
 
     expect(formatEditedAgo(now - 15_000, now, 'en')).toBe('Edited just now');

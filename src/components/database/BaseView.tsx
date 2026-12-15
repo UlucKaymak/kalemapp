@@ -502,8 +502,8 @@ export const BaseView: React.FC<BaseViewProps> = ({
   }
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden bg-[var(--vsc-editor-bg)] notion-font-sans">
-      {/* Full-bleed Notion-style Base Cover Hero (Gradients, The Met Top 100, Upload, URL, Reposition, Resize) */}
+    <div className="flex-1 flex flex-col h-full overflow-hidden bg-[var(--vsc-editor-bg)] kalem-font-sans">
+      {/* Full-bleed Kalem-style Base Cover Hero (Gradients, The Met Top 100, Upload, URL, Reposition, Resize) */}
       {base.cover && (() => {
         const coverVal = String(base.cover);
         const isImgCover =
@@ -792,7 +792,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
         );
       })()}
 
-      {/* Notion-style Base Header */}
+      {/* Kalem-style Base Header */}
       <div
         className={`group/header relative px-8 pb-0 border-b border-[var(--vsc-border)] shrink-0 ${
           base.cover ? 'pt-0' : 'pt-6'
@@ -821,7 +821,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   setIconPickerOpen((v) => !v);
                   setShowCoverPicker(false);
                 }}
-                className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition outline-none"
+                className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--kalem-hover)] hover:text-[var(--text-primary)] cursor-pointer transition outline-none"
               >
                 <Smile size={12} />
                 <span>{isEn ? 'Change icon' : 'İkonu değiştir'}</span>
@@ -832,7 +832,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   setShowCoverPicker((v) => !v);
                   setIconPickerOpen(false);
                 }}
-                className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition outline-none"
+                className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--kalem-hover)] hover:text-[var(--text-primary)] cursor-pointer transition outline-none"
               >
                 <ImageIcon size={12} />
                 <span>
@@ -864,7 +864,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         setShowCoverPicker(false);
                       }}
                       style={{ width: heroBoxSize, height: heroBoxSize }}
-                      className="rounded-xl bg-transparent hover:bg-[var(--notion-hover)]/45 transition cursor-pointer select-none outline-none inline-flex items-center justify-center text-[var(--text-primary)] overflow-hidden"
+                      className="rounded-xl bg-transparent hover:bg-[var(--kalem-hover)]/45 transition cursor-pointer select-none outline-none inline-flex items-center justify-center text-[var(--text-primary)] overflow-hidden"
                       title={isEn ? 'Change base icon' : 'Base ikonunu değiştir'}
                     >
                       <AppIcon
@@ -939,7 +939,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                           setIconPickerOpen((v) => !v);
                           setShowCoverPicker(false);
                         }}
-                        className="mt-1 p-1 -m-1 rounded-xl hover:bg-[var(--notion-hover)] text-[var(--text-primary)] transition cursor-pointer outline-none flex items-center justify-center"
+                        className="mt-1 p-1 -m-1 rounded-xl hover:bg-[var(--kalem-hover)] text-[var(--text-primary)] transition cursor-pointer outline-none flex items-center justify-center"
                         title={isEn ? 'Change base icon' : 'Base ikonunu değiştir'}
                       >
                         <AppIcon icon={base.icon} fallback="database" size={34} strokeWidth={1.6} />
@@ -1217,7 +1217,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   onChangeView={patchActiveView}
                 />
 
-                {/* Group By selector for Table & List view (custom Notion popover) */}
+                {/* Group By selector for Table & List view (custom Kalem popover) */}
                 {(activeView.type === 'table' || activeView.type === 'list') && (
                   <BaseDropdownSelect
                     value={activeView.tableGroupBy || ''}
@@ -1247,7 +1247,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                   />
                 )}
 
-                {/* Group By selector for Board view (custom Notion popover) */}
+                {/* Group By selector for Board view (custom Kalem popover) */}
                 {activeView.type === 'board' && groupableProps.length > 0 && (
                   <BaseDropdownSelect
                     value={activeGroupProp?.key || ''}
@@ -1305,7 +1305,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={isEn ? 'Search...' : 'Ara...'}
-                className="pl-6 pr-2 py-1 rounded bg-transparent hover:bg-[var(--notion-hover)] focus:bg-[var(--vsc-sidebar-bg)] border border-transparent focus:border-[var(--vsc-border-strong)] text-xs text-[var(--text-primary)] outline-none w-28 focus:w-44 transition-all"
+                className="pl-6 pr-2 py-1 rounded bg-transparent hover:bg-[var(--kalem-hover)] focus:bg-[var(--vsc-sidebar-bg)] border border-transparent focus:border-[var(--vsc-border-strong)] text-xs text-[var(--text-primary)] outline-none w-28 focus:w-44 transition-all"
               />
             </div>
 
@@ -1327,7 +1327,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                     ? 'Hide tools'
                     : 'Araçları gizle'
               }
-              className="relative p-1 rounded-md hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
+              className="relative p-1 rounded-md hover:bg-[var(--kalem-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
             >
               {toolsCollapsed ? <ChevronLeft size={14} /> : <ChevronRight size={14} />}
               {toolsCollapsed &&
@@ -1342,7 +1342,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
           </div>
         </div>
 
-        {/* Notion-Style Inline Filter & Sort Pill Bar */}
+        {/* Kalem-Style Inline Filter & Sort Pill Bar */}
         <FilterSortPillBar
           base={base}
           view={activeView}

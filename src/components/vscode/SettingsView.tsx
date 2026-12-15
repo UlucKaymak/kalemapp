@@ -402,7 +402,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             : 'Yeni Not Oluştur';
       return locale === 'en'
         ? [
-            // Navigation & Tabs (Notion Desktop Parity)
+            // Navigation & Tabs (Kalem Desktop Parity)
             { keys: '⌘P / ⌘K', label: 'Quick Search (Notes, Bases & Canvas)', scope: 'Navigation' },
             { keys: '⌘F', label: 'Find in Current Page', scope: 'Navigation' },
             { keys: '⌘⇧F', label: 'Search Across Vault', scope: 'Navigation' },
@@ -418,13 +418,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             { keys: '⌃Tab / ⌘⇧]', label: 'Next / Previous Tab (⌃⇧Tab / ⌘⇧[)', scope: 'Tabs' },
             { keys: '⌘1–⌘9', label: 'Switch to Tab 1–8 / Last Tab (9)', scope: 'Tabs' },
             { keys: '⌘,', label: 'Open Settings', scope: 'Workbench' },
-            // Writing & Inline Formatting (Notion Parity)
+            // Writing & Inline Formatting (Kalem Parity)
             { keys: '⌘B / ⌘I / ⌘U', label: 'Bold / Italic / Underline', scope: 'Writing' },
             { keys: '⌘⇧S / ⌘E', label: 'Strikethrough / Inline Code', scope: 'Writing' },
             { keys: '⌘⇧H', label: 'Apply Last Color or Highlight', scope: 'Writing' },
             { keys: '⌘K', label: 'Add or Edit Link (with text selected)', scope: 'Writing' },
             { keys: '() [] {} "" \'\'', label: 'Auto-close Pairs & Wrap Selected Text', scope: 'Writing' },
-            // Block Creation & Manipulation (Notion Parity)
+            // Block Creation & Manipulation (Kalem Parity)
             { keys: '⌘⌥0–3', label: 'Turn into Text / Heading 1–3 (Win: Ctrl+Shift+0–3)', scope: 'Blocks' },
             { keys: '⌘⌥4–6', label: 'Turn into To-do / Bullet / Numbered List (Win: Ctrl+Shift+4–6)', scope: 'Blocks' },
             { keys: '⌘⌥7–9', label: 'Turn into Toggle / Code Block / Quote (Win: Ctrl+Shift+7–9)', scope: 'Blocks' },
@@ -446,7 +446,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             { keys: '1 / 2 / 3', label: 'Start Screen: New Page / New Canvas / New Base', scope: 'Workspace' },
           ]
         : [
-            // Gezinme & Sekmeler (Notion Uyumlu)
+            // Gezinme & Sekmeler (Kalem Uyumlu)
             { keys: '⌘P / ⌘K', label: 'Hızlı Arama (Notlar, Bases & Canvas)', scope: 'Gezinme' },
             { keys: '⌘F', label: 'Sayfa İçi Bul', scope: 'Gezinme' },
             { keys: '⌘⇧F', label: 'Tüm Vault İçi Arama', scope: 'Gezinme' },
@@ -462,13 +462,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             { keys: '⌃Tab / ⌘⇧]', label: 'Sonraki / Önceki Sekme (⌃⇧Tab / ⌘⇧[)', scope: 'Sekmeler' },
             { keys: '⌘1–⌘9', label: '1–8. Sekmeye / Son Sekmeye (9) Geç', scope: 'Sekmeler' },
             { keys: '⌘,', label: 'Ayarlar Sekmesini Aç', scope: 'Arayüz' },
-            // Yazım & Biçimlendirme (Notion Uyumlu)
+            // Yazım & Biçimlendirme (Kalem Uyumlu)
             { keys: '⌘B / ⌘I / ⌘U', label: 'Kalın / İtalik / Altı Çizili', scope: 'Yazım' },
             { keys: '⌘⇧S / ⌘E', label: 'Üstü Çizili / Satır İçi Kod', scope: 'Yazım' },
             { keys: '⌘⇧H', label: 'Son Kullanılan Rengi veya Vurguyu Uygula', scope: 'Yazım' },
             { keys: '⌘K', label: 'Link Ekle / Düzenle (metin seçiliyken)', scope: 'Yazım' },
             { keys: '() [] {} "" \'\'', label: 'Otomatik Parantez/Tırnak Kapatma ve Seçimi Sarma', scope: 'Yazım' },
-            // Blok Oluşturma & Düzenleme (Notion Uyumlu)
+            // Blok Oluşturma & Düzenleme (Kalem Uyumlu)
             { keys: '⌘⌥0–3', label: 'Metin / Başlık 1–3 Olarak Dönüştür (Win: Ctrl+Shift+0–3)', scope: 'Bloklar' },
             { keys: '⌘⌥4–6', label: 'Yapılacaklar / Madde / Numaralı Liste (Win: Ctrl+Shift+4–6)', scope: 'Bloklar' },
             { keys: '⌘⌥7–9', label: 'Toggle / Kod Bloğu / Alıntı (Win: Ctrl+Shift+7–9)', scope: 'Bloklar' },
@@ -886,9 +886,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="flex items-center gap-1 p-1 rounded-md bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] shrink-0">
                     {(
                       [
-                        { id: 'sans', label: isEn ? 'Default' : 'Varsayılan', cls: 'notion-font-sans' },
-                        { id: 'serif', label: 'Serif', cls: 'notion-font-serif' },
-                        { id: 'mono', label: 'Mono', cls: 'notion-font-mono' },
+                        { id: 'sans', label: isEn ? 'Default' : 'Varsayılan', cls: 'kalem-font-sans' },
+                        { id: 'serif', label: 'Serif', cls: 'kalem-font-serif' },
+                        { id: 'mono', label: 'Mono', cls: 'kalem-font-mono' },
                       ] as const
                     ).map((f) => {
                       const active = interfacePrefs.appFont === f.id;
@@ -2529,7 +2529,7 @@ function SettingsDropdown<T extends string>({
               width: coords.width,
               boxShadow: 'var(--shadow-lg)',
             }}
-            className="fixed z-[165] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-[12px] select-none notion-font-sans space-y-0.5"
+            className="fixed z-[165] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-[12px] select-none kalem-font-sans space-y-0.5"
           >
             {options.map((opt) => {
               const active = opt.value === value;
@@ -2671,7 +2671,7 @@ function SettingsMultiDropdown<T extends string>({
               width: coords.width,
               boxShadow: 'var(--shadow-lg)',
             }}
-            className="fixed z-[165] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1.5 text-[12px] select-none notion-font-sans space-y-1"
+            className="fixed z-[165] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1.5 text-[12px] select-none kalem-font-sans space-y-1"
           >
             <div className="space-y-0.5">
               {options.map((opt) => {

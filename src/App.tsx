@@ -346,8 +346,8 @@ export const App: React.FC = () => {
     saveInterfacePrefs(interfacePrefs);
     const root = document.documentElement;
     root.classList.toggle('reduce-motion', Boolean(interfacePrefs.reduceMotion));
-    root.classList.remove('notion-font-sans', 'notion-font-serif', 'notion-font-mono');
-    root.classList.add(`notion-font-${interfacePrefs.appFont}`);
+    root.classList.remove('kalem-font-sans', 'kalem-font-serif', 'kalem-font-mono');
+    root.classList.add(`kalem-font-${interfacePrefs.appFont}`);
     root.dataset.appFont = interfacePrefs.appFont;
   }, [interfacePrefs]);
 
@@ -881,7 +881,7 @@ export const App: React.FC = () => {
 
   // Upsert & activate a tab inside the target (or currently focused) VS Code editor group.
   // If the currently active tab in that group is a transient Start Page ('home') tab,
-  // replace it in-place (just like a browser / Obsidian New Tab).
+  // replace it in-place (just like a browser / Vault New Tab).
   const openTabInGroup = useCallback(
     (tab: EditorTab, group?: 'primary' | 'split') => {
       const target =
@@ -946,7 +946,7 @@ export const App: React.FC = () => {
     [client, openTabInGroup]
   );
 
-  // Open a Note in Notion Side Peek (right drawer, without leaving current page/Base)
+  // Open a Note in Kalem Side Peek (right drawer, without leaving current page/Base)
   const openPeekNote = useCallback(
     async (noteId: string) => {
       const doc = await client.readNote(noteId);
@@ -1267,7 +1267,7 @@ export const App: React.FC = () => {
     }, 1800);
   }, []);
 
-  // Track navigation history per editor group for Notion Cmd+[ (Back) and Cmd+] (Forward)
+  // Track navigation history per editor group for Kalem Cmd+[ (Back) and Cmd+] (Forward)
   useEffect(() => {
     if (!activeTabId) return;
     if (isNavigatingHistoryRef.current) {
@@ -1379,7 +1379,7 @@ export const App: React.FC = () => {
       const noteId = tab.id.replace(/^note:/, '');
       const summary = vault.notes.find((n) => n.id === noteId);
       const folder = summary?.folder || '';
-      // If a Base lives directly in this note's folder, jump up to that parent Base (Notion database-row -> database)
+      // If a Base lives directly in this note's folder, jump up to that parent Base (Kalem database-row -> database)
       const parentBase = folder
         ? vault.databases.find((db) => db.sourceFolder === folder || db.id === folder)
         : undefined;
@@ -1935,7 +1935,7 @@ export const App: React.FC = () => {
     [interfacePrefs.newPageAction, handleCreateCanvas, handleCreateNote, openHomeTab]
   );
 
-  // Global Notion-Aligned Keyboard Shortcuts
+  // Global Kalem-Aligned Keyboard Shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
@@ -1992,7 +1992,7 @@ export const App: React.FC = () => {
           openQuickOpen();
         }
       } else if ((e.key === '\\' || code === 'Backslash') && !e.shiftKey && !e.altKey) {
-        // Notion: Cmd/Ctrl + \ toggles Left Sidebar everywhere
+        // Kalem: Cmd/Ctrl + \ toggles Left Sidebar everywhere
         e.preventDefault();
         setSidebarOpen((v) => !v);
       } else if ((e.key === '\\' || code === 'Backslash') && e.altKey && !e.shiftKey) {
@@ -2000,39 +2000,39 @@ export const App: React.FC = () => {
         e.preventDefault();
         handleToggleSplit();
       } else if ((key === 'l' || code === 'KeyL') && e.shiftKey && !e.altKey) {
-        // Notion: Cmd/Ctrl + Shift + L toggles Dark / Light Mode
+        // Kalem: Cmd/Ctrl + Shift + L toggles Dark / Light Mode
         e.preventDefault();
         handleToggleDarkLight();
       } else if ((key === 'l' || code === 'KeyL') && !e.shiftKey && !e.altKey) {
-        // Notion: Cmd/Ctrl + L copies link to current page
+        // Kalem: Cmd/Ctrl + L copies link to current page
         e.preventDefault();
         handleCopyCurrentPageLink();
       } else if ((e.key === '[' || code === 'BracketLeft') && !e.shiftKey && !e.altKey) {
-        // Notion: Cmd/Ctrl + [ goes back in page history
+        // Kalem: Cmd/Ctrl + [ goes back in page history
         e.preventDefault();
         navigateHistory(-1);
       } else if ((e.key === ']' || code === 'BracketRight') && !e.shiftKey && !e.altKey) {
-        // Notion: Cmd/Ctrl + ] goes forward in page history
+        // Kalem: Cmd/Ctrl + ] goes forward in page history
         e.preventDefault();
         navigateHistory(1);
       } else if ((e.key === '[' || code === 'BracketLeft') && e.shiftKey && !e.altKey) {
-        // Notion / macOS: Cmd+Shift+[ -> Previous Tab
+        // Kalem / macOS: Cmd+Shift+[ -> Previous Tab
         e.preventDefault();
         switchRelativeTab(-1);
       } else if ((e.key === ']' || code === 'BracketRight') && e.shiftKey && !e.altKey) {
-        // Notion / macOS: Cmd+Shift+] -> Next Tab
+        // Kalem / macOS: Cmd+Shift+] -> Next Tab
         e.preventDefault();
         switchRelativeTab(1);
       } else if ((key === 'u' || code === 'KeyU') && e.shiftKey && !e.altKey) {
-        // Notion: Cmd/Ctrl + Shift + U -> Go up one level in hierarchy
+        // Kalem: Cmd/Ctrl + Shift + U -> Go up one level in hierarchy
         e.preventDefault();
         handleGoUpOneLevel();
       } else if ((key === 't' || code === 'KeyT') && !e.shiftKey && !e.altKey) {
-        // Notion Desktop: Cmd/Ctrl + T -> New Tab (Start Screen)
+        // Kalem Desktop: Cmd/Ctrl + T -> New Tab (Start Screen)
         e.preventDefault();
         openHomeTab();
       } else if ((key === 't' || code === 'KeyT') && e.shiftKey && !e.altKey) {
-        // Notion Desktop: Cmd/Ctrl + Shift + T -> Reopen Last Closed Tab
+        // Kalem Desktop: Cmd/Ctrl + Shift + T -> Reopen Last Closed Tab
         e.preventDefault();
         reopenLastClosedTab();
       } else if ((key === 'b' || code === 'KeyB') && e.shiftKey && !e.altKey) {
@@ -2069,7 +2069,7 @@ export const App: React.FC = () => {
           closeTab(activeTabId);
         }
       } else if (!e.shiftKey && !e.altKey) {
-        // Notion Desktop: Cmd/Ctrl + 1..8 switch to tab 1..8, Cmd/Ctrl + 9 -> last tab
+        // Kalem Desktop: Cmd/Ctrl + 1..8 switch to tab 1..8, Cmd/Ctrl + 9 -> last tab
         const digitMatch = code.match(/^Digit([1-9])$/);
         if (digitMatch) {
           e.preventDefault();
@@ -6096,7 +6096,7 @@ export const App: React.FC = () => {
           )}
         </main>
 
-        {/* Notion Side Peek Panel (opens Base records right alongside your page/Base) */}
+        {/* Kalem Side Peek Panel (opens Base records right alongside your page/Base) */}
         {renderedPeekNote && (
           <SidePeekPanel
             note={renderedPeekNote}

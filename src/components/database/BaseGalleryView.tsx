@@ -350,7 +350,7 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
               onClick={() => void onCreateRecord()}
               className={`${
                 inline ? 'min-h-[140px]' : 'min-h-[190px]'
-              } rounded-md border border-dashed border-[var(--vsc-border-strong)] hover:border-[var(--accent)] hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex flex-col items-center justify-center gap-1.5 text-xs transition cursor-pointer outline-none`}
+              } rounded-md border border-dashed border-[var(--vsc-border-strong)] hover:border-[var(--accent)] hover:bg-[var(--kalem-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex flex-col items-center justify-center gap-1.5 text-xs transition cursor-pointer outline-none`}
             >
               <Plus size={18} />
               {isEn ? 'New Card' : 'Yeni Kart'}

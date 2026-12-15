@@ -124,7 +124,7 @@ export const NewPageQuickMenu: React.FC<NewPageQuickMenuProps> = ({
         width: 236,
         boxShadow: 'var(--shadow-lg)',
       }}
-      className="fixed z-[170] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-xs select-none notion-font-sans space-y-0.5 max-h-[80vh] overflow-y-auto"
+      className="fixed z-[170] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-xs select-none kalem-font-sans space-y-0.5 max-h-[80vh] overflow-y-auto"
     >
       {items.map((item) => {
         const Icon = item.Icon;

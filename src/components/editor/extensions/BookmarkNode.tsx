@@ -264,7 +264,7 @@ const BookmarkView: React.FC<NodeViewProps> = ({
     <NodeViewWrapper className="my-3 select-none" contentEditable={false}>
       <div
         onClick={() => openExternalHref(url)}
-        className="group relative flex items-stretch justify-between overflow-hidden rounded-lg border border-[var(--vsc-border)] bg-[var(--notion-callout-bg)] hover:border-[var(--accent)] transition cursor-pointer min-h-[92px]"
+        className="group relative flex items-stretch justify-between overflow-hidden rounded-lg border border-[var(--vsc-border)] bg-[var(--kalem-callout-bg)] hover:border-[var(--accent)] transition cursor-pointer min-h-[92px]"
       >
         {/* Left Metadata Column */}
         <div className="flex-1 min-w-0 p-3.5 flex flex-col justify-between gap-2">

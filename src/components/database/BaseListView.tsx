@@ -232,7 +232,7 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
     }
   };
 
-  // Only render properties that actually have a value on this row (clean Notion List look)
+  // Only render properties that actually have a value on this row (clean Kalem List look)
   const hasValue = (rec: NoteSummary, prop: BasePropertyDef) => {
     if (prop.type === 'tags') return rec.tags.length > 0;
     if (prop.type === 'created_time' || prop.type === 'formula' || prop.type === 'rollup') {
@@ -316,8 +316,8 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
           style={{ paddingLeft: `${10 + depth * 20}px` }}
           className={`group/row w-full flex items-center justify-between gap-4 pr-2.5 py-1.5 rounded-md transition cursor-pointer border-b border-[var(--vsc-border)]/35 last:border-b-0 ${
             recordMenuTarget?.record.id === rec.id
-              ? 'bg-[var(--notion-hover)]'
-              : 'hover:bg-[var(--notion-hover)]'
+              ? 'bg-[var(--kalem-hover)]'
+              : 'hover:bg-[var(--kalem-hover)]'
           } ${isDimmed ? 'opacity-55 hover:opacity-90' : ''}`}
         >
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
@@ -622,7 +622,7 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
                         [grp.value]: !prev[grp.value],
                       }))
                     }
-                    className="p-0.5 rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                    className="p-0.5 rounded hover:bg-[var(--kalem-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
                   >
                     <ChevronRight
                       size={13}
@@ -658,7 +658,7 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
                                 }
                           )
                         }
-                        className="w-full text-left px-2.5 py-1.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] flex items-center gap-1.5 cursor-pointer outline-none"
+                        className="w-full text-left px-2.5 py-1.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] flex items-center gap-1.5 cursor-pointer outline-none"
                       >
                         <Plus size={12} /> {isEn ? 'New record' : 'Yeni kayıt'}
                       </button>
@@ -707,7 +707,7 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
         <button
           type="button"
           onClick={() => onCreateRecord()}
-          className="w-full text-left px-2.5 py-1.5 mt-0.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] flex items-center gap-1.5 cursor-pointer outline-none"
+          className="w-full text-left px-2.5 py-1.5 mt-0.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] flex items-center gap-1.5 cursor-pointer outline-none"
         >
           <Plus size={12} /> {isEn ? 'New' : 'Yeni'}
         </button>

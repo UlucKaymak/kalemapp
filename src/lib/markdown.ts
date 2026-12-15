@@ -5,8 +5,8 @@ import { classifyHrefKind } from '@shared/linkKind';
 import {
   clampListIndent,
   computeOrderedNumbersForSiblings,
-  isNotionListBlockName,
-} from '../components/editor/extensions/NotionListBlocks';
+  isKalemListBlockName,
+} from '../components/editor/extensions/KalemListBlocks';
 
 marked.setOptions({
   gfm: true,
@@ -138,7 +138,7 @@ function isClosingFenceLine(line: string, fenceChar: string, fenceLen: number): 
   return new RegExp(`^\\${fenceChar}{${fenceLen},}\\s*$`).test(trimmed);
 }
 
-function preprocessObsidianSyntax(markdown: string): string {
+function preprocessMarkdownSyntax(markdown: string): string {
   const lines = markdown.split(/\r?\n/);
   const output: string[] = [];
   let i = 0;
@@ -337,7 +337,7 @@ function preprocessObsidianSyntax(markdown: string): string {
       continue;
     }
 
-    // Multi-column Notion block:
+    // Multi-column Kalem block:
     // :::columns
     // :::column
     // ...
@@ -367,7 +367,7 @@ function preprocessObsidianSyntax(markdown: string): string {
       const colsHtml = (colChunks.length > 0 ? colChunks : [[''], ['']])
         .map((chunk) => {
           const colMd = chunk.join('\n').trim();
-          const colPre = colMd ? preprocessObsidianSyntax(colMd) : '';
+          const colPre = colMd ? preprocessMarkdownSyntax(colMd) : '';
           const colHtml = colPre ? (marked.parse(colPre) as string) : '<p></p>';
           return `<div data-type="column">${colHtml}</div>`;
         })
@@ -376,7 +376,7 @@ function preprocessObsidianSyntax(markdown: string): string {
       continue;
     }
 
-    // Obsidian Callout: > [!tip] Optional Title  or  > [!note|icon=...] Optional Title
+    // Markdown Callout: > [!tip] Optional Title  or  > [!note|icon=...] Optional Title
     const calloutMatch = line.match(
       /^>\s*\[!(note|info|tip|warning)(?:\|icon=([^\]\s]+))?\]\s*(.*)$/i
     );
@@ -391,7 +391,7 @@ function preprocessObsidianSyntax(markdown: string): string {
         i += 1;
       }
       const calloutInnerMd = bodyLines.join('\n').trim();
-      const calloutPre = calloutInnerMd ? preprocessObsidianSyntax(calloutInnerMd) : ' ';
+      const calloutPre = calloutInnerMd ? preprocessMarkdownSyntax(calloutInnerMd) : ' ';
       const innerHtml = marked.parse(calloutPre) as string;
       const iconAttr = calloutIcon
         ? ` data-callout-icon="${escapeAttr(calloutIcon)}"`
@@ -422,7 +422,7 @@ function preprocessObsidianSyntax(markdown: string): string {
         .replace(/<\/details>/i, '')
         .replace(/<summary>[\s\S]*?<\/summary>/i, '')
         .trim();
-      const togglePre = innerMd ? preprocessObsidianSyntax(innerMd) : ' ';
+      const togglePre = innerMd ? preprocessMarkdownSyntax(innerMd) : ' ';
       const innerHtml = marked.parse(togglePre) as string;
       pushBlockHtml(
         `<div data-type="toggle" data-summary="${escapeAttr(summary)}">${innerHtml}</div>`
@@ -676,7 +676,7 @@ function flattenListsWithDom(html: string): string {
 
 /**
  * Pure string fallback for environments without DOMParser (e.g. Node unit tests).
- * Converts standard `<ul>`, `<ol>`, and `<li>` structures into flat Notion list block divs.
+ * Converts standard `<ul>`, `<ol>`, and `<li>` structures into flat Kalem list block divs.
  */
 function flattenListsPure(html: string): string {
   const tokenRe = /(<\/?(?:ul|ol|li)\b[^>]*>)/gi;
@@ -770,7 +770,7 @@ function flattenListsPure(html: string): string {
 }
 
 /**
- * Flattens nested `<ul>`, `<ol>`, and task lists in HTML into independent Notion-style
+ * Flattens nested `<ul>`, `<ol>`, and task lists in HTML into independent Kalem-style
  * flat list block divs (`bullet-item`, `ordered-item`, `todo-item`) preserving nesting depth.
  */
 export function flattenListsToBlocksHtml(html: string): string {
@@ -802,7 +802,7 @@ export function markdownToHtml(
   options?: { flatLists?: boolean }
 ): string {
   if (!markdown || !markdown.trim()) return '<p></p>';
-  const preprocessed = preprocessObsidianSyntax(markdown);
+  const preprocessed = preprocessMarkdownSyntax(markdown);
   const rawHtml = marked.parse(preprocessed) as string;
   const withInline = annotateLinkTypesInHtml(transformInlineTokensInHtml(rawHtml));
   const withStyled = applyBlockStyleCommentsInHtml(
@@ -811,7 +811,7 @@ export function markdownToHtml(
   return options?.flatLists ? flattenListsToBlocksHtml(withStyled) : withStyled;
 }
 
-export function markdownToNotionHtml(markdown: string): string {
+export function markdownToKalemHtml(markdown: string): string {
   return markdownToHtml(markdown, { flatLists: true });
 }
 
@@ -985,7 +985,7 @@ function serializeBlocks(node: PMNode, indent = ''): string {
       });
     };
 
-    if (!isNotionListBlockName(child.type.name)) {
+    if (!isKalemListBlockName(child.type.name)) {
       listIndentPrefixes.length = 1;
       listIndentPrefixes[0] = indent;
     }

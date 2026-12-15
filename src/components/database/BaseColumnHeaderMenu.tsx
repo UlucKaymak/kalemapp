@@ -542,7 +542,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                   openSubmenuLeft ? 'right-full mr-1.5' : 'left-full ml-1.5'
                 }`}
               >
-                {/* Collapsible Notion-style Type Row */}
+                {/* Collapsible Kalem-style Type Row */}
                 <div>
                   <button
                     type="button"
@@ -639,7 +639,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                   </div>
                 )}
 
-                {/* Number / Formula Format + Notion Pro Progress Bar/Ring */}
+                {/* Number / Formula Format + Kalem Pro Progress Bar/Ring */}
                 {(prop.type === 'number' || prop.type === 'formula') && (
                   <div className="space-y-2 border-t border-[var(--vsc-border)] pt-2">
                     <div>
@@ -812,7 +812,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                       </button>
                     </div>
 
-                    {/* Two-Way Relation Toggle (Notion "Show on Target Base") */}
+                    {/* Two-Way Relation Toggle (Kalem "Show on Target Base") */}
                     {(() => {
                       const isSelf = isSelfRelationProperty(prop, base, allBases);
                       const targetBase = isSelf
@@ -1159,7 +1159,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
         </button>
       )}
 
-      {/* Calculate Submenu (Full Notion Pro Suite) */}
+      {/* Calculate Submenu (Full Kalem Pro Suite) */}
       <div className="relative">
         <button
           type="button"
@@ -1348,7 +1348,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
 };
 
 /**
- * Custom Notion-styled Footer Calculation Popover (zero native <select>)
+ * Custom Kalem-styled Footer Calculation Popover (zero native <select>)
  */
 export const BaseCalcPopoverButton: React.FC<{
   propType: BasePropertyType | 'title';

@@ -6,7 +6,7 @@ import {
   formatAlphaIndex,
   formatOrderedListMarker,
   formatRomanIndex,
-} from '../src/components/editor/extensions/NotionListBlocks';
+} from '../src/components/editor/extensions/KalemListBlocks';
 import {
   decideAutoPairAction,
   shouldDeleteEmptyPair,
@@ -17,11 +17,11 @@ import {
   handleBackspaceAfterProtectedBlock,
   moveTopLevelBlocks,
 } from '../src/components/editor/blockOps';
-import { matchTurnIntoDigitEvent } from '../src/components/editor/extensions/NotionShortcuts';
+import { matchTurnIntoDigitEvent } from '../src/components/editor/extensions/KalemShortcuts';
 import {
   convertPastedKalemMarkdownToHtml,
   flattenListsToBlocksHtml,
-  markdownToNotionHtml,
+  markdownToKalemHtml,
   tiptapDocToMarkdown,
 } from '../src/lib/markdown';
 import {
@@ -78,7 +78,7 @@ const flatBlockSchema = new Schema({
   },
 });
 
-describe('Notion independent flat list blocks', () => {
+describe('Kalem independent flat list blocks', () => {
   it('computes sequential, nested, custom-start, and paragraph-reset ordered list numbers', () => {
     const counts = computeOrderedNumbersForSiblings([
       { typeName: 'orderedItem', indent: 0 },
@@ -95,7 +95,7 @@ describe('Notion independent flat list blocks', () => {
     expect(counts).toEqual([1, 2, 1, 2, null, 3, null, 5, 6]);
   });
 
-  it('formats Notion numbered list markers across indent levels (1., a., i.)', () => {
+  it('formats Kalem numbered list markers across indent levels (1., a., i.)', () => {
     expect(formatOrderedListMarker(0, 1)).toBe('1.');
     expect(formatOrderedListMarker(0, 12)).toBe('12.');
     expect(formatOrderedListMarker(1, 1)).toBe('a.');
@@ -121,7 +121,7 @@ describe('Notion independent flat list blocks', () => {
       '  - [x] Done subtask',
     ].join('\n');
 
-    const html = markdownToNotionHtml(md);
+    const html = markdownToKalemHtml(md);
 
     expect(html).not.toContain('<ul>');
     expect(html).not.toContain('<ol>');
@@ -305,7 +305,7 @@ describe('Auto-closing pairs & smart wrap', () => {
   });
 });
 
-describe('Notion keyboard block operations (move & duplicate)', () => {
+describe('Kalem keyboard block operations (move & duplicate)', () => {
   it('moves a single block up/down while preserving caret offset', () => {
     const { doc, bulletItem } = flatBlockSchema.nodes;
     const initialDoc = doc.create(null, [
@@ -361,7 +361,7 @@ describe('Notion keyboard block operations (move & duplicate)', () => {
     expect(getSelectedTopLevelBlockIndices(nextState)).toEqual([1]);
   });
 
-  it('matches Notion Turn-Into 0-9 shortcuts on both macOS (Cmd+Opt+0-9) and Windows/Linux (Ctrl+Shift+0-9)', () => {
+  it('matches Kalem Turn-Into 0-9 shortcuts on both macOS (Cmd+Opt+0-9) and Windows/Linux (Ctrl+Shift+0-9)', () => {
     // macOS Cmd+Option+1..9
     expect(
       matchTurnIntoDigitEvent({
@@ -382,7 +382,7 @@ describe('Notion keyboard block operations (move & duplicate)', () => {
       })
     ).toBe(0);
 
-    // Windows/Linux Ctrl+Shift+0..9 (official Notion)
+    // Windows/Linux Ctrl+Shift+0..9 (official Kalem)
     expect(
       matchTurnIntoDigitEvent({
         metaKey: false,
@@ -553,7 +553,7 @@ describe('Pasted wikilinks & mentions conversion', () => {
   });
 
   it('parses image and file-attachment markdown lines whose asset paths contain spaces', () => {
-    const html = markdownToNotionHtml(
+    const html = markdownToKalemHtml(
       [
         '![](_assets/mxomqukp-Screenshot 2026-12-15 at 14.39.24.png)',
         '![Ekran Görüntüsü](_assets/Screenshot 2026-12-15 at 14.45.24.png "crop=0.1,0.2,0.8,0.6")',

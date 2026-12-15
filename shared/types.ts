@@ -160,7 +160,7 @@ export interface BaseFilterRule {
   property: string;
   operator: BaseFilterOperator;
   value: string;
-  /** Optional multi-option values for Notion-style multi-select filters (OR for equals/contains, NOR for not_equals/not_contains). */
+  /** Optional multi-option values for Kalem-style multi-select filters (OR for equals/contains, NOR for not_equals/not_contains). */
   values?: string[];
 }
 
@@ -182,7 +182,7 @@ export interface BaseViewConfig {
   tableGroupBy?: string;
   dateProperty?: string;
   filters: BaseFilterRule[];
-  /** Optional Notion-style Advanced Filter group supporting AND / OR combinator */
+  /** Optional Kalem-style Advanced Filter group supporting AND / OR combinator */
   advancedFilters?: BaseFilterGroup;
   sorts: BaseSortRule[];
   hiddenProperties: string[];
@@ -445,14 +445,14 @@ export interface CanvasNode {
   text?: string;
   sticky?: boolean;
   shape?: CanvasShapeKind;
-  // file (Obsidian JSON Canvas 1.0 embedded Vault note)
+  // file (JSON Canvas 1.0 embedded Vault note)
   file?: string;
   // link & image
   url?: string;
   src?: string;
   crop?: ImageCropRect;
   caption?: string;
-  // group (Miro Frame / Obsidian Group)
+  // group (Canvas Frame / Group)
   label?: string;
 }
 

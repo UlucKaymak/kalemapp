@@ -10,7 +10,7 @@ import {
 } from '../src/lib/embeds';
 import {
   convertPastedKalemMarkdownToHtml,
-  markdownToNotionHtml,
+  markdownToKalemHtml,
 } from '../src/lib/markdown';
 import { createRepairLegacyBlocksTransaction } from '../src/components/editor/blockOps';
 import { filterSlashCommands } from '../src/components/editor/SlashMenu';
@@ -211,7 +211,7 @@ describe('Markdown parsing for Media, PDF, Bookmark, and Embed blocks', () => {
       '[file: collapsed.pdf](_assets/collapsed.pdf "card")',
     ].join('\n');
 
-    const html = markdownToNotionHtml(md);
+    const html = markdownToKalemHtml(md);
 
     expect(html).toContain('data-type="media-block"');
     expect(html).toContain('data-media-type="video"');
@@ -267,7 +267,7 @@ describe('Bookmark & Embed resilience (nested blocks, paste, and Yjs self-healin
       '</details>',
     ].join('\n');
 
-    const html = markdownToNotionHtml(md);
+    const html = markdownToKalemHtml(md);
     expect(html).not.toContain('language-kalem-bookmark');
     expect(html).toContain('data-url="https://elevenlabs.io/voices/uIZsnBL0YK1S5j69bAih"');
     expect(html).toContain('data-url="https://elevenlabs.io/voices/nia4v8gpciXL8QXq9Q3K"');

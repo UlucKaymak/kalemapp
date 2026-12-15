@@ -183,7 +183,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  // Filters (Obsidian-style)
+  // Filters (Graph-style)
   const [localOnly, setLocalOnly] = useState(initialLocalMode);
   const [showTags, setShowTags] = useState(false);
   const [showUnresolved, setShowUnresolved] = useState(true);
@@ -779,7 +779,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           }
         }
 
-        // Crisp zoom-faded Obsidian-style node label
+        // Crisp zoom-faded Graph-style node label
         const showLabel =
           isFocused ||
           isActive ||
@@ -1097,7 +1097,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           </div>
         </div>
 
-        {/* Top-Right Obsidian-style Graph Settings Trigger & Collapsible Panel */}
+        {/* Top-Right Graph-style Graph Settings Trigger & Collapsible Panel */}
         <div className="absolute top-3.5 right-3.5 z-20 flex flex-col items-end gap-2">
           <button
             type="button"

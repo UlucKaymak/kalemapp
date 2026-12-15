@@ -169,7 +169,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           !q ||
           normalizeTurkishSearchText(c.name).includes(normQ) ||
           normalizeTurkishSearchText(c.folder).includes(normQ) ||
-          'canvas pano tahta miro whiteboard diyagram'.includes(normQ)
+          'canvas pano tahta whiteboard diyagram'.includes(normQ)
         ) {
           list.push({
             id: `canvas:${c.id}`,

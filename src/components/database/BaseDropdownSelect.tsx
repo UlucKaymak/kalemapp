@@ -112,7 +112,7 @@ export const ViewportPopover: React.FC<{
         boxShadow: 'var(--shadow-lg)',
         visibility: coords.ready ? 'visible' : 'hidden',
       }}
-      className={`fixed rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none overflow-y-auto notion-font-sans ${className}`}
+      className={`fixed rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none overflow-y-auto kalem-font-sans ${className}`}
     >
       {children}
     </div>,
@@ -121,7 +121,7 @@ export const ViewportPopover: React.FC<{
 };
 
 /**
- * Notion/VS Code styled dropdown replacement for native <select> across Base toolbars & filters.
+ * Kalem/VS Code styled dropdown replacement for native <select> across Base toolbars & filters.
  */
 export const BaseDropdownSelect: React.FC<{
   value: string;
@@ -197,7 +197,7 @@ export const BaseDropdownSelect: React.FC<{
         className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs outline-none transition cursor-pointer disabled:opacity-50 disabled:cursor-default ${
           active || open
             ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
-            : 'bg-transparent hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            : 'bg-transparent hover:bg-[var(--kalem-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
         } ${triggerClassName}`}
       >
         {icon && <span className="shrink-0 opacity-80">{icon}</span>}

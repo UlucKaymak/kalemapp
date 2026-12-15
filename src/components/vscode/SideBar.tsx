@@ -2218,7 +2218,7 @@ export const SideBar: React.FC<SideBarProps> = ({
         </div>
       )}
 
-      {/* ================= OBSIDIAN-STYLE BOTTOM VAULT SWITCHER FOOTER ================= */}
+      {/* ================= VAULT-STYLE BOTTOM VAULT SWITCHER FOOTER ================= */}
       <div
         ref={vaultMenuRef}
         className="relative shrink-0 h-[40px] px-2 border-t border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] flex items-center justify-between gap-1 select-none"
@@ -2237,7 +2237,7 @@ export const SideBar: React.FC<SideBarProps> = ({
           </span>
         </button>
 
-        {/* Upward Obsidian-style Vault Switcher Popover */}
+        {/* Upward Vault-style Vault Switcher Popover */}
         {vaultMenuOpen && (
           <div
             role="menu"

@@ -271,7 +271,7 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
                 ? `group relative inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] transition cursor-pointer whitespace-nowrap select-none ${
                     isActive
                       ? 'bg-[var(--vsc-elevated)] text-[var(--text-primary)] font-medium shadow-xs border border-[var(--vsc-border)]'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] border border-transparent'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] border border-transparent'
                   } ${dragViewId === v.id ? 'opacity-45' : ''} ${
                     overViewId === v.id ? 'ring-1 ring-[var(--accent)]' : ''
                   }`
@@ -309,7 +309,7 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
             closeViewMenu();
             setAddOpen((v) => !v);
           }}
-          className={`rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition shrink-0 outline-none ${
+          className={`rounded hover:bg-[var(--kalem-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition shrink-0 outline-none ${
             isInline ? 'p-1 ml-0.5' : 'p-1.5 ml-1'
           }`}
           title={isEn ? 'Add new view' : 'Yeni görünüm ekle'}

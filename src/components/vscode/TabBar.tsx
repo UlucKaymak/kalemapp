@@ -398,7 +398,7 @@ export const TabBar: React.FC<TabBarProps> = ({
             <div className="w-[2.5px] h-full bg-[var(--accent)] shrink-0 pointer-events-none" />
           )}
 
-          {/* Optional Browser/Obsidian-style (+) button right after tabs */}
+          {/* Optional Browser-style (+) button right after tabs */}
           {showAfterTabsPlus && (
             <button
               type="button"

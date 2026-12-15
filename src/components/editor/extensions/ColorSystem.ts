@@ -1,6 +1,6 @@
 import { Extension, Mark, mergeAttributes } from '@tiptap/core';
 
-export type NotionColorId =
+export type KalemColorId =
   | 'default'
   | 'gray'
   | 'brown'
@@ -12,29 +12,29 @@ export type NotionColorId =
   | 'pink'
   | 'red';
 
-export interface NotionColorDef {
-  id: NotionColorId;
+export interface KalemColorDef {
+  id: KalemColorId;
   labelTr: string;
   labelEn: string;
   textVar: string;
   bgVar: string;
 }
 
-export const NOTION_COLORS: NotionColorDef[] = [
+export const KALEM_COLORS: KalemColorDef[] = [
   { id: 'default', labelTr: 'Varsayılan', labelEn: 'Default', textVar: 'var(--text-primary)', bgVar: 'transparent' },
-  { id: 'gray', labelTr: 'Gri', labelEn: 'Gray', textVar: 'var(--notion-fg-gray)', bgVar: 'var(--notion-bg-gray)' },
-  { id: 'brown', labelTr: 'Kahverengi', labelEn: 'Brown', textVar: 'var(--notion-fg-brown)', bgVar: 'var(--notion-bg-brown)' },
-  { id: 'orange', labelTr: 'Turuncu', labelEn: 'Orange', textVar: 'var(--notion-fg-orange)', bgVar: 'var(--notion-bg-orange)' },
-  { id: 'yellow', labelTr: 'Sarı', labelEn: 'Yellow', textVar: 'var(--notion-fg-yellow)', bgVar: 'var(--notion-bg-yellow)' },
-  { id: 'green', labelTr: 'Yeşil', labelEn: 'Green', textVar: 'var(--notion-fg-green)', bgVar: 'var(--notion-bg-green)' },
-  { id: 'blue', labelTr: 'Mavi', labelEn: 'Blue', textVar: 'var(--notion-fg-blue)', bgVar: 'var(--notion-bg-blue)' },
-  { id: 'purple', labelTr: 'Mor', labelEn: 'Purple', textVar: 'var(--notion-fg-purple)', bgVar: 'var(--notion-bg-purple)' },
-  { id: 'pink', labelTr: 'Pembe', labelEn: 'Pink', textVar: 'var(--notion-fg-pink)', bgVar: 'var(--notion-bg-pink)' },
-  { id: 'red', labelTr: 'Kırmızı', labelEn: 'Red', textVar: 'var(--notion-fg-red)', bgVar: 'var(--notion-bg-red)' },
+  { id: 'gray', labelTr: 'Gri', labelEn: 'Gray', textVar: 'var(--kalem-fg-gray)', bgVar: 'var(--kalem-bg-gray)' },
+  { id: 'brown', labelTr: 'Kahverengi', labelEn: 'Brown', textVar: 'var(--kalem-fg-brown)', bgVar: 'var(--kalem-bg-brown)' },
+  { id: 'orange', labelTr: 'Turuncu', labelEn: 'Orange', textVar: 'var(--kalem-fg-orange)', bgVar: 'var(--kalem-bg-orange)' },
+  { id: 'yellow', labelTr: 'Sarı', labelEn: 'Yellow', textVar: 'var(--kalem-fg-yellow)', bgVar: 'var(--kalem-bg-yellow)' },
+  { id: 'green', labelTr: 'Yeşil', labelEn: 'Green', textVar: 'var(--kalem-fg-green)', bgVar: 'var(--kalem-bg-green)' },
+  { id: 'blue', labelTr: 'Mavi', labelEn: 'Blue', textVar: 'var(--kalem-fg-blue)', bgVar: 'var(--kalem-bg-blue)' },
+  { id: 'purple', labelTr: 'Mor', labelEn: 'Purple', textVar: 'var(--kalem-fg-purple)', bgVar: 'var(--kalem-bg-purple)' },
+  { id: 'pink', labelTr: 'Pembe', labelEn: 'Pink', textVar: 'var(--kalem-fg-pink)', bgVar: 'var(--kalem-bg-pink)' },
+  { id: 'red', labelTr: 'Kırmızı', labelEn: 'Red', textVar: 'var(--kalem-fg-red)', bgVar: 'var(--kalem-bg-red)' },
 ];
 
-export const VALID_NOTION_COLORS = new Set<string>(
-  NOTION_COLORS.filter((c) => c.id !== 'default').map((c) => c.id)
+export const VALID_KALEM_COLORS = new Set<string>(
+  KALEM_COLORS.filter((c) => c.id !== 'default').map((c) => c.id)
 );
 
 export const COLORABLE_BLOCK_TYPES = [
@@ -54,16 +54,16 @@ export const COLORABLE_BLOCK_TYPES = [
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     textColor: {
-      setTextColor: (color: NotionColorId) => ReturnType;
+      setTextColor: (color: KalemColorId) => ReturnType;
       unsetTextColor: () => ReturnType;
     };
     textBg: {
-      setTextBg: (bg: NotionColorId) => ReturnType;
+      setTextBg: (bg: KalemColorId) => ReturnType;
       unsetTextBg: () => ReturnType;
     };
     blockColor: {
-      setBlockColorAtPos: (pos: number, color: NotionColorId) => ReturnType;
-      setBlockBgAtPos: (pos: number, bg: NotionColorId) => ReturnType;
+      setBlockColorAtPos: (pos: number, color: KalemColorId) => ReturnType;
+      setBlockBgAtPos: (pos: number, bg: KalemColorId) => ReturnType;
     };
   }
 }
@@ -80,10 +80,10 @@ export const TextColorMark = Mark.create({
         default: null,
         parseHTML: (el) => {
           const val = el.getAttribute('data-text-color');
-          return val && VALID_NOTION_COLORS.has(val) ? val : null;
+          return val && VALID_KALEM_COLORS.has(val) ? val : null;
         },
         renderHTML: (attrs) => {
-          if (!attrs.color || !VALID_NOTION_COLORS.has(attrs.color)) return {};
+          if (!attrs.color || !VALID_KALEM_COLORS.has(attrs.color)) return {};
           return { 'data-text-color': attrs.color };
         },
       },
@@ -128,10 +128,10 @@ export const TextBgMark = Mark.create({
         default: null,
         parseHTML: (el) => {
           const val = el.getAttribute('data-bg-color');
-          return val && VALID_NOTION_COLORS.has(val) ? val : null;
+          return val && VALID_KALEM_COLORS.has(val) ? val : null;
         },
         renderHTML: (attrs) => {
-          if (!attrs.bg || !VALID_NOTION_COLORS.has(attrs.bg)) return {};
+          if (!attrs.bg || !VALID_KALEM_COLORS.has(attrs.bg)) return {};
           return { 'data-bg-color': attrs.bg };
         },
       },
@@ -181,10 +181,10 @@ export const BlockColorExtension = Extension.create({
             default: null,
             parseHTML: (el) => {
               const val = el.getAttribute('data-block-color');
-              return val && VALID_NOTION_COLORS.has(val) ? val : null;
+              return val && VALID_KALEM_COLORS.has(val) ? val : null;
             },
             renderHTML: (attrs) => {
-              if (!attrs.blockColor || !VALID_NOTION_COLORS.has(attrs.blockColor)) {
+              if (!attrs.blockColor || !VALID_KALEM_COLORS.has(attrs.blockColor)) {
                 return {};
               }
               return { 'data-block-color': attrs.blockColor };
@@ -194,10 +194,10 @@ export const BlockColorExtension = Extension.create({
             default: null,
             parseHTML: (el) => {
               const val = el.getAttribute('data-block-bg');
-              return val && VALID_NOTION_COLORS.has(val) ? val : null;
+              return val && VALID_KALEM_COLORS.has(val) ? val : null;
             },
             renderHTML: (attrs) => {
-              if (!attrs.blockBg || !VALID_NOTION_COLORS.has(attrs.blockBg)) {
+              if (!attrs.blockBg || !VALID_KALEM_COLORS.has(attrs.blockBg)) {
                 return {};
               }
               return { 'data-block-bg': attrs.blockBg };

@@ -6,14 +6,14 @@ import { useI18n } from '@/lib/i18n';
 import { PropertyTypeIcon } from './BasePropertyCell';
 import { Plus, Search, X } from 'lucide-react';
 
-export interface NotionPropertyTypeMeta {
+export interface KalemPropertyTypeMeta {
   type: BasePropertyType;
   label: string;
   enLabel: string;
   keywords: string[];
 }
 
-export const NOTION_PROPERTY_TYPES: NotionPropertyTypeMeta[] = [
+export const KALEM_PROPERTY_TYPES: KalemPropertyTypeMeta[] = [
   { type: 'text', label: 'Metin', enLabel: 'Text', keywords: ['text', 'metin', 'yazi'] },
   { type: 'number', label: 'Sayı', enLabel: 'Number', keywords: ['number', 'sayi', 'rakam'] },
   { type: 'select', label: 'Seçim', enLabel: 'Select', keywords: ['select', 'secim', 'tekli'] },
@@ -62,7 +62,7 @@ export function buildNewPropertyDef(
   existingKeys: string[],
   isEn = false
 ): BasePropertyDef {
-  const meta = NOTION_PROPERTY_TYPES.find((m) => m.type === type);
+  const meta = KALEM_PROPERTY_TYPES.find((m) => m.type === type);
   const defaultLabel = isEn
     ? meta?.enLabel || 'Property'
     : meta?.label || 'Özellik';
@@ -147,8 +147,8 @@ export const AddPropertyPopover: React.FC<AddPropertyPopoverProps> = ({
 
   const filteredTypes = useMemo(() => {
     const q = typeQuery.trim().toLowerCase();
-    if (!q) return NOTION_PROPERTY_TYPES;
-    return NOTION_PROPERTY_TYPES.filter(
+    if (!q) return KALEM_PROPERTY_TYPES;
+    return KALEM_PROPERTY_TYPES.filter(
       (item) =>
         item.label.toLowerCase().includes(q) ||
         item.enLabel.toLowerCase().includes(q) ||
@@ -239,7 +239,7 @@ export const AddPropertyPopover: React.FC<AddPropertyPopoverProps> = ({
           ref={btnRef}
           type="button"
           onClick={() => (isOpen ? close() : setOpen(true))}
-          className="p-1 rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+          className="p-1 rounded hover:bg-[var(--kalem-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
           title={isEn ? 'Add New Property (Column)' : 'Yeni Özellik (Sütun) Ekle'}
         >
           <Plus size={13} />
@@ -251,8 +251,8 @@ export const AddPropertyPopover: React.FC<AddPropertyPopoverProps> = ({
           onClick={() => (isOpen ? close() : setOpen(true))}
           className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[12.5px] transition cursor-pointer outline-none ${
             isOpen
-              ? 'bg-[var(--notion-hover)] text-[var(--text-primary)]'
-              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)]'
+              ? 'bg-[var(--kalem-hover)] text-[var(--text-primary)]'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)]'
           }`}
         >
           <Plus size={14} className="opacity-80" />
@@ -344,7 +344,7 @@ export const AddPropertyPopover: React.FC<AddPropertyPopoverProps> = ({
               )}
             </div>
 
-            {/* Scrollable Notion Property Types List */}
+            {/* Scrollable Kalem Property Types List */}
             <div className="flex-1 overflow-y-auto px-1.5 pb-1.5 space-y-0.5">
               {filteredTypes.length === 0 ? (
                 <div className="px-2.5 py-4 text-center text-xs text-[var(--text-muted)]">

@@ -1,8 +1,8 @@
 import React from 'react';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import {
-  NOTION_COLORS,
-  type NotionColorId,
+  KALEM_COLORS,
+  type KalemColorId,
 } from '@/components/editor/extensions/ColorSystem';
 
 export type AppIconName =
@@ -109,11 +109,11 @@ export const MODAL_BASE_ICON_PRESETS: string[] = [
   'ms:calendar_month',
 ];
 
-const COLOR_MAP = new Map(NOTION_COLORS.map((c) => [c.id, c.textVar]));
+const COLOR_MAP = new Map(KALEM_COLORS.map((c) => [c.id, c.textVar]));
 
 export function formatMaterialIconValue(
   symbol: string,
-  colorId?: NotionColorId
+  colorId?: KalemColorId
 ): string {
   const clean = symbol.trim().toLowerCase().replace(/\s+/g, '_');
   if (colorId && colorId !== 'default' && COLOR_MAP.has(colorId)) {
@@ -124,14 +124,14 @@ export function formatMaterialIconValue(
 
 export function parseMaterialIconValue(
   icon?: string | null
-): { symbol: string; colorVar?: string; colorId: NotionColorId } | null {
+): { symbol: string; colorVar?: string; colorId: KalemColorId } | null {
   if (!icon) return null;
   const trimmed = icon.trim();
   if (!trimmed.startsWith('ms:')) return null;
   const parts = trimmed.slice(3).split(':');
   const symbol = (parts[0] || '').trim();
   if (!symbol || !/^[a-z0-9_]+$/.test(symbol)) return null;
-  const rawColor = (parts[1] || 'default') as NotionColorId;
+  const rawColor = (parts[1] || 'default') as KalemColorId;
   const colorVar =
     rawColor !== 'default' && COLOR_MAP.has(rawColor)
       ? COLOR_MAP.get(rawColor)

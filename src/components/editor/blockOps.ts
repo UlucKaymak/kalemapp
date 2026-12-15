@@ -35,7 +35,7 @@ export function handleBackspaceAfterProtectedBlock(
   if ($from.parentOffset !== 0 || $from.depth < 1) return null;
 
   const parentBlockType = $from.parent.type.name;
-  // Headings and Notion list blocks convert to paragraph first via their own handlers
+  // Headings and Kalem list blocks convert to paragraph first via their own handlers
   if (parentBlockType !== 'paragraph' && parentBlockType !== 'codeBlock') {
     return null;
   }
@@ -192,7 +192,7 @@ export function moveTopLevelBlocks(
 
 /**
  * Duplicates one or more top-level blocks immediately after the last block in `indices`.
- * Places cursor cleanly inside the duplicated copy (Notion `Cmd+D` behavior).
+ * Places cursor cleanly inside the duplicated copy (Kalem `Cmd+D` behavior).
  */
 export function duplicateTopLevelBlocks(
   state: EditorState,

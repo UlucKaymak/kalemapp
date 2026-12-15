@@ -29,23 +29,23 @@ import {
   containsMarkdownTable,
   convertPastedKalemMarkdownToHtml,
   flattenListsToBlocksHtml,
-  markdownToNotionHtml,
+  markdownToKalemHtml,
   parseMarkdownTableHeaderPair,
   tiptapDocToMarkdown,
 } from '@/lib/markdown';
 import {
   BulletItemNode,
-  NotionListCommandsExtension,
+  KalemListCommandsExtension,
   OrderedItemNode,
   TodoItemNode,
-} from './extensions/NotionListBlocks';
+} from './extensions/KalemListBlocks';
 import { AutoPairsExtension } from './extensions/AutoPairsExtension';
 import {
   applyTurnIntoDigit,
   matchTurnIntoDigitEvent,
-  NotionShortcutsExtension,
+  KalemShortcutsExtension,
   UnderlineMark,
-} from './extensions/NotionShortcuts';
+} from './extensions/KalemShortcuts';
 import {
   KalemTable,
   KalemTableCell,
@@ -80,10 +80,10 @@ import { CodeBlockNode } from './extensions/CodeBlockNode';
 import { InlineTagExtension } from './extensions/InlineTagExtension';
 import {
   BlockColorExtension,
-  NOTION_COLORS,
+  KALEM_COLORS,
   TextBgMark,
   TextColorMark,
-  type NotionColorId,
+  type KalemColorId,
 } from './extensions/ColorSystem';
 import { SlashMenu, filterSlashCommands, type SlashCommandItem } from './SlashMenu';
 import {
@@ -307,7 +307,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const headerRef = useRef<HTMLDivElement | null>(null);
   const blockMenuRef = useRef<HTMLDivElement | null>(null);
 
-  // Notion page style preferences (persisted)
+  // Kalem page style preferences (persisted)
   const [fullWidth, setFullWidth] = useState(() => localStorage.getItem('terracota_full_width') === 'true');
   const [smallText, setSmallText] = useState(() => localStorage.getItem('terracota_small_text') === 'true');
   const [hideProperties, setHideProperties] = useState(
@@ -330,7 +330,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [trigger, setTrigger] = useState<TriggerState | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
 
-  // Notion Left-Gutter Block Handle (+ and ⋮⋮) + Drag-and-Drop Reorder + Marquee Multi-Block Selection
+  // Kalem Left-Gutter Block Handle (+ and ⋮⋮) + Drag-and-Drop Reorder + Marquee Multi-Block Selection
   const [hoveredBlock, setHoveredBlock] = useState<HoveredBlock | null>(null);
   const [blockMenuOpen, setBlockMenuOpen] = useState(false);
   const [turnIntoOpen, setTurnIntoOpen] = useState(false);
@@ -370,7 +370,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const editorRootRef = useRef<HTMLDivElement | null>(null);
   const suppressNextHandleClickRef = useRef(false);
 
-  // Notion-style Find in Page (Cmd/Ctrl + F)
+  // Kalem-style Find in Page (Cmd/Ctrl + F)
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState('');
   const [findMatchCount, setFindMatchCount] = useState(0);
@@ -469,7 +469,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     }
   }, []);
 
-  // Notion Floating Selection Bubble Toolbar
+  // Kalem Floating Selection Bubble Toolbar
   const [bubble, setBubble] = useState<SelectionBubble | null>(null);
   const [activeTable, setActiveTable] = useState<ActiveTableOverlay | null>(null);
   const [bubbleColorOpen, setBubbleColorOpen] = useState(false);
@@ -478,7 +478,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const bubbleRef = useRef<HTMLDivElement | null>(null);
   const linkInputOpenRef = useRef(false);
   const linkRangeRef = useRef<{ from: number; to: number } | null>(null);
-  const lastColorRef = useRef<{ kind: 'text' | 'bg'; color: NotionColorId } | null>(null);
+  const lastColorRef = useRef<{ kind: 'text' | 'bg'; color: KalemColorId } | null>(null);
   linkInputOpenRef.current = linkInputOpen;
 
   const closeHeaderPickers = useCallback(() => {
@@ -602,7 +602,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         }
         provider.runSeedTransaction(() => {
           suppressEditorChangeRef.current = true;
-          ed.commands.setContent(markdownToNotionHtml(noteContentRef.current), false);
+          ed.commands.setContent(markdownToKalemHtml(noteContentRef.current), false);
           suppressEditorChangeRef.current = false;
         });
       },
@@ -868,7 +868,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       } else if (afterTwo.startsWith(']')) {
         deleteTo = active.rangeTo + 1;
       }
-      // Support Obsidian-style `![[Base]]` embed syntax directly!
+      // Support Markdown-style `![[Base]]` embed syntax directly!
       const charBefore =
         active.rangeFrom > 0
           ? ed.state.doc.textBetween(active.rangeFrom - 1, active.rangeFrom, '', '')
@@ -1067,10 +1067,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         BulletItemNode,
         OrderedItemNode,
         TodoItemNode,
-        NotionListCommandsExtension,
+        KalemListCommandsExtension,
         UnderlineMark,
         AutoPairsExtension,
-        NotionShortcutsExtension.configure({
+        KalemShortcutsExtension.configure({
           onOpenLinkPopover: () => openLinkPopoverRef.current(),
           onOpenBlockMenu: () => openBlockMenuRef.current(),
           onApplyLastColor: () => applyLastColorRef.current(),
@@ -1139,7 +1139,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       ColumnsNode,
       ColumnNode,
     ],
-    content: activeCollabProvider ? undefined : markdownToNotionHtml(note.content),
+    content: activeCollabProvider ? undefined : markdownToKalemHtml(note.content),
     editorProps: {
       transformPastedHTML: (html) => flattenListsToBlocksHtml(html),
       handleKeyDown: (view, event) => {
@@ -1173,7 +1173,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             }
           }
 
-          // 0. ArrowUp at the very start of the first block -> jump focus smoothly to the Page Title (Notion UX)
+          // 0. ArrowUp at the very start of the first block -> jump focus smoothly to the Page Title (Kalem UX)
           if (
             event.key === 'ArrowUp' &&
             !event.shiftKey &&
@@ -1308,7 +1308,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             }
           }
 
-          // 5. Notion-like keyboard transition: ArrowUp or Backspace at very start of body -> focus Title end
+          // 5. Kalem-like keyboard transition: ArrowUp or Backspace at very start of body -> focus Title end
           if (event.key === 'ArrowUp' || event.key === 'Backspace') {
             if (selection.empty && selection.from <= 1) {
               const firstChild = doc.firstChild;
@@ -1542,7 +1542,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           return true;
         }
 
-        // Convert pasted GFM Markdown tables (e.g. from ChatGPT, GitHub, Obsidian, .md files) into live TipTap tables
+        // Convert pasted GFM Markdown tables (e.g. from ChatGPT, GitHub, Markdown, .md files) into live TipTap tables
         const currentEditor = editorRef.current;
         const plainText = event.clipboardData?.getData('text/plain') || '';
         const htmlText = event.clipboardData?.getData('text/html') || '';
@@ -1556,7 +1556,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           containsMarkdownTable(plainText)
         ) {
           event.preventDefault();
-          const html = markdownToNotionHtml(plainText);
+          const html = markdownToKalemHtml(plainText);
           currentEditor.chain().focus().insertContent(html).run();
           return true;
         }
@@ -1820,7 +1820,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     if (activeCollabProvider.needsSeed) {
       activeCollabProvider.runSeedTransaction(() => {
         suppressEditorChangeRef.current = true;
-        editor.commands.setContent(markdownToNotionHtml(noteContentRef.current), false);
+        editor.commands.setContent(markdownToKalemHtml(noteContentRef.current), false);
         suppressEditorChangeRef.current = false;
       });
     }
@@ -1886,7 +1886,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setShowPageMenu(false);
     setForcePropertyMenu(false);
 
-    // Notion UX: auto-focus title on brand-new untitled pages
+    // Kalem UX: auto-focus title on brand-new untitled pages
     if (
       (note.title === 'Adsız' ||
         note.title === 'Yeni Sayfa' ||
@@ -1903,7 +1903,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       const nextMd = note.content.trim();
       if (currentMd !== nextMd) {
         suppressEditorChangeRef.current = true;
-        editor.commands.setContent(markdownToNotionHtml(note.content), false);
+        editor.commands.setContent(markdownToKalemHtml(note.content), false);
         suppressEditorChangeRef.current = false;
       }
     }
@@ -1934,7 +1934,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       const nextMd = note.content.trim();
       if (currentMd !== nextMd) {
         suppressEditorChangeRef.current = true;
-        editor.commands.setContent(markdownToNotionHtml(note.content), false);
+        editor.commands.setContent(markdownToKalemHtml(note.content), false);
         suppressEditorChangeRef.current = false;
         setRawText(note.raw);
       }
@@ -1973,7 +1973,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       const currentMd = tiptapDocToMarkdown(editor.state.doc).trim();
       if (currentMd !== parsed.content.trim()) {
         suppressEditorChangeRef.current = true;
-        editor.commands.setContent(markdownToNotionHtml(parsed.content), false);
+        editor.commands.setContent(markdownToKalemHtml(parsed.content), false);
         suppressEditorChangeRef.current = false;
       }
     }
@@ -2224,7 +2224,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     []
   );
 
-  // Sync visual `data-block-selected="true"` attribute & Notion-style translucent overlay boxes
+  // Sync visual `data-block-selected="true"` attribute & Kalem-style translucent overlay boxes
   useLayoutEffect(() => {
     const container = editorContainerRef.current;
     const proseEl = container?.querySelector('.ProseMirror');
@@ -2541,7 +2541,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   }, [editor, selectedBlockIndices]);
 
   const handleApplyColorToSelectedBlocks = useCallback(
-    (kind: 'color' | 'bg', value: NotionColorId) => {
+    (kind: 'color' | 'bg', value: KalemColorId) => {
       if (!editor || selectedBlockIndices.length === 0) return;
       const sorted = Array.from(new Set(selectedBlockIndices)).sort((a, b) => a - b);
       const offsets = getTopLevelOffsets();
@@ -2565,7 +2565,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     [editor, selectedBlockIndices, getTopLevelOffsets]
   );
 
-  // Notion Keyboard Shortcuts while blocks are selected or a block handle menu is active
+  // Kalem Keyboard Shortcuts while blocks are selected or a block handle menu is active
   // Supports: Esc, ArrowUp/Down, Shift+ArrowUp/Down, Enter, Backspace/Delete, Cmd+C/X/D, Cmd+Shift+Up/Down, Cmd+/, Cmd+Shift+H, Turn-Into 0-9
   useEffect(() => {
     const hasBlockTarget =
@@ -2753,7 +2753,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     handleDeleteSelectedInlineRecords,
   ]);
 
-  // Notion Find in Page (Cmd/Ctrl + F)
+  // Kalem Find in Page (Cmd/Ctrl + F)
   const clearFindHighlights = useCallback(() => {
     try {
       const cssHighlights = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
@@ -2951,7 +2951,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     return false;
   };
 
-  // Notion-style Click-and-Drag Marquee Multi-Block Selection on the editor canvas & margins
+  // Kalem-style Click-and-Drag Marquee Multi-Block Selection on the editor canvas & margins
   const handleScrollerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (inkActive || e.button !== 0 || mode !== 'rich' || !editor) return;
     const target = e.target as HTMLElement | null;
@@ -3019,7 +3019,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       const rawTop = Math.min(currentAnchorY, curY);
       const rawBottom = Math.max(currentAnchorY, curY);
 
-      // True 2D Notion-style intersection against each top-level block's visual bounding rect.
+      // True 2D Kalem-style intersection against each top-level block's visual bounding rect.
       // For Inline Bases: only select the Base block itself if the marquee touches its top header bar;
       // otherwise let the marquee select the individual records/cards/rows inside the Inline Base!
       const children = Array.from(proseEl.children) as HTMLElement[];
@@ -3201,7 +3201,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         clearBlockSelection();
         return;
       }
-      // Notion comfort: clicking empty canvas space below the last block focuses or appends a paragraph
+      // Kalem comfort: clicking empty canvas space below the last block focuses or appends a paragraph
       if (!didMarquee && !readOnly && editor && !editor.isDestroyed) {
         const lastChild = proseEl.lastElementChild as HTMLElement | null;
         if (lastChild) {
@@ -3377,7 +3377,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     window.addEventListener('keydown', onKeyDown, true);
   };
 
-  // Notion Left-Gutter "+" button: insert paragraph below & open slash menu
+  // Kalem Left-Gutter "+" button: insert paragraph below & open slash menu
   const handleInsertBlockBelow = () => {
     if (!editor || !hoveredBlock) return;
     const insertAt = hoveredBlock.pos + hoveredBlock.nodeSize;
@@ -3390,7 +3390,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setBlockMenuOpen(false);
   };
 
-  // Notion Left-Gutter "⋮⋮" Block Actions
+  // Kalem Left-Gutter "⋮⋮" Block Actions
   const focusHoveredBlock = () => {
     if (!editor || !hoveredBlock) return false;
     editor.chain().focus().setTextSelection(hoveredBlock.pos + 1).run();
@@ -3431,7 +3431,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       data-note-editor-root="true"
       className="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--vsc-editor-bg)] relative"
     >
-      {/* Notion-style Floating Find in Page Bar (Cmd/Ctrl + F) */}
+      {/* Kalem-style Floating Find in Page Bar (Cmd/Ctrl + F) */}
       {findOpen && (
         <div
           style={{ boxShadow: 'var(--shadow-lg)' }}
@@ -3498,7 +3498,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           onMouseLeave={() => {
             if (!blockMenuOpen) setHoveredBlock(null);
           }}
-          className="notion-page-scroller flex-1 overflow-y-auto overflow-x-hidden relative"
+          className="kalem-page-scroller flex-1 overflow-y-auto overflow-x-hidden relative"
           onScroll={() => {
             if (bubble) setBubble(null);
           }}
@@ -3686,7 +3686,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             </div>
           </div>
 
-          {/* Signature Notion Full-Bleed Cover Banner (The Met Top 100 / Gradient / Custom Image) */}
+          {/* Signature Kalem Full-Bleed Cover Banner (The Met Top 100 / Gradient / Custom Image) */}
           {frontmatter.cover && (() => {
             const coverVal = String(frontmatter.cover);
             const isImgCover =
@@ -3982,7 +3982,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             );
           })()}
 
-          {/* Centered Notion Page Column */}
+          {/* Centered Kalem Page Column */}
           <div
             className={`mx-auto pb-36 transition-all duration-200 ${
               compact
@@ -3990,7 +3990,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 : `px-12 sm:px-20 ${fullWidth ? 'max-w-[1140px]' : 'max-w-[780px]'}`
             } ${frontmatter.cover ? 'pt-0' : compact ? 'pt-8' : 'pt-14'}`}
           >
-            {/* Page Header Block (Pure Notion Hero Icon + Hover Actions + Bold Title) */}
+            {/* Page Header Block (Pure Kalem Hero Icon + Hover Actions + Bold Title) */}
             <div ref={headerRef} data-ink-anchor="note:header" className="group/header relative">
               {(() => {
                 const iconStr = frontmatter.icon ? String(frontmatter.icon) : '';
@@ -4026,7 +4026,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         setShowEmojiPicker((v) => !v);
                         setShowCoverPicker(false);
                       }}
-                      className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                      className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--kalem-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
                     >
                       <Smile size={12} />
                       <span>
@@ -4045,7 +4045,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         setShowCoverPicker((v) => !v);
                         setShowEmojiPicker(false);
                       }}
-                      className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                      className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--kalem-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
                     >
                       <ImageIcon size={12} />
                       <span>
@@ -4066,7 +4066,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         setShowEmojiPicker(false);
                         setShowCoverPicker(false);
                       }}
-                      className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--notion-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
+                      className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md hover:bg-[var(--kalem-hover)] hover:text-[var(--text-primary)] cursor-pointer transition"
                     >
                       <Plus size={12} />
                       <span>{isEn ? 'Add property' : 'Özellik ekle'}</span>
@@ -4092,7 +4092,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           setShowCoverPicker(false);
                         }}
                         style={{ width: heroBoxSize, height: heroBoxSize }}
-                        className="rounded-xl bg-transparent hover:bg-[var(--notion-hover)]/45 transition cursor-pointer select-none inline-flex items-center justify-center text-[var(--text-primary)] overflow-hidden shrink-0"
+                        className="rounded-xl bg-transparent hover:bg-[var(--kalem-hover)]/45 transition cursor-pointer select-none inline-flex items-center justify-center text-[var(--text-primary)] overflow-hidden shrink-0"
                         title={isEn ? 'Change icon' : 'İkonu değiştir'}
                       >
                         <AppIcon
@@ -4159,7 +4159,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 </div>
               )}
 
-              {/* Pure Notion Large Bold Page Title (clickable inline links + @ and [[]] autocomplete) */}
+              {/* Pure Kalem Large Bold Page Title (clickable inline links + @ and [[]] autocomplete) */}
               {!titleFocused && hasInlineLinks(titleInput) ? (
                 <div
                   onClick={() => {
@@ -4285,12 +4285,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               </div>
             )}
 
-            {/* Pure Notion Block Editor with Left-Gutter (+ and ⋮⋮) Handle */}
+            {/* Pure Kalem Block Editor with Left-Gutter (+ and ⋮⋮) Handle */}
             <div
               ref={editorContainerRef}
-              className={`terracota-editor relative ${smallText ? 'notion-small-text' : ''}`}
+              className={`terracota-editor relative ${smallText ? 'kalem-small-text' : ''}`}
             >
-              {/* Notion-style Translucent Block Selection Overlays (renders cleanly on top of text, images, code, callouts & tables) */}
+              {/* Kalem-style Translucent Block Selection Overlays (renders cleanly on top of text, images, code, callouts & tables) */}
               {selectedBlockOverlays.length > 0 && (
                 <div
                   aria-hidden="true"
@@ -4314,7 +4314,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   ))}
                 </div>
               )}
-              {/* Notion Left-Margin Floating Block Controls */}
+              {/* Kalem Left-Margin Floating Block Controls */}
               {hoveredBlock && (
                 <div
                   data-block-handle="true"
@@ -4325,7 +4325,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     type="button"
                     onClick={handleInsertBlockBelow}
                     title={isEn ? 'Add block below (/)' : 'Altına blok ekle (/)'}
-                    className="w-5 h-6 rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer"
+                    className="w-5 h-6 rounded hover:bg-[var(--kalem-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer"
                   >
                     <Plus size={14} />
                   </button>
@@ -4387,7 +4387,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           ? 'Drag to move · Click to select & open menu (Delete: ⌫)'
                           : 'Sürükleyerek taşı · Tıklayarak seç ve menüyü aç (Sil: ⌫)'
                       }
-                      className="w-5 h-6 rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-grab active:cursor-grabbing outline-none"
+                      className="w-5 h-6 rounded hover:bg-[var(--kalem-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-grab active:cursor-grabbing outline-none"
                     >
                       <GripVertical size={14} />
                     </button>
@@ -4625,13 +4625,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                               {(() => {
                                 const blockNode = editor.state.doc.nodeAt(hoveredBlock.pos);
                                 const activeFg =
-                                  (blockNode?.attrs?.blockColor as NotionColorId | null) ||
+                                  (blockNode?.attrs?.blockColor as KalemColorId | null) ||
                                   'default';
                                 const activeBg =
-                                  (blockNode?.attrs?.blockBg as NotionColorId | null) ||
+                                  (blockNode?.attrs?.blockBg as KalemColorId | null) ||
                                   'default';
                                 return (
-                                  <NotionColorPickerContent
+                                  <KalemColorPickerContent
                                     activeTextColor={activeFg}
                                     activeBgColor={activeBg}
                                     onPickText={(c) => {
@@ -4722,7 +4722,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 </div>
               )}
 
-              {/* Floating Markdown Table Controls + Notion Quick-Add Row/Column Strips */}
+              {/* Floating Markdown Table Controls + Kalem Quick-Add Row/Column Strips */}
               {activeTable && editor && !dragState && (
                 <>
                   {!bubble && (
@@ -4932,7 +4932,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     </div>
                   )}
 
-                  {/* Notion-style Quick Add Row Strip (Bottom) */}
+                  {/* Kalem-style Quick Add Row Strip (Bottom) */}
                   <button
                     type="button"
                     data-table-quick-add="row"
@@ -4947,12 +4947,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       width: activeTable.width,
                     }}
                     title={isEn ? 'Add new row' : 'Yeni satır ekle'}
-                    className="absolute z-20 h-4 rounded-md border border-transparent bg-[var(--notion-hover)]/60 hover:bg-[var(--vsc-hover)] hover:border-[var(--vsc-border)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors"
+                    className="absolute z-20 h-4 rounded-md border border-transparent bg-[var(--kalem-hover)]/60 hover:bg-[var(--vsc-hover)] hover:border-[var(--vsc-border)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors"
                   >
                     <Plus size={11} />
                   </button>
 
-                  {/* Notion-style Quick Add Column Strip (Right) */}
+                  {/* Kalem-style Quick Add Column Strip (Right) */}
                   <button
                     type="button"
                     data-table-quick-add="col"
@@ -4967,7 +4967,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       height: activeTable.height,
                     }}
                     title={isEn ? 'Add new column' : 'Yeni sütun ekle'}
-                    className="absolute z-20 w-4 rounded-md border border-transparent bg-[var(--notion-hover)]/60 hover:bg-[var(--vsc-hover)] hover:border-[var(--vsc-border)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors"
+                    className="absolute z-20 w-4 rounded-md border border-transparent bg-[var(--kalem-hover)]/60 hover:bg-[var(--vsc-hover)] hover:border-[var(--vsc-border)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer transition-colors"
                   >
                     <Plus size={11} />
                   </button>
@@ -5007,7 +5007,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         </div>
       )}
 
-      {/* Pure Notion Floating Selection Bubble Toolbar */}
+      {/* Pure Kalem Floating Selection Bubble Toolbar */}
       {!readOnly && mode === 'rich' && bubble && editor && (
         <div
           ref={bubbleRef}
@@ -5198,17 +5198,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               >
                 <Code size={13} />
               </button>
-              {/* Notion Text & Background Color Picker Button (Icon-only) */}
+              {/* Kalem Text & Background Color Picker Button (Icon-only) */}
               <div className="relative">
                 {(() => {
                   const activeTextColor =
-                    (editor.getAttributes('textColor')?.color as NotionColorId | undefined) ||
+                    (editor.getAttributes('textColor')?.color as KalemColorId | undefined) ||
                     'default';
                   const activeBgColor =
-                    (editor.getAttributes('textBg')?.bg as NotionColorId | undefined) ||
+                    (editor.getAttributes('textBg')?.bg as KalemColorId | undefined) ||
                     'default';
-                  const fgDef = NOTION_COLORS.find((c) => c.id === activeTextColor);
-                  const bgDef = NOTION_COLORS.find((c) => c.id === activeBgColor);
+                  const fgDef = KALEM_COLORS.find((c) => c.id === activeTextColor);
+                  const bgDef = KALEM_COLORS.find((c) => c.id === activeBgColor);
                   return (
                     <>
                       <button
@@ -5237,7 +5237,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           style={{ boxShadow: 'var(--shadow-lg)' }}
                           className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-56 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2.5 z-50"
                         >
-                          <NotionColorPickerContent
+                          <KalemColorPickerContent
                             activeTextColor={activeTextColor}
                             activeBgColor={activeBgColor}
                             onPickText={(c) => {
@@ -5326,7 +5326,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         </div>
       )}
 
-      {/* Notion-style Marquee Selection Rectangle */}
+      {/* Kalem-style Marquee Selection Rectangle */}
       {marqueeRect && (
         <div
           className="fixed z-[140] pointer-events-none rounded-[3px]"
@@ -5414,7 +5414,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 style={{ boxShadow: 'var(--shadow-lg)' }}
                 className="absolute bottom-full left-0 mb-2 w-56 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-2.5 z-50"
               >
-                <NotionColorPickerContent
+                <KalemColorPickerContent
                   activeTextColor="default"
                   activeBgColor="default"
                   onPickText={(c) => handleApplyColorToSelectedBlocks('color', c)}
@@ -5710,11 +5710,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   );
 };
 
-const NotionColorPickerContent: React.FC<{
-  activeTextColor: NotionColorId;
-  activeBgColor: NotionColorId;
-  onPickText: (color: NotionColorId) => void;
-  onPickBg: (bg: NotionColorId) => void;
+const KalemColorPickerContent: React.FC<{
+  activeTextColor: KalemColorId;
+  activeBgColor: KalemColorId;
+  onPickText: (color: KalemColorId) => void;
+  onPickBg: (bg: KalemColorId) => void;
 }> = ({ activeTextColor, activeBgColor, onPickText, onPickBg }) => {
   const { locale } = useI18n();
   const isEn = locale === 'en';
@@ -5725,7 +5725,7 @@ const NotionColorPickerContent: React.FC<{
           {isEn ? 'Text Color' : 'Metin Rengi'}
         </div>
         <div className="grid grid-cols-5 gap-1.5">
-          {NOTION_COLORS.map((c) => {
+          {KALEM_COLORS.map((c) => {
             const active = activeTextColor === c.id;
             return (
               <button
@@ -5752,7 +5752,7 @@ const NotionColorPickerContent: React.FC<{
           {isEn ? 'Background Color' : 'Arka Plan Rengi'}
         </div>
         <div className="grid grid-cols-5 gap-1.5">
-          {NOTION_COLORS.map((c) => {
+          {KALEM_COLORS.map((c) => {
             const active = activeBgColor === c.id;
             return (
               <button

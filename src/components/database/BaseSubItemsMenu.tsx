@@ -106,7 +106,7 @@ export const BaseSubItemsTrigger: React.FC<BaseSubItemsTriggerProps> = ({
       className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs cursor-pointer transition outline-none ${
         subConfig.enabled
           ? 'text-[var(--accent)] bg-[var(--accent-soft)]/70 hover:bg-[var(--accent-soft)] font-medium'
-          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)]'
+          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)]'
       }`}
     >
       <ListTree size={iconOnly ? 13 : 12} />

@@ -631,7 +631,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
         data-inline-base-members={isMembersBase ? 'true' : undefined}
         className="rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] overflow-hidden"
       >
-        {/* Compact Notion Inline Base Header */}
+        {/* Compact Kalem Inline Base Header */}
         <div
           data-inline-base-header="true"
           className="flex items-center justify-between gap-2 px-3.5 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 flex-wrap"
@@ -774,7 +774,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder={isEn ? 'Search...' : 'Ara...'}
-                    className="pl-6 pr-2 py-0.5 rounded-md bg-transparent hover:bg-[var(--notion-hover)] focus:bg-[var(--vsc-editor-bg)] border border-transparent focus:border-[var(--vsc-border-strong)] text-[11.5px] text-[var(--text-primary)] outline-none w-24 focus:w-36 transition-all"
+                    className="pl-6 pr-2 py-0.5 rounded-md bg-transparent hover:bg-[var(--kalem-hover)] focus:bg-[var(--vsc-editor-bg)] border border-transparent focus:border-[var(--vsc-border-strong)] text-[11.5px] text-[var(--text-primary)] outline-none w-24 focus:w-36 transition-all"
                   />
                 </div>
               </>
@@ -798,7 +798,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
                     ? 'Hide tools'
                     : 'Araçları gizle'
               }
-              className="relative p-1 rounded-md hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
+              className="relative p-1 rounded-md hover:bg-[var(--kalem-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
             >
               {toolsCollapsed ? <ChevronLeft size={13} /> : <ChevronRight size={13} />}
               {toolsCollapsed &&
@@ -824,7 +824,7 @@ const InlineBaseView: React.FC<NodeViewProps> = ({
           </div>
         </div>
 
-        {/* Notion-Style Inline Filter & Sort Pill Bar */}
+        {/* Kalem-Style Inline Filter & Sort Pill Bar */}
         {activeView &&
           inlineBaseConfig &&
           !filterBarHidden &&

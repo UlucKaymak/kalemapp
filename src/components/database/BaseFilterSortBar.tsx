@@ -664,9 +664,9 @@ const FilterRuleValueEditor: React.FC<{
 };
 
 // ============================================================================
-// Notion Sort Popover (shared between Toolbar Sort trigger and Sort Pill)
+// Kalem Sort Popover (shared between Toolbar Sort trigger and Sort Pill)
 // ============================================================================
-const NotionSortPopover: React.FC<{
+const KalemSortPopover: React.FC<{
   anchorEl: HTMLElement | null;
   align?: 'left' | 'right';
   base: BaseConfig;
@@ -890,7 +890,7 @@ const NotionSortPopover: React.FC<{
 };
 
 // ============================================================================
-// Notion "Add Filter" Property Picker Popover (with "+ Add advanced filter")
+// Kalem "Add Filter" Property Picker Popover (with "+ Add advanced filter")
 // ============================================================================
 const AddFilterPropertyPopover: React.FC<{
   anchorEl: HTMLElement | null;
@@ -981,7 +981,7 @@ const AddFilterPropertyPopover: React.FC<{
 };
 
 // ============================================================================
-// 1. Right-Toolbar Triggers: Filter & Sort Buttons (Notion-style)
+// 1. Right-Toolbar Triggers: Filter & Sort Buttons (Kalem-style)
 // ============================================================================
 interface FilterSortTriggersProps {
   base: BaseConfig;
@@ -1082,7 +1082,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
             ? 'text-[var(--accent)] bg-[var(--accent-soft)]/70 hover:bg-[var(--accent-soft)] font-medium'
             : openMenu === 'add-filter'
               ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)]'
-              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)]'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)]'
         }`}
       >
         <Filter size={iconOnly ? 13 : 12} />
@@ -1107,7 +1107,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
         className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs cursor-pointer transition outline-none ${
           hasSorts
             ? 'text-[var(--accent)] bg-[var(--accent-soft)]/70 hover:bg-[var(--accent-soft)] font-medium'
-            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)]'
+            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)]'
         }`}
       >
         <ArrowUpDown size={iconOnly ? 13 : 12} />
@@ -1130,7 +1130,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
       )}
 
       {openMenu === 'sort' && (
-        <NotionSortPopover
+        <KalemSortPopover
           anchorEl={sortBtnRef.current}
           align="right"
           base={base}
@@ -1144,7 +1144,7 @@ export const FilterSortTriggers: React.FC<FilterSortTriggersProps> = ({
 };
 
 // ============================================================================
-// 2. Inline Notion-Style Filter & Sort Pill Bar (below view tabs)
+// 2. Inline Kalem-Style Filter & Sort Pill Bar (below view tabs)
 // ============================================================================
 export interface FilterSortBarRequest {
   type: 'rule' | 'advanced' | 'sort';
@@ -1366,7 +1366,7 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
 
   return (
     <div className="flex items-center gap-1.5 flex-wrap py-1.5 px-0.5 text-xs select-none">
-      {/* 1. Notion Sort Pill (with quick X close button) */}
+      {/* 1. Kalem Sort Pill (with quick X close button) */}
       {hasSorts && (
         <div
           ref={sortPillRef}
@@ -1423,7 +1423,7 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
         <span className="h-4 w-px bg-[var(--vsc-border-strong)] mx-0.5" />
       )}
 
-      {/* 2. Individual Notion Simple Filter Pills (each with quick X close button) */}
+      {/* 2. Individual Kalem Simple Filter Pills (each with quick X close button) */}
       {view.filters.map((rule) => {
         const prop = propByKey(rule.property);
         const configured = isRuleConfigured(rule, prop);
@@ -1492,7 +1492,7 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
         );
       })}
 
-      {/* 3. Notion Advanced Filter Pill (AND / OR Group — with quick X close button) */}
+      {/* 3. Kalem Advanced Filter Pill (AND / OR Group — with quick X close button) */}
       {hasAdvanced && advGroup && (
         <div
           ref={advPillRef}
@@ -1554,7 +1554,7 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
             curr?.kind === 'add-filter' ? null : { kind: 'add-filter' }
           )
         }
-        className="inline-flex items-center gap-1 h-[26px] px-2 rounded-full text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] transition cursor-pointer outline-none"
+        className="inline-flex items-center gap-1 h-[26px] px-2 rounded-full text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] transition cursor-pointer outline-none"
       >
         <Plus size={12} />
         <span>{isEn ? 'Filter' : 'Filtre'}</span>
@@ -1631,7 +1631,7 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
 
       {/* ==================== POPOVER: SORT ==================== */}
       {activePopover?.kind === 'sort' && (
-        <NotionSortPopover
+        <KalemSortPopover
           anchorEl={sortPillRef.current}
           align="left"
           base={base}
@@ -1658,7 +1658,7 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
             }}
           >
             <div className="p-2.5 space-y-2">
-              {/* Notion Pill Popover Header: Property + Operator dropdown + ··· actions */}
+              {/* Kalem Pill Popover Header: Property + Operator dropdown + ··· actions */}
               <div className="flex items-center justify-between gap-1.5">
                 <div className="flex items-center gap-1.5 min-w-0 flex-1">
                   <span className="text-[11.5px] font-medium text-[var(--text-secondary)] truncate">
@@ -1793,7 +1793,7 @@ export const FilterSortPillBar: React.FC<FilterSortPillBarProps> = ({
                     className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-1.5"
                   >
                     <div className="flex items-center gap-1.5">
-                      {/* Notion Where / AND / OR Prefix Column */}
+                      {/* Kalem Where / AND / OR Prefix Column */}
                       <div className="w-[56px] shrink-0 text-right pr-0.5">
                         {idx === 0 ? (
                           <span className="text-[11px] text-[var(--text-muted)]">

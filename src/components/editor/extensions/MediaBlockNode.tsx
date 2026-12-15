@@ -348,7 +348,7 @@ const MediaBlockView: React.FC<NodeViewProps> = ({
           </div>
         </div>
       ) : (
-        <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--notion-callout-bg)] p-3">
+        <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--kalem-callout-bg)] p-3">
           <div className="flex items-center justify-between gap-2 mb-2">
             <div className="flex items-center gap-2 min-w-0">
               <span className="w-7 h-7 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
@@ -429,7 +429,7 @@ const MediaBlockView: React.FC<NodeViewProps> = ({
             <button
               type="button"
               onClick={startCaptionEdit}
-              className="px-2 py-0.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--notion-hover)] cursor-text transition"
+              className="px-2 py-0.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--kalem-hover)] cursor-text transition"
             >
               {caption}
             </button>

@@ -104,14 +104,14 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
         className="absolute left-0 top-0 bottom-0 w-1.5 -ml-0.5 cursor-col-resize hover:bg-[var(--accent)]/40 transition-colors z-40"
       />
 
-      {/* Notion Side Peek Top Bar */}
+      {/* Kalem Side Peek Top Bar */}
       <div className="h-[38px] px-3 border-b border-[var(--vsc-border)] flex items-center justify-between gap-2 shrink-0 select-none bg-[var(--vsc-editor-bg)]">
         <div className="flex items-center gap-1 min-w-0">
           <button
             type="button"
             onClick={onClose}
             title={isEn ? 'Close side peek (Esc)' : 'Yan önizlemeyi kapat (Esc)'}
-            className="p-1.5 rounded-md hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition outline-none"
+            className="p-1.5 rounded-md hover:bg-[var(--kalem-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition outline-none"
           >
             <ChevronsRight size={15} />
           </button>
@@ -120,7 +120,7 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
             type="button"
             onClick={() => onExpandFull(note.id)}
             title={isEn ? 'Open as full page' : 'Tam sayfa olarak aç'}
-            className="p-1.5 rounded-md hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition outline-none"
+            className="p-1.5 rounded-md hover:bg-[var(--kalem-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition outline-none"
           >
             <Maximize2 size={13} />
           </button>
@@ -150,7 +150,7 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
               className={`p-1.5 rounded-md cursor-pointer transition outline-none ${
                 inkActive
                   ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)]'
               }`}
             >
               <PenTool size={13} />
@@ -175,7 +175,7 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
                   ? 'Page view'
                   : 'Sayfa görünümü'
             }
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] cursor-pointer transition outline-none shrink-0"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] cursor-pointer transition outline-none shrink-0"
           >
             {mode === 'rich' ? <Code2 size={12} /> : <Eye size={12} />}
             <span>{mode === 'rich' ? 'MD' : isEn ? 'Preview' : 'Önizleme'}</span>
@@ -183,7 +183,7 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
         </div>
       </div>
 
-      {/* Full Live Notion Editor Inside Side Peek */}
+      {/* Full Live Kalem Editor Inside Side Peek */}
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         <NoteEditor
           note={note}

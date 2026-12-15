@@ -13,7 +13,7 @@ export const TOGGLE_ALL_EVENT = 'kalem:toggle-all';
 export const TOGGLE_ONE_EVENT = 'kalem:toggle-one';
 
 /**
- * Notion `Cmd+Opt+T` / `Ctrl+Alt+T`: Expand all toggles if any are closed,
+ * Kalem `Cmd+Opt+T` / `Ctrl+Alt+T`: Expand all toggles if any are closed,
  * otherwise collapse all toggles inside the given editor root.
  */
 export function toggleAllTogglesInDom(rootEl: HTMLElement | null | undefined): boolean {
@@ -91,7 +91,7 @@ const ToggleView: React.FC<NodeViewProps> = ({ node, updateAttributes, editor, g
         <button
           type="button"
           onClick={() => setOpen((prev) => !prev)}
-          className="w-6 h-6 rounded hover:bg-[var(--notion-hover)] flex items-center justify-center transition cursor-pointer text-[var(--text-primary)] shrink-0"
+          className="w-6 h-6 rounded hover:bg-[var(--kalem-hover)] flex items-center justify-center transition cursor-pointer text-[var(--text-primary)] shrink-0"
           title={open ? (isEn ? 'Collapse (⌘↵)' : 'Daralt (⌘↵)') : isEn ? 'Expand (⌘↵)' : 'Genişlet (⌘↵)'}
         >
           <ChevronRight

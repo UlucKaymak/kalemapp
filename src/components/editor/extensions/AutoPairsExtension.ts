@@ -34,7 +34,7 @@ export interface AutoPairContext {
 }
 
 /**
- * Pure decision engine for Notion / VS Code style auto-closing pairs,
+ * Pure decision engine for Kalem / VS Code style auto-closing pairs,
  * smart selection wrapping, and closing-character skip-over.
  */
 export function decideAutoPairAction(ctx: AutoPairContext): AutoPairDecision {
@@ -82,7 +82,7 @@ export function decideAutoPairAction(ctx: AutoPairContext): AutoPairDecision {
     return { action: 'insert-pair', open: typed, close };
   }
 
-  // Single quote: never auto-close after a word char (Turkish/English apostrophes: Notion'daki, don't)
+  // Single quote: never auto-close after a word char (Turkish/English apostrophes: Kalem'daki, don't)
   if (typed === "'") {
     if (WORD_CHAR_RE.test(prevChar) || prevChar === "'") {
       return { action: 'none' };

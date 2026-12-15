@@ -67,7 +67,7 @@ export const CanvasContextMenu: React.FC<{
         boxShadow: 'var(--shadow-lg)',
         visibility: coords.ready ? 'visible' : 'hidden',
       }}
-      className="fixed min-w-[208px] max-w-[260px] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-xs select-none notion-font-sans"
+      className="fixed min-w-[208px] max-w-[260px] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-xs select-none kalem-font-sans"
     >
       {items.map((item) => {
         if (item.kind === 'divider') {

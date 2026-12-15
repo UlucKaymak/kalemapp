@@ -5,15 +5,15 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
 export const MAX_LIST_INDENT = 6;
 
-export const NOTION_LIST_BLOCK_TYPES = [
+export const KALEM_LIST_BLOCK_TYPES = [
   'bulletItem',
   'orderedItem',
   'todoItem',
 ] as const;
 
-export type NotionListBlockType = (typeof NOTION_LIST_BLOCK_TYPES)[number];
+export type KalemListBlockType = (typeof KALEM_LIST_BLOCK_TYPES)[number];
 
-export function isNotionListBlockName(name: string): name is NotionListBlockType {
+export function isKalemListBlockName(name: string): name is KalemListBlockType {
   return name === 'bulletItem' || name === 'orderedItem' || name === 'todoItem';
 }
 
@@ -24,7 +24,7 @@ export function clampListIndent(value: unknown): number {
 }
 
 /**
- * Convert 1-based positive integer to Notion lowercase alpha marker: 1 -> a, 26 -> z, 27 -> aa
+ * Convert 1-based positive integer to Kalem lowercase alpha marker: 1 -> a, 26 -> z, 27 -> aa
  */
 export function formatAlphaIndex(n: number): string {
   let num = Math.max(1, Math.floor(n));
@@ -68,7 +68,7 @@ export function formatRomanIndex(n: number): string {
 }
 
 /**
- * Notion numbered list marker formatting by indent level:
+ * Kalem numbered list marker formatting by indent level:
  *   level 0, 3, 6 -> 1. 2. 3.
  *   level 1, 4    -> a. b. c.
  *   level 2, 5    -> i. ii. iii.
@@ -112,7 +112,7 @@ export function computeOrderedNumbersForSiblings(
     }
 
     // Nested bullet/todo items inside an ordered list don't reset outer ordered counters
-    if (isNotionListBlockName(item.typeName)) {
+    if (isKalemListBlockName(item.typeName)) {
       const indent = clampListIndent(item.indent);
       if (indent > 0) {
         counters.length = Math.min(counters.length, indent);
@@ -127,7 +127,7 @@ export function computeOrderedNumbersForSiblings(
   });
 }
 
-const ORDERED_LIST_DECO_KEY = new PluginKey('notionOrderedListMarkers');
+const ORDERED_LIST_DECO_KEY = new PluginKey('kalemOrderedListMarkers');
 
 function buildOrderedMarkerDecorations(doc: PMNode): DecorationSet {
   const decorations: Decoration[] = [];
@@ -173,7 +173,7 @@ function buildOrderedMarkerDecorations(doc: PMNode): DecorationSet {
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
-    notionLists: {
+    kalemLists: {
       toggleBulletList: () => ReturnType;
       toggleOrderedList: () => ReturnType;
       toggleTaskList: () => ReturnType;
@@ -192,9 +192,9 @@ function preserveColorAttrs(attrs: Record<string, unknown> | undefined) {
 }
 
 /**
- * Helper to toggle a set of selected textblocks between a target Notion list block type and paragraph.
+ * Helper to toggle a set of selected textblocks between a target Kalem list block type and paragraph.
  */
-function toggleSelectionListType(targetType: NotionListBlockType) {
+function toggleSelectionListType(targetType: KalemListBlockType) {
   return ({
     state,
     tr,
@@ -229,7 +229,7 @@ function toggleSelectionListType(targetType: NotionListBlockType) {
         if (allAlreadyTarget) {
           tr.setNodeMarkup(pos, paragraphType, preservedColors);
         } else {
-          const indent = isNotionListBlockName(node.type.name)
+          const indent = isKalemListBlockName(node.type.name)
             ? clampListIndent(node.attrs?.indent)
             : 0;
           const nextAttrs: Record<string, unknown> = {
@@ -260,7 +260,7 @@ function getMaxAllowedIndent(doc: PMNode, blockPos: number): number {
   const idx = $pos.index();
   if (idx <= 0) return 0;
   const prev = parent.child(idx - 1);
-  if (!isNotionListBlockName(prev.type.name)) return 0;
+  if (!isKalemListBlockName(prev.type.name)) return 0;
   return Math.min(MAX_LIST_INDENT, clampListIndent(prev.attrs?.indent) + 1);
 }
 
@@ -278,7 +278,7 @@ function adjustSelectedListIndent(delta: 1 | -1) {
     const targets: { pos: number; node: PMNode }[] = [];
 
     state.doc.nodesBetween(from, to, (node, pos) => {
-      if (isNotionListBlockName(node.type.name)) {
+      if (isKalemListBlockName(node.type.name)) {
         targets.push({ pos, node });
         return false;
       }
@@ -317,7 +317,7 @@ function adjustSelectedListIndent(delta: 1 | -1) {
 }
 
 /**
- * Shared Enter / Backspace behavior for all Notion flat list blocks.
+ * Shared Enter / Backspace behavior for all Kalem flat list blocks.
  */
 function handleListBlockEnter(editor: import('@tiptap/core').Editor): boolean {
   const { state, view } = editor;
@@ -325,7 +325,7 @@ function handleListBlockEnter(editor: import('@tiptap/core').Editor): boolean {
   const { $from } = selection;
   const parent = $from.parent;
 
-  if (!isNotionListBlockName(parent.type.name)) return false;
+  if (!isKalemListBlockName(parent.type.name)) return false;
 
   const blockPos = $from.before();
   const indent = clampListIndent(parent.attrs?.indent);
@@ -372,7 +372,7 @@ function handleListBlockBackspace(editor: import('@tiptap/core').Editor): boolea
   const { $from } = selection;
   const parent = $from.parent;
 
-  if (!isNotionListBlockName(parent.type.name)) return false;
+  if (!isKalemListBlockName(parent.type.name)) return false;
   if ($from.parentOffset !== 0) return false;
 
   const blockPos = $from.before();
@@ -394,7 +394,7 @@ function handleListBlockBackspace(editor: import('@tiptap/core').Editor): boolea
 
 function createListInputRule(
   find: RegExp,
-  typeName: NotionListBlockType,
+  typeName: KalemListBlockType,
   getAttrs?: (match: RegExpMatchArray) => Record<string, unknown>
 ): InputRule {
   return new InputRule({
@@ -420,7 +420,7 @@ function createListInputRule(
 }
 
 /**
- * Independent Notion Bullet List Block (`bulletItem`)
+ * Independent Kalem Bullet List Block (`bulletItem`)
  */
 export const BulletItemNode = Node.create({
   name: 'bulletItem',
@@ -454,7 +454,7 @@ export const BulletItemNode = Node.create({
       'div',
       mergeAttributes(HTMLAttributes, {
         'data-type': 'bullet-item',
-        class: 'notion-list-block notion-bullet-item',
+        class: 'kalem-list-block kalem-bullet-item',
       }),
       0,
     ];
@@ -466,7 +466,7 @@ export const BulletItemNode = Node.create({
 });
 
 /**
- * Independent Notion Numbered List Block (`orderedItem`)
+ * Independent Kalem Numbered List Block (`orderedItem`)
  * Automatically computes 1./2./3., a./b./c., i./ii./iii. markers via ProseMirror Node Decorations.
  */
 export const OrderedItemNode = Node.create({
@@ -515,7 +515,7 @@ export const OrderedItemNode = Node.create({
       'div',
       mergeAttributes(HTMLAttributes, {
         'data-type': 'ordered-item',
-        class: 'notion-list-block notion-ordered-item',
+        class: 'kalem-list-block kalem-ordered-item',
       }),
       0,
     ];
@@ -549,7 +549,7 @@ export const OrderedItemNode = Node.create({
 });
 
 /**
- * Independent Notion To-do List Block (`todoItem`)
+ * Independent Kalem To-do List Block (`todoItem`)
  * Native lightweight DOM NodeView for fast, zero-lag interactive checkboxes with full native cursor support.
  */
 export const TodoItemNode = Node.create({
@@ -590,7 +590,7 @@ export const TodoItemNode = Node.create({
       'div',
       mergeAttributes(HTMLAttributes, {
         'data-type': 'todo-item',
-        class: 'notion-list-block notion-todo-item',
+        class: 'kalem-list-block kalem-todo-item',
       }),
       0,
     ];
@@ -602,10 +602,10 @@ export const TodoItemNode = Node.create({
 
       const dom = document.createElement('div');
       dom.setAttribute('data-type', 'todo-item');
-      dom.className = 'notion-list-block notion-todo-item';
+      dom.className = 'kalem-list-block kalem-todo-item';
 
       const checkWrap = document.createElement('span');
-      checkWrap.className = 'notion-todo-check-wrap';
+      checkWrap.className = 'kalem-todo-check-wrap';
       checkWrap.contentEditable = 'false';
 
       const checkbox = document.createElement('input');
@@ -614,7 +614,7 @@ export const TodoItemNode = Node.create({
       checkbox.tabIndex = -1;
 
       const contentDOM = document.createElement('div');
-      contentDOM.className = 'notion-todo-content';
+      contentDOM.className = 'kalem-todo-content';
 
       const syncDom = (n: PMNode) => {
         const checked = Boolean(n.attrs.checked);
@@ -696,7 +696,7 @@ export const TodoItemNode = Node.create({
 
   addInputRules() {
     return [
-      // Supports Notion's `[] `, `[ ] `, `[x] `, `[X] `
+      // Supports Kalem's `[] `, `[ ] `, `[x] `, `[X] `
       createListInputRule(/^\[(\s|x|X)?\]\s$/, 'todoItem', (match) => ({
         checked: Boolean(match[1] && match[1].toLowerCase() === 'x'),
       })),
@@ -707,8 +707,8 @@ export const TodoItemNode = Node.create({
 /**
  * Commands & Keyboard Shortcuts shared across BulletItem, OrderedItem, and TodoItem
  */
-export const NotionListCommandsExtension = Extension.create({
-  name: 'notionLists',
+export const KalemListCommandsExtension = Extension.create({
+  name: 'kalemLists',
 
   addCommands() {
     return {

@@ -14,7 +14,7 @@ declare module '@tiptap/core' {
       toggleUnderline: () => ReturnType;
       unsetUnderline: () => ReturnType;
     };
-    notionShortcuts: {
+    kalemShortcuts: {
       turnIntoToggle: () => ReturnType;
       moveCurrentBlockUp: () => ReturnType;
       moveCurrentBlockDown: () => ReturnType;
@@ -24,7 +24,7 @@ declare module '@tiptap/core' {
 }
 
 /**
- * Lightweight Notion Underline Mark (`<u>text</u>`) with `Cmd/Ctrl + U`.
+ * Lightweight Kalem Underline Mark (`<u>text</u>`) with `Cmd/Ctrl + U`.
  */
 export const UnderlineMark = Mark.create({
   name: 'underline',
@@ -69,7 +69,7 @@ export const UnderlineMark = Mark.create({
   },
 });
 
-export interface NotionShortcutsOptions {
+export interface KalemShortcutsOptions {
   /** Called on `Cmd/Ctrl + K` when text is selected or caret is inside a link */
   onOpenLinkPopover?: () => boolean;
   /** Called on `Cmd/Ctrl + /` to open the block action menu for the current block */
@@ -82,12 +82,12 @@ export interface NotionShortcutsOptions {
   isPopupOpen?: () => boolean;
 }
 
-const NOTION_SHORTCUTS_PLUGIN_KEY = new PluginKey('kalemNotionShortcuts');
+const KALEM_SHORTCUTS_PLUGIN_KEY = new PluginKey('kalemKalemShortcuts');
 
 /**
- * Matches Notion's Turn-Into digit shortcut across macOS and Windows/Linux:
+ * Matches Kalem's Turn-Into digit shortcut across macOS and Windows/Linux:
  * - macOS: `Cmd + Option + 0..9` (`event.code` Digit0..Digit9)
- * - Windows / Linux: `Ctrl + Shift + 0..9` (official Notion) OR `Ctrl + Alt + 0..9`
+ * - Windows / Linux: `Ctrl + Shift + 0..9` (official Kalem) OR `Ctrl + Alt + 0..9`
  */
 export function matchTurnIntoDigitEvent(event: {
   metaKey: boolean;
@@ -133,8 +133,8 @@ export function applyTurnIntoDigit(editor: import('@tiptap/core').Editor, digit:
   }
 }
 
-export const NotionShortcutsExtension = Extension.create<NotionShortcutsOptions>({
-  name: 'notionShortcuts',
+export const KalemShortcutsExtension = Extension.create<KalemShortcutsOptions>({
+  name: 'kalemShortcuts',
 
   addOptions() {
     return {
@@ -238,7 +238,7 @@ export const NotionShortcutsExtension = Extension.create<NotionShortcutsOptions>
           );
         },
       }),
-      // Notion Quote shortcut: `" ` at start of empty paragraph (handles both `"` and auto-paired `""`)
+      // Kalem Quote shortcut: `" ` at start of empty paragraph (handles both `"` and auto-paired `""`)
       new InputRule({
         find: /^"\s$/,
         handler: ({ state, range }) => {
@@ -271,7 +271,7 @@ export const NotionShortcutsExtension = Extension.create<NotionShortcutsOptions>
       }),
     ];
 
-    // Notion single-tilde strikethrough: `~text~` (in addition to Markdown `~~text~~`)
+    // Kalem single-tilde strikethrough: `~text~` (in addition to Markdown `~~text~~`)
     const strikeMark = this.editor.schema.marks.strike;
     if (strikeMark) {
       rules.push(
@@ -287,7 +287,7 @@ export const NotionShortcutsExtension = Extension.create<NotionShortcutsOptions>
 
   addKeyboardShortcuts() {
     return {
-      // Notion inline formatting shortcuts
+      // Kalem inline formatting shortcuts
       'Mod-Shift-s': () => this.editor.commands.toggleStrike(),
       'Mod-e': () => this.editor.commands.toggleCode(),
       'Mod-Shift-h': () => {
@@ -312,12 +312,12 @@ export const NotionShortcutsExtension = Extension.create<NotionShortcutsOptions>
         return false;
       },
 
-      // Notion block manipulation shortcuts
+      // Kalem block manipulation shortcuts
       'Mod-Shift-ArrowUp': () => this.editor.commands.moveCurrentBlockUp(),
       'Mod-Shift-ArrowDown': () => this.editor.commands.moveCurrentBlockDown(),
       'Mod-d': () => this.editor.commands.duplicateCurrentBlock(),
 
-      // Notion Smart Select All: first Cmd+A selects current block, second Cmd+A selects whole page
+      // Kalem Smart Select All: first Cmd+A selects current block, second Cmd+A selects whole page
       'Mod-a': () => {
         const { state, view } = this.editor;
         const { selection } = state;
@@ -337,7 +337,7 @@ export const NotionShortcutsExtension = Extension.create<NotionShortcutsOptions>
         return false;
       },
 
-      // Mod+Enter toggles a Toggle open/closed (Notion) or exits codeBlock/blockquote cleanly
+      // Mod+Enter toggles a Toggle open/closed (Kalem) or exits codeBlock/blockquote cleanly
       'Mod-Enter': () => {
         const { state, view } = this.editor;
         const { $from } = state.selection;
@@ -410,13 +410,13 @@ export const NotionShortcutsExtension = Extension.create<NotionShortcutsOptions>
 
     return [
       new Plugin({
-        key: NOTION_SHORTCUTS_PLUGIN_KEY,
+        key: KALEM_SHORTCUTS_PLUGIN_KEY,
         props: {
           handleKeyDown(view, event) {
             if (!editor.isEditable) return false;
             const mod = event.metaKey || event.ctrlKey;
 
-            // Reliable cross-layout Notion Turn-Into shortcuts:
+            // Reliable cross-layout Kalem Turn-Into shortcuts:
             // macOS: Cmd + Opt + 0..9 | Windows/Linux: Ctrl + Shift + 0..9 (or Ctrl + Alt + 0..9)
             const digit = matchTurnIntoDigitEvent(event);
             if (digit !== null) {
@@ -424,7 +424,7 @@ export const NotionShortcutsExtension = Extension.create<NotionShortcutsOptions>
               return applyTurnIntoDigit(editor, digit);
             }
 
-            // Notion Expand / Collapse All Toggles: Cmd/Ctrl + Option/Alt + T (code-based for macOS Option)
+            // Kalem Expand / Collapse All Toggles: Cmd/Ctrl + Option/Alt + T (code-based for macOS Option)
             if (mod && event.altKey && !event.shiftKey && event.code === 'KeyT') {
               if (toggleAllTogglesInDom(view.dom)) {
                 event.preventDefault();
@@ -440,7 +440,7 @@ export const NotionShortcutsExtension = Extension.create<NotionShortcutsOptions>
               }
             }
 
-            // Escape while typing (and no popup open) -> select current top-level block (Notion behavior)
+            // Escape while typing (and no popup open) -> select current top-level block (Kalem behavior)
             if (
               event.key === 'Escape' &&
               !mod &&

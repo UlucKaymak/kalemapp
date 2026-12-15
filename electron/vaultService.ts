@@ -1992,7 +1992,7 @@ export async function importExternalPaths(
         if (fromRoot) return fromRoot;
       }
 
-      // 3. Unique basename match (Obsidian shortest-path asset embed)
+      // 3. Unique basename match (Vault shortest-path asset embed)
       const baseName = path.posix.basename(decoded).toLowerCase();
       const byBase = otherByBase.get(baseName);
       if (byBase && byBase.length === 1) {
@@ -2015,7 +2015,7 @@ export async function importExternalPaths(
     for (const mdFile of mdFiles) {
       let content = await fs.readFile(mdFile.absPath, 'utf8');
       if (otherFiles.length > 0) {
-        // Rewrite Obsidian asset embeds: ![[image.png]] or ![[sub/doc.pdf|alias]]
+        // Rewrite Vault asset embeds: ![[image.png]] or ![[sub/doc.pdf|alias]]
         const wikiEmbedRe = /!\[\[([^\]|#\r\n]+)(?:#[^\]|\r\n]*)?(?:\|([^\]\r\n]*))?\]\]/g;
         const wikiMatches = Array.from(content.matchAll(wikiEmbedRe));
         if (wikiMatches.length > 0) {
@@ -2246,7 +2246,7 @@ export async function importExternalPaths(
 }
 
 // ============================================================================
-// Obsidian JSON Canvas 1.0 + Miro Whiteboard (.canvas) CRUD
+// Vault JSON Canvas 1.0 + Canvas Whiteboard (.canvas) CRUD
 // ============================================================================
 
 function normalizeCanvasData(raw: unknown): CanvasData {
@@ -2400,7 +2400,7 @@ export async function deleteCanvas(
 
 // ============================================================================
 // Document Ink Sidecar Storage (.kalem/ink/<hash>.json, legacy .terracota/ink)
-// Keeps Markdown files clean & Obsidian-compatible while persisting freehand
+// Keeps Markdown files clean & Vault-compatible while persisting freehand
 // annotations for Notes, Bases, and Graph views.
 // ============================================================================
 

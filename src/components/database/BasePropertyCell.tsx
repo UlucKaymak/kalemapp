@@ -298,7 +298,7 @@ interface FloatingPopoverProps {
 }
 
 /**
- * Renders Notion-style floating cell menus in a viewport-measured portal so they
+ * Renders Kalem-style floating cell menus in a viewport-measured portal so they
  * NEVER get clipped by table scroll containers or screen bottom/right edges.
  */
 const FloatingPopover: React.FC<FloatingPopoverProps> = ({
@@ -318,7 +318,7 @@ const FloatingPopover: React.FC<FloatingPopoverProps> = ({
   </ViewportPopover>
 );
 
-/** Expressive semantic pill (Notion-calibrated soft tint + crisp dot for Status) */
+/** Expressive semantic pill (Kalem-calibrated soft tint + crisp dot for Status) */
 export const TagPill: React.FC<{
   label: string;
   colors?: { bg: string; fg: string; dot: string } | null;
@@ -399,7 +399,7 @@ const InlineLinkedTextCell: React.FC<{
           e.stopPropagation();
           setFocused(true);
         }}
-        className={`w-full min-w-[80px] min-h-[24px] px-1 py-0.5 rounded text-xs text-[var(--text-primary)] hover:bg-[var(--notion-hover)] cursor-text transition ${
+        className={`w-full min-w-[80px] min-h-[24px] px-1 py-0.5 rounded text-xs text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] cursor-text transition ${
           wrap ? 'whitespace-pre-wrap break-words leading-snug' : 'truncate'
         }`}
       >
@@ -555,7 +555,7 @@ const OptionEditDrawer: React.FC<{
 };
 
 /**
- * Notion-style Options manager for Property Edit popovers (Column Header, PropertyEditPopover & PropertiesBar):
+ * Kalem-style Options manager for Property Edit popovers (Column Header, PropertyEditPopover & PropertiesBar):
  * drag-to-reorder options, inline rename (propagates to notes), direct color palette picker, delete, and add.
  */
 export const PropertyOptionsEditor: React.FC<{
@@ -1052,7 +1052,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
         className={`inline-flex items-center justify-center w-4 h-4 rounded-[4.5px] border-[1.5px] transition-all duration-150 cursor-pointer outline-none active:scale-90 align-middle focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--vsc-editor-bg)] ${
           checked
             ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] hover:border-[var(--accent-hover)]'
-            : 'bg-transparent border-[var(--vsc-border-strong)] text-transparent hover:border-[var(--text-secondary)] hover:bg-[var(--notion-hover)]'
+            : 'bg-transparent border-[var(--vsc-border-strong)] text-transparent hover:border-[var(--text-secondary)] hover:bg-[var(--kalem-hover)]'
         }`}
       >
         <Check
@@ -1201,7 +1201,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
           e.stopPropagation();
           setEditingNumber(true);
         }}
-        className="w-full text-left min-w-[48px] min-h-[24px] font-mono-code text-[12px] text-[var(--text-primary)] hover:bg-[var(--notion-hover)] px-1.5 py-0.5 rounded cursor-pointer transition outline-none"
+        className="w-full text-left min-w-[48px] min-h-[24px] font-mono-code text-[12px] text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] px-1.5 py-0.5 rounded cursor-pointer transition outline-none"
       >
         {hasNumber &&
         numericVal !== null &&
@@ -1975,7 +1975,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             return (
               <span
                 key={item}
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--notion-hover)] text-[11px] text-[var(--text-primary)]"
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--kalem-hover)] text-[11px] text-[var(--text-primary)]"
               >
                 <Link2 size={10} className="text-[var(--text-muted)]" />
                 <span className="truncate max-w-[120px]">
@@ -2068,7 +2068,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                 return (
                   <span
                     key={item}
-                    className="group/chip inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md bg-[var(--notion-hover)] hover:bg-[var(--vsc-subtle)] text-[11.5px] text-[var(--text-primary)] transition max-w-[185px]"
+                    className="group/chip inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md bg-[var(--kalem-hover)] hover:bg-[var(--vsc-subtle)] text-[11.5px] text-[var(--text-primary)] transition max-w-[185px]"
                   >
                     <button
                       type="button"
@@ -2107,7 +2107,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
               <button
                 type="button"
                 onClick={() => setPopoverOpen((v) => !v)}
-                className="opacity-0 group-hover/row:opacity-60 hover:!opacity-100 p-0.5 rounded text-[var(--text-muted)] hover:bg-[var(--notion-hover)] cursor-pointer outline-none"
+                className="opacity-0 group-hover/row:opacity-60 hover:!opacity-100 p-0.5 rounded text-[var(--text-muted)] hover:bg-[var(--kalem-hover)] cursor-pointer outline-none"
                 title={
                   isMulti
                     ? isEn
@@ -2315,7 +2315,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             triggerRef.current = el;
           }}
           onClick={() => setPopoverOpen((v) => !v)}
-          className="w-full flex items-center gap-1.5 flex-wrap rounded-md px-1 py-0.5 hover:bg-[var(--notion-hover)] cursor-pointer transition min-h-[24px] text-left"
+          className="w-full flex items-center gap-1.5 flex-wrap rounded-md px-1 py-0.5 hover:bg-[var(--kalem-hover)] cursor-pointer transition min-h-[24px] text-left"
         >
           {resolvedPeople.length > 0 ? (
             resolvedPeople.map((p) => (
@@ -2466,7 +2466,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
           }}
           type="button"
           onClick={() => setPopoverOpen((v) => !v)}
-          className="w-full min-h-[24px] inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 hover:bg-[var(--notion-hover)] cursor-pointer transition outline-none text-left"
+          className="w-full min-h-[24px] inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 hover:bg-[var(--kalem-hover)] cursor-pointer transition outline-none text-left"
         >
           {formatted ? (
             <span
@@ -2561,7 +2561,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             e.stopPropagation();
             setEditingUrl(true);
           }}
-          className="w-full min-h-[24px] text-left px-1 py-0.5 rounded hover:bg-[var(--notion-hover)] text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100 cursor-text outline-none transition"
+          className="w-full min-h-[24px] text-left px-1 py-0.5 rounded hover:bg-[var(--kalem-hover)] text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100 cursor-text outline-none transition"
         >
           {isEn ? 'Add email…' : 'E-posta…'}
         </button>
@@ -2651,7 +2651,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             e.stopPropagation();
             setEditingUrl(true);
           }}
-          className="w-full min-h-[24px] text-left px-1 py-0.5 rounded hover:bg-[var(--notion-hover)] text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100 cursor-text outline-none transition"
+          className="w-full min-h-[24px] text-left px-1 py-0.5 rounded hover:bg-[var(--kalem-hover)] text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100 cursor-text outline-none transition"
         >
           {isEn ? 'Add phone…' : 'Telefon…'}
         </button>
@@ -2708,7 +2708,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             e.stopPropagation();
             setEditingUrl(true);
           }}
-          className="w-full min-h-[24px] text-left px-1 py-0.5 rounded hover:bg-[var(--notion-hover)] text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100 cursor-text outline-none transition"
+          className="w-full min-h-[24px] text-left px-1 py-0.5 rounded hover:bg-[var(--kalem-hover)] text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100 cursor-text outline-none transition"
         >
           {isEn ? 'Location…' : 'Konum…'}
         </button>
@@ -2761,7 +2761,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     const autoId = `${prefix}-${(Math.abs(hash) % 900) + 100}`;
     const val = String(rawVal || autoId);
     return (
-      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[var(--notion-hover)] border border-[var(--vsc-border)] font-mono-code text-[11px] text-[var(--text-secondary)] select-all">
+      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[var(--kalem-hover)] border border-[var(--vsc-border)] font-mono-code text-[11px] text-[var(--text-secondary)] select-all">
         {val}
       </span>
     );
@@ -2827,7 +2827,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
           title={`@${matchedMember.handle}${matchedMember.role ? ` · ${matchedMember.role}` : ''}${
             matchedMember.status === 'archived' ? (isEn ? ' (Archived)' : ' (Arşiv)') : ''
           }`}
-          className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-1 py-0.5 rounded hover:bg-[var(--notion-hover)] transition cursor-pointer max-w-full"
+          className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] px-1 py-0.5 rounded hover:bg-[var(--kalem-hover)] transition cursor-pointer max-w-full"
         >
           <MemberAvatar
             member={matchedMember}
@@ -2859,7 +2859,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     );
   }
 
-  // ---------- ROLLUP (Real Notion Rollup over Relation Properties!) ----------
+  // ---------- ROLLUP (Real Kalem Rollup over Relation Properties!) ----------
   if (prop.type === 'rollup') {
     const ownerBase = bases.find((b) => getBaseSourceFolder(b) === note.folder);
     const rollup = evaluateRollup(note, prop, ownerBase, bases, allNotes);
@@ -2942,7 +2942,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
           e.stopPropagation();
           onUpdate({ [prop.key]: count + 1 });
         }}
-        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:bg-[var(--notion-hover)] hover:border-[var(--accent)] text-[11.5px] font-medium text-[var(--text-primary)] cursor-pointer transition outline-none"
+        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:bg-[var(--kalem-hover)] hover:border-[var(--accent)] text-[11.5px] font-medium text-[var(--text-primary)] cursor-pointer transition outline-none"
         title={isEn ? 'Click (increments counter)' : 'Tıkla (sayacı artırır)'}
       >
         <MousePointerClick size={11} className="text-[var(--accent)]" />
@@ -3013,7 +3013,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             e.stopPropagation();
             setEditingUrl(true);
           }}
-          className="w-full min-h-[24px] text-left px-1 py-0.5 rounded hover:bg-[var(--notion-hover)] text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100 cursor-text outline-none transition"
+          className="w-full min-h-[24px] text-left px-1 py-0.5 rounded hover:bg-[var(--kalem-hover)] text-[11px] text-[var(--text-muted)] opacity-0 group-hover/row:opacity-55 hover:!opacity-100 cursor-text outline-none transition"
         >
           {isEn ? 'Add URL…' : 'URL ekle…'}
         </button>
@@ -3095,7 +3095,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
         {files.map((f) => (
           <span
             key={f}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--notion-hover)] text-[11px] text-[var(--text-secondary)]"
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--kalem-hover)] text-[11px] text-[var(--text-secondary)]"
           >
             <button
               type="button"
@@ -3140,7 +3140,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
             const saved = await uploadImageFileToAsset(img, saveAsset, 'file');
             onUpdate({ [prop.key]: [...files, saved.relativePath] });
           }}
-          className="inline-flex items-center p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--accent)] hover:bg-[var(--notion-hover)] cursor-pointer outline-none transition"
+          className="inline-flex items-center p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--accent)] hover:bg-[var(--kalem-hover)] cursor-pointer outline-none transition"
           title={isEn ? 'Paste image from clipboard (⌘V)' : 'Panodan görsel yapıştır (⌘V)'}
         >
           <ClipboardPaste size={11} />

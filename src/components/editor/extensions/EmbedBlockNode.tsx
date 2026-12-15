@@ -295,7 +295,7 @@ const EmbedBlockView: React.FC<NodeViewProps> = ({
     <NodeViewWrapper className="my-3.5 group relative select-none" contentEditable={false}>
       <div className="rounded-lg overflow-hidden border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/40">
         {/* Compact Provider Header Bar */}
-        <div className="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-[var(--vsc-border)] bg-[var(--notion-callout-bg)]">
+        <div className="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-[var(--vsc-border)] bg-[var(--kalem-callout-bg)]">
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] shrink-0">
               {resolved.label}
@@ -382,7 +382,7 @@ const EmbedBlockView: React.FC<NodeViewProps> = ({
         {/* Bottom Resize Handle */}
         <div
           onMouseDown={handleStartResize}
-          className="h-3 flex items-center justify-center border-t border-[var(--vsc-border)] bg-[var(--notion-callout-bg)]/70 hover:bg-[var(--vsc-hover)] cursor-ns-resize text-[var(--text-muted)] transition"
+          className="h-3 flex items-center justify-center border-t border-[var(--vsc-border)] bg-[var(--kalem-callout-bg)]/70 hover:bg-[var(--vsc-hover)] cursor-ns-resize text-[var(--text-muted)] transition"
           title={isEn ? 'Drag to resize height' : 'Yüksekliği ayarlamak için sürükle'}
         >
           <GripHorizontal size={12} />
@@ -424,7 +424,7 @@ const EmbedBlockView: React.FC<NodeViewProps> = ({
             <button
               type="button"
               onClick={startCaptionEdit}
-              className="px-2 py-0.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--notion-hover)] cursor-text transition"
+              className="px-2 py-0.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-secondary)] hover:bg-[var(--kalem-hover)] cursor-text transition"
             >
               {caption}
             </button>

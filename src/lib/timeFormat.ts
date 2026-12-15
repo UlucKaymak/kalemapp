@@ -1,7 +1,7 @@
 import type { ResolvedLocale } from '@shared/types';
 
 /**
- * Formats a timestamp into a compact Notion-style relative "Edited X ago" label.
+ * Formats a timestamp into a compact Kalem-style relative "Edited X ago" label.
  *
  * Examples (EN): "Edited just now", "Edited 5m ago", "Edited 15h ago", "Edited 3d ago", "Edited Dec 4"
  * Examples (TR): "Az önce düzenlendi", "5 dk önce düzenlendi", "15 sa önce düzenlendi", "3 gün önce düzenlendi", "Düzenleme: 4 Ara"

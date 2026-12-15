@@ -17,7 +17,7 @@ import {
 import { PropertyEditPopover } from './PropertyEditPopover';
 import {
   buildNewPropertyDef,
-  NOTION_PROPERTY_TYPES,
+  KALEM_PROPERTY_TYPES,
   slugifyPropertyKey,
 } from './AddPropertyPopover';
 import { PropertyTypeIcon } from './BasePropertyCell';
@@ -122,8 +122,8 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
 
   const filteredAddTypes = useMemo(() => {
     const q = typeQuery.trim().toLowerCase();
-    if (!q) return NOTION_PROPERTY_TYPES;
-    return NOTION_PROPERTY_TYPES.filter(
+    if (!q) return KALEM_PROPERTY_TYPES;
+    return KALEM_PROPERTY_TYPES.filter(
       (item) =>
         item.label.toLowerCase().includes(q) ||
         item.enLabel.toLowerCase().includes(q) ||
@@ -166,7 +166,7 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
           ref={btnRef}
           type="button"
           onClick={() => setPanel((curr) => (curr ? null : 'add'))}
-          className="p-1 rounded hover:bg-[var(--notion-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+          className="p-1 rounded hover:bg-[var(--kalem-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
           title={isEn ? 'Add New Property (Column)' : 'Yeni Özellik (Sütun) Ekle'}
         >
           <Plus size={13} />
@@ -176,7 +176,7 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
           ref={btnRef}
           type="button"
           onClick={() => setPanel((curr) => (curr ? null : 'list'))}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] cursor-pointer transition outline-none"
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] cursor-pointer transition outline-none"
           title={
             isEn
               ? 'Manage properties / reorder / add column'

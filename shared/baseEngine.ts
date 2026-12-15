@@ -874,7 +874,7 @@ export function matchesFilterRule(
   if (rule.operator === 'is_empty') return isEmpty;
   if (rule.operator === 'is_not_empty') return !isEmpty;
 
-  // Notion behavior: an unconfigured filter pill (no value selected/typed yet)
+  // Kalem behavior: an unconfigured filter pill (no value selected/typed yet)
   // does not hide records until the user chooses at least one value.
   if (ruleValues.length === 0 && propDef?.type !== 'checkbox') {
     return true;
@@ -1030,7 +1030,7 @@ export function applyBaseFiltersAndSorts(
       const va = getRawPropertyValue(a, sort.property, prop);
       const vb = getRawPropertyValue(b, sort.property, prop);
 
-      // Notion behavior: empty values always sink to the bottom in both asc & desc
+      // Kalem behavior: empty values always sink to the bottom in both asc & desc
       if (prop?.type !== 'checkbox') {
         const aEmpty = isSortValueEmpty(va);
         const bEmpty = isSortValueEmpty(vb);
@@ -1061,7 +1061,7 @@ export function applyBaseFiltersAndSorts(
         prop.options &&
         prop.options.length > 0
       ) {
-        // Notion behavior: sort status/select/priority by defined option order
+        // Kalem behavior: sort status/select/priority by defined option order
         const sa = String(va ?? '').toLowerCase();
         const sb = String(vb ?? '').toLowerCase();
         const idxA = prop.options.findIndex((o) => o.value.toLowerCase() === sa);
@@ -1492,7 +1492,7 @@ function extractRelationRefs(rawVal: unknown): string[] {
  * Builds a cycle-safe, multi-level parent/child tree for Base Table Views.
  * - Combines both `parentKey` (child -> parent) and `childrenKey` (parent -> children) edges.
  * - Preserves filtered-out intermediate ancestors as `dimmedIds` when a visible ancestor
- *   and a visible descendant are linked through them (matching Notion's sub-item behavior).
+ *   and a visible descendant are linked through them (matching Kalem's sub-item behavior).
  */
 export function buildBaseHierarchy(
   records: NoteSummary[],
@@ -1796,7 +1796,7 @@ export function pickDefaultStatusValue(prop: BasePropertyDef): string | undefine
 }
 
 // ============================================================================
-// Two-Way Relation Sync & Real Notion Rollup Engine
+// Two-Way Relation Sync & Real Kalem Rollup Engine
 // ============================================================================
 
 export function resolveRelationTargetBase<
@@ -2096,7 +2096,7 @@ function isStatusFinished(value: string, propDef?: BasePropertyDef): boolean {
 }
 
 /**
- * Evaluates a Notion-style Rollup property across linked records from a Relation column.
+ * Evaluates a Kalem-style Rollup property across linked records from a Relation column.
  */
 export function evaluateRollup(
   note: NoteSummary,
@@ -2406,7 +2406,7 @@ function violatesNegativeStringRules(
 
 /**
  * Computes initial `title` and `frontmatter` for a newly created Base record so that it
- * automatically satisfies the active view's filters (Notion-style filter-aware record creation).
+ * automatically satisfies the active view's filters (Kalem-style filter-aware record creation).
  *
  * Precedence:
  * 1. Base property defaults (`status` -> not_started default, `checkbox` -> false)

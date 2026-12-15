@@ -123,7 +123,7 @@ const CalloutView: React.FC<NodeViewProps> = ({ node, updateAttributes }) => {
             setPickerOpen((v) => !v);
           }}
           title={isEn ? 'Change icon / emoji' : 'İkon / Emoji değiştir'}
-          className="w-7 h-7 rounded-md hover:bg-[var(--notion-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center shrink-0 cursor-pointer select-none transition outline-none"
+          className="w-7 h-7 rounded-md hover:bg-[var(--kalem-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center shrink-0 cursor-pointer select-none transition outline-none"
         >
           <AppIcon icon={effectiveIcon} fallback="lightbulb" size={16} strokeWidth={1.8} />
         </button>

@@ -326,7 +326,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[200] bg-black/70 backdrop-blur-sm flex items-center justify-center p-6 select-none notion-font-sans"
+      className="fixed inset-0 z-[200] bg-black/70 backdrop-blur-sm flex items-center justify-center p-6 select-none kalem-font-sans"
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => {

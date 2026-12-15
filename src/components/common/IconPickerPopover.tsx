@@ -12,8 +12,8 @@ import {
   type MaterialIconDef,
 } from './materialIconsCatalog';
 import {
-  NOTION_COLORS,
-  type NotionColorId,
+  KALEM_COLORS,
+  type KalemColorId,
 } from '@/components/editor/extensions/ColorSystem';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
@@ -76,7 +76,7 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
 
   const [tab, setTab] = useState<IconPickerTab>(initialTab);
   const [query, setQuery] = useState('');
-  const [selectedColor, setSelectedColor] = useState<NotionColorId>(
+  const [selectedColor, setSelectedColor] = useState<KalemColorId>(
     parsedCurrent?.colorId || 'default'
   );
   const [urlInput, setUrlInput] = useState(
@@ -199,7 +199,7 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
 
   const activeColorVar = useMemo(() => {
     if (selectedColor === 'default') return undefined;
-    return NOTION_COLORS.find((c) => c.id === selectedColor)?.textVar;
+    return KALEM_COLORS.find((c) => c.id === selectedColor)?.textVar;
   }, [selectedColor]);
 
   return (
@@ -296,7 +296,7 @@ export const IconPickerPopover: React.FC<IconPickerPopoverProps> = ({
               {isEn ? 'Color' : 'Renk'}
             </span>
             <div className="flex items-center gap-1">
-              {NOTION_COLORS.map((c) => {
+              {KALEM_COLORS.map((c) => {
                 const active = selectedColor === c.id;
                 return (
                   <button

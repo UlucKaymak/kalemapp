@@ -351,7 +351,7 @@ describe('Vault Service (Atomic Writes, Incremental Cache & Link Refactoring)', 
     ).rejects.toThrow(/escapes the active Vault/i);
   });
 
-  it('creates, updates, scans, renames, and deletes Obsidian/Miro .canvas files atomically', async () => {
+  it('creates, updates, scans, renames, and deletes Vault/Canvas .canvas files atomically', async () => {
     const created = await createCanvas(tmpVault, {
       name: 'Sistem Mimarisi',
       initialData: {
@@ -606,7 +606,7 @@ describe('Markdown Block & Inline Color Round-Trip', () => {
   });
 });
 
-describe('Notion Pro Base Column Calculations', () => {
+describe('Kalem Pro Base Column Calculations', () => {
   const sampleNotes: NoteSummary[] = [
     {
       ...makeNote({
@@ -752,7 +752,7 @@ describe('Notion Pro Base Column Calculations', () => {
   it('parses full YAML 1.2 frontmatter (multiline blocks, colons, comments) via yaml library', () => {
     const raw = [
       '---',
-      '# Obsidian metadata',
+      '# Vault metadata',
       'title: "Kalem: Yerel Bilgi Alanı"',
       'summary: |',
       '  Birinci satır',
@@ -1716,9 +1716,9 @@ describe('Base Table View — Hierarchical Sub-Items Engine', () => {
     const mid = makeTask('Ortak Drive Düzenleme', {
       status: 'Done',
       parent_task: ['InEv Backend Systems R&D'],
-      sub_task: ['Ortak Drive Notion Entegrasyonu', 'Ortak Drive Bilgisayara bağlama'],
+      sub_task: ['Ortak Drive Kalem Entegrasyonu', 'Ortak Drive Bilgisayara bağlama'],
     });
-    const leafA = makeTask('Ortak Drive Notion Entegrasyonu', {
+    const leafA = makeTask('Ortak Drive Kalem Entegrasyonu', {
       status: 'Not started',
       parent_task: ['Ortak Drive Düzenleme'],
     });
@@ -1747,7 +1747,7 @@ describe('Base Table View — Hierarchical Sub-Items Engine', () => {
       'Google Organization Handling',
     ]);
     expect(fullTree.childrenByParent.get(mid.id)?.map((r) => r.name)).toEqual([
-      'Ortak Drive Notion Entegrasyonu',
+      'Ortak Drive Kalem Entegrasyonu',
       'Ortak Drive Bilgisayara bağlama',
     ]);
     expect(fullTree.descendantCountById.get(root.id)).toBe(4);
@@ -1758,7 +1758,7 @@ describe('Base Table View — Hierarchical Sub-Items Engine', () => {
     expect(filteredTree.rootRecords.map((r) => r.name)).toEqual(['InEv Backend Systems R&D']);
     expect(filteredTree.dimmedIds.has(mid.id)).toBe(true);
     expect(filteredTree.childrenByParent.get(mid.id)?.map((r) => r.name)).toEqual([
-      'Ortak Drive Notion Entegrasyonu',
+      'Ortak Drive Kalem Entegrasyonu',
       'Ortak Drive Bilgisayara bağlama',
     ]);
 
@@ -1769,7 +1769,7 @@ describe('Base Table View — Hierarchical Sub-Items Engine', () => {
     );
     expect(nonDimmed.map((r) => r.name)).toEqual([
       'InEv Backend Systems R&D',
-      'Ortak Drive Notion Entegrasyonu',
+      'Ortak Drive Kalem Entegrasyonu',
       'Ortak Drive Bilgisayara bağlama',
       'Google Organization Handling',
     ]);
@@ -2788,7 +2788,7 @@ describe('Base & Property Option Rename Propagation', () => {
       const pngWrapper = await fs.readFile(path.join(vaultDir, 'Inbox/Logo.md'), 'utf8');
       expect(pngWrapper).toMatch(/^!\[Logo\]\(_assets\/.+\.png\)\n$/);
 
-      // 2. Recursive folder import with referenced images (Markdown + Obsidian embed), unreferenced PDF, empty subfolder, and .DS_Store
+      // 2. Recursive folder import with referenced images (Markdown + Vault embed), unreferenced PDF, empty subfolder, and .DS_Store
       const folderRoot = path.join(extDir, 'KnowledgeBase');
       await fs.mkdir(path.join(folderRoot, 'Chapters'), { recursive: true });
       await fs.mkdir(path.join(folderRoot, 'images'), { recursive: true });
@@ -2815,7 +2815,7 @@ describe('Base & Property Option Rename Propagation', () => {
       // 3 assets: diagram.png, hero.jpg, Handout.pdf
       expect(folderRes.importedAssets.length).toBe(3);
 
-      // Verify both Markdown image link and Obsidian ![[hero.jpg]] were rewritten to _assets/...
+      // Verify both Markdown image link and Vault ![[hero.jpg]] were rewritten to _assets/...
       const ch1Content = await fs.readFile(
         path.join(vaultDir, 'Archive/KnowledgeBase/Chapters/Ch1.md'),
         'utf8'
@@ -2987,7 +2987,7 @@ describe('Base & Property Option Rename Propagation', () => {
     expect(reparsed.views[0].filters[0].values).toEqual(['Not started', 'QA Review']);
   });
 
-  it('supports Notion-style column reordering left of Title, AND/OR advanced filters, date comparisons, and option-order sorting with empties at bottom', () => {
+  it('supports Kalem-style column reordering left of Title, AND/OR advanced filters, date comparisons, and option-order sorting with empties at bottom', () => {
     const props: BasePropertyDef[] = [
       {
         key: 'status',
@@ -3026,7 +3026,7 @@ describe('Base & Property Option Rename Propagation', () => {
     const visibleCols = resolveTableColumnOrder(props, ['due'], order3);
     expect(visibleCols.map((c) => c.key)).toEqual(['done', 'status', 'title', 'score']);
 
-    // 2. Notion Advanced Filter (OR combinator), unconfigured rule no-op, date >= / <=, and option-order sorting
+    // 2. Kalem Advanced Filter (OR combinator), unconfigured rule no-op, date >= / <=, and option-order sorting
     const mk = (
       id: string,
       status: string | undefined,
@@ -3101,7 +3101,7 @@ describe('Base & Property Option Rename Propagation', () => {
     );
     expect(dateFiltered.map((n) => n.id)).toEqual(['1.md', '4.md']);
 
-    // Notion option-order sort (Backlog -> Active -> Complete, NOT alphabetical Active -> Backlog -> Complete)
+    // Kalem option-order sort (Backlog -> Active -> Complete, NOT alphabetical Active -> Backlog -> Complete)
     // AND empty value (3.md) always sinks to the bottom in BOTH asc and desc!
     const sortedAsc = applyBaseFiltersAndSorts(
       records,

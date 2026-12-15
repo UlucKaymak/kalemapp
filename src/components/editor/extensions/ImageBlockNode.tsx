@@ -171,7 +171,7 @@ const ImageBlockView: React.FC<NodeViewProps> = ({
           <button
             type="button"
             onClick={startCaptionEdit}
-            className={`px-2 py-0.5 rounded-md text-xs text-center cursor-text transition outline-none hover:bg-[var(--notion-hover)] ${
+            className={`px-2 py-0.5 rounded-md text-xs text-center cursor-text transition outline-none hover:bg-[var(--kalem-hover)] ${
               alt
                 ? 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
                 : 'text-[var(--text-muted)]/60 opacity-0 group-hover:opacity-100'

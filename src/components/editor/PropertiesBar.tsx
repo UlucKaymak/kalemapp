@@ -44,7 +44,7 @@ import { PropertyEditPopover as SharedPropertyEditPopover } from '@/components/d
 import { reorderBaseProperties } from '@/components/database/BasePropertiesMenu';
 import {
   AddPropertyPopover,
-  NOTION_PROPERTY_TYPES,
+  KALEM_PROPERTY_TYPES,
   slugifyPropertyKey,
 } from '@/components/database/AddPropertyPopover';
 import {
@@ -269,8 +269,8 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
 
   const filteredTypes = useMemo(() => {
     const q = typeQuery.trim().toLowerCase();
-    if (!q) return NOTION_PROPERTY_TYPES;
-    return NOTION_PROPERTY_TYPES.filter(
+    if (!q) return KALEM_PROPERTY_TYPES;
+    return KALEM_PROPERTY_TYPES.filter(
       (item) =>
         item.label.toLowerCase().includes(q) ||
         item.enLabel.toLowerCase().includes(q) ||
@@ -278,7 +278,7 @@ const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
     );
   }, [typeQuery]);
 
-  const currentTypeMeta = NOTION_PROPERTY_TYPES.find((m) => m.type === prop.type);
+  const currentTypeMeta = KALEM_PROPERTY_TYPES.find((m) => m.type === prop.type);
   const currentTypeLabel = currentTypeMeta
     ? isEn
       ? currentTypeMeta.enLabel
@@ -1039,7 +1039,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
                 setDragKey(null);
                 setOverKey(null);
               }}
-              className={`group/row flex items-center min-h-[32px] rounded-md px-1 -mx-1 hover:bg-[var(--notion-hover)] transition ${
+              className={`group/row flex items-center min-h-[32px] rounded-md px-1 -mx-1 hover:bg-[var(--kalem-hover)] transition ${
                 dragKey === prop.key ? 'opacity-45' : ''
               } ${
                 isOver
@@ -1101,7 +1101,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
           );
         })}
 
-        {/* Notion-style "+ Add property" panel directly inside the Base page */}
+        {/* Kalem-style "+ Add property" panel directly inside the Base page */}
         <div className="pt-1">
           <AddPropertyPopover
             existingKeys={ownerBase.properties.map((p) => p.key)}
@@ -1117,7 +1117,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
           />
         </div>
 
-        {/* Interactive Notion-style Sub-items Section inside Base Record Page */}
+        {/* Interactive Kalem-style Sub-items Section inside Base Record Page */}
         {ownerSubConfig && (
           <div className="mt-2 pt-2.5 border-t border-[var(--vsc-border)]/70">
             {(() => {
@@ -1197,7 +1197,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
                       {ownerSubItems.map((sub) => (
                         <div
                           key={sub.id}
-                          className="group/sub flex items-center justify-between gap-2 px-2 py-1 rounded-md hover:bg-[var(--notion-hover)] transition"
+                          className="group/sub flex items-center justify-between gap-2 px-2 py-1 rounded-md hover:bg-[var(--kalem-hover)] transition"
                         >
                           <button
                             type="button"
@@ -1278,7 +1278,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
                             setAddingSubItem(true);
                             setSubItemTitle('');
                           }}
-                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] cursor-pointer outline-none"
+                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] cursor-pointer outline-none"
                         >
                           <Plus size={11} />
                           <span>{isEn ? 'New sub-item' : 'Yeni alt öğe'}</span>
@@ -1345,7 +1345,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
     );
   }
 
-  // ---------- MODE 2: STANDALONE PAGE (Full 22 Notion Property Types!) ----------
+  // ---------- MODE 2: STANDALONE PAGE (Full 22 Kalem Property Types!) ----------
   const isPropVisible = (k: string) => {
     if (k === 'tags') return hasTagsProp || addingTag;
     return frontmatter[k] !== undefined && frontmatter[k] !== null;
@@ -1427,7 +1427,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
               setDragKey(null);
               setOverKey(null);
             }}
-            className={`group/row flex items-center min-h-[32px] rounded-md px-1 -mx-1 hover:bg-[var(--notion-hover)] transition ${
+            className={`group/row flex items-center min-h-[32px] rounded-md px-1 -mx-1 hover:bg-[var(--kalem-hover)] transition ${
               dragKey === propKey ? 'opacity-45' : ''
             } ${
               isOver
@@ -1562,7 +1562,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
         );
       })}
 
-      {/* Standalone Notion-style "+ Add property" panel */}
+      {/* Standalone Kalem-style "+ Add property" panel */}
       <div className="pt-1">
         <AddPropertyPopover
           existingKeys={[

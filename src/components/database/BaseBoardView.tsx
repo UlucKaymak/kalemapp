@@ -634,7 +634,7 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
                                     key={sub.id}
                                     type="button"
                                     onClick={(e) => onOpenRecord(sub.id, e)}
-                                    className="w-full flex items-center justify-between gap-2 px-1.5 py-1 rounded hover:bg-[var(--notion-hover)] text-left text-[11.5px] text-[var(--text-primary)] cursor-pointer outline-none"
+                                    className="w-full flex items-center justify-between gap-2 px-1.5 py-1 rounded hover:bg-[var(--kalem-hover)] text-left text-[11.5px] text-[var(--text-primary)] cursor-pointer outline-none"
                                   >
                                     <span className="flex items-center gap-1.5 min-w-0">
                                       <AppIcon
@@ -693,7 +693,7 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
                           : col.value,
                     })
                   }
-                  className="mt-2 w-full py-1.5 px-2 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--notion-hover)] transition cursor-pointer flex items-center gap-1 outline-none"
+                  className="mt-2 w-full py-1.5 px-2 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)] transition cursor-pointer flex items-center gap-1 outline-none"
                 >
                   <Plus size={12} /> {isEn ? 'New' : 'Yeni'}
                 </button>
@@ -768,7 +768,7 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
               <button
                 type="button"
                 onClick={() => setAddingColumn(true)}
-                className="w-full py-2 px-3 rounded-md border border-dashed border-[var(--vsc-border-strong)] hover:border-[var(--accent)] hover:bg-[var(--notion-hover)] text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center gap-1.5 transition cursor-pointer outline-none"
+                className="w-full py-2 px-3 rounded-md border border-dashed border-[var(--vsc-border-strong)] hover:border-[var(--accent)] hover:bg-[var(--kalem-hover)] text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center gap-1.5 transition cursor-pointer outline-none"
               >
                 <Plus size={13} />
                 <span>{isEn ? 'Add group' : 'Grup ekle'}</span>
@@ -780,7 +780,7 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
             <button
               type="button"
               onClick={() => onChangeView({ hideEmptyGroups: !view.hideEmptyGroups })}
-              className="w-full py-1.5 px-2.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/45 hover:bg-[var(--notion-hover)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center gap-1.5 transition cursor-pointer outline-none"
+              className="w-full py-1.5 px-2.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/45 hover:bg-[var(--kalem-hover)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center gap-1.5 transition cursor-pointer outline-none"
             >
               {view.hideEmptyGroups ? <Eye size={12} /> : <EyeOff size={12} />}
               <span className="truncate">
