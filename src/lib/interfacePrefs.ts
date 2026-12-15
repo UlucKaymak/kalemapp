@@ -16,6 +16,26 @@ export type VisibilityOption = 'show' | 'hide';
 export type TabBarActionsVisibility = 'all' | 'essential' | 'minimal';
 export type ActivityBarPosition = 'left' | 'hidden';
 export type UiDensity = 'comfortable' | 'compact';
+export type StatusBarItemKey =
+  | 'vault'
+  | 'sync'
+  | 'counts'
+  | 'brokenLinks'
+  | 'breadcrumbs'
+  | 'wordCount'
+  | 'viewLabel'
+  | 'encoding';
+
+export const ALL_STATUS_BAR_ITEMS: StatusBarItemKey[] = [
+  'vault',
+  'sync',
+  'counts',
+  'brokenLinks',
+  'breadcrumbs',
+  'wordCount',
+  'viewLabel',
+  'encoding',
+];
 export type AppFontFamily =
   | 'sans'
   | 'condensed'
@@ -36,6 +56,7 @@ export interface InterfacePrefs {
   titleBarSearch: TitleBarSearchStyle;
   showOpenEditors: VisibilityOption;
   breadcrumbs: VisibilityOption;
+  statusBarItems: StatusBarItemKey[];
   tabBarActions: TabBarActionsVisibility;
   activityBar: ActivityBarPosition;
   density: UiDensity;
@@ -67,6 +88,7 @@ export const DEFAULT_INTERFACE_PREFS: InterfacePrefs = {
   titleBarSearch: 'hidden',
   showOpenEditors: 'show',
   breadcrumbs: 'show',
+  statusBarItems: [...ALL_STATUS_BAR_ITEMS],
   tabBarActions: 'all',
   activityBar: 'left',
   density: 'comfortable',
@@ -155,6 +177,20 @@ export function sanitizeInterfacePrefs(raw: unknown): InterfacePrefs {
       ? obj.breadcrumbs
       : DEFAULT_INTERFACE_PREFS.breadcrumbs;
 
+  const validStatusItems = new Set<StatusBarItemKey>(ALL_STATUS_BAR_ITEMS);
+  const statusBarItems: StatusBarItemKey[] = Array.isArray(obj.statusBarItems)
+    ? Array.from(
+        new Set(
+          obj.statusBarItems.filter(
+            (v): v is StatusBarItemKey =>
+              typeof v === 'string' && validStatusItems.has(v as StatusBarItemKey)
+          )
+        )
+      )
+    : breadcrumbs === 'hide'
+      ? ALL_STATUS_BAR_ITEMS.filter((k) => k !== 'breadcrumbs')
+      : [...ALL_STATUS_BAR_ITEMS];
+
   const tabBarActions: TabBarActionsVisibility =
     obj.tabBarActions === 'all' ||
     obj.tabBarActions === 'essential' ||
@@ -209,6 +245,7 @@ export function sanitizeInterfacePrefs(raw: unknown): InterfacePrefs {
     titleBarSearch,
     showOpenEditors,
     breadcrumbs,
+    statusBarItems,
     tabBarActions,
     activityBar,
     density,

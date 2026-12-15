@@ -103,7 +103,9 @@ import {
   DEFAULT_INTERFACE_PREFS,
   loadInterfacePrefs,
   saveInterfacePrefs,
+  ALL_STATUS_BAR_ITEMS,
   type InterfacePrefs,
+  type StatusBarItemKey,
 } from '@/lib/interfacePrefs';
 import {
   getDefaultTemplateSettings,
@@ -6279,6 +6281,29 @@ export const App: React.FC = () => {
               : breadcrumbSegments
           }
           showBreadcrumbs={interfacePrefs.breadcrumbs === 'show'}
+          visibleItems={interfacePrefs.statusBarItems}
+          onToggleItem={(item: StatusBarItemKey) => {
+            setInterfacePrefs((prev) => {
+              const exists = prev.statusBarItems.includes(item);
+              const nextItems = exists
+                ? prev.statusBarItems.filter((k) => k !== item)
+                : [...prev.statusBarItems, item];
+              return {
+                ...prev,
+                statusBarItems: nextItems,
+                ...(item === 'breadcrumbs'
+                  ? { breadcrumbs: exists ? 'hide' : 'show' }
+                  : {}),
+              };
+            });
+          }}
+          onResetItems={() => {
+            setInterfacePrefs((prev) => ({
+              ...prev,
+              breadcrumbs: 'show',
+              statusBarItems: [...ALL_STATUS_BAR_ITEMS],
+            }));
+          }}
           activeWordCount={activeTab?.kind === 'note' ? activeNote?.wordCount : undefined}
           activeViewLabel={
             activeTab?.kind === 'note'
