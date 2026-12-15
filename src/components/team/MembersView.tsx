@@ -28,6 +28,7 @@ import {
 import {
   buildInviteEmailContent,
   createDefaultMembersBaseConfig,
+  ensureMembersBaseSystemDefaults,
   frontmatterPatchToMemberUpdate,
   isValidEmail,
   memberToVirtualNote,
@@ -77,13 +78,9 @@ import {
   Mail,
   MousePointer2,
   Pencil,
-  RotateCcw,
   Send,
-  ShieldCheck,
-  TableProperties,
   Trash2,
   UserPlus,
-  Users,
   X,
 } from 'lucide-react';
 
@@ -192,8 +189,6 @@ export const MembersView: React.FC<MembersViewProps> = ({
   } = useWorkspace();
 
   const [modalMode, setModalMode] = useState<'invite' | 'invite-sent' | 'edit' | null>(null);
-  const [activeSection, setActiveSection] = useState<'base' | 'permissions'>('base');
-  const [selectedPermMemberId, setSelectedPermMemberId] = useState<string | null>(null);
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [form, setForm] = useState<MemberFormState>(EMPTY_FORM);
@@ -231,8 +226,13 @@ export const MembersView: React.FC<MembersViewProps> = ({
 
   const resolvedBase = useMemo<BaseConfig>(
     () =>
-      membersBase ||
-      createDefaultMembersBaseConfig(locale, teamConfig?.teamName),
+      membersBase
+        ? ensureMembersBaseSystemDefaults(
+            membersBase,
+            locale,
+            teamConfig?.teamName
+          )
+        : createDefaultMembersBaseConfig(locale, teamConfig?.teamName),
     [membersBase, locale, teamConfig?.teamName]
   );
 
@@ -260,15 +260,11 @@ export const MembersView: React.FC<MembersViewProps> = ({
             canManageTargetMember(vaultIdentity.effectivePermission, editingMember)
         );
 
-  // Open member page (or Invite / Edit / Permissions) automatically if navigated directly
+  // Open member page (or Invite / Edit) automatically if navigated directly
   useEffect(() => {
     if (!highlightedMemberId) return;
     if (highlightedMemberId.startsWith('__invite__')) {
       openInviteModal();
-      return;
-    }
-    if (highlightedMemberId.startsWith('__permissions__')) {
-      setActiveSection('permissions');
       return;
     }
     if (highlightedMemberId.startsWith('__edit__:')) {
@@ -866,347 +862,23 @@ export const MembersView: React.FC<MembersViewProps> = ({
         </div>
       )}
 
-      {/* Members Base Header & Section Switcher (Base | Discord-style Permissions) */}
-      <div className="shrink-0 px-5 py-2.5 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/45 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
-            <Users size={15} className="text-[var(--accent)] shrink-0" />
-            <span className="truncate">{teamDisplayName}</span>
-            <span className="text-[11px] font-mono-code px-1.5 py-0.5 rounded bg-[var(--vsc-hover)] text-[var(--text-muted)]">
-              {members.filter((m) => m.status !== 'archived').length}
-            </span>
-          </div>
-
-          <div className="inline-flex items-center rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] p-0.5">
-            <button
-              type="button"
-              onClick={() => setActiveSection('base')}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition cursor-pointer ${
-                activeSection === 'base'
-                  ? 'bg-[var(--vsc-active)] text-[var(--text-primary)] shadow-xs'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <TableProperties size={12.5} />
-              <span>{isEn ? 'Members Base' : 'Üyeler Base'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveSection('permissions')}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition cursor-pointer ${
-                activeSection === 'permissions'
-                  ? 'bg-[var(--vsc-active)] text-[var(--text-primary)] shadow-xs'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <ShieldCheck size={12.5} className="text-[var(--accent)]" />
-              <span>{isEn ? 'Permissions' : 'Yetkiler'}</span>
-            </button>
-          </div>
-        </div>
-
-        {canManage && (
-          <button
-            type="button"
-            onClick={() => openInviteModal()}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium transition cursor-pointer"
-          >
-            <UserPlus size={12.5} />
-            <span>{isEn ? 'Invite Member' : 'Üye Davet Et'}</span>
-          </button>
-        )}
+      {/* Native Vault-Specific Members Base (Table, Permissions Matrix, Kanban by Role/Status, Gallery, List!) */}
+      <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+        <BaseView
+          base={resolvedBase}
+          allBases={[resolvedBase, ...allBases]}
+          allNotes={virtualNotes}
+          readOnlyOverride={!canManage}
+          onQuickAddOverride={() => openInviteModal()}
+          onOpenNote={(memberId, e) => {
+            const found = members.find((m) => m.id === memberId);
+            if (found) void handleOpenMemberPage(found, e);
+          }}
+          onUpdateNoteFrontmatter={handleBaseUpdateMember}
+          onCreateRecord={handleBaseCreateRecord}
+          onUpdateBaseConfig={handleBaseUpdateConfig}
+        />
       </div>
-
-      {/* Native Vault-Specific Members Base OR Discord-style Per-Area Permissions Matrix */}
-      {activeSection === 'base' ? (
-        <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-          <BaseView
-            base={resolvedBase}
-            allBases={[resolvedBase, ...allBases]}
-            allNotes={virtualNotes}
-            readOnlyOverride={!canManage}
-            onQuickAddOverride={() => openInviteModal()}
-            onOpenNote={(memberId, e) => {
-              const found = members.find((m) => m.id === memberId);
-              if (found) void handleOpenMemberPage(found, e);
-            }}
-            onUpdateNoteFrontmatter={handleBaseUpdateMember}
-            onCreateRecord={handleBaseCreateRecord}
-            onUpdateBaseConfig={handleBaseUpdateConfig}
-          />
-        </div>
-      ) : (
-        (() => {
-          const orderedMembers = [...members].sort((a, b) => {
-            const rank: Record<MemberPermissionRole, number> = {
-              owner: 0,
-              admin: 1,
-              editor: 2,
-              viewer: 3,
-            };
-            if (a.status === 'archived' && b.status !== 'archived') return 1;
-            if (a.status !== 'archived' && b.status === 'archived') return -1;
-            if (rank[a.permission] !== rank[b.permission]) {
-              return rank[a.permission] - rank[b.permission];
-            }
-            return a.name.localeCompare(b.name);
-          });
-          const selectedMember =
-            orderedMembers.find((m) => m.id === selectedPermMemberId) ||
-            orderedMembers[0] ||
-            null;
-          const canEditSelected = Boolean(
-            selectedMember &&
-              canManage &&
-              canManageTargetMember(vaultIdentity.effectivePermission, selectedMember)
-          );
-          const groupedAreas = GRANULAR_PERMISSION_ITEMS.reduce<
-            Array<{
-              areaKey: string;
-              areaLabel: string;
-              items: typeof GRANULAR_PERMISSION_ITEMS;
-            }>
-          >((acc, item) => {
-            const areaLabel = isEn ? item.areaEn : item.areaTr;
-            const existing = acc.find((g) => g.areaKey === item.areaEn);
-            if (existing) {
-              existing.items.push(item);
-            } else {
-              acc.push({ areaKey: item.areaEn, areaLabel, items: [item] });
-            }
-            return acc;
-          }, []);
-
-          return (
-            <div className="flex-1 flex min-h-0 overflow-hidden">
-              {/* Left Member Roster */}
-              <div className="w-64 shrink-0 border-r border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/35 flex flex-col min-h-0">
-                <div className="px-3.5 py-2.5 border-b border-[var(--vsc-border)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  {isEn ? 'Members' : 'Üyeler'} ({orderedMembers.length})
-                </div>
-                <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
-                  {orderedMembers.map((m) => {
-                    const isSelected = selectedMember?.id === m.id;
-                    const permMeta = getPermissionMeta(m.permission);
-                    const overrideCount = Object.keys(m.permissionOverrides || {}).length;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => setSelectedPermMemberId(m.id)}
-                        className={`w-full text-left px-2.5 py-2 rounded-md flex items-center gap-2.5 transition cursor-pointer ${
-                          isSelected
-                            ? 'bg-[var(--vsc-active)] text-[var(--text-primary)]'
-                            : 'hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)]'
-                        }`}
-                      >
-                        <MemberAvatar
-                          member={m}
-                          resolveAssetUrl={resolveAssetUrl}
-                          size="sm"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-medium text-[var(--text-primary)] truncate">
-                              {m.name}
-                            </span>
-                            {overrideCount > 0 && (
-                              <span className="text-[9.5px] px-1 py-0.2 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-medium shrink-0">
-                                +{overrideCount}
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1.5 text-[10.5px] text-[var(--text-muted)]">
-                            <span className="truncate">@{m.handle}</span>
-                            <span>·</span>
-                            <span className="shrink-0">{isEn ? permMeta.labelEn : permMeta.labelTr}</span>
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Right Discord-style Permission Checkboxes */}
-              <div className="flex-1 overflow-y-auto p-6">
-                {!selectedMember ? (
-                  <div className="text-sm text-[var(--text-muted)]">
-                    {isEn ? 'No members found.' : 'Üye bulunamadı.'}
-                  </div>
-                ) : (
-                  <div className="max-w-2xl space-y-5">
-                    <div className="flex items-center justify-between gap-4 pb-4 border-b border-[var(--vsc-border)] flex-wrap">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <MemberAvatar
-                          member={selectedMember}
-                          resolveAssetUrl={resolveAssetUrl}
-                          size="md"
-                        />
-                        <div className="min-w-0">
-                          <div className="text-sm font-semibold text-[var(--text-primary)] truncate">
-                            {selectedMember.name}
-                          </div>
-                          <div className="text-xs font-mono-code text-[var(--text-muted)]">
-                            @{selectedMember.handle}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <div className="w-44">
-                          <AppSelect
-                            disabled={!canEditSelected}
-                            value={selectedMember.permission}
-                            onChange={(val) => {
-                              void onUpdateMember({
-                                id: selectedMember.id,
-                                permission: val as MemberPermissionRole,
-                              });
-                            }}
-                            options={MEMBER_PERMISSION_ROLES.filter(
-                              (r) =>
-                                r.id !== 'owner' ||
-                                canManageOwners ||
-                                selectedMember.permission === 'owner'
-                            ).map((r) => ({
-                              value: r.id,
-                              label: isEn ? r.labelEn : r.labelTr,
-                              description: isEn ? r.descEn : r.descTr,
-                            }))}
-                          />
-                        </div>
-
-                        {Object.keys(selectedMember.permissionOverrides || {}).length > 0 &&
-                          canEditSelected && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void onUpdateMember({
-                                  id: selectedMember.id,
-                                  permissionOverrides: {},
-                                })
-                              }
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-secondary)] cursor-pointer"
-                            >
-                              <RotateCcw size={12} />
-                              <span>{isEn ? 'Reset to role' : 'Role sıfırla'}</span>
-                            </button>
-                          )}
-
-                        <button
-                          type="button"
-                          onClick={() => openMemberModal(selectedMember)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-primary)] cursor-pointer"
-                        >
-                          <Pencil size={12} />
-                          <span>{isEn ? 'Profile' : 'Profil'}</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {selectedMember.permission === 'owner' && (
-                      <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 px-3.5 py-2.5 text-xs text-[var(--text-muted)]">
-                        {isEn
-                          ? 'Workspace Owners automatically have all permissions enabled.'
-                          : 'Çalışma alanı sahipleri (Owner) tüm yetkilere otomatik olarak sahiptir.'}
-                      </div>
-                    )}
-
-                    <div className="space-y-4">
-                      {groupedAreas.map((group) => (
-                        <div
-                          key={group.areaKey}
-                          className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/35 overflow-hidden"
-                        >
-                          <div className="px-4 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                            {group.areaLabel}
-                          </div>
-                          <div className="divide-y divide-[var(--vsc-border)]">
-                            {group.items.map((item) => {
-                              const roleDefault = roleCan(selectedMember.permission, item.key);
-                              const currentOverrides = selectedMember.permissionOverrides || {};
-                              const effective = memberCan(
-                                selectedMember.permission,
-                                currentOverrides,
-                                item.key
-                              );
-                              const isOverridden = item.key in currentOverrides;
-                              const isDisabled =
-                                !canEditSelected || selectedMember.permission === 'owner';
-
-                              return (
-                                <label
-                                  key={item.key}
-                                  className={`flex items-center justify-between gap-4 px-4 py-2.5 transition ${
-                                    isDisabled
-                                      ? 'opacity-65 cursor-not-allowed'
-                                      : 'hover:bg-[var(--vsc-hover)]/60 cursor-pointer'
-                                  }`}
-                                >
-                                  <div className="min-w-0">
-                                    <div className="flex items-center gap-2">
-                                      <span className="text-xs font-medium text-[var(--text-primary)]">
-                                        {isEn ? item.labelEn : item.labelTr}
-                                      </span>
-                                      {isOverridden ? (
-                                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-medium">
-                                          {isEn ? 'Custom' : 'Özel'}
-                                        </span>
-                                      ) : (
-                                        <span className="text-[10px] text-[var(--text-muted)]">
-                                          {isEn ? 'Role default' : 'Rol varsayılanı'}
-                                        </span>
-                                      )}
-                                    </div>
-                                    <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                                      {isEn ? item.descEn : item.descTr}
-                                    </div>
-                                  </div>
-
-                                  <input
-                                    type="checkbox"
-                                    className="sr-only"
-                                    checked={effective}
-                                    disabled={isDisabled}
-                                    onChange={() => {
-                                      const nextVal = !effective;
-                                      const nextOverrides = { ...currentOverrides };
-                                      if (nextVal === roleDefault) {
-                                        delete nextOverrides[item.key];
-                                      } else {
-                                        nextOverrides[item.key] = nextVal;
-                                      }
-                                      void onUpdateMember({
-                                        id: selectedMember.id,
-                                        permissionOverrides: nextOverrides,
-                                      });
-                                    }}
-                                  />
-                                  <span
-                                    aria-hidden="true"
-                                    className={`w-4.5 h-4.5 rounded border flex items-center justify-center shrink-0 transition-colors ${
-                                      effective
-                                        ? 'bg-[var(--sage)] border-[var(--sage)] text-white'
-                                        : 'bg-[var(--vsc-editor-bg)] border-[var(--vsc-border-strong)] text-transparent'
-                                    }`}
-                                  >
-                                    <Check size={12} strokeWidth={3} />
-                                  </span>
-                                </label>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })()
-      )}
 
       {/* ID-based Teamspace Invite Modal (Zero Email!) */}
       {modalMode === 'invite' &&

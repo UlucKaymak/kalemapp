@@ -3,6 +3,7 @@ import type {
   BasePropertyDef,
   BaseViewConfig,
   FrontmatterValue,
+  GranularPermissionKey,
   MemberPermissionRole,
   MemberProfile,
   MemberStatus,
@@ -12,6 +13,7 @@ import type {
   UpdateMemberPayload,
 } from './types';
 import { sanitizeUsernameInput } from './frontmatter';
+import { GRANULAR_PERMISSION_ITEMS, memberCan, roleCan } from './permissions';
 import { formatDiscordUserTag } from './teamspace';
 
 export const MEMBERS_BASE_ID = '.kalem/members.base';
@@ -40,6 +42,18 @@ export function isMembersBaseSource(
   return false;
 }
 
+export function permissionKeyToPropertyKey(key: GranularPermissionKey): string {
+  return `perm_${key.replace(/\./g, '_')}`;
+}
+
+export const MEMBER_PERMISSION_PROPERTY_KEYS: string[] = GRANULAR_PERMISSION_ITEMS.map(
+  (item) => permissionKeyToPropertyKey(item.key)
+);
+
+const PROPERTY_KEY_TO_PERMISSION_KEY = new Map<string, GranularPermissionKey>(
+  GRANULAR_PERMISSION_ITEMS.map((item) => [permissionKeyToPropertyKey(item.key), item.key])
+);
+
 const CORE_MEMBER_FRONTMATTER_KEYS = new Set([
   'title',
   'handle',
@@ -52,6 +66,7 @@ const CORE_MEMBER_FRONTMATTER_KEYS = new Set([
   'role',
   'avatar',
   'icon',
+  ...MEMBER_PERMISSION_PROPERTY_KEYS,
 ]);
 
 export function createDefaultMembersBaseConfig(
@@ -117,6 +132,12 @@ export function createDefaultMembersBaseConfig(
       type: 'text',
       width: 150,
     },
+    ...GRANULAR_PERMISSION_ITEMS.map<BasePropertyDef>((item) => ({
+      key: permissionKeyToPropertyKey(item.key),
+      label: isEn ? item.labelEn : item.labelTr,
+      type: 'checkbox',
+      width: 155,
+    })),
   ];
 
   const views: BaseViewConfig[] = [
@@ -126,7 +147,17 @@ export function createDefaultMembersBaseConfig(
       type: 'table',
       filters: [],
       sorts: [{ property: 'permission', direction: 'asc' }],
-      hiddenProperties: ['userId'],
+      hiddenProperties: ['userId', ...MEMBER_PERMISSION_PROPERTY_KEYS],
+      calculations: {},
+      showPageIcon: false,
+    },
+    {
+      id: 'members-permissions',
+      name: isEn ? 'Permissions' : 'Yetkiler',
+      type: 'table',
+      filters: [],
+      sorts: [{ property: 'permission', direction: 'asc' }],
+      hiddenProperties: ['handle', 'status', 'color', 'joinedAt', 'userId'],
       calculations: {},
       showPageIcon: false,
     },
@@ -137,7 +168,7 @@ export function createDefaultMembersBaseConfig(
       groupBy: 'permission',
       filters: [],
       sorts: [],
-      hiddenProperties: ['userId', 'joinedAt'],
+      hiddenProperties: ['userId', 'joinedAt', ...MEMBER_PERMISSION_PROPERTY_KEYS],
       calculations: {},
       showPageIcon: false,
     },
@@ -148,7 +179,7 @@ export function createDefaultMembersBaseConfig(
       groupBy: 'status',
       filters: [],
       sorts: [],
-      hiddenProperties: ['userId', 'joinedAt'],
+      hiddenProperties: ['userId', 'joinedAt', ...MEMBER_PERMISSION_PROPERTY_KEYS],
       calculations: {},
       showPageIcon: false,
     },
@@ -158,7 +189,7 @@ export function createDefaultMembersBaseConfig(
       type: 'gallery',
       filters: [],
       sorts: [],
-      hiddenProperties: ['userId', 'joinedAt'],
+      hiddenProperties: ['userId', 'joinedAt', ...MEMBER_PERMISSION_PROPERTY_KEYS],
       calculations: {},
       showPageIcon: false,
     },
@@ -168,7 +199,7 @@ export function createDefaultMembersBaseConfig(
       type: 'list',
       filters: [],
       sorts: [],
-      hiddenProperties: ['userId', 'joinedAt', 'color'],
+      hiddenProperties: ['userId', 'joinedAt', 'color', ...MEMBER_PERMISSION_PROPERTY_KEYS],
       calculations: {},
       showPageIcon: false,
     },
@@ -197,6 +228,62 @@ export function createDefaultMembersBaseConfig(
   };
 }
 
+export function ensureMembersBaseSystemDefaults(
+  config: BaseConfig,
+  locale: ResolvedLocale = 'en',
+  teamName?: string
+): BaseConfig {
+  const defaults = createDefaultMembersBaseConfig(locale, teamName);
+  const existingPropKeys = new Set(config.properties.map((p) => p.key));
+  const missingProps = defaults.properties.filter(
+    (p) => !existingPropKeys.has(p.key)
+  );
+  const nextProperties =
+    missingProps.length > 0 ? [...config.properties, ...missingProps] : config.properties;
+
+  const missingPermKeys = missingProps
+    .map((p) => p.key)
+    .filter((k) => MEMBER_PERMISSION_PROPERTY_KEYS.includes(k));
+
+  const hasPermissionsView = config.views.some(
+    (v) => v.id === 'members-permissions'
+  );
+  const defaultPermissionsView = defaults.views.find(
+    (v) => v.id === 'members-permissions'
+  );
+
+  let nextViews = config.views.map((view) => {
+    if (view.id === 'members-permissions' || missingPermKeys.length === 0) {
+      return view;
+    }
+    const hidden = new Set(view.hiddenProperties || []);
+    for (const k of missingPermKeys) hidden.add(k);
+    return {
+      ...view,
+      hiddenProperties: Array.from(hidden),
+    };
+  });
+
+  if (!hasPermissionsView && defaultPermissionsView) {
+    const tableIdx = nextViews.findIndex((v) => v.id === 'members-table');
+    if (tableIdx >= 0) {
+      nextViews = [
+        ...nextViews.slice(0, tableIdx + 1),
+        defaultPermissionsView,
+        ...nextViews.slice(tableIdx + 1),
+      ];
+    } else {
+      nextViews = [...nextViews, defaultPermissionsView];
+    }
+  }
+
+  return {
+    ...config,
+    properties: nextProperties,
+    views: nextViews,
+  };
+}
+
 export function memberToVirtualNote(
   member: MemberProfile,
   linkedNote?: NoteSummary
@@ -214,10 +301,20 @@ export function memberToVirtualNote(
       ? linkedNote.frontmatter.coverPosition
       : undefined;
 
+  const permissionCheckboxes: Record<string, boolean> = {};
+  for (const item of GRANULAR_PERMISSION_ITEMS) {
+    permissionCheckboxes[permissionKeyToPropertyKey(item.key)] = memberCan(
+      member.permission,
+      member.permissionOverrides,
+      item.key
+    );
+  }
+
   const frontmatter: NoteFrontmatter = {
     ...(member.customFields || {}),
     ...(resolvedCover ? { cover: resolvedCover } : {}),
     ...(resolvedCoverPos !== undefined ? { coverPosition: resolvedCoverPos } : {}),
+    ...permissionCheckboxes,
     title: member.name,
     handle: member.handle,
     permission: member.permission,
@@ -269,9 +366,30 @@ export function frontmatterPatchToMemberUpdate(
   const nextCustom: Record<string, FrontmatterValue> = {
     ...(member.customFields || {}),
   };
+  let overridesChanged = false;
+  const nextOverrides: Partial<Record<GranularPermissionKey, boolean>> = {
+    ...(member.permissionOverrides || {}),
+  };
+  const nextPermissionRaw =
+    patch.permission !== undefined
+      ? (String(patch.permission ?? '').trim().toLowerCase() as MemberPermissionRole)
+      : member.permission;
+  const effectiveRole: MemberPermissionRole = VALID_PERMISSIONS.has(nextPermissionRaw)
+    ? nextPermissionRaw
+    : member.permission;
 
   for (const [key, rawVal] of Object.entries(patch)) {
-    if (key === 'title') {
+    const mappedPermKey = PROPERTY_KEY_TO_PERMISSION_KEY.get(key);
+    if (mappedPermKey) {
+      const nextBool = Boolean(rawVal);
+      const roleDefault = roleCan(effectiveRole, mappedPermKey);
+      if (nextBool === roleDefault) {
+        delete nextOverrides[mappedPermKey];
+      } else {
+        nextOverrides[mappedPermKey] = nextBool;
+      }
+      overridesChanged = true;
+    } else if (key === 'title') {
       const nextName = String(rawVal ?? '').trim();
       if (nextName) payload.name = nextName;
     } else if (key === 'handle') {
@@ -302,6 +420,9 @@ export function frontmatterPatchToMemberUpdate(
     }
   }
 
+  if (overridesChanged) {
+    payload.permissionOverrides = nextOverrides;
+  }
   if (customChanged) {
     payload.customFields = nextCustom;
   }

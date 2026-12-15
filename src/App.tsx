@@ -48,6 +48,7 @@ import {
   MEMBERS_BASE_ID,
   buildInviteEmailContent,
   createDefaultMembersBaseConfig,
+  ensureMembersBaseSystemDefaults,
   frontmatterPatchToMemberUpdate,
   isMembersBaseSource,
 } from '@shared/membersBase';
@@ -3921,7 +3922,13 @@ export const App: React.FC = () => {
 
   const effectiveMembersBase = useMemo(() => {
     if (!vault) return undefined;
-    if (vault.membersBase) return vault.membersBase;
+    if (vault.membersBase) {
+      return ensureMembersBaseSystemDefaults(
+        vault.membersBase,
+        locale,
+        vault.teamConfig?.teamName
+      );
+    }
     if (vaultKind === 'team' || vault.members.length > 0) {
       return createDefaultMembersBaseConfig(locale, vault.teamConfig?.teamName);
     }

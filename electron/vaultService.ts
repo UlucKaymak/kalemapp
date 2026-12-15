@@ -64,6 +64,7 @@ import {
 import {
   createDefaultMembersBaseConfig,
   deriveNameFromEmail,
+  ensureMembersBaseSystemDefaults,
   isValidEmail,
   MEMBERS_BASE_ID,
   MEMBERS_BASE_SOURCE_FOLDER,
@@ -2909,13 +2910,17 @@ export async function readMembersBase(
         locale,
       }
     );
-    return {
-      ...normalized,
-      id: MEMBERS_BASE_ID,
-      filePath: MEMBERS_BASE_ID,
-      sourceFolder: MEMBERS_BASE_SOURCE_FOLDER,
-      systemKind: 'members',
-    };
+    return ensureMembersBaseSystemDefaults(
+      {
+        ...normalized,
+        id: MEMBERS_BASE_ID,
+        filePath: MEMBERS_BASE_ID,
+        sourceFolder: MEMBERS_BASE_SOURCE_FOLDER,
+        systemKind: 'members',
+      },
+      locale,
+      teamName
+    );
   } catch {
     return defaults;
   }
