@@ -445,6 +445,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     [mode]
   );
 
+  const [h1Tabs, setH1Tabs] = useState<
+    { index: number; label: string; pos: number; childIndex: number }[]
+  >([]);
+  const [activeH1Tab, setActiveH1Tab] = useState<number>(0);
+  const h1TabsRef = useRef(h1Tabs);
+  h1TabsRef.current = h1Tabs;
+
   // Smooth scroll to heading when triggered from Right Inspector Outline or in-page TOC/anchor links
   useEffect(() => {
     const onScrollToHeading = (ev: Event) => {
@@ -454,13 +461,45 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         headingText: string;
       }>).detail;
       if (!detail || detail.noteId !== note.id) return;
-      scrollToHeadingInEditor(detail.headingText, detail.headingIndex);
+      if (detail.headingIndex === -1) {
+        setActiveH1Tab(0);
+        scrollerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      // If page tabs are active, switch to the H1 tab containing the target heading first
+      const ed = editorRef.current;
+      const tabs = h1TabsRef.current;
+      if (useTabsForPages && !compact && ed && !ed.isDestroyed) {
+        let headingPos: number | null = null;
+        let seen = 0;
+        ed.state.doc.descendants((n, pos) => {
+          if (headingPos !== null) return false;
+          if (n.type.name === 'heading') {
+            if (seen === detail.headingIndex) {
+              headingPos = pos;
+              return false;
+            }
+            seen += 1;
+          }
+          return true;
+        });
+        if (headingPos !== null) {
+          let targetTab = 0;
+          for (let i = 1; i < tabs.length; i++) {
+            if (headingPos >= tabs[i].pos) targetTab = i;
+          }
+          setActiveH1Tab(targetTab);
+        }
+      }
+      window.requestAnimationFrame(() => {
+        scrollToHeadingInEditor(detail.headingText, detail.headingIndex);
+      });
     };
 
     window.addEventListener('kalem:scroll-to-heading', onScrollToHeading);
     return () =>
       window.removeEventListener('kalem:scroll-to-heading', onScrollToHeading);
-  }, [note.id, scrollToHeadingInEditor]);
+  }, [note.id, scrollToHeadingInEditor, useTabsForPages, compact]);
 
   const clearBlockSelection = useCallback(() => {
     setSelectedBlockIndices([]);
@@ -1818,11 +1857,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   );
 
   editorRef.current = editor;
-
-  const [h1Tabs, setH1Tabs] = useState<
-    { index: number; label: string; pos: number; childIndex: number }[]
-  >([]);
-  const [activeH1Tab, setActiveH1Tab] = useState<number>(0);
 
   useEffect(() => {
     setActiveH1Tab(0);

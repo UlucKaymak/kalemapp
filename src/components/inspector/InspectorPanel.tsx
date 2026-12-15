@@ -365,7 +365,7 @@ const NoteInspectorBody: React.FC<NoteInspectorBodyProps> = ({
               id: 'outline' as const,
               label: isEn ? 'Outline' : 'İçindekiler',
               icon: ListTree,
-              badge: note.headings.length,
+              badge: (note.title ? 1 : 0) + note.headings.length,
             },
             {
               id: 'info' as const,
@@ -614,11 +614,11 @@ const NoteInspectorBody: React.FC<NoteInspectorBodyProps> = ({
                   <span>{isEn ? 'Table of Contents' : 'İçindekiler'}</span>
                 </h3>
                 <span className="text-[10px] font-mono-code text-[var(--text-muted)]">
-                  {note.headings.length}
+                  {(note.title ? 1 : 0) + note.headings.length}
                 </span>
               </div>
 
-              {note.headings.length === 0 ? (
+              {!note.title && note.headings.length === 0 ? (
                 <div className="text-[11.5px] text-[var(--text-muted)] italic">
                   {isEn
                     ? 'Add headings (#, ##) to navigate sections here.'
@@ -626,6 +626,22 @@ const NoteInspectorBody: React.FC<NoteInspectorBodyProps> = ({
                 </div>
               ) : (
                 <ul className="space-y-0.5">
+                  {note.title && (
+                    <li key="__page_title__">
+                      <button
+                        type="button"
+                        onClick={() => onScrollToHeading(note.id, -1, note.title)}
+                        className="w-full text-left text-xs text-[var(--text-primary)] font-medium hover:bg-[var(--vsc-hover)] rounded px-1.5 py-1 truncate transition cursor-pointer flex items-center gap-1.5"
+                        style={{ paddingLeft: '6px' }}
+                        title={note.title}
+                      >
+                        <span className="text-[10px] font-mono-code text-[var(--accent)] opacity-85 shrink-0">
+                          H1
+                        </span>
+                        <span className="truncate">{note.title}</span>
+                      </button>
+                    </li>
+                  )}
                   {note.headings.map((h, idx) => (
                     <li key={`${h.text}-${idx}`}>
                       <button
