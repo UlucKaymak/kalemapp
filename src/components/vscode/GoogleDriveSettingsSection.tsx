@@ -89,16 +89,10 @@ export const GoogleDriveSettingsSection: React.FC<
   };
 
   const handleImported = (result: GoogleDriveImportOutput) => {
-    const name =
-      result.kind === 'note'
-        ? `${result.title}.md`
-        : result.kind === 'link'
-          ? result.name
-          : result.fileName;
     setImportedMsg(
       isEn
-        ? `Imported "${name}" into your Vault.`
-        : `"${name}" Vault içine aktarıldı.`
+        ? `Linked "${result.name}" from Google Drive.`
+        : `"${result.name}" Google Drive bağlantısı seçildi.`
     );
     setTimeout(() => setImportedMsg(null), 5000);
   };
@@ -115,8 +109,8 @@ export const GoogleDriveSettingsSection: React.FC<
           </h3>
           <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
             {isEn
-              ? 'Browse team Shared Drives and import files or Google Docs directly into your Vault.'
-              : "Ekip Ortak Drive'larınıza göz atın ve dosyaları veya Google Docs belgelerini doğrudan Vault'a aktarın."}
+              ? 'Browse team Shared Drives and insert Google Drive links directly into your notes without downloading files.'
+              : "Ekip Ortak Drive'larınıza göz atın ve dosyaları indirmeden doğrudan notlarınıza Google Drive linki ekleyin."}
           </p>
         </div>
       </div>

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ChevronRight,
-  Download,
   FileText,
   Folder,
   FolderOpen,
@@ -20,20 +19,6 @@ import type {
 import { getVaultClient } from '@/lib/vaultClient';
 import { useI18n } from '@/lib/i18n';
 
-export interface ImportedDriveAsset {
-  kind: 'asset';
-  relativePath: string;
-  fileName: string;
-  url: string;
-  mimeType: string;
-}
-
-export interface ImportedDriveNote {
-  kind: 'note';
-  noteId: string;
-  title: string;
-}
-
 export interface ImportedDriveLink {
   kind: 'link';
   url: string;
@@ -42,10 +27,7 @@ export interface ImportedDriveLink {
   fileId: string;
 }
 
-export type GoogleDriveImportOutput =
-  | ImportedDriveAsset
-  | ImportedDriveNote
-  | ImportedDriveLink;
+export type GoogleDriveImportOutput = ImportedDriveLink;
 
 interface GoogleDrivePickerModalProps {
   open: boolean;
@@ -87,7 +69,6 @@ export const GoogleDrivePickerModal: React.FC<GoogleDrivePickerModalProps> = ({
   const [files, setFiles] = useState<GoogleDriveFileItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
-  const [importingId, setImportingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadFiles = useCallback(
@@ -220,54 +201,18 @@ export const GoogleDrivePickerModal: React.FC<GoogleDrivePickerModalProps> = ({
     void loadFiles(selectedDriveId, currentFolder, searchQuery, isSharedWithMe);
   };
 
-  const handleImportFile = async (file: GoogleDriveFileItem) => {
-    if (!gdriveApi || file.isFolder) return;
-    setImportingId(file.id);
-    setError(null);
-    try {
-      const downloaded = await gdriveApi.downloadFile({
-        fileId: file.id,
-        fileName: file.name,
-        mimeType: file.mimeType,
-      });
-
-      const client = getVaultClient();
-      if (downloaded.kind === 'markdown' && downloaded.content !== undefined) {
-        const title = downloaded.fileName.replace(/\.md$/i, '');
-        const created = await client.createNote({
-          folder: '',
-          title,
-          content: downloaded.content,
-          frontmatter: { title },
-        });
-        onImported({
-          kind: 'note',
-          noteId: created.id,
-          title: created.title || title,
-        });
-        onClose();
-        return;
-      }
-
-      if (downloaded.base64Data) {
-        const saved = await client.saveAsset({
-          fileName: downloaded.fileName,
-          base64Data: downloaded.base64Data,
-        });
-        onImported({
-          kind: 'asset',
-          relativePath: saved.relativePath,
-          fileName: saved.fileName,
-          url: saved.url,
-          mimeType: downloaded.mimeType,
-        });
-        onClose();
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setImportingId(null);
-    }
+  const handleInsertLink = (file: GoogleDriveFileItem) => {
+    const fallbackUrl = file.isFolder
+      ? `https://drive.google.com/drive/folders/${file.id}`
+      : `https://drive.google.com/file/d/${file.id}/view`;
+    onImported({
+      kind: 'link',
+      url: file.webViewLink || fallbackUrl,
+      name: file.name,
+      isFolder: file.isFolder,
+      fileId: file.id,
+    });
+    onClose();
   };
 
   return (
@@ -279,8 +224,8 @@ export const GoogleDrivePickerModal: React.FC<GoogleDrivePickerModalProps> = ({
             <HardDrive size={16} className="text-[var(--accent)]" />
             <h3 className="text-sm font-semibold text-[var(--text-primary)]">
               {isEn
-                ? 'Import from Google Drive (Shared Drives)'
-                : "Google Drive'dan Dosya Al (Ortak Drive)"}
+                ? 'Link from Google Drive (Shared Drives)'
+                : "Google Drive'dan Link Ekle (Ortak Drive)"}
             </h3>
           </div>
           <button
@@ -483,14 +428,13 @@ export const GoogleDrivePickerModal: React.FC<GoogleDrivePickerModalProps> = ({
                 </div>
               ) : (
                 files.map((file) => {
-                  const isBusy = importingId === file.id;
                   return (
                     <div
                       key={file.id}
                       onDoubleClick={() =>
                         file.isFolder
                           ? handleOpenFolder(file)
-                          : void handleImportFile(file)
+                          : handleInsertLink(file)
                       }
                       className="flex items-center justify-between gap-3 px-2.5 py-2 rounded-md hover:bg-[var(--vsc-hover)] transition group"
                     >
@@ -499,7 +443,7 @@ export const GoogleDrivePickerModal: React.FC<GoogleDrivePickerModalProps> = ({
                         onClick={() =>
                           file.isFolder
                             ? handleOpenFolder(file)
-                            : void handleImportFile(file)
+                            : handleInsertLink(file)
                         }
                         className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
                       >
@@ -533,17 +477,7 @@ export const GoogleDrivePickerModal: React.FC<GoogleDrivePickerModalProps> = ({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            const fallbackUrl = file.isFolder
-                              ? `https://drive.google.com/drive/folders/${file.id}`
-                              : `https://drive.google.com/file/d/${file.id}/view`;
-                            onImported({
-                              kind: 'link',
-                              url: file.webViewLink || fallbackUrl,
-                              name: file.name,
-                              isFolder: file.isFolder,
-                              fileId: file.id,
-                            });
-                            onClose();
+                            handleInsertLink(file);
                           }}
                           title={
                             file.isFolder
@@ -554,26 +488,15 @@ export const GoogleDrivePickerModal: React.FC<GoogleDrivePickerModalProps> = ({
                                 ? 'Insert Google Drive link'
                                 : 'Google Drive linki ekle'
                           }
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:border-[var(--accent)] text-[11px] font-medium text-[var(--text-primary)] cursor-pointer transition"
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium cursor-pointer transition ${
+                            file.isFolder
+                              ? 'border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:border-[var(--accent)] text-[var(--text-primary)]'
+                              : 'bg-[var(--accent)] text-[var(--accent-fg)] opacity-90 hover:opacity-100'
+                          }`}
                         >
-                          <Link2 size={11} className="text-[var(--accent)]" />
-                          <span>{isEn ? 'Link' : 'Link Ekle'}</span>
+                          <Link2 size={11} className={file.isFolder ? 'text-[var(--accent)]' : ''} />
+                          <span>{isEn ? 'Insert Link' : 'Link Ekle'}</span>
                         </button>
-                        {!file.isFolder && (
-                          <button
-                            type="button"
-                            disabled={Boolean(importingId)}
-                            onClick={() => void handleImportFile(file)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-[11px] font-medium opacity-90 hover:opacity-100 cursor-pointer disabled:opacity-45"
-                          >
-                            {isBusy ? (
-                              <Loader2 size={11} className="animate-spin" />
-                            ) : (
-                              <Download size={11} />
-                            )}
-                            <span>{isEn ? 'Import' : 'Al'}</span>
-                          </button>
-                        )}
                       </div>
                     </div>
                   );

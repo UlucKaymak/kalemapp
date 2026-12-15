@@ -5679,34 +5679,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         onClose={() => setShowDrivePicker(false)}
         onImported={(res) => {
           if (!editor) return;
-          if (res.kind === 'asset') {
-            editor
-              .chain()
-              .focus()
-              .insertFileAttachment({
-                src: res.relativePath,
-                name: res.fileName,
-                display: isPdfSource(res.relativePath || res.fileName)
-                  ? 'embed'
-                  : '',
-              })
-              .run();
-          } else if (res.kind === 'note') {
-            editor
-              .chain()
-              .focus()
-              .insertContent(`[[${res.title}]] `)
-              .run();
-          } else if (res.kind === 'link') {
-            editor
-              .chain()
-              .focus()
-              .insertBookmarkBlock({
-                url: res.url,
-                title: res.isFolder ? `📁 ${res.name}` : res.name,
-              })
-              .run();
-          }
+          editor
+            .chain()
+            .focus()
+            .insertBookmarkBlock({
+              url: res.url,
+              title: res.isFolder ? `📁 ${res.name}` : res.name,
+            })
+            .run();
         }}
       />
 
