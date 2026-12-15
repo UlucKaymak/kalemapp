@@ -2879,6 +2879,37 @@ export const App: React.FC = () => {
     [vault, client, openDatabase, openNote, handleCreateNote, handleOpenMemberPage]
   );
 
+  const syncMainViewFoldersForNote = useCallback(
+    async (note: NoteDocument, initialIndex: VaultIndex) => {
+      let finalIndex = initialIndex;
+      let finalNote = note;
+      const matchingMainBases = finalIndex.databases.filter(
+        (b) => b.mainViewId && noteMatchesBase(finalNote, b)
+      );
+      if (matchingMainBases.length > 0 && client.moveNote) {
+        let movedAny = false;
+        for (const ownerBase of matchingMainBases) {
+          const moves = computeMainViewFolderMoves(
+            ownerBase,
+            finalIndex.notes.filter((n) => n.id === finalNote.id)
+          );
+          for (const mv of moves) {
+            const moved = await client.moveNote(mv.noteId, mv.targetFolder);
+            if (moved) {
+              finalNote = moved;
+              movedAny = true;
+            }
+          }
+        }
+        if (movedAny) {
+          finalIndex = await client.scanVault();
+        }
+      }
+      return { finalIndex, finalNote };
+    },
+    [client]
+  );
+
   const handleUpdateRecordFrontmatter = useCallback(
     async (noteId: string, patch: Partial<NoteFrontmatter>) => {
       if (!canEditContentRef.current) return;
@@ -2916,29 +2947,10 @@ export const App: React.FC = () => {
       setLoadedNotes((prev) => (prev[noteId] ? { ...prev, [noteId]: updated } : prev));
       await syncTwoWayRelations(updated, existing.frontmatter, updated.frontmatter);
       const index = await client.scanVault();
-      let finalIndex = index;
-      const matchingMainBases = index.databases.filter(
-        (b) => b.mainViewId && noteMatchesBase(updated, b)
-      );
-      if (matchingMainBases.length > 0 && client.moveNote) {
-        let movedAny = false;
-        for (const ownerBase of matchingMainBases) {
-          const moves = computeMainViewFolderMoves(
-            ownerBase,
-            finalIndex.notes.filter((n) => n.id === updated.id)
-          );
-          for (const mv of moves) {
-            const moved = await client.moveNote(mv.noteId, mv.targetFolder);
-            if (moved) movedAny = true;
-          }
-        }
-        if (movedAny) {
-          finalIndex = await client.scanVault();
-        }
-      }
+      const { finalIndex } = await syncMainViewFoldersForNote(updated, index);
       setVault(finalIndex);
     },
-    [client, effectiveAuthorHandle, autoAuthorEnabled, syncTwoWayRelations]
+    [client, effectiveAuthorHandle, autoAuthorEnabled, syncTwoWayRelations, syncMainViewFoldersForNote]
   );
 
   // Clear frontmatter undo/redo history when switching vaults
@@ -3087,14 +3099,15 @@ export const App: React.FC = () => {
       });
       await syncTwoWayRelations(created, {}, created.frontmatter);
       const index = await client.scanVault();
-      setVault(index);
-      setLoadedNotes((prev) => ({ ...prev, [created.id]: created }));
+      const { finalIndex, finalNote } = await syncMainViewFoldersForNote(created, index);
+      setVault(finalIndex);
+      setLoadedNotes((prev) => ({ ...prev, [finalNote.id]: finalNote }));
       if (options?.openPeek !== false) {
-        setPeekNoteId(created.id);
+        setPeekNoteId(finalNote.id);
       }
-      return created;
+      return finalNote;
     },
-    [client, effectiveAuthorHandle, autoAuthorEnabled, syncTwoWayRelations]
+    [client, effectiveAuthorHandle, autoAuthorEnabled, syncTwoWayRelations, syncMainViewFoldersForNote]
   );
 
   const handleSaveCanvas = useCallback(
