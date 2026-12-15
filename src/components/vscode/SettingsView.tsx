@@ -541,7 +541,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const categories: {
     id: SettingsCategory;
     label: string;
-    icon: React.ComponentType<{ size?: number; className?: string }>;
+    icon: React.ComponentType<{ size?: number }>;
   }[] = [
     { id: 'workbench', label: t('settings.cat.workbench'), icon: Monitor },
     {
@@ -747,17 +747,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     ? 'Choose your release channel, inspect build metadata, and check for updates.'
                     : 'Sürüm kanalını seçin, derleme bilgilerini inceleyin ve güncellemeleri denetleyin.',
                 };
-                if (!activeCat) return null;
-                const CatIcon = activeCat.icon;
-                return (
+                return activeCat ? (
                   <header className="pb-2">
-                    <h1 className="flex items-center gap-3">
-                      <CatIcon size={26} className="text-[var(--accent)] shrink-0" />
-                      <span>{activeCat.label}</span>
-                    </h1>
+                    <h1>{activeCat.label}</h1>
                     <p className="settings-doc-intro">{introByCategory[category]}</p>
                   </header>
-                );
+                ) : null;
               })()}
           {category === 'workbench' && (
             <div className="space-y-6">
