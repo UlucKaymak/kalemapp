@@ -215,6 +215,26 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const [activeViewId, setActiveViewId] = useState<string>(
     base.activeViewId || base.views[0]?.id || 'view-table'
   );
+  const prevBaseSyncRef = useRef<{ id: string; activeViewId?: string }>({
+    id: base.id,
+    activeViewId: base.activeViewId,
+  });
+  useEffect(() => {
+    const prev = prevBaseSyncRef.current;
+    if (
+      prev.id !== base.id ||
+      (base.activeViewId && base.activeViewId !== prev.activeViewId)
+    ) {
+      if (base.activeViewId && base.views.some((v) => v.id === base.activeViewId)) {
+        setActiveViewId(base.activeViewId);
+      } else if (base.views[0]?.id) {
+        setActiveViewId(base.views[0].id);
+      }
+    } else if (!base.views.some((v) => v.id === activeViewId)) {
+      setActiveViewId(base.activeViewId || base.views[0]?.id || 'view-table');
+    }
+    prevBaseSyncRef.current = { id: base.id, activeViewId: base.activeViewId };
+  }, [base.id, base.activeViewId, base.views, activeViewId]);
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
 
   const openRecordFullPage = useCallback(

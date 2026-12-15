@@ -122,7 +122,7 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
 
   const handleAddView = (e: React.FormEvent) => {
     e.preventDefault();
-    const id = `view-${Date.now()}`;
+    const id = `view-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const name = newViewName.trim() || viewTypeLabel(newViewType);
     const newView: BaseViewConfig = {
       id,
@@ -140,7 +140,6 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
       activeViewId: id,
       views: [...base.views, newView],
     });
-    onSelectView(id);
     closeAdd();
   };
 
@@ -151,18 +150,16 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
     onUpdateBase({
       ...base,
       activeViewId: nextActive,
+      mainViewId: base.mainViewId === viewId ? undefined : base.mainViewId,
       views: remaining,
     });
-    if (activeViewId === viewId) {
-      onSelectView(nextActive);
-    }
     if (menuViewId === viewId) {
       closeViewMenu();
     }
   };
 
   const handleDuplicateView = (view: BaseViewConfig) => {
-    const id = `view-${Date.now()}`;
+    const id = `view-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const copy: BaseViewConfig = {
       ...view,
       id,
@@ -177,13 +174,13 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
       activeViewId: id,
       views: [...base.views, copy],
     });
-    onSelectView(id);
     closeViewMenu();
   };
 
   const handleRenameCommit = (viewId: string) => {
     const trimmed = renameDraft.trim();
-    if (!trimmed) return;
+    const target = base.views.find((v) => v.id === viewId);
+    if (!target || !trimmed || trimmed === target.name) return;
     onUpdateBase({
       ...base,
       views: base.views.map((v) =>
@@ -243,9 +240,20 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
               setDragViewId(null);
               setOverViewId(null);
             }}
+            onMouseDown={(e) => {
+              if (isActive && menuViewId === v.id) {
+                e.stopPropagation();
+              }
+            }}
             onClick={(e) => {
               if (isActive) {
-                if (!readOnly) openViewMenu(v, e.currentTarget);
+                if (!readOnly) {
+                  if (menuViewId === v.id) {
+                    closeViewMenu();
+                  } else {
+                    openViewMenu(v, e.currentTarget);
+                  }
+                }
               } else {
                 onSelectView(v.id);
               }
@@ -305,6 +313,7 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
         <button
           ref={addBtnRef}
           type="button"
+          onMouseDown={(e) => e.stopPropagation()}
           onClick={() => {
             closeViewMenu();
             setAddOpen((v) => !v);
@@ -407,7 +416,11 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
                   type="text"
                   value={renameDraft}
                   onChange={(e) => setRenameDraft(e.target.value)}
-                  onBlur={() => handleRenameCommit(menuView.id)}
+                  onBlur={() => {
+                    if (confirmDeleteId !== menuView.id) {
+                      handleRenameCommit(menuView.id);
+                    }
+                  }}
                   className="w-full px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
                 />
               </form>
