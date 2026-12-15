@@ -57,7 +57,7 @@ interface TeamSettingsSectionProps {
 
 export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
   locale,
-  vaultName,
+  vaultName: _vaultName,
   vaultKind,
   teamConfig,
   members,
@@ -75,8 +75,6 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
 }) => {
   const isEn = locale === 'en';
   const { resolveAssetUrl, vaultIdentity } = useWorkspace();
-  const [teamNameDraft, setTeamNameDraft] = useState(teamConfig.teamName || '');
-  const [configSavedNotice, setConfigSavedNotice] = useState(false);
   const [copiedSpaceId, setCopiedSpaceId] = useState(false);
   const [syncingSpace, setSyncingSpace] = useState(false);
   const [publishingSpace, setPublishingSpace] = useState(false);
@@ -109,12 +107,6 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
   const effectivePermMeta = vaultIdentity
     ? getPermissionMeta(vaultIdentity.effectivePermission)
     : null;
-
-  const handleSaveTeamName = async () => {
-    await onSaveTeamConfig({ teamName: teamNameDraft.trim() });
-    setConfigSavedNotice(true);
-    window.setTimeout(() => setConfigSavedNotice(false), 1800);
-  };
 
   const handleCopySpaceId = async () => {
     if (!teamConfig.spaceId) return;
@@ -182,41 +174,8 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
           )}
         </div>
 
-        {/* Team Metadata Card */}
+        {/* Teamspace Settings Card */}
         <div className="py-2 space-y-3">
-            <div className="flex flex-wrap items-end gap-2.5">
-              <div className="space-y-1 flex-1 min-w-[220px]">
-                <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-                  {isEn ? 'Team Name' : 'Ekip Adı'}
-                </label>
-                <input
-                  type="text"
-                  value={teamNameDraft}
-                  placeholder={vaultName}
-                  onChange={(e) => setTeamNameDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void handleSaveTeamName();
-                  }}
-                  className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none"
-                />
-              </div>
-
-              <button
-                type="button"
-                onClick={handleSaveTeamName}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] hover:bg-[var(--vsc-hover)] text-xs font-medium text-[var(--text-primary)] cursor-pointer transition shrink-0"
-              >
-                {configSavedNotice ? (
-                  <>
-                    <Check size={12} className="text-[var(--sage)]" />
-                    <span>{isEn ? 'Saved' : 'Kaydedildi'}</span>
-                  </>
-                ) : (
-                  <span>{isEn ? 'Save' : 'Kaydet'}</span>
-                )}
-              </button>
-            </div>
-
             {/* Serverless Teamspace ID & Sync */}
             {(teamConfig.spaceId || (canManageMembers && onPublishTeamspace)) && (
               <div className="pt-2.5 border-t border-[var(--vsc-border)] space-y-2">
