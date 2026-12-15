@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useEditor, EditorContent } from '@tiptap/react';
 import { TextSelection } from '@tiptap/pm/state';
 import {
@@ -3002,17 +3003,21 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       const scrollerRect = scroller.getBoundingClientRect();
       const currentAnchorY = anchorContentY - scroller.scrollTop;
 
-      const left = Math.min(startX, curX);
-      const right = Math.max(startX, curX);
+      const left = Math.max(scrollerRect.left, Math.min(startX, curX));
+      const right = Math.min(scrollerRect.right, Math.max(startX, curX));
       const top = Math.max(scrollerRect.top, Math.min(currentAnchorY, curY));
       const bottom = Math.min(scrollerRect.bottom, Math.max(currentAnchorY, curY));
 
-      setMarqueeRect({
-        left,
-        top,
-        width: Math.max(1, right - left),
-        height: Math.max(1, bottom - top),
-      });
+      if (right <= left || bottom <= top) {
+        setMarqueeRect(null);
+      } else {
+        setMarqueeRect({
+          left,
+          top,
+          width: Math.max(1, right - left),
+          height: Math.max(1, bottom - top),
+        });
+      }
 
       const rawTop = Math.min(currentAnchorY, curY);
       const rawBottom = Math.max(currentAnchorY, curY);
@@ -5302,50 +5307,52 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       )}
 
       {/* Kalem-style Marquee Selection Rectangle */}
-      {marqueeRect && (
-        <div
-          className="fixed z-[140] pointer-events-none rounded-[3px]"
-          style={{
-            left: marqueeRect.left,
-            top: marqueeRect.top,
-            width: marqueeRect.width,
-            height: marqueeRect.height,
-            backgroundColor: 'color-mix(in srgb, var(--accent) 11%, transparent)',
-            border: '1px solid color-mix(in srgb, var(--accent) 65%, transparent)',
-          }}
-        >
-          {(selectedBlockIndices.length > 0 || selectedInlineRecords.length > 0) &&
-            marqueeRect.width > 56 &&
-            marqueeRect.height > 26 && (
-              <span
-                className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded text-[10.5px] font-medium leading-none shadow-sm whitespace-nowrap"
-                style={{
-                  backgroundColor: 'var(--accent)',
-                  color: 'var(--accent-fg)',
-                }}
-              >
-                {(() => {
-                  const parts: string[] = [];
-                  if (selectedBlockIndices.length > 0) {
-                    parts.push(
-                      isEn
-                        ? `${selectedBlockIndices.length} ${selectedBlockIndices.length === 1 ? 'block' : 'blocks'}`
-                        : `${selectedBlockIndices.length} blok`
-                    );
-                  }
-                  if (selectedInlineRecords.length > 0) {
-                    parts.push(
-                      isEn
-                        ? `${selectedInlineRecords.length} ${selectedInlineRecords.length === 1 ? 'item' : 'items'}`
-                        : `${selectedInlineRecords.length} öğe`
-                    );
-                  }
-                  return parts.join(' · ');
-                })()}
-              </span>
-            )}
-        </div>
-      )}
+      {marqueeRect &&
+        createPortal(
+          <div
+            className="fixed z-[140] pointer-events-none rounded-[4px]"
+            style={{
+              left: marqueeRect.left,
+              top: marqueeRect.top,
+              width: marqueeRect.width,
+              height: marqueeRect.height,
+              backgroundColor: 'color-mix(in srgb, var(--accent) 12%, transparent)',
+              border: '1px solid color-mix(in srgb, var(--accent) 75%, transparent)',
+            }}
+          >
+            {(selectedBlockIndices.length > 0 || selectedInlineRecords.length > 0) &&
+              marqueeRect.width > 56 &&
+              marqueeRect.height > 26 && (
+                <span
+                  className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded text-[10.5px] font-medium leading-none shadow-sm whitespace-nowrap"
+                  style={{
+                    backgroundColor: 'var(--accent)',
+                    color: 'var(--accent-fg)',
+                  }}
+                >
+                  {(() => {
+                    const parts: string[] = [];
+                    if (selectedBlockIndices.length > 0) {
+                      parts.push(
+                        isEn
+                          ? `${selectedBlockIndices.length} ${selectedBlockIndices.length === 1 ? 'block' : 'blocks'}`
+                          : `${selectedBlockIndices.length} blok`
+                      );
+                    }
+                    if (selectedInlineRecords.length > 0) {
+                      parts.push(
+                        isEn
+                          ? `${selectedInlineRecords.length} ${selectedInlineRecords.length === 1 ? 'item' : 'items'}`
+                          : `${selectedInlineRecords.length} öğe`
+                      );
+                    }
+                    return parts.join(' · ');
+                  })()}
+                </span>
+              )}
+          </div>,
+          document.body
+        )}
 
       {/* Floating Multi-Block Action Bar */}
       {mode === 'rich' &&

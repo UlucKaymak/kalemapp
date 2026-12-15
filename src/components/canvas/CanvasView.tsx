@@ -4177,9 +4177,13 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 top: marquee.y,
                 width: marquee.w,
                 height: marquee.h,
-                backgroundColor: 'var(--accent-soft)',
+                backgroundColor: 'color-mix(in srgb, var(--accent) 12%, transparent)',
+                borderStyle: 'solid',
+                borderColor: 'color-mix(in srgb, var(--accent) 80%, transparent)',
+                borderWidth: `${1.25 / Math.max(0.2, camera.zoom)}px`,
+                borderRadius: `${4 / Math.max(0.2, camera.zoom)}px`,
               }}
-              className="absolute border border-[var(--accent)] rounded-[3px] pointer-events-none"
+              className="absolute z-40 pointer-events-none"
             />
           )}
 
