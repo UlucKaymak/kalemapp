@@ -67,7 +67,7 @@ export function buildSettingsSearchEntries(options: {
       description: isEn
         ? 'Switch between Dark, Light, or System appearance.'
         : 'Koyu, Açık veya Sistem görünümü arasında geçiş yapın.',
-      keywords: 'appearance gorunum dark light system koyu acik sistem mode isik gece gunduz tema theme',
+      keywords: 'appearance gorunum dark light system koyu acik sistem mode isik gece gunduz tema theme reduce motion azaltilmis hareket animasyon',
     },
     {
       id: 'wb.themes',

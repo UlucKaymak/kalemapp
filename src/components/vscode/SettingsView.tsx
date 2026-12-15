@@ -832,6 +832,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     })}
                   </div>
                 </div>
+
+                <SettingToggleRow
+                  title={locale === 'en' ? 'Reduce Motion' : 'Azaltılmış Hareket'}
+                  description={
+                    locale === 'en'
+                      ? 'Disable page switch and Side Peek slide animations.'
+                      : 'Sayfa geçişi ve Side Peek kayma animasyonlarını kapatır.'
+                  }
+                  control={
+                    <ToggleSwitch
+                      checked={interfacePrefs.reduceMotion}
+                      onChange={() =>
+                        onChangeInterfacePrefs({
+                          reduceMotion: !interfacePrefs.reduceMotion,
+                        })
+                      }
+                    />
+                  }
+                />
               </div>
               )}
 

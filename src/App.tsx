@@ -344,6 +344,10 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     saveInterfacePrefs(interfacePrefs);
+    document.documentElement.classList.toggle(
+      'reduce-motion',
+      Boolean(interfacePrefs.reduceMotion)
+    );
   }, [interfacePrefs]);
 
   useEffect(() => {

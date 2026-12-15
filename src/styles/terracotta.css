@@ -1729,6 +1729,12 @@ body,
   pointer-events: none;
 }
 
+:root.reduce-motion .kalem-page-transition,
+:root.reduce-motion .kalem-side-peek-enter,
+:root.reduce-motion .kalem-side-peek-exit {
+  animation: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .kalem-page-transition,
   .kalem-side-peek-enter,
