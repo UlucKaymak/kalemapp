@@ -237,6 +237,33 @@ const api: KalemAPI = {
       ipcRenderer.removeListener('vault:changed', listener);
     };
   },
+  googleCalendar: {
+    getStatus: () => ipcRenderer.invoke('gcal:status'),
+    saveClientConfig: (config) =>
+      ipcRenderer.invoke('gcal:save-client-config', config),
+    connect: () => ipcRenderer.invoke('gcal:connect'),
+    disconnect: () => ipcRenderer.invoke('gcal:disconnect'),
+    listCalendars: () => ipcRenderer.invoke('gcal:list-calendars'),
+    createCalendar: (params) =>
+      ipcRenderer.invoke('gcal:create-calendar', params),
+    ensureVaultCalendar: (params) =>
+      ipcRenderer.invoke('gcal:ensure-vault-calendar', params),
+    listEvents: (params) => ipcRenderer.invoke('gcal:list-events', params),
+    createEvent: (params) => ipcRenderer.invoke('gcal:create-event', params),
+    updateEvent: (params) => ipcRenderer.invoke('gcal:update-event', params),
+    deleteEvent: (params) => ipcRenderer.invoke('gcal:delete-event', params),
+    getSyncMeta: (baseId) => ipcRenderer.invoke('gcal:get-sync-meta', baseId),
+    setSyncMeta: (baseId, meta) =>
+      ipcRenderer.invoke('gcal:set-sync-meta', baseId, meta),
+  },
+  googleDrive: {
+    getStatus: () => ipcRenderer.invoke('gdrive:status'),
+    connect: () => ipcRenderer.invoke('gdrive:connect'),
+    disconnect: () => ipcRenderer.invoke('gdrive:disconnect'),
+    listSharedDrives: () => ipcRenderer.invoke('gdrive:list-drives'),
+    listFiles: (params) => ipcRenderer.invoke('gdrive:list-files', params),
+    downloadFile: (params) => ipcRenderer.invoke('gdrive:download-file', params),
+  },
 };
 
 contextBridge.exposeInMainWorld('kalem', api);

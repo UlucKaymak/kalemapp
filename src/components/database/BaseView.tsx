@@ -1286,6 +1286,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
               handleQuickAdd(overrides, customTitle)
             }
             onChangeView={patchActiveView}
+            onUpdateBaseConfig={onUpdateBaseConfig}
           />
         )}
       </div>

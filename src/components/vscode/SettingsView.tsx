@@ -41,6 +41,7 @@ import {
   type NewPageButtonSlot,
 } from '@/lib/interfacePrefs';
 import type { NoteTemplateSettings } from '@/lib/noteTemplates';
+import { ConnectionsSettingsSection } from './ConnectionsSettingsSection';
 import { ProfileSettingsSection } from './ProfileSettingsSection';
 import { TeamSettingsSection } from './TeamSettingsSection';
 import { TemplateSettingsSection } from './TemplateSettingsSection';
@@ -68,6 +69,7 @@ import {
   type SearchableSettingsCategory,
 } from '@/lib/settingsSearch';
 import {
+  Calendar,
   Check,
   ChevronDown,
   FileCode2,
@@ -80,6 +82,7 @@ import {
   Moon,
   Palette,
   Pencil,
+  Plug,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -100,6 +103,7 @@ export type SettingsCategory =
   | 'team'
   | 'interface'
   | 'templates'
+  | 'integrations'
   | 'shortcuts'
   | 'updates';
 
@@ -553,6 +557,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       id: 'templates',
       label: locale === 'en' ? 'Note Templates' : 'Not Şablonları',
       icon: FileCode2,
+    },
+    {
+      id: 'integrations',
+      label: 'Connections',
+      icon: Plug,
     },
     { id: 'shortcuts', label: t('settings.cat.shortcuts'), icon: Keyboard },
     { id: 'updates', label: t('settings.cat.updates'), icon: RefreshCw },
@@ -1616,6 +1625,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onResetAll={onResetTemplateSettings}
               onCreateNoteFromTemplate={onCreateNoteFromTemplate}
             />
+          )}
+
+          {category === 'integrations' && (
+            <ConnectionsSettingsSection locale={locale} />
           )}
 
           {category === 'profile' && vaultIdentity && (

@@ -24,6 +24,7 @@ import {
 } from '@shared/linkKind';
 import { KalemLink } from './extensions/KalemLink';
 import { LinkTypeIcon } from '@/components/common/LinkTypeIcon';
+import { GoogleDrivePickerModal } from '@/components/common/GoogleDrivePickerModal';
 import {
   containsMarkdownTable,
   convertPastedKalemMarkdownToHtml,
@@ -294,6 +295,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [lastEditedAt, setLastEditedAt] = useState<number>(note.updatedAt);
   const [nowTick, setNowTick] = useState<number>(() => Date.now());
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [showDrivePicker, setShowDrivePicker] = useState(false);
   const [showCoverPicker, setShowCoverPicker] = useState(false);
   const [repositioningCover, setRepositioningCover] = useState(false);
   const [coverPosDraft, setCoverPosDraft] = useState<number>(50);
@@ -732,6 +734,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             })
             .run();
         }
+        return;
+      }
+      if (item.id === 'gdrive') {
+        setShowDrivePicker(true);
         return;
       }
       item.run(ed, localeRef.current);
@@ -5645,6 +5651,33 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           onSelect={(item) => applySlashCommand(editor, item)}
         />
       )}
+
+      <GoogleDrivePickerModal
+        open={showDrivePicker}
+        onClose={() => setShowDrivePicker(false)}
+        onImported={(res) => {
+          if (!editor) return;
+          if (res.kind === 'asset') {
+            editor
+              .chain()
+              .focus()
+              .insertFileAttachment({
+                src: res.relativePath,
+                name: res.fileName,
+                display: isPdfSource(res.relativePath || res.fileName)
+                  ? 'embed'
+                  : '',
+              })
+              .run();
+          } else if (res.kind === 'note') {
+            editor
+              .chain()
+              .focus()
+              .insertContent(`[[${res.title}]] `)
+              .run();
+          }
+        }}
+      />
 
       {/* Floating [[Wikilink]] Autocomplete Popup */}
       {trigger?.type === 'wikilink' && editor && (

@@ -90,6 +90,7 @@ import {
 } from '@/lib/i18n';
 import { WorkspaceProvider } from '@/context/WorkspaceContext';
 import { useDismissable } from '@/hooks/useDismissable';
+import { useGoogleCalendarAutoSync } from '@/hooks/useGoogleCalendarAutoSync';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { AppIcon, MODAL_BASE_ICON_PRESETS } from '@/components/common/AppIcon';
 import { KalemLogo } from '@/components/common/KalemLogo';
@@ -4567,6 +4568,16 @@ export const App: React.FC = () => {
     vaultIdentity.member?.color,
     effectiveAuthorHandle,
   ]);
+
+  useGoogleCalendarAutoSync({
+    bases: vault?.bases || [],
+    notes: vault?.notes || [],
+    members: vault?.members || [],
+    currentUserHandle: effectiveAuthorHandle,
+    readOnly: vaultIdentity.isReadOnly,
+    onUpdateNoteFrontmatter: handleUpdateRecordFrontmatter,
+    onCreateRecord: handleCreateDatabaseRecord,
+  });
 
   const workspaceCtxValue = useMemo(
     () => ({

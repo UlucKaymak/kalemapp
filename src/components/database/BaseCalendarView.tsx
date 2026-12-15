@@ -1,17 +1,22 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   BaseConfig,
   BaseViewConfig,
+  GoogleCalendarSyncMeta,
   NoteFrontmatter,
   NoteSummary,
 } from '@shared/types';
+import { executeGoogleCalendarTwoWaySync } from '@shared/googleCalendarSync';
 import { stripInlineLinksToPlainText } from '@shared/frontmatter';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
+import { resolveMemberByRef } from '@/lib/memberUtils';
+import { getVaultClient } from '@/lib/vaultClient';
 import { AppIcon } from '@/components/common/AppIcon';
 import { BaseDropdownSelect } from './BaseDropdownSelect';
 import { BaseInlineTitleEditor } from './BaseInlineTitleEditor';
 import { BADGE_STYLES, getOptionColors } from './BasePropertyCell';
+import { GoogleCalendarSyncPopover } from './GoogleCalendarSyncPopover';
 import {
   BaseRecordContextMenu,
   type BaseRecordContextMenuTarget,
@@ -22,6 +27,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Plus,
+  RefreshCw,
 } from 'lucide-react';
 
 const TR_MONTHS = [
@@ -81,6 +87,7 @@ export interface BaseCalendarViewProps {
     customTitle?: string
   ) => Promise<void>;
   onChangeView: (patch: Partial<BaseViewConfig>) => void;
+  onUpdateBaseConfig?: (config: BaseConfig) => Promise<void>;
 }
 
 export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
@@ -102,7 +109,8 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
   onCreateRecord,
   onChangeView,
 }) => {
-  const { onOpenNote: workspaceOpenNote } = useWorkspace();
+  const { onOpenNote: workspaceOpenNote, members, currentUserHandle } =
+    useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const months = isEn ? EN_MONTHS : TR_MONTHS;
@@ -111,6 +119,10 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
   const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
   const [dropDateStr, setDropDateStr] = useState<string | null>(null);
   const [showUnscheduled, setShowUnscheduled] = useState(false);
+  const [showGcalPopover, setShowGcalPopover] = useState(false);
+  const [autoSyncing, setAutoSyncing] = useState(false);
+  const [localSyncMeta, setLocalSyncMeta] = useState<GoogleCalendarSyncMeta>({});
+  const autoSyncedBaseRef = useRef<string | null>(null);
   const [recordMenuTarget, setRecordMenuTarget] =
     useState<BaseRecordContextMenuTarget | null>(null);
   const [internalEditingId, setInternalEditingId] = useState<string | null>(null);
@@ -135,6 +147,100 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
   );
   const activeDateKey = activeDateProp?.key || view.dateProperty || 'dueDate';
   const canMutateDate = !readOnly && activeDateProp?.type !== 'created_time';
+
+  useEffect(() => {
+    if (inline) return;
+    const gcalApi = getVaultClient().googleCalendar;
+    if (!gcalApi) return;
+
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const meta = await gcalApi.getSyncMeta(base.id);
+        if (cancelled) return;
+        setLocalSyncMeta(meta);
+
+        if (
+          readOnly ||
+          !meta.enabled ||
+          !meta.autoSync ||
+          !meta.calendarId
+        ) {
+          return;
+        }
+        const syncKey = `${base.id}::${meta.calendarId}`;
+        if (autoSyncedBaseRef.current === syncKey) return;
+
+        const status = await gcalApi.getStatus();
+        if (!status.connected || cancelled) return;
+
+        autoSyncedBaseRef.current = syncKey;
+        setAutoSyncing(true);
+
+        const cleanHandle = (currentUserHandle || '').trim();
+        const member = cleanHandle ? resolveMemberByRef(members, cleanHandle) : null;
+        const currentUser = cleanHandle
+          ? {
+              handle: member?.handle || cleanHandle,
+              aliases: member
+                ? [member.id, member.name, member.handle, member.noteId || ''].filter(Boolean)
+                : [],
+            }
+          : undefined;
+
+        const result = await executeGoogleCalendarTwoWaySync({
+          base,
+          notes: records,
+          syncConfig: {
+            enabled: true,
+            calendarId: meta.calendarId,
+            calendarName: meta.calendarName,
+            dateProperty: meta.dateProperty || activeDateKey,
+            eventIdProperty: 'google_event_id',
+            autoSync: meta.autoSync,
+          },
+          lastSyncedAt: meta.lastSyncedAt,
+          onlyMyTasks: Boolean(meta.onlyMyTasks && currentUser),
+          assigneeProperty: meta.assigneeProperty || 'assignee',
+          currentUser,
+          syncDirection: meta.syncDirection || 'push',
+          listEvents: (p) => gcalApi.listEvents(p),
+          createEvent: (p) => gcalApi.createEvent(p),
+          updateEvent: (p) => gcalApi.updateEvent(p),
+          createNote: async (title, frontmatter) => {
+            await onCreateRecord(frontmatter, title);
+          },
+          updateNoteFrontmatter: (noteId, patch) =>
+            onUpdateNoteFrontmatter(noteId, patch),
+        });
+        if (!cancelled) {
+          const updated = await gcalApi.setSyncMeta(base.id, {
+            lastSyncedAt: result.syncedAt,
+          });
+          setLocalSyncMeta(updated);
+        }
+      } catch {
+        // Silent fail on background auto-sync; user can inspect via manual popover
+      } finally {
+        if (!cancelled) setAutoSyncing(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    base,
+    inline,
+    readOnly,
+    records,
+    activeDateKey,
+    members,
+    currentUserHandle,
+    onCreateRecord,
+    onUpdateNoteFrontmatter,
+  ]);
 
   const colorSourceProp = useMemo(
     () =>
@@ -273,6 +379,50 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
                     : `Tarihsiz (${unscheduled.length})`}
                 </span>
               </button>
+            )}
+
+            {!inline && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowGcalPopover((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[11.5px] transition cursor-pointer outline-none ${
+                    localSyncMeta.enabled
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500 font-medium'
+                      : 'border-[var(--vsc-border)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                  }`}
+                  title={
+                    isEn
+                      ? 'Two-way Google Calendar Sync'
+                      : 'İki Yönlü Google Calendar Senkronizasyonu'
+                  }
+                >
+                  <RefreshCw
+                    size={11}
+                    className={autoSyncing ? 'animate-spin' : ''}
+                  />
+                  <span>
+                    {localSyncMeta.enabled
+                      ? localSyncMeta.calendarName || 'Google Calendar'
+                      : 'Google Calendar'}
+                  </span>
+                </button>
+                {showGcalPopover && (
+                  <div className="absolute left-0 top-full mt-1.5 z-50">
+                    <GoogleCalendarSyncPopover
+                      base={base}
+                      records={records}
+                      dateProps={dateProps}
+                      activeDateKey={activeDateKey}
+                      readOnly={readOnly}
+                      onCreateRecord={onCreateRecord}
+                      onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
+                      onSyncMetaChanged={(meta) => setLocalSyncMeta(meta)}
+                      onClose={() => setShowGcalPopover(false)}
+                    />
+                  </div>
+                )}
+              </div>
             )}
           </div>
 

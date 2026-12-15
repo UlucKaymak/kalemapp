@@ -217,8 +217,114 @@ export interface BaseConfig {
   defaultView?: BaseViewType | 'kanban';
   groupBy?: string;
   dateProperty?: string;
+  googleCalendarSync?: BaseGoogleCalendarSyncConfig;
   properties: BasePropertyDef[];
   views: BaseViewConfig[];
+}
+
+export interface BaseGoogleCalendarSyncConfig {
+  enabled: boolean;
+  calendarId: string;
+  calendarName?: string;
+  dateProperty: string;
+  endDateProperty?: string;
+  eventIdProperty?: string;
+  autoSync?: boolean;
+  syncDirection?: 'push' | 'two-way';
+}
+
+export interface GoogleCalendarConnectionStatus {
+  connected: boolean;
+  email?: string;
+  hasCustomClientId?: boolean;
+  hasDefaultClientId?: boolean;
+  clientId?: string;
+  lastError?: string;
+}
+
+export interface GoogleCalendarInfo {
+  id: string;
+  summary: string;
+  primary?: boolean;
+  backgroundColor?: string;
+  accessRole?: string;
+}
+
+export interface GoogleCalendarEvent {
+  id: string;
+  calendarId: string;
+  summary: string;
+  description?: string;
+  start: string;
+  end?: string;
+  allDay: boolean;
+  updated?: string;
+  status?: 'confirmed' | 'tentative' | 'cancelled';
+  htmlLink?: string;
+  location?: string;
+}
+
+export interface GoogleCalendarEventInput {
+  summary: string;
+  description?: string;
+  start: string;
+  end?: string;
+  allDay?: boolean;
+  location?: string;
+}
+
+export interface GoogleCalendarSyncMeta {
+  enabled?: boolean;
+  lastSyncedAt?: string;
+  calendarId?: string;
+  calendarName?: string;
+  dateProperty?: string;
+  endDateProperty?: string;
+  autoSync?: boolean;
+  onlyMyTasks?: boolean;
+  assigneeProperty?: string;
+  syncDirection?: 'push' | 'two-way';
+}
+
+export interface GoogleCalendarSyncResult {
+  ok: boolean;
+  pulledCreated: number;
+  pulledUpdated: number;
+  pulledCancelled: number;
+  pushedCreated: number;
+  pushedUpdated: number;
+  syncedAt: string;
+  error?: string;
+}
+
+export interface GoogleDriveConnectionStatus {
+  connected: boolean;
+  email?: string;
+  lastError?: string;
+}
+
+export interface GoogleSharedDriveInfo {
+  id: string;
+  name: string;
+}
+
+export interface GoogleDriveFileItem {
+  id: string;
+  name: string;
+  mimeType: string;
+  isFolder: boolean;
+  size?: number;
+  modifiedTime?: string;
+  webViewLink?: string;
+  driveId?: string;
+}
+
+export interface GoogleDriveDownloadedFile {
+  kind: 'markdown' | 'binary';
+  fileName: string;
+  mimeType: string;
+  content?: string;
+  base64Data?: string;
 }
 
 // Type aliases for backward compatibility
@@ -1156,6 +1262,63 @@ export interface KalemAPI {
     callback: (profiles: VaultProfile[]) => void
   ) => () => void;
   onVaultChanged: (callback: (changedPaths?: string[]) => void) => () => void;
+  googleCalendar?: {
+    getStatus: () => Promise<GoogleCalendarConnectionStatus>;
+    saveClientConfig: (config: {
+      clientId: string;
+      clientSecret?: string;
+    }) => Promise<GoogleCalendarConnectionStatus>;
+    connect: () => Promise<GoogleCalendarConnectionStatus>;
+    disconnect: () => Promise<GoogleCalendarConnectionStatus>;
+    listCalendars: () => Promise<GoogleCalendarInfo[]>;
+    createCalendar: (params: {
+      summary: string;
+      description?: string;
+    }) => Promise<GoogleCalendarInfo>;
+    ensureVaultCalendar: (params: {
+      vaultName: string;
+    }) => Promise<GoogleCalendarInfo>;
+    listEvents: (params: {
+      calendarId: string;
+      timeMin?: string;
+      timeMax?: string;
+    }) => Promise<GoogleCalendarEvent[]>;
+    createEvent: (params: {
+      calendarId: string;
+      event: GoogleCalendarEventInput;
+    }) => Promise<GoogleCalendarEvent>;
+    updateEvent: (params: {
+      calendarId: string;
+      eventId: string;
+      event: Partial<GoogleCalendarEventInput>;
+    }) => Promise<GoogleCalendarEvent>;
+    deleteEvent: (params: {
+      calendarId: string;
+      eventId: string;
+    }) => Promise<boolean>;
+    getSyncMeta: (baseId: string) => Promise<GoogleCalendarSyncMeta>;
+    setSyncMeta: (
+      baseId: string,
+      meta: GoogleCalendarSyncMeta
+    ) => Promise<GoogleCalendarSyncMeta>;
+  };
+  googleDrive?: {
+    getStatus: () => Promise<GoogleDriveConnectionStatus>;
+    connect: () => Promise<GoogleDriveConnectionStatus>;
+    disconnect: () => Promise<GoogleDriveConnectionStatus>;
+    listSharedDrives: () => Promise<GoogleSharedDriveInfo[]>;
+    listFiles: (params: {
+      driveId?: string;
+      folderId?: string;
+      sharedWithMe?: boolean;
+      query?: string;
+    }) => Promise<GoogleDriveFileItem[]>;
+    downloadFile: (params: {
+      fileId: string;
+      fileName: string;
+      mimeType: string;
+    }) => Promise<GoogleDriveDownloadedFile>;
+  };
 }
 
 export interface LinkPreviewData {

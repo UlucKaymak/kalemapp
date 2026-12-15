@@ -20,6 +20,12 @@ export async function buildElectron() {
     },
     define: {
       __KALEM_BUILD_INFO__: JSON.stringify(buildMeta),
+      __KALEM_GOOGLE_CLIENT_ID__: JSON.stringify(
+        (process.env.KALEMLIQUE_GOOGLE_CLIENT_ID || '').trim()
+      ),
+      __KALEM_GOOGLE_CLIENT_SECRET__: JSON.stringify(
+        (process.env.KALEMLIQUE_GOOGLE_CLIENT_SECRET || '').trim()
+      ),
     },
   };
 

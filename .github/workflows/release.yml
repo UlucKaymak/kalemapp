@@ -92,6 +92,9 @@ jobs:
 
       - name: Build universal app.asar.gz & Linux installers
         shell: bash
+        env:
+          KALEMLIQUE_GOOGLE_CLIENT_ID: ${{ secrets.KALEMLIQUE_GOOGLE_CLIENT_ID }}
+          KALEMLIQUE_GOOGLE_CLIENT_SECRET: ${{ secrets.KALEMLIQUE_GOOGLE_CLIENT_SECRET }}
         run: |
           npm run build
           npx electron-builder --linux AppImage deb --x64 --publish never
@@ -155,6 +158,9 @@ jobs:
 
       - name: Build Windows installer
         shell: bash
+        env:
+          KALEMLIQUE_GOOGLE_CLIENT_ID: ${{ secrets.KALEMLIQUE_GOOGLE_CLIENT_ID }}
+          KALEMLIQUE_GOOGLE_CLIENT_SECRET: ${{ secrets.KALEMLIQUE_GOOGLE_CLIENT_SECRET }}
         run: |
           npm run build
           npx electron-builder --win nsis --x64 --publish never
@@ -229,6 +235,8 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.CSC_LINK != '' && 'true' || 'false' }}
+          KALEMLIQUE_GOOGLE_CLIENT_ID: ${{ secrets.KALEMLIQUE_GOOGLE_CLIENT_ID }}
+          KALEMLIQUE_GOOGLE_CLIENT_SECRET: ${{ secrets.KALEMLIQUE_GOOGLE_CLIENT_SECRET }}
         shell: bash
         run: |
           if [ -z "${CSC_LINK:-}" ]; then

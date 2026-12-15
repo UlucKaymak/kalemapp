@@ -22,6 +22,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { slugifyHandle } from '../shared/frontmatter';
 import { buildApplicationMenu } from './appMenu';
+import { GoogleCalendarService } from './googleCalendarService';
+import { GoogleDriveService } from './googleDriveService';
 import {
   loadCachedAppIcon,
   persistAndApplyOsAppIcon,
@@ -4305,6 +4307,112 @@ function resetTeamspaceSessionForVaultSwitch(): void {
   // Encrypted Secret Store (OS Keychain / DPAPI via electron.safeStorage)
   ipcMain.handle('secrets:available', async () =>
     safeStorage.isEncryptionAvailable()
+  );
+
+  // Google Calendar OAuth & REST API v3 Service
+  const googleCalendarService = new GoogleCalendarService({
+    secrets: {
+      read: readSecretValue,
+      write: writeSecretValue,
+      del: deleteSecretValue,
+    },
+    userDataPath: app.getPath('userData'),
+  });
+
+  ipcMain.handle('gcal:status', async () => googleCalendarService.getStatus());
+  ipcMain.handle(
+    'gcal:save-client-config',
+    async (_event, config: { clientId: string; clientSecret?: string }) =>
+      googleCalendarService.saveClientConfig(config)
+  );
+  ipcMain.handle('gcal:connect', async () => googleCalendarService.connect());
+  ipcMain.handle('gcal:disconnect', async () =>
+    googleCalendarService.disconnect()
+  );
+  ipcMain.handle('gcal:list-calendars', async () =>
+    googleCalendarService.listCalendars()
+  );
+  ipcMain.handle(
+    'gcal:create-calendar',
+    async (_event, params: { summary: string; description?: string }) =>
+      googleCalendarService.createCalendar(params)
+  );
+  ipcMain.handle(
+    'gcal:ensure-vault-calendar',
+    async (_event, params: { vaultName: string }) =>
+      googleCalendarService.ensureVaultCalendar(params)
+  );
+  ipcMain.handle(
+    'gcal:list-events',
+    async (
+      _event,
+      params: { calendarId: string; timeMin?: string; timeMax?: string }
+    ) => googleCalendarService.listEvents(params)
+  );
+  ipcMain.handle(
+    'gcal:create-event',
+    async (_event, params: { calendarId: string; event: any }) =>
+      googleCalendarService.createEvent(params)
+  );
+  ipcMain.handle(
+    'gcal:update-event',
+    async (
+      _event,
+      params: { calendarId: string; eventId: string; event: any }
+    ) => googleCalendarService.updateEvent(params)
+  );
+  ipcMain.handle(
+    'gcal:delete-event',
+    async (_event, params: { calendarId: string; eventId: string }) =>
+      googleCalendarService.deleteEvent(params)
+  );
+  ipcMain.handle('gcal:get-sync-meta', async (_event, baseId: string) =>
+    googleCalendarService.getSyncMeta(baseId)
+  );
+  ipcMain.handle(
+    'gcal:set-sync-meta',
+    async (
+      _event,
+      baseId: string,
+      meta: { lastSyncedAt?: string; calendarId?: string }
+    ) => googleCalendarService.setSyncMeta(baseId, meta)
+  );
+
+  // Google Drive (Shared Drives) OAuth & REST API v3 Service
+  const googleDriveService = new GoogleDriveService({
+    secrets: {
+      read: readSecretValue,
+      write: writeSecretValue,
+      del: deleteSecretValue,
+    },
+  });
+
+  ipcMain.handle('gdrive:status', async () => googleDriveService.getStatus());
+  ipcMain.handle('gdrive:connect', async () => googleDriveService.connect());
+  ipcMain.handle('gdrive:disconnect', async () =>
+    googleDriveService.disconnect()
+  );
+  ipcMain.handle('gdrive:list-drives', async () =>
+    googleDriveService.listSharedDrives()
+  );
+  ipcMain.handle(
+    'gdrive:list-files',
+    async (
+      _event,
+      params: {
+        driveId?: string;
+        folderId?: string;
+        sharedWithMe?: boolean;
+        query?: string;
+      }
+    ) => googleDriveService.listFiles(params)
+  );
+  ipcMain.handle(
+    'gdrive:download-file',
+    async (
+      _event,
+      params: { fileId: string; fileName: string; mimeType: string }
+    ) => googleDriveService.downloadFile(params)
   );
 
   ipcMain.handle('secrets:set', async (_event, key: string, value: string) => {

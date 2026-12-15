@@ -22,6 +22,7 @@ import {
   Globe,
   Bookmark,
   Paperclip,
+  HardDrive,
   AtSign,
   Columns2,
   Columns3,
@@ -261,6 +262,20 @@ export const SLASH_COMMANDS: SlashCommandItem[] = [
     group: 'Medya & Gömülü İçerikler',
     groupEn: 'Media & Embeds',
     icon: Paperclip,
+    run: () => {
+      // Handled asynchronously in NoteEditor via custom command id
+    },
+  },
+  {
+    id: 'gdrive',
+    label: "Google Drive'dan Dosya Al",
+    labelEn: 'Import from Google Drive',
+    description: "Ortak Drive veya Drive'ımdan dosya/doküman ekle",
+    descriptionEn: 'Pick a file or Google Doc from Shared Drives',
+    keywords: ['drive', 'google', 'gdrive', 'ortak', 'shared', 'dosya', 'import'],
+    group: 'Medya & Gömülü İçerikler',
+    groupEn: 'Media & Embeds',
+    icon: HardDrive,
     run: () => {
       // Handled asynchronously in NoteEditor via custom command id
     },

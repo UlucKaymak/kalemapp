@@ -266,6 +266,9 @@ export function serializeBaseFileContent(config: BaseConfig): string {
   if (config.activeViewId) payload.activeViewId = config.activeViewId;
   if (config.groupBy) payload.groupBy = config.groupBy;
   if (config.dateProperty) payload.dateProperty = config.dateProperty;
+  if (config.googleCalendarSync && config.googleCalendarSync.calendarId) {
+    payload.googleCalendarSync = config.googleCalendarSync;
+  }
   payload.properties = config.properties;
   payload.views = config.views;
   return YAML.stringify(payload, { lineWidth: 120 });
@@ -452,6 +455,30 @@ export function normalizeBaseConfig(
     activeViewId: raw.activeViewId || views[0].id,
     groupBy,
     dateProperty,
+    ...(raw.googleCalendarSync &&
+    typeof raw.googleCalendarSync === 'object' &&
+    typeof raw.googleCalendarSync.calendarId === 'string' &&
+    raw.googleCalendarSync.calendarId.trim()
+      ? {
+          googleCalendarSync: {
+            enabled: Boolean(raw.googleCalendarSync.enabled),
+            calendarId: raw.googleCalendarSync.calendarId.trim(),
+            ...(raw.googleCalendarSync.calendarName
+              ? { calendarName: String(raw.googleCalendarSync.calendarName) }
+              : {}),
+            dateProperty:
+              String(raw.googleCalendarSync.dateProperty || dateProperty || 'dueDate'),
+            ...(raw.googleCalendarSync.endDateProperty
+              ? { endDateProperty: String(raw.googleCalendarSync.endDateProperty) }
+              : {}),
+            eventIdProperty:
+              String(raw.googleCalendarSync.eventIdProperty || 'google_event_id'),
+            ...(typeof raw.googleCalendarSync.autoSync === 'boolean'
+              ? { autoSync: raw.googleCalendarSync.autoSync }
+              : {}),
+          },
+        }
+      : {}),
     properties,
     views,
   };
