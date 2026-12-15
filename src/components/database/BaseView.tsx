@@ -67,6 +67,7 @@ interface BaseViewProps {
   allBases: BaseConfig[];
   allNotes: NoteSummary[];
   mode?: 'rich' | 'source';
+  embedded?: boolean;
   inkActive?: boolean;
   readOnlyOverride?: boolean;
   onQuickAddOverride?: () => void;
@@ -91,6 +92,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
   allBases,
   allNotes,
   mode = 'rich',
+  embedded = false,
   inkActive = false,
   readOnlyOverride,
   onQuickAddOverride,

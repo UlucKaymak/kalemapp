@@ -165,7 +165,7 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
       {/* 1. Team Config */}
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2">
-          <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+          <h2 className="flex items-center gap-2.5">
             <Users size={14} className="text-[var(--accent)]" />
             <span>{isEn ? 'Team & Identity' : 'Ekip & Kimlik'}</span>
           </h2>
@@ -183,7 +183,7 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
         </div>
 
         {/* Team Metadata Card */}
-        <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 p-3.5 space-y-3">
+        <div className="py-2 space-y-3">
             <div className="flex flex-wrap items-end gap-2.5">
               <div className="space-y-1 flex-1 min-w-[220px]">
                 <label className="block text-[11px] font-medium text-[var(--text-muted)]">
@@ -606,8 +606,8 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
 
       {/* 2. Local Identity & Members Shortcut */}
       <div className="space-y-3">
-            <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="flex items-center gap-2.5">
                 <UserCheck size={14} className="text-[var(--accent)]" />
                 <span>
                   {isEn
@@ -617,7 +617,7 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
               </h2>
             </div>
 
-            <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="py-2 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 {activeMember ? (
                   <>
@@ -682,8 +682,8 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
 
           {/* Members Summary & Launch Card */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between gap-3 border-b border-[var(--vsc-border)] pb-2">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+            <div className="flex items-center justify-between gap-3">
+              <h2>
                 {isEn
                   ? `Vault Members (${activeMembers.length})`
                   : `Vault Üyeleri (${activeMembers.length})`}
@@ -754,7 +754,7 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
           </div>
 
       {/* Architecture Note */}
-      <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/40 p-3.5 flex items-start gap-2.5">
+      <div className="py-2 flex items-start gap-2.5">
         <Sparkles size={14} className="text-[var(--accent)] shrink-0 mt-0.5" />
         <div className="space-y-1 text-[11.5px] text-[var(--text-secondary)] leading-relaxed">
           <div className="font-semibold text-[var(--text-primary)]">

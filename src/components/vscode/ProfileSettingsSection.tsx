@@ -346,8 +346,8 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="border-b border-[var(--vsc-border)] pb-2 flex items-center justify-between gap-2 flex-wrap">
-        <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <h2 className="flex items-center gap-2.5">
           <UserCircle2 size={15} className="text-[var(--accent)]" />
           <span>{isEn ? 'Global User Profile' : 'Global Kullanıcı Profilim'}</span>
         </h2>
@@ -361,7 +361,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
           e.preventDefault();
           void handleApplyAvatarFile(images[0]);
         }}
-        className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-4 flex items-center justify-between gap-3 flex-wrap"
+        className="py-2 flex items-center justify-between gap-3 flex-wrap"
       >
         <div className="flex items-center gap-3.5 min-w-0">
           <button
@@ -393,25 +393,26 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
             className="hidden"
           />
 
-          <div className="min-w-0">
+          <div className="min-w-0 space-y-1">
+            <div
+              className={`text-[24px] sm:text-[28px] font-extrabold tracking-[-0.035em] leading-[1.05] truncate ${
+                displayName.trim() || userProfile?.displayName
+                  ? 'text-[var(--text-primary)]'
+                  : 'text-[var(--text-muted)]'
+              }`}
+            >
+              {displayName.trim() ||
+                userProfile?.displayName ||
+                (isEn ? 'New User' : 'Yeni Kullanıcı')}
+            </div>
+
             <div className="flex items-center gap-2 flex-wrap">
-              <span
-                className={`text-sm font-semibold truncate ${
-                  displayName.trim() || userProfile?.displayName
-                    ? 'text-[var(--text-primary)]'
-                    : 'text-[var(--text-muted)]'
-                }`}
-              >
-                {displayName.trim() ||
-                  userProfile?.displayName ||
-                  (isEn ? 'New User' : 'Yeni Kullanıcı')}
-              </span>
               {activeUsername ? (
                 <button
                   type="button"
                   onClick={() => void handleCopyUserTag()}
                   title={isEn ? 'Copy user tag' : 'Kullanıcı etiketini kopyala'}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] font-mono-code text-xs text-[var(--text-primary)] cursor-pointer transition"
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[2px] border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] font-mono-code text-[12px] text-[var(--text-primary)] cursor-pointer"
                 >
                   <span>{activeUsername}</span>
                   <span className="text-[var(--text-muted)]">#{discriminator}</span>
@@ -422,23 +423,22 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
                   )}
                 </button>
               ) : (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] font-mono-code text-xs text-[var(--text-muted)]">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-[2px] border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] font-mono-code text-[12px] text-[var(--text-muted)]">
                   #{discriminator}
                 </span>
               )}
-            </div>
-            {avatar && (
-              <div className="mt-1.5">
+
+              {avatar && (
                 <button
                   type="button"
                   onClick={() => void handleRemoveAvatar()}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border)] hover:bg-[var(--crimson-soft)] text-[11px] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer transition"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border border-[var(--vsc-border)] hover:bg-[var(--crimson-soft)] text-[11.5px] text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer"
                 >
                   <Trash2 size={10.5} />
                   <span>{isEn ? 'Remove Photo' : 'Fotoğrafı Kaldır'}</span>
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -446,7 +446,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
       {/* Edit Global Profile Form */}
       <form
         onSubmit={handleSubmitProfile}
-        className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-4 space-y-4"
+        className="py-2 space-y-4"
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div className="space-y-1">
@@ -588,7 +588,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
       </form>
 
       {/* Seed Phrase & Identity Recovery Card */}
-      <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 p-4 space-y-3">
+      <div className="py-2 space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
             <ShieldCheck size={14} className="text-[var(--sage)]" />
@@ -769,10 +769,10 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
 
       {/* User Settings Folder */}
       <div className="pt-1 space-y-3">
-        <h2 className="text-sm font-semibold text-[var(--text-primary)] border-b border-[var(--vsc-border)] pb-2">
+        <h2>
           {t('settings.userData.title')}
         </h2>
-        <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 px-4 py-3 flex items-center justify-between gap-3">
+        <div className="py-2 flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="text-xs text-[var(--text-secondary)]">
               {t('settings.userData.desc')}

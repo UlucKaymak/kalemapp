@@ -417,7 +417,7 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h2 className="text-sm font-semibold text-[var(--text-primary)] mb-1">
+          <h2 className="mb-1">
             {isEn ? 'New Note Templates' : 'Yeni Not Şablonları'}
           </h2>
           <p className="text-xs text-[var(--text-muted)]">
@@ -437,7 +437,7 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
       </div>
 
       {/* Default Template Selector */}
-      <div className="p-3.5 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/45 flex items-center justify-between gap-4">
+      <div className="py-2 flex items-center justify-between gap-4">
         <div className="min-w-0 flex-1">
           <div className="text-[13px] font-medium text-[var(--text-primary)]">
             {isEn ? 'Default New Note Template (⌘N)' : 'Varsayılan Yeni Not Şablonu (⌘N)'}
@@ -467,7 +467,7 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
       {/* Split Master-Detail Template Builder */}
       <div className="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[264px_minmax(0,1fr)] gap-5 items-start">
         {/* Left: Template List */}
-        <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/45 p-2 space-y-1">
+        <div className="py-1 space-y-1">
           <div className="flex items-center justify-between px-2 py-1">
             <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               {isEn ? 'Templates' : 'Şablonlar'} ({settings.templates.length})
@@ -550,7 +550,7 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
 
         {/* Right: Selected Template Editor */}
         {selectedTemplate && (
-          <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/35 p-5 space-y-5">
+          <div className="py-2 space-y-5">
             {/* Top Bar: Icon + Name + Actions */}
             <div className="flex items-start gap-3">
               <div className="relative" ref={iconPickerRef}>

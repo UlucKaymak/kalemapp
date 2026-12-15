@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  BaseConfig,
   CanvasColorCode,
   CanvasData,
   CanvasDocument,
@@ -8,8 +9,10 @@ import type {
   CanvasNode,
   CanvasShapeKind,
   CanvasStroke,
+  NoteFrontmatter,
   NoteSummary,
 } from '@shared/types';
+import { BaseView } from '@/components/database/BaseView';
 import { isPrivateVaultPath } from '@shared/teamspace';
 import { AppIcon } from '@/components/common/AppIcon';
 import {
@@ -147,13 +150,26 @@ let sharedCanvasClipboard: {
 interface CanvasViewProps {
   canvas: CanvasDocument;
   allNotes: NoteSummary[];
+  allBases?: BaseConfig[];
   mode?: 'rich' | 'source';
   inkActive?: boolean;
   onSetInkActive?: (active: boolean) => void;
   onSave: (canvasId: string, data: CanvasData) => Promise<void>;
   onRename: (canvasId: string, newName: string) => Promise<void>;
   onOpenNote: (noteId: string) => void;
+  onOpenBase?: (baseId: string) => void;
   onTurnIntoPage?: (title: string) => void;
+  onUpdateNoteFrontmatter?: (
+    noteId: string,
+    patch: Partial<NoteFrontmatter>
+  ) => Promise<void>;
+  onCreateDatabaseRecord?: (
+    folder: string,
+    title: string,
+    frontmatter: NoteFrontmatter,
+    options?: { openPeek?: boolean }
+  ) => Promise<NoteSummary | void>;
+  onUpdateBaseConfig?: (config: BaseConfig) => Promise<void>;
 }
 
 const CANVAS_COLORS: {
@@ -333,12 +349,17 @@ const SHAPE_OPTIONS: { id: CanvasShapeKind; label: string; labelEn: string }[] =
 export const CanvasView: React.FC<CanvasViewProps> = ({
   canvas,
   allNotes,
+  allBases = [],
   mode = 'rich',
   inkActive,
   onSetInkActive,
   onSave,
   onOpenNote,
+  onOpenBase,
   onTurnIntoPage,
+  onUpdateNoteFrontmatter,
+  onCreateDatabaseRecord,
+  onUpdateBaseConfig,
 }) => {
   const {
     saveAsset,
@@ -2411,6 +2432,21 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     [allNotes]
   );
 
+  const baseLookup = useMemo(() => {
+    const map = new Map<string, BaseConfig>();
+    for (const b of allBases) {
+      map.set(b.id, b);
+      if (b.filePath) {
+        map.set(b.filePath, b);
+        const baseName = b.filePath.split('/').pop();
+        if (baseName && !map.has(baseName)) {
+          map.set(baseName, b);
+        }
+      }
+    }
+    return map;
+  }, [allBases]);
+
   const selectedNodes = useMemo(
     () => data.nodes.filter((n) => selectedNodeIds.includes(n.id)),
     [data.nodes, selectedNodeIds]
@@ -3242,6 +3278,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
             const isDiamondShape = isShape && node.shape === 'diamond';
             const isFlatFilled = isShape || isTintedText;
             const linkedNote = isFile && node.file ? noteLookup.get(node.file) : undefined;
+            const linkedBase = isFile && node.file ? baseLookup.get(node.file) : undefined;
             const remoteSelectors = remoteSelectionByNodeId.get(node.id);
             const remoteColor = remoteSelectors?.[0]?.color;
 
@@ -3305,6 +3342,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                     } else {
                       onPeekNote(linkedNote.id);
                     }
+                  } else if (isFile && linkedBase) {
+                    onOpenBase?.(linkedBase.id);
                   } else if (!isImage && !readOnly) {
                     beginInlineEdit('node', node.id);
                     setSelectedNodeIds([node.id]);
@@ -3401,8 +3440,62 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   </div>
                 )}
 
-                {/* EMBEDDED VAULT NOTE CARD (Obsidian JSON Canvas file node) */}
-                {isFile && (
+                {/* EMBEDDED VAULT NOTE OR BASE CARD (Obsidian JSON Canvas file node) */}
+                {isFile && linkedBase && (
+                  <div
+                    className="w-full h-full flex flex-col overflow-hidden rounded-[2px] bg-[var(--vsc-editor-bg)]"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onWheel={(e) => e.stopPropagation()}
+                  >
+                    <div className="px-3 py-1.5 border-b border-[var(--vsc-border)] flex items-center justify-between gap-2 bg-[var(--vsc-sidebar-bg)] shrink-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <AppIcon
+                          icon={linkedBase.icon}
+                          fallback="database"
+                          size={13}
+                          className="text-[var(--text-secondary)]"
+                        />
+                        <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                          {linkedBase.name}
+                        </span>
+                      </div>
+                      {onOpenBase && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenBase(linkedBase.id);
+                          }}
+                          className="p-1 rounded-[2px] hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer outline-none"
+                          title={isEn ? 'Open Base full page' : 'Base sayfasını tam aç'}
+                        >
+                          <ExternalLink size={11} />
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                      <BaseView
+                        embedded
+                        base={linkedBase}
+                        allBases={allBases}
+                        allNotes={allNotes}
+                        readOnlyOverride={readOnly}
+                        onOpenNote={(id) => onOpenNote(id)}
+                        onUpdateNoteFrontmatter={
+                          onUpdateNoteFrontmatter || (async () => {})
+                        }
+                        onCreateRecord={
+                          onCreateDatabaseRecord || (async () => {})
+                        }
+                        onUpdateBaseConfig={
+                          onUpdateBaseConfig || (async () => {})
+                        }
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {isFile && !linkedBase && (
                   <div className="w-full h-full flex flex-col overflow-hidden rounded-[11px]">
                     <div className="px-3 py-2 border-b border-[var(--vsc-border)] flex items-center justify-between gap-2 bg-[var(--vsc-sidebar-bg)]/60 shrink-0">
                       <div className="flex items-center gap-1.5 min-w-0">

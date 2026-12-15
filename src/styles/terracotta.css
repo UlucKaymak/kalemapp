@@ -442,16 +442,16 @@ body,
   outline: none;
   min-height: 440px;
   padding-bottom: 180px;
-  font-size: 15.5px;
-  line-height: 1.62;
-  letter-spacing: -0.003em;
+  font-size: 14.5px;
+  line-height: 1.56;
+  letter-spacing: -0.002em;
   color: var(--text-primary);
   caret-color: var(--text-primary);
 }
 
 .terracota-editor.notion-small-text .ProseMirror {
-  font-size: 13.5px;
-  line-height: 1.58;
+  font-size: 13px;
+  line-height: 1.52;
 }
 
 .notion-font-serif .terracota-editor .ProseMirror {
@@ -500,42 +500,38 @@ body,
    keep exact proportional contrast.
    ======================================================== */
 .terracota-editor .ProseMirror h1 {
-  font-size: 2em;
-  font-weight: 700;
-  line-height: 1.22;
-  letter-spacing: -0.028em;
-  margin-top: 1.55em;
-  margin-bottom: 0.38em;
+  font-size: 3.25em;
+  font-weight: 800;
+  line-height: 0.96;
+  letter-spacing: -0.045em;
+  margin-top: 1.15em;
+  margin-bottom: 0.3em;
   padding-top: 0;
-  padding-bottom: 0.24em;
-  border-bottom: 1px solid var(--vsc-border);
+  padding-bottom: 0.12em;
   color: var(--text-primary);
 }
 
-.terracota-editor .ProseMirror h1[data-block-bg] {
-  border-bottom-color: transparent;
-}
-
 .terracota-editor .ProseMirror h2 {
-  font-size: 1.48em;
-  font-weight: 650;
-  line-height: 1.28;
-  letter-spacing: -0.02em;
-  margin-top: 1.35em;
+  font-size: 2.05em;
+  font-weight: 750;
+  line-height: 1.06;
+  letter-spacing: -0.032em;
+  margin-top: 1.2em;
   margin-bottom: 0.22em;
   padding-top: 0;
   color: var(--text-primary);
 }
 
 .terracota-editor .ProseMirror h3 {
-  font-size: 1.14em;
-  font-weight: 600;
-  line-height: 1.38;
-  letter-spacing: -0.008em;
-  margin-top: 1.05em;
-  margin-bottom: 0.14em;
+  font-size: 1.22em;
+  font-weight: 750;
+  line-height: 1.18;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  margin-top: 1.1em;
+  margin-bottom: 0.16em;
   padding-top: 0;
-  color: color-mix(in srgb, var(--text-primary) 86%, var(--text-secondary));
+  color: color-mix(in srgb, var(--text-primary) 88%, var(--text-secondary));
 }
 
 .terracota-editor .ProseMirror > h1:first-child,
@@ -550,6 +546,49 @@ body,
 
 .terracota-editor .ProseMirror h2 + h3 {
   margin-top: 0.45em;
+}
+
+/* Settings document typography: mirrors Markdown brutalist poster hierarchy */
+.terracota-settings-doc {
+  font-size: 14.5px;
+  line-height: 1.56;
+  letter-spacing: -0.002em;
+  color: var(--text-primary);
+}
+
+.terracota-settings-doc h1 {
+  font-size: 3.25em;
+  font-weight: 800;
+  line-height: 0.96;
+  letter-spacing: -0.045em;
+  margin: 0 0 0.28em 0;
+  color: var(--text-primary);
+}
+
+.terracota-settings-doc h2 {
+  font-size: 2.05em;
+  font-weight: 750;
+  line-height: 1.06;
+  letter-spacing: -0.032em;
+  margin: 0.9em 0 0.25em 0;
+  color: var(--text-primary);
+}
+
+.terracota-settings-doc h3 {
+  font-size: 1.22em;
+  font-weight: 750;
+  line-height: 1.18;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  margin: 0.8em 0 0.2em 0;
+  color: color-mix(in srgb, var(--text-primary) 88%, var(--text-secondary));
+}
+
+.terracota-settings-doc .settings-doc-intro {
+  font-size: 14.5px;
+  line-height: 1.56;
+  color: var(--text-secondary);
+  margin: 0 0 1.6em 0;
 }
 
 /* Whisper-quiet H1 / H2 / H3 level badge on heading hover */
