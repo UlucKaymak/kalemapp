@@ -149,8 +149,8 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
   return (
     <div className="space-y-6">
       {/* 1. Team Config */}
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-2">
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="!m-0 flex items-center gap-2.5 leading-none">
             <Users size={15} className="text-[var(--accent)] shrink-0" />
             <span>{isEn ? 'Team & Identity' : 'Ekip & Kimlik'}</span>
@@ -180,10 +180,10 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
         </div>
 
         {/* Teamspace Settings Card */}
-        <div className="py-2 space-y-3">
+        <div className="space-y-4">
             {/* Serverless Teamspace ID & Sync */}
             {(teamConfig.spaceId || (canManageMembers && onPublishTeamspace)) && (
-              <div className="pt-2.5 space-y-2">
+              <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-xs font-medium text-[var(--text-primary)]">

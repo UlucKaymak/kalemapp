@@ -702,8 +702,6 @@ html[data-app-font='playful'] .terracota-canvas-richtext h2 {
 
 .terracota-settings-doc .flex:has(> h2) {
   align-items: center;
-  margin-top: 1.5em;
-  margin-bottom: 0.45em;
 }
 
 .terracota-settings-doc .flex > h2 {
