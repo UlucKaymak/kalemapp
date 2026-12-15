@@ -551,4 +551,22 @@ describe('Pasted wikilinks & mentions conversion', () => {
     expect(nextState4.doc.child(0).type.name).toBe('horizontalRule');
     expect(nextState4.doc.child(1).type.name).toBe('paragraph');
   });
+
+  it('parses image and file-attachment markdown lines whose asset paths contain spaces', () => {
+    const html = markdownToNotionHtml(
+      [
+        '![](_assets/mxomqukp-Screenshot 2026-12-15 at 14.39.24.png)',
+        '![Ekran Görüntüsü](_assets/Screenshot 2026-12-15 at 14.45.24.png "crop=0.1,0.2,0.8,0.6")',
+        '[pdf: Rapor 2026.pdf](_assets/Rapor 2026 Final.pdf "embed")',
+      ].join('\n\n')
+    );
+
+    expect(html).toContain('data-type="image-block"');
+    expect(html).toContain('data-src="_assets/mxomqukp-Screenshot 2026-12-15 at 14.39.24.png"');
+    expect(html).toContain('data-src="_assets/Screenshot 2026-12-15 at 14.45.24.png"');
+    expect(html).toContain('data-crop="0.1,0.2,0.8,0.6"');
+    expect(html).toContain('data-type="file-attachment"');
+    expect(html).toContain('data-src="_assets/Rapor 2026 Final.pdf"');
+    expect(html).toContain('data-display="embed"');
+  });
 });

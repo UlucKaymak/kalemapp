@@ -232,16 +232,22 @@ function preprocessObsidianSyntax(markdown: string): string {
       continue;
     }
 
-    // Standalone image line: ![alt](src) or ![alt](src "crop=x,y,w,h")
-    const imgMatch = trimmedLine.match(
-      /^!\[([^\]]*)\]\(([^\s)]+)(?:\s+"crop=([^"]+)")?\)$/
-    );
+    // Standalone image line: ![alt](src) or ![alt](src "crop=x,y,w,h") (supports spaces in src)
+    const imgMatch = trimmedLine.match(/^!\[([^\]]*)\]\((.+)\)$/);
     if (imgMatch) {
-      const cropAttr = imgMatch[3]
-        ? ` data-crop="${escapeAttr(imgMatch[3].trim())}"`
-        : '';
+      let imgSrc = imgMatch[2].trim();
+      let cropVal = '';
+      const cropSuffix = imgSrc.match(/^(.*?)\s+"crop=([^"]+)"$/);
+      if (cropSuffix) {
+        imgSrc = cropSuffix[1].trim();
+        cropVal = cropSuffix[2].trim();
+      }
+      if (imgSrc.startsWith('<') && imgSrc.endsWith('>')) {
+        imgSrc = imgSrc.slice(1, -1).trim();
+      }
+      const cropAttr = cropVal ? ` data-crop="${escapeAttr(cropVal)}"` : '';
       pushBlockHtml(
-        `<div data-type="image-block" data-alt="${escapeAttr(imgMatch[1])}" data-src="${escapeAttr(imgMatch[2])}"${cropAttr}></div>`
+        `<div data-type="image-block" data-alt="${escapeAttr(imgMatch[1])}" data-src="${escapeAttr(imgSrc)}"${cropAttr}></div>`
       );
       i += 1;
       continue;
@@ -290,13 +296,21 @@ function preprocessObsidianSyntax(markdown: string): string {
     // Standalone file / pdf attachment line:
     // [file: filename](_assets/...) or [pdf: filename](_assets/...) with optional "card" / "embed" / "h=560"
     const fileMatch = trimmedLine.match(
-      /^\[(file|pdf|\u{1F4CE}):?\s*([^\]]+)\]\(([^\s)]+)(?:\s+"([^"]+)")?\)$/u
+      /^\[(file|pdf|\u{1F4CE}):?\s*([^\]]+)\]\((.+)\)$/iu
     );
     if (fileMatch) {
       const prefix = fileMatch[1].toLowerCase();
       const fileName = fileMatch[2].trim();
-      const src = fileMatch[3].trim();
-      const meta = (fileMatch[4] || '').trim();
+      let src = fileMatch[3].trim();
+      let meta = '';
+      const metaSuffix = src.match(/^(.*?)\s+"([^"]+)"$/);
+      if (metaSuffix) {
+        src = metaSuffix[1].trim();
+        meta = metaSuffix[2].trim();
+      }
+      if (src.startsWith('<') && src.endsWith('>')) {
+        src = src.slice(1, -1).trim();
+      }
       let display = prefix === 'pdf' ? 'embed' : '';
       let heightAttr = '';
       if (meta) {
