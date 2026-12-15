@@ -879,14 +879,15 @@ function serializeInlineContent(node: PMNode): string {
       let text = child.text || '';
       const marks = child.marks;
 
-      // Apply code mark first (do not nest formatting inside inline code)
+      // Apply code mark innermost (do not nest markdown syntax inside backticks),
+      // while preserving outer formatting marks (bold, italic, link, etc.).
       const hasCode = marks.some((m) => m.type.name === 'code');
       if (hasCode) {
-        result += `\`${text}\``;
-        return;
+        text = `\`${text}\``;
       }
 
       for (const mark of marks) {
+        if (mark.type.name === 'code') continue;
         switch (mark.type.name) {
           case 'bold':
             text = `**${text}**`;

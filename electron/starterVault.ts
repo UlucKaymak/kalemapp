@@ -456,10 +456,10 @@ coverPosition: 50
 
 Your vault is a plain folder on disk that stays fast even completely offline:
 
-- **\`.md\` (Notes):** Standard Markdown with YAML properties at the top.
-- **\`.base\` (Bases):** Structured local databases built on top of your Markdown notes.
-- **\`.canvas\` (Canvas):** Infinite visual boards stored in the open JSON Canvas 1.0 format.
-- **\`_assets/\`:** Local images and file attachments dropped into your pages.
+- **Notes (\`.md\`):** Standard Markdown with YAML properties at the top.
+- **Bases (\`.base\`):** Structured local databases built on top of your Markdown notes.
+- **Canvas (\`.canvas\`):** Infinite visual boards stored in the open JSON Canvas 1.0 format.
+- **Assets (\`_assets/\`):** Local images and file attachments dropped into your pages.
 
 ## Block Editor & Knowledge Graph
 
