@@ -481,10 +481,6 @@ body,
   margin-bottom: 1px;
 }
 
-.terracota-editor .ProseMirror > [data-tab-hidden='true'] {
-  display: none !important;
-}
-
 .terracota-editor .ProseMirror > p.is-editor-empty:first-child::before,
 .terracota-editor .ProseMirror p.is-empty::before,
 .terracota-editor .ProseMirror h1.is-empty::before,

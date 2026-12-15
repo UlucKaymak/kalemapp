@@ -5304,7 +5304,6 @@ export const App: React.FC = () => {
                     note={activeNote}
                     allNotes={vault.notes}
                     mode={editorMode}
-                    useTabsForPages={interfacePrefs.useTabsForPages}
                     inkActive={primaryInkActive}
                     onSetInkActive={setPrimaryInkActive}
                     onSave={handleSaveNote}
@@ -5694,7 +5693,6 @@ export const App: React.FC = () => {
                           note={splitNote}
                           allNotes={vault.notes}
                           mode={splitEditorMode}
-                          useTabsForPages={interfacePrefs.useTabsForPages}
                           inkActive={splitInkActive}
                           onSetInkActive={setSplitInkActive}
                           onSave={handleSaveNote}

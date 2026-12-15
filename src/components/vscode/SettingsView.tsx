@@ -790,7 +790,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               )}
 
               {/* Light Mode (Appearance: Dark / Light / System) */}
-              {(isSettingMatch('wb.appearance') || isSettingMatch('wb.useTabsForPages')) && (
+              {isSettingMatch('wb.appearance') && (
               <div className="space-y-3">
                 <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2 border-b border-[var(--vsc-border)] pb-2">
                   <Sun size={14} className="text-[var(--accent)]" />
@@ -846,25 +846,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       onChange={() =>
                         onChangeInterfacePrefs({
                           reduceMotion: !interfacePrefs.reduceMotion,
-                        })
-                      }
-                    />
-                  }
-                />
-
-                <SettingToggleRow
-                  title={locale === 'en' ? 'Use tabs for pages' : 'Sayfalar için sekme kullan'}
-                  description={
-                    locale === 'en'
-                      ? 'Render each H1 heading in a Markdown page as a Settings-style tab.'
-                      : 'Markdown sayfasındaki her H1 başlığını Ayarlar tarzı bir sekme olarak gösterir.'
-                  }
-                  control={
-                    <ToggleSwitch
-                      checked={interfacePrefs.useTabsForPages}
-                      onChange={() =>
-                        onChangeInterfacePrefs({
-                          useTabsForPages: !interfacePrefs.useTabsForPages,
                         })
                       }
                     />

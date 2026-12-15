@@ -32,7 +32,6 @@ export interface InterfacePrefs {
   activityBar: ActivityBarPosition;
   density: UiDensity;
   reduceMotion: boolean;
-  useTabsForPages: boolean;
 }
 
 export const ALL_QUICK_CREATE_SLOTS: QuickCreateSlot[] = [
@@ -61,7 +60,6 @@ export const DEFAULT_INTERFACE_PREFS: InterfacePrefs = {
   activityBar: 'left',
   density: 'comfortable',
   reduceMotion: false,
-  useTabsForPages: true,
 };
 
 const STORAGE_KEY = 'kalem_ui_layout_prefs';
@@ -165,11 +163,6 @@ export function sanitizeInterfacePrefs(raw: unknown): InterfacePrefs {
       ? obj.reduceMotion
       : DEFAULT_INTERFACE_PREFS.reduceMotion;
 
-  const useTabsForPages =
-    typeof obj.useTabsForPages === 'boolean'
-      ? obj.useTabsForPages
-      : DEFAULT_INTERFACE_PREFS.useTabsForPages;
-
   return {
     newPageSlots,
     newCanvasSlots,
@@ -185,7 +178,6 @@ export function sanitizeInterfacePrefs(raw: unknown): InterfacePrefs {
     activityBar,
     density,
     reduceMotion,
-    useTabsForPages,
   };
 }
 

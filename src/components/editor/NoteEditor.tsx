@@ -185,7 +185,6 @@ interface NoteEditorProps {
   allNotes: NoteSummary[];
   mode: 'rich' | 'source';
   compact?: boolean;
-  useTabsForPages?: boolean;
   inkActive?: boolean;
   onSetInkActive?: (active: boolean) => void;
   onSave: (
@@ -249,7 +248,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   allNotes,
   mode,
   compact = false,
-  useTabsForPages = false,
   inkActive = false,
   onSetInkActive,
   onSave,
@@ -445,13 +443,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     [mode]
   );
 
-  const [h1Tabs, setH1Tabs] = useState<
-    { index: number; label: string; pos: number; childIndex: number }[]
-  >([]);
-  const [activeH1Tab, setActiveH1Tab] = useState<number>(0);
-  const h1TabsRef = useRef(h1Tabs);
-  h1TabsRef.current = h1Tabs;
-
   // Smooth scroll to heading when triggered from Right Inspector Outline or in-page TOC/anchor links
   useEffect(() => {
     const onScrollToHeading = (ev: Event) => {
@@ -462,44 +453,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       }>).detail;
       if (!detail || detail.noteId !== note.id) return;
       if (detail.headingIndex === -1) {
-        setActiveH1Tab(0);
         scrollerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
-      // If page tabs are active, switch to the H1 tab containing the target heading first
-      const ed = editorRef.current;
-      const tabs = h1TabsRef.current;
-      if (useTabsForPages && !compact && ed && !ed.isDestroyed) {
-        let headingPos: number | null = null;
-        let seen = 0;
-        ed.state.doc.descendants((n, pos) => {
-          if (headingPos !== null) return false;
-          if (n.type.name === 'heading') {
-            if (seen === detail.headingIndex) {
-              headingPos = pos;
-              return false;
-            }
-            seen += 1;
-          }
-          return true;
-        });
-        if (headingPos !== null) {
-          let targetTab = 0;
-          for (let i = 1; i < tabs.length; i++) {
-            if (headingPos >= tabs[i].pos) targetTab = i;
-          }
-          setActiveH1Tab(targetTab);
-        }
-      }
-      window.requestAnimationFrame(() => {
-        scrollToHeadingInEditor(detail.headingText, detail.headingIndex);
-      });
+      scrollToHeadingInEditor(detail.headingText, detail.headingIndex);
     };
 
     window.addEventListener('kalem:scroll-to-heading', onScrollToHeading);
     return () =>
       window.removeEventListener('kalem:scroll-to-heading', onScrollToHeading);
-  }, [note.id, scrollToHeadingInEditor, useTabsForPages, compact]);
+  }, [note.id, scrollToHeadingInEditor]);
 
   const clearBlockSelection = useCallback(() => {
     setSelectedBlockIndices([]);
@@ -1857,128 +1820,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   );
 
   editorRef.current = editor;
-
-  useEffect(() => {
-    setActiveH1Tab(0);
-  }, [note.id]);
-
-  // Extract H1 headings for Settings-style page tabs and keep cursor tab in sync
-  useEffect(() => {
-    if (!editor || editor.isDestroyed) {
-      setH1Tabs([]);
-      return;
-    }
-
-    const computeTabs = () => {
-      if (editor.isDestroyed) return;
-      const bodyH1s: { label: string; pos: number; childIndex: number }[] = [];
-      editor.state.doc.forEach((child, offset, childIndex) => {
-        if (child.type.name === 'heading' && child.attrs?.level === 1) {
-          bodyH1s.push({
-            label: child.textContent.trim(),
-            pos: offset,
-            childIndex,
-          });
-        }
-      });
-      if (bodyH1s.length === 0) {
-        setH1Tabs([]);
-        return [];
-      }
-      const next: { index: number; label: string; pos: number; childIndex: number }[] = [
-        {
-          index: 0,
-          label: titleInput.trim() || note.title || (isEn ? 'Untitled' : 'Başlıksız'),
-          pos: -1,
-          childIndex: 0,
-        },
-        ...bodyH1s.map((h, i) => ({
-          index: i + 1,
-          label: h.label,
-          pos: h.pos,
-          childIndex: h.childIndex,
-        })),
-      ];
-      setH1Tabs(next);
-      return next;
-    };
-
-    const syncCursorToTab = (tabs: { index: number; pos: number }[]) => {
-      if (!useTabsForPages || compact || tabs.length === 0) return;
-      const selPos = editor.state.selection.from;
-      let targetIdx = 0;
-      for (let i = 1; i < tabs.length; i++) {
-        if (selPos >= tabs[i].pos) {
-          targetIdx = i;
-        } else {
-          break;
-        }
-      }
-      setActiveH1Tab((prev) => (prev === targetIdx ? prev : targetIdx));
-    };
-
-    const handleTransaction = ({ transaction }: { transaction: { docChanged: boolean } }) => {
-      if (!transaction.docChanged) return;
-      const next = computeTabs();
-      if (next) syncCursorToTab(next);
-    };
-
-    const handleSelection = () => {
-      const bodyH1s: { index: number; pos: number }[] = [];
-      editor.state.doc.forEach((child, offset) => {
-        if (child.type.name === 'heading' && child.attrs?.level === 1) {
-          bodyH1s.push({ index: bodyH1s.length + 1, pos: offset });
-        }
-      });
-      if (bodyH1s.length === 0) return;
-      syncCursorToTab([{ index: 0, pos: -1 }, ...bodyH1s]);
-    };
-
-    computeTabs();
-    editor.on('transaction', handleTransaction);
-    editor.on('selectionUpdate', handleSelection);
-    return () => {
-      editor.off('transaction', handleTransaction);
-      editor.off('selectionUpdate', handleSelection);
-    };
-  }, [editor, useTabsForPages, compact, note.id, note.title, titleInput]);
-
-  useEffect(() => {
-    setActiveH1Tab((prev) => {
-      if (h1Tabs.length === 0) return 0;
-      return prev >= h1Tabs.length ? h1Tabs.length - 1 : prev;
-    });
-  }, [h1Tabs.length]);
-
-  // Toggle visibility of top-level ProseMirror blocks so only the active H1 tab section shows
-  useLayoutEffect(() => {
-    if (!editor || editor.isDestroyed) return;
-    const pmDom = editor.view?.dom;
-    if (!pmDom) return;
-    const children = Array.from(pmDom.children) as HTMLElement[];
-    const tabsActive =
-      Boolean(useTabsForPages) && !compact && mode === 'rich' && h1Tabs.length > 0;
-
-    if (!tabsActive) {
-      for (const el of children) {
-        el.removeAttribute('data-tab-hidden');
-      }
-      return;
-    }
-
-    const safeIdx = Math.min(activeH1Tab, h1Tabs.length - 1);
-    const startChild = safeIdx === 0 ? 0 : h1Tabs[safeIdx].childIndex;
-    const endChild =
-      safeIdx + 1 < h1Tabs.length ? h1Tabs[safeIdx + 1].childIndex : children.length;
-
-    children.forEach((el, idx) => {
-      if (idx >= startChild && idx < endChild) {
-        el.removeAttribute('data-tab-hidden');
-      } else {
-        el.setAttribute('data-tab-hidden', 'true');
-      }
-    });
-  }, [editor, useTabsForPages, compact, mode, h1Tabs, activeH1Tab]);
 
   // Complete deferred Yjs seed once TipTap is confirmed bound to this exact provider
   useEffect(() => {
@@ -3665,82 +3506,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         </div>
       )}
       {mode === 'rich' ? (
-        <div className="flex-1 flex min-h-0 overflow-hidden">
-          {Boolean(useTabsForPages) && !compact && h1Tabs.length > 0 && (
-            <nav
-              aria-label={isEn ? 'Page sections' : 'Sayfa sekmeleri'}
-              className="w-[220px] shrink-0 border-r border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/30 overflow-y-auto px-3 py-6 flex flex-col gap-0.5 select-none"
-            >
-              <div className="px-2.5 pb-2 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                {isEn ? 'Sections' : 'Bölümler'}
-              </div>
-              {h1Tabs.map((tab) => {
-                const active = tab.index === activeH1Tab;
-                return (
-                  <button
-                    key={`${tab.index}:${tab.pos}`}
-                    type="button"
-                    onClick={() => {
-                      setActiveH1Tab(tab.index);
-                      if (editor && !editor.isDestroyed) {
-                        const targetPos =
-                          tab.pos < 0
-                            ? 0
-                            : Math.min(tab.pos + 1, editor.state.doc.content.size);
-                        editor.chain().focus().setTextSelection(targetPos).run();
-                      }
-                    }}
-                    className={`relative flex items-center gap-2 px-2.5 py-2 rounded-[2px] text-[13px] text-left cursor-pointer ${
-                      active
-                        ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)] font-medium'
-                        : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]/60 hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {active && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute left-0 top-1 bottom-1 w-[2px] bg-[var(--accent)]"
-                      />
-                    )}
-                    <Heading1
-                      size={14}
-                      className="shrink-0 text-[var(--text-muted)]"
-                    />
-                    <span className="truncate flex-1">
-                      {tab.label || (isEn ? 'Untitled' : 'Başlıksız')}
-                    </span>
-                  </button>
-                );
-              })}
-              {!readOnly && editor && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const endPos = editor.state.doc.content.size;
-                    editor
-                      .chain()
-                      .focus()
-                      .insertContentAt(endPos, {
-                        type: 'heading',
-                        attrs: { level: 1 },
-                        content: [
-                          {
-                            type: 'text',
-                            text: isEn ? 'New Section' : 'Yeni Bölüm',
-                          },
-                        ],
-                      })
-                      .setTextSelection(endPos + 2)
-                      .run();
-                  }}
-                  className="mt-2 flex items-center gap-1.5 px-2.5 py-1.5 rounded-[2px] border border-[var(--vsc-border)] hover:bg-[var(--vsc-hover)] text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  <Plus size={12} />
-                  <span>{isEn ? 'New Tab (H1)' : 'Yeni Sekme (H1)'}</span>
-                </button>
-              )}
-            </nav>
-          )}
         <div
           ref={scrollerRef}
           onPointerDown={handleScrollerPointerDown}
@@ -5258,7 +5023,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               <EditorContent editor={editor} />
             </div>
           </div>
-        </div>
         </div>
       ) : (
         /* VS Code Monospace Raw Markdown Source View (no Ink Overlay on raw source) */
