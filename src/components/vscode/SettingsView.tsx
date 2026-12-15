@@ -2383,8 +2383,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {category === 'shortcuts' && (
             <div className="space-y-3">
-              <h2>
-                {t('settings.shortcuts.title')}
+              <h2 className="flex items-center gap-2.5">
+                <Keyboard size={18} className="text-[var(--accent)] shrink-0" />
+                <span>{t('settings.shortcuts.title')}</span>
               </h2>
               {filteredShortcuts.length === 0 ? (
                 <div className="p-4 rounded-lg border border-dashed border-[var(--vsc-border)] text-xs text-[var(--text-muted)] text-center">
