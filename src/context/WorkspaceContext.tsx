@@ -78,6 +78,7 @@ export interface WorkspaceContextValue {
   inkSettings: InkToolSettings;
   updateInkSettings: (patch: Partial<InkToolSettings>) => void;
   reportInkStrokeCount: (docKey: string, count: number) => void;
+  inkOverlayEnabled?: boolean;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);

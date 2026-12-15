@@ -2,6 +2,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { EditorTab } from './SideBar';
 import { useI18n } from '@/lib/i18n';
+import { useWorkspace } from '@/context/WorkspaceContext';
 import { INK_OVERLAY_ENABLED } from '@/lib/featureFlags';
 import { useDismissable } from '@/hooks/useDismissable';
 import { stripInlineLinksToPlainText } from '@shared/frontmatter';
@@ -134,6 +135,7 @@ export const TabBar: React.FC<TabBarProps> = ({
   compactDensity = false,
 }) => {
   const { t, locale } = useI18n();
+  const { inkOverlayEnabled = INK_OVERLAY_ENABLED } = useWorkspace();
   const isEn = locale === 'en';
   const [dropTarget, setDropTarget] = useState<{
     tabId: string;
@@ -417,7 +419,7 @@ export const TabBar: React.FC<TabBarProps> = ({
           hasExtraNewButtons ||
           onCloseGroup) && (
           <div className="flex items-center gap-1 px-2 shrink-0 border-l border-[var(--vsc-border)] h-full bg-[var(--vsc-tabbar-bg)]">
-            {INK_OVERLAY_ENABLED && actionsVisibility === 'all' && canDraw && onToggleDraw && (
+            {inkOverlayEnabled && actionsVisibility === 'all' && canDraw && onToggleDraw && (
               <button
                 type="button"
                 onClick={onToggleDraw}

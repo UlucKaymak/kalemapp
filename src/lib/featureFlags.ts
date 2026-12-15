@@ -1,6 +1,19 @@
+import type { AppBuildInfo, UpdateChannel } from '@shared/types';
+
 /**
- * Feature flags controlling branch-specific capabilities.
- * On `main`, experimental / beta-only features can be toggled off cleanly
- * while keeping shared code merge-friendly with `beta`.
+ * Feature flags controlling branch/channel-specific capabilities.
+ * On `main`, experimental / beta-only features default to off
+ * and are enabled dynamically for Beta users.
  */
-export const INK_OVERLAY_ENABLED = true;
+export const INK_OVERLAY_ENABLED = false;
+
+export function isInkOverlayEnabled(
+  updateChannel?: UpdateChannel | null,
+  buildInfo?: Pick<AppBuildInfo, 'defaultChannel' | 'version'> | null
+): boolean {
+  if (INK_OVERLAY_ENABLED) return true;
+  if (updateChannel === 'beta') return true;
+  if (buildInfo?.defaultChannel === 'beta') return true;
+  if (buildInfo?.version && /-beta/i.test(buildInfo.version)) return true;
+  return false;
+}

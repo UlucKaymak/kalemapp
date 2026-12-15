@@ -3,6 +3,7 @@ import type { NoteDocument, NoteFrontmatter, NoteSummary } from '@shared/types';
 import { NoteEditor } from './NoteEditor';
 import { stripInlineLinksToPlainText } from '@shared/frontmatter';
 import { useI18n } from '@/lib/i18n';
+import { useWorkspace } from '@/context/WorkspaceContext';
 import { INK_OVERLAY_ENABLED } from '@/lib/featureFlags';
 import { ChevronsRight, Code2, Eye, Maximize2, PenTool } from 'lucide-react';
 
@@ -34,6 +35,7 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
   onSelectTag,
 }) => {
   const { locale } = useI18n();
+  const { inkOverlayEnabled = INK_OVERLAY_ENABLED } = useWorkspace();
   const isEn = locale === 'en';
   const [width, setWidth] = useState<number>(() => {
     const saved = Number(localStorage.getItem('terracota_sidepeek_width'));
@@ -42,6 +44,12 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
   const [mode, setMode] = useState<'rich' | 'source'>('rich');
   const [inkActive, setInkActive] = useState(false);
   const resizingRef = useRef(false);
+
+  useEffect(() => {
+    if (!inkOverlayEnabled) {
+      setInkActive(false);
+    }
+  }, [inkOverlayEnabled]);
 
   useEffect(() => {
     localStorage.setItem('terracota_sidepeek_width', String(width));
@@ -134,7 +142,7 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
-          {INK_OVERLAY_ENABLED && mode === 'rich' && (
+          {inkOverlayEnabled && mode === 'rich' && (
             <button
               type="button"
               onClick={() => setInkActive((v) => !v)}

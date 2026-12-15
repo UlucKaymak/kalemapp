@@ -112,6 +112,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
     onOpenNote: workspaceOpenNote,
     onRenameNote: workspaceRenameNote,
     readOnly: workspaceReadOnly = false,
+    inkOverlayEnabled = INK_OVERLAY_ENABLED,
   } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
@@ -1400,7 +1401,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
               },
             });
           }
-          if (INK_OVERLAY_ENABLED && onSetInkActive && !readOnly) {
+          if (inkOverlayEnabled && onSetInkActive && !readOnly) {
             items.push({ id: 'div-ink', divider: true });
             items.push({
               id: 'toggle-ink',

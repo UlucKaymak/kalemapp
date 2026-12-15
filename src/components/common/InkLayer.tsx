@@ -83,7 +83,7 @@ export const InkLayer: React.FC<InkLayerProps> = ({
   cameraSyncRef,
   disableBlockAnchors = false,
 }) => {
-  const { readOnly = false, vaultIdentity } = useWorkspace();
+  const { readOnly = false, vaultIdentity, inkOverlayEnabled = INK_OVERLAY_ENABLED } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const client = useMemo(() => getVaultClient(), []);
@@ -820,7 +820,7 @@ export const InkLayer: React.FC<InkLayerProps> = ({
 
   const isCapturingInput = effectiveActive && !spacePassthrough;
 
-  if (!INK_OVERLAY_ENABLED) return null;
+  if (!inkOverlayEnabled) return null;
 
   return (
     <>

@@ -85,6 +85,7 @@ import {
   saveInkSettings,
   type InkToolSettings,
 } from '@/lib/inkEngine';
+import { isInkOverlayEnabled } from '@/lib/featureFlags';
 import {
   I18nProvider,
   resolveLocale,
@@ -534,6 +535,18 @@ export const App: React.FC = () => {
   useEffect(() => {
     localStorage.setItem('kalem_update_channel', updateChannel);
   }, [updateChannel]);
+
+  const inkOverlayEnabled = useMemo(
+    () => isInkOverlayEnabled(updateChannel, buildInfo),
+    [updateChannel, buildInfo]
+  );
+
+  useEffect(() => {
+    if (!inkOverlayEnabled) {
+      setPrimaryInkActive(false);
+      setSplitInkActive(false);
+    }
+  }, [inkOverlayEnabled]);
 
   const handleToggleAutoCheckUpdates = useCallback(() => {
     setAutoCheckUpdates((v) => !v);
@@ -4697,6 +4710,7 @@ export const App: React.FC = () => {
       inkSettings,
       updateInkSettings,
       reportInkStrokeCount,
+      inkOverlayEnabled,
     }),
     [
       vault,
@@ -4725,6 +4739,7 @@ export const App: React.FC = () => {
       inkSettings,
       updateInkSettings,
       reportInkStrokeCount,
+      inkOverlayEnabled,
     ]
   );
 
