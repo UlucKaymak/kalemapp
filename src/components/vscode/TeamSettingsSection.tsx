@@ -23,7 +23,6 @@ import {
   Loader2,
   LogOut,
   RefreshCw,
-  Sparkles,
   Trash2,
   UserCheck,
   Users,
@@ -529,145 +528,77 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
 
       {/* 2. Local Identity & Members Shortcut */}
       <div className="space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="flex items-center gap-2.5">
-                <UserCheck size={14} className="text-[var(--accent)]" />
-                <span>
-                  {isEn
-                    ? 'Device Identity & Active Member'
-                    : 'Cihaz Kimliği & Aktif Üye'}
-                </span>
-              </h2>
-            </div>
-
-            <div className="py-2 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                {activeMember ? (
-                  <>
-                    <MemberAvatar
-                      member={activeMember}
-                      resolveAssetUrl={resolveAssetUrl}
-                      size="md"
-                      ring
-                    />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                          {activeMember.name}
-                        </span>
-                        <span className="text-[11px] font-mono-code text-[var(--accent)]">
-                          @{activeMember.handle}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
-                        {isEn
-                          ? 'Stored only on this device for this Vault.'
-                          : 'Yalnızca bu cihazda, bu Vault için saklanır.'}
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div className="text-xs text-[var(--text-muted)]">
-                    {activeMembers.length === 0
-                      ? isEn
-                        ? 'Add your first member from the Members page.'
-                        : 'İlk üyeyi Üyeler sayfasından ekleyin.'
-                      : isEn
-                        ? 'No active member linked to this device.'
-                        : 'Bu cihaza bağlı aktif üye yok.'}
-                  </div>
-                )}
-              </div>
-            </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2.5">
+            <UserCheck size={14} className="text-[var(--accent)]" />
+            <span>
+              {isEn
+                ? 'Device Identity & Active Member'
+                : 'Cihaz Kimliği & Aktif Üye'}
+            </span>
+          </h2>
+          <div className="flex items-center gap-2">
+            {canManageMembers && onOpenInviteMembers && (
+              <button
+                type="button"
+                onClick={onOpenInviteMembers}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-xs font-medium text-[var(--text-primary)] cursor-pointer transition"
+              >
+                <Link2 size={12} className="text-[var(--accent)]" />
+                <span>{isEn ? 'Invite by ID' : 'ID ile Davet Et'}</span>
+              </button>
+            )}
+            {onOpenMembers && (
+              <button
+                type="button"
+                onClick={() => onOpenMembers()}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
+              >
+                <span>{isEn ? 'Open Members Page' : 'Üyeler Sayfasını Aç'}</span>
+                <ArrowUpRight size={13} />
+              </button>
+            )}
           </div>
+        </div>
 
-          {/* Members Summary & Launch Card */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <h2>
-                {isEn
-                  ? `Vault Members (${activeMembers.length})`
-                  : `Vault Üyeleri (${activeMembers.length})`}
-              </h2>
-              <div className="flex items-center gap-2">
-                {canManageMembers && onOpenInviteMembers && (
-                  <button
-                    type="button"
-                    onClick={onOpenInviteMembers}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-xs font-medium text-[var(--text-primary)] cursor-pointer transition"
-                  >
-                    <Link2 size={12} className="text-[var(--accent)]" />
-                    <span>{isEn ? 'Invite by ID' : 'ID ile Davet Et'}</span>
-                  </button>
-                )}
-                {onOpenMembers && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenMembers()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
-                  >
-                    <span>{isEn ? 'Open Members Page' : 'Üyeler Sayfasını Aç'}</span>
-                    <ArrowUpRight size={13} />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {activeMembers.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {activeMembers.slice(0, 6).map((m) => {
-                  const perm = getPermissionMeta(m.permission);
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => onOpenMembers?.(m.id)}
-                      className="text-left rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 hover:border-[var(--vsc-border-strong)] px-3 py-2 flex items-center gap-2.5 transition cursor-pointer"
-                    >
-                      <MemberAvatar
-                        member={m}
-                        resolveAssetUrl={resolveAssetUrl}
-                        size="sm"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs font-medium text-[var(--text-primary)] truncate">
-                          {m.name}
-                        </div>
-                        <div className="text-[10.5px] text-[var(--text-muted)] truncate">
-                          @{m.handle}
-                          {m.role ? ` · ${m.role}` : ''}
-                        </div>
-                      </div>
-                      <span
-                        className="px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0"
-                        style={{
-                          backgroundColor: perm.badgeBg,
-                          color: perm.badgeFg,
-                        }}
-                      >
-                        {isEn ? perm.labelEn : perm.labelTr}
-                      </span>
-                    </button>
-                  );
-                })}
+        <div className="py-2 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            {activeMember ? (
+              <>
+                <MemberAvatar
+                  member={activeMember}
+                  resolveAssetUrl={resolveAssetUrl}
+                  size="md"
+                  ring
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                      {activeMember.name}
+                    </span>
+                    <span className="text-[11px] font-mono-code text-[var(--accent)]">
+                      @{activeMember.handle}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
+                    {isEn
+                      ? 'Stored only on this device for this Vault.'
+                      : 'Yalnızca bu cihazda, bu Vault için saklanır.'}
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="text-xs text-[var(--text-muted)]">
+                {activeMembers.length === 0
+                  ? isEn
+                    ? 'Add your first member from the Members page.'
+                    : 'İlk üyeyi Üyeler sayfasından ekleyin.'
+                  : isEn
+                    ? 'No active member linked to this device.'
+                    : 'Bu cihaza bağlı aktif üye yok.'}
               </div>
             )}
           </div>
-
-      {/* Architecture Note */}
-      <div className="py-2 flex items-start gap-2.5">
-        <Sparkles size={14} className="text-[var(--accent)] shrink-0 mt-0.5" />
-        <div className="space-y-1 text-[11.5px] text-[var(--text-secondary)] leading-relaxed">
-          <div className="font-semibold text-[var(--text-primary)]">
-            {isEn
-              ? 'Clean Per-Vault Member Storage'
-              : 'Vault Bazlı Temiz Üye Depolama'}
-          </div>
-          <p>
-            {isEn
-              ? 'Each Teamspace stores its member directory in .kalem/members.json with stable IDs, RBAC roles, and archive history — keeping your Markdown tree clean and compatible with local Git workflows and Yjs CRDT sync.'
-              : 'Her Teamspace üye dizinini sabit kimlikler, RBAC yetki rolleri ve arşiv geçmişiyle kendi .kalem/members.json dosyasında tutar — Markdown klasörleriniz temiz kalır ve yerel Git iş akışları ile Yjs CRDT senkronizasyonuyla tam uyumludur.'}
-          </p>
         </div>
       </div>
     </div>
