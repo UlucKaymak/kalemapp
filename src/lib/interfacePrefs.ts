@@ -16,7 +16,14 @@ export type VisibilityOption = 'show' | 'hide';
 export type TabBarActionsVisibility = 'all' | 'essential' | 'minimal';
 export type ActivityBarPosition = 'left' | 'hidden';
 export type UiDensity = 'comfortable' | 'compact';
-export type AppFontFamily = 'sans' | 'serif' | 'mono';
+export type AppFontFamily =
+  | 'sans'
+  | 'condensed'
+  | 'playful'
+  | 'dynamic'
+  | 'industrial'
+  | 'y2k'
+  | 'custom';
 
 export interface InterfacePrefs {
   newPageSlots: QuickCreateSlot[];
@@ -34,6 +41,8 @@ export interface InterfacePrefs {
   density: UiDensity;
   reduceMotion: boolean;
   appFont: AppFontFamily;
+  appDisplayFont: string;
+  appBodyFont: string;
 }
 
 export const ALL_QUICK_CREATE_SLOTS: QuickCreateSlot[] = [
@@ -63,6 +72,8 @@ export const DEFAULT_INTERFACE_PREFS: InterfacePrefs = {
   density: 'comfortable',
   reduceMotion: false,
   appFont: 'sans',
+  appDisplayFont: "'Montserrat', sans-serif",
+  appBodyFont: "'Google Sans Flex', var(--font-ui)",
 };
 
 const STORAGE_KEY = 'kalem_ui_layout_prefs';
@@ -167,9 +178,25 @@ export function sanitizeInterfacePrefs(raw: unknown): InterfacePrefs {
       : DEFAULT_INTERFACE_PREFS.reduceMotion;
 
   const appFont: AppFontFamily =
-    obj.appFont === 'sans' || obj.appFont === 'serif' || obj.appFont === 'mono'
+    obj.appFont === 'sans' ||
+    obj.appFont === 'condensed' ||
+    obj.appFont === 'playful' ||
+    obj.appFont === 'dynamic' ||
+    obj.appFont === 'industrial' ||
+    obj.appFont === 'y2k' ||
+    obj.appFont === 'custom'
       ? obj.appFont
       : DEFAULT_INTERFACE_PREFS.appFont;
+
+  const appDisplayFont =
+    typeof obj.appDisplayFont === 'string' && obj.appDisplayFont.trim()
+      ? obj.appDisplayFont
+      : DEFAULT_INTERFACE_PREFS.appDisplayFont;
+
+  const appBodyFont =
+    typeof obj.appBodyFont === 'string' && obj.appBodyFont.trim()
+      ? obj.appBodyFont
+      : DEFAULT_INTERFACE_PREFS.appBodyFont;
 
   return {
     newPageSlots,
@@ -187,6 +214,8 @@ export function sanitizeInterfacePrefs(raw: unknown): InterfacePrefs {
     density,
     reduceMotion,
     appFont,
+    appDisplayFont,
+    appBodyFont,
   };
 }
 

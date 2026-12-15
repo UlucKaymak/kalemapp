@@ -4173,7 +4173,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       }
                     });
                   }}
-                  className={`block w-full whitespace-pre-wrap break-words font-extrabold leading-[0.98] pt-[0.04em] pb-[0.12em] tracking-[-0.045em] text-[var(--text-primary)] mb-4 ${
+                  className={`terracota-display-title block w-full whitespace-pre-wrap break-words font-extrabold leading-[0.98] pt-[0.04em] pb-[0.12em] tracking-[-0.045em] text-[var(--text-primary)] mb-4 ${
                     readOnly ? '' : 'cursor-text'
                   } ${
                     compact
@@ -4250,7 +4250,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     }
                   }}
                   placeholder="New Page"
-                  className={`block w-full bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words font-extrabold leading-[0.98] pt-[0.04em] pb-[0.12em] tracking-[-0.045em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] mb-4 ${
+                  className={`terracota-display-title block w-full bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words font-extrabold leading-[0.98] pt-[0.04em] pb-[0.12em] tracking-[-0.045em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] mb-4 ${
                     compact
                       ? smallText
                         ? 'text-[32px]'

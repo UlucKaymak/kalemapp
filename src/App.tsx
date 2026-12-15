@@ -346,9 +346,14 @@ export const App: React.FC = () => {
     saveInterfacePrefs(interfacePrefs);
     const root = document.documentElement;
     root.classList.toggle('reduce-motion', Boolean(interfacePrefs.reduceMotion));
-    root.classList.remove('kalem-font-sans', 'kalem-font-serif', 'kalem-font-mono');
-    root.classList.add(`kalem-font-${interfacePrefs.appFont}`);
     root.dataset.appFont = interfacePrefs.appFont;
+    if (interfacePrefs.appFont === 'custom') {
+      root.style.setProperty('--font-display', interfacePrefs.appDisplayFont);
+      root.style.setProperty('--font-body', interfacePrefs.appBodyFont);
+    } else {
+      root.style.removeProperty('--font-display');
+      root.style.removeProperty('--font-body');
+    }
   }, [interfacePrefs]);
 
   useEffect(() => {

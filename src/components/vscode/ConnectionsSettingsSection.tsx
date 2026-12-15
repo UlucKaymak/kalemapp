@@ -16,12 +16,10 @@ export const ConnectionsSettingsSection: React.FC<
   return (
     <div className="space-y-6">
       <div>
-        <div className="flex items-center gap-2">
-          <Plug size={18} className="text-[var(--accent)]" />
-          <h2>
-            Connections
-          </h2>
-        </div>
+        <h2 className="flex items-center gap-2.5">
+          <Plug size={18} className="text-[var(--accent)] shrink-0" />
+          <span>Connections</span>
+        </h2>
         <p className="text-xs text-[var(--text-muted)] mt-1">
           {isEn
             ? 'Connect external calendars, apps, and services to your Kalemlique workspace.'

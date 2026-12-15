@@ -72,6 +72,8 @@ import {
   Calendar,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   FileCode2,
   FolderOpen,
   Globe,
@@ -612,7 +614,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="shrink-0 px-6 lg:px-10 pt-6 pb-4 border-b border-[var(--vsc-border)]">
         <div className="max-w-[1360px] w-full mx-auto">
           <div className="flex items-center justify-between gap-3 mb-4">
-            <h1 className="text-[40px] sm:text-[48px] font-extrabold leading-[0.98] tracking-[-0.045em] text-[var(--text-primary)]">
+            <h1 className="terracota-display-title text-[40px] sm:text-[48px] font-extrabold leading-[0.98] tracking-[-0.045em] text-[var(--text-primary)]">
               {t('settings.title')}
             </h1>
           </div>
@@ -866,44 +868,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         >
                           <Icon size={12} />
                           <span>{label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-4 py-2.5">
-                  <div className="min-w-0">
-                    <div className="text-[14.5px] font-semibold text-[var(--text-primary)]">
-                      {isEn ? 'App Font' : 'Uygulama Yazı Tipi'}
-                    </div>
-                    <div className="text-[13px] text-[var(--text-secondary)] mt-0.5 leading-snug">
-                      {isEn
-                        ? 'Choose the typography used across notes, bases, canvas, and settings.'
-                        : 'Notlar, baseler, canvas ve ayarlar genelinde kullanılacak yazı tipini seçin.'}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1 p-1 rounded-md bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] shrink-0">
-                    {(
-                      [
-                        { id: 'sans', label: isEn ? 'Default' : 'Varsayılan', cls: 'kalem-font-sans' },
-                        { id: 'serif', label: 'Serif', cls: 'kalem-font-serif' },
-                        { id: 'mono', label: 'Mono', cls: 'kalem-font-mono' },
-                      ] as const
-                    ).map((f) => {
-                      const active = interfacePrefs.appFont === f.id;
-                      return (
-                        <button
-                          key={f.id}
-                          type="button"
-                          onClick={() => onChangeInterfacePrefs({ appFont: f.id })}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] text-[12px] cursor-pointer ${f.cls} ${
-                            active
-                              ? 'bg-[var(--vsc-tab-active)] text-[var(--text-primary)] font-semibold shadow-sm'
-                              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                          }`}
-                        >
-                          {f.label}
                         </button>
                       );
                     })}
@@ -1191,6 +1155,233 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     />
                   </div>
                 )}
+
+                <div className="space-y-2.5 pt-2">
+                  <div className="min-w-0">
+                    <div className="text-[14.5px] font-semibold text-[var(--text-primary)]">
+                      {isEn ? 'Font Pairing' : 'Yazı Tipi Eşleşmesi'}
+                    </div>
+                    <div className="text-[13px] text-[var(--text-secondary)] mt-0.5 leading-snug">
+                      {isEn
+                        ? 'Pair contrasting display headings and body fonts across notes, bases, canvas, and settings.'
+                        : 'Notlar, baseler, canvas ve ayarlar genelinde başlık ve gövde yazı tipi eşleşmesini seçin.'}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {(
+                      [
+                        {
+                          id: 'sans',
+                          label: isEn ? 'Default' : 'Varsayılan',
+                          displayFont: "'Montserrat', sans-serif",
+                          bodyFont: "'Google Sans Flex', var(--font-ui)",
+                          weight: 900,
+                          uppercase: false,
+                        },
+                        {
+                          id: 'condensed',
+                          label: 'Condensed',
+                          displayFont: "'Teko', sans-serif",
+                          bodyFont: "'Libre Baskerville', Georgia, serif",
+                          weight: 700,
+                          uppercase: true,
+                        },
+                        {
+                          id: 'playful',
+                          label: 'Extended',
+                          displayFont: "'Syncopate', sans-serif",
+                          bodyFont: "'Google Sans Flex', var(--font-ui)",
+                          weight: 700,
+                          uppercase: true,
+                        },
+                        {
+                          id: 'dynamic',
+                          label: 'Dynamic',
+                          displayFont: "'Racing Sans One', sans-serif",
+                          bodyFont: "'Libre Baskerville', Georgia, serif",
+                          weight: 400,
+                          uppercase: false,
+                        },
+                        {
+                          id: 'industrial',
+                          label: 'Industrial',
+                          displayFont: "'Saira Extra Condensed', sans-serif",
+                          bodyFont: "'IBM Plex Mono', monospace",
+                          weight: 900,
+                          uppercase: true,
+                        },
+                        {
+                          id: 'y2k',
+                          label: 'Y2K',
+                          displayFont: "'Tomorrow', sans-serif",
+                          bodyFont: "'Google Sans Flex', var(--font-ui)",
+                          weight: 900,
+                          uppercase: false,
+                        },
+                      ] as const
+                    ).map((f) => {
+                      const active = interfacePrefs.appFont === f.id;
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => onChangeInterfacePrefs({ appFont: f.id })}
+                          className={`flex flex-col items-start gap-1 px-3.5 py-3 rounded-[2px] border text-left cursor-pointer ${
+                            active
+                              ? 'border-[var(--accent)] bg-[var(--vsc-hover)] text-[var(--text-primary)]'
+                              : 'border-[var(--vsc-border-strong)] bg-transparent hover:bg-[var(--vsc-hover)]/60 text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          <span
+                            style={{
+                              fontFamily: f.displayFont,
+                              fontWeight: f.weight,
+                              textTransform: f.uppercase ? 'uppercase' : 'none',
+                            }}
+                            className="text-[26px] leading-[1.02] tracking-[-0.03em] text-[var(--text-primary)]"
+                          >
+                            Kalemlique
+                          </span>
+                          <span
+                            style={{ fontFamily: f.bodyFont }}
+                            className="text-[13px] text-[var(--text-secondary)] leading-snug"
+                          >
+                            Local first note taking
+                          </span>
+                          <span className="mt-1 text-[10.5px] font-mono-code uppercase tracking-wider text-[var(--text-muted)]">
+                            {f.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onChangeInterfacePrefs({ appFont: 'custom' })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onChangeInterfacePrefs({ appFont: 'custom' });
+                      }
+                    }}
+                    className={`flex flex-col items-start gap-2 px-3.5 py-3 rounded-[2px] border text-left cursor-pointer ${
+                      interfacePrefs.appFont === 'custom'
+                        ? 'border-[var(--accent)] bg-[var(--vsc-hover)] text-[var(--text-primary)]'
+                        : 'border-[var(--vsc-border-strong)] bg-transparent hover:bg-[var(--vsc-hover)]/60 text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    <div className="flex flex-col items-start gap-1 w-full">
+                      <span
+                        style={{
+                          fontFamily: interfacePrefs.appDisplayFont,
+                          fontWeight: 900,
+                        }}
+                        className="text-[26px] leading-[1.02] tracking-[-0.03em] text-[var(--text-primary)]"
+                      >
+                        Kalemlique
+                      </span>
+                      <span
+                        style={{ fontFamily: interfacePrefs.appBodyFont }}
+                        className="text-[13px] text-[var(--text-secondary)] leading-snug"
+                      >
+                        Local first note taking
+                      </span>
+                    </div>
+                    <div
+                      className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full pt-1"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {(
+                        [
+                          {
+                            kind: 'header',
+                            title: isEn ? 'Header' : 'Başlık',
+                            value: interfacePrefs.appDisplayFont,
+                            options: [
+                              { value: "'Montserrat', sans-serif", label: 'Montserrat' },
+                              { value: "'Teko', sans-serif", label: 'Teko' },
+                              { value: "'Syncopate', sans-serif", label: 'Syncopate' },
+                              { value: "'Racing Sans One', sans-serif", label: 'Racing Sans One' },
+                              { value: "'Saira Extra Condensed', sans-serif", label: 'Saira Extra Condensed' },
+                              { value: "'Tomorrow', sans-serif", label: 'Tomorrow' },
+                              { value: "'Goldman', sans-serif", label: 'Goldman' },
+                              { value: "'Big Shoulders Display', sans-serif", label: 'Big Shoulders Display' },
+                              { value: "'Barlow Condensed', sans-serif", label: 'Barlow Condensed' },
+                              { value: "'Antonio', sans-serif", label: 'Antonio' },
+                              { value: "'Dela Gothic One', sans-serif", label: 'Dela Gothic One' },
+                            ],
+                            onSelect: (val: string) =>
+                              onChangeInterfacePrefs({
+                                appFont: 'custom',
+                                appDisplayFont: val,
+                              }),
+                          },
+                          {
+                            kind: 'content',
+                            title: isEn ? 'Content' : 'İçerik',
+                            value: interfacePrefs.appBodyFont,
+                            options: [
+                              { value: "'Google Sans Flex', var(--font-ui)", label: 'Google Sans Flex' },
+                              { value: "'Inter', sans-serif", label: 'Inter' },
+                              { value: "'Libre Baskerville', Georgia, serif", label: 'Libre Baskerville' },
+                              { value: "'Source Serif 4', Georgia, serif", label: 'Source Serif 4' },
+                              { value: "'IBM Plex Mono', monospace", label: 'IBM Plex Mono' },
+                            ],
+                            onSelect: (val: string) =>
+                              onChangeInterfacePrefs({
+                                appFont: 'custom',
+                                appBodyFont: val,
+                              }),
+                          },
+                        ] as const
+                      ).map((stepper) => {
+                        const idx = Math.max(
+                          0,
+                          stepper.options.findIndex((o) => o.value === stepper.value)
+                        );
+                        const current = stepper.options[idx];
+                        const step = (delta: number) => {
+                          const next =
+                            (idx + delta + stepper.options.length) %
+                            stepper.options.length;
+                          stepper.onSelect(stepper.options[next].value);
+                        };
+                        return (
+                          <div key={stepper.kind} className="space-y-1">
+                            <div className="text-[10.5px] font-mono-code uppercase tracking-wider text-[var(--text-muted)]">
+                              {stepper.title}
+                            </div>
+                            <div className="flex items-center justify-between gap-1 h-8 px-1 rounded-[2px] border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)]/70">
+                              <button
+                                type="button"
+                                onClick={() => step(-1)}
+                                aria-label={`Previous ${stepper.title}`}
+                                className="p-1 rounded-[2px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer"
+                              >
+                                <ChevronLeft size={14} />
+                              </button>
+                              <span className="text-[12px] font-medium text-[var(--text-primary)] truncate px-1">
+                                {current.label}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => step(1)}
+                                aria-label={`Next ${stepper.title}`}
+                                className="p-1 rounded-[2px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer"
+                              >
+                                <ChevronRight size={14} />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <span className="text-[10.5px] font-mono-code uppercase tracking-wider text-[var(--text-muted)]">
+                      {isEn ? 'Custom' : 'Özel'}
+                    </span>
+                  </div>
+                </div>
               </div>
               )}
 

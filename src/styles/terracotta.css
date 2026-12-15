@@ -5,6 +5,8 @@
   --font-kalem-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Display', 'Segoe UI', Helvetica, 'Inter', Arial, sans-serif;
   --font-kalem-serif: 'Source Serif 4', Lyon-Text, Georgia, ui-serif, Cambria, 'Times New Roman', serif;
   --font-mono: 'IBM Plex Mono', 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-display: 'Montserrat', var(--font-kalem-sans);
+  --font-body: 'Google Sans Flex', var(--font-ui);
 }
 
 :root,
@@ -360,7 +362,7 @@ body,
   padding: 0;
   background-color: var(--vsc-editor-bg);
   color: var(--text-primary);
-  font-family: var(--font-ui);
+  font-family: var(--font-body);
   font-optical-sizing: auto;
   font-feature-settings: 'cv02' 1, 'cv03' 1, 'cv04' 1, 'cv11' 1;
   -webkit-font-smoothing: antialiased;
@@ -438,17 +440,119 @@ body,
   font-family: var(--font-mono);
 }
 
-html[data-app-font='sans'] body {
-  font-family: var(--font-kalem-sans);
+/* Poster Font Pairings */
+html[data-app-font='sans'] {
+  --font-display: 'Montserrat', var(--font-kalem-sans);
+  --font-body: 'Google Sans Flex', var(--font-ui);
 }
 
-html[data-app-font='serif'] body {
-  font-family: var(--font-kalem-serif);
-  font-optical-sizing: auto;
+html[data-app-font='condensed'] {
+  --font-display: 'Teko', sans-serif;
+  --font-body: 'Libre Baskerville', Georgia, serif;
 }
 
-html[data-app-font='mono'] body {
-  font-family: var(--font-mono);
+html[data-app-font='playful'] {
+  --font-display: 'Syncopate', sans-serif;
+  --font-body: 'Google Sans Flex', var(--font-ui);
+}
+
+html[data-app-font='dynamic'] {
+  --font-display: 'Racing Sans One', sans-serif;
+  --font-body: 'Libre Baskerville', Georgia, serif;
+}
+
+html[data-app-font='industrial'] {
+  --font-display: 'Saira Extra Condensed', sans-serif;
+  --font-body: 'IBM Plex Mono', monospace;
+}
+
+html[data-app-font='y2k'] {
+  --font-display: 'Tomorrow', sans-serif;
+  --font-body: 'Google Sans Flex', var(--font-ui);
+}
+
+.terracota-display-title,
+.terracota-editor .ProseMirror h1,
+.terracota-editor .ProseMirror h2,
+.terracota-editor .ProseMirror h3,
+.terracota-settings-doc h1,
+.terracota-settings-doc h2,
+.terracota-settings-doc h3,
+.terracota-canvas-richtext h1,
+.terracota-canvas-richtext h2,
+.terracota-canvas-richtext h3 {
+  font-family: var(--font-display);
+}
+
+html[data-app-font='condensed'] .terracota-display-title,
+html[data-app-font='condensed'] .terracota-editor .ProseMirror h1,
+html[data-app-font='condensed'] .terracota-editor .ProseMirror h2,
+html[data-app-font='condensed'] .terracota-settings-doc h1,
+html[data-app-font='condensed'] .terracota-settings-doc h2,
+html[data-app-font='condensed'] .terracota-canvas-richtext h1,
+html[data-app-font='condensed'] .terracota-canvas-richtext h2 {
+  text-transform: uppercase;
+  font-weight: 700;
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+}
+
+html[data-app-font='industrial'] .terracota-display-title,
+html[data-app-font='industrial'] .terracota-editor .ProseMirror h1,
+html[data-app-font='industrial'] .terracota-editor .ProseMirror h2,
+html[data-app-font='industrial'] .terracota-settings-doc h1,
+html[data-app-font='industrial'] .terracota-settings-doc h2,
+html[data-app-font='industrial'] .terracota-canvas-richtext h1,
+html[data-app-font='industrial'] .terracota-canvas-richtext h2 {
+  text-transform: uppercase;
+  font-weight: 900;
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+}
+
+html[data-app-font='sans'] .terracota-display-title,
+html[data-app-font='sans'] .terracota-editor .ProseMirror h1,
+html[data-app-font='sans'] .terracota-editor .ProseMirror h2,
+html[data-app-font='sans'] .terracota-settings-doc h1,
+html[data-app-font='sans'] .terracota-settings-doc h2,
+html[data-app-font='sans'] .terracota-canvas-richtext h1,
+html[data-app-font='sans'] .terracota-canvas-richtext h2,
+html[data-app-font='y2k'] .terracota-display-title,
+html[data-app-font='y2k'] .terracota-editor .ProseMirror h1,
+html[data-app-font='y2k'] .terracota-editor .ProseMirror h2,
+html[data-app-font='y2k'] .terracota-settings-doc h1,
+html[data-app-font='y2k'] .terracota-settings-doc h2,
+html[data-app-font='y2k'] .terracota-canvas-richtext h1,
+html[data-app-font='y2k'] .terracota-canvas-richtext h2,
+html[data-app-font='custom'] .terracota-display-title,
+html[data-app-font='custom'] .terracota-editor .ProseMirror h1,
+html[data-app-font='custom'] .terracota-editor .ProseMirror h2,
+html[data-app-font='custom'] .terracota-settings-doc h1,
+html[data-app-font='custom'] .terracota-settings-doc h2,
+html[data-app-font='custom'] .terracota-canvas-richtext h1,
+html[data-app-font='custom'] .terracota-canvas-richtext h2 {
+  font-weight: 900;
+}
+
+html[data-app-font='playful'] .terracota-display-title,
+html[data-app-font='playful'] .terracota-editor .ProseMirror h1,
+html[data-app-font='playful'] .terracota-editor .ProseMirror h2,
+html[data-app-font='playful'] .terracota-settings-doc h1,
+html[data-app-font='playful'] .terracota-settings-doc h2,
+html[data-app-font='playful'] .terracota-canvas-richtext h1,
+html[data-app-font='playful'] .terracota-canvas-richtext h2 {
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.terracota-editor .ProseMirror h1,
+.terracota-editor .ProseMirror h2,
+.terracota-settings-doc h1,
+.terracota-settings-doc h2,
+.terracota-canvas-richtext h1,
+.terracota-canvas-richtext h2 {
+  font-family: var(--font-display);
 }
 
 .terracota-editor .ProseMirror {
@@ -567,6 +671,7 @@ html[data-app-font='mono'] body {
   line-height: 1.56;
   letter-spacing: -0.002em;
   color: var(--text-primary);
+  padding-left: 28px;
 }
 
 .terracota-settings-doc h1 {
@@ -579,12 +684,20 @@ html[data-app-font='mono'] body {
 }
 
 .terracota-settings-doc h2 {
+  position: relative;
   font-size: 2.05em;
   font-weight: 750;
   line-height: 1.06;
   letter-spacing: -0.032em;
   margin: 0.9em 0 0.25em 0;
   color: var(--text-primary);
+}
+
+.terracota-settings-doc h2 > svg:first-child {
+  position: absolute;
+  left: -28px;
+  top: 0.53em;
+  transform: translateY(-50%);
 }
 
 .terracota-settings-doc h3 {

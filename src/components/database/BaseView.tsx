@@ -981,7 +981,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         }
                       }}
                       placeholder={isEn ? 'Base name...' : 'Base adı...'}
-                      className="block w-full bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words text-[40px] sm:text-[48px] font-extrabold tracking-[-0.045em] leading-[0.98] pt-[0.04em] pb-[0.12em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                      className="terracota-display-title block w-full bg-transparent border-none outline-none resize-none overflow-hidden whitespace-pre-wrap break-words text-[40px] sm:text-[48px] font-extrabold tracking-[-0.045em] leading-[0.98] pt-[0.04em] pb-[0.12em] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
                     />
                     <input
                       type="text"
