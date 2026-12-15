@@ -689,7 +689,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           })}
         </nav>
 
-        <div className="flex-1 overflow-y-auto pr-2">
+        <div className="flex-1 overflow-y-auto px-1.5 pr-2">
           <div className="terracota-settings-doc max-w-[820px] space-y-6 pb-16">
           {q && totalSearchMatches === 0 ? (
             <div className="flex flex-col items-center justify-center py-14 px-4 text-center rounded-lg border border-dashed border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)]/40">
