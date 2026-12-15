@@ -219,16 +219,45 @@ Vault klasörünüz sıradan dosyalardan oluşur ve çevrimdışı çalışırke
 
 ## Editör ve Bilgi Ağı
 
-- **Blok Editör:** \`/\` komut menüsüyle blok ekleyin, sol kenardaki \`⋮⋮\` tutamacıyla blokları ve bağımsız liste maddelerini sürükleyip sıralayın veya dönüştürün.
-- **Çift Yönlü Bağlantılar:** \`[[Not Adı]]\` ile kurduğunuz bağlantılar otomatik olarak geri bağlantılara (Backlinks) işlenir; bir notu yeniden adlandırdığınızda ona giden tüm bağlantılar otomatik güncellenir.
-- **Etiketler & Bahsetmeler:** Satır içi etiketler (\`#etiket\`) ve \`@\` menüsüyle tarih, Base veya ekip üyesi referansları ekleyin.
+### Blok Editör
+
+Herhangi bir satırda \`/\` yazarak başlık, callout, toggle, tablo veya gömülü Base ekleyin; sol kenardaki \`⋮⋮\` tutamacıyla blokları ve bağımsız liste maddelerini sürükleyip sıralayın, renklendirin veya dönüştürün.
+
+### Çift Yönlü Bağlantılar, Etiketler & Bahsetmeler
+
+- **Wikilink (\`[[Not Adı]]\`):** Otomatik olarak Geri Bağlantılar (Backlinks) oluşturur; bir notu yeniden adlandırdığınızda ona giden tüm bağlantılar vault genelinde otomatik güncellenir.
+- **Etiketler & Bahsetmeler:** Satır içi \`#etiket\` kullanın ve \`@\` yazarak tarih, Base veya ekip üyesi referansları ekleyin.
 - **Graph View (\`⌘G\`):** Tüm Vault'un veya aktif notun bağlantı haritasını etkileşimli olarak keşfedin.
 
 ## Bases, Canvas ve Kalem Modu
 
-- **Bases (\`.base\`):** Aynı klasördeki veya tüm Vault'taki notları **Tablo, Pano, Galeri, Liste ve Takvim** görünümlerinde yönetin. Filtre, sıralama, gruplama, \`Relation\`, \`Rollup\` ve formül sütunlarıyla verinizi yapılandırın; dilediğiniz Base görünümünü notların içine gömün.
-- **Sonsuz Canvas (\`.canvas\`):** Kartlar, yapışkan notlar, diyagram şekilleri, çerçeveler, ok bağlantıları ve canlı Vault notlarıyla fikirlerinizi görsel olarak düzenleyin.
-- **Kalem Modu (\`⇧⌘D\`):** Not, Base, Canvas veya Graph fark etmeksizin herhangi bir görünüm üzerinde serbest el çizimi ve fosforlu işaretleme yapın. Çizimler \`.md\` dosyalarınıza dokunmadan \`.kalem/ink/\` altında ayrı saklanır.
+### Bases (\`.base\`)
+
+Aynı klasördeki veya tüm Vault'taki notları **Tablo, Pano, Galeri, Liste ve Takvim** görünümlerinde yönetin. Filtre, sıralama, gruplama, \`Relation\`, \`Rollup\` ve formül sütunlarıyla verinizi yapılandırın; dilediğiniz Base görünümünü notların içine gömün.
+
+### Sonsuz Canvas (\`.canvas\`)
+
+Kartlar, yapışkan notlar, diyagram şekilleri, çerçeveler, ok bağlantıları ve canlı Vault notlarıyla fikirlerinizi sonsuz bir tahtada düzenleyin.
+
+### Kalem Modu (\`⇧⌘D\`)
+
+Not, Base, Canvas veya Graph fark etmeksizin herhangi bir görünüm üzerinde serbest el çizimi ve fosforlu işaretleme yapın. Çizimler \`.md\` dosyalarınıza dokunmadan \`.kalem/ink/\` altında ayrı saklanır.
+
+## Note Inspector
+
+Yazarken sağ taraftaki **Note Inspector** panelini açık tutarak aktif sayfanızın tüm bağlamını sayfanızdan kopmadan görün:
+
+### Bağlantılar & Mini Yerel Graph
+
+Gelen **Geri Bağlantıları (Backlinks)**, giden bağlantıları ve etkileşimli **Mini Yerel Graph** görünümünü inceleyin; **Bağlanmamış Bahsetmeleri** tek tıkla \`[[Wikilink]]\` bağlantısına dönüştürün.
+
+### Tıklanabilir İçindekiler (Outline)
+
+Uzun belgelerde canlı başlık ağacı üzerinden istediğiniz bölüme anında atlayın.
+
+### Bilgi & Ekler (Info & Assets)
+
+Kelime sayısı, tarihler, etiketler ve sayfaya bağlı yerel \`_assets/\` dosyalarını tek bakışta takip edin.
 
 ## Ekip Çalışma Alanları (Teamspaces)
 
@@ -241,7 +270,7 @@ Vault klasörünüz sıradan dosyalardan oluşur ve çevrimdışı çalışırke
 
 - **Çoklu Sekme & Split View (\`⌘⌥\\\`):** Sekmeleri yan yana bölerek iki belgeyi aynı anda inceleyin.
 - **Side Peek:** Bağlantılara yan panelden hızlıca göz atın; aktif sayfanızdan kopmadan düzenleyin.
-- **Sağ Denetçi & Alt Panel (\`⌘J\`):** Geri bağlantılar, sayfa içi başlıklar (Outline), Vault genelindeki görevler, hızlı karalama alanı ve Vault sağlığı kontrolleri her zaman elinizin altındadır.
+- **Alt Panel (\`⌘J\`):** Vault genelindeki görevler, hızlı karalama alanı ve Vault sağlığı kontrolleri her zaman elinizin altındadır.
 
 ---
 
@@ -434,16 +463,45 @@ Your vault is a plain folder on disk that stays fast even completely offline:
 
 ## Block Editor & Knowledge Graph
 
-- **Block Editor:** Type \`/\` to insert blocks, and use the left \`⋮⋮\` drag handle to reorder, color, or transform paragraphs and independent list items.
-- **Bidirectional Links:** Links created with \`[[Note Name]]\` automatically populate Backlinks, and renaming a note updates all links pointing to it across your vault.
-- **Tags & Mentions:** Organize with inline tags (\`#tag\`) and use \`@\` to insert dates, Bases, or team members.
+### Block Editor
+
+Type \`/\` anywhere to insert headings, callouts, toggles, tables, or embedded Bases—and grab the left \`⋮⋮\` drag handle to reorder, color, or transform blocks and list items.
+
+### Bidirectional Links, Tags & Mentions
+
+- **Wikilinks (\`[[Note Name]]\`):** Automatically populate Backlinks, and renaming a note updates every link pointing to it across your vault.
+- **Tags & Mentions:** Organize with inline \`#tag\` labels and type \`@\` to reference dates, Bases, or team members.
 - **Graph View (\`⌘G\`):** Explore global or local note connections interactively.
 
 ## Bases, Canvas & Ink Mode
 
-- **Bases (\`.base\`):** View notes in a folder or across your entire vault as a **Table, Board, Gallery, List, or Calendar** with filters, sorting, grouping, \`Relation\`, \`Rollup\`, and formulas—or embed a live Base directly inside any note.
-- **Infinite Canvas (\`.canvas\`):** Arrange cards, sticky notes, shapes, frames, connectors, and live Vault notes on an infinite board.
-- **Ink Mode (\`⇧⌘D\`):** Sketch and highlight over any note, Base, Canvas, or Graph view. Drawings are stored cleanly in \`.kalem/ink/\` without modifying your Markdown files.
+### Bases (\`.base\`)
+
+Turn any folder or your entire vault into a **Table, Board, Gallery, List, or Calendar** with filters, sorting, grouping, \`Relation\`, \`Rollup\`, and formulas—or embed a live Base directly inside any note.
+
+### Infinite Canvas (\`.canvas\`)
+
+Arrange cards, sticky notes, shapes, frames, connectors, and live Vault notes on an infinite visual board.
+
+### Ink Mode (\`⇧⌘D\`)
+
+Sketch and highlight over any note, Base, Canvas, or Graph view. Drawings are stored cleanly in \`.kalem/ink/\` without touching your Markdown files.
+
+## Note Inspector
+
+Keep the right-side **Note Inspector** open while you write to see the full context of your active page without leaving it:
+
+### Links & Mini Local Graph
+
+Inspect incoming **Backlinks**, **Outgoing Links**, and an interactive **Mini Local Graph**—plus spot **Unlinked Mentions** and convert them into \`[[Wikilinks]]\` with one click.
+
+### Clickable Outline
+
+Jump straight to any heading in long documents with a live, synced table of contents.
+
+### Info & Assets
+
+Track word counts, timestamps, tags, and local \`_assets/\` attachments at a glance.
 
 ## Local-First Teamspaces
 
@@ -456,7 +514,7 @@ Convert any vault into a Team Vault or join via Teamspace ID from **Settings →
 
 - **Tabs & Split View (\`⌘⌥\\\`):** Open multiple documents and work side by side.
 - **Side Peek:** Preview and edit linked notes in a slide-over panel without leaving your current page.
-- **Right Inspector & Bottom Panel (\`⌘J\`):** Keep Backlinks, Outline, vault-wide Tasks, Scratchpad, and Vault Health one click away.
+- **Bottom Panel (\`⌘J\`):** Keep vault-wide Tasks, Scratchpad, and Vault Health one click away.
 
 ---
 
