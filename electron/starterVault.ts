@@ -206,7 +206,7 @@ created: ${created}
 coverPosition: 50
 ---
 
-**Kalemlique**, notlarınız, veritabanlarınız ve görsel panolarınız için sade ve yerel öncelikli bir çalışma alanıdır. Her şey doğrudan kendi diskinizde durur—hızlı, çevrimdışı çalışmaya hazır ve tamamen size ait.
+**Kalemlique**, işleri "fazla basit" tutmak yerine çok yönlü, birbiriyle konuşan ve hem size hem de verilerinize sıkı sıkıya bağlı kalacak şekilde tasarlanmış yerel öncelikli bir çalışma alanıdır. Notlarınız, veritabanlarınız ve görsel panolarınız doğrudan kendi diskinizde yaşar (olması gerektiği gibi).
 
 ## Yerel Dosya Yapısı
 
@@ -450,7 +450,7 @@ created: ${created}
 coverPosition: 50
 ---
 
-**Kalemlique** is a local-first workspace built to keep things simple. Your notes, databases, and visual boards live directly on your disk—fast, offline-ready, and yours to own.
+**Kalemlique** is a local-first workspace built to keep things delightfully un-simple—versatile, deeply connected, and wired straight to both you and your data. Your notes, databases, and visual boards live right on your disk (where they actually belong).
 
 ## Local File Architecture
 
