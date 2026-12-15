@@ -438,6 +438,19 @@ body,
   font-family: var(--font-mono);
 }
 
+html[data-app-font='sans'] body {
+  font-family: var(--font-notion-sans);
+}
+
+html[data-app-font='serif'] body {
+  font-family: var(--font-notion-serif);
+  font-optical-sizing: auto;
+}
+
+html[data-app-font='mono'] body {
+  font-family: var(--font-mono);
+}
+
 .terracota-editor .ProseMirror {
   outline: none;
   min-height: 440px;

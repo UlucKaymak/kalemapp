@@ -16,6 +16,7 @@ export type VisibilityOption = 'show' | 'hide';
 export type TabBarActionsVisibility = 'all' | 'essential' | 'minimal';
 export type ActivityBarPosition = 'left' | 'hidden';
 export type UiDensity = 'comfortable' | 'compact';
+export type AppFontFamily = 'sans' | 'serif' | 'mono';
 
 export interface InterfacePrefs {
   newPageSlots: QuickCreateSlot[];
@@ -32,6 +33,7 @@ export interface InterfacePrefs {
   activityBar: ActivityBarPosition;
   density: UiDensity;
   reduceMotion: boolean;
+  appFont: AppFontFamily;
 }
 
 export const ALL_QUICK_CREATE_SLOTS: QuickCreateSlot[] = [
@@ -60,6 +62,7 @@ export const DEFAULT_INTERFACE_PREFS: InterfacePrefs = {
   activityBar: 'left',
   density: 'comfortable',
   reduceMotion: false,
+  appFont: 'sans',
 };
 
 const STORAGE_KEY = 'kalem_ui_layout_prefs';
@@ -163,6 +166,11 @@ export function sanitizeInterfacePrefs(raw: unknown): InterfacePrefs {
       ? obj.reduceMotion
       : DEFAULT_INTERFACE_PREFS.reduceMotion;
 
+  const appFont: AppFontFamily =
+    obj.appFont === 'sans' || obj.appFont === 'serif' || obj.appFont === 'mono'
+      ? obj.appFont
+      : DEFAULT_INTERFACE_PREFS.appFont;
+
   return {
     newPageSlots,
     newCanvasSlots,
@@ -178,6 +186,7 @@ export function sanitizeInterfacePrefs(raw: unknown): InterfacePrefs {
     activityBar,
     density,
     reduceMotion,
+    appFont,
   };
 }
 

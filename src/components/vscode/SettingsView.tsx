@@ -872,6 +872,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 </div>
 
+                <div className="flex items-center justify-between gap-4 py-2.5">
+                  <div className="min-w-0">
+                    <div className="text-[14.5px] font-semibold text-[var(--text-primary)]">
+                      {isEn ? 'App Font' : 'Uygulama Yazı Tipi'}
+                    </div>
+                    <div className="text-[13px] text-[var(--text-secondary)] mt-0.5 leading-snug">
+                      {isEn
+                        ? 'Choose the typography used across notes, bases, canvas, and settings.'
+                        : 'Notlar, baseler, canvas ve ayarlar genelinde kullanılacak yazı tipini seçin.'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 p-1 rounded-md bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border-strong)] shrink-0">
+                    {(
+                      [
+                        { id: 'sans', label: isEn ? 'Default' : 'Varsayılan', cls: 'notion-font-sans' },
+                        { id: 'serif', label: 'Serif', cls: 'notion-font-serif' },
+                        { id: 'mono', label: 'Mono', cls: 'notion-font-mono' },
+                      ] as const
+                    ).map((f) => {
+                      const active = interfacePrefs.appFont === f.id;
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => onChangeInterfacePrefs({ appFont: f.id })}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] text-[12px] cursor-pointer ${f.cls} ${
+                            active
+                              ? 'bg-[var(--vsc-tab-active)] text-[var(--text-primary)] font-semibold shadow-sm'
+                              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <SettingToggleRow
                   title={locale === 'en' ? 'Reduce Motion' : 'Azaltılmış Hareket'}
                   description={

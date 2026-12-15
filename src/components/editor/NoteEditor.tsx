@@ -200,7 +200,7 @@ interface NoteEditorProps {
   onSelectTag?: (tag: string) => void;
 }
 
-type NotionFont = 'sans' | 'serif' | 'mono';
+type SelectionBubbleType = never;
 
 interface TriggerState {
   type: 'slash' | 'wikilink' | 'mention' | 'tag';
@@ -308,19 +308,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const blockMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Notion page style preferences (persisted)
-  const [notionFont, setNotionFont] = useState<NotionFont>(() => {
-    const saved = localStorage.getItem('terracota_notion_font');
-    return saved === 'serif' || saved === 'mono' || saved === 'sans' ? saved : 'sans';
-  });
   const [fullWidth, setFullWidth] = useState(() => localStorage.getItem('terracota_full_width') === 'true');
   const [smallText, setSmallText] = useState(() => localStorage.getItem('terracota_small_text') === 'true');
   const [hideProperties, setHideProperties] = useState(
     () => localStorage.getItem('terracota_hide_properties') === 'true'
   );
-
-  useEffect(() => {
-    localStorage.setItem('terracota_notion_font', notionFont);
-  }, [notionFont]);
 
   useEffect(() => {
     localStorage.setItem('terracota_full_width', String(fullWidth));
@@ -1963,7 +1955,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     onResize();
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
-  }, [editor, fullWidth, compact, smallText, notionFont, syncActiveTableOverlay]);
+  }, [editor, fullWidth, compact, smallText, syncActiveTableOverlay]);
 
   // Handle Rich <-> Source mode transitions driven by VS Code TabBar
   useEffect(() => {
@@ -2075,7 +2067,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   useLayoutEffect(() => {
     syncTitleHeight();
-  }, [titleInput, titleFocused, notionFont, fullWidth, compact, smallText, mode, syncTitleHeight]);
+  }, [titleInput, titleFocused, fullWidth, compact, smallText, mode, syncTitleHeight]);
 
   useEffect(() => {
     const el = titleInputRef.current;
@@ -3433,18 +3425,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     closeBlockMenu();
   };
 
-  const fontClass =
-    notionFont === 'serif'
-      ? 'notion-font-serif'
-      : notionFont === 'mono'
-        ? 'notion-font-mono'
-        : 'notion-font-sans';
-
   return (
     <div
       ref={editorRootRef}
       data-note-editor-root="true"
-      className={`flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--vsc-editor-bg)] relative ${fontClass}`}
+      className="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[var(--vsc-editor-bg)] relative"
     >
       {/* Notion-style Floating Find in Page Bar (Cmd/Ctrl + F) */}
       {findOpen && (
@@ -3561,41 +3546,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
               {showPageMenu && (
                 <div
-                  className="absolute right-0 top-8 w-60 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-3 text-xs space-y-3 z-40"
+                  className="absolute right-0 top-8 w-60 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-3 text-xs space-y-2 z-40"
                   style={{ boxShadow: 'var(--shadow-lg)' }}
                 >
-                  <div>
-                    <div className="text-[11px] font-medium text-[var(--text-muted)] mb-2">
-                      {isEn ? 'Font' : 'Yazı Tipi'}
-                    </div>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {(
-                        [
-                          { id: 'sans', label: isEn ? 'Default' : 'Varsayılan', cls: 'notion-font-sans' },
-                          { id: 'serif', label: 'Serif', cls: 'notion-font-serif' },
-                          { id: 'mono', label: 'Mono', cls: 'notion-font-mono' },
-                        ] as const
-                      ).map((f) => (
-                        <button
-                          key={f.id}
-                          type="button"
-                          onClick={() => setNotionFont(f.id)}
-                          className={`py-2 rounded-lg border flex flex-col items-center gap-0.5 cursor-pointer transition ${
-                            notionFont === f.id
-                              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                              : 'border-[var(--vsc-border)] hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)]'
-                          }`}
-                        >
-                          <span className={`text-lg font-semibold leading-none ${f.cls}`}>
-                            Ag
-                          </span>
-                          <span className="text-[10px]">{f.label}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="border-t border-[var(--vsc-border)] pt-2.5 space-y-2">
+                  <div className="space-y-2">
                     <button
                       type="button"
                       role="switch"

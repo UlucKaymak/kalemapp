@@ -344,10 +344,11 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     saveInterfacePrefs(interfacePrefs);
-    document.documentElement.classList.toggle(
-      'reduce-motion',
-      Boolean(interfacePrefs.reduceMotion)
-    );
+    const root = document.documentElement;
+    root.classList.toggle('reduce-motion', Boolean(interfacePrefs.reduceMotion));
+    root.classList.remove('notion-font-sans', 'notion-font-serif', 'notion-font-mono');
+    root.classList.add(`notion-font-${interfacePrefs.appFont}`);
+    root.dataset.appFont = interfacePrefs.appFont;
   }, [interfacePrefs]);
 
   useEffect(() => {

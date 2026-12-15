@@ -63,11 +63,11 @@ export function buildSettingsSearchEntries(options: {
     {
       id: 'wb.appearance',
       category: 'workbench',
-      title: isEn ? 'Appearance Mode' : 'Görünüm Modu',
+      title: isEn ? 'Appearance Mode & Font' : 'Görünüm Modu ve Yazı Tipi',
       description: isEn
-        ? 'Switch between Dark, Light, or System appearance.'
-        : 'Koyu, Açık veya Sistem görünümü arasında geçiş yapın.',
-      keywords: 'appearance gorunum dark light system koyu acik sistem mode isik gece gunduz tema theme reduce motion azaltilmis hareket animasyon',
+        ? 'Switch between Dark, Light, or System appearance and choose the global app font.'
+        : 'Koyu, Açık veya Sistem görünümü arasında geçiş yapın ve uygulama yazı tipini seçin.',
+      keywords: 'appearance gorunum dark light system koyu acik sistem mode isik gece gunduz tema theme reduce motion azaltilmis hareket animasyon font serif mono sans yazi tipi',
     },
     {
       id: 'wb.themes',
