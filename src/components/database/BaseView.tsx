@@ -46,6 +46,7 @@ import {
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useContextMenu, type ContextMenuItem } from '@/context/ContextMenuContext';
 import { useI18n } from '@/lib/i18n';
+import { INK_OVERLAY_ENABLED } from '@/lib/featureFlags';
 import {
   ChevronLeft,
   ChevronRight,
@@ -1397,7 +1398,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
               },
             });
           }
-          if (onSetInkActive && !readOnly) {
+          if (INK_OVERLAY_ENABLED && onSetInkActive && !readOnly) {
             items.push({ id: 'div-ink', divider: true });
             items.push({
               id: 'toggle-ink',

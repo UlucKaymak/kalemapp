@@ -3,6 +3,7 @@ import type { NoteDocument, NoteFrontmatter, NoteSummary } from '@shared/types';
 import { NoteEditor } from './NoteEditor';
 import { stripInlineLinksToPlainText } from '@shared/frontmatter';
 import { useI18n } from '@/lib/i18n';
+import { INK_OVERLAY_ENABLED } from '@/lib/featureFlags';
 import { ChevronsRight, Code2, Eye, Maximize2, PenTool } from 'lucide-react';
 
 interface SidePeekPanelProps {
@@ -133,7 +134,7 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
-          {mode === 'rich' && (
+          {INK_OVERLAY_ENABLED && mode === 'rich' && (
             <button
               type="button"
               onClick={() => setInkActive((v) => !v)}

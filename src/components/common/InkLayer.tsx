@@ -24,6 +24,7 @@ import {
   type ResolvedStrokeOffset,
 } from '@/lib/inkEngine';
 import { InkStrokePath, InkToolbar } from './InkToolbar';
+import { INK_OVERLAY_ENABLED } from '@/lib/featureFlags';
 
 export type InkCoordOrigin = 'center-x' | 'top-left' | 'center';
 
@@ -818,6 +819,8 @@ export const InkLayer: React.FC<InkLayerProps> = ({
   };
 
   const isCapturingInput = effectiveActive && !spacePassthrough;
+
+  if (!INK_OVERLAY_ENABLED) return null;
 
   return (
     <>
