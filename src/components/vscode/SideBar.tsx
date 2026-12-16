@@ -2476,23 +2476,23 @@ export const SideBar: React.FC<SideBarProps> = ({
                   type="button"
                   onClick={() => {
                     setContextMenu(null);
-                    onCreateNote('');
-                  }}
-                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
-                >
-                  <FilePlus size={13} className="text-[var(--text-secondary)]" />
-                  <span>{t('sidebar.newNote')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setContextMenu(null);
                     onCreateFolder('');
                   }}
                   className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
                 >
                   <FolderPlus size={13} className="text-[var(--text-secondary)]" />
                   <span>{t('modal.newFolder')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setContextMenu(null);
+                    onCreateNote('');
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                >
+                  <FilePlus size={13} className="text-[var(--text-secondary)]" />
+                  <span>{t('sidebar.newNote')} (.md)</span>
                 </button>
                 <button
                   type="button"
@@ -2625,12 +2625,12 @@ export const SideBar: React.FC<SideBarProps> = ({
                               [targetPath]: true,
                             }));
                             setContextMenu(null);
-                            onCreateNote(targetPath);
+                            onCreateFolder(targetPath);
                           }}
                           className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
                         >
-                          <FilePlus size={13} className="text-[var(--text-secondary)]" />
-                          <span>{t('sidebar.newNote')}</span>
+                          <FolderPlus size={13} className="text-[var(--text-secondary)]" />
+                          <span>{t('modal.newFolder')}</span>
                         </button>
                         <button
                           type="button"
@@ -2642,12 +2642,12 @@ export const SideBar: React.FC<SideBarProps> = ({
                               [targetPath]: true,
                             }));
                             setContextMenu(null);
-                            onCreateFolder(targetPath);
+                            onCreateNote(targetPath);
                           }}
                           className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
                         >
-                          <FolderPlus size={13} className="text-[var(--text-secondary)]" />
-                          <span>{t('modal.newFolder')}</span>
+                          <FilePlus size={13} className="text-[var(--text-secondary)]" />
+                          <span>{t('sidebar.newNote')} (.md)</span>
                         </button>
                         <button
                           type="button"
