@@ -15,21 +15,16 @@ import { useI18n } from '@/lib/i18n';
 import { resolveMemberByRef } from '@/lib/memberUtils';
 import { getVaultClient } from '@/lib/vaultClient';
 import { AppIcon } from '@/components/common/AppIcon';
-import { BaseDropdownSelect } from './BaseDropdownSelect';
 import { BaseInlineTitleEditor } from './BaseInlineTitleEditor';
 import { BADGE_STYLES, BasePropertyCell, getOptionColors } from './BasePropertyCell';
-import { GoogleCalendarSyncPopover } from './GoogleCalendarSyncPopover';
 import {
   BaseRecordContextMenu,
   type BaseRecordContextMenuTarget,
 } from './BaseRecordContextMenu';
 import {
-  Calendar,
-  CalendarOff,
   ChevronLeft,
   ChevronRight,
   Plus,
-  RefreshCw,
 } from 'lucide-react';
 
 const TR_MONTHS = [
@@ -151,8 +146,6 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
   } | null>(null);
   const creatingRangeRef = useRef<{ anchor: string; current: string } | null>(null);
   creatingRangeRef.current = creatingRange;
-  const [showUnscheduled, setShowUnscheduled] = useState(false);
-  const [showGcalPopover, setShowGcalPopover] = useState(false);
   const [autoSyncing, setAutoSyncing] = useState(false);
   const [localSyncMeta, setLocalSyncMeta] = useState<GoogleCalendarSyncMeta>({});
   const autoSyncedBaseRef = useRef<string | null>(null);
@@ -358,12 +351,11 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
     return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
   };
 
-  const { byDate, unscheduled } = useMemo(() => {
+  const { byDate } = useMemo(() => {
     const map = new Map<
       string,
       { note: NoteSummary; start: string; end: string; spanDays: number }[]
     >();
-    const noDate: NoteSummary[] = [];
     for (const rec of records) {
       const rawVal =
         activeDateProp?.type === 'created_time'
@@ -378,11 +370,9 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
           list.push({ note: rec, ...parsed });
           map.set(dayIso, list);
         }
-      } else {
-        noDate.push(rec);
       }
     }
-    return { byDate: map, unscheduled: noDate };
+    return { byDate: map };
   }, [records, activeDateKey, activeDateProp?.type]);
 
   useEffect(() => {
@@ -486,108 +476,6 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
             >
               {isEn ? 'Today' : 'Bugün'}
             </button>
-
-            <div className="inline-flex items-center rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] p-0.5 text-[11px]">
-              {(
-                [
-                  { id: 'month', label: isEn ? 'Month' : 'Ay' },
-                  { id: 'week', label: isEn ? 'Week' : 'Hafta' },
-                  { id: 'day', label: isEn ? 'Day' : 'Gün' },
-                ] as const
-              ).map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => onChangeView({ calendarMode: m.id })}
-                  className={`px-2 py-0.5 rounded-[3px] transition cursor-pointer outline-none ${
-                    calendarMode === m.id
-                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-
-            {dateProps.length > 1 && (
-              <BaseDropdownSelect
-                value={activeDateKey}
-                prefix={isEn ? 'Date' : 'Tarih'}
-                icon={<Calendar size={11} />}
-                options={dateProps.map((dp) => ({ value: dp.key, label: dp.label }))}
-                onChange={(nextKey) => onChangeView({ dateProperty: nextKey })}
-                triggerClassName="border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] py-0.5 text-[11.5px]"
-              />
-            )}
-
-            {unscheduled.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowUnscheduled((v) => !v)}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11.5px] transition cursor-pointer outline-none ${
-                  showUnscheduled
-                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
-                    : 'border-[var(--vsc-border)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-                }`}
-                title={
-                  isEn
-                    ? 'View items without a date (drag onto any day to schedule)'
-                    : 'Tarihi olmayan kayıtları göster (planlamak için güne sürükle)'
-                }
-              >
-                <CalendarOff size={11} />
-                <span>
-                  {isEn
-                    ? `No date (${unscheduled.length})`
-                    : `Tarihsiz (${unscheduled.length})`}
-                </span>
-              </button>
-            )}
-
-            {!inline && (
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setShowGcalPopover((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[11.5px] transition cursor-pointer outline-none ${
-                    localSyncMeta.enabled
-                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500 font-medium'
-                      : 'border-[var(--vsc-border)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-                  }`}
-                  title={
-                    isEn
-                      ? 'Two-way Google Calendar Sync'
-                      : 'İki Yönlü Google Calendar Senkronizasyonu'
-                  }
-                >
-                  <RefreshCw
-                    size={11}
-                    className={autoSyncing ? 'animate-spin' : ''}
-                  />
-                  <span>
-                    {localSyncMeta.enabled
-                      ? localSyncMeta.calendarName || 'Google Calendar'
-                      : 'Google Calendar'}
-                  </span>
-                </button>
-                {showGcalPopover && (
-                  <div className="absolute left-0 top-full mt-1.5 z-50">
-                    <GoogleCalendarSyncPopover
-                      base={base}
-                      records={records}
-                      dateProps={dateProps}
-                      activeDateKey={activeDateKey}
-                      readOnly={readOnly}
-                      onCreateRecord={onCreateRecord}
-                      onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
-                      onSyncMetaChanged={(meta) => setLocalSyncMeta(meta)}
-                      onClose={() => setShowGcalPopover(false)}
-                    />
-                  </div>
-                )}
-              </div>
-            )}
           </div>
 
           <div className="flex items-center gap-1">
@@ -609,66 +497,6 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
             </button>
           </div>
         </div>
-
-        {/* Unscheduled ("No Date") Draggable Tray */}
-        {showUnscheduled && unscheduled.length > 0 && (
-          <div className="px-3 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/35 space-y-1.5">
-            <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-              <span>
-                {canMutateDate
-                  ? isEn
-                    ? 'Drag any item onto a calendar day to set its date:'
-                    : 'Tarih atamak için herhangi bir öğeyi takvimdeki bir güne sürükleyin:'
-                  : isEn
-                    ? 'Items without a date:'
-                    : 'Tarihi olmayan öğeler:'}
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
-              {unscheduled.map((item) => {
-                const c = getEventColors(item);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    draggable={canMutateDate}
-                    onDragStart={(e) => {
-                      if (!canMutateDate) return;
-                      setDraggedNoteId(item.id);
-                      e.dataTransfer.setData('text/kalem-cal-item', item.id);
-                      e.dataTransfer.setData('text/plain', item.id);
-                      e.dataTransfer.effectAllowed = 'move';
-                    }}
-                    onDragEnd={() => {
-                      setDraggedNoteId(null);
-                      setDropDateStr(null);
-                    }}
-                    onClick={(e) => onOpenRecord(item.id, e)}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setRecordMenuTarget({ record: item, x: e.clientX, y: e.clientY });
-                    }}
-                    style={{ backgroundColor: c.bg, color: c.fg }}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium max-w-[200px] hover:brightness-95 transition ${
-                      canMutateDate ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
-                    } outline-none`}
-                  >
-                    <AppIcon
-                      icon={item.icon}
-                      fallback="file-text"
-                      size={10}
-                      className="opacity-75 shrink-0"
-                    />
-                    <span className="truncate">
-                      {stripInlineLinksToPlainText(item.title)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
 
         {/* Weekday Headers */}
         {calendarMode !== 'day' && (
@@ -732,7 +560,10 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
                   );
                 }}
                 onDragOver={(e) => {
-                  if (!canMutateDate || !draggedNoteId) return;
+                  const hasCalDrag =
+                    Boolean(draggedNoteId) ||
+                    e.dataTransfer.types.includes('text/kalem-cal-item');
+                  if (!canMutateDate || !hasCalDrag) return;
                   e.preventDefault();
                   e.dataTransfer.dropEffect = 'move';
                   if (dropDateStr !== cell.dateStr) setDropDateStr(cell.dateStr);

@@ -5,7 +5,9 @@ import type {
   CanvasColorCode,
   CanvasDocument,
   CanvasNode,
+  GoogleCalendarSyncMeta,
   NoteDocument,
+  NoteFrontmatter,
   NoteSummary,
   TagCount,
   UnlinkedMentionEntry,
@@ -15,14 +17,17 @@ import {
   extractLocalAssets,
   extractTasks,
   resolveNoteByTarget,
+  stripInlineLinksToPlainText,
 } from '@shared/frontmatter';
 import { getBaseSourceFolder, noteMatchesBase } from '@shared/baseEngine';
 import { useI18n } from '@/lib/i18n';
 import { formatEditedAgo } from '@/lib/timeFormat';
 import { AppIcon } from '@/components/common/AppIcon';
+import { GoogleCalendarSyncPopover } from '@/components/database/GoogleCalendarSyncPopover';
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  CalendarOff,
   Check,
   CheckSquare,
   Database,
@@ -39,6 +44,7 @@ import {
   ListTree,
   Network,
   Paperclip,
+  RefreshCw,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -85,6 +91,15 @@ interface InspectorPanelProps {
     color: CanvasColorCode
   ) => void;
   onUpdateBaseConfig?: (config: BaseConfig) => void;
+  onUpdateNoteFrontmatter?: (
+    noteId: string,
+    patch: Partial<NoteFrontmatter>
+  ) => Promise<void>;
+  onCreateBaseRecord?: (
+    base: BaseConfig,
+    overrides?: Partial<NoteFrontmatter>,
+    customTitle?: string
+  ) => Promise<void>;
   onOpenBottomTab?: (tab: 'tasks' | 'scratchpad' | 'health' | 'activity') => void;
 }
 
@@ -123,6 +138,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onFocusCanvasNode,
   onUpdateCanvasNodeColor,
   onUpdateBaseConfig,
+  onUpdateNoteFrontmatter,
+  onCreateBaseRecord,
   onOpenBottomTab,
 }) => {
   const { locale } = useI18n();
@@ -252,7 +269,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           allNotes={allNotes}
           canEdit={canEdit}
           isEn={isEn}
+          onOpenNote={onOpenNote}
           onUpdateBaseConfig={onUpdateBaseConfig}
+          onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
+          onCreateBaseRecord={onCreateBaseRecord}
         />
       )}
 
@@ -1231,8 +1251,32 @@ const BaseInspectorBody: React.FC<{
   allNotes: NoteSummary[];
   canEdit: boolean;
   isEn: boolean;
+  onOpenNote: (noteId: string) => void;
   onUpdateBaseConfig?: (config: BaseConfig) => void;
-}> = ({ base, allNotes, canEdit, isEn, onUpdateBaseConfig }) => {
+  onUpdateNoteFrontmatter?: (
+    noteId: string,
+    patch: Partial<NoteFrontmatter>
+  ) => Promise<void>;
+  onCreateBaseRecord?: (
+    base: BaseConfig,
+    overrides?: Partial<NoteFrontmatter>,
+    customTitle?: string
+  ) => Promise<void>;
+}> = ({
+  base,
+  allNotes,
+  canEdit,
+  isEn,
+  onOpenNote,
+  onUpdateBaseConfig,
+  onUpdateNoteFrontmatter,
+  onCreateBaseRecord,
+}) => {
+  const [showUnscheduled, setShowUnscheduled] = useState(false);
+  const [showGcalPopover, setShowGcalPopover] = useState(false);
+  const [gcalMeta, setGcalMeta] = useState<GoogleCalendarSyncMeta>(
+    () => base.googleCalendarSync || {}
+  );
   const matchingNotes = useMemo(
     () => allNotes.filter((n) => noteMatchesBase(n, base)),
     [allNotes, base]
@@ -1276,10 +1320,34 @@ const BaseInspectorBody: React.FC<{
   const dateProps = useMemo(
     () =>
       base.properties.filter((p) =>
-        ['date', 'created', 'updated'].includes(p.type)
+        ['date', 'created', 'updated', 'created_time'].includes(p.type)
       ),
     [base.properties]
   );
+
+  const activeCalendarDateProp = useMemo(
+    () =>
+      dateProps.find((p) => p.key === activeView?.dateProperty) ||
+      dateProps[0] ||
+      null,
+    [dateProps, activeView?.dateProperty]
+  );
+
+  const activeCalendarDateKey =
+    activeCalendarDateProp?.key || activeView?.dateProperty || 'dueDate';
+
+  const unscheduledCalendarNotes = useMemo(() => {
+    if (activeView?.type !== 'calendar') return [];
+    return matchingNotes.filter((rec) => {
+      const rawVal =
+        activeCalendarDateProp?.type === 'created_time'
+          ? String(rec.frontmatter.created || new Date(rec.createdAt).toISOString())
+          : String(rec.frontmatter[activeCalendarDateKey] || '');
+      const trimmed = rawVal.trim();
+      if (/^\d{4}-\d{2}-\d{2}\.\.\d{4}-\d{2}-\d{2}$/.test(trimmed)) return false;
+      return !/^\d{4}-\d{2}-\d{2}$/.test(trimmed.slice(0, 10));
+    });
+  }, [activeView?.type, matchingNotes, activeCalendarDateProp?.type, activeCalendarDateKey]);
 
   const boardColumns = useMemo(() => {
     if (!activeView || activeView.type !== 'board') return [];
@@ -1586,6 +1654,111 @@ const BaseInspectorBody: React.FC<{
                     ))}
                   </div>
                 </div>
+
+                {unscheduledCalendarNotes.length > 0 && (
+                  <div className="pt-1.5 border-t border-[var(--vsc-border)]/70 space-y-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowUnscheduled((v) => !v)}
+                      className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded border text-[11px] transition cursor-pointer outline-none ${
+                        showUnscheduled
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                          : 'border-[var(--vsc-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <CalendarOff size={11.5} />
+                        <span>
+                          {isEn
+                            ? `No date (${unscheduledCalendarNotes.length})`
+                            : `Tarihsiz (${unscheduledCalendarNotes.length})`}
+                        </span>
+                      </span>
+                      <span className="text-[10px] opacity-75">
+                        {showUnscheduled ? '−' : '+'}
+                      </span>
+                    </button>
+
+                    {showUnscheduled && (
+                      <div className="space-y-1 max-h-48 overflow-y-auto pr-0.5">
+                        {unscheduledCalendarNotes.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            draggable={canEdit}
+                            onDragStart={(e) => {
+                              if (!canEdit) return;
+                              e.dataTransfer.setData('text/kalem-cal-item', item.id);
+                              e.dataTransfer.setData('text/plain', item.id);
+                              e.dataTransfer.effectAllowed = 'move';
+                            }}
+                            onClick={() => onOpenNote(item.id)}
+                            className={`w-full flex items-center gap-1.5 px-2 py-1 rounded border border-[var(--vsc-border)]/70 bg-[var(--vsc-sidebar-bg)] hover:border-[var(--accent)] text-[11px] text-[var(--text-primary)] text-left transition outline-none ${
+                              canEdit ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                            }`}
+                            title={
+                              canEdit
+                                ? isEn
+                                  ? 'Drag onto a calendar day to schedule'
+                                  : 'Planlamak için takvimde bir güne sürükle'
+                                : undefined
+                            }
+                          >
+                            <AppIcon
+                              icon={item.icon}
+                              fallback="file-text"
+                              size={11}
+                              className="text-[var(--text-muted)] shrink-0"
+                            />
+                            <span className="truncate flex-1">
+                              {stripInlineLinksToPlainText(item.title)}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {onUpdateNoteFrontmatter && onCreateBaseRecord && (
+                  <div className="relative pt-1.5 border-t border-[var(--vsc-border)]/70">
+                    <button
+                      type="button"
+                      onClick={() => setShowGcalPopover((v) => !v)}
+                      className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded border text-[11px] transition cursor-pointer outline-none ${
+                        gcalMeta.enabled
+                          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500 font-medium'
+                          : 'border-[var(--vsc-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5 truncate">
+                        <RefreshCw size={11.5} className="shrink-0" />
+                        <span className="truncate">
+                          {gcalMeta.enabled
+                            ? gcalMeta.calendarName || 'Google Calendar'
+                            : 'Google Calendar'}
+                        </span>
+                      </span>
+                    </button>
+                    {showGcalPopover && (
+                      <div className="absolute right-0 top-full mt-1.5 z-50">
+                        <GoogleCalendarSyncPopover
+                          base={base}
+                          records={matchingNotes}
+                          dateProps={dateProps}
+                          activeDateKey={activeCalendarDateKey}
+                          readOnly={!canEdit}
+                          onCreateRecord={(fm, title) =>
+                            onCreateBaseRecord(base, fm, title)
+                          }
+                          onUpdateNoteFrontmatter={onUpdateNoteFrontmatter}
+                          onSyncMetaChanged={(meta) => setGcalMeta(meta)}
+                          onClose={() => setShowGcalPopover(false)}
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
               </>
             )}
           </div>

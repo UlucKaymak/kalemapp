@@ -6493,6 +6493,16 @@ export const App: React.FC = () => {
                 void handleUpdateCanvasNodeColor(canvasId, nodeId, color)
               }
               onUpdateBaseConfig={(cfg) => void handleUpdateDatabaseConfig(cfg)}
+              onUpdateNoteFrontmatter={handleUpdateRecordFrontmatter}
+              onCreateBaseRecord={async (targetBase, overrides, customTitle) => {
+                const folder = targetBase.sourceFolder || '';
+                await handleCreateDatabaseRecord(
+                  folder,
+                  customTitle || (locale === 'en' ? 'Untitled' : 'Adsız'),
+                  overrides || {},
+                  { openPeek: false }
+                );
+              }}
               onOpenBottomTab={(tab) => {
                 setBottomPanelTab(tab);
                 setBottomPanelOpen(true);
