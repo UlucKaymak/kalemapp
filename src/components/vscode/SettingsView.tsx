@@ -1413,8 +1413,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
               )}
+            </div>
+          )}
 
-              {/* Workbench Panels */}
+          {category === 'interface' && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="flex items-center gap-2.5">
+                  <SlidersHorizontal size={18} className="text-[var(--accent)] shrink-0" />
+                  <span>{isEn ? 'Interface Layout' : 'Arayüz Düzenleme'}</span>
+                </h2>
+                <button
+                  type="button"
+                  onClick={onResetInterfacePrefs}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
+                >
+                  <RotateCcw size={11} />
+                  <span>{isEn ? 'Reset to Defaults' : 'Varsayılanlara Sıfırla'}</span>
+                </button>
+              </div>
+
+              {/* Workspace Panels */}
               {(isSettingMatch('wb.panel.titleBarSearch') ||
                 isSettingMatch('wb.panel.statusBar') ||
                 isSettingMatch('wb.panel.bottomPanel') ||
@@ -1520,25 +1539,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 )}
               </div>
               )}
-            </div>
-          )}
-
-          {category === 'interface' && (
-            <div className="space-y-6">
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="flex items-center gap-2.5">
-                  <SlidersHorizontal size={18} className="text-[var(--accent)] shrink-0" />
-                  <span>{isEn ? 'Interface Layout' : 'Arayüz Düzenleme'}</span>
-                </h2>
-                <button
-                  type="button"
-                  onClick={onResetInterfacePrefs}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-sidebar-bg)] hover:bg-[var(--vsc-hover)] text-[11.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
-                >
-                  <RotateCcw size={11} />
-                  <span>{isEn ? 'Reset to Defaults' : 'Varsayılanlara Sıfırla'}</span>
-                </button>
-              </div>
 
               {/* Section 1: Quick-Create Buttons (Page, Canvas, Base, Folder) */}
               {(isSettingMatch('if.newPageSlots') ||

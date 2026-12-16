@@ -81,7 +81,7 @@ export function buildSettingsSearchEntries(options: {
     },
     {
       id: 'wb.panel.titleBarSearch',
-      category: 'workbench',
+      category: 'interface',
       title: isEn ? 'Title Bar Search' : 'Başlık Çubuğu Arama Alanı',
       description: isEn
         ? 'Show or hide the search/command bar in the top title bar.'
@@ -90,7 +90,7 @@ export function buildSettingsSearchEntries(options: {
     },
     {
       id: 'wb.panel.statusBar',
-      category: 'workbench',
+      category: 'interface',
       title: isEn ? 'Status Bar' : 'Durum Çubuğu (Status Bar)',
       description: isEn
         ? 'Toggle the bottom status bar.'
@@ -99,7 +99,7 @@ export function buildSettingsSearchEntries(options: {
     },
     {
       id: 'wb.panel.bottomPanel',
-      category: 'workbench',
+      category: 'interface',
       title: isEn ? 'Bottom Panel' : 'Alt Panel',
       description: isEn
         ? 'Toggle the bottom panel (Tasks, Scratchpad & Health).'
@@ -108,7 +108,7 @@ export function buildSettingsSearchEntries(options: {
     },
     {
       id: 'wb.panel.sidebar',
-      category: 'workbench',
+      category: 'interface',
       title: isEn ? 'Left Sidebar' : 'Sol Kenar Çubuğu',
       description: isEn
         ? 'Show or hide the left explorer sidebar.'
@@ -117,7 +117,7 @@ export function buildSettingsSearchEntries(options: {
     },
     {
       id: 'wb.panel.openEditors',
-      category: 'workbench',
+      category: 'interface',
       title: isEn ? 'Open Editors Menu' : 'Open Editors (Açık Sekmeler) Menüsü',
       description: isEn
         ? 'Show or hide the Open Editors list above the Explorer tree.'
