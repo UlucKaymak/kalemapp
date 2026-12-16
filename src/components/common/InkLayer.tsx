@@ -5,6 +5,7 @@ import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
 import {
   HIGHLIGHTER_OPACITY,
+  adjustInkToolSize,
   broadcastInkSync,
   buildStraightLinePoints,
   collectHostInkAnchors,
@@ -501,6 +502,12 @@ export const InkLayer: React.FC<InkLayerProps> = ({
         } else if (k === 'e' || k === '3') {
           e.preventDefault();
           onUpdateSettings({ tool: 'eraser', visible: true });
+        } else if (e.key === '[') {
+          e.preventDefault();
+          onUpdateSettings(adjustInkToolSize(settings, -1));
+        } else if (e.key === ']') {
+          e.preventDefault();
+          onUpdateSettings(adjustInkToolSize(settings, 1));
         }
       }
     };
@@ -530,8 +537,7 @@ export const InkLayer: React.FC<InkLayerProps> = ({
     handleUndo,
     handleRedo,
     onUpdateSettings,
-    settings.penColorCode,
-    settings.highlighterColorCode,
+    settings,
   ]);
 
   // Coordinate origin transform (anchor to content center-x, top-left, or viewport center)
@@ -890,6 +896,15 @@ export const InkLayer: React.FC<InkLayerProps> = ({
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMoveHover}
           onPointerLeave={() => setCursorPos(null)}
+          onWheel={(e) => {
+            if (!isCapturingInput || !e.altKey) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const direction = e.deltaY < 0 ? 1 : e.deltaY > 0 ? -1 : 0;
+            if (direction !== 0) {
+              onUpdateSettings(adjustInkToolSize(settings, direction));
+            }
+          }}
           style={{
             position: 'absolute',
             top: 0,

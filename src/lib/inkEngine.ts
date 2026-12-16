@@ -96,6 +96,32 @@ export const ERASER_RADIUS_PRESETS = [
   { id: 'l', labelTr: 'Geniş Silgi', labelEn: 'Wide Eraser', width: 28 },
 ] as const;
 
+export function adjustInkToolSize(
+  settings: InkToolSettings,
+  deltaSteps: number
+): Partial<InkToolSettings> {
+  if (deltaSteps === 0) return {};
+  if (settings.tool === 'highlighter') {
+    const next = Math.min(
+      64,
+      Math.max(6, Math.round((settings.highlighterWidth + deltaSteps * 2) * 10) / 10)
+    );
+    return { highlighterWidth: next };
+  }
+  if (settings.tool === 'eraser') {
+    const next = Math.min(
+      64,
+      Math.max(4, Math.round((settings.eraserRadius + deltaSteps * 2) * 10) / 10)
+    );
+    return { eraserRadius: next };
+  }
+  const next = Math.min(
+    24,
+    Math.max(1, Math.round((settings.penWidth + deltaSteps * 0.5) * 10) / 10)
+  );
+  return { penWidth: next };
+}
+
 export const HIGHLIGHTER_OPACITY = 0.34;
 
 export interface InkToolSettings {
@@ -332,9 +358,10 @@ function outlinePointsToSvgPath(outline: number[][]): string {
 }
 
 /**
- * Builds a filled variable-width calligraphic ink path using perfect-freehand.
- * Uses real hardware pressure when stylus variation is present, or velocity-based
- * simulated pressure for mouse/trackpad strokes.
+ * Builds a filled calligraphic ink path using perfect-freehand.
+ * Uses real hardware pressure (high-sensitivity variable width) only when a Digital Pen
+ * provides pressure variation; mouse/trackpad strokes keep a uniform width controlled
+ * solely by tool size / gestures.
  */
 export function strokeToFreehandPath(
   points: [number, number][],
@@ -363,17 +390,29 @@ export function strokeToFreehandPath(
       hasPressureVariation(pressures)
   );
 
-  const inputPoints = useRealPressure
-    ? points.map(([x, y], i) => [x, y, pressures![i] ?? 0.5])
-    : points;
+  if (!useRealPressure) {
+    // Mouse / trackpad: uniform stroke width (no velocity-based pressure simulation)
+    const outline = getStroke(points, {
+      size: Math.max(2.5, baseWidth * 1.65),
+      thinning: 0,
+      smoothing: 0.5,
+      streamline: 0.35,
+      simulatePressure: false,
+      start: { taper: 0, cap: true },
+      end: { taper: 0, cap: true },
+    });
+    return outlinePointsToSvgPath(outline);
+  }
+
+  const inputPoints = points.map(([x, y], i) => [x, y, pressures![i] ?? 0.5]);
 
   const outline = getStroke(inputPoints, {
     size: Math.max(2, baseWidth * 1.85),
-    thinning: useRealPressure ? 0.88 : 0.72,
+    thinning: 0.88,
     smoothing: 0.55,
     streamline: 0.42,
     easing: (t) => Math.pow(t, 1.35),
-    simulatePressure: !useRealPressure,
+    simulatePressure: false,
     start: { taper: 0, cap: true },
     end: { taper: 0, cap: true },
   });

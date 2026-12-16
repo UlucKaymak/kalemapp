@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { CanvasStroke } from '../shared/types';
 import {
   DEFAULT_INK_SETTINGS,
+  adjustInkToolSize,
   buildStraightLinePoints,
   findBestAnchorForStroke,
   getActiveInkColorCode,
@@ -61,7 +62,7 @@ describe('Ink Engine (Smoothing, Stylus Pressure & Object Eraser)', () => {
     expect(outline.startsWith('M ')).toBe(true);
     expect(outline.endsWith('Z')).toBe(true);
 
-    // Mouse / trackpad strokes also get smooth velocity-thinned perfect-freehand outlines
+    // Mouse / trackpad strokes keep uniform width (no simulated pressure) and support gesture sizing
     const mouseOutline = strokeToFreehandPath(
       [
         [0, 0],
@@ -72,6 +73,11 @@ describe('Ink Engine (Smoothing, Stylus Pressure & Object Eraser)', () => {
     );
     expect(mouseOutline.startsWith('M ')).toBe(true);
     expect(mouseOutline.endsWith('Z')).toBe(true);
+
+    expect(adjustInkToolSize(DEFAULT_INK_SETTINGS, 2)).toEqual({ penWidth: 4.5 });
+    expect(
+      adjustInkToolSize({ ...DEFAULT_INK_SETTINGS, tool: 'highlighter' }, -1)
+    ).toEqual({ highlighterWidth: 20 });
   });
 
   it('hit-tests strokes accurately for the object eraser', () => {
