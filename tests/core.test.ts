@@ -429,15 +429,15 @@ describe('Vault Service (Atomic Writes, Incremental Cache & Link Refactoring)', 
       'Etiketler',
     ]);
 
-    // Verify human-readable YAML on disk
-    const rawBaseYaml = await fs.readFile(path.join(tmpVault, 'Projeler.base'), 'utf-8');
-    expect(rawBaseYaml).toContain('name: Projeler');
-    expect(rawBaseYaml).toContain('sourceFolder: Projeler');
-    expect(rawBaseYaml).toContain('icon: rocket');
-    const parsedRoundTrip = parseBaseFileContent(rawBaseYaml);
+    // Verify human-readable JSON on disk
+    const rawBaseContent = await fs.readFile(path.join(tmpVault, 'Projeler.base'), 'utf-8');
+    expect(rawBaseContent).toContain('"name": "Projeler"');
+    expect(rawBaseContent).toContain('"sourceFolder": "Projeler"');
+    expect(rawBaseContent).toContain('"icon": "rocket"');
+    const parsedRoundTrip = parseBaseFileContent(rawBaseContent);
     expect(parsedRoundTrip.name).toBe('Projeler');
     expect(parsedRoundTrip.sourceFolder).toBe('Projeler');
-    expect(serializeBaseFileContent(created)).toContain('sourceFolder: Projeler');
+    expect(serializeBaseFileContent(created)).toContain('"sourceFolder": "Projeler"');
 
     // Verify scanVault discovers .base file with zero auto-created mockup records
     const indexEmpty = await scanVault(tmpVault, 'en');
@@ -3517,17 +3517,25 @@ describe('Graph View Base Connections & Coloring Engine', () => {
     makeNote('Tasks', 'Ship Release', { status: 'Done', project: 'Alpha' }),
   ];
 
-  it('defaults Bases with relation properties to relations mode and generates direct relation edges', () => {
+  it('defaults Bases to base_hub + base color and generates direct relation edges in relations mode', () => {
     expect(getDefaultRuleForBase(taskBase)).toEqual({
-      connectBy: 'relations',
-      colorBy: 'none',
+      connectBy: 'base_hub',
+      colorBy: 'base',
     });
     expect(getDefaultRuleForBase(projectsBase)).toEqual({
-      connectBy: 'none',
-      colorBy: 'none',
+      connectBy: 'base_hub',
+      colorBy: 'base',
     });
 
-    const aug = buildGraphBaseAugmentation(notes, [projectsBase, taskBase], {}, true);
+    const aug = buildGraphBaseAugmentation(
+      notes,
+      [projectsBase, taskBase],
+      {
+        'Projects.base': { connectBy: 'none', colorBy: 'none' },
+        'Tasks.base': { connectBy: 'relations', colorBy: 'none' },
+      },
+      true
+    );
     expect(aug.hubNodes).toHaveLength(0);
     expect(aug.edges).toEqual([
       { source: 'Tasks/Build Graph.md', target: 'Projects/Alpha.md', kind: 'relation' },
@@ -3540,6 +3548,7 @@ describe('Graph View Base Connections & Coloring Engine', () => {
       notes,
       [projectsBase, taskBase],
       {
+        'Projects.base': { connectBy: 'none', colorBy: 'none' },
         'Tasks.base': { connectBy: 'prop:status', colorBy: 'prop:status' },
       },
       true
@@ -3563,6 +3572,7 @@ describe('Graph View Base Connections & Coloring Engine', () => {
       notes,
       [projectsBase, taskBase],
       {
+        'Projects.base': { connectBy: 'none', colorBy: 'none' },
         'Tasks.base': { connectBy: 'base_hub', colorBy: 'base' },
       },
       true
