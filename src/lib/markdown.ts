@@ -436,6 +436,24 @@ function preprocessMarkdownSyntax(markdown: string): string {
       continue;
     }
 
+    if (trimmedLine === '') {
+      let j = i;
+      while (j < lines.length && lines[j].trim() === '') {
+        j += 1;
+      }
+      const emptyCount = j - i;
+      if (emptyCount >= 2 && output.length > 0 && j < lines.length) {
+        const extraBlankLines = Math.floor(emptyCount / 2);
+        if (output[output.length - 1] !== '') output.push('');
+        for (let b = 0; b < extraBlankLines; b += 1) {
+          output.push('<p><br></p>');
+          output.push('');
+        }
+        i = j;
+        continue;
+      }
+    }
+
     output.push(replaceInlineTokensOutsideCode(line));
     i += 1;
   }

@@ -3997,6 +3997,13 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         value={node.text || ''}
                         isEditing={isEditing}
                         centered={isShape}
+                        autoGrow={
+                          isEditing &&
+                          (isPlainText ||
+                            (isShape &&
+                              node.shape !== 'diamond' &&
+                              node.shape !== 'circle'))
+                        }
                         placeholder={
                           node.sticky
                             ? isEn
@@ -4016,6 +4023,28 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                             }),
                             false
                           )
+                        }
+                        onContentHeightChange={
+                          isEditing &&
+                          (isPlainText ||
+                            (isShape &&
+                              node.shape !== 'diamond' &&
+                              node.shape !== 'circle'))
+                            ? (contentH) => {
+                                const nextH = Math.ceil(contentH + 24);
+                                if (nextH > node.height + 2) {
+                                  commitData(
+                                    (prev) => ({
+                                      ...prev,
+                                      nodes: prev.nodes.map((n) =>
+                                        n.id === node.id ? { ...n, height: nextH } : n
+                                      ),
+                                    }),
+                                    false
+                                  );
+                                }
+                              }
+                            : undefined
                         }
                         onExitEdit={exitInlineEdit}
                         onTurnIntoPage={onTurnIntoPage}
