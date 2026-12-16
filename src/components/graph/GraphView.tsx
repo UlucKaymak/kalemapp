@@ -941,25 +941,30 @@ export const GraphView: React.FC<GraphViewProps> = ({
     }
   };
 
-  // Smooth zoom-to-cursor (works both in normal view and while Graph Pen Mode is active)
+  // Natural trackpad navigation: pinch (ctrl/meta+wheel) zooms smoothly to cursor; two-finger swipe pans in 2D
   const handleWheel = (e: React.WheelEvent<HTMLElement>) => {
     e.preventDefault();
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    const sx = e.clientX - rect.left - rect.width / 2;
-    const sy = e.clientY - rect.top - rect.height / 2;
-
     const cam = cameraRef.current;
-    const prevZoom = cam.zoom;
-    const factor = e.deltaY < 0 ? 1.1 : 0.91;
-    const nextZoom = Math.min(Math.max(prevZoom * factor, 0.25), 3);
 
-    // Keep world point under cursor anchored
-    cam.x += sx / nextZoom - sx / prevZoom;
-    cam.y += sy / nextZoom - sy / prevZoom;
-    cam.zoom = nextZoom;
-    setZoomPercent(Math.round(nextZoom * 100));
+    if (e.ctrlKey || e.metaKey) {
+      const sx = e.clientX - rect.left - rect.width / 2;
+      const sy = e.clientY - rect.top - rect.height / 2;
+      const prevZoom = cam.zoom;
+      const clampedDelta = Math.max(-80, Math.min(80, e.deltaY));
+      const factor = Math.exp(-clampedDelta * 0.0085);
+      const nextZoom = Math.min(Math.max(prevZoom * factor, 0.25), 3);
+
+      cam.x += sx / nextZoom - sx / prevZoom;
+      cam.y += sy / nextZoom - sy / prevZoom;
+      cam.zoom = nextZoom;
+      setZoomPercent(Math.round(nextZoom * 100));
+    } else {
+      cam.x -= e.deltaX / cam.zoom;
+      cam.y -= e.deltaY / cam.zoom;
+    }
   };
 
   const applyZoomStep = (factor: number) => {
@@ -1013,7 +1018,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onDoubleClick={handleDoubleClick}
-          className="block w-full h-full touch-none"
+          className="block w-full h-full touch-none cursor-grab active:cursor-grabbing"
         />
 
         {/* Top-Left Minimal Floating Toolbar (Search + Scope) + Stacked Live Stats Below */}
@@ -1031,8 +1036,8 @@ export const GraphView: React.FC<GraphViewProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={isEn ? 'Search nodes...' : 'Düğüm ara...'}
-                className="w-40 pl-7 pr-6 py-1 rounded-md bg-[var(--vsc-sidebar-bg)]/80 border border-transparent focus:border-[var(--accent)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none transition"
+                aria-label={isEn ? 'Search nodes' : 'Düğüm ara'}
+                className="w-40 pl-7 pr-6 py-1 rounded-md bg-[var(--vsc-sidebar-bg)]/80 border border-transparent focus:border-[var(--accent)] text-xs text-[var(--text-primary)] outline-none transition"
               />
               {searchQuery && (
                 <button
