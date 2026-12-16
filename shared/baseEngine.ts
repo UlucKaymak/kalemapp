@@ -358,15 +358,17 @@ export function parseBaseYamlStrict(
     return { ok: false, error: 'YAML cannot be empty' };
   }
   try {
-    const parsed = YAML.parse(trimmed);
+    const parsed = trimmed.startsWith('{')
+      ? JSON.parse(trimmed)
+      : YAML.parse(trimmed);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { ok: false, error: 'Root value must be a YAML mapping/object' };
+      return { ok: false, error: 'Root value must be a JSON/YAML object' };
     }
     return { ok: true, value: parsed as Partial<BaseConfig> };
   } catch (err) {
     return {
       ok: false,
-      error: err instanceof Error ? err.message : 'Invalid YAML syntax',
+      error: err instanceof Error ? err.message : 'Invalid JSON/YAML syntax',
     };
   }
 }
@@ -396,9 +398,12 @@ export function serializeBaseFileContent(config: BaseConfig): string {
   if (config.googleCalendarSync && config.googleCalendarSync.calendarId) {
     payload.googleCalendarSync = config.googleCalendarSync;
   }
+  if (config.recordTemplates && config.recordTemplates.length > 0) {
+    payload.recordTemplates = config.recordTemplates;
+  }
   payload.properties = config.properties;
   payload.views = config.views;
-  return YAML.stringify(payload, { lineWidth: 120 });
+  return `${JSON.stringify(payload, null, 2)}\n`;
 }
 
 export function normalizeBaseConfig(

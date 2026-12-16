@@ -522,7 +522,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
     return (
       <RawSourceEditor
         containerRef={sourceContainerRef}
-        label={isEn ? 'Base YAML Source' : 'Base YAML Kaynağı'}
+        label={isEn ? 'Base JSON Source' : 'Base JSON Kaynağı'}
         pathLabel={base.filePath || base.id}
         value={rawYaml}
         readOnly={readOnly}
