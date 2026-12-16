@@ -450,6 +450,19 @@ export const App: React.FC = () => {
     });
   }, []);
 
+  const wasInkActiveRef = useRef(false);
+  useEffect(() => {
+    const isAnyInkActive = primaryInkActive || splitInkActive;
+    if (isAnyInkActive && !wasInkActiveRef.current) {
+      updateInkSettings({
+        colorCode: 'accent',
+        penColorCode: 'accent',
+        highlighterColorCode: 'accent',
+      });
+    }
+    wasInkActiveRef.current = isAnyInkActive;
+  }, [primaryInkActive, splitInkActive, updateInkSettings]);
+
   const reportInkStrokeCount = useCallback((docKey: string, count: number) => {
     setInkStrokeCounts((prev) => {
       if ((prev[docKey] || 0) === count) return prev;

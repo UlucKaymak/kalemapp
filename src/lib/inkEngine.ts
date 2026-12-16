@@ -12,6 +12,14 @@ export interface InkColorOption {
 
 export const INK_COLORS: InkColorOption[] = [
   {
+    code: 'accent',
+    labelTr: 'Vurgu',
+    labelEn: 'Accent',
+    swatch: 'var(--accent)',
+    stroke: 'var(--accent)',
+    highlighter: 'var(--accent)',
+  },
+  {
     code: 'default',
     labelTr: 'Mürekkep',
     labelEn: 'Ink',
@@ -108,9 +116,9 @@ const LEGACY_SETTINGS_STORAGE_KEY = 'terracota_ink_settings_v1';
 export const DEFAULT_INK_SETTINGS: InkToolSettings = {
   tool: 'pen',
   lastDrawTool: 'pen',
-  colorCode: 'default',
-  penColorCode: 'default',
-  highlighterColorCode: '3',
+  colorCode: 'accent',
+  penColorCode: 'accent',
+  highlighterColorCode: 'accent',
   penWidth: 3.5,
   highlighterWidth: 22,
   eraserRadius: 16,
@@ -125,9 +133,9 @@ export function getActiveInkColorCode(
     forTool ??
     (settings.tool === 'eraser' ? settings.lastDrawTool : settings.tool);
   if (effectiveTool === 'highlighter') {
-    return settings.highlighterColorCode || settings.colorCode || '3';
+    return settings.highlighterColorCode || settings.colorCode || 'accent';
   }
-  return settings.penColorCode || settings.colorCode || 'default';
+  return settings.penColorCode || settings.colorCode || 'accent';
 }
 
 export function loadInkSettings(): InkToolSettings {
@@ -143,21 +151,9 @@ export function loadInkSettings(): InkToolSettings {
         : 'pen';
     const lastDrawTool: 'pen' | 'highlighter' =
       parsed.lastDrawTool === 'highlighter' ? 'highlighter' : 'pen';
-    const legacyColorCode = INK_COLORS.some((c) => c.code === parsed.colorCode)
-      ? (parsed.colorCode as string)
-      : 'default';
-    const penColorCode = INK_COLORS.some((c) => c.code === parsed.penColorCode)
-      ? (parsed.penColorCode as string)
-      : legacyColorCode;
-    const highlighterColorCode = INK_COLORS.some(
-      (c) => c.code === parsed.highlighterColorCode
-    )
-      ? (parsed.highlighterColorCode as string)
-      : '3';
-    const colorCode =
-      (tool === 'eraser' ? lastDrawTool : tool) === 'highlighter'
-        ? highlighterColorCode
-        : penColorCode;
+    const penColorCode = 'accent';
+    const highlighterColorCode = 'accent';
+    const colorCode = 'accent';
     const penWidth =
       typeof parsed.penWidth === 'number' && parsed.penWidth >= 1 && parsed.penWidth <= 20
         ? parsed.penWidth
