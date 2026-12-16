@@ -454,12 +454,19 @@ function createMockTeamspaceEnv(): {
             );
             const hasExplicitPerm = s.includes("VALUES (?, ?, 'owner'");
             const hasPending = s.includes("'pending'");
+            const hasInvited = s.includes("VALUES (?, ?, ?, 'invited'");
             const perm = hasExplicitPerm
               ? 'owner'
               : hasPending
                 ? 'viewer'
                 : String(p[2]);
-            const status = hasPending ? 'pending' : 'active';
+            const status = hasPending
+              ? 'pending'
+              : hasInvited
+                ? existingIdx !== -1 && members[existingIdx].status === 'active'
+                  ? 'active'
+                  : 'invited'
+                : 'active';
             const rec: MockMember = {
               space_id: spaceId,
               user_id: userId,
@@ -1201,9 +1208,13 @@ describe('Serverless Ed25519 + Matrix-Style Teamspace Sync API', () => {
       env
     );
     expect(okRes.status).toBe(200);
-    const okJson = (await okRes.json()) as { ok: boolean; member: { userId: string } };
+    const okJson = (await okRes.json()) as {
+      ok: boolean;
+      member: { userId: string; status: string };
+    };
     expect(okJson.ok).toBe(true);
     expect(okJson.member.userId).toBe(mateAuth.identity.userId);
+    expect(okJson.member.status).toBe('invited');
   });
 
   it('strictly excludes Private/ folder from Teamspace sync collection and remote apply', async () => {

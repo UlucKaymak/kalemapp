@@ -1183,6 +1183,8 @@ export async function mergeRemoteMembersIntoLocalVault(
       handle: rm.handle,
       name: rm.name,
       permission: rm.permission,
+      customRoleId: prev?.customRoleId,
+      permissionOverrides: prev?.permissionOverrides,
       color: rm.color || prev?.color || 'terracotta',
       avatar: rm.avatar ?? prev?.avatar,
       status: rm.status,

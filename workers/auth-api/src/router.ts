@@ -1042,7 +1042,22 @@ export async function handleServerlessRequest(
           status: string;
         }>();
 
-      if (existingMember && existingMember.status === 'active') {
+      if (
+        existingMember &&
+        (existingMember.status === 'active' || existingMember.status === 'invited')
+      ) {
+        if (existingMember.status === 'invited') {
+          await env.DB.prepare(
+            `UPDATE teamspace_members
+             SET status = 'active', joined_at = ?, updated_at = ?
+             WHERE space_id = ? AND user_id = ?`
+          )
+            .bind(now, now, spaceId, auth.identity.user_id)
+            .run();
+          await env.TEAMSPACE_ROOM?.getByName(spaceId).notifyMembersChanged(
+            auth.identity.user_id
+          );
+        }
         return json({
           ok: true,
           status: 'active',
@@ -1464,14 +1479,13 @@ export async function handleServerlessRequest(
           );
         }
         const targetUserId = targetIdentity.user_id;
-
         const now = Date.now();
         await env.DB.prepare(
           `INSERT INTO teamspace_members (space_id, user_id, permission, status, invited_by_user_id, joined_at, updated_at)
-           VALUES (?, ?, ?, 'active', ?, ?, ?)
+           VALUES (?, ?, ?, 'invited', ?, ?, ?)
            ON CONFLICT(space_id, user_id) DO UPDATE SET
              permission = excluded.permission,
-             status = 'active',
+             status = CASE WHEN teamspace_members.status = 'active' THEN 'active' ELSE 'invited' END,
              updated_at = excluded.updated_at`
         )
           .bind(
@@ -1497,7 +1511,7 @@ export async function handleServerlessRequest(
             name: targetIdentity.display_name,
             color: targetIdentity.color,
             permission,
-            status: 'active',
+            status: 'invited',
             joinedAt: now,
           },
         });
