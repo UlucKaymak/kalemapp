@@ -62,6 +62,9 @@ import {
   THEME_STYLES,
 } from '@/lib/themeEngine';
 import { useI18n } from '@/lib/i18n';
+import { getVaultClient } from '@/lib/vaultClient';
+import { getPermissionMeta } from '@/lib/memberUtils';
+import { formatShortTeamspaceId } from '@shared/teamspace';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
   buildSettingsSearchEntries,
@@ -81,6 +84,8 @@ import {
   HardDrive,
   Keyboard,
   Link2,
+  Loader2,
+  Mail,
   Monitor,
   Moon,
   Palette,
@@ -355,6 +360,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [editingProfileNewPath, setEditingProfileNewPath] = useState('');
   const [editingProfileKind, setEditingProfileKind] = useState<VaultKind>('personal');
   const [joinSpaceModalOpen, setJoinSpaceModalOpen] = useState(false);
+  const [pendingInvites, setPendingInvites] = useState<ServerlessTeamspaceSummary[]>([]);
+  const [loadingPendingInvites, setLoadingPendingInvites] = useState(false);
+  const [actingInviteSpaceId, setActingInviteSpaceId] = useState<string | null>(null);
+  const [pendingInviteError, setPendingInviteError] = useState<string | null>(null);
   const [pendingKindChange, setPendingKindChange] = useState<{
     path: string;
     vaultName: string;
@@ -380,11 +389,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   }, [category]);
 
+  const loadPendingInvites = useCallback(async () => {
+    const client = getVaultClient();
+    if (!client.listPendingTeamspaceInvites) return;
+    setLoadingPendingInvites(true);
+    setPendingInviteError(null);
+    try {
+      const list = await client.listPendingTeamspaceInvites();
+      setPendingInvites(Array.isArray(list) ? list : []);
+    } catch {
+      // ignore offline
+    } finally {
+      setLoadingPendingInvites(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (category === 'vaults') {
       onRefreshVaultProfiles?.();
+      void loadPendingInvites();
     }
-  }, [category, onRefreshVaultProfiles]);
+  }, [category, onRefreshVaultProfiles, loadPendingInvites]);
 
   const activeAccentHex = resolveAccentHex(
     accentPreset,
@@ -2372,6 +2397,156 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   })}
                 </div>
               )}
+              </div>
+
+              {/* Pending Teamspace Invites */}
+              <div className="pt-5 border-t border-[var(--vsc-border)] space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Mail size={15} className="text-[var(--accent)] shrink-0" />
+                    <span className="text-xs font-semibold text-[var(--text-primary)]">
+                      {isEn ? 'Pending Invites' : 'Bekleyen Davetler'}
+                    </span>
+                    {pendingInvites.length > 0 && (
+                      <span className="px-1.5 py-0.2 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[10px] font-semibold">
+                        {pendingInvites.length}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={loadingPendingInvites}
+                    onClick={() => void loadPendingInvites()}
+                    title={isEn ? 'Refresh invites' : 'Davetleri yenile'}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition disabled:opacity-60"
+                  >
+                    <RefreshCw
+                      size={11}
+                      className={loadingPendingInvites ? 'animate-spin' : ''}
+                    />
+                    <span>{isEn ? 'Refresh' : 'Yenile'}</span>
+                  </button>
+                </div>
+
+                {pendingInviteError && (
+                  <div className="text-xs text-[var(--crimson)]">
+                    {pendingInviteError}
+                  </div>
+                )}
+
+                {pendingInvites.length === 0 ? (
+                  <p className="text-xs text-[var(--text-muted)]">
+                    {loadingPendingInvites
+                      ? isEn
+                        ? 'Checking for invites...'
+                        : 'Davetler kontrol ediliyor...'
+                      : isEn
+                        ? 'No pending Teamspace invites.'
+                        : 'Bekleyen Teamspace daveti yok.'}
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {pendingInvites.map((inv) => {
+                      const roleMeta = getPermissionMeta(inv.myPermission);
+                      const isActing = actingInviteSpaceId === inv.spaceId;
+                      return (
+                        <div
+                          key={inv.spaceId}
+                          className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs font-medium text-[var(--text-primary)] truncate">
+                                {inv.name}
+                              </span>
+                              <span
+                                style={{
+                                  backgroundColor: roleMeta.badgeBg,
+                                  color: roleMeta.badgeFg,
+                                }}
+                                className="px-1.5 py-0.2 rounded-full text-[10px] font-medium"
+                              >
+                                {isEn ? roleMeta.labelEn : roleMeta.labelTr}
+                              </span>
+                            </div>
+                            <div className="font-mono-code text-[10.5px] text-[var(--text-muted)] truncate">
+                              {formatShortTeamspaceId(inv.spaceId)}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={isActing}
+                              onClick={async () => {
+                                const client = getVaultClient();
+                                if (!client.declineTeamspaceInvite) return;
+                                setActingInviteSpaceId(inv.spaceId);
+                                setPendingInviteError(null);
+                                try {
+                                  const res = await client.declineTeamspaceInvite(
+                                    inv.spaceId
+                                  );
+                                  if (res.ok) {
+                                    setPendingInvites((prev) =>
+                                      prev.filter((x) => x.spaceId !== inv.spaceId)
+                                    );
+                                  } else {
+                                    setPendingInviteError(
+                                      res.error ||
+                                        (isEn
+                                          ? 'Could not decline invite.'
+                                          : 'Davet reddedilemedi.')
+                                    );
+                                  }
+                                } finally {
+                                  setActingInviteSpaceId(null);
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition disabled:opacity-55"
+                            >
+                              {isEn ? 'Decline' : 'Reddet'}
+                            </button>
+                            {onJoinTeamspaceById && (
+                              <button
+                                type="button"
+                                disabled={isActing}
+                                onClick={async () => {
+                                  setActingInviteSpaceId(inv.spaceId);
+                                  setPendingInviteError(null);
+                                  try {
+                                    const res = await onJoinTeamspaceById(inv.spaceId);
+                                    if (res.ok) {
+                                      setPendingInvites((prev) =>
+                                        prev.filter((x) => x.spaceId !== inv.spaceId)
+                                      );
+                                    } else {
+                                      setPendingInviteError(
+                                        res.error ||
+                                          (isEn
+                                            ? 'Could not accept invite.'
+                                            : 'Davet kabul edilemedi.')
+                                      );
+                                    }
+                                  } finally {
+                                    setActingInviteSpaceId(null);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer transition disabled:opacity-55"
+                              >
+                                {isActing ? (
+                                  <Loader2 size={11} className="animate-spin" />
+                                ) : (
+                                  <Check size={11} />
+                                )}
+                                <span>{isEn ? 'Accept' : 'Kabul Et'}</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {vaultKind === 'team' && (

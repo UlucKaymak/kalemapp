@@ -1215,6 +1215,34 @@ describe('Serverless Ed25519 + Matrix-Style Teamspace Sync API', () => {
     expect(okJson.ok).toBe(true);
     expect(okJson.member.userId).toBe(mateAuth.identity.userId);
     expect(okJson.member.status).toBe('invited');
+
+    // Invited user sees the space in GET /v1/spaces with myStatus === 'invited'
+    const mateSpacesRes = await handleServerlessRequest(
+      new Request('https://team.kalemlique.test/v1/spaces', {
+        headers: { Authorization: `Bearer ${mateAuth.token}` },
+      }),
+      env
+    );
+    expect(mateSpacesRes.status).toBe(200);
+    const mateSpaces = (await mateSpacesRes.json()) as {
+      spaces: Array<{ spaceId: string; myStatus: string }>;
+    };
+    expect(
+      mateSpaces.spaces.find((s) => s.spaceId === created.space.spaceId)?.myStatus
+    ).toBe('invited');
+
+    // Invited user can decline their invite
+    const declineRes = await handleServerlessRequest(
+      new Request(
+        `https://team.kalemlique.test/v1/spaces/${encodeURIComponent(created.space.spaceId)}/members/${encodeURIComponent(mateAuth.identity.userId)}`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${mateAuth.token}` },
+        }
+      ),
+      env
+    );
+    expect(declineRes.status).toBe(200);
   });
 
   it('strictly excludes Private/ folder from Teamspace sync collection and remote apply', async () => {

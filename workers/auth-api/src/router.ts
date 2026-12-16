@@ -1219,7 +1219,14 @@ export async function handleServerlessRequest(
           status: string;
         }>();
 
-      if (!myMembership || myMembership.status !== 'active') {
+      const memberSubMatch = /^members\/([^/]+)$/.exec(subPath);
+      const isInvitedSelfDecline =
+        method === 'DELETE' &&
+        Boolean(memberSubMatch) &&
+        decodeURIComponent(memberSubMatch![1]) === auth.identity.user_id &&
+        myMembership?.status === 'invited';
+
+      if (!myMembership || (myMembership.status !== 'active' && !isInvitedSelfDecline)) {
         return errorJson(
           myMembership?.status === 'pending'
             ? 'Your join request is awaiting approval.'
@@ -1518,7 +1525,6 @@ export async function handleServerlessRequest(
       }
 
       // PATCH /v1/spaces/:spaceId/members/:userId — update role / approve pending
-      const memberSubMatch = /^members\/([^/]+)$/.exec(subPath);
       if (memberSubMatch && method === 'PATCH') {
         if (!canManageMembers(myMembership.permission)) {
           return errorJson('Only owners or admins can update members.', 403, 'FORBIDDEN');

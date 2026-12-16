@@ -3545,6 +3545,58 @@ function resetTeamspaceSessionForVaultSwitch(): void {
     return listRemoteTeamspaceInvites(ctx.apiUrl, tokenRes.token, ctx.spaceId);
   });
 
+  ipcMain.handle('teamspace:list-pending-invites', async () => {
+    const pending: ServerlessTeamspaceSummary[] = [];
+    try {
+      const defaultHs = await getResolvedAuthApiUrl();
+      const storedTokens = await loadHomeserverTokens();
+      const serverUrls = Array.from(
+        new Set([defaultHs, ...Object.keys(storedTokens)].filter(Boolean))
+      );
+      const seenSpaceIds = new Set<string>();
+      for (const apiUrl of serverUrls) {
+        const tokenRes = await ensureHomeserverToken(apiUrl);
+        if (!tokenRes.ok || !tokenRes.token) continue;
+        let listRes = await listRemoteTeamspaces(apiUrl, tokenRes.token);
+        if (!listRes.ok && listRes.error?.includes('401')) {
+          const fresh = await ensureHomeserverToken(apiUrl, true);
+          if (fresh.ok && fresh.token) {
+            listRes = await listRemoteTeamspaces(apiUrl, fresh.token);
+          }
+        }
+        if (!listRes.ok) continue;
+        for (const space of listRes.spaces) {
+          if (space.myStatus !== 'invited') continue;
+          if (seenSpaceIds.has(space.spaceId)) continue;
+          seenSpaceIds.add(space.spaceId);
+          pending.push(space);
+        }
+      }
+    } catch {
+      // offline safe
+    }
+    return pending;
+  });
+
+  ipcMain.handle(
+    'teamspace:decline-invite',
+    async (_event, spaceId: string): Promise<{ ok: boolean; error?: string }> => {
+      const parsed = parseTeamspaceAddress(spaceId);
+      if (!parsed) return { ok: false, error: 'Invalid Teamspace ID.' };
+      const { profile } = await ensureEd25519Profile();
+      const tokenRes = await ensureHomeserverToken(parsed.apiUrl);
+      if (!tokenRes.ok || !tokenRes.token) {
+        return { ok: false, error: tokenRes.error };
+      }
+      return deleteRemoteSpaceMember(
+        parsed.apiUrl,
+        tokenRes.token,
+        parsed.spaceId,
+        profile.userId
+      );
+    }
+  );
+
   ipcMain.handle('teamspace:revoke-invite', async (_event, code: string) => {
     const ctx = await getActiveSpaceContext();
     if (!ctx) return { ok: false, error: 'Not connected to a Teamspace.' };

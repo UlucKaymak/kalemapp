@@ -104,6 +104,10 @@ const api: KalemAPI = {
     ipcRenderer.invoke('teamspace:delete-remote', options),
   addTeamspaceMemberById: (userId, permission) =>
     ipcRenderer.invoke('teamspace:add-member-by-id', userId, permission),
+  listPendingTeamspaceInvites: () =>
+    ipcRenderer.invoke('teamspace:list-pending-invites'),
+  declineTeamspaceInvite: (spaceId) =>
+    ipcRenderer.invoke('teamspace:decline-invite', spaceId),
   syncTeamspaceNow: () => ipcRenderer.invoke('teamspace:sync-now'),
   getTeamspaceSyncStatus: () => ipcRenderer.invoke('teamspace:sync-status'),
   setTeamspacePresence: (activeNoteId) =>

@@ -1272,6 +1272,10 @@ export interface KalemAPI {
     userId: string,
     permission?: MemberPermissionRole
   ) => Promise<{ ok: boolean; error?: string }>;
+  listPendingTeamspaceInvites?: () => Promise<ServerlessTeamspaceSummary[]>;
+  declineTeamspaceInvite?: (
+    spaceId: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   syncTeamspaceNow?: () => Promise<TeamspaceSyncStatus>;
   getTeamspaceSyncStatus?: () => Promise<TeamspaceSyncStatus>;
   setTeamspacePresence?: (activeNoteId?: string) => Promise<void>;

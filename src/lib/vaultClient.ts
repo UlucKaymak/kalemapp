@@ -1813,6 +1813,8 @@ function createBrowserFallbackAPI(): KalemAPI {
     revokeTeamspaceInvite: async () => ({ ok: false }),
     updateTeamspaceSettings: async () => ({ ok: false }),
     leaveTeamspace: async () => ({ ok: false }),
+    listPendingTeamspaceInvites: async () => [],
+    declineTeamspaceInvite: async () => ({ ok: false }),
     deleteTeamspace: async () => ({ ok: false, error: 'Deleting a Teamspace requires the desktop app.' }),
     addTeamspaceMemberById: async () => ({
       ok: false,
