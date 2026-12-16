@@ -144,7 +144,7 @@ function readGraphPalette(fallbackTheme: ThemeMode): GraphPalette {
 
 const GRAPH_BASE_RULES_STORAGE_KEY = 'kalem_graph_base_rules_v1';
 const GRAPH_NODE_SCALE = 1.2;
-const GRAPH_LABEL_FADE_ZOOM = 0.45;
+const GRAPH_LABEL_FADE_ZOOM = 0.85;
 
 function loadStoredGraphBaseRules(): GraphBaseRulesMap {
   try {
@@ -237,8 +237,8 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
   // Visual Display controls (persisted)
   const [textFadeThreshold, setTextFadeThreshold] = useState<number>(() => {
-    const saved = Number(localStorage.getItem('terracota_graph_text_fade'));
-    return Number.isFinite(saved) && saved >= 0.2 && saved <= 1.5
+    const saved = Number(localStorage.getItem('terracota_graph_text_fade_v2'));
+    return Number.isFinite(saved) && saved >= 0.2 && saved <= 1.8
       ? saved
       : GRAPH_LABEL_FADE_ZOOM;
   });
@@ -261,7 +261,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
     linkThickness,
   };
   useEffect(() => {
-    localStorage.setItem('terracota_graph_text_fade', String(textFadeThreshold));
+    localStorage.setItem('terracota_graph_text_fade_v2', String(textFadeThreshold));
   }, [textFadeThreshold]);
   useEffect(() => {
     localStorage.setItem('terracota_graph_node_scale', String(nodeSizeScale));
@@ -840,9 +840,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
           }
         }
 
-        // Crisp zoom-faded Graph-style node label scaled by node size (larger nodes stay legible longer)
+        // Crisp zoom-faded Graph-style node label scaled by node size (small leaf nodes hide until zoomed in)
         const baseFadeThresh = displayPrefsRef.current.textFadeThreshold;
-        const sizeFactor = Math.max(0.45, Math.min(1.6, 8 / Math.max(4, radius)));
+        const sizeFactor = Math.max(0.35, Math.min(1.65, 9 / Math.max(4, radius)));
         const fadeThresh = baseFadeThresh * sizeFactor;
         const showLabel =
           isFocused ||
@@ -856,7 +856,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
           const labelAlpha =
             isFocused || isActive || isSearchHit
               ? 1
-              : Math.max(0.08, Math.min(1, (cam.zoom - (fadeThresh - 0.15)) / 0.25));
+              : Math.max(0, Math.min(1, (cam.zoom - (fadeThresh - 0.15)) / 0.25));
           const fontSize = 11.5 / Math.max(cam.zoom, 0.72);
           ctx.font = `${isFocused || isActive ? 600 : 400} ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
           ctx.textAlign = 'center';
@@ -1363,7 +1363,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
                     label={isEn ? 'Text fade threshold' : 'Yazı solma eşiği'}
                     value={textFadeThreshold}
                     min={0.2}
-                    max={1.5}
+                    max={1.8}
                     step={0.05}
                     display={`${Math.round(textFadeThreshold * 100)}%`}
                     onChange={setTextFadeThreshold}
