@@ -1,7 +1,7 @@
 {
   "name": "kalemlique",
   "productName": "Kalemlique",
-  "version": "0.8.7",
+  "version": "0.8.8",
   "description": "Kalemlique — Local-first collaborative workspace uniting disk-native Markdown notes, real-time Yjs Teamspaces, structured Bases, and infinite Canvas.",
   "author": "UlucKaymak <uluckaymak@users.noreply.github.com>",
   "homepage": "https://github.com/UlucKaymak/kalemapp",
