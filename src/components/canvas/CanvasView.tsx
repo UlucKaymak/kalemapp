@@ -142,7 +142,7 @@ type CanvasTool =
   | 'link'
   | 'draw';
 
-type ResizeCorner = 'nw' | 'ne' | 'sw' | 'se';
+type ResizeHandle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 'e' | 's' | 'w';
 
 // Shared cross-tab in-app Canvas clipboard (nodes + internal edges)
 let sharedCanvasClipboard: {
@@ -412,6 +412,25 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [searchMatchIdx, setSearchMatchIdx] = useState(0);
   const [miniMapOpen, setMiniMapOpen] = useState(true);
+  const [showConnectionDots, setShowConnectionDots] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('kalemlique-canvas-connection-dots');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const toggleConnectionDots = useCallback(() => {
+    setShowConnectionDots((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('kalemlique-canvas-connection-dots', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   // Context menu state
@@ -2396,11 +2415,11 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     window.addEventListener('pointerup', onUp);
   };
 
-  // Resizing a node from any of the 4 corners (with aspect-ratio lock & live size badge)
+  // Resizing a node from any of the 4 corners or 4 edges (Photoshop-style 8-point transform)
   const handleResizePointerDown = (
     e: React.PointerEvent,
     node: CanvasNode,
-    corner: ResizeCorner = 'se'
+    handle: ResizeHandle = 'se'
   ) => {
     e.stopPropagation();
     e.preventDefault();
@@ -2419,22 +2438,40 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     const snapshotBefore = data;
     let moved = false;
 
+    const signX =
+      handle === 'ne' || handle === 'se' || handle === 'e'
+        ? 1
+        : handle === 'nw' || handle === 'sw' || handle === 'w'
+          ? -1
+          : 0;
+    const signY =
+      handle === 'sw' || handle === 'se' || handle === 's'
+        ? 1
+        : handle === 'nw' || handle === 'ne' || handle === 'n'
+          ? -1
+          : 0;
+    const isCorner = signX !== 0 && signY !== 0;
+
     const onMove = (ev: PointerEvent) => {
       const dx = (ev.clientX - startClientX) / cameraRef.current.zoom;
       const dy = (ev.clientY - startClientY) / cameraRef.current.zoom;
       if (!moved && Math.hypot(dx, dy) < 2) return;
       moved = true;
 
-      const signX = corner === 'ne' || corner === 'se' ? 1 : -1;
-      const signY = corner === 'sw' || corner === 'se' ? 1 : -1;
+      let nextW =
+        signX === 0 ? startW : Math.max(minW, Math.round(startW + signX * dx));
+      let nextH =
+        signY === 0 ? startH : Math.max(minH, Math.round(startH + signY * dy));
 
-      let nextW = Math.max(minW, Math.round(startW + signX * dx));
-      let nextH = Math.max(minH, Math.round(startH + signY * dy));
-
-      // Image cards lock aspect ratio by default (Shift frees); other cards lock with Shift
-      const lockAspect = isImageNode ? !ev.shiftKey : ev.shiftKey;
+      // Corner handles: Image cards lock aspect ratio by default (Shift frees); other cards lock with Shift
+      // Edge handles: free 1-axis transform by default (Shift locks aspect ratio)
+      const lockAspect = isCorner
+        ? isImageNode
+          ? !ev.shiftKey
+          : ev.shiftKey
+        : ev.shiftKey;
       if (lockAspect) {
-        if (Math.abs(dx) >= Math.abs(dy)) {
+        if (signX !== 0 && (signY === 0 || Math.abs(dx) >= Math.abs(dy))) {
           nextH = Math.max(minH, Math.round(nextW / aspect));
           nextW = Math.max(minW, Math.round(nextH * aspect));
         } else {
@@ -2444,9 +2481,17 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       }
 
       const nextX =
-        corner === 'nw' || corner === 'sw' ? Math.round(startX + (startW - nextW)) : startX;
+        handle === 'nw' || handle === 'sw' || handle === 'w'
+          ? Math.round(startX + (startW - nextW))
+          : signX === 0 && lockAspect
+            ? Math.round(startX + (startW - nextW) / 2)
+            : startX;
       const nextY =
-        corner === 'nw' || corner === 'ne' ? Math.round(startY + (startH - nextH)) : startY;
+        handle === 'nw' || handle === 'ne' || handle === 'n'
+          ? Math.round(startY + (startH - nextH))
+          : signY === 0 && lockAspect
+            ? Math.round(startY + (startH - nextH) / 2)
+            : startY;
 
       setResizingDim({ nodeId: node.id, width: nextW, height: nextH });
       setData((prev) => ({
@@ -3986,8 +4031,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   </>
                 )}
 
-                {/* 4 Connection Anchor Handles (zoom-invariant, snaps & glows when targeted) */}
-                {!isGroup && !readOnly && !isWritingPlainText && (
+                {/* 4 Connection Anchor Handles (when enabled) */}
+                {showConnectionDots && !isGroup && !readOnly && !isWritingPlainText && (
                   <>
                     {(
                       [
@@ -4021,34 +4066,42 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   </>
                 )}
 
-                {/* 4-Corner Figma Resize Handles (zoom-invariant, Shift toggles aspect lock) */}
+                {/* Photoshop-style Transform Handles (4 corners always; + 4 edge midpoints when Connection Dots are off) */}
                 {!readOnly && !isWritingPlainText && (
                   <>
                     {(
                       [
-                        { corner: 'nw' as const, cls: '-top-1.5 -left-1.5 cursor-nwse-resize' },
-                        { corner: 'ne' as const, cls: '-top-1.5 -right-1.5 cursor-nesw-resize' },
-                        { corner: 'sw' as const, cls: '-bottom-1.5 -left-1.5 cursor-nesw-resize' },
-                        { corner: 'se' as const, cls: '-bottom-1.5 -right-1.5 cursor-nwse-resize' },
+                        { handle: 'nw' as const, cls: '-top-1.5 -left-1.5 cursor-nwse-resize' },
+                        { handle: 'ne' as const, cls: '-top-1.5 -right-1.5 cursor-nesw-resize' },
+                        { handle: 'sw' as const, cls: '-bottom-1.5 -left-1.5 cursor-nesw-resize' },
+                        { handle: 'se' as const, cls: '-bottom-1.5 -right-1.5 cursor-nwse-resize' },
+                        ...(!showConnectionDots
+                          ? ([
+                              { handle: 'n' as const, cls: '-top-1.5 left-1/2 -translate-x-1/2 cursor-ns-resize' },
+                              { handle: 'e' as const, cls: 'top-1/2 -right-1.5 -translate-y-1/2 cursor-ew-resize' },
+                              { handle: 's' as const, cls: '-bottom-1.5 left-1/2 -translate-x-1/2 cursor-ns-resize' },
+                              { handle: 'w' as const, cls: 'top-1/2 -left-1.5 -translate-y-1/2 cursor-ew-resize' },
+                            ] as const)
+                          : []),
                       ] as const
-                    ).map(({ corner, cls }) => (
+                    ).map(({ handle, cls }) => (
                       <div
-                        key={corner}
-                        onPointerDown={(e) => handleResizePointerDown(e, node, corner)}
+                        key={handle}
+                        onPointerDown={(e) => handleResizePointerDown(e, node, handle)}
                         title={
                           isImage
                             ? isEn
                               ? 'Resize (aspect locked — hold Shift to free resize)'
                               : 'Boyutlandır (orantılı — serbest için Shift basılı tut)'
                             : isEn
-                              ? 'Resize (hold Shift to lock aspect ratio)'
+                              ? 'Transform / Resize (hold Shift to lock aspect ratio)'
                               : 'Boyutlandır (orantılı için Shift basılı tut)'
                         }
                         style={{ transform: `scale(${handleScale})` }}
                         className={`absolute ${cls} w-2.5 h-2.5 rounded-[2px] bg-[var(--vsc-elevated)] border-[1.5px] border-[var(--accent)] z-20 transition-opacity ${
                           isSelected
                             ? 'opacity-100'
-                            : corner === 'se'
+                            : handle === 'se'
                               ? 'opacity-0 group-hover/node:opacity-75'
                               : 'opacity-0'
                         }`}
@@ -5710,6 +5763,27 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
               title={isEn ? 'Fit all to screen (Shift+1)' : 'Tümünü Ekrana Sığdır (Shift+1)'}
             >
               <Maximize2 size={11} />
+            </button>
+            <button
+              type="button"
+              onClick={toggleConnectionDots}
+              aria-pressed={showConnectionDots}
+              className={`w-6 h-6 rounded flex items-center justify-center transition cursor-pointer outline-none ${
+                showConnectionDots
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+              }`}
+              title={
+                showConnectionDots
+                  ? isEn
+                    ? 'Connection dots ON (click to switch to 8-point transform)'
+                    : 'Bağlantı noktaları AÇIK (8 noktalı transform için kapat)'
+                  : isEn
+                    ? 'Connection dots OFF — 8-point transform active'
+                    : 'Bağlantı noktaları KAPALI — 8 noktalı transform aktif'
+              }
+            >
+              <Spline size={11.5} />
             </button>
             {data.nodes.length > 0 && (
               <button
