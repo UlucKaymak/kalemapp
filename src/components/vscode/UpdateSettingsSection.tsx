@@ -15,6 +15,8 @@ import {
   ArrowUpCircle,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Copy,
   Download,
   ExternalLink,
@@ -167,6 +169,7 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
 
   const latestRelease = updateCheck?.latestRelease ?? null;
   const recommendedAsset = latestRelease?.recommendedAsset ?? null;
+  const [showChangelog, setShowChangelog] = useState(false);
   const isDirtyBlocked = lastApplyResult?.error === 'DIRTY_WORKTREE';
   const isWrongBranchBlocked = Boolean(
     lastApplyResult?.error?.startsWith('NOT_ON_MAIN_BRANCH:')
@@ -778,9 +781,21 @@ export const UpdateSettingsSection: React.FC<UpdateSettingsSectionProps> = ({
               </div>
 
               {latestRelease.notes && (
-                <pre className="text-[11.5px] font-sans text-[var(--text-secondary)] whitespace-pre-wrap break-words leading-relaxed max-h-48 overflow-y-auto p-2.5 rounded-md bg-[var(--vsc-editor-bg)]/80 border border-[var(--vsc-border)]">
-                  {latestRelease.notes.trim()}
-                </pre>
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowChangelog((v) => !v)}
+                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 hover:bg-[var(--vsc-hover)] text-[11.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
+                  >
+                    {showChangelog ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                    <span>{isEn ? 'Changelog' : 'Değişiklik Notları'}</span>
+                  </button>
+                  {showChangelog && (
+                    <pre className="text-[11.5px] font-sans text-[var(--text-secondary)] whitespace-pre-wrap break-words leading-relaxed max-h-56 overflow-y-auto p-2.5 rounded-md bg-[var(--vsc-editor-bg)]/80 border border-[var(--vsc-border)]">
+                      {latestRelease.notes.trim()}
+                    </pre>
+                  )}
+                </div>
               )}
 
               {latestRelease.assets.length > 0 && (
