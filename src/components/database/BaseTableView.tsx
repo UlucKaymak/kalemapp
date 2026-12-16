@@ -1316,13 +1316,9 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                                   : 'bg-[var(--vsc-subtle)] text-[var(--text-muted)]'
                               }`}
                               title={
-                                progress.hasCompletionProp
-                                  ? isEn
-                                    ? `${progress.done}/${progress.total} completed (${totalDescendants} total)`
-                                    : `${progress.done}/${progress.total} tamamlandı (toplam ${totalDescendants})`
-                                  : isEn
-                                    ? `${totalDescendants} sub-item${totalDescendants === 1 ? '' : 's'}`
-                                    : `${totalDescendants} alt öğe`
+                                isEn
+                                  ? `${totalDescendants} sub-item${totalDescendants === 1 ? '' : 's'}`
+                                  : `${totalDescendants} alt öğe`
                               }
                             >
                               {progress.hasCompletionProp
@@ -1332,7 +1328,21 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                           )}
                         </button>
 
-                        {/* Floating Overlay Row-Hover Actions (never shifts or squishes the title!) */}
+                        {!readOnly && onRenameRecord && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingRecordId(rec.id);
+                            }}
+                            className="opacity-0 group-hover/row:opacity-100 p-1 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer outline-none transition-opacity shrink-0"
+                            title={isEn ? 'Rename (F2)' : 'Yeniden adlandır (F2)'}
+                          >
+                            <Pencil size={10} />
+                          </button>
+                        )}
+
+                        {/* Floating Overlay Row-Hover Actions (OPEN pill at far right) */}
                         <div className="pointer-events-none opacity-0 group-hover/row:opacity-100 group-hover/row:pointer-events-auto absolute right-0 top-1/2 -translate-y-1/2 flex items-center gap-1 pl-3 bg-gradient-to-l from-[var(--vsc-sidebar-bg)] via-[var(--vsc-sidebar-bg)]/95 to-transparent transition-opacity">
                           {!readOnly && subConfig.enabled && subConfig.parentKey && depth > 0 && (
                             <button
@@ -1345,19 +1355,6 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                               title={isEn ? 'Move to top level' : 'Üst düzeye çıkar'}
                             >
                               <CornerLeftUp size={10} />
-                            </button>
-                          )}
-                          {!readOnly && onRenameRecord && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setEditingRecordId(rec.id);
-                              }}
-                              className="p-1 rounded border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                              title={isEn ? 'Rename (F2)' : 'Yeniden adlandır (F2)'}
-                            >
-                              <Pencil size={10} />
                             </button>
                           )}
                           {!readOnly && subConfig.enabled && (
@@ -1382,8 +1379,8 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                             className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--vsc-border-strong)]/90 bg-[var(--vsc-elevated)] text-[10px] font-medium uppercase tracking-wide text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer outline-none"
                             title={
                               isEn
-                                ? 'Open in side peek (⌘+Click: full page)'
-                                : 'Yan panelde aç (⌘+Tık: tam sayfa)'
+                                ? 'Open in side peek (⌥+Click / ⌘+Click: full page)'
+                                : 'Yan panelde aç (⌥+Tık / ⌘+Tık: tam sayfa)'
                             }
                           >
                             <PanelRightOpen size={10} />

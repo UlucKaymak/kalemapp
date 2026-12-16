@@ -1008,10 +1008,10 @@ export const App: React.FC = () => {
   );
 
   // Open a Note in Kalem Side Peek (right drawer, without leaving current page/Base).
-  // Cmd/Ctrl+Click opens the page in a full tab instead (matching Notion's modifier behavior).
+  // Cmd/Ctrl/Alt+Click opens the page in a full tab instead (matching Notion's modifier behavior).
   const openPeekNote = useCallback(
     async (noteId: string, e?: React.MouseEvent) => {
-      if (e?.metaKey || e?.ctrlKey) {
+      if (e?.metaKey || e?.ctrlKey || e?.altKey) {
         await openNote(noteId);
         return;
       }
