@@ -679,6 +679,7 @@ export const InkLayer: React.FC<InkLayerProps> = ({
 
       let points: [number, number][] = [startPt];
       let pressures: number[] | undefined = isStylus ? [initialPressure] : undefined;
+      let isStraight = false;
 
       const strokeBase: CanvasStroke = {
         id: genStrokeId(),
@@ -700,13 +701,16 @@ export const InkLayer: React.FC<InkLayerProps> = ({
           const snappedEnd = snapStraightLineEndpoint(startPt, [pt.sx, pt.sy]);
           points = buildStraightLinePoints(startPt, snappedEnd);
           pressures = undefined;
+          isStraight = true;
           setActiveStroke({
             ...strokeBase,
             points,
             pressures: undefined,
+            straight: true,
           });
           return;
         }
+        isStraight = false;
 
         const last = points[points.length - 1];
         if (Math.hypot(pt.sx - last[0], pt.sy - last[1]) < 2.2) return;
@@ -746,6 +750,7 @@ export const InkLayer: React.FC<InkLayerProps> = ({
             ...strokeBase,
             points,
             ...(pressures ? { pressures } : {}),
+            ...(isStraight ? { straight: true } : {}),
             ...(anchor ? { anchor } : {}),
           };
           commitStrokes((prev) => [...prev, finalStroke]);

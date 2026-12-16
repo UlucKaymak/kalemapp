@@ -1915,6 +1915,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       let pressures: number[] | undefined = isStylus
         ? [e.pressure > 0 ? Math.round(e.pressure * 100) / 100 : 0.5]
         : undefined;
+      let isStraight = false;
 
       const strokeObj: CanvasStroke = {
         id: strokeId,
@@ -1938,13 +1939,16 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           const snappedEnd = snapStraightLineEndpoint(startPt, [pt.x, pt.y]);
           points = buildStraightLinePoints(startPt, snappedEnd);
           pressures = undefined;
+          isStraight = true;
           setActiveStroke({
             ...strokeObj,
             points,
             pressures: undefined,
+            straight: true,
           });
           return;
         }
+        isStraight = false;
 
         const last = points[points.length - 1];
         if (Math.hypot(pt.x - last[0], pt.y - last[1]) < 2.5) return;
@@ -1975,6 +1979,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 ...strokeObj,
                 points,
                 ...(pressures ? { pressures } : {}),
+                ...(isStraight ? { straight: true } : {}),
               },
             ],
           }));

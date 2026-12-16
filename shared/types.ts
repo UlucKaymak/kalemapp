@@ -538,6 +538,7 @@ export interface CanvasStroke {
   tool?: 'pen' | 'highlighter';
   opacity?: number;
   pressures?: number[];
+  straight?: boolean;
   anchor?: InkStrokeAnchor;
 }
 

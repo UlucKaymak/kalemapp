@@ -339,9 +339,23 @@ function outlinePointsToSvgPath(outline: number[][]): string {
 export function strokeToFreehandPath(
   points: [number, number][],
   baseWidth: number,
-  pressures?: number[]
+  pressures?: number[],
+  straight?: boolean
 ): string {
   if (points.length === 0) return '';
+
+  if (straight) {
+    const outline = getStroke(points, {
+      size: Math.max(2, baseWidth * 1.2),
+      thinning: 0,
+      smoothing: 0.5,
+      streamline: 0,
+      simulatePressure: false,
+      start: { taper: 0, cap: true },
+      end: { taper: 0, cap: true },
+    });
+    return outlinePointsToSvgPath(outline);
+  }
 
   const useRealPressure = Boolean(
     pressures &&

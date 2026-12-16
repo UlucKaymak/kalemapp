@@ -43,7 +43,8 @@ export const InkStrokePath: React.FC<{
     const d = strokeToFreehandPath(
       stroke.points,
       stroke.width,
-      stroke.pressures
+      stroke.pressures,
+      stroke.straight
     );
     if (d) {
       return (
