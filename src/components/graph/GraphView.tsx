@@ -144,7 +144,7 @@ function readGraphPalette(fallbackTheme: ThemeMode): GraphPalette {
 
 const GRAPH_BASE_RULES_STORAGE_KEY = 'kalem_graph_base_rules_v1';
 const GRAPH_NODE_SCALE = 1.2;
-const GRAPH_LABEL_FADE_ZOOM = 1.0;
+const GRAPH_LABEL_FADE_ZOOM = 0.45;
 
 function loadStoredGraphBaseRules(): GraphBaseRulesMap {
   try {
@@ -222,6 +222,41 @@ export const GraphView: React.FC<GraphViewProps> = ({
     [bases]
   );
 
+  // Visual Display controls (persisted)
+  const [textFadeThreshold, setTextFadeThreshold] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('terracota_graph_text_fade'));
+    return Number.isFinite(saved) && saved >= 0.2 && saved <= 1.5
+      ? saved
+      : GRAPH_LABEL_FADE_ZOOM;
+  });
+  const [nodeSizeScale, setNodeSizeScale] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('terracota_graph_node_scale'));
+    return Number.isFinite(saved) && saved >= 0.6 && saved <= 1.8 ? saved : 1.0;
+  });
+  const [linkThickness, setLinkThickness] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('terracota_graph_link_thickness'));
+    return Number.isFinite(saved) && saved >= 0.5 && saved <= 2.5 ? saved : 1.0;
+  });
+  const displayPrefsRef = useRef({
+    textFadeThreshold,
+    nodeSizeScale,
+    linkThickness,
+  });
+  displayPrefsRef.current = {
+    textFadeThreshold,
+    nodeSizeScale,
+    linkThickness,
+  };
+  useEffect(() => {
+    localStorage.setItem('terracota_graph_text_fade', String(textFadeThreshold));
+  }, [textFadeThreshold]);
+  useEffect(() => {
+    localStorage.setItem('terracota_graph_node_scale', String(nodeSizeScale));
+  }, [nodeSizeScale]);
+  useEffect(() => {
+    localStorage.setItem('terracota_graph_link_thickness', String(linkThickness));
+  }, [linkThickness]);
+
   // Force simulation controls
   const [repulsion, setRepulsion] = useState(3200);
   const [linkDistance, setLinkDistance] = useState(110);
@@ -234,10 +269,12 @@ export const GraphView: React.FC<GraphViewProps> = ({
   const [openSections, setOpenSections] = useState<{
     filters: boolean;
     bases: boolean;
+    display: boolean;
     forces: boolean;
   }>({
     filters: false,
     bases: false,
+    display: false,
     forces: false,
   });
   const [openBaseCards, setOpenBaseCards] = useState<Record<string, boolean>>({});
@@ -647,7 +684,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
-        ctx.lineWidth = isHighlighted ? 1.6 / cam.zoom : 0.95 / cam.zoom;
+        ctx.lineWidth =
+          ((isHighlighted ? 1.6 : 0.95) * displayPrefsRef.current.linkThickness) /
+          cam.zoom;
 
         if (isHighlighted) {
           ctx.strokeStyle = pal.accent;
@@ -682,7 +721,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
       // Draw nodes
       for (const n of simNodes) {
-        const radius = getNodeRadius(n);
+        const radius = getNodeRadius(n) * displayPrefsRef.current.nodeSizeScale;
         const matchesSearch = !q || n.label.toLowerCase().includes(q);
         const isDimmed =
           (Boolean(focusId) && !connectedToFocus.has(n.id)) ||
@@ -780,19 +819,20 @@ export const GraphView: React.FC<GraphViewProps> = ({
         }
 
         // Crisp zoom-faded Graph-style node label
+        const fadeThresh = displayPrefsRef.current.textFadeThreshold;
         const showLabel =
           isFocused ||
           isActive ||
           isSearchHit ||
           n.kind === 'base_hub' ||
           n.kind === 'prop_hub' ||
-          cam.zoom >= GRAPH_LABEL_FADE_ZOOM;
+          cam.zoom >= fadeThresh - 0.15;
 
         if (showLabel) {
           const labelAlpha =
             isFocused || isActive || isSearchHit
               ? 1
-              : Math.min(1, (cam.zoom - GRAPH_LABEL_FADE_ZOOM + 0.25) / 0.35);
+              : Math.max(0.08, Math.min(1, (cam.zoom - (fadeThresh - 0.15)) / 0.25));
           const fontSize = 11.5 / Math.max(cam.zoom, 0.72);
           ctx.font = `${isFocused || isActive ? 600 : 400} ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
           ctx.textAlign = 'center';
@@ -1314,7 +1354,47 @@ export const GraphView: React.FC<GraphViewProps> = ({
                 </GraphSettingsSection>
               )}
 
-              {/* Section 3: Forces */}
+              {/* Section 3: Visual Display */}
+              <GraphSettingsSection
+                title={isEn ? 'Display' : 'Görünüm'}
+                open={openSections.display}
+                onToggle={() =>
+                  setOpenSections((prev) => ({ ...prev, display: !prev.display }))
+                }
+                divider
+              >
+                <div className="space-y-2.5 pt-1.5 pb-1 px-1">
+                  <GraphSliderRow
+                    label={isEn ? 'Text fade threshold' : 'Yazı solma eşiği'}
+                    value={textFadeThreshold}
+                    min={0.2}
+                    max={1.5}
+                    step={0.05}
+                    display={`${Math.round(textFadeThreshold * 100)}%`}
+                    onChange={setTextFadeThreshold}
+                  />
+                  <GraphSliderRow
+                    label={isEn ? 'Node size' : 'Düğüm boyutu'}
+                    value={nodeSizeScale}
+                    min={0.6}
+                    max={1.8}
+                    step={0.1}
+                    display={`${Math.round(nodeSizeScale * 100)}%`}
+                    onChange={setNodeSizeScale}
+                  />
+                  <GraphSliderRow
+                    label={isEn ? 'Link thickness' : 'Bağ kalınlığı'}
+                    value={linkThickness}
+                    min={0.5}
+                    max={2.5}
+                    step={0.1}
+                    display={`${linkThickness.toFixed(1)}x`}
+                    onChange={setLinkThickness}
+                  />
+                </div>
+              </GraphSettingsSection>
+
+              {/* Section 4: Forces */}
               <GraphSettingsSection
                 title={isEn ? 'Forces' : 'Fizik Kuvvetleri'}
                 open={openSections.forces}
