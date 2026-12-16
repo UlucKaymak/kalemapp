@@ -284,7 +284,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
     bases: boolean;
     display: boolean;
   }>({
-    filters: false,
+    filters: true,
     bases: false,
     display: false,
   });
