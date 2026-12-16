@@ -185,9 +185,22 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
   // Filters (Graph-style)
   const [localOnly, setLocalOnly] = useState(initialLocalMode);
+  const [showBases, setShowBases] = useState<boolean>(
+    () => localStorage.getItem('terracota_graph_show_bases') !== 'false'
+  );
+  const [showBaseRecords, setShowBaseRecords] = useState<boolean>(
+    () => localStorage.getItem('terracota_graph_show_base_records') !== 'false'
+  );
   const [showTags, setShowTags] = useState(false);
   const [showUnresolved, setShowUnresolved] = useState(true);
   const [showOrphans, setShowOrphans] = useState(true);
+
+  useEffect(() => {
+    localStorage.setItem('terracota_graph_show_bases', String(showBases));
+  }, [showBases]);
+  useEffect(() => {
+    localStorage.setItem('terracota_graph_show_base_records', String(showBaseRecords));
+  }, [showBaseRecords]);
 
   // Per-Base graph connection & coloring rules
   const [baseRules, setBaseRules] = useState<GraphBaseRulesMap>(() =>
@@ -310,8 +323,12 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
   // Build graph nodes & edges from vault notes + Base connection/coloring rules
   const { graphNodes, graphEdges, adjacency, activeColorLegend } = useMemo(() => {
+    const effectiveNotes = showBaseRecords
+      ? notes
+      : notes.filter((n) => !bases.some((b) => noteMatchesBase(n, b)));
+
     const noteByKey = new Map<string, NoteSummary>();
-    for (const n of notes) {
+    for (const n of effectiveNotes) {
       for (const key of getNoteMatchKeys(n)) {
         noteByKey.set(key, n);
       }
@@ -329,9 +346,14 @@ export const GraphView: React.FC<GraphViewProps> = ({
       edges.push({ source: a, target: b, kind });
     };
 
-    const baseAug = buildGraphBaseAugmentation(notes, bases, baseRules, isEn);
+    const baseAug = buildGraphBaseAugmentation(
+      effectiveNotes,
+      showBases ? bases : [],
+      baseRules,
+      isEn
+    );
 
-    notes.forEach((n, idx) => {
+    effectiveNotes.forEach((n, idx) => {
       const goldenAngle = idx * 2.399963229728653;
       const radius = 38 * Math.sqrt(idx + 1);
       const colorMeta = baseAug.nodeColors.get(n.id);
@@ -380,7 +402,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
       }
     }
 
-    for (const n of notes) {
+    for (const n of effectiveNotes) {
       for (const link of n.outgoingLinks) {
         const linkKey = normalizeNoteMatchKey(link);
         const resolved = noteByKey.get(linkKey);
@@ -472,7 +494,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
       adjacency: adj,
       activeColorLegend: baseAug.legendItems,
     };
-  }, [notes, bases, baseRules, isEn, showTags, showUnresolved, showOrphans, localOnly, activeNoteId]);
+  }, [notes, bases, baseRules, isEn, showBases, showBaseRecords, showTags, showUnresolved, showOrphans, localOnly, activeNoteId]);
 
   useEffect(() => {
     const prevPos = new Map(simNodesRef.current.map((n) => [n.id, { x: n.x, y: n.y }]));
@@ -559,6 +581,8 @@ export const GraphView: React.FC<GraphViewProps> = ({
   }, []);
 
   const resetForcesAndDisplay = () => {
+    setShowBases(true);
+    setShowBaseRecords(true);
     setShowTags(false);
     setShowUnresolved(true);
     setShowOrphans(true);
@@ -1179,13 +1203,23 @@ export const GraphView: React.FC<GraphViewProps> = ({
               {/* Section 1: Filters */}
               <GraphSettingsSection
                 title={isEn ? 'Filters' : 'Filtreler'}
-                meta={`${[showTags, showUnresolved, showOrphans].filter(Boolean).length}/3`}
+                meta={`${[showBases, showBaseRecords, showTags, showUnresolved, showOrphans].filter(Boolean).length}/5`}
                 open={openSections.filters}
                 onToggle={() =>
                   setOpenSections((prev) => ({ ...prev, filters: !prev.filters }))
                 }
               >
                 <div className="space-y-2 pt-1.5 pb-1 px-1">
+                  <GraphToggleRow
+                    label={isEn ? 'Bases (Hubs & links)' : "Base'ler (Merkez & bağlar)"}
+                    checked={showBases}
+                    onChange={() => setShowBases((v) => !v)}
+                  />
+                  <GraphToggleRow
+                    label={isEn ? 'Base records (Items)' : 'Base kayıtları (Öğeler)'}
+                    checked={showBaseRecords}
+                    onChange={() => setShowBaseRecords((v) => !v)}
+                  />
                   <GraphToggleRow
                     label={isEn ? 'Tags (#tag)' : 'Etiketler (#tag)'}
                     checked={showTags}
@@ -1205,7 +1239,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
               </GraphSettingsSection>
 
               {/* Section 2: Bases — Connect & Color by Base Property */}
-              {bases.length > 0 && (
+              {showBases && bases.length > 0 && (
                 <GraphSettingsSection
                   title={isEn ? 'Bases (Links & Colors)' : 'Base Bağlantı & Renk'}
                   meta={`${bases.length}`}
