@@ -1153,7 +1153,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
                         onClick={() => setGeneratedSpaceInvite(null)}
                         className="text-xs text-[var(--accent)] hover:underline cursor-pointer"
                       >
-                        {isEn ? '+ Generate another code' : '+ Yeni kod oluştur'}
+                        {isEn ? 'Replace invite code' : 'Davet kodunu yenile'}
                       </button>
                       <button
                         type="button"
@@ -1232,8 +1232,8 @@ export const MembersView: React.FC<MembersViewProps> = ({
                           <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
                             <span>
                               {isEn
-                                ? `Active Invites (${activeInvites.length})`
-                                : `Aktif Davetler (${activeInvites.length})`}
+                                ? 'Active Invite Code'
+                                : 'Aktif Davet Kodu'}
                             </span>
                             {loadingInvites && <Loader2 size={11} className="animate-spin" />}
                           </div>

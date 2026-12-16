@@ -554,10 +554,7 @@ function createMockTeamspaceEnv(): {
             }
             return { success: true };
           }
-          if (
-            s ===
-            'UPDATE teamspace_invites SET revoked_at = ? WHERE space_id = ? AND revoked_at IS NULL'
-          ) {
+          if (s === 'UPDATE teamspace_invites SET revoked_at = ? WHERE space_id = ? AND revoked_at IS NULL') {
             for (const inv of invites) {
               if (inv.space_id === String(p[1]) && inv.revoked_at === null) {
                 inv.revoked_at = Number(p[0]);

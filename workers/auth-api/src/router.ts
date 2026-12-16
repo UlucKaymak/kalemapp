@@ -1397,6 +1397,7 @@ export async function handleServerlessRequest(
           .all<InviteRow>();
         const list = (res.results || [])
           .filter((inv) => inv.max_uses <= 0 || inv.uses < inv.max_uses)
+          .slice(0, 1)
           .map((inv) => ({
             code: inv.code,
             spaceId: inv.space_id,
@@ -1458,6 +1459,13 @@ export async function handleServerlessRequest(
         const now = Date.now();
         const code = generateReadableId('inv', 4);
         const expiresAt = now + ttlMs;
+
+        // Keep only a single active invite code per Teamspace
+        await env.DB.prepare(
+          'UPDATE teamspace_invites SET revoked_at = ? WHERE space_id = ? AND revoked_at IS NULL'
+        )
+          .bind(now, spaceId)
+          .run();
 
         await env.DB.prepare(
           `INSERT INTO teamspace_invites (code, space_id, permission, max_uses, uses, created_by_user_id, expires_at, created_at)
