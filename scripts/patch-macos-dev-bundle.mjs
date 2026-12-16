@@ -34,7 +34,7 @@ async function exists(p) {
  * and installs `build/icon.icns`. Safe no-op on non-macOS platforms.
  */
 export async function patchMacOsDevBundle() {
-  if (process.platform !== 'darwin') return;
+  if (process.platform !== 'darwin' || process.env.CI) return;
 
   const electronDir = path.join(rootDir, 'node_modules/electron');
   const distDir = path.join(electronDir, 'dist');

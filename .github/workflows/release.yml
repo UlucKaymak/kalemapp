@@ -59,8 +59,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -79,7 +77,9 @@ jobs:
             electron-Linux-linux-
 
       - name: Install dependencies
-        run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: npm ci --prefer-offline --no-audit --no-fund
 
       - name: Sync package version with tag
         shell: bash
@@ -130,8 +130,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -150,7 +148,9 @@ jobs:
             electron-Windows-win-
 
       - name: Install dependencies
-        run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: npm ci --prefer-offline --no-audit --no-fund
 
       - name: Sync package version with tag
         shell: bash
@@ -201,8 +201,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -221,7 +219,9 @@ jobs:
             electron-macOS-mac-arm64-
 
       - name: Install dependencies
-        run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: npm ci --prefer-offline --no-audit --no-fund
 
       - name: Sync package version with tag
         shell: bash
@@ -260,6 +260,7 @@ jobs:
         with:
           name: kalemlique-mac-arm64-${{ needs.prepare.outputs.tag }}
           path: artifacts/*
+          compression-level: 0
           if-no-files-found: error
 
   attach-mac:
