@@ -1462,6 +1462,28 @@ const BaseInspectorBody: React.FC<{
               </div>
             )}
 
+            {(activeView.type === 'board' || activeView.type === 'gallery') && (
+              <label className="flex items-center justify-between gap-2 px-1 py-0.5 cursor-pointer select-none">
+                <span className="text-[var(--text-secondary)]">
+                  {isEn ? 'Card cover preview' : 'Kart kapak önizlemesi'}
+                </span>
+                <input
+                  type="checkbox"
+                  checked={
+                    activeView.type === 'gallery'
+                      ? activeView.cardPreview !== 'none'
+                      : activeView.cardPreview === 'cover'
+                  }
+                  onChange={(e) =>
+                    patchActiveView({
+                      cardPreview: e.target.checked ? 'cover' : 'none',
+                    })
+                  }
+                  className="accent-[var(--accent)] cursor-pointer"
+                />
+              </label>
+            )}
+
             {activeView.type === 'board' && (
               <>
                 {groupableProps.length > 0 && (
@@ -1486,22 +1508,6 @@ const BaseInspectorBody: React.FC<{
                     </select>
                   </div>
                 )}
-
-                <label className="flex items-center justify-between gap-2 px-1 py-0.5 cursor-pointer select-none">
-                  <span className="text-[var(--text-secondary)]">
-                    {isEn ? 'Card cover preview' : 'Kart kapak önizlemesi'}
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={activeView.cardPreview === 'cover'}
-                    onChange={(e) =>
-                      patchActiveView({
-                        cardPreview: e.target.checked ? 'cover' : 'none',
-                      })
-                    }
-                    className="accent-[var(--accent)] cursor-pointer"
-                  />
-                </label>
 
                 <label className="flex items-center justify-between gap-2 px-1 py-0.5 cursor-pointer select-none">
                   <span className="text-[var(--text-secondary)]">

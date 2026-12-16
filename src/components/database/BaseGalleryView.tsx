@@ -97,6 +97,10 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
   const { resolveAssetUrl, onOpenNote: workspaceOpenNote } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
+  const activeView =
+    base.views.find((v) => v.id === base.activeViewId) || base.views[0];
+  const showCardCover = activeView?.cardPreview !== 'none';
+  const showPageIcon = activeView?.showPageIcon !== false;
 
   const [recordMenuTarget, setRecordMenuTarget] =
     useState<BaseRecordContextMenuTarget | null>(null);
@@ -202,46 +206,50 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
                 }`}
                 style={{ boxShadow: 'var(--shadow-sm)' }}
               >
-                <div
-                  className={`aspect-video w-full relative overflow-hidden flex items-center justify-center ${
-                    coverVal && !isImgCover
-                      ? `cover-${coverVal}`
-                      : 'bg-[var(--vsc-sidebar-bg)]'
-                  }`}
-                >
-                  {isImgCover ? (
-                    <img
-                      src={resolveHdCoverUrl(resolveAssetUrl(coverVal))}
-                      onError={(e) => {
-                        const fallback = getFallbackCoverUrl(e.currentTarget.src);
-                        if (fallback && e.currentTarget.src !== fallback) {
-                          e.currentTarget.src = fallback;
-                        }
-                      }}
-                      alt={stripInlineLinksToPlainText(card.title)}
-                      draggable={false}
-                      style={{ objectPosition: `center ${coverPos}%` }}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : !coverVal ? (
-                    <AppIcon
-                      icon={card.icon}
-                      fallback="file-text"
-                      size={inline ? 26 : 32}
-                      strokeWidth={1.5}
-                      className="text-[var(--text-muted)] opacity-75"
-                    />
-                  ) : null}
-                </div>
+                {showCardCover && (
+                  <div
+                    className={`aspect-video w-full relative overflow-hidden flex items-center justify-center ${
+                      coverVal && !isImgCover
+                        ? `cover-${coverVal}`
+                        : 'bg-[var(--vsc-sidebar-bg)]'
+                    }`}
+                  >
+                    {isImgCover ? (
+                      <img
+                        src={resolveHdCoverUrl(resolveAssetUrl(coverVal))}
+                        onError={(e) => {
+                          const fallback = getFallbackCoverUrl(e.currentTarget.src);
+                          if (fallback && e.currentTarget.src !== fallback) {
+                            e.currentTarget.src = fallback;
+                          }
+                        }}
+                        alt={stripInlineLinksToPlainText(card.title)}
+                        draggable={false}
+                        style={{ objectPosition: `center ${coverPos}%` }}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : !coverVal ? (
+                      <AppIcon
+                        icon={card.icon}
+                        fallback="file-text"
+                        size={inline ? 26 : 32}
+                        strokeWidth={1.5}
+                        className="text-[var(--text-muted)] opacity-75"
+                      />
+                    ) : null}
+                  </div>
+                )}
 
                 <div className={`${inline ? 'p-2.5' : 'p-3.5'} flex-1 flex flex-col`}>
                   <div className="flex items-center gap-1.5 mb-2">
-                    <AppIcon
-                      icon={card.icon}
-                      fallback="file-text"
-                      size={inline ? 13 : 14}
-                      className="text-[var(--text-muted)] shrink-0"
-                    />
+                    {showPageIcon && (
+                      <AppIcon
+                        icon={card.icon}
+                        fallback="file-text"
+                        size={inline ? 13 : 14}
+                        className="text-[var(--text-muted)] shrink-0"
+                      />
+                    )}
                     {isEditingCard ? (
                       <div
                         className="flex-1 min-w-0"
