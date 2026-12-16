@@ -5693,7 +5693,37 @@ export const App: React.FC = () => {
                 >
                 <ErrorBoundary
                   compact
+                  resetKey={activeTab?.id ?? null}
                   fallbackTitle={t('error.viewTitle')}
+                  fallbackPreview={
+                    activeTab?.kind === 'note' && activeNote
+                      ? {
+                          kind: 'note',
+                          title: activeNote.title,
+                          subtitle: activeNote.folder,
+                          rawText: activeNote.raw || activeNote.content,
+                        }
+                      : activeTab?.kind === 'database' && activeDatabase
+                        ? {
+                            kind: 'database',
+                            title: activeDatabase.name,
+                            subtitle: activeDatabase.sourceFolder,
+                            rawText: JSON.stringify(activeDatabase, null, 2),
+                          }
+                        : activeTab?.kind === 'canvas' && activeCanvas
+                          ? {
+                              kind: 'canvas',
+                              title: activeCanvas.name,
+                              subtitle: activeCanvas.folder,
+                              rawText: activeCanvas.data.nodes
+                                .map((n) => n.text)
+                                .filter(Boolean)
+                                .join('\n\n'),
+                            }
+                          : activeTab
+                            ? { kind: 'other', title: activeTab.title }
+                            : null
+                  }
                 >
                 {activeTab?.kind === 'note' && activeNote && (
                   <NoteEditor
@@ -6089,7 +6119,35 @@ export const App: React.FC = () => {
                     >
                     <ErrorBoundary
                       compact
+                      resetKey={splitTab.id}
                       fallbackTitle={t('error.splitTitle')}
+                      fallbackPreview={
+                        splitTab.kind === 'note' && splitNote
+                          ? {
+                              kind: 'note',
+                              title: splitNote.title,
+                              subtitle: splitNote.folder,
+                              rawText: splitNote.raw || splitNote.content,
+                            }
+                          : splitTab.kind === 'database' && splitDatabase
+                            ? {
+                                kind: 'database',
+                                title: splitDatabase.name,
+                                subtitle: splitDatabase.sourceFolder,
+                                rawText: JSON.stringify(splitDatabase, null, 2),
+                              }
+                            : splitTab.kind === 'canvas' && splitCanvas
+                              ? {
+                                  kind: 'canvas',
+                                  title: splitCanvas.name,
+                                  subtitle: splitCanvas.folder,
+                                  rawText: splitCanvas.data.nodes
+                                    .map((n) => n.text)
+                                    .filter(Boolean)
+                                    .join('\n\n'),
+                                }
+                              : { kind: 'other', title: splitTab.title }
+                      }
                     >
                       {splitTab.kind === 'note' && splitNote && (
                         <NoteEditor
