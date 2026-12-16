@@ -1,4 +1,9 @@
-import type { CanvasEdge, CanvasEdgeSide, CanvasNode } from '@shared/types';
+import type {
+  CanvasEdge,
+  CanvasEdgeSide,
+  CanvasNode,
+  CanvasStroke,
+} from '@shared/types';
 
 export type CanvasAlignment =
   | 'left'
@@ -826,4 +831,46 @@ export function nudgeNodes(
   return nodes.map((n) =>
     carryIds.has(n.id) ? { ...n, x: Math.round(n.x + dx), y: Math.round(n.y + dy) } : n
   );
+}
+
+/**
+ * Returns IDs of ink strokes whose bounding-box center lies inside any
+ * of the specified group/frame nodes.
+ */
+export function getStrokeIdsInsideGroups(
+  nodes: CanvasNode[],
+  strokes: CanvasStroke[],
+  groupIds: string[]
+): string[] {
+  if (groupIds.length === 0 || strokes.length === 0) return [];
+  const groups = nodes.filter(
+    (n) => n.type === 'group' && groupIds.includes(n.id)
+  );
+  if (groups.length === 0) return [];
+
+  const result: string[] = [];
+  for (const st of strokes) {
+    if (!st.points || st.points.length === 0) continue;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const [px, py] of st.points) {
+      if (px < minX) minX = px;
+      if (py < minY) minY = py;
+      if (px > maxX) maxX = px;
+      if (py > maxY) maxY = py;
+    }
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    const inside = groups.some(
+      (grp) =>
+        cx >= grp.x &&
+        cx <= grp.x + grp.width &&
+        cy >= grp.y &&
+        cy <= grp.y + grp.height
+    );
+    if (inside) result.push(st.id);
+  }
+  return result;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CanvasEdge, CanvasNode } from '../shared/types';
+import type { CanvasEdge, CanvasNode, CanvasStroke } from '../shared/types';
 import {
   alignNodes,
   applyAutoLayout,
@@ -7,6 +7,7 @@ import {
   computeSmartGuides,
   distributeNodes,
   findNearestAnchorSide,
+  getStrokeIdsInsideGroups,
   matchNodeSizes,
   nudgeNodes,
   reorderNodesZOrder,
@@ -322,5 +323,17 @@ describe('Canvas Layout Engine (Align, Distribute, Tidy Up, Array, Smart Guides)
     expect(nudged.find((n) => n.id === 'grp')).toMatchObject({ x: 10, y: -10 });
     expect(nudged.find((n) => n.id === 'in')).toMatchObject({ x: 50, y: 30 });
     expect(nudged.find((n) => n.id === 'out')).toMatchObject({ x: 500, y: 500 });
+  });
+
+  it('detects ink strokes whose bounding-box center lies inside selected frames', () => {
+    const grp: CanvasNode = { id: 'grp', type: 'group', x: 100, y: 100, width: 300, height: 200 };
+    const nonGrp = makeNode('card', 100, 100, 300, 200);
+    const strokes: CanvasStroke[] = [
+      { id: 's-in', color: '#000', width: 3, points: [[150, 150], [250, 220]] },
+      { id: 's-out', color: '#000', width: 3, points: [[500, 500], [560, 540]] },
+      { id: 's-empty', color: '#000', width: 3, points: [] },
+    ];
+    expect(getStrokeIdsInsideGroups([grp, nonGrp], strokes, ['grp'])).toEqual(['s-in']);
+    expect(getStrokeIdsInsideGroups([grp, nonGrp], strokes, ['card'])).toEqual([]);
   });
 });

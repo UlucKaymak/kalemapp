@@ -52,6 +52,7 @@ import {
   findNearestAnchorSide,
   getGroupChildren,
   getNodesBoundingBox,
+  getStrokeIdsInsideGroups,
   matchNodeSizes,
   nudgeNodes,
   reorderNodesZOrder,
@@ -126,11 +127,13 @@ import {
   Type,
   Undo2,
   X,
+  ZoomIn,
 } from 'lucide-react';
 
 type CanvasTool =
   | 'select'
   | 'pan'
+  | 'zoom'
   | 'text'
   | 'sticky'
   | 'shape'
@@ -445,6 +448,12 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     y: number;
     width: number;
     height: number;
+  } | null>(null);
+  const [zoomBox, setZoomBox] = useState<{
+    x: number;
+    y: number;
+    w: number;
+    h: number;
   } | null>(null);
   const [activeStroke, setActiveStroke] = useState<CanvasStroke | null>(null);
   const [erasingStrokeIds, setErasingStrokeIds] = useState<Set<string>>(() => new Set());
@@ -1026,10 +1035,29 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const handleNudgeSelection = useCallback(
     (dx: number, dy: number) => {
       if (readOnly || selectedNodeIds.length === 0) return;
-      commitData((prev) => ({
-        ...prev,
-        nodes: nudgeNodes(prev.nodes, selectedNodeIds, dx, dy),
-      }));
+      commitData((prev) => {
+        const strokeIds = new Set(
+          getStrokeIdsInsideGroups(prev.nodes, prev.strokes || [], selectedNodeIds)
+        );
+        return {
+          ...prev,
+          nodes: nudgeNodes(prev.nodes, selectedNodeIds, dx, dy),
+          strokes:
+            strokeIds.size > 0
+              ? (prev.strokes || []).map((st) =>
+                  strokeIds.has(st.id)
+                    ? {
+                        ...st,
+                        points: st.points.map(([px, py]) => [
+                          Math.round((px + dx) * 10) / 10,
+                          Math.round((py + dy) * 10) / 10,
+                        ]),
+                      }
+                    : st
+                )
+              : prev.strokes,
+        };
+      });
     },
     [readOnly, selectedNodeIds, commitData]
   );
@@ -1383,6 +1411,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         }
         if (k === 'v') setTool('select');
         else if (k === 'h') setTool('pan');
+        else if (k === 'z') setTool('zoom');
         else if (!readOnly) {
           if (k === 't') setTool('text');
           else if (k === 's') setTool('sticky');
@@ -1757,6 +1786,78 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     if (e.button !== 0) return;
     setNotePickerPos(null);
 
+    if (tool === 'zoom') {
+      e.preventDefault();
+      exitInlineEdit();
+      const startClientX = e.clientX;
+      const startClientY = e.clientY;
+      const startWorld = screenToWorld(startClientX, startClientY);
+      let dragged = false;
+      let latestBox: { x: number; y: number; w: number; h: number } | null = null;
+
+      const onMove = (ev: PointerEvent) => {
+        if (!dragged && Math.hypot(ev.clientX - startClientX, ev.clientY - startClientY) < 6) {
+          return;
+        }
+        dragged = true;
+        const cur = screenToWorld(ev.clientX, ev.clientY);
+        latestBox = {
+          x: Math.min(startWorld.x, cur.x),
+          y: Math.min(startWorld.y, cur.y),
+          w: Math.abs(cur.x - startWorld.x),
+          h: Math.abs(cur.y - startWorld.y),
+        };
+        setZoomBox(latestBox);
+      };
+
+      const onUp = (ev: PointerEvent) => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        setZoomBox(null);
+        const rect = viewportRef.current?.getBoundingClientRect();
+        if (!rect) return;
+
+        if (dragged && latestBox && latestBox.w >= 12 && latestBox.h >= 12) {
+          const nextZoom = Math.min(
+            3,
+            Math.max(
+              0.2,
+              Math.min(
+                (rect.width - 48) / latestBox.w,
+                (rect.height - 48) / latestBox.h
+              )
+            )
+          );
+          const cx = latestBox.x + latestBox.w / 2;
+          const cy = latestBox.y + latestBox.h / 2;
+          setCamera({
+            x: rect.width / 2 - cx * nextZoom,
+            y: rect.height / 2 - cy * nextZoom,
+            zoom: nextZoom,
+          });
+          return;
+        }
+
+        const factor = ev.altKey ? 1 / 1.4 : 1.4;
+        const sx = startClientX - rect.left;
+        const sy = startClientY - rect.top;
+        setCamera((prev) => {
+          const nextZoom = Math.min(Math.max(prev.zoom * factor, 0.2), 3);
+          const wx = (sx - prev.x) / prev.zoom;
+          const wy = (sy - prev.y) / prev.zoom;
+          return {
+            x: sx - wx * nextZoom,
+            y: sy - wy * nextZoom,
+            zoom: nextZoom,
+          };
+        });
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      return;
+    }
+
     const world = screenToWorld(e.clientX, e.clientY);
 
     // Click-and-drag creation for Shape (Rectangle) & Frame/Group (Figma/Canvas style)
@@ -2093,8 +2194,11 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
     if (readOnly) return;
 
-    // If dragging a Group/Frame, automatically carry all nodes inside its bounds!
+    // If dragging a Group/Frame, automatically carry all nodes & ink strokes inside its bounds!
     const carryIds = new Set(expandIdsWithGroupChildren(data.nodes, activeIds));
+    const carryStrokeIds = new Set(
+      getStrokeIdsInsideGroups(data.nodes, data.strokes || [], Array.from(carryIds))
+    );
 
     const startX = e.clientX;
     const startY = e.clientY;
@@ -2107,6 +2211,11 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       data.nodes
         .filter((n) => carryIds.has(n.id))
         .map((n) => [n.id, { x: n.x, y: n.y }])
+    );
+    let initialStrokePoints = new Map<string, [number, number][]>(
+      (data.strokes || [])
+        .filter((st) => carryStrokeIds.has(st.id))
+        .map((st) => [st.id, st.points.map(([px, py]) => [px, py] as [number, number])])
     );
     let moved = false;
     let lastDx = 0;
@@ -2137,6 +2246,19 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         initialPositions = new Map(
           clonedNodes.map((n) => [n.id, { x: n.x, y: n.y }])
         );
+        const clonedStrokes: CanvasStroke[] = (snapshotBefore.strokes || [])
+          .filter((st) => carryStrokeIds.has(st.id))
+          .map((st) => ({
+            ...st,
+            id: genId('stroke'),
+            points: st.points.map(([px, py]) => [px, py] as [number, number]),
+          }));
+        initialStrokePoints = new Map(
+          clonedStrokes.map((st) => [
+            st.id,
+            st.points.map(([px, py]) => [px, py] as [number, number]),
+          ])
+        );
         workingNodes = [...snapshotBefore.nodes, ...clonedNodes];
         clonedActiveIds = activeIds
           .map((id) => idMap.get(id))
@@ -2146,6 +2268,10 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           ...prev,
           nodes: [...prev.nodes, ...clonedNodes],
           edges: [...prev.edges, ...clonedEdges],
+          strokes:
+            clonedStrokes.length > 0
+              ? [...(prev.strokes || []), ...clonedStrokes]
+              : prev.strokes,
         }));
       }
 
@@ -2177,6 +2303,20 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
             y: Math.round(orig.y + dy),
           };
         }),
+        strokes:
+          initialStrokePoints.size > 0
+            ? (prev.strokes || []).map((st) => {
+                const origPts = initialStrokePoints.get(st.id);
+                if (!origPts) return st;
+                return {
+                  ...st,
+                  points: origPts.map(([px, py]) => [
+                    Math.round((px + dx) * 10) / 10,
+                    Math.round((py + dy) * 10) / 10,
+                  ]),
+                };
+              })
+            : prev.strokes,
       }));
     };
 
@@ -2650,11 +2790,13 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const cursorClass =
     spacePressed || tool === 'pan'
       ? 'cursor-grab active:cursor-grabbing'
-      : tool === 'draw' && !readOnly
-        ? 'cursor-none'
-        : tool !== 'select'
-          ? 'cursor-crosshair'
-          : 'cursor-default';
+      : tool === 'zoom'
+        ? 'cursor-zoom-in'
+        : tool === 'draw' && !readOnly
+          ? 'cursor-none'
+          : tool !== 'select'
+            ? 'cursor-crosshair'
+            : 'cursor-default';
 
   const toolGroups: {
     id: string;
@@ -2671,6 +2813,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       items: [
         { id: 'select', label: isEn ? 'Select / Move' : 'Seç / Taşı', shortcut: 'V', Icon: MousePointer2, readOnlyAllowed: true },
         { id: 'pan', label: isEn ? 'Pan (Hand)' : 'Kaydır (El)', shortcut: 'H', Icon: Hand, readOnlyAllowed: true },
+        { id: 'zoom', label: isEn ? 'Zoom (Click / Drag box, Alt+Click out)' : 'Yakınlaştır (Tıkla / Alan seç, Alt+Tıkla uzaklaştır)', shortcut: 'Z', Icon: ZoomIn, readOnlyAllowed: true },
       ],
     },
     {
@@ -4248,6 +4391,24 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 borderStyle: 'solid',
                 borderColor: 'color-mix(in srgb, var(--accent) 80%, transparent)',
                 borderWidth: `${1.25 / Math.max(0.2, camera.zoom)}px`,
+                borderRadius: `${4 / Math.max(0.2, camera.zoom)}px`,
+              }}
+              className="absolute z-40 pointer-events-none"
+            />
+          )}
+
+          {/* World-Space Zoom-to-Box Preview */}
+          {zoomBox && (
+            <div
+              style={{
+                left: zoomBox.x,
+                top: zoomBox.y,
+                width: zoomBox.w,
+                height: zoomBox.h,
+                backgroundColor: 'color-mix(in srgb, var(--accent) 10%, transparent)',
+                borderStyle: 'dashed',
+                borderColor: 'var(--accent)',
+                borderWidth: `${1.5 / Math.max(0.2, camera.zoom)}px`,
                 borderRadius: `${4 / Math.max(0.2, camera.zoom)}px`,
               }}
               className="absolute z-40 pointer-events-none"
