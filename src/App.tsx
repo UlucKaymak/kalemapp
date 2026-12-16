@@ -117,6 +117,7 @@ import {
 import { NewPageQuickMenu } from '@/components/common/NewPageQuickMenu';
 import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import { JoinTeamspaceModal } from '@/components/common/JoinTeamspaceModal';
+import { ImportModal, type ImportFileKind } from '@/components/common/ImportModal';
 import { ActivityBar, type ActivityPanel } from '@/components/vscode/ActivityBar';
 import { SideBar, type EditorTab } from '@/components/vscode/SideBar';
 import { TitleBar } from '@/components/vscode/TitleBar';
@@ -468,6 +469,7 @@ export const App: React.FC = () => {
   const [settingsCategory, setSettingsCategory] =
     useState<SettingsCategory>('workbench');
   const [highlightedMemberId, setHighlightedMemberId] = useState<string | null>(null);
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [outputLogs, setOutputLogs] = useState<OutputLogEntry[]>([]);
   const [vaultProfiles, setVaultProfiles] = useState<VaultProfile[]>([]);
   const favoriteNoteIds = useMemo(() => {
@@ -5088,6 +5090,7 @@ export const App: React.FC = () => {
               setModalIcon('database');
             }}
             onCreateCanvas={(folder) => handleCreateCanvas(folder || '')}
+            onOpenImport={() => setImportModalOpen(true)}
             onRenameNote={handleRenameNote}
             onRenameCanvas={handleRenameCanvas}
             onRenameDatabase={handleRenameDatabase}
@@ -6401,6 +6404,34 @@ export const App: React.FC = () => {
         onToggleDraw={toggleFocusedInkMode}
         onSwitchVault={handleSwitchVault}
       />
+
+      {/* File-based Import Modal (CSV, PDF, Text & Markdown, HTML, Word) */}
+      {importModalOpen && (
+        <ImportModal
+          onClose={() => setImportModalOpen(false)}
+          onImport={async (kind: ImportFileKind) => {
+            if (!client.importDocuments) {
+              return {
+                canceled: true,
+                createdNoteIds: [],
+                createdBaseIds: [],
+                errors: ['Importer unavailable'],
+              };
+            }
+            const res = await client.importDocuments(kind);
+            if (!res.canceled && (res.createdBaseIds.length > 0 || res.createdNoteIds.length > 0)) {
+              const index = await client.scanVault();
+              setVault(index);
+              if (res.createdBaseIds.length > 0) {
+                void openDatabase(res.createdBaseIds[0]);
+              } else if (res.createdNoteIds.length > 0) {
+                void openNote(res.createdNoteIds[0]);
+              }
+            }
+            return res;
+          }}
+        />
+      )}
 
       {/* Create Folder / Database Modal */}
       {modal && (

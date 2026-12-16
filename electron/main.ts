@@ -124,6 +124,10 @@ import type {
   WindowMenuCommand,
 } from '../shared/types';
 import {
+  importFilesIntoVault,
+  type ImportFileKind,
+} from './importers';
+import {
   classifyOpenTargetPath,
   extractDeepLinksFromArgv,
   extractOpenPathsFromArgv,
@@ -2607,6 +2611,28 @@ function resetTeamspaceSessionForVaultSwitch(): void {
   });
 
   ipcMain.handle('vault:scan', async () => scanVault(activeVaultPath, activeLocale));
+
+  ipcMain.handle('vault:import-documents', async (_event, kind: ImportFileKind) => {
+    const filterMap: Record<ImportFileKind, { name: string; extensions: string[] }> = {
+      csv: { name: 'CSV', extensions: ['csv'] },
+      pdf: { name: 'PDF', extensions: ['pdf'] },
+      markdown: { name: 'Text & Markdown', extensions: ['md', 'markdown', 'txt'] },
+      html: { name: 'HTML', extensions: ['html', 'htm'] },
+      docx: { name: 'Word Document', extensions: ['docx'] },
+    };
+    const filter = filterMap[kind];
+    const openOpts: Electron.OpenDialogOptions = {
+      properties: ['openFile', 'multiSelections'],
+      filters: [filter],
+    };
+    const res = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, openOpts)
+      : await dialog.showOpenDialog(openOpts);
+    if (res.canceled || res.filePaths.length === 0) {
+      return { canceled: true, createdNoteIds: [], createdBaseIds: [], errors: [] };
+    }
+    return importFilesIntoVault(activeVaultPath, kind, res.filePaths);
+  });
 
   ipcMain.handle('note:read', async (_event, noteId: string) => {
     if (isExternalId(noteId)) {

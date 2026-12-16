@@ -59,6 +59,7 @@ import {
   Star,
   TableProperties,
   Trash2,
+  Upload,
   UserPlus,
   Users,
   X,
@@ -108,6 +109,7 @@ interface SideBarProps {
   onCreateFolder: (parentFolder?: string) => void;
   onCreateDatabase: (parentFolder?: string) => void;
   onCreateCanvas?: (folder?: string) => void;
+  onOpenImport?: () => void;
   onRenameNote: (noteId: string, newTitle: string) => Promise<void>;
   onRenameCanvas?: (canvasId: string, newName: string) => Promise<void>;
   onRenameDatabase?: (baseId: string, newName: string) => Promise<void>;
@@ -187,6 +189,7 @@ export const SideBar: React.FC<SideBarProps> = ({
   onCreateFolder,
   onCreateDatabase,
   onCreateCanvas,
+  onOpenImport,
   onRenameNote,
   onRenameCanvas,
   onRenameDatabase,
@@ -1102,6 +1105,16 @@ export const SideBar: React.FC<SideBarProps> = ({
                 title={isEn ? 'New Canvas (.canvas)' : 'Yeni Canvas (.canvas)'}
               >
                 <LayoutDashboard size={14} />
+              </button>
+            )}
+            {canEditContent && onOpenImport && (
+              <button
+                type="button"
+                onClick={onOpenImport}
+                className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                title={isEn ? 'Import files (CSV, PDF, MD, HTML, DOCX)' : 'Dosya içe aktar (CSV, PDF, MD, HTML, DOCX)'}
+              >
+                <Upload size={14} />
               </button>
             )}
             <button

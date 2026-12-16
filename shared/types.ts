@@ -1146,6 +1146,14 @@ export interface KalemAPI {
     files: ExternalImportFileEntry[],
     targetFolder?: string
   ) => Promise<ExternalImportResult>;
+  importDocuments?: (
+    kind: 'csv' | 'pdf' | 'markdown' | 'html' | 'docx'
+  ) => Promise<{
+    canceled?: boolean;
+    createdNoteIds: string[];
+    createdBaseIds: string[];
+    errors: string[];
+  }>;
   revealInFileManager: (relativePath: string) => Promise<boolean>;
   readTextFile?: (
     relativePath: string

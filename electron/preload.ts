@@ -51,6 +51,7 @@ const api: KalemAPI = {
   },
   importExternalPaths: (sourcePaths, targetFolder) =>
     ipcRenderer.invoke('vault:import-external', sourcePaths, targetFolder),
+  importDocuments: (kind) => ipcRenderer.invoke('vault:import-documents', kind),
   revealInFileManager: (relativePath) =>
     ipcRenderer.invoke('fs:reveal', relativePath),
   readTextFile: (relativePath) =>

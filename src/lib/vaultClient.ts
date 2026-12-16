@@ -766,6 +766,12 @@ function createBrowserFallbackAPI(): KalemAPI {
     removeVaultProfile: async () => [],
     pickFolderPath: async () => null,
     selectVaultFolder: async () => null,
+    importDocuments: async () => ({
+      canceled: true,
+      createdNoteIds: [],
+      createdBaseIds: [],
+      errors: ['File import is available in the desktop app.'],
+    }),
     scanVault: async () => scan(),
     readNote: async (noteId) => {
       const store = loadMemoryStore();
