@@ -840,8 +840,10 @@ export const GraphView: React.FC<GraphViewProps> = ({
           }
         }
 
-        // Crisp zoom-faded Graph-style node label
-        const fadeThresh = displayPrefsRef.current.textFadeThreshold;
+        // Crisp zoom-faded Graph-style node label scaled by node size (larger nodes stay legible longer)
+        const baseFadeThresh = displayPrefsRef.current.textFadeThreshold;
+        const sizeFactor = Math.max(0.45, Math.min(1.6, 8 / Math.max(4, radius)));
+        const fadeThresh = baseFadeThresh * sizeFactor;
         const showLabel =
           isFocused ||
           isActive ||
