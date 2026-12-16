@@ -757,6 +757,8 @@ export interface TeamConfig {
   joinPolicy?: 'invite_only' | 'request_approval' | 'open';
   /** Custom permission-preset roles created within this Teamspace */
   customRoles?: CustomTeamRole[];
+  /** Set when Owner closes the Teamspace; server deletes once all members leave */
+  closedAt?: number | null;
   /** Last synced monotonic revision in Durable Object */
   lastSyncedRev?: number;
   lastSyncedAt?: number;
@@ -781,6 +783,7 @@ export interface ServerlessTeamspaceSummary {
   joinPolicy: 'invite_only' | 'request_approval' | 'open';
   myPermission: MemberPermissionRole;
   myStatus: MemberStatus;
+  closedAt?: number | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -826,6 +829,7 @@ export interface TeamspaceSyncStatus {
   lastSyncedAt?: number;
   conflictCount?: number;
   peers?: TeamspacePeer[];
+  closed?: boolean;
   error?: string;
 }
 

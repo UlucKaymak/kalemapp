@@ -181,6 +181,29 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
 
         {/* Teamspace Settings Card */}
         <div className="space-y-4">
+          {Boolean(teamConfig.closedAt) && (
+            <div className="rounded-lg border border-amber-500/45 bg-amber-500/10 px-3.5 py-2.5 text-xs text-[var(--text-primary)] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-start gap-2 min-w-0">
+                <AlertTriangle size={14} className="text-amber-500 shrink-0 mt-0.5" />
+                <span>
+                  {isEn
+                    ? 'This Teamspace was closed by its owner. Your local copy is safe; once all members leave, the server will be permanently deleted.'
+                    : 'Bu Teamspace sahibi tarafından kapatıldı. Yerel kopyan güvende; tüm üyeler ayrıldığında sunucu kalıcı olarak silinecek.'}
+                </span>
+              </div>
+              {onLeaveTeamspace && (
+                <button
+                  type="button"
+                  disabled={leaving}
+                  onClick={() => setConfirmLeave(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11px] font-medium text-[var(--text-primary)] cursor-pointer transition shrink-0"
+                >
+                  <LogOut size={11} />
+                  <span>{isEn ? 'Leave Teamspace' : 'Teamspace’ten Ayrıl'}</span>
+                </button>
+              )}
+            </div>
+          )}
             {/* Serverless Teamspace ID & Sync */}
             {(teamConfig.spaceId || (canManageMembers && onPublishTeamspace)) && (
               <div className="space-y-2">

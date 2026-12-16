@@ -510,6 +510,15 @@ export class TeamspaceRoom extends DurableObject {
     });
   }
 
+  async notifySpaceClosed(actorUserId: string, closedAt: number): Promise<void> {
+    this.broadcast({
+      type: 'space:closed',
+      actorUserId,
+      closedAt,
+      at: Date.now(),
+    });
+  }
+
   /**
    * Permanently wipes all synced files, assets, Yjs docs, and metadata from this Durable Object
    * and notifies + disconnects all active WebSocket peers.

@@ -2909,6 +2909,8 @@ export async function readTeamConfig(
       customRoles: Array.isArray(parsed.customRoles)
         ? parsed.customRoles
         : undefined,
+      closedAt:
+        typeof parsed.closedAt === 'number' ? parsed.closedAt : null,
       lastSyncedRev:
         typeof parsed.lastSyncedRev === 'number' ? parsed.lastSyncedRev : undefined,
       lastSyncedAt:
@@ -2956,6 +2958,7 @@ export async function writeTeamConfig(
     joinPolicy: patch.joinPolicy !== undefined ? patch.joinPolicy : current.joinPolicy,
     customRoles:
       patch.customRoles !== undefined ? patch.customRoles : current.customRoles,
+    closedAt: patch.closedAt !== undefined ? patch.closedAt : current.closedAt,
     lastSyncedRev:
       patch.lastSyncedRev !== undefined ? patch.lastSyncedRev : current.lastSyncedRev,
     lastSyncedAt:

@@ -1247,6 +1247,38 @@ async function connectTeamspaceWebSocket(): Promise<void> {
         return;
       }
 
+      if (msg.type === 'space:closed') {
+        const closedAt =
+          typeof msg.closedAt === 'number' ? msg.closedAt : Date.now();
+        if (activeVaultPath) {
+          suppressWatchBriefly(800);
+          void writeTeamConfig(
+            activeVaultPath,
+            { closedAt },
+            activeLocale
+          )
+            .then(() => {
+              if (mainWindow && !mainWindow.isDestroyed()) {
+                clearVaultCache(activeVaultPath);
+                mainWindow.webContents.send('vault:changed');
+              }
+            })
+            .catch(() => {});
+        }
+        emitTeamspaceStatus({
+          connected: true,
+          wsConnected: true,
+          rev: 0,
+          syncing: false,
+          closed: true,
+          error:
+            activeLocale === 'en'
+              ? 'This Teamspace was closed by its owner and will be deleted once all members leave.'
+              : 'Bu Teamspace sahibi tarafından kapatıldı; tüm üyeler ayrıldığında silinecek.',
+        });
+        return;
+      }
+
       if (msg.type === 'space:deleted') {
         const deletedVault = activeVaultPath;
         disconnectTeamspaceWebSocket();
@@ -1506,6 +1538,15 @@ async function syncActiveTeamspace(options?: {
           }
           if (details.space.name && details.space.name !== ctx.teamConfig.teamName) {
             remoteSpacePatch.teamName = details.space.name;
+          }
+          if (
+            details.space.closedAt !== undefined &&
+            details.space.closedAt !== (ctx.teamConfig.closedAt ?? null)
+          ) {
+            remoteSpacePatch.closedAt = details.space.closedAt ?? null;
+          }
+          if (details.space.closedAt) {
+            canEdit = false;
           }
         }
         if (details.members && details.members.length > 0) {

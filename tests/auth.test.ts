@@ -176,6 +176,8 @@ function createMockTeamspaceEnv(): {
         return { rev: state.rev, applied };
       },
       async notifyMembersChanged() {},
+      async notifySpaceClosed() {},
+      async destroySpace() {},
       async listAssets(): Promise<SyncAssetManifest[]> {
         return Array.from(state.assets.values()).map(({ dataBase64: _b, ...m }) => m);
       },
@@ -299,6 +301,15 @@ function createMockTeamspaceEnv(): {
                 x.revoked_at === null
             );
             return (row ? { ...row } : null) as T | null;
+          }
+          if (
+            s ===
+            "SELECT user_id FROM teamspace_members WHERE space_id = ? AND status = 'active' LIMIT 1"
+          ) {
+            const row = members.find(
+              (x) => x.space_id === String(p[0]) && x.status === 'active'
+            );
+            return (row ? { user_id: row.user_id } : null) as T | null;
           }
           if (
             s.startsWith(
@@ -526,6 +537,57 @@ function createMockTeamspaceEnv(): {
               sp.name = String(p[0]);
               sp.join_policy = String(p[1]);
               sp.updated_at = Number(p[2]);
+            }
+            return { success: true };
+          }
+          if (
+            s ===
+            'UPDATE teamspaces SET closed_at = ?, closed_by_user_id = ?, updated_at = ? WHERE space_id = ?'
+          ) {
+            const sp = spaces.find((x) => x.space_id === String(p[3])) as
+              | (MockSpace & { closed_at?: number | null; closed_by_user_id?: string | null })
+              | undefined;
+            if (sp) {
+              sp.closed_at = Number(p[0]);
+              sp.closed_by_user_id = String(p[1]);
+              sp.updated_at = Number(p[2]);
+            }
+            return { success: true };
+          }
+          if (
+            s ===
+            'UPDATE teamspace_invites SET revoked_at = ? WHERE space_id = ? AND revoked_at IS NULL'
+          ) {
+            for (const inv of invites) {
+              if (inv.space_id === String(p[1]) && inv.revoked_at === null) {
+                inv.revoked_at = Number(p[0]);
+              }
+            }
+            return { success: true };
+          }
+          if (s === 'DELETE FROM teamspace_invites WHERE space_id = ?') {
+            for (let i = invites.length - 1; i >= 0; i--) {
+              if (invites[i].space_id === String(p[0])) invites.splice(i, 1);
+            }
+            return { success: true };
+          }
+          if (s === 'DELETE FROM teamspace_members WHERE space_id = ?') {
+            for (let i = members.length - 1; i >= 0; i--) {
+              if (members[i].space_id === String(p[0])) members.splice(i, 1);
+            }
+            return { success: true };
+          }
+          if (
+            s ===
+            "DELETE FROM teamspace_members WHERE space_id = ? AND status IN ('invited', 'pending')"
+          ) {
+            for (let i = members.length - 1; i >= 0; i--) {
+              if (
+                members[i].space_id === String(p[0]) &&
+                (members[i].status === 'invited' || members[i].status === 'pending')
+              ) {
+                members.splice(i, 1);
+              }
             }
             return { success: true };
           }
@@ -1243,6 +1305,135 @@ describe('Serverless Ed25519 + Matrix-Style Teamspace Sync API', () => {
       env
     );
     expect(declineRes.status).toBe(200);
+  });
+
+  it('marks Teamspace as closed when Owner deletes it while members remain, and deletes permanently when last member leaves', async () => {
+    const { env } = createMockTeamspaceEnv();
+    const ownerGen = generateSeedPhrase12();
+    const ownerAuth = await signInWithSeed(env, ownerGen.seed, {
+      displayName: 'Owner Close',
+      username: 'owner_close',
+    });
+    const mateGen = generateSeedPhrase12();
+    const mateAuth = await signInWithSeed(env, mateGen.seed, {
+      displayName: 'Mate Close',
+      username: 'mate_close',
+    });
+
+    const created = await (
+      await handleServerlessRequest(
+        new Request('https://team.kalemlique.test/v1/spaces', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${ownerAuth.token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ name: 'Closing Space', joinPolicy: 'open' }),
+        }),
+        env
+      )
+    ).json();
+
+    // Owner creates an invite code and Mate joins as active member
+    const inviteRes = await (
+      await handleServerlessRequest(
+        new Request(
+          `https://team.kalemlique.test/v1/spaces/${encodeURIComponent(created.space.spaceId)}/invites`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${ownerAuth.token}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ permission: 'editor', maxUses: 1 }),
+          }
+        ),
+        env
+      )
+    ).json();
+
+    const joinRes = await handleServerlessRequest(
+      new Request('https://team.kalemlique.test/v1/spaces/join', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${mateAuth.token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          spaceId: created.space.spaceId,
+          inviteCode: inviteRes.invite.code,
+        }),
+      }),
+      env
+    );
+    expect(joinRes.status).toBe(200);
+
+    // Owner deletes while Mate is still active -> enters closed state (not deleted yet)
+    const ownerDeleteRes = await handleServerlessRequest(
+      new Request(
+        `https://team.kalemlique.test/v1/spaces/${encodeURIComponent(created.space.spaceId)}`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${ownerAuth.token}` },
+        }
+      ),
+      env
+    );
+    expect(ownerDeleteRes.status).toBe(200);
+    const ownerDeleteJson = (await ownerDeleteRes.json()) as {
+      ok: boolean;
+      deleted: boolean;
+      closed: boolean;
+    };
+    expect(ownerDeleteJson.closed).toBe(true);
+    expect(ownerDeleteJson.deleted).toBe(false);
+
+    // Closed space blocks new pushes
+    const pushRes = await handleServerlessRequest(
+      new Request(
+        `https://team.kalemlique.test/v1/spaces/${encodeURIComponent(created.space.spaceId)}/push`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${mateAuth.token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ operations: [] }),
+        }
+      ),
+      env
+    );
+    expect(pushRes.status).toBe(410);
+
+    // Last member (Mate) leaves -> space is permanently deleted
+    const mateLeaveRes = await handleServerlessRequest(
+      new Request(
+        `https://team.kalemlique.test/v1/spaces/${encodeURIComponent(created.space.spaceId)}/members/${encodeURIComponent(mateAuth.identity.userId)}`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${mateAuth.token}` },
+        }
+      ),
+      env
+    );
+    expect(mateLeaveRes.status).toBe(200);
+    const mateLeaveJson = (await mateLeaveRes.json()) as {
+      ok: boolean;
+      spaceDeleted?: boolean;
+    };
+    expect(mateLeaveJson.spaceDeleted).toBe(true);
+
+    // Subsequent fetch returns 404 SPACE_NOT_FOUND
+    const afterRes = await handleServerlessRequest(
+      new Request(
+        `https://team.kalemlique.test/v1/spaces/${encodeURIComponent(created.space.spaceId)}`,
+        {
+          headers: { Authorization: `Bearer ${mateAuth.token}` },
+        }
+      ),
+      env
+    );
+    expect(afterRes.status).toBe(404);
   });
 
   it('strictly excludes Private/ folder from Teamspace sync collection and remote apply', async () => {

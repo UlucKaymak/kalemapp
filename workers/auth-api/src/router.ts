@@ -28,6 +28,7 @@ export interface TeamspaceRoomStub {
     actorUserId: string,
     options?: { updatedUserId?: string; permission?: string; removedUserId?: string }
   ): Promise<void>;
+  notifySpaceClosed?(actorUserId: string, closedAt: number): Promise<void>;
   destroySpace?(actorUserId: string): Promise<void>;
   listAssets?(): Promise<SyncAssetManifest[]>;
   getAsset?(assetPath: string): Promise<SyncAssetRecord | null>;
@@ -75,6 +76,8 @@ interface TeamspaceRow {
   name: string;
   owner_user_id: string;
   join_policy: string;
+  closed_at?: number | null;
+  closed_by_user_id?: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -833,6 +836,7 @@ export async function handleServerlessRequest(
           joinPolicy: s.join_policy,
           myPermission: s.my_permission,
           myStatus: s.my_status,
+          closedAt: s.closed_at ?? null,
           createdAt: s.created_at,
           updatedAt: s.updated_at,
         })),
@@ -1002,6 +1006,7 @@ export async function handleServerlessRequest(
           joinPolicy: s.join_policy,
           myPermission: s.my_permission,
           myStatus: s.my_status,
+          closedAt: s.closed_at ?? null,
           createdAt: s.created_at,
           updatedAt: s.updated_at,
         })),
@@ -1028,6 +1033,13 @@ export async function handleServerlessRequest(
         .first<TeamspaceRow>();
       if (!space) {
         return errorJson('Teamspace not found on this server.', 404, 'SPACE_NOT_FOUND');
+      }
+      if (space.closed_at) {
+        return errorJson(
+          'This Teamspace has been closed by its owner.',
+          410,
+          'SPACE_CLOSED'
+        );
       }
 
       const now = Date.now();
@@ -1258,6 +1270,7 @@ export async function handleServerlessRequest(
             joinPolicy: space.join_policy,
             myPermission: myMembership.permission,
             myStatus: myMembership.status,
+            closedAt: space.closed_at ?? null,
             createdAt: space.created_at,
             updatedAt: space.updated_at,
           },
@@ -1267,6 +1280,9 @@ export async function handleServerlessRequest(
 
       // PATCH /v1/spaces/:spaceId — update Teamspace name / joinPolicy
       if (method === 'PATCH' && subPath === '') {
+        if (space.closed_at) {
+          return errorJson('This Teamspace is closed.', 410, 'SPACE_CLOSED');
+        }
         if (!canManageMembers(myMembership.permission)) {
           return errorJson(
             'Only owners or admins can update Teamspace settings.',
@@ -1302,30 +1318,67 @@ export async function handleServerlessRequest(
             joinPolicy: nextPolicy,
             myPermission: myMembership.permission,
             myStatus: myMembership.status,
+            closedAt: space.closed_at ?? null,
             createdAt: space.created_at,
             updatedAt: now,
           },
         });
       }
 
-      // DELETE /v1/spaces/:spaceId — Owner permanently deletes the Teamspace (D1 + Durable Object wipe)
+      // DELETE /v1/spaces/:spaceId — Owner closes the Teamspace; permanently deletes once all members leave
       if (method === 'DELETE' && subPath === '') {
         if (myMembership.permission !== 'owner') {
           return errorJson('Only an Owner can delete a Teamspace.', 403, 'FORBIDDEN');
         }
-        await env.TEAMSPACE_ROOM?.getByName(spaceId).destroySpace?.(
-          auth.identity.user_id
+        const now = Date.now();
+        await env.DB.prepare(
+          'DELETE FROM teamspace_members WHERE space_id = ? AND user_id = ?'
+        )
+          .bind(spaceId, auth.identity.user_id)
+          .run();
+        await env.DB.prepare(
+          "DELETE FROM teamspace_members WHERE space_id = ? AND status IN ('invited', 'pending')"
+        )
+          .bind(spaceId)
+          .run();
+        await env.DB.prepare(
+          'UPDATE teamspace_invites SET revoked_at = ? WHERE space_id = ? AND revoked_at IS NULL'
+        )
+          .bind(now, spaceId)
+          .run();
+
+        const remainingMember = await env.DB.prepare(
+          "SELECT user_id FROM teamspace_members WHERE space_id = ? AND status = 'active' LIMIT 1"
+        )
+          .bind(spaceId)
+          .first<{ user_id: string }>();
+
+        if (!remainingMember) {
+          await env.TEAMSPACE_ROOM?.getByName(spaceId).destroySpace?.(
+            auth.identity.user_id
+          );
+          await env.DB.prepare('DELETE FROM teamspace_invites WHERE space_id = ?')
+            .bind(spaceId)
+            .run();
+          await env.DB.prepare('DELETE FROM teamspace_members WHERE space_id = ?')
+            .bind(spaceId)
+            .run();
+          await env.DB.prepare('DELETE FROM teamspaces WHERE space_id = ?')
+            .bind(spaceId)
+            .run();
+          return json({ ok: true, deleted: true, closed: false, spaceId });
+        }
+
+        await env.DB.prepare(
+          'UPDATE teamspaces SET closed_at = ?, closed_by_user_id = ?, updated_at = ? WHERE space_id = ?'
+        )
+          .bind(now, auth.identity.user_id, now, spaceId)
+          .run();
+        await env.TEAMSPACE_ROOM?.getByName(spaceId).notifySpaceClosed?.(
+          auth.identity.user_id,
+          now
         );
-        await env.DB.prepare('DELETE FROM teamspace_invites WHERE space_id = ?')
-          .bind(spaceId)
-          .run();
-        await env.DB.prepare('DELETE FROM teamspace_members WHERE space_id = ?')
-          .bind(spaceId)
-          .run();
-        await env.DB.prepare('DELETE FROM teamspaces WHERE space_id = ?')
-          .bind(spaceId)
-          .run();
-        return json({ ok: true, deleted: true, spaceId });
+        return json({ ok: true, deleted: false, closed: true, closedAt: now, spaceId });
       }
 
       // GET /v1/spaces/:spaceId/invites — list active invites
@@ -1375,6 +1428,9 @@ export async function handleServerlessRequest(
 
       // POST /v1/spaces/:spaceId/invites — create shareable invite code (zero email!)
       if (method === 'POST' && subPath === 'invites') {
+        if (space.closed_at) {
+          return errorJson('This Teamspace is closed.', 410, 'SPACE_CLOSED');
+        }
         if (!canManageMembers(myMembership.permission)) {
           return errorJson('Only owners or admins can create invites.', 403, 'FORBIDDEN');
         }
@@ -1439,6 +1495,9 @@ export async function handleServerlessRequest(
 
       // POST /v1/spaces/:spaceId/members — pre-authorize/add an existing User ID directly
       if (method === 'POST' && subPath === 'members') {
+        if (space.closed_at) {
+          return errorJson('This Teamspace is closed.', 410, 'SPACE_CLOSED');
+        }
         if (!canManageMembers(myMembership.permission)) {
           return errorJson('Only owners or admins can add members.', 403, 'FORBIDDEN');
         }
@@ -1607,7 +1666,7 @@ export async function handleServerlessRequest(
         if (!isSelf && target.permission === 'owner' && myMembership.permission !== 'owner') {
           return errorJson('Only an Owner can remove an Owner.', 403, 'FORBIDDEN');
         }
-        if (target.permission === 'owner' && target.status === 'active') {
+        if (!space.closed_at && target.permission === 'owner' && target.status === 'active') {
           const otherOwner = await env.DB.prepare(
             `SELECT user_id FROM teamspace_members
              WHERE space_id = ? AND user_id != ? AND permission = 'owner' AND status = 'active'
@@ -1629,6 +1688,35 @@ export async function handleServerlessRequest(
         )
           .bind(spaceId, targetUserId)
           .run();
+
+        if (space.closed_at) {
+          const remaining = await env.DB.prepare(
+            "SELECT user_id FROM teamspace_members WHERE space_id = ? AND status = 'active' LIMIT 1"
+          )
+            .bind(spaceId)
+            .first<{ user_id: string }>();
+          if (!remaining) {
+            await env.TEAMSPACE_ROOM?.getByName(spaceId).destroySpace?.(
+              auth.identity.user_id
+            );
+            await env.DB.prepare('DELETE FROM teamspace_invites WHERE space_id = ?')
+              .bind(spaceId)
+              .run();
+            await env.DB.prepare('DELETE FROM teamspace_members WHERE space_id = ?')
+              .bind(spaceId)
+              .run();
+            await env.DB.prepare('DELETE FROM teamspaces WHERE space_id = ?')
+              .bind(spaceId)
+              .run();
+            return json({
+              ok: true,
+              removed: true,
+              userId: targetUserId,
+              selfLeft: isSelf,
+              spaceDeleted: true,
+            });
+          }
+        }
 
         await env.TEAMSPACE_ROOM?.getByName(spaceId).notifyMembersChanged(
           auth.identity.user_id,
@@ -1658,6 +1746,9 @@ export async function handleServerlessRequest(
 
       // POST /v1/spaces/:spaceId/push
       if (method === 'POST' && subPath === 'push') {
+        if (space.closed_at) {
+          return errorJson('This Teamspace is closed (read-only).', 410, 'SPACE_CLOSED');
+        }
         if (!canEditContent(myMembership.permission)) {
           return errorJson('Viewers cannot push changes.', 403, 'READ_ONLY');
         }
