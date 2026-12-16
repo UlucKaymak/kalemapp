@@ -144,7 +144,7 @@ function readGraphPalette(fallbackTheme: ThemeMode): GraphPalette {
 
 const GRAPH_BASE_RULES_STORAGE_KEY = 'kalem_graph_base_rules_v1';
 const GRAPH_NODE_SCALE = 1.2;
-const GRAPH_LABEL_FADE_ZOOM = 0.85;
+const GRAPH_LABEL_FADE_ZOOM = 1.0;
 
 function loadStoredGraphBaseRules(): GraphBaseRulesMap {
   try {
@@ -237,7 +237,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
 
   // Visual Display controls (persisted)
   const [textFadeThreshold, setTextFadeThreshold] = useState<number>(() => {
-    const saved = Number(localStorage.getItem('terracota_graph_text_fade_v2'));
+    const saved = Number(localStorage.getItem('terracota_graph_text_fade_v3'));
     return Number.isFinite(saved) && saved >= 0.2 && saved <= 1.8
       ? saved
       : GRAPH_LABEL_FADE_ZOOM;
@@ -261,7 +261,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
     linkThickness,
   };
   useEffect(() => {
-    localStorage.setItem('terracota_graph_text_fade_v2', String(textFadeThreshold));
+    localStorage.setItem('terracota_graph_text_fade_v3', String(textFadeThreshold));
   }, [textFadeThreshold]);
   useEffect(() => {
     localStorage.setItem('terracota_graph_node_scale', String(nodeSizeScale));
