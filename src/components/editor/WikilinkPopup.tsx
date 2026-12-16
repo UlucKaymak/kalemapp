@@ -129,12 +129,23 @@ export function getWikilinkChoices(
         normalizeNoteMatchKey(n.folder).includes(q)
     )
     .slice(0, 8)
-    .map<WikilinkChoice>((n) => ({
-      target: n.name,
-      label: stripInlineLinksToPlainText(n.title) || n.name,
-      subtitle: n.folder || (isEn ? 'Root Vault' : 'Kök Vault'),
-      icon: n.icon,
-    }));
+    .map<WikilinkChoice>((n) => {
+      const isCanvas =
+        n.id.toLowerCase().endsWith('.canvas') ||
+        n.name.toLowerCase().endsWith('.canvas');
+      const rawLabel = stripInlineLinksToPlainText(n.title) || n.name;
+      const cleanLabel = isCanvas ? rawLabel.replace(/\.canvas$/i, '') : rawLabel;
+      return {
+        target: n.name,
+        label: cleanLabel,
+        subtitle: isCanvas
+          ? n.folder
+            ? `${n.folder} · Canvas`
+            : 'Canvas'
+          : n.folder || (isEn ? 'Root Vault' : 'Kök Vault'),
+        icon: n.icon || (isCanvas ? 'layers' : undefined),
+      };
+    });
 
   const matched = [...matchedBases, ...matchedNotes].slice(0, 10);
 

@@ -342,7 +342,7 @@ Devam etmek için: [[Nasıl Kullanılır]] · [[Kalemlique Rehberi]]
         relativePath: 'Rehber/For LLM Models.md',
         content: `---
 title: For LLM Models
-icon: bot
+icon: cpu
 created: ${created}
 audience: llm-agents
 read_only: true
@@ -745,7 +745,7 @@ Continue reading: [[How to Use]] · [[Kalemlique Guide]]
       relativePath: 'Guide/For LLM Models.md',
       content: `---
 title: For LLM Models
-icon: bot
+icon: cpu
 created: ${created}
 audience: llm-agents
 read_only: true
