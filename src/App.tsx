@@ -2247,14 +2247,17 @@ export const App: React.FC = () => {
           prevSummary?.frontmatter;
         const deltas = computeFrontmatterDeltas(beforeFm, frontmatter);
         if (deltas.length > 0) {
-          workspaceUndoStackRef.current.push({
-            kind: 'frontmatter',
-            noteId,
-            noteTitle:
-              loadedNotesRef.current[noteId]?.title || prevSummary?.title || '',
-            deltas,
-            timestamp: Date.now(),
-          });
+          workspaceUndoStackRef.current.push(
+            {
+              kind: 'frontmatter',
+              noteId,
+              noteTitle:
+                loadedNotesRef.current[noteId]?.title || prevSummary?.title || '',
+              deltas,
+              timestamp: Date.now(),
+            },
+            `note:${noteId}`
+          );
         }
         pendingFrontmatterByNoteRef.current[noteId] = frontmatter;
       }
@@ -2331,14 +2334,33 @@ export const App: React.FC = () => {
       const renamed = await client.renameNote(noteId, newTitle);
       if (!renamed) return;
       if (!isReplayingWorkspaceHistoryRef.current && renamed.title !== prevTitle) {
-        workspaceUndoStackRef.current.push({
-          kind: 'rename-note',
-          beforeId: noteId,
-          afterId: renamed.id,
-          beforeTitle: prevTitle,
-          afterTitle: renamed.title,
-          timestamp: Date.now(),
-        });
+        const activeTab =
+          focusedGroupRef.current === 'split'
+            ? splitTabsRef.current.find((t) => t.id === splitActiveTabIdRef.current)
+            : openTabsRef.current.find((t) => t.id === activeTabIdRef.current);
+        const scopeKey =
+          activeTab?.kind === 'database'
+            ? `base:${activeTab.id.replace(/^db:/, '')}`
+            : activeTab?.kind === 'note'
+              ? activeTab.id
+              : `note:${noteId}`;
+        if (renamed.id !== noteId) {
+          workspaceUndoStackRef.current.renameScope(
+            `note:${noteId}`,
+            `note:${renamed.id}`
+          );
+        }
+        workspaceUndoStackRef.current.push(
+          {
+            kind: 'rename-note',
+            beforeId: noteId,
+            afterId: renamed.id,
+            beforeTitle: prevTitle,
+            afterTitle: renamed.title,
+            timestamp: Date.now(),
+          },
+          scopeKey === `note:${noteId}` ? `note:${renamed.id}` : scopeKey
+        );
       }
       if (renamed.id !== noteId) {
         suppressStaleNoteSave(noteId);
@@ -2381,15 +2403,32 @@ export const App: React.FC = () => {
       const moved = await client.moveNote(noteId, targetFolder);
       if (!moved || moved.id === noteId) return;
       if (!isReplayingWorkspaceHistoryRef.current) {
-        workspaceUndoStackRef.current.push({
-          kind: 'move-note',
-          beforeId: noteId,
-          afterId: moved.id,
-          title: moved.title,
-          beforeFolder: prevFolder,
-          afterFolder: moved.folder,
-          timestamp: Date.now(),
-        });
+        const activeTab =
+          focusedGroupRef.current === 'split'
+            ? splitTabsRef.current.find((t) => t.id === splitActiveTabIdRef.current)
+            : openTabsRef.current.find((t) => t.id === activeTabIdRef.current);
+        const scopeKey =
+          activeTab?.kind === 'database'
+            ? `base:${activeTab.id.replace(/^db:/, '')}`
+            : activeTab?.kind === 'note'
+              ? activeTab.id
+              : `note:${noteId}`;
+        workspaceUndoStackRef.current.renameScope(
+          `note:${noteId}`,
+          `note:${moved.id}`
+        );
+        workspaceUndoStackRef.current.push(
+          {
+            kind: 'move-note',
+            beforeId: noteId,
+            afterId: moved.id,
+            title: moved.title,
+            beforeFolder: prevFolder,
+            afterFolder: moved.folder,
+            timestamp: Date.now(),
+          },
+          scopeKey === `note:${noteId}` ? `note:${moved.id}` : scopeKey
+        );
       }
       suppressStaleNoteSave(noteId);
       suppressedNoteSaveIdsRef.current.delete(moved.id);
@@ -2466,15 +2505,26 @@ export const App: React.FC = () => {
       }
       await client.deleteNote(noteId);
       if (!isReplayingWorkspaceHistoryRef.current && deletingDoc) {
-        workspaceUndoStackRef.current.push({
-          kind: 'delete-note',
-          noteId: deletingDoc.id,
-          title: deletingDoc.title,
-          folder: deletingDoc.folder,
-          content: deletingDoc.content,
-          frontmatter: deletingDoc.frontmatter,
-          timestamp: Date.now(),
-        });
+        const activeTab =
+          focusedGroupRef.current === 'split'
+            ? splitTabsRef.current.find((t) => t.id === splitActiveTabIdRef.current)
+            : openTabsRef.current.find((t) => t.id === activeTabIdRef.current);
+        const scopeKey =
+          activeTab?.kind === 'database'
+            ? `base:${activeTab.id.replace(/^db:/, '')}`
+            : `note:${deletingDoc.id}`;
+        workspaceUndoStackRef.current.push(
+          {
+            kind: 'delete-note',
+            noteId: deletingDoc.id,
+            title: deletingDoc.title,
+            folder: deletingDoc.folder,
+            content: deletingDoc.content,
+            frontmatter: deletingDoc.frontmatter,
+            timestamp: Date.now(),
+          },
+          scopeKey
+        );
       }
       closeTab(`note:${noteId}`);
       closeSplitTab(`note:${noteId}`);
@@ -3028,13 +3078,24 @@ export const App: React.FC = () => {
       if (!isReplayingWorkspaceHistoryRef.current) {
         const deltas = computeFrontmatterDeltas(existing.frontmatter, mergedFm);
         if (deltas.length > 0) {
-          workspaceUndoStackRef.current.push({
-            kind: 'frontmatter',
-            noteId,
-            noteTitle: existing.title || '',
-            deltas,
-            timestamp: Date.now(),
-          });
+          const activeTab =
+            focusedGroupRef.current === 'split'
+              ? splitTabsRef.current.find((t) => t.id === splitActiveTabIdRef.current)
+              : openTabsRef.current.find((t) => t.id === activeTabIdRef.current);
+          const scopeKey =
+            activeTab?.kind === 'database'
+              ? `base:${activeTab.id.replace(/^db:/, '')}`
+              : `note:${noteId}`;
+          workspaceUndoStackRef.current.push(
+            {
+              kind: 'frontmatter',
+              noteId,
+              noteTitle: existing.title || '',
+              deltas,
+              timestamp: Date.now(),
+            },
+            scopeKey
+          );
         }
       }
       const nextFm = applyAutoAuthorOnSave(
@@ -3064,11 +3125,14 @@ export const App: React.FC = () => {
   }, [currentVaultPath]);
 
   const handleReplayWorkspaceHistory = useCallback(
-    async (direction: 'undo' | 'redo'): Promise<boolean> => {
+    async (direction: 'undo' | 'redo', scopeKey?: string): Promise<boolean> => {
       if (!canEditContentRef.current) return false;
       if (isReplayingWorkspaceHistoryRef.current) return false;
       const stack = workspaceUndoStackRef.current;
-      const entry = direction === 'undo' ? stack.popUndo() : stack.popRedo();
+      const entry =
+        direction === 'undo'
+          ? stack.popUndo(scopeKey)
+          : stack.popRedo(scopeKey);
       if (!entry) return false;
 
       isReplayingWorkspaceHistoryRef.current = true;
@@ -3250,11 +3314,21 @@ export const App: React.FC = () => {
   const handleEditHistoryAction = useCallback(
     (direction: 'undo' | 'redo') => {
       const stack = workspaceUndoStackRef.current;
-      const topEntry = direction === 'undo' ? stack.peekUndo() : stack.peekRedo();
       const focusedTab =
         focusedGroup === 'split'
           ? splitTabs.find((t) => t.id === splitActiveTabId) ?? null
           : openTabs.find((t) => t.id === activeTabId) ?? null;
+      const scopeKey =
+        focusedTab?.kind === 'note'
+          ? focusedTab.id
+          : focusedTab?.kind === 'database'
+            ? `base:${focusedTab.id.replace(/^db:/, '')}`
+            : null;
+      const topEntry = scopeKey
+        ? direction === 'undo'
+          ? stack.peekUndo(scopeKey)
+          : stack.peekRedo(scopeKey)
+        : undefined;
 
       const detail: {
         direction: 'undo' | 'redo';
@@ -3283,8 +3357,9 @@ export const App: React.FC = () => {
         return;
       }
 
-      if (direction === 'undo' ? stack.canUndo() : stack.canRedo()) {
-        void handleReplayWorkspaceHistory(direction);
+      if (!scopeKey) return;
+      if (direction === 'undo' ? stack.canUndo(scopeKey) : stack.canRedo(scopeKey)) {
+        void handleReplayWorkspaceHistory(direction, scopeKey);
       }
     },
     [
@@ -3324,15 +3399,26 @@ export const App: React.FC = () => {
       setVault(finalIndex);
       setLoadedNotes((prev) => ({ ...prev, [finalNote.id]: finalNote }));
       if (!isReplayingWorkspaceHistoryRef.current) {
-        workspaceUndoStackRef.current.push({
-          kind: 'create-note',
-          noteId: finalNote.id,
-          title: finalNote.title,
-          folder: finalNote.folder,
-          content: finalNote.content,
-          frontmatter: finalNote.frontmatter,
-          timestamp: Date.now(),
-        });
+        const activeTab =
+          focusedGroupRef.current === 'split'
+            ? splitTabsRef.current.find((t) => t.id === splitActiveTabIdRef.current)
+            : openTabsRef.current.find((t) => t.id === activeTabIdRef.current);
+        const scopeKey =
+          activeTab?.kind === 'database'
+            ? `base:${activeTab.id.replace(/^db:/, '')}`
+            : `note:${finalNote.id}`;
+        workspaceUndoStackRef.current.push(
+          {
+            kind: 'create-note',
+            noteId: finalNote.id,
+            title: finalNote.title,
+            folder: finalNote.folder,
+            content: finalNote.content,
+            frontmatter: finalNote.frontmatter,
+            timestamp: Date.now(),
+          },
+          scopeKey
+        );
       }
       if (options?.openPeek !== false) {
         setPeekNoteId(finalNote.id);
@@ -3441,14 +3527,17 @@ export const App: React.FC = () => {
     async (config: DatabaseConfig) => {
       const prevConfig = vaultRef.current?.bases.find((b) => b.id === config.id);
       if (!isReplayingWorkspaceHistoryRef.current && prevConfig) {
-        workspaceUndoStackRef.current.push({
-          kind: 'base-config',
-          baseId: config.id,
-          baseName: config.name,
-          before: prevConfig,
-          after: config,
-          timestamp: Date.now(),
-        });
+        workspaceUndoStackRef.current.push(
+          {
+            kind: 'base-config',
+            baseId: config.id,
+            baseName: config.name,
+            before: prevConfig,
+            after: config,
+            timestamp: Date.now(),
+          },
+          `base:${config.id}`
+        );
       }
       await client.updateDatabaseConfig(config);
       const syncDb = (list: EditorTab[]) =>

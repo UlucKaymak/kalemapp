@@ -67,58 +67,87 @@ function cloneDeep<T>(value: T): T {
 }
 
 export class WorkspaceUndoStack {
-  private undoStack: WorkspaceUndoEntry[] = [];
-  private redoStack: WorkspaceUndoEntry[] = [];
+  private scopes = new Map<
+    string,
+    { undoStack: WorkspaceUndoEntry[]; redoStack: WorkspaceUndoEntry[] }
+  >();
   private readonly maxSize: number;
 
   constructor(maxSize = 80) {
     this.maxSize = Math.max(1, maxSize);
   }
 
-  push(entry: WorkspaceUndoEntry): void {
+  private getScope(scopeKey = '__global__') {
+    let bucket = this.scopes.get(scopeKey);
+    if (!bucket) {
+      bucket = { undoStack: [], redoStack: [] };
+      this.scopes.set(scopeKey, bucket);
+    }
+    return bucket;
+  }
+
+  push(entry: WorkspaceUndoEntry, scopeKey = '__global__'): void {
+    const bucket = this.getScope(scopeKey);
     const cloned = cloneDeep(entry);
-    this.undoStack.push(cloned);
-    if (this.undoStack.length > this.maxSize) {
-      this.undoStack.shift();
+    bucket.undoStack.push(cloned);
+    if (bucket.undoStack.length > this.maxSize) {
+      bucket.undoStack.shift();
     }
-    this.redoStack = [];
+    bucket.redoStack = [];
   }
 
-  popUndo(): WorkspaceUndoEntry | undefined {
-    const entry = this.undoStack.pop();
+  popUndo(scopeKey = '__global__'): WorkspaceUndoEntry | undefined {
+    const bucket = this.scopes.get(scopeKey);
+    if (!bucket) return undefined;
+    const entry = bucket.undoStack.pop();
     if (entry) {
-      this.redoStack.push(entry);
+      bucket.redoStack.push(entry);
     }
     return entry;
   }
 
-  popRedo(): WorkspaceUndoEntry | undefined {
-    const entry = this.redoStack.pop();
+  popRedo(scopeKey = '__global__'): WorkspaceUndoEntry | undefined {
+    const bucket = this.scopes.get(scopeKey);
+    if (!bucket) return undefined;
+    const entry = bucket.redoStack.pop();
     if (entry) {
-      this.undoStack.push(entry);
+      bucket.undoStack.push(entry);
     }
     return entry;
   }
 
-  peekUndo(): WorkspaceUndoEntry | undefined {
-    return this.undoStack[this.undoStack.length - 1];
+  peekUndo(scopeKey = '__global__'): WorkspaceUndoEntry | undefined {
+    const bucket = this.scopes.get(scopeKey);
+    if (!bucket) return undefined;
+    return bucket.undoStack[bucket.undoStack.length - 1];
   }
 
-  peekRedo(): WorkspaceUndoEntry | undefined {
-    return this.redoStack[this.redoStack.length - 1];
+  peekRedo(scopeKey = '__global__'): WorkspaceUndoEntry | undefined {
+    const bucket = this.scopes.get(scopeKey);
+    if (!bucket) return undefined;
+    return bucket.redoStack[bucket.redoStack.length - 1];
   }
 
-  canUndo(): boolean {
-    return this.undoStack.length > 0;
+  canUndo(scopeKey = '__global__'): boolean {
+    const bucket = this.scopes.get(scopeKey);
+    return Boolean(bucket && bucket.undoStack.length > 0);
   }
 
-  canRedo(): boolean {
-    return this.redoStack.length > 0;
+  canRedo(scopeKey = '__global__'): boolean {
+    const bucket = this.scopes.get(scopeKey);
+    return Boolean(bucket && bucket.redoStack.length > 0);
+  }
+
+  renameScope(oldScopeKey: string, newScopeKey: string): void {
+    if (!oldScopeKey || !newScopeKey || oldScopeKey === newScopeKey) return;
+    const existing = this.scopes.get(oldScopeKey);
+    if (!existing) return;
+    this.scopes.set(newScopeKey, existing);
+    this.scopes.delete(oldScopeKey);
   }
 
   clear(): void {
-    this.undoStack = [];
-    this.redoStack = [];
+    this.scopes.clear();
   }
 }
 
