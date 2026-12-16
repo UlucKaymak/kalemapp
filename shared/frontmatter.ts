@@ -307,15 +307,17 @@ export function resolveBaseByTarget<T extends Pick<BaseConfig, 'id' | 'name'>>(
 export function resolveCanvasByTarget<
   T extends { id: string; name: string; path?: string },
 >(canvases: T[], target: string): T | undefined {
-  const key = normalizeNoteMatchKey(target);
+  const key = normalizeNoteMatchKey(target).replace(/^canvas:/i, '').trim();
   if (!key) return undefined;
   const keyNoExt = key.replace(/\.canvas$/i, '');
   return canvases.find((c) => {
+    const baseName = normalizeNoteMatchKey(c.name.replace(/\.canvas$/i, ''));
     const candidates = [
       normalizeNoteMatchKey(c.id),
       normalizeNoteMatchKey(c.id.replace(/\.canvas$/i, '')),
       normalizeNoteMatchKey(c.name),
-      normalizeNoteMatchKey(c.name.replace(/\.canvas$/i, '')),
+      baseName,
+      `${baseName} canvas`,
     ];
     if (c.path) {
       candidates.push(

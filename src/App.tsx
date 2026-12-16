@@ -2967,6 +2967,7 @@ export const App: React.FC = () => {
       const pagePartRaw = (hashIdx >= 0 ? cleanTarget.slice(0, hashIdx) : cleanTarget)
         .replace(/^note:/i, '')
         .replace(/^base:/i, '')
+        .replace(/^canvas:/i, '')
         .trim();
 
       // Same-page heading / TOC anchor (`#Section`)

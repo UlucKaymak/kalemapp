@@ -288,6 +288,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const isEn = locale === 'en';
   const localeRef = useRef(locale);
   localeRef.current = locale;
+  const onNavigateWikilinkRef = useRef(onNavigateWikilink);
+  onNavigateWikilinkRef.current = onNavigateWikilink;
 
   const [titleInput, setTitleInput] = useState(note.title);
   const [titleFocused, setTitleFocused] = useState(false);
@@ -1130,7 +1132,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       TextBgMark,
       BlockColorExtension,
       InlineTagExtension,
-      WikilinkNode.configure({ onNavigate: onNavigateWikilink }),
+      WikilinkNode.configure({ onNavigate: (t: string) => onNavigateWikilinkRef.current(t) }),
       CalloutNode,
       ToggleNode,
       MentionNode,
@@ -1470,7 +1472,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           const fullTarget = linkHeading ? `${linkTarget}#${linkHeading}` : linkTarget;
           if (fullTarget) {
             event.preventDefault();
-            onNavigateWikilink(fullTarget);
+            onNavigateWikilinkRef.current(fullTarget);
             return true;
           }
         }
@@ -1526,7 +1528,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           const kind = classifyHrefKind(href);
           if (kind === 'page' || kind === 'base' || (kind === 'toc' && !href.startsWith('#'))) {
             event.preventDefault();
-            onNavigateWikilink(href);
+            onNavigateWikilinkRef.current(href);
             return true;
           }
           if (openExternalHref(href)) {
