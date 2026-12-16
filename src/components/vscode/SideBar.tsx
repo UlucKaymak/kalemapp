@@ -2481,7 +2481,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                   className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
                 >
                   <FolderPlus size={13} className="text-[var(--text-secondary)]" />
-                  <span>{t('modal.newFolder')}</span>
+                  <span>{isEn ? 'New Folder' : 'Yeni Klasör'}</span>
                 </button>
                 <button
                   type="button"
@@ -2630,7 +2630,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                           className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
                         >
                           <FolderPlus size={13} className="text-[var(--text-secondary)]" />
-                          <span>{t('modal.newFolder')}</span>
+                          <span>{isEn ? 'New Folder' : 'Yeni Klasör'}</span>
                         </button>
                         <button
                           type="button"
