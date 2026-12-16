@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   canManageTargetMember,
   findMatchingMemberForUser,
+  GRANULAR_PERMISSION_ITEMS,
   resolveVaultIdentity,
   roleCan,
 } from '../shared/permissions';
+import { frontmatterPatchToMemberUpdate } from '../shared/membersBase';
 import type { LocalUserProfile, MemberProfile } from '../shared/types';
 
 const ALICE_PROFILE: LocalUserProfile = {
@@ -202,8 +204,32 @@ describe('Global User Identity & Vault RBAC Permissions', () => {
     expect(canManageTargetMember('admin', { permission: 'admin' })).toBe(true);
     expect(canManageTargetMember('admin', { permission: 'editor' })).toBe(true);
     expect(canManageTargetMember('editor', { permission: 'viewer' })).toBe(false);
-    expect(roleCan('admin', 'team.settings')).toBe(false);
+    expect(roleCan('admin', 'team.settings')).toBe(true);
     expect(roleCan('owner', 'team.settings')).toBe(true);
+    for (const item of GRANULAR_PERMISSION_ITEMS) {
+      expect(roleCan('owner', item.key)).toBe(true);
+      expect(roleCan('admin', item.key)).toBe(true);
+    }
+    expect(roleCan('editor', 'content.write')).toBe(true);
+    expect(roleCan('editor', 'ink.draw')).toBe(true);
+    expect(roleCan('editor', 'members.manage')).toBe(false);
+    expect(roleCan('viewer', 'content.read')).toBe(true);
+    expect(roleCan('viewer', 'content.write')).toBe(false);
+  });
+
+  it('clears permissionOverrides when changing a member role so roles act as permission presets', () => {
+    const memberWithOverrides: MemberProfile = {
+      ...ROSTER[2],
+      permission: 'viewer',
+      permissionOverrides: {
+        'ink.draw': true,
+      },
+    };
+    const update = frontmatterPatchToMemberUpdate(memberWithOverrides, {
+      permission: 'editor',
+    });
+    expect(update.permission).toBe('editor');
+    expect(update.permissionOverrides).toEqual({});
   });
 
   it('supports Discord-style per-area permissionOverrides including independent ink.draw permission', () => {

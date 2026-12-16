@@ -273,7 +273,7 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
                   </div>
                   <div className="text-[11px] text-[var(--text-muted)]">
                     {isEn
-                      ? 'Temporarily preview this Teamspace with another permission role to test access.'
+                      ? 'Temporarily preview this Teamspace with another role to test access.'
                       : 'Yetki sınırlarını test etmek için bu Teamspace’i geçici olarak başka bir rolle önizle.'}
                   </div>
                 </div>
@@ -315,6 +315,7 @@ export const TeamSettingsSection: React.FC<TeamSettingsSectionProps> = ({
                   </div>
                 </div>
                 <AppSelect
+                  disabled={!vaultIdentity?.canEditTeamSettings}
                   value={teamConfig.joinPolicy || 'request_approval'}
                   onChange={(val) =>
                     void onSaveTeamConfig({

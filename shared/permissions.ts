@@ -66,6 +66,7 @@ const ROLE_CAPABILITIES: Record<MemberPermissionRole, Set<VaultAction>> = {
     'members.view',
     'members.manage',
     'members.approveJoin',
+    'team.settings',
   ]),
   editor: new Set<VaultAction>([
     'content.read',

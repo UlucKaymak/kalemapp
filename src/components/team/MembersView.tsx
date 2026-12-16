@@ -972,7 +972,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-1">
                           <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-                            {isEn ? 'Permission Role' : 'Yetki Rolü'}
+                            {isEn ? 'Role' : 'Rol'}
                           </label>
                           <AppSelect
                             value={invitePermission}
@@ -1163,7 +1163,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
 
                     <div className="space-y-1">
                       <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-                        {isEn ? 'Permission Role' : 'Yetki Rolü'}
+                        {isEn ? 'Role' : 'Rol'}
                       </label>
                       <AppSelect
                         value={invitePermission}
@@ -1605,7 +1605,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
 
                   <div className="space-y-1">
                     <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-                      {isEn ? 'Permission' : 'Yetki'}
+                      {isEn ? 'Role' : 'Rol'}
                     </label>
                     <AppSelect
                       disabled={!canEditModalTarget}
@@ -1614,6 +1614,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
                         setForm((prev) => ({
                           ...prev,
                           permission: val as MemberPermissionRole,
+                          permissionOverrides: {},
                         }))
                       }
                       className="w-full"
@@ -1630,12 +1631,61 @@ export const MembersView: React.FC<MembersViewProps> = ({
                     />
                   </div>
 
-                  {/* Discord-style Per-Area Granular Permissions */}
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                      {isEn ? 'Status' : 'Durum'}
+                    </label>
+                    <AppSelect
+                      disabled={!canEditModalTarget}
+                      value={form.status}
+                      onChange={(val) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          status: val as MemberStatus,
+                        }))
+                      }
+                      align="right"
+                      className="w-full"
+                      options={[
+                        {
+                          value: 'active',
+                          label: isEn ? 'Active' : 'Aktif',
+                          dotColor: 'var(--sage)',
+                        },
+                        {
+                          value: 'invited',
+                          label: isEn ? 'Invited' : 'Davetli',
+                          dotColor: 'var(--pill-blue-dot)',
+                        },
+                        ...(modalMode === 'edit'
+                          ? [
+                              {
+                                value: 'pending',
+                                label: isEn ? 'Pending' : 'Onay Bekliyor',
+                                dotColor: 'var(--pill-yellow-dot)',
+                              },
+                              {
+                                value: 'removed',
+                                label: isEn ? 'Removed' : 'Çıkarıldı',
+                                dotColor: 'var(--crimson)',
+                              },
+                              {
+                                value: 'archived',
+                                label: isEn ? 'Archived' : 'Arşivli',
+                                dotColor: 'var(--text-muted)',
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+                  </div>
+
+                  {/* Role Permission Preset & Per-Area Overrides */}
                   {modalMode === 'edit' && (
-                    <div className="space-y-2 pt-1">
+                    <div className="space-y-2 pt-1 sm:col-span-2">
                       <div className="flex items-center justify-between">
                         <label className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                          {isEn ? 'Area Permissions (Discord-style)' : 'Alan Bazlı Yetkiler'}
+                          {isEn ? 'Permissions (Role Preset)' : 'Yetkiler (Rol Şablonu)'}
                         </label>
                         {Object.keys(form.permissionOverrides).length > 0 && canEditModalTarget && (
                           <button
@@ -1645,7 +1695,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
                             }
                             className="text-[10.5px] text-[var(--accent)] hover:underline cursor-pointer"
                           >
-                            {isEn ? 'Reset to role' : 'Role sıfırla'}
+                            {isEn ? 'Reset to role preset' : 'Rol şablonuna sıfırla'}
                           </button>
                         )}
                       </div>
@@ -1723,55 +1773,6 @@ export const MembersView: React.FC<MembersViewProps> = ({
                       </div>
                     </div>
                   )}
-
-                  <div className="space-y-1">
-                    <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-                      {isEn ? 'Status' : 'Durum'}
-                    </label>
-                    <AppSelect
-                      disabled={!canEditModalTarget}
-                      value={form.status}
-                      onChange={(val) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          status: val as MemberStatus,
-                        }))
-                      }
-                      align="right"
-                      className="w-full"
-                      options={[
-                        {
-                          value: 'active',
-                          label: isEn ? 'Active' : 'Aktif',
-                          dotColor: 'var(--sage)',
-                        },
-                        {
-                          value: 'invited',
-                          label: isEn ? 'Invited' : 'Davetli',
-                          dotColor: 'var(--pill-blue-dot)',
-                        },
-                        ...(modalMode === 'edit'
-                          ? [
-                              {
-                                value: 'pending',
-                                label: isEn ? 'Pending' : 'Onay Bekliyor',
-                                dotColor: 'var(--pill-yellow-dot)',
-                              },
-                              {
-                                value: 'removed',
-                                label: isEn ? 'Removed' : 'Çıkarıldı',
-                                dotColor: 'var(--crimson)',
-                              },
-                              {
-                                value: 'archived',
-                                label: isEn ? 'Archived' : 'Arşivli',
-                                dotColor: 'var(--text-muted)',
-                              },
-                            ]
-                          : []),
-                      ]}
-                    />
-                  </div>
 
                   <div className="space-y-1 sm:col-span-2">
                     <label className="block text-[11px] font-medium text-[var(--text-muted)]">

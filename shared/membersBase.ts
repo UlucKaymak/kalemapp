@@ -83,7 +83,7 @@ export function createDefaultMembersBaseConfig(
     },
     {
       key: 'permission',
-      label: isEn ? 'Permission' : 'Yetki',
+      label: isEn ? 'Role' : 'Rol',
       type: 'select',
       width: 130,
       options: [
@@ -164,7 +164,7 @@ export function createDefaultMembersBaseConfig(
     },
     {
       id: 'members-by-role',
-      name: isEn ? 'By Permission' : 'Yetkiye Göre',
+      name: isEn ? 'By Role' : 'Role Göre',
       type: 'board',
       groupBy: 'permission',
       filters: [],
@@ -368,10 +368,6 @@ export function frontmatterPatchToMemberUpdate(
   const nextCustom: Record<string, FrontmatterValue> = {
     ...(member.customFields || {}),
   };
-  let overridesChanged = false;
-  const nextOverrides: Partial<Record<GranularPermissionKey, boolean>> = {
-    ...(member.permissionOverrides || {}),
-  };
   const nextPermissionRaw =
     patch.permission !== undefined
       ? (String(patch.permission ?? '').trim().toLowerCase() as MemberPermissionRole)
@@ -379,6 +375,20 @@ export function frontmatterPatchToMemberUpdate(
   const effectiveRole: MemberPermissionRole = VALID_PERMISSIONS.has(nextPermissionRaw)
     ? nextPermissionRaw
     : member.permission;
+  const hasExplicitPermCheckboxes = Object.keys(patch).some((k) =>
+    PROPERTY_KEY_TO_PERMISSION_KEY.has(k)
+  );
+  const roleChanged =
+    patch.permission !== undefined &&
+    VALID_PERMISSIONS.has(nextPermissionRaw) &&
+    nextPermissionRaw !== member.permission;
+  let overridesChanged = roleChanged && !hasExplicitPermCheckboxes;
+  const nextOverrides: Partial<Record<GranularPermissionKey, boolean>> =
+    roleChanged && !hasExplicitPermCheckboxes
+      ? {}
+      : {
+          ...(member.permissionOverrides || {}),
+        };
 
   for (const [key, rawVal] of Object.entries(patch)) {
     const mappedPermKey = PROPERTY_KEY_TO_PERMISSION_KEY.get(key);
