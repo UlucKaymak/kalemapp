@@ -46,6 +46,7 @@ import { ProfileSettingsSection } from './ProfileSettingsSection';
 import { TeamSettingsSection } from './TeamSettingsSection';
 import { TemplateSettingsSection } from './TemplateSettingsSection';
 import { UpdateSettingsSection } from './UpdateSettingsSection';
+import { BOTTOM_PANEL_ENABLED } from '@/lib/featureFlags';
 import { JoinTeamspaceModal } from '@/components/common/JoinTeamspaceModal';
 import { VaultKindConfirmModal } from '@/components/common/VaultKindConfirmModal';
 import {
@@ -142,7 +143,7 @@ interface SettingsViewProps {
   onSelectAccentPreset: (preset: AccentColorPreset) => void;
   onChangeCustomAccent: (hex: string) => void;
   onToggleStatusBar: () => void;
-  onToggleBottomPanel: () => void;
+  onToggleBottomPanel?: () => void;
   onToggleSidebar: () => void;
   onChangeInterfacePrefs: (patch: Partial<InterfacePrefs>) => void;
   onResetInterfacePrefs: () => void;
@@ -1449,14 +1450,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
                 )}
 
-                {isSettingMatch('wb.panel.bottomPanel') && (
+                {BOTTOM_PANEL_ENABLED && isSettingMatch('wb.panel.bottomPanel') && (
                 <SettingToggleRow
                   title={t('settings.panels.bottomPanelTitle')}
                   description={t('settings.panels.bottomPanelDesc')}
                   control={
                     <ToggleSwitch
                       checked={bottomPanelOpen}
-                      onChange={onToggleBottomPanel}
+                      onChange={() => onToggleBottomPanel?.()}
                     />
                   }
                 />

@@ -6,6 +6,7 @@ import type { AppBuildInfo, UpdateChannel } from '@shared/types';
  * and are enabled dynamically for Beta users.
  */
 export const INK_OVERLAY_ENABLED = false;
+export const BOTTOM_PANEL_ENABLED = false;
 
 export function isInkOverlayEnabled(
   updateChannel?: UpdateChannel | null,

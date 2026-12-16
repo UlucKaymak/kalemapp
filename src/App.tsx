@@ -85,7 +85,7 @@ import {
   saveInkSettings,
   type InkToolSettings,
 } from '@/lib/inkEngine';
-import { isInkOverlayEnabled } from '@/lib/featureFlags';
+import { isInkOverlayEnabled, BOTTOM_PANEL_ENABLED } from '@/lib/featureFlags';
 import {
   I18nProvider,
   resolveLocale,
@@ -1652,7 +1652,7 @@ export const App: React.FC = () => {
           };
           if (typeof saved.sidebarOpen === 'boolean') setSidebarOpen(saved.sidebarOpen);
           if (typeof saved.sidebarWidth === 'number') setSidebarWidth(saved.sidebarWidth);
-          if (typeof saved.bottomPanelOpen === 'boolean') {
+          if (BOTTOM_PANEL_ENABLED && typeof saved.bottomPanelOpen === 'boolean') {
             setBottomPanelOpen(saved.bottomPanelOpen);
           }
           if (typeof saved.bottomPanelHeight === 'number') {
@@ -2104,7 +2104,7 @@ export const App: React.FC = () => {
       } else if ((key === 'b' || code === 'KeyB') && e.shiftKey && !e.altKey) {
         e.preventDefault();
         setShowStatusBar((v) => !v);
-      } else if ((key === 'j' || code === 'KeyJ') && !e.shiftKey && !e.altKey) {
+      } else if (BOTTOM_PANEL_ENABLED && (key === 'j' || code === 'KeyJ') && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         setBottomPanelOpen((v) => !v);
       } else if ((key === ',' || code === 'Comma') && !e.shiftKey && !e.altKey) {
@@ -5209,7 +5209,9 @@ export const App: React.FC = () => {
         }}
         onOpenSettings={() => openSettingsTab('interface')}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
-        onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
+        onToggleBottomPanel={
+          BOTTOM_PANEL_ENABLED ? () => setBottomPanelOpen((v) => !v) : undefined
+        }
         onToggleInspector={() => setInspectorOpen((v) => !v)}
         onOpenCommandPalette={openQuickOpen}
       />
@@ -5250,7 +5252,9 @@ export const App: React.FC = () => {
             onOpenSettings={openSettingsTab}
             onOpenCommandPalette={openCommandPalette}
             onToggleStatusBar={() => setShowStatusBar((v) => !v)}
-            onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
+            onToggleBottomPanel={
+          BOTTOM_PANEL_ENABLED ? () => setBottomPanelOpen((v) => !v) : undefined
+        }
             onSwitchVault={handleSwitchVault}
             onToggleTheme={handleToggleDarkLight}
           />
@@ -5752,7 +5756,9 @@ export const App: React.FC = () => {
                     onSelectAccentPreset={setAccentPreset}
                     onChangeCustomAccent={setCustomAccentHex}
                     onToggleStatusBar={() => setShowStatusBar((v) => !v)}
-                    onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
+                    onToggleBottomPanel={
+          BOTTOM_PANEL_ENABLED ? () => setBottomPanelOpen((v) => !v) : undefined
+        }
                     onToggleSidebar={() => setSidebarOpen((v) => !v)}
                     onChangeInterfacePrefs={handleChangeInterfacePrefs}
                     onResetInterfacePrefs={handleResetInterfacePrefs}
@@ -6140,7 +6146,9 @@ export const App: React.FC = () => {
                           onSelectAccentPreset={setAccentPreset}
                           onChangeCustomAccent={setCustomAccentHex}
                           onToggleStatusBar={() => setShowStatusBar((v) => !v)}
-                          onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
+                          onToggleBottomPanel={
+          BOTTOM_PANEL_ENABLED ? () => setBottomPanelOpen((v) => !v) : undefined
+        }
                           onToggleSidebar={() => setSidebarOpen((v) => !v)}
                           onChangeInterfacePrefs={handleChangeInterfacePrefs}
                           onResetInterfacePrefs={handleResetInterfacePrefs}
@@ -6362,7 +6370,7 @@ export const App: React.FC = () => {
           })()}
 
           {/* Collapsible PKM Bottom Panel (Tasks, Scratchpad, Vault Health, Activity — ⌘J) */}
-          {bottomPanelOpen && (
+          {BOTTOM_PANEL_ENABLED && bottomPanelOpen && (
             <BottomPanel
               height={bottomPanelHeight}
               activeTab={bottomPanelTab}
@@ -6626,7 +6634,9 @@ export const App: React.FC = () => {
         onSelectThemeStyle={setThemeStyle}
         onSelectAccentPreset={setAccentPreset}
         onToggleStatusBar={() => setShowStatusBar((v) => !v)}
-        onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
+        onToggleBottomPanel={
+          BOTTOM_PANEL_ENABLED ? () => setBottomPanelOpen((v) => !v) : undefined
+        }
         onToggleDraw={toggleFocusedInkMode}
         onSwitchVault={handleSwitchVault}
       />

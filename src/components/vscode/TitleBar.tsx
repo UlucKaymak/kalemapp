@@ -14,6 +14,7 @@ import type { WindowMenuCommand } from '@shared/types';
 import { KalemLogo } from '@/components/common/KalemLogo';
 import { WindowMenuBar } from '@/components/vscode/WindowMenuBar';
 import { useI18n } from '@/lib/i18n';
+import { BOTTOM_PANEL_ENABLED } from '@/lib/featureFlags';
 import type { TitleBarSearchStyle } from '@/lib/interfacePrefs';
 
 interface TitleBarProps {
@@ -37,7 +38,7 @@ interface TitleBarProps {
   onNewFolder?: () => void;
   onOpenSettings?: () => void;
   onToggleSidebar: () => void;
-  onToggleBottomPanel: () => void;
+  onToggleBottomPanel?: () => void;
   onToggleInspector: () => void;
   onOpenCommandPalette: () => void;
 }
@@ -204,18 +205,20 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         >
           <PanelLeft size={15} />
         </button>
-        <button
-          type="button"
-          onClick={onToggleBottomPanel}
-          className={`p-1 rounded transition cursor-pointer ${
-            bottomPanelOpen
-              ? 'text-[var(--text-primary)] bg-[var(--vsc-hover)]'
-              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-          }`}
-          title={formatShortcutHint(t('titlebar.toggleBottomPanel'))}
-        >
-          <PanelBottom size={15} />
-        </button>
+        {BOTTOM_PANEL_ENABLED && (
+          <button
+            type="button"
+            onClick={onToggleBottomPanel}
+            className={`p-1 rounded transition cursor-pointer ${
+              bottomPanelOpen
+                ? 'text-[var(--text-primary)] bg-[var(--vsc-hover)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+            }`}
+            title={formatShortcutHint(t('titlebar.toggleBottomPanel'))}
+          >
+            <PanelBottom size={15} />
+          </button>
+        )}
         <button
           type="button"
           onClick={onToggleInspector}
