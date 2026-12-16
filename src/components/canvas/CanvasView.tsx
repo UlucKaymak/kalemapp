@@ -5733,6 +5733,28 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           >
             <button
               type="button"
+              onClick={toggleConnectionDots}
+              aria-pressed={showConnectionDots}
+              className={`w-6 h-6 rounded flex items-center justify-center transition cursor-pointer outline-none ${
+                showConnectionDots
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+              }`}
+              title={
+                showConnectionDots
+                  ? isEn
+                    ? 'Connection dots ON (click to switch to 8-point transform)'
+                    : 'Bağlantı noktaları AÇIK (8 noktalı transform için kapat)'
+                  : isEn
+                    ? 'Connection dots OFF — 8-point transform active'
+                    : 'Bağlantı noktaları KAPALI — 8 noktalı transform aktif'
+              }
+            >
+              <Spline size={11.5} />
+            </button>
+            <span className="w-px h-3.5 bg-[var(--vsc-border)] mx-0.5" />
+            <button
+              type="button"
               onClick={() => zoomAroundViewportCenter(0.85, 'multiply')}
               className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
               title={isEn ? 'Zoom out (⌘-)' : 'Uzaklaştır (⌘-)'}
@@ -5763,27 +5785,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
               title={isEn ? 'Fit all to screen (Shift+1)' : 'Tümünü Ekrana Sığdır (Shift+1)'}
             >
               <Maximize2 size={11} />
-            </button>
-            <button
-              type="button"
-              onClick={toggleConnectionDots}
-              aria-pressed={showConnectionDots}
-              className={`w-6 h-6 rounded flex items-center justify-center transition cursor-pointer outline-none ${
-                showConnectionDots
-                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-              }`}
-              title={
-                showConnectionDots
-                  ? isEn
-                    ? 'Connection dots ON (click to switch to 8-point transform)'
-                    : 'Bağlantı noktaları AÇIK (8 noktalı transform için kapat)'
-                  : isEn
-                    ? 'Connection dots OFF — 8-point transform active'
-                    : 'Bağlantı noktaları KAPALI — 8 noktalı transform aktif'
-              }
-            >
-              <Spline size={11.5} />
             </button>
             {data.nodes.length > 0 && (
               <button
