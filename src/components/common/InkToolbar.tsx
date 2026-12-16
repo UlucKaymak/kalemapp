@@ -84,6 +84,7 @@ interface InkToolbarProps {
   onClearAll: () => void;
   onClose?: () => void;
   showVisibilityToggle?: boolean;
+  orientation?: 'horizontal' | 'vertical';
   className?: string;
 }
 
@@ -98,8 +99,10 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
   onClearAll,
   onClose,
   showVisibilityToggle = true,
+  orientation = 'horizontal',
   className = '',
 }) => {
+  const isVertical = orientation === 'vertical';
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const [confirmingClear, setConfirmingClear] = useState(false);
@@ -184,10 +187,18 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       style={{ boxShadow: 'var(--shadow-lg)' }}
-      className={`inline-flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 max-w-full px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none ${className}`}
+      className={`inline-flex ${
+        isVertical
+          ? 'flex-col items-center gap-1.5 px-1.5 py-2'
+          : 'flex-nowrap items-center gap-1.5 whitespace-nowrap px-2 py-1'
+      } rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none ${className}`}
     >
       {/* Tool Switcher: Pen / Highlighter / Eraser */}
-      <div className="flex items-center gap-0.5 rounded-[4px] bg-[var(--vsc-sidebar-bg)] p-0.5 border border-[var(--vsc-border)]">
+      <div
+        className={`flex ${
+          isVertical ? 'flex-col' : 'flex-row'
+        } items-center gap-0.5 rounded-[4px] bg-[var(--vsc-sidebar-bg)] p-0.5 border border-[var(--vsc-border)]`}
+      >
         <button
           type="button"
           onClick={() => selectTool('pen')}
@@ -203,7 +214,9 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
           }`}
         >
           <PenTool size={12} />
-          <span className="text-[11px] hidden md:inline">{isEn ? 'Pen' : 'Kalem'}</span>
+          {!isVertical && (
+            <span className="text-[11px] hidden md:inline">{isEn ? 'Pen' : 'Kalem'}</span>
+          )}
         </button>
         <button
           type="button"
@@ -220,9 +233,11 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
           }`}
         >
           <Highlighter size={12} />
-          <span className="text-[11px] hidden md:inline">
-            {isEn ? 'Highlight' : 'Fosforlu'}
-          </span>
+          {!isVertical && (
+            <span className="text-[11px] hidden md:inline">
+              {isEn ? 'Highlight' : 'Fosforlu'}
+            </span>
+          )}
         </button>
         <button
           type="button"
@@ -235,15 +250,19 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
           }`}
         >
           <Eraser size={12} />
-          <span className="text-[11px] hidden md:inline">{isEn ? 'Eraser' : 'Silgi'}</span>
+          {!isVertical && (
+            <span className="text-[11px] hidden md:inline">{isEn ? 'Eraser' : 'Silgi'}</span>
+          )}
         </button>
       </div>
 
-      <span className="w-px h-4 bg-[var(--vsc-border)]" />
+      <span className={isVertical ? 'h-px w-4 bg-[var(--vsc-border)]' : 'w-px h-4 bg-[var(--vsc-border)]'} />
 
       {/* Color Swatches (per-tool color memory: Pen & Highlighter keep separate colors) */}
       <div
-        className={`flex items-center gap-1.5 px-0.5 transition-opacity ${
+        className={`${
+          isVertical ? 'grid grid-cols-2 gap-1.5 py-0.5' : 'flex items-center gap-1.5 px-0.5'
+        } transition-opacity ${
           settings.tool === 'eraser' ? 'opacity-45 hover:opacity-100' : ''
         }`}
       >
@@ -285,8 +304,8 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
       </div>
 
       {/* Size Presets (Pen thickness / Highlighter thickness / Eraser radius) */}
-      <span className="w-px h-4 bg-[var(--vsc-border)]" />
-      <div className="flex items-center gap-0.5">
+      <span className={isVertical ? 'h-px w-4 bg-[var(--vsc-border)]' : 'w-px h-4 bg-[var(--vsc-border)]'} />
+      <div className={`flex ${isVertical ? 'flex-col' : 'flex-row'} items-center gap-0.5`}>
         {sizePresets.map((preset, idx) => {
           const isSelected = Math.abs(activeSize - preset.width) < 1;
           const dotSize = idx === 0 ? 5 : idx === 1 ? 8 : 11;
@@ -323,10 +342,10 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
         })}
       </div>
 
-      <span className="w-px h-4 bg-[var(--vsc-border)]" />
+      <span className={isVertical ? 'h-px w-4 bg-[var(--vsc-border)]' : 'w-px h-4 bg-[var(--vsc-border)]'} />
 
       {/* Undo / Redo */}
-      <div className="flex items-center gap-0.5">
+      <div className={`flex ${isVertical ? 'flex-col' : 'flex-row'} items-center gap-0.5`}>
         <button
           type="button"
           onClick={onUndo}
@@ -414,7 +433,7 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
       {/* Close Draw Mode */}
       {onClose && (
         <>
-          <span className="w-px h-4 bg-[var(--vsc-border)]" />
+          <span className={isVertical ? 'h-px w-4 bg-[var(--vsc-border)]' : 'w-px h-4 bg-[var(--vsc-border)]'} />
           <button
             type="button"
             onClick={onClose}

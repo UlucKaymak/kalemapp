@@ -412,6 +412,17 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [searchMatchIdx, setSearchMatchIdx] = useState(0);
   const [miniMapOpen, setMiniMapOpen] = useState(true);
+  const [viewportWidth, setViewportWidth] = useState(1200);
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const update = () => setViewportWidth(el.clientWidth);
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const [showConnectionDots, setShowConnectionDots] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem('kalemlique-canvas-connection-dots');
@@ -4759,23 +4770,33 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         </div>
 
         {/* Unified Floating Ink Toolbar when Draw Tool is Active */}
-        {tool === 'draw' && !readOnly && (
-          <div className="absolute top-3.5 left-1/2 -translate-x-1/2 z-30 max-w-[calc(100%-24px)]">
-            <InkToolbar
-              settings={inkSettings}
-              onUpdateSettings={updateInkSettings}
-              strokeCount={(data.strokes || []).length}
-              canUndo={historyVersion >= 0 && historyRef.current.past.length > 0}
-              canRedo={historyVersion >= 0 && historyRef.current.future.length > 0}
-              onUndo={handleUndo}
-              onRedo={handleRedo}
-              onClearAll={() =>
-                commitData((prev) => ({ ...prev, strokes: [] }))
-              }
-              onClose={() => setTool('select')}
-            />
-          </div>
-        )}
+        {tool === 'draw' && !readOnly && (() => {
+          const verticalInkBar = viewportWidth < 660;
+          return (
+            <div
+              className={`absolute z-30 ${
+                verticalInkBar
+                  ? 'top-3.5 right-3.5'
+                  : 'top-3.5 left-1/2 -translate-x-1/2'
+              }`}
+            >
+              <InkToolbar
+                orientation={verticalInkBar ? 'vertical' : 'horizontal'}
+                settings={inkSettings}
+                onUpdateSettings={updateInkSettings}
+                strokeCount={(data.strokes || []).length}
+                canUndo={historyVersion >= 0 && historyRef.current.past.length > 0}
+                canRedo={historyVersion >= 0 && historyRef.current.future.length > 0}
+                onUndo={handleUndo}
+                onRedo={handleRedo}
+                onClearAll={() =>
+                  commitData((prev) => ({ ...prev, strokes: [] }))
+                }
+                onClose={() => setTool('select')}
+              />
+            </div>
+          );
+        })()}
 
         {/* Contextual Selection Toolbar (Nodes OR Edge) */}
         {!readOnly && tool !== 'draw' && (selectedNodes.length > 0 || selectedEdge) && (
