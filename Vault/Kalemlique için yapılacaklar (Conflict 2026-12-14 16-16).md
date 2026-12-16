@@ -27,6 +27,9 @@ last_edited_by: uluckaymak
 
 ### Page (Seçim & Yazım Temelleri)
 - [x] Rectangle select iyi çalışmıyor. feedback vermiyor yeterince. blockların backgroundları değişsin seçili olduklarına dair feedback olarak. *(`NoteEditor.tsx` & `terracotta.css` — `data-block-selected`, `52e5419`)*
+- [ ] Cover image butonlarına hover edemeden yok oluyorlar.
+- [ ] Her ilk basılan sayfa sideview'da açılıyor. Bunu notion nasıl yapıyor bakalım.
+- [ ] Favorilere klasörler eklenemiyor.
 - [ ] Page içerisindeki yazı yazma rahatlığına bakılacak.
 
 ---
@@ -37,6 +40,8 @@ last_edited_by: uluckaymak
 - [x] Yazım kolaylıkları sağlayan parantez açınca otomatik parantez kapatma gibi özellikler yok. *(`AutoPairsExtension.ts` ile eklendi)*
 - [ ] **[In Progress]** Member sayfaları çıkartmaca ve private sayfalar oluşturmaca yapabiliriz. *(`private/` klasörü ve özel sayfa oluşturma tamamlandı; member sayfaları devam ediyor)*
 - [ ] **[In Progress]** Notion'daki gibi shotcutlar yok. *(`KalemShortcuts.ts` kısmen mevcut; eksik Notion kısayolları tamamlanacak)*
+- [ ] Görsel yerleştirme sistemi.
+- [ ] Notion'daki importerlar gibi farklı importerlar yapmak lazım.
 
 ### Shortcut
 - [ ] Notion, obsidian ve miro'nun kullandığı shortcutları listeleyelim.
@@ -46,6 +51,7 @@ last_edited_by: uluckaymak
 ## P3 — Düşük Öncelik (Test & Doğrulama)
 
 ### Base
+- [ ] Base hakkında *(0/4 alt görev)*
 - [ ] Base sistemleri test edilecek.
 - [ ] The tales of the trade ile çalışabiliriz. Ya da kardiya yapılacaklarını base üzerinden çıkartırız.
 
