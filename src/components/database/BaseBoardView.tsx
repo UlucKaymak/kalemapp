@@ -120,6 +120,7 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
   const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
   const [addingColumn, setAddingColumn] = useState(false);
   const [newColumnName, setNewColumnName] = useState('');
+  const [showColumnMenu, setShowColumnMenu] = useState(false);
   const [recordMenuTarget, setRecordMenuTarget] =
     useState<BaseRecordContextMenuTarget | null>(null);
   const [editingPropAnchor, setEditingPropAnchor] = useState<{
@@ -222,9 +223,29 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
     [columnsWithCards]
   );
 
-  const displayedColumns = view.hideEmptyGroups
-    ? columnsWithCards.filter((c) => c.cards.length > 0)
-    : columnsWithCards;
+  const hiddenGroupSet = useMemo(
+    () => new Set(view.hiddenGroups || []),
+    [view.hiddenGroups]
+  );
+
+  const hiddenGroupCount = useMemo(
+    () => columnsWithCards.filter((c) => hiddenGroupSet.has(c.col.value)).length,
+    [columnsWithCards, hiddenGroupSet]
+  );
+
+  const displayedColumns = columnsWithCards.filter((c) => {
+    if (hiddenGroupSet.has(c.col.value)) return false;
+    if (view.hideEmptyGroups && c.cards.length === 0) return false;
+    return true;
+  });
+
+  const toggleGroupVisibility = (colValue: string) => {
+    const curr = view.hiddenGroups || [];
+    const next = curr.includes(colValue)
+      ? curr.filter((g) => g !== colValue)
+      : [...curr, colValue];
+    onChangeView({ hiddenGroups: next });
+  };
 
   const canAddGroupColumn =
     !readOnly &&
@@ -374,7 +395,7 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
                     : {}),
                 });
               }}
-              className={`${
+              className={`group/col ${
                 inline ? 'w-[238px] p-2 rounded-lg' : 'w-[276px] p-2.5 rounded-md'
               } shrink-0 transition border ${
                 isDropTarget
@@ -396,9 +417,19 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
                     {isUnassigned ? unassignedLabel : col.value}
                   </span>
                 </span>
-                <span className="text-[11px] font-mono-code text-[var(--text-muted)]">
-                  {cards.length}
-                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => toggleGroupVisibility(col.value)}
+                    title={isEn ? 'Hide column' : 'Sütunu gizle'}
+                    className="opacity-0 group-hover/col:opacity-100 p-0.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition cursor-pointer outline-none"
+                  >
+                    <EyeOff size={11.5} />
+                  </button>
+                  <span className="text-[11px] font-mono-code text-[var(--text-muted)]">
+                    {cards.length}
+                  </span>
+                </div>
               </div>
 
               <div className={inline ? 'space-y-1.5' : 'space-y-2'}>
@@ -793,6 +824,84 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
                     : `Boşları gizle (${hiddenEmptyCount})`}
               </span>
             </button>
+          )}
+
+          {columnsWithCards.length > 0 && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowColumnMenu((v) => !v)}
+                className="w-full py-1.5 px-2.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/45 hover:bg-[var(--kalem-hover)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-between gap-1.5 transition cursor-pointer outline-none"
+              >
+                <span className="inline-flex items-center gap-1.5 truncate">
+                  {hiddenGroupCount > 0 ? <Eye size={12} /> : <EyeOff size={12} />}
+                  <span className="truncate">
+                    {isEn ? 'Columns' : 'Sütunlar'}
+                  </span>
+                </span>
+                {hiddenGroupCount > 0 && (
+                  <span className="text-[10px] font-mono-code px-1 rounded bg-[var(--accent-soft)] text-[var(--accent)]">
+                    -{hiddenGroupCount}
+                  </span>
+                )}
+              </button>
+
+              {showColumnMenu && (
+                <div
+                  style={{ boxShadow: 'var(--shadow-lg)' }}
+                  className="mt-1.5 p-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs space-y-0.5 max-h-64 overflow-y-auto"
+                >
+                  <div className="flex items-center justify-between px-1.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    <span>{isEn ? 'Visible Columns' : 'Görünür Sütunlar'}</span>
+                    {hiddenGroupCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => onChangeView({ hiddenGroups: [] })}
+                        className="text-[10px] font-medium normal-case tracking-normal text-[var(--accent)] hover:underline cursor-pointer outline-none"
+                      >
+                        {isEn ? 'Show all' : 'Tümünü göster'}
+                      </button>
+                    )}
+                  </div>
+                  {columnsWithCards.map(({ col, isUnassigned, cards }) => {
+                    const isHidden = hiddenGroupSet.has(col.value);
+                    const cColors = getOptionColors(activeGroupProp.options, col.value);
+                    return (
+                      <button
+                        key={col.value}
+                        type="button"
+                        onClick={() => toggleGroupVisibility(col.value)}
+                        className="w-full flex items-center justify-between gap-2 px-1.5 py-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                      >
+                        <span className="inline-flex items-center gap-1.5 min-w-0">
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: cColors.dot }}
+                          />
+                          <span
+                            className={`truncate ${
+                              isHidden ? 'text-[var(--text-muted)] line-through' : ''
+                            }`}
+                          >
+                            {isUnassigned ? unassignedLabel : col.value}
+                          </span>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 shrink-0 text-[var(--text-muted)]">
+                          <span className="text-[10px] font-mono-code">
+                            {cards.length}
+                          </span>
+                          {isHidden ? (
+                            <EyeOff size={11.5} />
+                          ) : (
+                            <Eye size={11.5} className="text-[var(--accent)]" />
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           )}
         </div>
       </div>

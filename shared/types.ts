@@ -218,6 +218,8 @@ export interface BaseViewConfig {
   titleWidth?: number;
   /** Hide empty option columns/groups in Board and Grouped Table views */
   hideEmptyGroups?: boolean;
+  /** Specific group/column values explicitly hidden in Board view */
+  hiddenGroups?: string[];
 }
 
 export interface BaseConfig {

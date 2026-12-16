@@ -453,6 +453,13 @@ export function normalizeBaseConfig(
         ? { titleWidth: Math.round(v.titleWidth) }
         : {}),
       ...(v.hideEmptyGroups ? { hideEmptyGroups: true } : {}),
+      ...(Array.isArray(v.hiddenGroups) && v.hiddenGroups.length > 0
+        ? {
+            hiddenGroups: Array.from(
+              new Set(v.hiddenGroups.map((g) => String(g ?? '').trim()).filter(Boolean))
+            ),
+          }
+        : {}),
     }));
   } else {
     const legacyDefault: BaseViewType =
