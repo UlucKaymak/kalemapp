@@ -286,7 +286,7 @@ export function hasPressureVariation(pressures?: number[]): boolean {
     if (p < min) min = p;
     if (p > max) max = p;
   }
-  return max - min > 0.06;
+  return max - min > 0.03;
 }
 
 /**
@@ -333,11 +333,11 @@ export function strokeToFreehandPath(
     : points;
 
   const outline = getStroke(inputPoints, {
-    size: Math.max(1.5, baseWidth * 1.45),
-    thinning: useRealPressure ? 0.65 : 0.45,
+    size: Math.max(2, baseWidth * 1.85),
+    thinning: useRealPressure ? 0.88 : 0.72,
     smoothing: 0.55,
-    streamline: 0.45,
-    easing: (t) => t,
+    streamline: 0.42,
+    easing: (t) => Math.pow(t, 1.35),
     simulatePressure: !useRealPressure,
     start: { taper: 0, cap: true },
     end: { taper: 0, cap: true },
