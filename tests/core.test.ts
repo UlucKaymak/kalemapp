@@ -878,6 +878,9 @@ describe('Kalem Pro Base Column Calculations', () => {
       'Guide/How to Use.md',
       'Guide/Kalemlique Guide.md',
       'Guide/Markdown Guide.md',
+      'Guide/For LLM Models.md',
+      'Guides.base',
+      'Overview.canvas',
     ]);
     const enWelcome = parseFrontmatter(enStarter[0].content);
     expect(enWelcome.frontmatter.title).toBe('Welcome');
@@ -885,6 +888,8 @@ describe('Kalem Pro Base Column Calculations', () => {
       'How to Use',
       'Kalemlique Guide',
       'Markdown Guide',
+      'Guides.base',
+      'Overview.canvas',
     ]);
     expect(extractTags(enWelcome.content, enWelcome.frontmatter)).toEqual([]);
 
@@ -894,6 +899,9 @@ describe('Kalem Pro Base Column Calculations', () => {
       'Rehber/Nasıl Kullanılır.md',
       'Rehber/Kalemlique Rehberi.md',
       'Rehber/Markdown Rehberi.md',
+      'Rehber/For LLM Models.md',
+      'Rehber.base',
+      'Genel Bakış.canvas',
     ]);
     const trWelcome = parseFrontmatter(trStarter[0].content);
     expect(trWelcome.frontmatter.title).toBe('Hoş Geldiniz');
@@ -901,6 +909,8 @@ describe('Kalem Pro Base Column Calculations', () => {
       'Nasıl Kullanılır',
       'Kalemlique Rehberi',
       'Markdown Rehberi',
+      'Rehber.base',
+      'Genel Bakış.canvas',
     ]);
     expect(extractTags(trWelcome.content, trWelcome.frontmatter)).toEqual([]);
 
@@ -912,29 +922,36 @@ describe('Kalem Pro Base Column Calculations', () => {
       try {
         await ensureStarterVault(emptyVaultDir, locale);
         const index = await scanVault(emptyVaultDir);
-        expect(index.notes).toHaveLength(4);
-        expect(index.tree).toHaveLength(2);
+        expect(index.notes).toHaveLength(5);
+        expect(index.bases).toHaveLength(1);
+        expect(index.canvases).toHaveLength(1);
+        expect(index.tree).toHaveLength(4);
         expect(index.tree[0].type).toBe('folder');
         expect(index.tree[0].name).toBe(expectedFolder);
-        expect(index.tree[0].children).toHaveLength(3);
-        expect(index.tree[1].type).toBe('note');
-        expect(index.tree[1].id).toBe(expectedWelcomeId);
+        expect(index.tree[0].children).toHaveLength(4);
+        expect(
+          index.tree.some((n) => n.type === 'note' && n.id === expectedWelcomeId)
+        ).toBe(true);
 
         // Even though the wiki folder sorts first in scanVault, pickDefaultWelcomeNote picks the root landing page
         expect(pickDefaultWelcomeNote(index.notes)?.id).toBe(expectedWelcomeId);
 
-        // Every wikilink in the starter vault resolves cleanly to an existing note
+        // Every wikilink in the starter vault resolves cleanly to an existing note, base, or canvas
         for (const note of index.notes) {
           for (const target of note.outgoingLinks) {
-            expect(resolveNoteByTarget(index.notes, target)).toBeDefined();
+            const matched =
+              resolveNoteByTarget(index.notes, target) ||
+              index.bases.find((b) => b.id === target) ||
+              index.canvases.find((c) => c.id === target);
+            expect(matched).toBeDefined();
           }
         }
 
-        // Starter wiki does not pollute tags, tasks, bases, canvases, or members
+        // Starter wiki does not pollute tags, tasks, or members
         expect(index.allTags).toEqual([]);
         expect(index.tasks).toEqual([]);
-        expect(index.bases).toEqual([]);
-        expect(index.canvases).toEqual([]);
+        expect(index.bases).toHaveLength(1);
+        expect(index.canvases).toHaveLength(1);
         expect(index.members).toEqual([]);
         expect(index.missingAssets).toEqual([]);
       } finally {

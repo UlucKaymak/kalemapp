@@ -169,17 +169,19 @@ created: ${created}
 coverPosition: 50
 ---
 
-**Kalemlique**'i kullandığınız için teşekkürler. <3
+Kalemlique'e hoş geldin!
 
-Tüm belgeleriniz doğrudan diskinizde \`.md\`, \`.base\` veya \`.canvas\` dosyası olarak saklanır.
+Buradaki her şey doğrudan kendi diskinde yaşar: notların \`.md\`, veritabanların \`.base\`, çalışma tahtaların \`.canvas\`. İnternet olmasa da her şey tam hızında çalışır.
 
-## Başlamak için **Rehber** klasörüne göz atın
+## Nereden başlamalı?
 
-- [[Nasıl Kullanılır]]: Hızlı başlangıç ve temel kısayollar
-- [[Kalemlique Rehberi]]: Çalışma alanı, Bases, Canvas, Kalem Modu ve Teamspaces
-- [[Markdown Rehberi]]: Yazım biçimleri, bloklar ve canlı örnekler
+- [[Nasıl Kullanılır]] — Temel kısayollar ve ilk adımlar
+- [[Kalemlique Rehberi]] — Tüm özelliklere kısa bir bakış
+- [[Markdown Rehberi]] — Yazım biçimleri ve canlı örnekler
+- **[[Rehber.base|Rehber Base]]** — Rehber sayfalarını tablo ve galeri olarak gör
+- **[[Genel Bakış.canvas|Genel Bakış Canvas]]** — Çalışma alanının görsel haritası
 
-Yeni sayfa açmak için \`${k.newNote}\`, yeni sekme için \`${k.newTab}\`, blok eklemek için \`/\` kullanabilirsiniz.
+Hızlı ipucu: \`${k.newNote}\` yeni sayfa açar, \`${k.newTab}\` yeni sekme açar, \`/\` ise blok menüsünü çağırır.
 `,
       },
       {
@@ -192,39 +194,33 @@ created: ${created}
 coverPosition: 50
 ---
 
-Bu klasör, Kalemlique'i hızlıca tanımanız için hazırlanmış küçük bir kullanım wiki'sidir. Alıştıktan sonra bu sayfaları dilediğiniz gibi düzenleyebilir veya silebilirsiniz.
+Burayı küçük bir başlangıç notu gibi düşünebilirsin. Alıştıktan sonra bu sayfaları gönlünce düzenleyebilir veya silebilirsin.
 
-## İlk Adımlar
+## İlk 4 adım
 
-1. **Yeni bir sayfa açın:** \`${k.newNote}\` ile anında yeni sayfa oluşturun veya \`${k.newTab}\` ile Başlangıç ekranını açıp \`1\` (Sayfa), \`2\` (Canvas) ya da \`3\` (Base) tuşuna basın.
-2. **Blok ekleyin:** Herhangi bir satırda \`/\` yazarak başlık, liste, tablo, callout, toggle, sütun düzeni veya gömülü Base ekleyin.
-3. **Notları birbirine bağlayın:** \`[[\` yazarak diğer notlara çift yönlü bağlantı verin; bağlantıları görmek için **Graph View** (\`${k.graph}\`) görünümünü açın.
-4. **Her şeye anında ulaşın:** \`${k.quickOpen}\` veya \`${k.quickOpenAlt}\` ile notlar, başlıklar ve komutlar arasında arama yapın.
+1. **Bir şey başlat:** \`${k.newNote}\` ile hemen yeni not aç. İstersen \`${k.newTab}\` ile Başlangıç ekranını açıp \`1\` (Sayfa), \`2\` (Canvas) ya da \`3\` (Base) seçebilirsin.
+2. **Bloklarla yaz:** Herhangi bir satırda \`/\` yazarak başlık, tablo, callout, toggle, sütun veya gömülü Base ekle.
+3. **Notları bağla:** \`[[\` ile başka bir sayfaya bağlan. Tüm bağlantıları görmek için **Graph View**'ı (\`${k.graph}\`) aç.
+4. **Anında bul:** \`${k.quickOpen}\` veya \`${k.quickOpenAlt}\` ile notlar, başlıklar ve komutlar arasında ara.
 
-> [!tip] İpucu
-> Sayfanın sağ üstündeki kaynak modu düğmesiyle istediğiniz an ham Markdown ve YAML özelliklerini doğrudan düzenleyebilirsiniz.
+> [!tip] Kaynak Modu
+> Sağ üstteki kaynak modu düğmesiyle istediğin an ham Markdown ve YAML özelliklerini doğrudan düzenleyebilirsin.
 
-## Wiki Sayfaları
+## Sık kullanılan kısayollar
 
-- [[Kalemlique Rehberi]]: Yerel öncelikli mimari, Bases, Canvas, Kalem Modu ve Ekip Çalışma Alanları
-- [[Markdown Rehberi]]: Başlıklar, biçimlendirme, callout, toggle, tablo ve kod blokları
-- [[Hoş Geldiniz]]: Ana açılış sayfasına dön
-
-## Temel Kısayollar
-
-| Kısayol | İşlev |
+| Kısayol | Ne yapar? |
 |---|---|
 | \`${k.quickOpen}\` / \`${k.quickOpenAlt}\` | Hızlı Açıcı & Arama |
 | \`${k.find}\` | Sayfa İçi Bul |
 | \`${k.newNote}\` / \`${k.newTab}\` | Yeni Sayfa / Yeni Sekme |
-| \`${k.sidebar}\` | Sol Kenar Çubuğunu Aç / Kapat |
-| \`${k.theme}\` | Koyu / Açık Tema Değiştir |
-| \`${k.back}\` / \`${k.forward}\` | Sayfa Geçmişinde Geri / İleri |
-| \`${k.split}\` | Editörü Yan Yana Böl (Split View) |
+| \`${k.sidebar}\` | Sol Kenar Çubuğu |
+| \`${k.theme}\` | Koyu / Açık Tema |
+| \`${k.back}\` / \`${k.forward}\` | Geçmişte Geri / İleri |
+| \`${k.split}\` | Yan Yana Böl (Split View) |
 | \`${k.cmdPalette}\` | Komut Paleti |
 | \`${k.graph}\` | Graph View |
-| \`${k.ink}\` | Kalem Modunu Aç / Kapat |
-| \`${k.bottomPanel}\` | Alt Panel (Görevler, Karalama & Vault Sağlığı) |
+| \`${k.ink}\` | Kalem Modu |
+| \`${k.bottomPanel}\` | Alt Panel (Görevler, Karalama & Sağlık) |
 | \`${k.settings}\` | Ayarlar |
 `,
       },
@@ -238,76 +234,18 @@ created: ${created}
 coverPosition: 50
 ---
 
-**Kalemlique**, işleri fazla basite indirgemeyen; aksine çok yönlü, sizinle ve birbiriyle bağlantılı tutmak için tasarlanmış yerel öncelikli bir çalışma alanıdır. Notlarınız, veritabanlarınız ve görsel panolarınız doğrudan diskinizde yaşar.
+**Kalemlique**, notlarını, veritabanlarını ve görsel panolarını tek bir klasörde birbirine bağlayan yerel öncelikli bir çalışma alanıdır.
 
-## Yerel Dosya Yapısı
+- **Notlar (\`.md\`):** \`/\` ile blok ekle, \`⋮⋮\` tutamacıyla sürükle-bırak, \`[[\` ile sayfaları birbirine bağla. Bir notun adını değiştirdiğinde ona giden tüm bağlantılar otomatik güncellenir.
+- **Etiketler & Bahsetmeler:** \`#etiket\` ile grupla, \`@\` ile tarih, Base veya ekip üyesi ekle.
+- **Bases (\`.base\`):** Klasörleri veya tüm Vault'u **Tablo, Pano, Galeri, Liste ve Takvim** görünümlerine çevir. Filtre, sıralama, \`Relation\`, \`Rollup\` ve formüller kullan; Base'leri notların içine göm.
+- **Sonsuz Canvas (\`.canvas\`):** Kartlar, yapışkan notlar, şekiller, çerçeveler, oklar ve canlı Vault notlarıyla serbestçe çalış.
+- **Kalem Modu (\`${k.ink}\`):** Not, Base, Canvas veya Graph üzerinde çizim yap ve fosforlu kalemle işaretle. Dijital kalem basınca duyarlı çalışır; fareyle \`Alt + Scroll\` (veya \`[\` / \`]\`) ile kalınlığı değiştirebilirsin. Çizimler \`.kalem/ink/\` altında ayrı saklanır.
+- **Graph & Note Inspector:** Sağdaki panelde Geri Bağlantıları (Backlinks), Mini Yerel Graph'ı, tıklanabilir İçindekiler'i (Outline) ve yerel \`_assets/\` eklerini gör.
+- **Teamspaces:** Ayarlar → **Vaults & Teamspaces** üzerinden kasayı ekibe aç veya davet koduyla katıl. E-postasız Ed25519 kimliği, \`Owner / Admin / Editor / Viewer\` ve özel roller, tekil yetki anahtarları, gerçek zamanlı düzenleme ve canlı imleçlerle çalış. \`Private/\` klasörün her zaman sadece sende kalır.
+- **Çalışma Düzeni:** Çoklu sekme, **Split View** (\`${k.split}\`), bağlantılar için **Side Peek** ve **Alt Panel** (\`${k.bottomPanel}\`) ile görevlerini ve karalamalarını elinin altında tut.
 
-Vault klasörünüz sıradan dosyalardan oluşur ve çevrimdışı çalışırken tam performansını korur:
-
-- **\`.md\` (Notlar):** Standart Markdown ve üst bölümde YAML özellikleri.
-- **\`.base\` (Bases):** Notlarınızı yapılandırılmış görünümlerde düzenleyen yerel veritabanları.
-- **\`.canvas\` (Canvas):** Açık JSON Canvas 1.0 formatında sonsuz görsel çalışma tahtaları.
-- **\`_assets/\`:** Sayfalara sürükleyip bıraktığınız görseller ve dosya ekleri.
-
-## Editör ve Bilgi Ağı
-
-### Blok Editör
-
-Herhangi bir satırda \`/\` yazarak başlık, callout, toggle, tablo veya gömülü Base ekleyin; sol kenardaki \`⋮⋮\` tutamacıyla blokları ve bağımsız liste maddelerini sürükleyip sıralayın, renklendirin veya dönüştürün.
-
-### Çift Yönlü Bağlantılar, Etiketler & Bahsetmeler
-
-- **Wikilink (\`[[Not Adı]]\`):** Otomatik olarak Geri Bağlantılar (Backlinks) oluşturur; bir notu yeniden adlandırdığınızda ona giden tüm bağlantılar vault genelinde otomatik güncellenir.
-- **Etiketler & Bahsetmeler:** Satır içi \`#etiket\` kullanın ve \`@\` yazarak tarih, Base veya ekip üyesi referansları ekleyin.
-- **Graph View (\`${k.graph}\`):** Tüm Vault'un veya aktif notun bağlantı haritasını etkileşimli olarak keşfedin.
-
-## Bases, Canvas ve Kalem Modu
-
-### Bases (\`.base\`)
-
-Aynı klasördeki veya tüm Vault'taki notları **Tablo, Pano, Galeri, Liste ve Takvim** görünümlerinde yönetin. Filtre, sıralama, gruplama, \`Relation\`, \`Rollup\` ve formül sütunlarıyla verinizi yapılandırın; dilediğiniz Base görünümünü notların içine gömün.
-
-### Sonsuz Canvas (\`.canvas\`)
-
-Kartlar, yapışkan notlar, diyagram şekilleri, çerçeveler, ok bağlantıları ve canlı Vault notlarıyla fikirlerinizi sonsuz bir tahtada düzenleyin.
-
-### Kalem Modu (\`${k.ink}\`)
-
-Not, Base, Canvas veya Graph fark etmeksizin herhangi bir görünüm üzerinde serbest el çizimi ve fosforlu işaretleme yapın. Çizimler \`.md\` dosyalarınıza dokunmadan \`.kalem/ink/\` altında ayrı saklanır.
-
-## Note Inspector
-
-Yazarken sağ taraftaki **Note Inspector** panelini açık tutarak aktif sayfanızın tüm bağlamını sayfanızdan kopmadan görün:
-
-### Bağlantılar & Mini Yerel Graph
-
-Gelen **Geri Bağlantıları (Backlinks)**, giden bağlantıları ve etkileşimli **Mini Yerel Graph** görünümünü inceleyin; **Bağlanmamış Bahsetmeleri** tek tıkla \`[[Wikilink]]\` bağlantısına dönüştürün.
-
-### Tıklanabilir İçindekiler (Outline)
-
-Uzun belgelerde canlı başlık ağacı üzerinden istediğiniz bölüme anında atlayın.
-
-### Bilgi & Ekler (Info & Assets)
-
-Kelime sayısı, tarihler, etiketler ve sayfaya bağlı yerel \`_assets/\` dosyalarını tek bakışta takip edin.
-
-## Ekip Çalışma Alanları (Teamspaces)
-
-**Ayarlar → Kayıtlı Vaultlar** üzerinden mevcut bir kasayı Ekip Vault'una dönüştürebilir veya paylaşılan bir Teamspace ID ile katılabilirsiniz:
-
-- **Gerçek Zamanlı İş Birliği:** Notları birlikte düzenleyin ve Canvas tahtalarında canlı imleçleri görün.
-- **Kendi Sunucunuzu Kurun:** İsterseniz kendi Teamspace sunucunuzu barındırın, isterseniz bir Teamspace ID ile mevcut bir sunucuya bağlanın.
-- **Rol Tabanlı Erişim:** \`Owner\`, \`Admin\`, \`Editor\` ve \`Viewer\` rolleriyle çalışma alanınızı kimin görüntüleyip düzenleyebileceğini kolayca yönetin.
-
-## Çalışma Alanı Düzeni
-
-- **Çoklu Sekme & Split View (\`${k.split}\`):** Sekmeleri yan yana bölerek iki belgeyi aynı anda inceleyin.
-- **Side Peek:** Bağlantılara yan panelden hızlıca göz atın; aktif sayfanızdan kopmadan düzenleyin.
-- **Alt Panel (\`${k.bottomPanel}\`):** Vault genelindeki görevler, hızlı karalama alanı ve Vault sağlığı kontrolleri her zaman elinizin altındadır.
-
----
-
-Devam etmek için: [[Nasıl Kullanılır]] · [[Markdown Rehberi]]
+Devam: [[Nasıl Kullanılır]] · [[Markdown Rehberi]]
 `,
       },
       {
@@ -400,6 +338,226 @@ function selamla(ad: string): string {
 Devam etmek için: [[Nasıl Kullanılır]] · [[Kalemlique Rehberi]]
 `,
       },
+      {
+        relativePath: 'Rehber/For LLM Models.md',
+        content: `---
+title: For LLM Models
+icon: bot
+created: ${created}
+audience: llm-agents
+read_only: true
+---
+
+# Kalemlique — LLM Agent Vault & File Specification
+
+> **Purpose:** Machine-readable reference for LLMs and coding agents reading or generating files inside a Kalemlique Vault.
+
+## 1. Vault File Types & Locations
+- **Markdown Notes (\`*.md\`):** UTF-8 Markdown with optional YAML frontmatter at top.
+- **Bases (\`*.base\`):** Structured database config in YAML or JSON. Queries notes from \`sourceFolder\` (or \`""\` for whole vault).
+- **Canvas (\`*.canvas\`):** Infinite 2D board in JSON Canvas 1.0 superset (\`{ "nodes": [], "edges": [], "strokes": [] }\`).
+- **Assets (\`_assets/\`):** Binary attachments referenced via relative POSIX paths.
+- **System Metadata (\`.kalem/\`):** Internal app state (\`team.json\`, \`members.json\`, \`ink/\`). Do NOT edit manually unless instructed.
+- **Private Folder (\`Private/\`):** Always excluded from Teamspace remote sync; stays local-only.
+
+## 2. Markdown Note Contract (\`*.md\`)
+\`\`\`yaml
+---
+title: Page Title
+icon: pen-line
+created: YYYY-MM-DD
+tags: [tag1, tag2]
+---
+\`\`\`
+- **Wikilinks:** \`[[Page Name]]\` or \`[[Page Name|Display Label]]\`.
+- **Embeds:** \`![[Note Name]]\`, \`![[BaseName.base]]\`, or \`![[Board.canvas]]\`.
+- **Tags & Mentions:** Inline \`#tag\`, \`@YYYY-MM-DD\`, \`@handle\`.
+- **Callouts:** \`> [!note]\`, \`> [!tip]\`, \`> [!info]\`, \`> [!warning]\`.
+
+## 3. Base Config Contract (\`*.base\`)
+\`\`\`json
+{
+  "name": "Base Name",
+  "icon": "ms:database",
+  "sourceFolder": "FolderName",
+  "views": [
+    { "id": "table-1", "name": "Table", "type": "table", "filters": [], "sorts": [] },
+    { "id": "board-1", "name": "Board", "type": "board", "groupBy": "status", "filters": [], "sorts": [] }
+  ]
+}
+\`\`\`
+- Supported \`view.type\`: \`"table" | "board" | "gallery" | "list" | "calendar"\`.
+- Supported \`property.type\`: \`"text" | "number" | "select" | "multi_select" | "status" | "priority" | "date" | "checkbox" | "person" | "url" | "email" | "relation" | "rollup" | "formula" | "tags"\`.
+
+## 4. Canvas Contract (\`*.canvas\`)
+- Valid UTF-8 JSON (no comments, no trailing commas).
+- **Node types:** \`"text"\` (add \`"sticky": true\` for sticky note), \`"shape"\` (\`"rect" | "rounded" | "diamond" | "pill" | "circle"\`), \`"group"\` (place frames first in \`nodes[]\`), \`"file"\` (\`file: "Folder/Note.md"\`), \`"link"\`, \`"image"\`.
+- **Colors:** \`"default" | "1" | "2" | "3" | "4" | "5" | "6"\`.
+- **Edges:** \`{ "id": "e1", "fromNode": "n1", "fromSide": "right", "toNode": "n2", "toSide": "left", "toEnd": "arrow" }\`.
+
+## 5. Teamspace & RBAC Model
+- Roles: \`owner\`, \`admin\` (full permissions), \`editor\` (read/write/draw/base/canvas), \`viewer\` (read-only), plus custom roles in \`.kalem/team.json\`.
+- Vaults live on local disk; Teamspaces sync over Cloudflare Workers + Durable Objects using Ed25519 device keys.
+`,
+      },
+      {
+        relativePath: 'Rehber.base',
+        content: JSON.stringify(
+          {
+            name: 'Rehber',
+            icon: 'ms:book_2',
+            description: 'Rehber klasöründeki tüm başlangıç sayfaları',
+            sourceFolder: 'Rehber',
+            views: [
+              {
+                id: 'guides-table',
+                name: 'Tüm Rehberler',
+                type: 'table',
+                filters: [],
+                sorts: [{ property: 'title', direction: 'asc' }],
+                hiddenProperties: ['status', 'priority', 'assignee', 'dueDate', 'done'],
+                calculations: {},
+                showPageIcon: true,
+              },
+              {
+                id: 'guides-gallery',
+                name: 'Galeri',
+                type: 'gallery',
+                filters: [],
+                sorts: [],
+                hiddenProperties: ['status', 'priority', 'assignee', 'dueDate', 'done'],
+                calculations: {},
+                showPageIcon: true,
+              },
+            ],
+          },
+          null,
+          2
+        ),
+      },
+      {
+        relativePath: 'Genel Bakış.canvas',
+        content: JSON.stringify(
+          {
+            nodes: [
+              {
+                id: 'grp-core',
+                type: 'group',
+                x: 0,
+                y: 0,
+                width: 620,
+                height: 300,
+                color: 'default',
+                label: 'Kalemlique Çalışma Alanı',
+              },
+              {
+                id: 'grp-collab',
+                type: 'group',
+                x: 660,
+                y: 0,
+                width: 340,
+                height: 300,
+                color: '5',
+                label: 'Bağlantı & Ekip',
+              },
+              {
+                id: 'n-welcome',
+                type: 'file',
+                file: 'Hoş Geldiniz.md',
+                x: 30,
+                y: 45,
+                width: 260,
+                height: 110,
+              },
+              {
+                id: 'n-guide',
+                type: 'file',
+                file: 'Rehber/Kalemlique Rehberi.md',
+                x: 330,
+                y: 45,
+                width: 260,
+                height: 110,
+              },
+              {
+                id: 'n-bases',
+                type: 'shape',
+                shape: 'rounded',
+                color: '3',
+                x: 30,
+                y: 185,
+                width: 170,
+                height: 85,
+                text: '**Bases (.base)**\nTablo, Pano, Galeri',
+              },
+              {
+                id: 'n-canvas',
+                type: 'shape',
+                shape: 'rounded',
+                color: '4',
+                x: 225,
+                y: 185,
+                width: 170,
+                height: 85,
+                text: '**Canvas (.canvas)**\nSonsuz Görsel Tahta',
+              },
+              {
+                id: 'n-ink',
+                type: 'shape',
+                shape: 'rounded',
+                color: '6',
+                x: 420,
+                y: 185,
+                width: 170,
+                height: 85,
+                text: '**Kalem Modu**\nSerbest Çizim & Fosfor',
+              },
+              {
+                id: 'n-graph',
+                type: 'text',
+                sticky: true,
+                color: '2',
+                x: 695,
+                y: 45,
+                width: 270,
+                height: 105,
+                text: '### Graph & Inspector\n`[[Wikilink]]`, Backlinks ve Mini Yerel Graph ile bilgi ağı.',
+              },
+              {
+                id: 'n-team',
+                type: 'text',
+                sticky: true,
+                color: '5',
+                x: 695,
+                y: 170,
+                width: 270,
+                height: 105,
+                text: '### Teamspaces\nE-postasız Ed25519 kimliği, Rol & Yetki yönetimi ve canlı senkron.',
+              },
+            ],
+            edges: [
+              {
+                id: 'e-1',
+                fromNode: 'n-welcome',
+                fromSide: 'right',
+                toNode: 'n-guide',
+                toSide: 'left',
+                toEnd: 'arrow',
+              },
+              {
+                id: 'e-2',
+                fromNode: 'n-guide',
+                fromSide: 'right',
+                toNode: 'n-graph',
+                toSide: 'left',
+                toEnd: 'arrow',
+              },
+            ],
+            strokes: [],
+          },
+          null,
+          2
+        ),
+      },
     ];
   }
 
@@ -414,17 +572,19 @@ created: ${created}
 coverPosition: 50
 ---
 
-Thanks for using **Kalemlique**. <3
+Welcome to **Kalemlique**!
 
-Every document lives directly on your disk as \`.md\`, \`.base\`, or \`.canvas\` file.
+Everything here lives right on your disk: notes as \`.md\`, databases as \`.base\`, and boards as \`.canvas\`. Even offline, everything stays fast and yours.
 
-## Explore the **Guide** folder to get started
+## Where to start
 
-- [[How to Use]]: Quick start and essential shortcuts
-- [[Kalemlique Guide]]: Workspace, Bases, Canvas, Ink Mode, and Teamspaces
-- [[Markdown Guide]]: Formatting syntax, blocks, and live examples
+- [[How to Use]] — Essential shortcuts and first steps
+- [[Kalemlique Guide]] — A quick tour of every feature
+- [[Markdown Guide]] — Formatting syntax and live examples
+- **[[Guides.base|Guides Base]]** — Browse the Guide pages as a Table or Gallery
+- **[[Overview.canvas|Overview Canvas]]** — A visual map of the workspace
 
-Press \`${k.newNote}\` for a new page, \`${k.newTab}\` for a new tab, type \`/\` to insert blocks.
+Quick tip: \`${k.newNote}\` creates a page, \`${k.newTab}\` opens a new tab, and \`/\` opens the block menu.
 `,
     },
     {
@@ -437,25 +597,19 @@ created: ${created}
 coverPosition: 50
 ---
 
-This folder is a compact usage wiki designed to help you get comfortable with Kalemlique. Feel free to edit or delete these pages once you are settled in.
+Think of this folder as a tiny starter wiki. Once you feel at home, edit or delete any of these pages.
 
-## First Steps
+## First 4 steps
 
-1. **Create something new:** Press \`${k.newNote}\` for a new page right away, or press \`${k.newTab}\` to open the Start Page and tap \`1\` (Page), \`2\` (Canvas), or \`3\` (Base).
-2. **Insert rich blocks:** Type \`/\` on any line to insert headings, lists, tables, callouts, toggles, columns, or an embedded Base.
-3. **Connect your notes:** Type \`[[\` to link any note bidirectionally, then open **Graph View** (\`${k.graph}\`) to explore your knowledge network.
-4. **Jump anywhere fast:** Press \`${k.quickOpen}\` or \`${k.quickOpenAlt}\` to search across notes, headings, and commands.
+1. **Start something:** Press \`${k.newNote}\` for a new page, or \`${k.newTab}\` for the Start Screen and tap \`1\` (Page), \`2\` (Canvas), or \`3\` (Base).
+2. **Write with blocks:** Type \`/\` on any line for headings, tables, callouts, toggles, columns, or an embedded Base.
+3. **Link ideas:** Type \`[[\` to connect notes, then open **Graph View** (\`${k.graph}\`) to see how they link together.
+4. **Jump anywhere:** Press \`${k.quickOpen}\` or \`${k.quickOpenAlt}\` to search notes, headings, and commands.
 
-> [!tip] Tip
-> Use the Source Mode toggle in the top-right editor bar whenever you want to inspect or edit raw Markdown and YAML properties directly.
+> [!tip] Source Mode
+> Use the Source Mode toggle in the top-right bar anytime you want to edit raw Markdown and YAML properties directly.
 
-## Wiki Pages
-
-- [[Kalemlique Guide]]: Local-first architecture, Bases, Canvas, Ink Mode, and Teamspaces
-- [[Markdown Guide]]: Headings, formatting, callouts, toggles, tables, and code blocks
-- [[Welcome]]: Back to the landing page
-
-## Essential Shortcuts
+## Handy shortcuts
 
 | Shortcut | Action |
 |---|---|
@@ -463,13 +617,13 @@ This folder is a compact usage wiki designed to help you get comfortable with Ka
 | \`${k.find}\` | Find in Page |
 | \`${k.newNote}\` / \`${k.newTab}\` | New Page / New Tab |
 | \`${k.sidebar}\` | Toggle Left Sidebar |
-| \`${k.theme}\` | Toggle Dark / Light Mode |
-| \`${k.back}\` / \`${k.forward}\` | Back / Forward in Page History |
+| \`${k.theme}\` | Dark / Light Mode |
+| \`${k.back}\` / \`${k.forward}\` | Back / Forward in History |
 | \`${k.split}\` | Split Editor Side by Side |
 | \`${k.cmdPalette}\` | Command Palette |
 | \`${k.graph}\` | Graph View |
 | \`${k.ink}\` | Toggle Ink Mode |
-| \`${k.bottomPanel}\` | Bottom Panel (Tasks, Scratchpad & Vault Health) |
+| \`${k.bottomPanel}\` | Bottom Panel (Tasks, Scratchpad & Health) |
 | \`${k.settings}\` | Settings |
 `,
     },
@@ -483,76 +637,18 @@ created: ${created}
 coverPosition: 50
 ---
 
-**Kalemlique** is a local-first workspace built to keep things not so simple, but versatile and connected to you and to each other. Your notes, databases, and visual boards live directly on your disk.
+**Kalemlique** is a local-first workspace that keeps your notes, databases, and visual boards connected in one plain folder on disk.
 
-## Local File Architecture
+- **Notes (\`.md\`):** Type \`/\` for blocks, drag the \`⋮⋮\` handle to reorder, and use \`[[\` for bidirectional links. Renaming a note updates every link across your vault automatically.
+- **Tags & Mentions:** Organize with \`#tags\`, and type \`@\` to reference dates, Bases, or teammates.
+- **Bases (\`.base\`):** View any folder or your whole vault as a **Table, Board, Gallery, List, or Calendar** with filters, sorting, \`Relation\`, \`Rollup\`, and formulas—or embed a Base inside any note.
+- **Infinite Canvas (\`.canvas\`):** Arrange cards, sticky notes, shapes, frames, arrows, and live Vault notes on an open JSON Canvas 1.0 board.
+- **Ink Mode (\`${k.ink}\`):** Sketch and highlight over notes, Bases, Canvas, or Graph. Digital pens get full pressure sensitivity; with a mouse, use \`Alt + Scroll\` (or \`[\` / \`]\`) to resize. Strokes are saved separately under \`.kalem/ink/\`.
+- **Graph & Note Inspector:** Keep the right-side Inspector open for Backlinks, a Mini Local Graph, a clickable Outline, and local \`_assets/\` attachments.
+- **Teamspaces:** Turn any vault into a Team Vault or join via invite code in **Settings → Vaults & Teamspaces**. Includes zero-email Ed25519 identity, \`Owner / Admin / Editor / Viewer\` and custom roles, per-person permission toggles, real-time sync, and live cursors. Your \`Private/\` folder always stays local-only.
+- **Workspace Layout:** Multi-tab **Split View** (\`${k.split}\`), **Side Peek** for linked notes, and the **Bottom Panel** (\`${k.bottomPanel}\`) for Tasks, Scratchpad, and Vault Health.
 
-Your vault is a plain folder on disk that stays fast even completely offline:
-
-- **Notes (\`.md\`):** Standard Markdown with YAML properties at the top.
-- **Bases (\`.base\`):** Structured local databases built on top of your Markdown notes.
-- **Canvas (\`.canvas\`):** Infinite visual boards stored in the open JSON Canvas 1.0 format.
-- **Assets (\`_assets/\`):** Local images and file attachments dropped into your pages.
-
-## Block Editor & Knowledge Graph
-
-### Block Editor
-
-Type \`/\` anywhere to insert headings, callouts, toggles, tables, or embedded Bases, and grab the left \`⋮⋮\` drag handle to reorder, color, or transform blocks and list items.
-
-### Bidirectional Links, Tags & Mentions
-
-- **Wikilinks (\`[[Note Name]]\`):** Automatically populate Backlinks, and renaming a note updates every link pointing to it across your vault.
-- **Tags & Mentions:** Organize with inline \`#tag\` labels and type \`@\` to reference dates, Bases, or team members.
-- **Graph View (\`${k.graph}\`):** Explore global or local note connections interactively.
-
-## Bases, Canvas & Ink Mode
-
-### Bases (\`.base\`)
-
-Turn any folder or your entire vault into a **Table, Board, Gallery, List, or Calendar** with filters, sorting, grouping, \`Relation\`, \`Rollup\`, and formulas, or embed a live Base directly inside any note.
-
-### Infinite Canvas (\`.canvas\`)
-
-Arrange cards, sticky notes, shapes, frames, connectors, and live Vault notes on an infinite visual board.
-
-### Ink Mode (\`${k.ink}\`)
-
-Sketch and highlight over any note, Base, Canvas, or Graph view. Drawings are stored cleanly in \`.kalem/ink/\` without touching your Markdown files.
-
-## Note Inspector
-
-Keep the right-side **Note Inspector** open while you write to see the full context of your active page without leaving it:
-
-### Links & Mini Local Graph
-
-Inspect incoming **Backlinks**, **Outgoing Links**, and an interactive **Mini Local Graph**, plus spot **Unlinked Mentions** and convert them into \`[[Wikilinks]]\` with one click.
-
-### Clickable Outline
-
-Jump straight to any heading in long documents with a live, synced table of contents.
-
-### Info & Assets
-
-Track word counts, timestamps, tags, and local \`_assets/\` attachments at a glance.
-
-## Local-First Teamspaces
-
-Convert any vault into a Team Vault or join via Teamspace ID from **Settings → Saved Vaults**:
-
-- **Real-Time Collaboration:** Edit notes together and see live cursors on Canvas boards.
-- **Self-Hosted or Shared Servers:** Run your own Teamspace server, or connect to a team's server using a Teamspace ID.
-- **Role-Based Access:** Manage who can view, edit, or administer your workspace with \`Owner\`, \`Admin\`, \`Editor\`, and \`Viewer\` roles.
-
-## Workspace Layout
-
-- **Tabs & Split View (\`${k.split}\`):** Open multiple documents and work side by side.
-- **Side Peek:** Preview and edit linked notes in a slide-over panel without leaving your current page.
-- **Bottom Panel (\`${k.bottomPanel}\`):** Keep vault-wide Tasks, Scratchpad, and Vault Health one click away.
-
----
-
-Continue reading: [[How to Use]] · [[Markdown Guide]]
+Next: [[How to Use]] · [[Markdown Guide]]
 `,
     },
     {
@@ -644,6 +740,226 @@ function greet(name: string): string {
 
 Continue reading: [[How to Use]] · [[Kalemlique Guide]]
 `,
+    },
+    {
+      relativePath: 'Guide/For LLM Models.md',
+      content: `---
+title: For LLM Models
+icon: bot
+created: ${created}
+audience: llm-agents
+read_only: true
+---
+
+# Kalemlique — LLM Agent Vault & File Specification
+
+> **Purpose:** Machine-readable reference for LLMs and coding agents reading or generating files inside a Kalemlique Vault.
+
+## 1. Vault File Types & Locations
+- **Markdown Notes (\`*.md\`):** UTF-8 Markdown with optional YAML frontmatter at top.
+- **Bases (\`*.base\`):** Structured database config in YAML or JSON. Queries notes from \`sourceFolder\` (or \`""\` for whole vault).
+- **Canvas (\`*.canvas\`):** Infinite 2D board in JSON Canvas 1.0 superset (\`{ "nodes": [], "edges": [], "strokes": [] }\`).
+- **Assets (\`_assets/\`):** Binary attachments referenced via relative POSIX paths.
+- **System Metadata (\`.kalem/\`):** Internal app state (\`team.json\`, \`members.json\`, \`ink/\`). Do NOT edit manually unless instructed.
+- **Private Folder (\`Private/\`):** Always excluded from Teamspace remote sync; stays local-only.
+
+## 2. Markdown Note Contract (\`*.md\`)
+\`\`\`yaml
+---
+title: Page Title
+icon: pen-line
+created: YYYY-MM-DD
+tags: [tag1, tag2]
+---
+\`\`\`
+- **Wikilinks:** \`[[Page Name]]\` or \`[[Page Name|Display Label]]\`.
+- **Embeds:** \`![[Note Name]]\`, \`![[BaseName.base]]\`, or \`![[Board.canvas]]\`.
+- **Tags & Mentions:** Inline \`#tag\`, \`@YYYY-MM-DD\`, \`@handle\`.
+- **Callouts:** \`> [!note]\`, \`> [!tip]\`, \`> [!info]\`, \`> [!warning]\`.
+
+## 3. Base Config Contract (\`*.base\`)
+\`\`\`json
+{
+  "name": "Base Name",
+  "icon": "ms:database",
+  "sourceFolder": "FolderName",
+  "views": [
+    { "id": "table-1", "name": "Table", "type": "table", "filters": [], "sorts": [] },
+    { "id": "board-1", "name": "Board", "type": "board", "groupBy": "status", "filters": [], "sorts": [] }
+  ]
+}
+\`\`\`
+- Supported \`view.type\`: \`"table" | "board" | "gallery" | "list" | "calendar"\`.
+- Supported \`property.type\`: \`"text" | "number" | "select" | "multi_select" | "status" | "priority" | "date" | "checkbox" | "person" | "url" | "email" | "relation" | "rollup" | "formula" | "tags"\`.
+
+## 4. Canvas Contract (\`*.canvas\`)
+- Valid UTF-8 JSON (no comments, no trailing commas).
+- **Node types:** \`"text"\` (add \`"sticky": true\` for sticky note), \`"shape"\` (\`"rect" | "rounded" | "diamond" | "pill" | "circle"\`), \`"group"\` (place frames first in \`nodes[]\`), \`"file"\` (\`file: "Folder/Note.md"\`), \`"link"\`, \`"image"\`.
+- **Colors:** \`"default" | "1" | "2" | "3" | "4" | "5" | "6"\`.
+- **Edges:** \`{ "id": "e1", "fromNode": "n1", "fromSide": "right", "toNode": "n2", "toSide": "left", "toEnd": "arrow" }\`.
+
+## 5. Teamspace & RBAC Model
+- Roles: \`owner\`, \`admin\` (full permissions), \`editor\` (read/write/draw/base/canvas), \`viewer\` (read-only), plus custom roles in \`.kalem/team.json\`.
+- Vaults live on local disk; Teamspaces sync over Cloudflare Workers + Durable Objects using Ed25519 device keys.
+`,
+    },
+    {
+      relativePath: 'Guides.base',
+      content: JSON.stringify(
+        {
+          name: 'Guides',
+          icon: 'ms:book_2',
+          description: 'All starter pages inside the Guide folder',
+          sourceFolder: 'Guide',
+          views: [
+            {
+              id: 'guides-table',
+              name: 'All Guides',
+              type: 'table',
+              filters: [],
+              sorts: [{ property: 'title', direction: 'asc' }],
+              hiddenProperties: ['status', 'priority', 'assignee', 'dueDate', 'done'],
+              calculations: {},
+              showPageIcon: true,
+            },
+            {
+              id: 'guides-gallery',
+              name: 'Gallery',
+              type: 'gallery',
+              filters: [],
+              sorts: [],
+              hiddenProperties: ['status', 'priority', 'assignee', 'dueDate', 'done'],
+              calculations: {},
+              showPageIcon: true,
+            },
+          ],
+        },
+        null,
+        2
+      ),
+    },
+    {
+      relativePath: 'Overview.canvas',
+      content: JSON.stringify(
+        {
+          nodes: [
+            {
+              id: 'grp-core',
+              type: 'group',
+              x: 0,
+              y: 0,
+              width: 620,
+              height: 300,
+              color: 'default',
+              label: 'Kalemlique Workspace',
+            },
+            {
+              id: 'grp-collab',
+              type: 'group',
+              x: 660,
+              y: 0,
+              width: 340,
+              height: 300,
+              color: '5',
+              label: 'Graph & Teamspaces',
+            },
+            {
+              id: 'n-welcome',
+              type: 'file',
+              file: 'Welcome.md',
+              x: 30,
+              y: 45,
+              width: 260,
+              height: 110,
+            },
+            {
+              id: 'n-guide',
+              type: 'file',
+              file: 'Guide/Kalemlique Guide.md',
+              x: 330,
+              y: 45,
+              width: 260,
+              height: 110,
+            },
+            {
+              id: 'n-bases',
+              type: 'shape',
+              shape: 'rounded',
+              color: '3',
+              x: 30,
+              y: 185,
+              width: 170,
+              height: 85,
+              text: '**Bases (.base)**\nTable, Board, Gallery',
+            },
+            {
+              id: 'n-canvas',
+              type: 'shape',
+              shape: 'rounded',
+              color: '4',
+              x: 225,
+              y: 185,
+              width: 170,
+              height: 85,
+              text: '**Canvas (.canvas)**\nInfinite Visual Board',
+            },
+            {
+              id: 'n-ink',
+              type: 'shape',
+              shape: 'rounded',
+              color: '6',
+              x: 420,
+              y: 185,
+              width: 170,
+              height: 85,
+              text: '**Ink Mode**\nPen & Highlighter',
+            },
+            {
+              id: 'n-graph',
+              type: 'text',
+              sticky: true,
+              color: '2',
+              x: 695,
+              y: 45,
+              width: 270,
+              height: 105,
+              text: '### Graph & Inspector\n`[[Wikilinks]]`, Backlinks, and Mini Local Graph.',
+            },
+            {
+              id: 'n-team',
+              type: 'text',
+              sticky: true,
+              color: '5',
+              x: 695,
+              y: 170,
+              width: 270,
+              height: 105,
+              text: '### Teamspaces\nZero-email Ed25519 auth, Roles & Permissions, and live sync.',
+            },
+          ],
+          edges: [
+            {
+              id: 'e-1',
+              fromNode: 'n-welcome',
+              fromSide: 'right',
+              toNode: 'n-guide',
+              toSide: 'left',
+              toEnd: 'arrow',
+            },
+            {
+              id: 'e-2',
+              fromNode: 'n-guide',
+              fromSide: 'right',
+              toNode: 'n-graph',
+              toSide: 'left',
+              toEnd: 'arrow',
+            },
+          ],
+          strokes: [],
+        },
+        null,
+        2
+      ),
     },
   ];
 }
