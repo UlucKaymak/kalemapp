@@ -36,6 +36,7 @@ export const KALEM_PROPERTY_TYPES: KalemPropertyTypeMeta[] = [
   { type: 'button', label: 'Düğme', enLabel: 'Button', keywords: ['button', 'dugme', 'buton', 'aksiyon'] },
   { type: 'place', label: 'Konum', enLabel: 'Place', keywords: ['place', 'konum', 'yer', 'adres', 'location'] },
   { type: 'id', label: 'ID', enLabel: 'ID', keywords: ['id', 'no', 'numara'] },
+  { type: 'tags', label: 'Etiketler', enLabel: 'Tags', keywords: ['tags', 'tag', 'etiket', 'etiketler', '#'] },
 ];
 
 export function slugifyPropertyKey(label: string, existingKeys: string[]): string {
@@ -67,7 +68,10 @@ export function buildNewPropertyDef(
     ? meta?.enLabel || 'Property'
     : meta?.label || 'Özellik';
   const label = rawLabel.trim() || defaultLabel;
-  const key = slugifyPropertyKey(label, existingKeys);
+  const key =
+    type === 'tags' && !rawLabel.trim() && !existingKeys.includes('tags')
+      ? 'tags'
+      : slugifyPropertyKey(label, existingKeys);
 
   return {
     key,
