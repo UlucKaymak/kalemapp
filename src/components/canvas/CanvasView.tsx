@@ -1471,6 +1471,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         if (k === 'v') setTool('select');
         else if (k === 'h') setTool('pan');
         else if (k === 'z') setTool('zoom');
+        else if (k === 'c') toggleConnectionDots();
         else if (!readOnly) {
           if (k === 't') setTool('text');
           else if (k === 's') setTool('sticky');
@@ -1548,6 +1549,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     searchOpen,
     fitAllToView,
     fitSelectionToView,
+    toggleConnectionDots,
   ]);
 
   // Create node at world coordinates
@@ -3995,7 +3997,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         value={node.text || ''}
                         isEditing={isEditing}
                         centered={isShape}
-                        autoGrow={isWritingPlainText}
                         placeholder={
                           node.sticky
                             ? isEn
@@ -4015,24 +4016,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                             }),
                             false
                           )
-                        }
-                        onContentHeightChange={
-                          isWritingPlainText
-                            ? (contentH) => {
-                                const nextH = Math.max(52, Math.ceil(contentH + 24));
-                                if (Math.abs(nextH - node.height) >= 4) {
-                                  commitData(
-                                    (prev) => ({
-                                      ...prev,
-                                      nodes: prev.nodes.map((n) =>
-                                        n.id === node.id ? { ...n, height: nextH } : n
-                                      ),
-                                    }),
-                                    false
-                                  );
-                                }
-                              }
-                            : undefined
                         }
                         onExitEdit={exitInlineEdit}
                         onTurnIntoPage={onTurnIntoPage}
@@ -5762,11 +5745,11 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
               title={
                 showConnectionDots
                   ? isEn
-                    ? 'Connection dots ON (click to switch to 8-point transform)'
-                    : 'Bağlantı noktaları AÇIK (8 noktalı transform için kapat)'
+                    ? 'Connection dots ON (C — click to switch to 8-point transform)'
+                    : 'Bağlantı noktaları AÇIK (C — 8 noktalı transform için kapat)'
                   : isEn
-                    ? 'Connection dots OFF — 8-point transform active'
-                    : 'Bağlantı noktaları KAPALI — 8 noktalı transform aktif'
+                    ? 'Connection dots OFF — 8-point transform active (C)'
+                    : 'Bağlantı noktaları KAPALI — 8 noktalı transform aktif (C)'
               }
             >
               <Spline size={11.5} />
