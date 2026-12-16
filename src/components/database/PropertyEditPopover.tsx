@@ -898,45 +898,33 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
                 </button>
               )}
               {onDelete && (
-                confirmDelete ? (
-                  <div className="flex items-center gap-1 px-1 py-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onDelete();
-                        onClose();
-                      }}
-                      className="flex-1 flex items-center justify-center gap-1.5 px-2 py-1 rounded-md bg-[var(--crimson)] text-white text-[11px] font-medium cursor-pointer outline-none"
-                    >
-                      <Trash2 size={11} />
-                      <span>{isEn ? 'Confirm delete' : 'Silmeyi onayla'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDelete(false)}
-                      className="px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] text-[11px] cursor-pointer outline-none"
-                    >
-                      {isEn ? 'Cancel' : 'İptal'}
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(true)}
-                    className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left text-[var(--crimson)] hover:bg-[var(--crimson-soft)] transition cursor-pointer outline-none"
-                  >
-                    <Trash2 size={12} />
-                    <span>
-                      {isBaseProperty
-                        ? isEn
-                          ? 'Delete property'
-                          : 'Özelliği sil'
-                        : isEn
-                          ? 'Remove from page'
-                          : 'Sayfadan kaldır'}
-                    </span>
-                  </button>
-                )
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (confirmDelete) {
+                      onDelete();
+                      onClose();
+                    } else {
+                      setConfirmDelete(true);
+                    }
+                  }}
+                  className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left transition cursor-pointer outline-none ${
+                    confirmDelete
+                      ? 'bg-[var(--crimson)] text-white'
+                      : 'text-[var(--crimson)] hover:bg-[var(--crimson-soft)]'
+                  }`}
+                >
+                  {confirmDelete ? <Check size={12} /> : <Trash2 size={12} />}
+                  <span>
+                    {isBaseProperty
+                      ? isEn
+                        ? 'Delete property'
+                        : 'Özelliği sil'
+                      : isEn
+                        ? 'Remove from page'
+                        : 'Sayfadan kaldır'}
+                  </span>
+                </button>
               )}
             </div>
           )}

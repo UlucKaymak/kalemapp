@@ -327,26 +327,30 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
                             {hidden ? <EyeOff size={13} /> : <Eye size={13} />}
                           </button>
                           {!readOnly && (
-                            isConfirmingDel ? (
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteProperty(p.key)}
-                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[var(--crimson)] text-white text-[10px] font-medium cursor-pointer outline-none shrink-0"
-                                title={isEn ? 'Click again to permanently delete' : 'Silmek için tekrar tıkla'}
-                              >
-                                <Check size={10} />
-                                <span>{isEn ? 'Del' : 'Sil'}</span>
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteKey(p.key)}
-                                className="p-1 text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer outline-none"
-                                title={isEn ? 'Delete property' : 'Özelliği sil'}
-                              >
-                                <Trash2 size={12} />
-                              </button>
-                            )
+                            <button
+                              type="button"
+                              onClick={() =>
+                                isConfirmingDel
+                                  ? handleDeleteProperty(p.key)
+                                  : setConfirmDeleteKey(p.key)
+                              }
+                              className={`p-1 rounded cursor-pointer outline-none shrink-0 transition ${
+                                isConfirmingDel
+                                  ? 'bg-[var(--crimson)] text-white'
+                                  : 'text-[var(--text-muted)] hover:text-[var(--crimson)]'
+                              }`}
+                              title={
+                                isConfirmingDel
+                                  ? isEn
+                                    ? 'Click again to permanently delete'
+                                    : 'Silmek için tekrar tıkla'
+                                  : isEn
+                                    ? 'Delete property'
+                                    : 'Özelliği sil'
+                              }
+                            >
+                              {isConfirmingDel ? <Check size={12} /> : <Trash2 size={12} />}
+                            </button>
                           )}
                         </>
                       ) : null}

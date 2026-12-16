@@ -1312,34 +1312,18 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
             <Copy size={13} className="text-[var(--text-secondary)]" />
             <span>{isEn ? 'Duplicate property' : 'Özelliği çoğalt'}</span>
           </button>
-          {confirmDelete ? (
-            <div className="flex items-center gap-1 px-1 py-1">
-              <button
-                type="button"
-                onClick={deleteProperty}
-                className="flex-1 flex items-center justify-center gap-1.5 px-2 py-1 rounded-md bg-[var(--crimson)] text-white text-[11.5px] font-medium cursor-pointer outline-none"
-              >
-                <Trash2 size={12} />
-                <span>{isEn ? 'Confirm delete' : 'Silmeyi onayla'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(false)}
-                className="px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] text-[11.5px] cursor-pointer outline-none"
-              >
-                {isEn ? 'Cancel' : 'İptal'}
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmDelete(true)}
-              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer transition outline-none"
-            >
-              <Trash2 size={13} />
-              <span>{isEn ? 'Delete property' : 'Özelliği sil'}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => (confirmDelete ? deleteProperty() : setConfirmDelete(true))}
+            className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition outline-none ${
+              confirmDelete
+                ? 'bg-[var(--crimson)] text-white'
+                : 'hover:bg-[var(--crimson-soft)] text-[var(--crimson)]'
+            }`}
+          >
+            {confirmDelete ? <Check size={13} /> : <Trash2 size={13} />}
+            <span>{isEn ? 'Delete property' : 'Özelliği sil'}</span>
+          </button>
         </>
       )}
     </div>,

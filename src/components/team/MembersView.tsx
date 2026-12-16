@@ -1870,26 +1870,23 @@ export const MembersView: React.FC<MembersViewProps> = ({
                           </>
                         )}
                       </button>
-                      {confirmDelete ? (
-                        <button
-                          type="button"
-                          disabled={submitting}
-                          onClick={() => void handleDeleteModal()}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[var(--crimson)] text-white text-xs font-medium cursor-pointer"
-                        >
-                          <Trash2 size={12} />
-                          <span>{isEn ? 'Confirm Delete' : 'Silmeyi Onayla'}</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDelete(true)}
-                          className="inline-flex items-center gap-1 px-2 py-1.5 rounded-md text-xs text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-soft)] cursor-pointer transition"
-                        >
-                          <Trash2 size={12} />
-                          <span>{isEn ? 'Delete' : 'Sil'}</span>
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        disabled={confirmDelete && submitting}
+                        onClick={() =>
+                          confirmDelete
+                            ? void handleDeleteModal()
+                            : setConfirmDelete(true)
+                        }
+                        className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-md text-xs cursor-pointer transition ${
+                          confirmDelete
+                            ? 'bg-[var(--crimson)] text-white font-medium'
+                            : 'text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-soft)]'
+                        }`}
+                      >
+                        {confirmDelete ? <Check size={12} /> : <Trash2 size={12} />}
+                        <span>{isEn ? 'Delete' : 'Sil'}</span>
+                      </button>
                     </>
                   )}
                 </div>

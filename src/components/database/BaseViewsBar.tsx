@@ -4,6 +4,7 @@ import { useI18n } from '@/lib/i18n';
 import { ViewportPopover } from './BaseDropdownSelect';
 import {
   Calendar,
+  Check,
   Columns3,
   Copy,
   LayoutGrid,
@@ -505,34 +506,26 @@ export const BaseViewsBar: React.FC<BaseViewsBarProps> = ({
               </button>
 
               {base.views.length > 1 && (
-                confirmDeleteId === menuView.id ? (
-                  <div className="flex items-center gap-1 px-1 py-1">
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteView(menuView.id)}
-                      className="flex-1 flex items-center justify-center gap-1.5 px-2 py-1 rounded-md bg-[var(--crimson)] text-white text-[11px] font-medium cursor-pointer outline-none"
-                    >
-                      <Trash2 size={11} />
-                      <span>{isEn ? 'Confirm delete' : 'Silmeyi onayla'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteId(null)}
-                      className="px-2 py-1 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] text-[11px] cursor-pointer outline-none"
-                    >
-                      {isEn ? 'Cancel' : 'İptal'}
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteId(menuView.id)}
-                    className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[var(--crimson-soft)] text-[var(--crimson)] cursor-pointer outline-none"
-                  >
+                <button
+                  type="button"
+                  onClick={() =>
+                    confirmDeleteId === menuView.id
+                      ? handleDeleteView(menuView.id)
+                      : setConfirmDeleteId(menuView.id)
+                  }
+                  className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer outline-none transition ${
+                    confirmDeleteId === menuView.id
+                      ? 'bg-[var(--crimson)] text-white'
+                      : 'hover:bg-[var(--crimson-soft)] text-[var(--crimson)]'
+                  }`}
+                >
+                  {confirmDeleteId === menuView.id ? (
+                    <Check size={12} />
+                  ) : (
                     <Trash2 size={12} />
-                    <span>{isEn ? 'Delete View' : 'Görünümü Sil'}</span>
-                  </button>
-                )
+                  )}
+                  <span>{isEn ? 'Delete View' : 'Görünümü Sil'}</span>
+                </button>
               )}
             </div>
           </div>
