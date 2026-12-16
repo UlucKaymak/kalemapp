@@ -1,4 +1,4 @@
-import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDismissable } from '@/hooks/useDismissable';
 import { Check, ChevronDown, Search } from 'lucide-react';
@@ -94,6 +94,18 @@ export const ViewportPopover: React.FC<{
       window.removeEventListener('scroll', reposition, true);
     };
   }, [anchorEl, reposition]);
+
+  useEffect(() => {
+    if (!coords.ready || !panelRef.current) return;
+    const panel = panelRef.current;
+    if (panel.contains(document.activeElement)) return;
+    const target =
+      panel.querySelector<HTMLElement>('[autofocus]') ||
+      panel.querySelector<HTMLElement>(
+        'input:not([type="hidden"]):not([disabled]), textarea:not([disabled])'
+      );
+    target?.focus({ preventScroll: true });
+  }, [coords.ready]);
 
   if (!anchorEl) return null;
 
