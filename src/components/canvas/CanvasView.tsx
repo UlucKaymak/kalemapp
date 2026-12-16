@@ -3579,16 +3579,14 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   isFlatFilled ? 'terracota-flat-fill' : ''
                 } ${isGroup ? 'opacity-95' : ''} ${
                   isWritingPlainText
-                    ? 'ring-1 ring-[var(--accent)]/60'
+                    ? ''
                     : isSelected
                       ? 'ring-2 ring-[var(--accent)]'
                       : isConnectTarget
                         ? 'ring-2 ring-[var(--accent)]/80'
                         : isSearchHit
                           ? 'ring-2 ring-amber-400/80'
-                          : !showHighlightRing && isTransparentText
-                            ? 'hover:ring-1 hover:ring-[var(--vsc-border-strong)]/70'
-                            : ''
+                          : ''
                 }`}
               >
                 {/* Remote Collaborator Selection Badge */}
@@ -3989,7 +3987,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 )}
 
                 {/* 4 Connection Anchor Handles (zoom-invariant, snaps & glows when targeted) */}
-                {!isGroup && !readOnly && (
+                {!isGroup && !readOnly && !isWritingPlainText && (
                   <>
                     {(
                       [
@@ -4024,7 +4022,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 )}
 
                 {/* 4-Corner Figma Resize Handles (zoom-invariant, Shift toggles aspect lock) */}
-                {!readOnly && (
+                {!readOnly && !isWritingPlainText && (
                   <>
                     {(
                       [
