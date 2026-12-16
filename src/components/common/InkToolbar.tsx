@@ -366,46 +366,34 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
 
       {/* 2-Step Safe Clear All Strokes */}
       {strokeCount > 0 && (
-        confirmingClear ? (
-          <div className="inline-flex items-center gap-0.5 pl-1.5 pr-0.5 py-0.5 rounded-[4px] border border-[var(--crimson)]/50 bg-[var(--crimson-soft)]/50 text-[11px]">
-            <span className="text-[var(--crimson)] font-medium whitespace-nowrap">
-              {isEn ? `Clear ${strokeCount}?` : `${strokeCount} sil?`}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setConfirmingClear(false);
-                onClearAll();
-              }}
-              title={isEn ? 'Confirm clear all' : 'Tümünü silmeyi onayla'}
-              className="p-0.5 rounded bg-[var(--crimson)] text-white hover:opacity-90 cursor-pointer outline-none"
-            >
-              <Check size={11} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmingClear(false)}
-              title={isEn ? 'Cancel' : 'İptal'}
-              className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-            >
-              <X size={11} />
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setConfirmingClear(true)}
-            title={
-              isEn
+        <button
+          type="button"
+          onClick={() => {
+            if (confirmingClear) {
+              setConfirmingClear(false);
+              onClearAll();
+            } else {
+              setConfirmingClear(true);
+            }
+          }}
+          title={
+            confirmingClear
+              ? isEn
+                ? 'Confirm clear all'
+                : 'Tümünü silmeyi onayla'
+              : isEn
                 ? `Clear all ${strokeCount} drawings`
                 : `Tüm çizimleri temizle (${strokeCount})`
-            }
-            className="inline-flex items-center gap-1 px-1.5 py-1 rounded-[4px] text-[11px] text-[var(--crimson)] hover:bg-[var(--crimson)]/10 transition cursor-pointer outline-none"
-          >
-            <Trash2 size={12} />
-            <span className="tabular-nums">{strokeCount}</span>
-          </button>
-        )
+          }
+          className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-[4px] text-[11px] transition cursor-pointer outline-none ${
+            confirmingClear
+              ? 'bg-[var(--crimson)] text-white'
+              : 'text-[var(--crimson)] hover:bg-[var(--crimson)]/10'
+          }`}
+        >
+          {confirmingClear ? <Check size={12} /> : <Trash2 size={12} />}
+          <span className="tabular-nums">{strokeCount}</span>
+        </button>
       )}
 
       {/* Close Draw Mode */}
