@@ -80,7 +80,8 @@ export function sanitizeBaseSubfolderName(raw: string): string {
 
 export function computeMainViewFolderMoves(
   base: BaseConfig,
-  allNotes: NoteSummary[]
+  allNotes: NoteSummary[],
+  onlyNoteId?: string
 ): Array<{ noteId: string; targetFolder: string }> {
   if (!base.mainViewId) return [];
   const mainView = base.views.find((v) => v.id === base.mainViewId);
@@ -89,22 +90,82 @@ export function computeMainViewFolderMoves(
     mainView.type === 'board'
       ? mainView.groupBy || base.groupBy
       : mainView.tableGroupBy;
-  if (!groupKey || groupKey === FOLDER_GROUP_KEY) return [];
+  const secondaryGroupKey =
+    mainView.type === 'board' &&
+    mainView.tableGroupBy &&
+    mainView.tableGroupBy !== groupKey &&
+    mainView.tableGroupBy !== FOLDER_GROUP_KEY
+      ? mainView.tableGroupBy
+      : undefined;
+  const subItemKey = mainView.subItemProperty;
+
+  if ((!groupKey || groupKey === FOLDER_GROUP_KEY) && !subItemKey) return [];
 
   const sourceFolder = getBaseSourceFolder(base);
   if (!sourceFolder) return [];
 
-  const moves: Array<{ noteId: string; targetFolder: string }> = [];
-  for (const note of allNotes) {
-    if (!noteMatchesBase(note, base)) continue;
-    const rawVal = note.frontmatter[groupKey];
+  const baseNotes = allNotes.filter((n) => noteMatchesBase(n, base));
+  const noteLookup = new Map<string, NoteSummary>();
+  for (const n of baseNotes) {
+    noteLookup.set(n.id.toLowerCase(), n);
+    noteLookup.set(n.title.trim().toLowerCase(), n);
+    noteLookup.set(n.path.toLowerCase(), n);
+  }
+
+  const extractPropFolder = (note: NoteSummary, key: string): string => {
+    const rawVal = note.frontmatter[key];
     const firstVal = Array.isArray(rawVal)
       ? rawVal.find((x) => x !== null && x !== undefined && String(x).trim() !== '')
       : rawVal;
     const strVal =
       firstVal !== undefined && firstVal !== null ? String(firstVal).trim() : '';
-    const subName = strVal ? sanitizeBaseSubfolderName(strVal) : '';
-    const targetFolder = subName ? `${sourceFolder}/${subName}` : sourceFolder;
+    return strVal ? sanitizeBaseSubfolderName(strVal) : '';
+  };
+
+  const resolveParentNote = (note: NoteSummary): NoteSummary | undefined => {
+    if (!subItemKey) return undefined;
+    const rawParent = note.frontmatter[subItemKey];
+    const firstRef = Array.isArray(rawParent)
+      ? rawParent.find((x) => x !== null && x !== undefined && String(x).trim() !== '')
+      : rawParent;
+    if (firstRef === undefined || firstRef === null) return undefined;
+    const cleaned = String(firstRef)
+      .replace(/^\[\[|\]\]$/g, '')
+      .split('|')[0]
+      .trim()
+      .toLowerCase();
+    if (!cleaned) return undefined;
+    const found = noteLookup.get(cleaned);
+    return found && found.id !== note.id ? found : undefined;
+  };
+
+  const moves: Array<{ noteId: string; targetFolder: string }> = [];
+  for (const note of baseNotes) {
+    if (onlyNoteId && note.id !== onlyNoteId) continue;
+
+    const segments: string[] = [sourceFolder];
+    if (groupKey && groupKey !== FOLDER_GROUP_KEY) {
+      const primarySeg = extractPropFolder(note, groupKey);
+      if (primarySeg) segments.push(primarySeg);
+    }
+    if (secondaryGroupKey) {
+      const secondarySeg = extractPropFolder(note, secondaryGroupKey);
+      if (secondarySeg) segments.push(secondarySeg);
+    }
+    if (subItemKey) {
+      const ancestorTitles: string[] = [];
+      const visited = new Set<string>([note.id]);
+      let curr: NoteSummary | undefined = resolveParentNote(note);
+      while (curr && !visited.has(curr.id) && ancestorTitles.length < 4) {
+        visited.add(curr.id);
+        const seg = sanitizeBaseSubfolderName(curr.title || curr.id);
+        if (seg) ancestorTitles.unshift(seg);
+        curr = resolveParentNote(curr);
+      }
+      segments.push(...ancestorTitles);
+    }
+
+    const targetFolder = segments.join('/');
     if (note.folder !== targetFolder) {
       moves.push({ noteId: note.id, targetFolder });
     }

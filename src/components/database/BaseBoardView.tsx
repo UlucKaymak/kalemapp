@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import type {
   BaseConfig,
   BaseOption,
@@ -122,6 +124,11 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
   const [dragOverCardId, setDragOverCardId] = useState<string | null>(null);
   const [draggedColValue, setDraggedColValue] = useState<string | null>(null);
   const [focusedCardId, setFocusedCardId] = useState<string | null>(null);
+  const [iconPickerTarget, setIconPickerTarget] = useState<{
+    noteId: string;
+    currentIcon?: string;
+    rect: DOMRect;
+  } | null>(null);
   const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
   const [addingColumn, setAddingColumn] = useState(false);
   const [newColumnName, setNewColumnName] = useState('');
@@ -732,12 +739,30 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
                       )}
 
                       <div className="flex items-start gap-1.5 mb-1.5">
-                        <AppIcon
-                          icon={card.icon}
-                          fallback="file-text"
-                          size={inline ? 13 : 14}
-                          className="text-[var(--text-muted)] mt-0.5 shrink-0"
-                        />
+                        <span
+                          role={!readOnly ? 'button' : undefined}
+                          onClick={(e) => {
+                            if (readOnly) return;
+                            e.stopPropagation();
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setIconPickerTarget((curr) =>
+                              curr?.noteId === card.id
+                                ? null
+                                : { noteId: card.id, currentIcon: card.icon, rect }
+                            );
+                          }}
+                          title={!readOnly ? (isEn ? 'Change icon' : 'İkonu değiştir') : undefined}
+                          className={`inline-flex items-center justify-center rounded p-0.5 mt-0.5 shrink-0 ${
+                            !readOnly ? 'hover:bg-[var(--vsc-hover)] cursor-pointer' : ''
+                          }`}
+                        >
+                          <AppIcon
+                            icon={card.icon}
+                            fallback="file-text"
+                            size={inline ? 13 : 14}
+                            className="text-[var(--text-muted)]"
+                          />
+                        </span>
                         {isEditingCard ? (
                           <div
                             className="flex-1 min-w-0"
@@ -1215,6 +1240,37 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
             : undefined
         }
       />
+      {iconPickerTarget &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[120]"
+            onMouseDown={() => setIconPickerTarget(null)}
+          >
+            <div
+              style={{
+                position: 'fixed',
+                top: Math.min(iconPickerTarget.rect.bottom + 4, window.innerHeight - 360),
+                left: Math.min(iconPickerTarget.rect.left, window.innerWidth - 340),
+              }}
+              onMouseDown={(e) => e.stopPropagation()}
+            >
+              <IconPickerPopover
+                currentIcon={iconPickerTarget.currentIcon}
+                onSelect={(iconVal) => {
+                  const targetId = iconPickerTarget.noteId;
+                  setIconPickerTarget(null);
+                  void onUpdateNoteFrontmatter(targetId, { icon: iconVal });
+                }}
+                onClear={() => {
+                  const targetId = iconPickerTarget.noteId;
+                  setIconPickerTarget(null);
+                  void onUpdateNoteFrontmatter(targetId, { icon: undefined });
+                }}
+              />
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

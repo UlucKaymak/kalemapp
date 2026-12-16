@@ -355,7 +355,12 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const now = new Date();
   const [calYear, setCalYear] = useState(now.getFullYear());
   const [calMonth, setCalMonth] = useState(now.getMonth());
-  const [filterBarHidden, setFilterBarHidden] = useState(false);
+  const [filterBarHidden, setFilterBarHidden] = useState<boolean>(
+    () => localStorage.getItem('terracota_base_filter_bar_hidden') !== 'false'
+  );
+  useEffect(() => {
+    localStorage.setItem('terracota_base_filter_bar_hidden', String(filterBarHidden));
+  }, [filterBarHidden]);
   const [filterBarRequest, setFilterBarRequest] = useState<FilterSortBarRequest | null>(null);
 
   const activeView: BaseViewConfig = useMemo(() => {

@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { IconPickerPopover } from '@/components/common/IconPickerPopover';
 import type {
   BaseCalculationType,
   BaseConfig,
@@ -199,6 +201,11 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   const [bulkPropKey, setBulkPropKey] = useState<string>('');
   const [bulkValueDraft, setBulkValueDraft] = useState<string>('');
   const [focusedRowId, setFocusedRowId] = useState<string | null>(null);
+  const [iconPickerTarget, setIconPickerTarget] = useState<{
+    noteId: string;
+    currentIcon?: string;
+    rect: DOMRect;
+  } | null>(null);
   const [internalEditingId, setInternalEditingId] = useState<string | null>(null);
   const activeEditingId =
     editingRecordId !== undefined ? editingRecordId : internalEditingId;
@@ -511,8 +518,8 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   );
 
   const isSearching = Boolean(searchQuery.trim());
-  const canDragReparent = !readOnly && Boolean(subConfig.enabled && subConfig.parentKey);
-  const canDragRow = canDragReparent || (!readOnly && Boolean(view.tableGroupBy));
+  const canDragReparent = !readOnly;
+  const canDragRow = !readOnly;
   const isDraggingNestedRow = Boolean(dragRowId && parentByChildId.has(dragRowId));
 
   const hasAnyHierarchy = subConfig.enabled && childrenByParent.size > 0;
@@ -816,21 +823,73 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   };
 
   const handleReparentRow = async (childId: string, newParentRec: NoteSummary | null) => {
-    if (!subConfig.parentKey) return;
+    let targetParentKey = subConfig.parentKey;
+    let targetParentProp = targetParentKey
+      ? base.properties.find((p) => p.key === targetParentKey)
+      : undefined;
+
+    if (!targetParentKey) {
+      if (!newParentRec || readOnly) return;
+      if (subConfig.availableProps.length > 0) {
+        targetParentProp = subConfig.availableProps[0];
+        targetParentKey = targetParentProp.key;
+        onChangeView({ subItemProperty: targetParentKey });
+      } else {
+        const existingKeys = new Set(base.properties.map((p) => p.key));
+        const parentKey = existingKeys.has('parent_task')
+          ? `parent_item_${Date.now().toString().slice(-3)}`
+          : 'parent_task';
+        const subKey = existingKeys.has('sub_task')
+          ? `sub_items_${Date.now().toString().slice(-3)}`
+          : 'sub_task';
+        const parentProp: BasePropertyDef = {
+          key: parentKey,
+          label: isEn ? 'Parent item' : 'Üst öğe',
+          type: 'relation',
+          relationTarget: base.id,
+          multiRelation: true,
+          pairedRelationKey: subKey,
+        };
+        const subProp: BasePropertyDef = {
+          key: subKey,
+          label: isEn ? 'Sub-items' : 'Alt öğeler',
+          type: 'relation',
+          relationTarget: base.id,
+          multiRelation: true,
+          pairedRelationKey: parentKey,
+        };
+        const nextHidden = Array.from(
+          new Set([...view.hiddenProperties, parentKey, subKey])
+        );
+        const nextViews = base.views.map((v) =>
+          v.id === view.id
+            ? { ...v, subItemProperty: parentKey, hiddenProperties: nextHidden }
+            : v
+        );
+        onUpdateBase({
+          ...base,
+          properties: [...base.properties, parentProp, subProp],
+          views: nextViews,
+        });
+        onChangeView({ subItemProperty: parentKey, hiddenProperties: nextHidden });
+        targetParentKey = parentKey;
+        targetParentProp = parentProp;
+      }
+    }
+
     if (newParentRec && !canReparentRecord(childId, newParentRec.id, parentByChildId)) {
       return;
     }
-    const parentProp = base.properties.find((p) => p.key === subConfig.parentKey);
     const parentRef = newParentRec ? getNoteRelationRef(newParentRec, allNotes) : '';
     const nextVal = newParentRec
-      ? parentProp?.multiRelation
+      ? targetParentProp?.multiRelation
         ? [parentRef]
         : parentRef
       : null;
     if (newParentRec) {
       setExpandedParents((prev) => ({ ...prev, [newParentRec.id]: true }));
     }
-    await onUpdateNoteFrontmatter(childId, { [subConfig.parentKey]: nextVal });
+    await onUpdateNoteFrontmatter(childId, { [targetParentKey]: nextVal });
   };
 
   const renderRow = (
@@ -1090,12 +1149,30 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                           }
                         >
                           {showPageIcon && (
-                            <AppIcon
-                              icon={rec.icon}
-                              fallback="file-text"
-                              size={13}
-                              className="text-[var(--text-muted)]"
-                            />
+                            <span
+                              role={!readOnly ? 'button' : undefined}
+                              onClick={(e) => {
+                                if (readOnly) return;
+                                e.stopPropagation();
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                setIconPickerTarget((curr) =>
+                                  curr?.noteId === rec.id
+                                    ? null
+                                    : { noteId: rec.id, currentIcon: rec.icon, rect }
+                                );
+                              }}
+                              title={!readOnly ? (isEn ? 'Change icon' : 'İkonu değiştir') : undefined}
+                              className={`inline-flex items-center justify-center rounded p-0.5 shrink-0 ${
+                                !readOnly ? 'hover:bg-[var(--vsc-hover)] cursor-pointer' : ''
+                              }`}
+                            >
+                              <AppIcon
+                                icon={rec.icon}
+                                fallback="file-text"
+                                size={13}
+                                className="text-[var(--text-muted)]"
+                              />
+                            </span>
                           )}
                           <span
                             className={`font-medium text-[12.5px] text-[var(--text-primary)] group-hover/row:text-[var(--accent)] transition-colors ${
@@ -2333,6 +2410,37 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
             : undefined
         }
       />
+      {iconPickerTarget &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[120]"
+            onMouseDown={() => setIconPickerTarget(null)}
+          >
+            <div
+              style={{
+                position: 'fixed',
+                top: Math.min(iconPickerTarget.rect.bottom + 4, window.innerHeight - 360),
+                left: Math.min(iconPickerTarget.rect.left, window.innerWidth - 340),
+              }}
+              onMouseDown={(e) => e.stopPropagation()}
+            >
+              <IconPickerPopover
+                currentIcon={iconPickerTarget.currentIcon}
+                onSelect={(iconVal) => {
+                  const targetId = iconPickerTarget.noteId;
+                  setIconPickerTarget(null);
+                  void onUpdateNoteFrontmatter(targetId, { icon: iconVal });
+                }}
+                onClear={() => {
+                  const targetId = iconPickerTarget.noteId;
+                  setIconPickerTarget(null);
+                  void onUpdateNoteFrontmatter(targetId, { icon: undefined });
+                }}
+              />
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

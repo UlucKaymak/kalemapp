@@ -2918,7 +2918,8 @@ export const App: React.FC = () => {
         for (const ownerBase of matchingMainBases) {
           const moves = computeMainViewFolderMoves(
             ownerBase,
-            finalIndex.notes.filter((n) => n.id === finalNote.id)
+            finalIndex.notes,
+            finalNote.id
           );
           for (const mv of moves) {
             const moved = await client.moveNote(mv.noteId, mv.targetFolder);
