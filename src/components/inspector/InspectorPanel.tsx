@@ -39,7 +39,9 @@ import {
   ListTree,
   Network,
   Paperclip,
+  RotateCcw,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Square,
   StickyNote,
@@ -1244,16 +1246,71 @@ const BaseInspectorBody: React.FC<{
 
   const sourceFolder = getBaseSourceFolder(base);
 
-  const togglePropertyHidden = (propKey: string) => {
+  const patchActiveView = (patch: Partial<BaseConfig['views'][number]>) => {
     if (!canEdit || !activeView || !onUpdateBaseConfig) return;
+    const nextViews = base.views.map((v) =>
+      v.id === activeView.id ? { ...v, ...patch } : v
+    );
+    onUpdateBaseConfig({ ...base, views: nextViews });
+  };
+
+  const togglePropertyHidden = (propKey: string) => {
+    if (!activeView) return;
     const isHidden = activeView.hiddenProperties.includes(propKey);
     const nextHidden = isHidden
       ? activeView.hiddenProperties.filter((k) => k !== propKey)
       : [...activeView.hiddenProperties, propKey];
-    const nextViews = base.views.map((v) =>
-      v.id === activeView.id ? { ...v, hiddenProperties: nextHidden } : v
+    patchActiveView({ hiddenProperties: nextHidden });
+  };
+
+  const boardGroupProp = useMemo(() => {
+    if (!activeView || activeView.type !== 'board') return null;
+    const groupable = base.properties.filter((p) =>
+      ['status', 'select', 'priority', 'person', 'relation', 'multi_select'].includes(
+        p.type
+      )
     );
-    onUpdateBaseConfig({ ...base, views: nextViews });
+    return (
+      groupable.find((p) => p.key === activeView.groupBy) ||
+      groupable.find((p) => p.key === base.groupBy) ||
+      groupable[0] ||
+      null
+    );
+  }, [activeView, base.properties, base.groupBy]);
+
+  const boardColumns = useMemo(() => {
+    if (!boardGroupProp) return [];
+    const seen = new Map<string, string>();
+    for (const opt of boardGroupProp.options || []) {
+      seen.set(opt.value, opt.value);
+    }
+    for (const rec of matchingNotes) {
+      const raw = rec.frontmatter[boardGroupProp.key];
+      if (Array.isArray(raw)) {
+        for (const item of raw) {
+          const val = String(item ?? '').trim();
+          if (val && !seen.has(val)) seen.set(val, val);
+        }
+      } else if (raw !== undefined && raw !== null && String(raw).trim() !== '') {
+        const val = String(raw).trim();
+        if (!seen.has(val)) seen.set(val, val);
+      }
+    }
+    const list = Array.from(seen.keys()).map((v) => ({ value: v, label: v }));
+    list.push({
+      value: '__unassigned__',
+      label: isEn ? 'Unassigned' : 'Atanmamış',
+    });
+    return list;
+  }, [boardGroupProp, matchingNotes, isEn]);
+
+  const toggleBoardColumnHidden = (colVal: string) => {
+    if (!activeView) return;
+    const curr = activeView.hiddenGroups || [];
+    const next = curr.includes(colVal)
+      ? curr.filter((g) => g !== colVal)
+      : [...curr, colVal];
+    patchActiveView({ hiddenGroups: next });
   };
 
   return (
@@ -1304,6 +1361,177 @@ const BaseInspectorBody: React.FC<{
           })}
         </div>
       </div>
+
+      {/* Active View Detailed Edit Options */}
+      {activeView && canEdit && (
+        <div className="p-3 space-y-2.5">
+          <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
+            <SlidersHorizontal size={11.5} className="text-[var(--accent)]" />
+            <span>{isEn ? 'View Options' : 'Görünüm Ayarları'}</span>
+          </h3>
+
+          <div className="space-y-1.5 text-xs">
+            <label className="flex items-center justify-between gap-2 px-1 py-0.5 cursor-pointer select-none">
+              <span className="text-[var(--text-secondary)]">
+                {isEn ? 'Show page icon' : 'Sayfa ikonunu göster'}
+              </span>
+              <input
+                type="checkbox"
+                checked={activeView.showPageIcon !== false}
+                onChange={(e) => patchActiveView({ showPageIcon: e.target.checked })}
+                className="accent-[var(--accent)] cursor-pointer"
+              />
+            </label>
+
+            {(activeView.type === 'table' || activeView.type === 'list') && (
+              <label className="flex items-center justify-between gap-2 px-1 py-0.5 cursor-pointer select-none">
+                <span className="text-[var(--text-secondary)]">
+                  {isEn ? 'Wrap title' : 'Başlığı satıra sığdır'}
+                </span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(activeView.wrapTitle)}
+                  onChange={(e) => patchActiveView({ wrapTitle: e.target.checked })}
+                  className="accent-[var(--accent)] cursor-pointer"
+                />
+              </label>
+            )}
+
+            {activeView.type === 'board' && (
+              <>
+                <label className="flex items-center justify-between gap-2 px-1 py-0.5 cursor-pointer select-none">
+                  <span className="text-[var(--text-secondary)]">
+                    {isEn ? 'Card cover preview' : 'Kart kapak önizlemesi'}
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={activeView.cardPreview === 'cover'}
+                    onChange={(e) =>
+                      patchActiveView({
+                        cardPreview: e.target.checked ? 'cover' : 'none',
+                      })
+                    }
+                    className="accent-[var(--accent)] cursor-pointer"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 px-1 py-0.5 cursor-pointer select-none">
+                  <span className="text-[var(--text-secondary)]">
+                    {isEn ? 'Hide empty groups' : 'Boş grupları gizle'}
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(activeView.hideEmptyGroups)}
+                    onChange={(e) =>
+                      patchActiveView({ hideEmptyGroups: e.target.checked })
+                    }
+                    className="accent-[var(--accent)] cursor-pointer"
+                  />
+                </label>
+              </>
+            )}
+
+            {activeView.type === 'calendar' && (
+              <div className="flex items-center justify-between gap-2 px-1 py-0.5">
+                <span className="text-[var(--text-secondary)]">
+                  {isEn ? 'Calendar mode' : 'Takvim modu'}
+                </span>
+                <div className="inline-flex items-center rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-0.5 text-[10.5px]">
+                  {(['month', 'week', 'day'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => patchActiveView({ calendarMode: m })}
+                      className={`px-1.5 py-0.5 rounded-[3px] cursor-pointer outline-none ${
+                        (activeView.calendarMode || 'month') === m
+                          ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {m === 'month'
+                        ? isEn
+                          ? 'M'
+                          : 'Ay'
+                        : m === 'week'
+                          ? isEn
+                            ? 'W'
+                            : 'Hf'
+                          : isEn
+                            ? 'D'
+                            : 'Gn'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {activeView.type === 'board' && boardColumns.length > 0 && (
+            <div className="pt-2 border-t border-[var(--vsc-border)]/70 space-y-1">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  {isEn ? 'Board Columns' : 'Pano Sütunları'}
+                </span>
+                {(activeView.hiddenGroups?.length || 0) > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => patchActiveView({ hiddenGroups: [] })}
+                    className="text-[10.5px] text-[var(--accent)] hover:underline cursor-pointer outline-none"
+                  >
+                    {isEn ? 'Show all' : 'Tümünü göster'}
+                  </button>
+                )}
+              </div>
+              <div className="space-y-0.5 max-h-48 overflow-y-auto">
+                {boardColumns.map((col) => {
+                  const isHidden = activeView.hiddenGroups?.includes(col.value) ?? false;
+                  return (
+                    <button
+                      key={col.value}
+                      type="button"
+                      onClick={() => toggleBoardColumnHidden(col.value)}
+                      className="w-full flex items-center justify-between gap-2 px-2 py-1 rounded hover:bg-[var(--vsc-hover)] text-xs cursor-pointer outline-none"
+                    >
+                      <span
+                        className={`truncate ${
+                          isHidden
+                            ? 'text-[var(--text-muted)] line-through'
+                            : 'text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {col.label}
+                      </span>
+                      {isHidden ? (
+                        <EyeOff size={12} className="text-[var(--text-muted)] shrink-0" />
+                      ) : (
+                        <Eye size={12} className="text-[var(--accent)] shrink-0" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {((activeView.tableRowOrder && activeView.tableRowOrder.length > 0) ||
+            (activeView.boardCardOrder &&
+              Object.keys(activeView.boardCardOrder).length > 0)) && (
+            <button
+              type="button"
+              onClick={() =>
+                patchActiveView({
+                  tableRowOrder: undefined,
+                  boardCardOrder: undefined,
+                })
+              }
+              className="w-full inline-flex items-center justify-center gap-1.5 px-2 py-1 rounded border border-[var(--vsc-border)] hover:border-[var(--accent)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none transition"
+            >
+              <RotateCcw size={11} />
+              <span>{isEn ? 'Reset manual order' : 'Manuel sırayı sıfırla'}</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Properties Schema */}
       <div className="p-3">
