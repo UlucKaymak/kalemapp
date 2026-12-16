@@ -78,7 +78,6 @@ import {
   Mail,
   MousePointer2,
   Pencil,
-  Plus,
   Send,
   Shield,
   Trash2,
@@ -989,65 +988,6 @@ export const MembersView: React.FC<MembersViewProps> = ({
         </div>
       )}
 
-      {/* Teamspace Roles Bar */}
-      <div className="shrink-0 px-5 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/45 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-          <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mr-1">
-            <Shield size={11.5} className="text-[var(--accent)]" />
-            <span>{isEn ? 'Roles' : 'Roller'}:</span>
-          </span>
-          {MEMBER_PERMISSION_ROLES.map((r) => (
-            <span
-              key={r.id}
-              title={isEn ? r.descEn : r.descTr}
-              style={{ backgroundColor: r.badgeBg, color: r.badgeFg }}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium"
-            >
-              {isEn ? r.labelEn : r.labelTr}
-            </span>
-          ))}
-          {customRoles.map((r) => {
-            const c = getMemberColorStyle(r.color);
-            return (
-              <button
-                key={r.id}
-                type="button"
-                disabled={!canManagePermissions}
-                onClick={() => openEditRoleModal(r)}
-                title={
-                  r.description ||
-                  (canManagePermissions
-                    ? isEn
-                      ? 'Edit custom role'
-                      : 'Özel rolü düzenle'
-                    : r.name)
-                }
-                style={{ backgroundColor: c.bg, color: c.fg }}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium transition ${
-                  canManagePermissions ? 'hover:opacity-85 cursor-pointer' : 'cursor-default'
-                }`}
-              >
-                <span
-                  className="w-1.5 h-1.5 rounded-full shrink-0"
-                  style={{ backgroundColor: c.dot }}
-                />
-                <span>{r.name}</span>
-              </button>
-            );
-          })}
-        </div>
-        {canManagePermissions && onSaveTeamConfig && (
-          <button
-            type="button"
-            onClick={openCreateRoleModal}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11px] font-medium text-[var(--text-primary)] cursor-pointer transition shrink-0"
-          >
-            <Plus size={12} className="text-[var(--accent)]" />
-            <span>{isEn ? 'New Role' : 'Yeni Rol'}</span>
-          </button>
-        )}
-      </div>
-
       {/* Native Vault-Specific Members Base (Table, Permissions Matrix, Kanban by Role/Status, Gallery, List!) */}
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         <BaseView
@@ -1867,13 +1807,30 @@ export const MembersView: React.FC<MembersViewProps> = ({
                         {isEn ? 'Role' : 'Rol'}
                       </label>
                       {canManagePermissions && onSaveTeamConfig && (
-                        <button
-                          type="button"
-                          onClick={openCreateRoleModal}
-                          className="text-[10.5px] text-[var(--accent)] hover:underline cursor-pointer"
-                        >
-                          {isEn ? '+ New Role' : '+ Yeni Rol'}
-                        </button>
+                        <div className="flex items-center gap-2">
+                          {form.customRoleId && (() => {
+                            const selectedCustom = customRoles.find(
+                              (r) => r.id === form.customRoleId
+                            );
+                            if (!selectedCustom) return null;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => openEditRoleModal(selectedCustom)}
+                                className="text-[10.5px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline cursor-pointer"
+                              >
+                                {isEn ? 'Edit Role' : 'Rolü Düzenle'}
+                              </button>
+                            );
+                          })()}
+                          <button
+                            type="button"
+                            onClick={openCreateRoleModal}
+                            className="text-[10.5px] text-[var(--accent)] hover:underline cursor-pointer"
+                          >
+                            {isEn ? '+ New Role' : '+ Yeni Rol'}
+                          </button>
+                        </div>
                       )}
                     </div>
                     <AppSelect
