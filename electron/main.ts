@@ -2661,6 +2661,7 @@ function resetTeamspaceSessionForVaultSwitch(): void {
       suppressWatchBriefly();
       const doc = await writeNote(activeVaultPath, noteId, payload);
       scheduleTeamspaceFilePush(doc.id, false, payload.source);
+      scheduleAssetCleanup(activeVaultPath);
       return doc;
     }
   );
@@ -2676,6 +2677,7 @@ function resetTeamspaceSessionForVaultSwitch(): void {
     suppressWatchBriefly();
     const doc = await writeNoteRaw(activeVaultPath, noteId, raw);
     scheduleTeamspaceFilePush(doc.id, false);
+    scheduleAssetCleanup(activeVaultPath);
     return doc;
   });
 
@@ -2729,10 +2731,14 @@ function resetTeamspaceSessionForVaultSwitch(): void {
       const absPath = resolveSafeAssetAbsPath(activeVaultPath, noteId);
       await shell.trashItem(absPath);
       scheduleTeamspaceFilePush(noteId, true);
+      scheduleAssetCleanup(activeVaultPath);
       return true;
     } catch {
       const ok = await deleteNote(activeVaultPath, noteId);
-      if (ok) scheduleTeamspaceFilePush(noteId, true);
+      if (ok) {
+        scheduleTeamspaceFilePush(noteId, true);
+        scheduleAssetCleanup(activeVaultPath);
+      }
       return ok;
     }
   });
@@ -4157,6 +4163,18 @@ function resetTeamspaceSessionForVaultSwitch(): void {
     suppressWatchBriefly();
     return cleanupUnusedAssets(activeVaultPath);
   });
+
+  let assetCleanupTimer: NodeJS.Timeout | null = null;
+  const scheduleAssetCleanup = (vaultDir: string) => {
+    if (!vaultDir) return;
+    if (assetCleanupTimer) clearTimeout(assetCleanupTimer);
+    assetCleanupTimer = setTimeout(() => {
+      assetCleanupTimer = null;
+      if (activeVaultPath === vaultDir) {
+        void cleanupUnusedAssets(vaultDir);
+      }
+    }, 1500);
+  };
 
   ipcMain.handle(
     'asset:pick',
