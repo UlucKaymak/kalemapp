@@ -398,6 +398,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
+  const editingNodeIdRef = useRef<string | null>(null);
+  editingNodeIdRef.current = editingNodeId;
   const [editingEdgeId, setEditingEdgeId] = useState<string | null>(null);
   const [notePickerPos, setNotePickerPos] = useState<{ x: number; y: number } | null>(null);
   const [notePickerQuery, setNotePickerQuery] = useState('');
@@ -683,10 +685,36 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   }, []);
 
   const exitInlineEdit = useCallback(() => {
+    const activeId = editingNodeIdRef.current;
+    if (activeId) {
+      const activeNode = dataRef.current.nodes.find((n) => n.id === activeId);
+      if (
+        activeNode &&
+        activeNode.type === 'text' &&
+        !activeNode.sticky &&
+        !(activeNode.text || '').trim()
+      ) {
+        commitData(
+          (prev) => ({
+            ...prev,
+            nodes: prev.nodes.filter((n) => n.id !== activeId),
+            edges: prev.edges.filter(
+              (e) => e.fromNode !== activeId && e.toNode !== activeId
+            ),
+          }),
+          false
+        );
+        setSelectedNodeIds((prev) => prev.filter((id) => id !== activeId));
+        editSnapshotRef.current = null;
+        setEditingNodeId(null);
+        setEditingEdgeId(null);
+        return;
+      }
+    }
     commitInlineEditHistory();
     setEditingNodeId(null);
     setEditingEdgeId(null);
-  }, [commitInlineEditHistory]);
+  }, [commitData, commitInlineEditHistory]);
 
   const handleUndo = useCallback(() => {
     const past = historyRef.current.past;
@@ -1494,10 +1522,10 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         node = {
           id: genId('text'),
           type: 'text',
-          x: Math.round(wx - 110),
-          y: Math.round(wy - 38),
-          width: 220,
-          height: 76,
+          x: Math.round(wx - 130),
+          y: Math.round(wy - 26),
+          width: 260,
+          height: 52,
           color: 'default',
           text: '',
         };
@@ -3231,37 +3259,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           }}
           className="absolute inset-0 pointer-events-none"
         >
-          {/* SVG Layer (Base): Freehand Canvas Strokes */}
-          <svg
-            className="overflow-visible absolute top-0 left-0 w-1 h-1"
-            style={{ pointerEvents: 'none' }}
-          >
-            {/* Saved Freehand Strokes (Highlighters first, then Pen strokes) */}
-            {inkSettings.visible && (
-              <>
-                {(data.strokes || [])
-                  .filter((st) => st.tool === 'highlighter')
-                  .map((st) => (
-                    <InkStrokePath
-                      key={st.id}
-                      stroke={st}
-                      dimmed={erasingStrokeIds.has(st.id)}
-                    />
-                  ))}
-                {(data.strokes || [])
-                  .filter((st) => st.tool !== 'highlighter')
-                  .map((st) => (
-                    <InkStrokePath
-                      key={st.id}
-                      stroke={st}
-                      dimmed={erasingStrokeIds.has(st.id)}
-                    />
-                  ))}
-                {activeStroke && <InkStrokePath stroke={activeStroke} />}
-              </>
-            )}
-          </svg>
-
           {/* Nodes Layer */}
           {sortedNodes.map((node) => {
             const isSelected = selectedNodeIds.includes(node.id);
@@ -3277,9 +3274,12 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
             const isImage = node.type === 'image';
             const isSticky = Boolean(node.sticky);
             const isPlainText = node.type === 'text' && !isSticky;
+            const isWritingPlainText = isPlainText && isEditing;
+            const isPlainTextBlock = isPlainText && !isEditing;
             const isTransparentText =
-              isPlainText && (!node.color || node.color === 'default');
-            const isTintedText = isPlainText && !isTransparentText;
+              isWritingPlainText && (!node.color || node.color === 'default');
+            const isTintedText =
+              isPlainText && Boolean(node.color && node.color !== 'default');
             const isDiamondShape = isShape && node.shape === 'diamond';
             const isFlatFilled = isShape || isTintedText;
             const linkedNote = isFile && node.file ? noteLookup.get(node.file) : undefined;
@@ -3310,7 +3310,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         : 'var(--vsc-sidebar-bg)'
                       : colorMeta.bg;
 
-            const hasSurfaceBorder = isGroup || isFile || isLink || isImage;
+            const hasSurfaceBorder =
+              isGroup || isFile || isLink || isImage || isPlainTextBlock;
             const showHighlightRing =
               isSelected || isConnectTarget || isSearchHit || Boolean(remoteColor);
 
@@ -3353,13 +3354,22 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   top: node.y,
                   width: node.width,
                   height: node.height,
-                  borderRadius: isDiamondShape ? '4px' : shapeRadius,
+                  borderRadius: isPlainTextBlock
+                    ? '8px'
+                    : isWritingPlainText
+                      ? '6px'
+                      : isDiamondShape
+                        ? '4px'
+                        : shapeRadius,
                   backgroundColor: nodeBg,
                   color: isFlatFilled ? colorMeta.flatFg : undefined,
                   borderColor: hasSurfaceBorder
                     ? isSelected || isConnectTarget
                       ? 'var(--accent)'
-                      : remoteColor || 'var(--vsc-border)'
+                      : remoteColor ||
+                        (isPlainTextBlock && isTintedText
+                          ? colorMeta.border
+                          : 'var(--vsc-border)')
                     : 'transparent',
                   boxShadow: isSticky
                     ? remoteColor && !isSelected
@@ -3367,22 +3377,26 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                       : undefined
                     : remoteColor && !isSelected
                       ? `0 0 0 2px ${remoteColor}`
-                      : undefined,
+                      : isPlainTextBlock
+                        ? '0 1px 3px rgba(0, 0, 0, 0.08)'
+                        : undefined,
                 }}
                 className={`group/node absolute pointer-events-auto transition-shadow ${
                   hasSurfaceBorder ? 'border border-solid' : 'border-0'
                 } ${isSticky ? 'terracota-sticky-note' : ''} ${
                   isFlatFilled ? 'terracota-flat-fill' : ''
                 } ${isGroup ? 'opacity-95' : ''} ${
-                  isSelected
-                    ? 'ring-2 ring-[var(--accent)]'
-                    : isConnectTarget
-                      ? 'ring-2 ring-[var(--accent)]/80'
-                      : isSearchHit
-                        ? 'ring-2 ring-amber-400/80'
-                        : !showHighlightRing && isTransparentText
-                          ? 'hover:ring-1 hover:ring-[var(--vsc-border-strong)]/70'
-                          : ''
+                  isWritingPlainText
+                    ? 'ring-1 ring-[var(--accent)]/60'
+                    : isSelected
+                      ? 'ring-2 ring-[var(--accent)]'
+                      : isConnectTarget
+                        ? 'ring-2 ring-[var(--accent)]/80'
+                        : isSearchHit
+                          ? 'ring-2 ring-amber-400/80'
+                          : !showHighlightRing && isTransparentText
+                            ? 'hover:ring-1 hover:ring-[var(--vsc-border-strong)]/70'
+                            : ''
                 }`}
               >
                 {/* Remote Collaborator Selection Badge */}
@@ -3725,9 +3739,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                           ? 'px-3.5 pt-5 pb-4'
                           : isDiamondShape
                             ? 'px-7 py-5'
-                            : isTransparentText
-                              ? 'px-2 py-1.5'
-                              : 'p-3'
+                            : 'p-3'
                       } ${
                         isShape
                           ? 'items-center justify-center text-center'
@@ -3738,6 +3750,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         value={node.text || ''}
                         isEditing={isEditing}
                         centered={isShape}
+                        autoGrow={isWritingPlainText}
                         placeholder={
                           node.sticky
                             ? isEn
@@ -3757,6 +3770,24 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                             }),
                             false
                           )
+                        }
+                        onContentHeightChange={
+                          isWritingPlainText
+                            ? (contentH) => {
+                                const nextH = Math.max(52, Math.ceil(contentH + 24));
+                                if (Math.abs(nextH - node.height) >= 4) {
+                                  commitData(
+                                    (prev) => ({
+                                      ...prev,
+                                      nodes: prev.nodes.map((n) =>
+                                        n.id === node.id ? { ...n, height: nextH } : n
+                                      ),
+                                    }),
+                                    false
+                                  );
+                                }
+                              }
+                            : undefined
                         }
                         onExitEdit={exitInlineEdit}
                         onTurnIntoPage={onTurnIntoPage}
@@ -3851,6 +3882,37 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
               </div>
             );
           })}
+
+          {/* Ink Layer (above Canvas objects, below connectors & live cursor) */}
+          <svg
+            className="overflow-visible absolute top-0 left-0 w-1 h-1 z-10"
+            style={{ pointerEvents: 'none' }}
+          >
+            {/* Saved Freehand Strokes (Highlighters first, then Pen strokes) */}
+            {inkSettings.visible && (
+              <>
+                {(data.strokes || [])
+                  .filter((st) => st.tool === 'highlighter')
+                  .map((st) => (
+                    <InkStrokePath
+                      key={st.id}
+                      stroke={st}
+                      dimmed={erasingStrokeIds.has(st.id)}
+                    />
+                  ))}
+                {(data.strokes || [])
+                  .filter((st) => st.tool !== 'highlighter')
+                  .map((st) => (
+                    <InkStrokePath
+                      key={st.id}
+                      stroke={st}
+                      dimmed={erasingStrokeIds.has(st.id)}
+                    />
+                  ))}
+                {activeStroke && <InkStrokePath stroke={activeStroke} />}
+              </>
+            )}
+          </svg>
 
           {/* Top SVG Layer: Connectors (Arrows) + Smart Guides + Live Connecting Line (always above nodes!) */}
           <svg

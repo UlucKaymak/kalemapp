@@ -91,8 +91,10 @@ interface CanvasRichTextProps {
   value: string;
   isEditing: boolean;
   centered?: boolean;
+  autoGrow?: boolean;
   placeholder?: string;
   onChange: (nextMarkdown: string) => void;
+  onContentHeightChange?: (height: number) => void;
   onExitEdit: () => void;
   onTurnIntoPage?: (title: string) => void;
 }
@@ -100,11 +102,22 @@ interface CanvasRichTextProps {
 const CanvasActiveRichEditor: React.FC<{
   value: string;
   centered: boolean;
+  autoGrow: boolean;
   placeholder: string;
   onChange: (nextMarkdown: string) => void;
+  onContentHeightChange?: (height: number) => void;
   onExitEdit: () => void;
   onTurnIntoPage?: (title: string) => void;
-}> = ({ value, centered, placeholder, onChange, onExitEdit, onTurnIntoPage }) => {
+}> = ({
+  value,
+  centered,
+  autoGrow,
+  placeholder,
+  onChange,
+  onContentHeightChange,
+  onExitEdit,
+  onTurnIntoPage,
+}) => {
   const {
     notes,
     bases,
@@ -136,6 +149,8 @@ const CanvasActiveRichEditor: React.FC<{
   const notesRef = useRef(notes);
   const basesRef = useRef(bases);
   const membersRef = useRef(members);
+  const contentHeightCbRef = useRef(onContentHeightChange);
+  contentHeightCbRef.current = onContentHeightChange;
 
   linkOpenRef.current = linkOpen;
   triggerRef.current = trigger;
@@ -476,7 +491,10 @@ const CanvasActiveRichEditor: React.FC<{
           }
         }
 
-        if (event.key === 'Escape') {
+        if (
+          event.key === 'Escape' ||
+          ((event.metaKey || event.ctrlKey) && event.key === 'Enter')
+        ) {
           event.preventDefault();
           closeBubble();
           onExitEdit();
@@ -555,6 +573,10 @@ const CanvasActiveRichEditor: React.FC<{
       }
 
       onChange(tiptapDocToMarkdown(ed.state.doc));
+      if (autoGrow && contentHeightCbRef.current) {
+        const dom = ed.view.dom as HTMLElement;
+        contentHeightCbRef.current(Math.ceil(dom.scrollHeight));
+      }
     },
     onBlur: ({ event }) => {
       if (linkOpenRef.current) return;
@@ -642,14 +664,29 @@ const CanvasActiveRichEditor: React.FC<{
     closeBubble();
   };
 
+  useEffect(() => {
+    if (!autoGrow || !editor || !contentHeightCbRef.current) return;
+    const dom = editor.view.dom as HTMLElement;
+    const report = () => {
+      contentHeightCbRef.current?.(Math.ceil(dom.scrollHeight));
+    };
+    report();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(report);
+    ro.observe(dom);
+    return () => ro.disconnect();
+  }, [autoGrow, editor]);
+
   return (
     <div
-      className="terracota-canvas-richtext terracota-editor w-full h-full overflow-y-auto cursor-text select-text"
+      className={`terracota-canvas-richtext terracota-editor w-full ${
+        autoGrow ? 'overflow-y-hidden' : 'h-full overflow-y-auto'
+      } cursor-text select-text`}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
     >
-      <EditorContent editor={editor} className="w-full h-full" />
+      <EditorContent editor={editor} className={autoGrow ? 'w-full' : 'w-full h-full'} />
 
       {/* Portaled Slash (/), Mention (@), Wikilink ([[), and Tag (#) Popups */}
       {trigger &&
@@ -1057,8 +1094,10 @@ export const CanvasRichText: React.FC<CanvasRichTextProps> = ({
   value,
   isEditing,
   centered = false,
+  autoGrow = false,
   placeholder,
   onChange,
+  onContentHeightChange,
   onExitEdit,
   onTurnIntoPage,
 }) => {
@@ -1078,8 +1117,10 @@ export const CanvasRichText: React.FC<CanvasRichTextProps> = ({
       <CanvasActiveRichEditor
         value={value}
         centered={centered}
+        autoGrow={autoGrow}
         placeholder={effectivePlaceholder}
         onChange={onChange}
+        onContentHeightChange={onContentHeightChange}
         onExitEdit={onExitEdit}
         onTurnIntoPage={onTurnIntoPage}
       />
