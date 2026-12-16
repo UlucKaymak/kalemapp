@@ -238,7 +238,7 @@ export const GraphView: React.FC<GraphViewProps> = ({
   // Visual Display controls (persisted)
   const [textFadeThreshold, setTextFadeThreshold] = useState<number>(() => {
     const saved = Number(localStorage.getItem('terracota_graph_text_fade_v3'));
-    return Number.isFinite(saved) && saved >= 0.2 && saved <= 1.8
+    return Number.isFinite(saved) && saved >= 1.0 && saved <= 2.0
       ? saved
       : GRAPH_LABEL_FADE_ZOOM;
   });
@@ -1362,10 +1362,10 @@ export const GraphView: React.FC<GraphViewProps> = ({
                   <GraphSliderRow
                     label={isEn ? 'Text fade threshold' : 'Yazı solma eşiği'}
                     value={textFadeThreshold}
-                    min={0.2}
-                    max={1.8}
+                    min={1.0}
+                    max={2.0}
                     step={0.05}
-                    display={`${Math.round(textFadeThreshold * 100)}%`}
+                    display={`${Math.round((textFadeThreshold - 1) * 100)}`}
                     onChange={setTextFadeThreshold}
                   />
                   <GraphSliderRow
