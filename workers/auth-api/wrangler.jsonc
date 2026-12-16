@@ -34,5 +34,8 @@
       "tag": "v1",
       "new_sqlite_classes": ["TeamspaceRoom"]
     }
-  ]
+  ],
+  "triggers": {
+    "crons": ["0 0 * * 1"]
+  }
 }

@@ -1,4 +1,4 @@
-import { handleServerlessRequest, type ServerlessEnv } from './router';
+import { handleServerlessRequest, runWeeklyCleanup, type ServerlessEnv } from './router';
 export { TeamspaceRoom } from './teamspaceRoom';
 
 export default {
@@ -8,5 +8,13 @@ export default {
     _ctx: ExecutionContext
   ): Promise<Response> {
     return handleServerlessRequest(request, env);
+  },
+
+  async scheduled(
+    _controller: ScheduledController,
+    env: ServerlessEnv,
+    ctx: ExecutionContext
+  ): Promise<void> {
+    ctx.waitUntil(runWeeklyCleanup(env));
   },
 };

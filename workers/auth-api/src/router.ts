@@ -1822,3 +1822,85 @@ export async function handleServerlessRequest(
     );
   }
 }
+
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+const SEVEN_DAYS_MS = 7 * ONE_DAY_MS;
+
+/**
+ * Weekly maintenance job (triggered every Monday 00:00 UTC via Cloudflare Cron):
+ * removes expired/consumed auth challenges, old revoked/expired sessions,
+ * expired/exhausted invite codes, and any closed Teamspaces that no longer have active members.
+ */
+export async function runWeeklyCleanup(
+  env: ServerlessEnv,
+  now = Date.now()
+): Promise<void> {
+  const challengeCutoff = now - ONE_DAY_MS;
+  const staleCutoff = now - SEVEN_DAYS_MS;
+
+  await env.DB.prepare(
+    'DELETE FROM auth_challenges WHERE consumed_at IS NOT NULL OR expires_at < ?'
+  )
+    .bind(challengeCutoff)
+    .run();
+
+  await env.DB.prepare(
+    'DELETE FROM identity_sessions WHERE expires_at < ? OR (revoked_at IS NOT NULL AND revoked_at < ?)'
+  )
+    .bind(staleCutoff, staleCutoff)
+    .run();
+
+  await env.DB.prepare(
+    'DELETE FROM teamspace_invites WHERE expires_at < ? OR (revoked_at IS NOT NULL AND revoked_at < ?) OR (max_uses > 0 AND uses >= max_uses)'
+  )
+    .bind(staleCutoff, staleCutoff)
+    .run();
+
+  // Clean up legacy email-auth tables if present
+  try {
+    await env.DB.prepare(
+      'DELETE FROM otp_codes WHERE consumed_at IS NOT NULL OR expires_at < ?'
+    )
+      .bind(challengeCutoff)
+      .run();
+    await env.DB.prepare(
+      'DELETE FROM sessions WHERE expires_at < ? OR (revoked_at IS NOT NULL AND revoked_at < ?)'
+    )
+      .bind(staleCutoff, staleCutoff)
+      .run();
+    await env.DB.prepare(
+      "DELETE FROM vault_invites WHERE expires_at < ? OR status != 'pending'"
+    )
+      .bind(staleCutoff)
+      .run();
+  } catch {
+    // Legacy tables may not exist in fresh Ed25519-only deployments
+  }
+
+  // Sweep any closed Teamspaces that no longer have active members
+  try {
+    const emptyClosed = await env.DB.prepare(
+      `SELECT t.space_id FROM teamspaces t
+       WHERE t.closed_at IS NOT NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM teamspace_members m
+           WHERE m.space_id = t.space_id AND m.status = 'active'
+         )`
+    ).all<{ space_id: string }>();
+
+    for (const row of emptyClosed.results || []) {
+      await env.TEAMSPACE_ROOM?.getByName(row.space_id).destroySpace?.('system:cron');
+      await env.DB.prepare('DELETE FROM teamspace_invites WHERE space_id = ?')
+        .bind(row.space_id)
+        .run();
+      await env.DB.prepare('DELETE FROM teamspace_members WHERE space_id = ?')
+        .bind(row.space_id)
+        .run();
+      await env.DB.prepare('DELETE FROM teamspaces WHERE space_id = ?')
+        .bind(row.space_id)
+        .run();
+    }
+  } catch {
+    // Non-fatal if closed_at migration hasn't run yet
+  }
+}
