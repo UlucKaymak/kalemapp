@@ -175,11 +175,11 @@ Buradaki her şey doğrudan kendi diskinde yaşar: notların \`.md\`, veritabanl
 
 ## Nereden başlamalı?
 
-- [[Nasıl Kullanılır]] — Temel kısayollar ve ilk adımlar
-- [[Kalemlique Rehberi]] — Tüm özelliklere kısa bir bakış
-- [[Markdown Rehberi]] — Yazım biçimleri ve canlı örnekler
-- **[[Rehber.base|Rehber Base]]** — Rehber sayfalarını tablo ve galeri olarak gör
-- **[[Genel Bakış.canvas|Genel Bakış Canvas]]** — Çalışma alanının görsel haritası
+- [[Nasıl Kullanılır]]: Temel kısayollar ve ilk adımlar
+- [[Kalemlique Rehberi]]: Tüm özelliklere kısa bir bakış
+- [[Markdown Rehberi]]: Yazım biçimleri ve canlı örnekler
+- **[[Rehber.base|Rehber Base]]**: Rehber sayfalarını tablo ve galeri olarak gör
+- **[[Genel Bakış.canvas|Genel Bakış Canvas]]**: Çalışma alanının görsel haritası
 
 Hızlı ipucu: \`${k.newNote}\` yeni sayfa açar, \`${k.newTab}\` yeni sekme açar, \`/\` ise blok menüsünü çağırır.
 `,
@@ -348,7 +348,7 @@ audience: llm-agents
 read_only: true
 ---
 
-# Kalemlique — LLM Agent Vault & File Specification
+# Kalemlique: LLM Agent Vault & File Specification
 
 > **Purpose:** Machine-readable reference for LLMs and coding agents reading or generating files inside a Kalemlique Vault.
 
@@ -578,11 +578,11 @@ Everything here lives right on your disk: notes as \`.md\`, databases as \`.base
 
 ## Where to start
 
-- [[How to Use]] — Essential shortcuts and first steps
-- [[Kalemlique Guide]] — A quick tour of every feature
-- [[Markdown Guide]] — Formatting syntax and live examples
-- **[[Guides.base|Guides Base]]** — Browse the Guide pages as a Table or Gallery
-- **[[Overview.canvas|Overview Canvas]]** — A visual map of the workspace
+- [[How to Use]]: Essential shortcuts and first steps
+- [[Kalemlique Guide]]: A quick tour of every feature
+- [[Markdown Guide]]: Formatting syntax and live examples
+- **[[Guides.base|Guides Base]]**: Browse the Guide pages as a Table or Gallery
+- **[[Overview.canvas|Overview Canvas]]**: A visual map of the workspace
 
 Quick tip: \`${k.newNote}\` creates a page, \`${k.newTab}\` opens a new tab, and \`/\` opens the block menu.
 `,
@@ -641,7 +641,7 @@ coverPosition: 50
 
 - **Notes (\`.md\`):** Type \`/\` for blocks, drag the \`⋮⋮\` handle to reorder, and use \`[[\` for bidirectional links. Renaming a note updates every link across your vault automatically.
 - **Tags & Mentions:** Organize with \`#tags\`, and type \`@\` to reference dates, Bases, or teammates.
-- **Bases (\`.base\`):** View any folder or your whole vault as a **Table, Board, Gallery, List, or Calendar** with filters, sorting, \`Relation\`, \`Rollup\`, and formulas—or embed a Base inside any note.
+- **Bases (\`.base\`):** View any folder or your whole vault as a **Table, Board, Gallery, List, or Calendar** with filters, sorting, \`Relation\`, \`Rollup\`, and formulas, or embed a Base inside any note.
 - **Infinite Canvas (\`.canvas\`):** Arrange cards, sticky notes, shapes, frames, arrows, and live Vault notes on an open JSON Canvas 1.0 board.
 - **Ink Mode (\`${k.ink}\`):** Sketch and highlight over notes, Bases, Canvas, or Graph. Digital pens get full pressure sensitivity; with a mouse, use \`Alt + Scroll\` (or \`[\` / \`]\`) to resize. Strokes are saved separately under \`.kalem/ink/\`.
 - **Graph & Note Inspector:** Keep the right-side Inspector open for Backlinks, a Mini Local Graph, a clickable Outline, and local \`_assets/\` attachments.
@@ -751,7 +751,7 @@ audience: llm-agents
 read_only: true
 ---
 
-# Kalemlique — LLM Agent Vault & File Specification
+# Kalemlique: LLM Agent Vault & File Specification
 
 > **Purpose:** Machine-readable reference for LLMs and coding agents reading or generating files inside a Kalemlique Vault.
 
