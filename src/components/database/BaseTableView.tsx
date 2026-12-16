@@ -191,6 +191,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     placeAfter: boolean;
   } | null>(null);
   const [dragRowId, setDragRowId] = useState<string | null>(null);
+  const dragRowIdRef = useRef<string | null>(null);
   const [dropTargetRowId, setDropTargetRowId] = useState<string | null>(null);
   const [dropTargetGroupVal, setDropTargetGroupVal] = useState<string | null>(null);
   const [dropOnRootActive, setDropOnRootActive] = useState(false);
@@ -923,6 +924,28 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
         <tr
           data-inline-base-record-id={rec.id}
           data-inline-base-record-kind="row"
+          draggable={canDragRow && activeEditingId !== rec.id}
+          onDragStart={(e) => {
+            if (!canDragRow || activeEditingId === rec.id) return;
+            const target = e.target as HTMLElement | null;
+            if (target?.closest('input, textarea, select, [contenteditable="true"]')) {
+              e.preventDefault();
+              return;
+            }
+            e.stopPropagation();
+            dragRowIdRef.current = rec.id;
+            e.dataTransfer.setData('text/kalem-row-id', rec.id);
+            e.dataTransfer.setData('text/plain', rec.id);
+            e.dataTransfer.effectAllowed = 'move';
+            window.requestAnimationFrame(() => setDragRowId(rec.id));
+          }}
+          onDragEnd={() => {
+            dragRowIdRef.current = null;
+            setDragRowId(null);
+            setDropTargetRowId(null);
+            setDropTargetGroupVal(null);
+            setDropOnRootActive(false);
+          }}
           onContextMenu={(e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -938,19 +961,26 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
             });
           }}
           onDragOver={(e) => {
-            if (!canDragReparent || !dragRowId) return;
-            if (!canReparentRecord(dragRowId, rec.id, parentByChildId)) return;
+            const activeDragId = dragRowIdRef.current || dragRowId;
+            if (!canDragReparent || !activeDragId) return;
+            if (!canReparentRecord(activeDragId, rec.id, parentByChildId)) return;
             e.preventDefault();
             e.dataTransfer.dropEffect = 'move';
             if (dropTargetRowId !== rec.id) setDropTargetRowId(rec.id);
           }}
-          onDragLeave={() => {
+          onDragLeave={(e) => {
+            if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
             if (dropTargetRowId === rec.id) setDropTargetRowId(null);
           }}
           onDrop={(e) => {
-            if (!canDragReparent || !dragRowId) return;
+            const sourceId =
+              dragRowIdRef.current ||
+              dragRowId ||
+              e.dataTransfer.getData('text/kalem-row-id') ||
+              e.dataTransfer.getData('text/plain');
+            if (!canDragReparent || !sourceId) return;
             e.preventDefault();
-            const sourceId = dragRowId;
+            dragRowIdRef.current = null;
             setDragRowId(null);
             setDropTargetRowId(null);
             setDropOnRootActive(false);
@@ -1038,11 +1068,14 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                         draggable
                         onDragStart={(e) => {
                           e.stopPropagation();
-                          setDragRowId(rec.id);
+                          dragRowIdRef.current = rec.id;
                           e.dataTransfer.setData('text/kalem-row-id', rec.id);
+                          e.dataTransfer.setData('text/plain', rec.id);
                           e.dataTransfer.effectAllowed = 'move';
+                          window.requestAnimationFrame(() => setDragRowId(rec.id));
                         }}
                         onDragEnd={() => {
+                          dragRowIdRef.current = null;
                           setDragRowId(null);
                           setDropTargetRowId(null);
                           setDropTargetGroupVal(null);
