@@ -3792,15 +3792,30 @@ function resetTeamspaceSessionForVaultSwitch(): void {
       await writeTeamConfig(
         deletedVaultPath,
         {
+          enabled: false,
           spaceId: undefined,
           homeserverUrl: undefined,
+          closedAt: null,
           lastSyncedRev: undefined,
           lastSyncedAt: undefined,
         },
         activeLocale
       );
+      activeVaultKind = 'personal';
+      const cfg = await loadConfig();
+      const dismissed = Array.from(
+        new Set([...(cfg.dismissedSpaceIds || []), ctx.spaceId])
+      );
+      await saveConfig({
+        ...cfg,
+        vaultKind: 'personal',
+        dismissedSpaceIds: dismissed,
+      });
+      await recordVaultProfile(deletedVaultPath, 'personal');
+      clearVaultCache(deletedVaultPath);
       emitTeamspaceStatus({ connected: false, wsConnected: false, rev: 0, syncing: false, peers: [] });
-      return { ok: true, switchedVault: null };
+      const switchedVault = await scanVault(deletedVaultPath);
+      return { ok: true, switchedVault };
     }
   );
 
