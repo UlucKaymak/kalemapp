@@ -189,15 +189,15 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
       style={{ boxShadow: 'var(--shadow-lg)' }}
       className={`inline-flex ${
         isVertical
-          ? 'flex-col items-center gap-1.5 px-1.5 py-2'
-          : 'flex-nowrap items-center gap-1.5 whitespace-nowrap px-2 py-1'
-      } rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none ${className}`}
+          ? 'flex-col items-center gap-1.5 p-1.5 rounded-lg'
+          : 'flex-nowrap items-center gap-1.5 whitespace-nowrap px-2 py-1 rounded-md'
+      } border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none ${className}`}
     >
       {/* Tool Switcher: Pen / Highlighter / Eraser */}
       <div
         className={`flex ${
           isVertical ? 'flex-col' : 'flex-row'
-        } items-center gap-0.5 rounded-[4px] bg-[var(--vsc-sidebar-bg)] p-0.5 border border-[var(--vsc-border)]`}
+        } items-center gap-0.5 rounded-[5px] bg-[var(--vsc-sidebar-bg)] p-0.5 border border-[var(--vsc-border)]`}
       >
         <button
           type="button"
@@ -207,13 +207,15 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
               ? 'Pen (B) — Hold Shift for straight line'
               : 'Kalem (B) — Düz çizgi için Shift basılı tut'
           }
-          className={`flex items-center gap-1 px-2 py-1 rounded-[3px] transition cursor-pointer outline-none ${
+          className={`flex items-center justify-center gap-1 ${
+            isVertical ? 'w-7 h-7' : 'px-2 py-1'
+          } rounded-[4px] transition cursor-pointer outline-none ${
             settings.tool === 'pen'
               ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium shadow-xs'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
           }`}
         >
-          <PenTool size={12} />
+          <PenTool size={13} />
           {!isVertical && (
             <span className="text-[11px] hidden md:inline">{isEn ? 'Pen' : 'Kalem'}</span>
           )}
@@ -226,13 +228,15 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
               ? 'Highlighter (H) — Hold Shift for straight highlight'
               : 'Fosforlu Kalem (H) — Düz vurgu için Shift basılı tut'
           }
-          className={`flex items-center gap-1 px-2 py-1 rounded-[3px] transition cursor-pointer outline-none ${
+          className={`flex items-center justify-center gap-1 ${
+            isVertical ? 'w-7 h-7' : 'px-2 py-1'
+          } rounded-[4px] transition cursor-pointer outline-none ${
             settings.tool === 'highlighter'
               ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium shadow-xs'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
           }`}
         >
-          <Highlighter size={12} />
+          <Highlighter size={13} />
           {!isVertical && (
             <span className="text-[11px] hidden md:inline">
               {isEn ? 'Highlight' : 'Fosforlu'}
@@ -243,25 +247,27 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
           type="button"
           onClick={() => selectTool('eraser')}
           title={isEn ? 'Object Eraser (E)' : 'Silgi (E)'}
-          className={`flex items-center gap-1 px-2 py-1 rounded-[3px] transition cursor-pointer outline-none ${
+          className={`flex items-center justify-center gap-1 ${
+            isVertical ? 'w-7 h-7' : 'px-2 py-1'
+          } rounded-[4px] transition cursor-pointer outline-none ${
             settings.tool === 'eraser'
               ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium shadow-xs'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
           }`}
         >
-          <Eraser size={12} />
+          <Eraser size={13} />
           {!isVertical && (
             <span className="text-[11px] hidden md:inline">{isEn ? 'Eraser' : 'Silgi'}</span>
           )}
         </button>
       </div>
 
-      <span className={isVertical ? 'h-px w-4 bg-[var(--vsc-border)]' : 'w-px h-4 bg-[var(--vsc-border)]'} />
+      <span className={isVertical ? 'h-px w-5 bg-[var(--vsc-border)]' : 'w-px h-4 bg-[var(--vsc-border)]'} />
 
       {/* Color Swatches (per-tool color memory: Pen & Highlighter keep separate colors) */}
       <div
-        className={`${
-          isVertical ? 'grid grid-cols-2 gap-1.5 py-0.5' : 'flex items-center gap-1.5 px-0.5'
+        className={`flex ${
+          isVertical ? 'flex-col items-center gap-2 py-0.5' : 'items-center gap-1.5 px-0.5'
         } transition-opacity ${
           settings.tool === 'eraser' ? 'opacity-45 hover:opacity-100' : ''
         }`}

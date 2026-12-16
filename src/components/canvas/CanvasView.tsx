@@ -4771,7 +4771,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
         {/* Unified Floating Ink Toolbar when Draw Tool is Active */}
         {tool === 'draw' && !readOnly && (() => {
-          const verticalInkBar = viewportWidth < 660;
+          const verticalInkBar = viewportWidth < 980;
           return (
             <div
               className={`absolute z-30 ${
