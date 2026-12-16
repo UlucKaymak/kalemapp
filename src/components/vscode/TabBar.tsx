@@ -12,6 +12,7 @@ import {
   Code2,
   Columns2,
   Database,
+  ExternalLink,
   Eye,
   FilePlus,
   FolderPlus,
@@ -64,6 +65,8 @@ interface TabBarProps {
   onCloseOtherTabs?: (tabId: string) => void;
   onCloseTabsToRight?: (tabId: string) => void;
   onRevealInSidebar?: (tab: EditorTab) => void;
+  onRevealInFileManager?: (tab: EditorTab) => void;
+  platform?: string;
   onToggleDraw?: () => void;
   onToggleSplit?: () => void;
   onCloseGroup?: () => void;
@@ -121,6 +124,8 @@ export const TabBar: React.FC<TabBarProps> = ({
   onCloseOtherTabs,
   onCloseTabsToRight,
   onRevealInSidebar,
+  onRevealInFileManager,
+  platform,
   onToggleDraw,
   onToggleSplit,
   onCloseGroup,
@@ -595,6 +600,33 @@ export const TabBar: React.FC<TabBarProps> = ({
                 >
                   <PanelLeft size={13} className="text-[var(--text-secondary)]" />
                   <span>{isEn ? 'Reveal in Sidebar' : 'Sol Panelde Göster'}</span>
+                </button>
+              )}
+
+            {onRevealInFileManager &&
+              (tabMenu.tab.kind === 'note' ||
+                tabMenu.tab.kind === 'database' ||
+                tabMenu.tab.kind === 'canvas' ||
+                tabMenu.tab.kind === 'file') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetTab = tabMenu.tab;
+                    setTabMenu(null);
+                    onRevealInFileManager(targetTab);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none"
+                >
+                  <ExternalLink size={13} className="text-[var(--text-secondary)]" />
+                  <span>
+                    {platform === 'darwin'
+                      ? isEn
+                        ? 'Reveal in Finder'
+                        : "Finder'da Göster"
+                      : isEn
+                        ? 'Reveal in Explorer'
+                        : "Explorer'da Göster"}
+                  </span>
                 </button>
               )}
 

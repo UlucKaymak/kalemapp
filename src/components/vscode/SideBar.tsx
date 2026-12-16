@@ -296,6 +296,7 @@ export const SideBar: React.FC<SideBarProps> = ({
   const [externalDragOverTarget, setExternalDragOverTarget] = useState<string | null>(null);
   const [selectedNodeIds, setSelectedNodeIds] = useState<Set<string>>(() => new Set());
   const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
+  const [highlightedRevealId, setHighlightedRevealId] = useState<string | null>(null);
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
 
   const TREE_DRAG_MIME = 'application/x-kalem-tree-item';
@@ -466,15 +467,13 @@ export const SideBar: React.FC<SideBarProps> = ({
 
   useEffect(() => {
     if (!revealRequest) return;
-    const rawId = revealRequest.id;
-    const filePathTarget = rawId.startsWith('file:') ? rawId.slice(5) : null;
+    const rawId = revealRequest.id.replace(/^(note|db|canvas|file):/, '');
     let foundNode: VaultTreeNode | null = treeNodeById.get(rawId) || null;
     const ancestors: string[] = [];
 
     const findWithAncestors = (nodes: VaultTreeNode[], trail: string[]): boolean => {
       for (const n of nodes) {
-        const matches =
-          n.id === rawId || (filePathTarget !== null && n.path === filePathTarget);
+        const matches = n.id === rawId || n.path === rawId;
         if (matches) {
           foundNode = n;
           ancestors.push(...trail);
@@ -501,14 +500,21 @@ export const SideBar: React.FC<SideBarProps> = ({
     }
     setSelectedNodeIds(new Set([targetId]));
     setSelectionAnchorId(targetId);
+    setHighlightedRevealId(targetId);
 
-    const timer = window.setTimeout(() => {
+    const scrollTimer = window.setTimeout(() => {
       const el = document.querySelector<HTMLElement>(
         `[data-tree-node-id="${CSS.escape(targetId)}"]`
       );
-      el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }, 60);
-    return () => window.clearTimeout(timer);
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedRevealId((curr) => (curr === targetId ? null : curr));
+    }, 1800);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
   }, [revealRequest, tree, treeNodeById]);
 
   const handleTreeItemMultiSelectClick = useCallback(
@@ -979,11 +985,13 @@ export const SideBar: React.FC<SideBarProps> = ({
         } pr-2 text-[13px] text-left cursor-pointer select-none transition-colors outline-none ${
           draggedItem?.id === node.id ? 'opacity-45' : ''
         } ${
-          selectedNodeIds.has(node.id)
-            ? 'bg-[var(--accent-soft)] text-[var(--text-primary)]'
-            : isActive
-              ? 'bg-[var(--vsc-active)] text-[var(--text-primary)] font-medium'
-              : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+          highlightedRevealId === node.id
+            ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] ring-1 ring-inset ring-[var(--accent)] font-medium'
+            : selectedNodeIds.has(node.id)
+              ? 'bg-[var(--accent-soft)] text-[var(--text-primary)]'
+              : isActive
+                ? 'bg-[var(--vsc-active)] text-[var(--text-primary)] font-medium'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
         }`}
         style={{ paddingLeft: `${22 + depth * 12}px` }}
       >

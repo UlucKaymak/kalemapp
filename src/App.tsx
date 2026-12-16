@@ -326,6 +326,13 @@ export const App: React.FC = () => {
     setSidebarOpen(true);
     setRevealInSidebarReq({ id: tab.id, kind: tab.kind, seq: Date.now() });
   }, []);
+  const handleRevealTabInFileManager = useCallback(
+    (tab: EditorTab) => {
+      const relPath = tab.id.replace(/^(note|db|canvas|file):/, '');
+      void client.revealInFileManager(relPath);
+    },
+    [client]
+  );
   const [sidebarWidth, setSidebarWidth] = useState(262);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorWidth, setInspectorWidth] = useState<number>(() => {
@@ -5495,6 +5502,8 @@ export const App: React.FC = () => {
                 onCloseOtherTabs={(id) => handleCloseOtherTabs(id, 'primary')}
                 onCloseTabsToRight={(id) => handleCloseTabsToRight(id, 'primary')}
                 onRevealInSidebar={handleRevealTabInSidebar}
+                onRevealInFileManager={handleRevealTabInFileManager}
+                platform={client.platform}
                 onToggleDraw={() => setPrimaryInkActive((v) => !v)}
                 onToggleSplit={handleToggleSplit}
                 onNewNote={(anchorEl) => handleNewPageButtonAction(anchorEl, 'primary')}
@@ -5916,6 +5925,8 @@ export const App: React.FC = () => {
                     onCloseOtherTabs={(id) => handleCloseOtherTabs(id, 'split')}
                     onCloseTabsToRight={(id) => handleCloseTabsToRight(id, 'split')}
                     onRevealInSidebar={handleRevealTabInSidebar}
+                    onRevealInFileManager={handleRevealTabInFileManager}
+                    platform={client.platform}
                     onToggleDraw={() => setSplitInkActive((v) => !v)}
                     onCloseGroup={closeSplitGroup}
                     onNewNote={(anchorEl) => handleNewPageButtonAction(anchorEl, 'split')}
