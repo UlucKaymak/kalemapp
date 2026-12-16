@@ -777,14 +777,6 @@ export const SideBar: React.FC<SideBarProps> = ({
                 BASE
               </span>
             )}
-            {favoriteNoteIds.includes(node.id) && (
-              <span
-                className="shrink-0 text-[var(--accent)]"
-                title={isEn ? 'Favorite' : 'Favori'}
-              >
-                <Star size={10.5} fill="currentColor" />
-              </span>
-            )}
 
             <button
               type="button"
@@ -810,6 +802,14 @@ export const SideBar: React.FC<SideBarProps> = ({
             >
               <FolderPlus size={12} />
             </button>
+            {favoriteNoteIds.includes(node.id) && (
+              <span
+                className="shrink-0 text-[var(--accent)]"
+                title={isEn ? 'Favorite' : 'Favori'}
+              >
+                <Star size={10.5} fill="currentColor" />
+              </span>
+            )}
           </div>
 
           {isOpen && node.children && node.children.length > 0 && (
@@ -1022,14 +1022,6 @@ export const SideBar: React.FC<SideBarProps> = ({
           )}
         </span>
         <span className="truncate flex-1 leading-none">{node.name}</span>
-        {favoriteNoteIds.includes(node.id) && (
-          <span
-            className="shrink-0 text-[var(--accent)]"
-            title={isEn ? 'Favorite' : 'Favori'}
-          >
-            <Star size={10.5} fill="currentColor" />
-          </span>
-        )}
         {isBaseFile && (
           <span className="text-[9px] font-mono-code px-1 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold">
             BASE
@@ -1057,6 +1049,14 @@ export const SideBar: React.FC<SideBarProps> = ({
         {isGenericFile && !isExternalFile && node.fileExt && (
           <span className="text-[9px] font-mono-code px-1 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)] uppercase shrink-0">
             {node.fileExt}
+          </span>
+        )}
+        {favoriteNoteIds.includes(node.id) && (
+          <span
+            className="shrink-0 text-[var(--accent)]"
+            title={isEn ? 'Favorite' : 'Favori'}
+          >
+            <Star size={10.5} fill="currentColor" />
           </span>
         )}
       </button>
