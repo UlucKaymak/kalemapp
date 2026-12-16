@@ -25,6 +25,8 @@ import {
   ArrowUpRight,
   Check,
   CheckSquare,
+  ChevronDown,
+  ChevronRight,
   Database,
   ExternalLink,
   Eye,
@@ -1246,46 +1248,77 @@ const BaseInspectorBody: React.FC<{
 
   const sourceFolder = getBaseSourceFolder(base);
 
-  const patchActiveView = (patch: Partial<BaseConfig['views'][number]>) => {
-    if (!canEdit || !activeView || !onUpdateBaseConfig) return;
+  const [expandedViews, setExpandedViews] = useState<Record<string, boolean>>({});
+
+  const isViewExpanded = (viewId: string) =>
+    expandedViews[viewId] ?? (activeView?.id === viewId);
+
+  const toggleViewExpanded = (viewId: string) => {
+    setExpandedViews((prev) => ({
+      ...prev,
+      [viewId]: !(prev[viewId] ?? (activeView?.id === viewId)),
+    }));
+  };
+
+  const patchView = (
+    viewId: string,
+    patch: Partial<BaseConfig['views'][number]>
+  ) => {
+    if (!canEdit || !onUpdateBaseConfig) return;
     const nextViews = base.views.map((v) =>
-      v.id === activeView.id ? { ...v, ...patch } : v
+      v.id === viewId ? { ...v, ...patch } : v
     );
     onUpdateBaseConfig({ ...base, views: nextViews });
   };
 
-  const togglePropertyHidden = (propKey: string) => {
-    if (!activeView) return;
-    const isHidden = activeView.hiddenProperties.includes(propKey);
+  const togglePropertyHiddenForView = (
+    view: BaseConfig['views'][number],
+    propKey: string
+  ) => {
+    const isHidden = view.hiddenProperties.includes(propKey);
     const nextHidden = isHidden
-      ? activeView.hiddenProperties.filter((k) => k !== propKey)
-      : [...activeView.hiddenProperties, propKey];
-    patchActiveView({ hiddenProperties: nextHidden });
+      ? view.hiddenProperties.filter((k) => k !== propKey)
+      : [...view.hiddenProperties, propKey];
+    patchView(view.id, { hiddenProperties: nextHidden });
   };
 
-  const boardGroupProp = useMemo(() => {
-    if (!activeView || activeView.type !== 'board') return null;
-    const groupable = base.properties.filter((p) =>
-      ['status', 'select', 'priority', 'person', 'relation', 'multi_select'].includes(
-        p.type
-      )
-    );
-    return (
-      groupable.find((p) => p.key === activeView.groupBy) ||
-      groupable.find((p) => p.key === base.groupBy) ||
-      groupable[0] ||
-      null
-    );
-  }, [activeView, base.properties, base.groupBy]);
+  const togglePropertyHidden = (propKey: string) => {
+    if (!activeView) return;
+    togglePropertyHiddenForView(activeView, propKey);
+  };
 
-  const boardColumns = useMemo(() => {
-    if (!boardGroupProp) return [];
+  const groupableProps = useMemo(
+    () =>
+      base.properties.filter((p) =>
+        ['status', 'select', 'priority', 'person', 'relation', 'multi_select'].includes(
+          p.type
+        )
+      ),
+    [base.properties]
+  );
+
+  const dateProps = useMemo(
+    () =>
+      base.properties.filter((p) =>
+        ['date', 'created', 'updated'].includes(p.type)
+      ),
+    [base.properties]
+  );
+
+  const getBoardColumnsForView = (view: BaseConfig['views'][number]) => {
+    if (view.type !== 'board') return [];
+    const prop =
+      groupableProps.find((p) => p.key === view.groupBy) ||
+      groupableProps.find((p) => p.key === base.groupBy) ||
+      groupableProps[0] ||
+      null;
+    if (!prop) return [];
     const seen = new Map<string, string>();
-    for (const opt of boardGroupProp.options || []) {
+    for (const opt of prop.options || []) {
       seen.set(opt.value, opt.value);
     }
     for (const rec of matchingNotes) {
-      const raw = rec.frontmatter[boardGroupProp.key];
+      const raw = rec.frontmatter[prop.key];
       if (Array.isArray(raw)) {
         for (const item of raw) {
           const val = String(item ?? '').trim();
@@ -1302,15 +1335,17 @@ const BaseInspectorBody: React.FC<{
       label: isEn ? 'Unassigned' : 'Atanmamış',
     });
     return list;
-  }, [boardGroupProp, matchingNotes, isEn]);
+  };
 
-  const toggleBoardColumnHidden = (colVal: string) => {
-    if (!activeView) return;
-    const curr = activeView.hiddenGroups || [];
+  const toggleBoardColumnHidden = (
+    view: BaseConfig['views'][number],
+    colVal: string
+  ) => {
+    const curr = view.hiddenGroups || [];
     const next = curr.includes(colVal)
       ? curr.filter((g) => g !== colVal)
       : [...curr, colVal];
-    patchActiveView({ hiddenGroups: next });
+    patchView(view.id, { hiddenGroups: next });
   };
 
   return (
@@ -1329,209 +1364,355 @@ const BaseInspectorBody: React.FC<{
         </div>
       </div>
 
-      {/* Saved Views Switcher */}
+      {/* Saved Views & Per-View Detailed Edit Options */}
       <div className="p-3">
         <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5 mb-2">
           <Layers size={11.5} className="text-[var(--accent)]" />
-          <span>{isEn ? 'Saved Views' : 'Kayıtlı Görünümler'}</span>
+          <span>{isEn ? 'Views & Options' : 'Görünümler & Ayarlar'}</span>
         </h3>
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           {base.views.map((v) => {
             const active = activeView?.id === v.id;
+            const expanded = isViewExpanded(v.id);
+            const vBoardCols = v.type === 'board' ? getBoardColumnsForView(v) : [];
+            const hasManualOrder =
+              (v.tableRowOrder && v.tableRowOrder.length > 0) ||
+              (v.boardCardOrder && Object.keys(v.boardCardOrder).length > 0);
             return (
-              <button
+              <div
                 key={v.id}
-                type="button"
-                onClick={() => {
-                  if (!onUpdateBaseConfig || active) return;
-                  onUpdateBaseConfig({ ...base, activeViewId: v.id });
-                }}
-                className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded text-xs transition cursor-pointer ${
+                className={`rounded border transition ${
                   active
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)] hover:text-[var(--text-primary)]'
+                    ? 'border-[var(--accent)]/40 bg-[var(--accent-soft)]/25'
+                    : 'border-[var(--vsc-border)]/70 bg-transparent'
                 }`}
               >
-                <span className="truncate">{v.name}</span>
-                <span className="text-[10px] font-mono-code uppercase opacity-75 shrink-0">
-                  {v.type}
-                </span>
-              </button>
+                <div className="flex items-center gap-1 px-1.5 py-1">
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => toggleViewExpanded(v.id)}
+                      className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer outline-none shrink-0"
+                      title={isEn ? 'View settings' : 'Görünüm ayarları'}
+                    >
+                      {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!onUpdateBaseConfig || active) return;
+                      onUpdateBaseConfig({ ...base, activeViewId: v.id });
+                    }}
+                    className={`flex-1 min-w-0 flex items-center justify-between gap-2 px-1 py-0.5 rounded text-xs transition cursor-pointer text-left ${
+                      active
+                        ? 'text-[var(--accent)] font-medium'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <span className="truncate">{v.name}</span>
+                    <span className="text-[10px] font-mono-code uppercase opacity-75 shrink-0">
+                      {v.type}
+                    </span>
+                  </button>
+                </div>
+
+                {expanded && canEdit && (
+                  <div className="px-2.5 pb-2.5 pt-1.5 border-t border-[var(--vsc-border)]/60 space-y-2 text-xs">
+                    <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                      <SlidersHorizontal size={10} />
+                      <span>{isEn ? 'View Settings' : 'Görünüm Ayarları'}</span>
+                    </div>
+
+                    <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
+                      <span className="text-[var(--text-secondary)]">
+                        {isEn ? 'Show page icon' : 'Sayfa ikonunu göster'}
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={v.showPageIcon !== false}
+                        onChange={(e) => patchView(v.id, { showPageIcon: e.target.checked })}
+                        className="accent-[var(--accent)] cursor-pointer"
+                      />
+                    </label>
+
+                    {(v.type === 'table' || v.type === 'list') && (
+                      <>
+                        <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
+                          <span className="text-[var(--text-secondary)]">
+                            {isEn ? 'Wrap title' : 'Başlığı satıra sığdır'}
+                          </span>
+                          <input
+                            type="checkbox"
+                            checked={Boolean(v.wrapTitle)}
+                            onChange={(e) => patchView(v.id, { wrapTitle: e.target.checked })}
+                            className="accent-[var(--accent)] cursor-pointer"
+                          />
+                        </label>
+
+                        {groupableProps.length > 0 && (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[var(--text-secondary)] shrink-0">
+                              {isEn ? 'Group by' : 'Grupla'}
+                            </span>
+                            <select
+                              value={v.tableGroupBy || ''}
+                              onChange={(e) =>
+                                patchView(v.id, {
+                                  tableGroupBy: e.target.value || undefined,
+                                })
+                              }
+                              className="max-w-[120px] px-1.5 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[11px] text-[var(--text-primary)] outline-none cursor-pointer"
+                            >
+                              <option value="">{isEn ? 'None' : 'Yok'}</option>
+                              {groupableProps.map((p) => (
+                                <option key={p.key} value={p.key}>
+                                  {p.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                      </>
+                    )}
+
+                    {v.type === 'table' && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[var(--text-secondary)] shrink-0">
+                          {isEn ? 'Freeze col' : 'Sütun sabitle'}
+                        </span>
+                        <select
+                          value={v.frozenColumnKey || ''}
+                          onChange={(e) =>
+                            patchView(v.id, {
+                              frozenColumnKey: e.target.value || null,
+                            })
+                          }
+                          className="max-w-[120px] px-1.5 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[11px] text-[var(--text-primary)] outline-none cursor-pointer"
+                        >
+                          <option value="">{isEn ? 'None' : 'Yok'}</option>
+                          <option value="__title__">{isEn ? 'Name' : 'Ad'}</option>
+                          {base.properties.map((p) => (
+                            <option key={p.key} value={p.key}>
+                              {p.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    {v.type === 'board' && (
+                      <>
+                        {groupableProps.length > 0 && (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[var(--text-secondary)] shrink-0">
+                              {isEn ? 'Group by' : 'Grupla'}
+                            </span>
+                            <select
+                              value={v.groupBy || base.groupBy || groupableProps[0]?.key || ''}
+                              onChange={(e) =>
+                                patchView(v.id, {
+                                  groupBy: e.target.value || undefined,
+                                })
+                              }
+                              className="max-w-[120px] px-1.5 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[11px] text-[var(--text-primary)] outline-none cursor-pointer"
+                            >
+                              {groupableProps.map((p) => (
+                                <option key={p.key} value={p.key}>
+                                  {p.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+
+                        <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
+                          <span className="text-[var(--text-secondary)]">
+                            {isEn ? 'Card cover preview' : 'Kart kapak önizlemesi'}
+                          </span>
+                          <input
+                            type="checkbox"
+                            checked={v.cardPreview === 'cover'}
+                            onChange={(e) =>
+                              patchView(v.id, {
+                                cardPreview: e.target.checked ? 'cover' : 'none',
+                              })
+                            }
+                            className="accent-[var(--accent)] cursor-pointer"
+                          />
+                        </label>
+
+                        <label className="flex items-center justify-between gap-2 cursor-pointer select-none">
+                          <span className="text-[var(--text-secondary)]">
+                            {isEn ? 'Hide empty groups' : 'Boş grupları gizle'}
+                          </span>
+                          <input
+                            type="checkbox"
+                            checked={Boolean(v.hideEmptyGroups)}
+                            onChange={(e) =>
+                              patchView(v.id, { hideEmptyGroups: e.target.checked })
+                            }
+                            className="accent-[var(--accent)] cursor-pointer"
+                          />
+                        </label>
+
+                        {vBoardCols.length > 0 && (
+                          <div className="pt-1.5 border-t border-[var(--vsc-border)]/60 space-y-1">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                                {isEn ? 'Board Columns' : 'Pano Sütunları'}
+                              </span>
+                              {(v.hiddenGroups?.length || 0) > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => patchView(v.id, { hiddenGroups: [] })}
+                                  className="text-[10.5px] text-[var(--accent)] hover:underline cursor-pointer outline-none"
+                                >
+                                  {isEn ? 'Show all' : 'Tümünü göster'}
+                                </button>
+                              )}
+                            </div>
+                            <div className="space-y-0.5 max-h-40 overflow-y-auto">
+                              {vBoardCols.map((col) => {
+                                const isHidden = v.hiddenGroups?.includes(col.value) ?? false;
+                                return (
+                                  <button
+                                    key={col.value}
+                                    type="button"
+                                    onClick={() => toggleBoardColumnHidden(v, col.value)}
+                                    className="w-full flex items-center justify-between gap-2 px-1.5 py-0.5 rounded hover:bg-[var(--vsc-hover)] text-[11px] cursor-pointer outline-none"
+                                  >
+                                    <span
+                                      className={`truncate ${
+                                        isHidden
+                                          ? 'text-[var(--text-muted)] line-through'
+                                          : 'text-[var(--text-primary)]'
+                                      }`}
+                                    >
+                                      {col.label}
+                                    </span>
+                                    {isHidden ? (
+                                      <EyeOff size={11} className="text-[var(--text-muted)] shrink-0" />
+                                    ) : (
+                                      <Eye size={11} className="text-[var(--accent)] shrink-0" />
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
+
+                    {v.type === 'calendar' && (
+                      <>
+                        {dateProps.length > 0 && (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[var(--text-secondary)] shrink-0">
+                              {isEn ? 'Date field' : 'Tarih alanı'}
+                            </span>
+                            <select
+                              value={v.dateProperty || dateProps[0]?.key || ''}
+                              onChange={(e) =>
+                                patchView(v.id, {
+                                  dateProperty: e.target.value || undefined,
+                                })
+                              }
+                              className="max-w-[120px] px-1.5 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[11px] text-[var(--text-primary)] outline-none cursor-pointer"
+                            >
+                              {dateProps.map((p) => (
+                                <option key={p.key} value={p.key}>
+                                  {p.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[var(--text-secondary)]">
+                            {isEn ? 'Calendar mode' : 'Takvim modu'}
+                          </span>
+                          <div className="inline-flex items-center rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-0.5 text-[10.5px]">
+                            {(['month', 'week', 'day'] as const).map((m) => (
+                              <button
+                                key={m}
+                                type="button"
+                                onClick={() => patchView(v.id, { calendarMode: m })}
+                                className={`px-1.5 py-0.5 rounded-[3px] cursor-pointer outline-none ${
+                                  (v.calendarMode || 'month') === m
+                                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                }`}
+                              >
+                                {m === 'month'
+                                  ? isEn
+                                    ? 'M'
+                                    : 'Ay'
+                                  : m === 'week'
+                                    ? isEn
+                                      ? 'W'
+                                      : 'Hf'
+                                    : isEn
+                                      ? 'D'
+                                      : 'Gn'}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </>
+                    )}
+
+                    {base.properties.length > 0 && (
+                      <div className="pt-1.5 border-t border-[var(--vsc-border)]/60 space-y-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] block">
+                          {isEn ? 'Visible Fields' : 'Görünür Alanlar'}
+                        </span>
+                        <div className="flex flex-wrap gap-1">
+                          {base.properties.map((prop) => {
+                            const hidden = v.hiddenProperties.includes(prop.key);
+                            return (
+                              <button
+                                key={prop.key}
+                                type="button"
+                                onClick={() => togglePropertyHiddenForView(v, prop.key)}
+                                className={`px-1.5 py-0.5 rounded text-[10.5px] border transition cursor-pointer outline-none ${
+                                  hidden
+                                    ? 'border-[var(--vsc-border)] text-[var(--text-muted)] line-through opacity-65'
+                                    : 'border-[var(--accent)]/40 bg-[var(--accent-soft)]/40 text-[var(--text-primary)]'
+                                }`}
+                              >
+                                {prop.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {hasManualOrder && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          patchView(v.id, {
+                            tableRowOrder: undefined,
+                            boardCardOrder: undefined,
+                          })
+                        }
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-2 py-1 rounded border border-[var(--vsc-border)] hover:border-[var(--accent)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none transition"
+                      >
+                        <RotateCcw size={11} />
+                        <span>{isEn ? 'Reset manual order' : 'Manuel sırayı sıfırla'}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>
       </div>
-
-      {/* Active View Detailed Edit Options */}
-      {activeView && canEdit && (
-        <div className="p-3 space-y-2.5">
-          <h3 className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center gap-1.5">
-            <SlidersHorizontal size={11.5} className="text-[var(--accent)]" />
-            <span>{isEn ? 'View Options' : 'Görünüm Ayarları'}</span>
-          </h3>
-
-          <div className="space-y-1.5 text-xs">
-            <label className="flex items-center justify-between gap-2 px-1 py-0.5 cursor-pointer select-none">
-              <span className="text-[var(--text-secondary)]">
-                {isEn ? 'Show page icon' : 'Sayfa ikonunu göster'}
-              </span>
-              <input
-                type="checkbox"
-                checked={activeView.showPageIcon !== false}
-                onChange={(e) => patchActiveView({ showPageIcon: e.target.checked })}
-                className="accent-[var(--accent)] cursor-pointer"
-              />
-            </label>
-
-            {(activeView.type === 'table' || activeView.type === 'list') && (
-              <label className="flex items-center justify-between gap-2 px-1 py-0.5 cursor-pointer select-none">
-                <span className="text-[var(--text-secondary)]">
-                  {isEn ? 'Wrap title' : 'Başlığı satıra sığdır'}
-                </span>
-                <input
-                  type="checkbox"
-                  checked={Boolean(activeView.wrapTitle)}
-                  onChange={(e) => patchActiveView({ wrapTitle: e.target.checked })}
-                  className="accent-[var(--accent)] cursor-pointer"
-                />
-              </label>
-            )}
-
-            {activeView.type === 'board' && (
-              <>
-                <label className="flex items-center justify-between gap-2 px-1 py-0.5 cursor-pointer select-none">
-                  <span className="text-[var(--text-secondary)]">
-                    {isEn ? 'Card cover preview' : 'Kart kapak önizlemesi'}
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={activeView.cardPreview === 'cover'}
-                    onChange={(e) =>
-                      patchActiveView({
-                        cardPreview: e.target.checked ? 'cover' : 'none',
-                      })
-                    }
-                    className="accent-[var(--accent)] cursor-pointer"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between gap-2 px-1 py-0.5 cursor-pointer select-none">
-                  <span className="text-[var(--text-secondary)]">
-                    {isEn ? 'Hide empty groups' : 'Boş grupları gizle'}
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(activeView.hideEmptyGroups)}
-                    onChange={(e) =>
-                      patchActiveView({ hideEmptyGroups: e.target.checked })
-                    }
-                    className="accent-[var(--accent)] cursor-pointer"
-                  />
-                </label>
-              </>
-            )}
-
-            {activeView.type === 'calendar' && (
-              <div className="flex items-center justify-between gap-2 px-1 py-0.5">
-                <span className="text-[var(--text-secondary)]">
-                  {isEn ? 'Calendar mode' : 'Takvim modu'}
-                </span>
-                <div className="inline-flex items-center rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-0.5 text-[10.5px]">
-                  {(['month', 'week', 'day'] as const).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => patchActiveView({ calendarMode: m })}
-                      className={`px-1.5 py-0.5 rounded-[3px] cursor-pointer outline-none ${
-                        (activeView.calendarMode || 'month') === m
-                          ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
-                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {m === 'month'
-                        ? isEn
-                          ? 'M'
-                          : 'Ay'
-                        : m === 'week'
-                          ? isEn
-                            ? 'W'
-                            : 'Hf'
-                          : isEn
-                            ? 'D'
-                            : 'Gn'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {activeView.type === 'board' && boardColumns.length > 0 && (
-            <div className="pt-2 border-t border-[var(--vsc-border)]/70 space-y-1">
-              <div className="flex items-center justify-between px-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                  {isEn ? 'Board Columns' : 'Pano Sütunları'}
-                </span>
-                {(activeView.hiddenGroups?.length || 0) > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => patchActiveView({ hiddenGroups: [] })}
-                    className="text-[10.5px] text-[var(--accent)] hover:underline cursor-pointer outline-none"
-                  >
-                    {isEn ? 'Show all' : 'Tümünü göster'}
-                  </button>
-                )}
-              </div>
-              <div className="space-y-0.5 max-h-48 overflow-y-auto">
-                {boardColumns.map((col) => {
-                  const isHidden = activeView.hiddenGroups?.includes(col.value) ?? false;
-                  return (
-                    <button
-                      key={col.value}
-                      type="button"
-                      onClick={() => toggleBoardColumnHidden(col.value)}
-                      className="w-full flex items-center justify-between gap-2 px-2 py-1 rounded hover:bg-[var(--vsc-hover)] text-xs cursor-pointer outline-none"
-                    >
-                      <span
-                        className={`truncate ${
-                          isHidden
-                            ? 'text-[var(--text-muted)] line-through'
-                            : 'text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {col.label}
-                      </span>
-                      {isHidden ? (
-                        <EyeOff size={12} className="text-[var(--text-muted)] shrink-0" />
-                      ) : (
-                        <Eye size={12} className="text-[var(--accent)] shrink-0" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {((activeView.tableRowOrder && activeView.tableRowOrder.length > 0) ||
-            (activeView.boardCardOrder &&
-              Object.keys(activeView.boardCardOrder).length > 0)) && (
-            <button
-              type="button"
-              onClick={() =>
-                patchActiveView({
-                  tableRowOrder: undefined,
-                  boardCardOrder: undefined,
-                })
-              }
-              className="w-full inline-flex items-center justify-center gap-1.5 px-2 py-1 rounded border border-[var(--vsc-border)] hover:border-[var(--accent)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none transition"
-            >
-              <RotateCcw size={11} />
-              <span>{isEn ? 'Reset manual order' : 'Manuel sırayı sıfırla'}</span>
-            </button>
-          )}
-        </div>
-      )}
 
       {/* Properties Schema */}
       <div className="p-3">
