@@ -212,11 +212,19 @@ export const BaseDropdownSelect: React.FC<{
             : 'bg-transparent hover:bg-[var(--kalem-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
         } ${triggerClassName}`}
       >
-        {icon && <span className="shrink-0 opacity-80">{icon}</span>}
-        {!iconOnly && (
+        {iconOnly ? (
+          (icon ?? selected?.icon) && (
+            <span className="shrink-0 opacity-80">{icon ?? selected?.icon}</span>
+          )
+        ) : (
           <>
-            <span className="truncate">
-              {prefix && selected?.value ? `${prefix}: ${selected.label}` : selected?.label || placeholder || value}
+            <span className="inline-flex items-center gap-1.5 min-w-0">
+              {(icon ?? selected?.icon) && (
+                <span className="shrink-0 opacity-80">{icon ?? selected?.icon}</span>
+              )}
+              <span className="truncate">
+                {prefix && selected?.value ? `${prefix}: ${selected.label}` : selected?.label || placeholder || value}
+              </span>
             </span>
             <ChevronDown
               size={11}

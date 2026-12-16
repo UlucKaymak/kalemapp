@@ -101,11 +101,10 @@ export function getColorableBaseProps(base: BaseConfig): BasePropertyDef[] {
   return base.properties.filter((p) => COLORABLE_TYPES.has(p.type));
 }
 
-export function getDefaultRuleForBase(base: BaseConfig): GraphBaseRule {
-  const hasRelation = base.properties.some((p) => p.type === 'relation');
+export function getDefaultRuleForBase(_base: BaseConfig): GraphBaseRule {
   return {
-    connectBy: hasRelation ? 'relations' : 'none',
-    colorBy: 'none',
+    connectBy: 'base_hub',
+    colorBy: 'base',
   };
 }
 
