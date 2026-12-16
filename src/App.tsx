@@ -481,7 +481,17 @@ export const App: React.FC = () => {
           ? [profile.homeNoteId]
           : [];
     if (rawList.length === 0) return [];
-    const existingIds = new Set(vault.notes.map((n) => n.id));
+    const existingIds = new Set<string>();
+    for (const n of vault.notes) existingIds.add(n.id);
+    for (const b of vault.bases) existingIds.add(b.id);
+    for (const c of vault.canvases) existingIds.add(c.id);
+    const collectTreeIds = (nodes: typeof vault.tree) => {
+      for (const node of nodes) {
+        existingIds.add(node.id);
+        if (node.children?.length) collectTreeIds(node.children);
+      }
+    };
+    collectTreeIds(vault.tree);
     return rawList.filter((id) => existingIds.has(id));
   }, [vault, vaultProfiles]);
   const favoriteNoteIdsRef = useRef<string[]>([]);
@@ -976,15 +986,20 @@ export const App: React.FC = () => {
     [client, openTabInGroup]
   );
 
-  // Open a Note in Kalem Side Peek (right drawer, without leaving current page/Base)
+  // Open a Note in Kalem Side Peek (right drawer, without leaving current page/Base).
+  // Cmd/Ctrl+Click opens the page in a full tab instead (matching Notion's modifier behavior).
   const openPeekNote = useCallback(
-    async (noteId: string) => {
+    async (noteId: string, e?: React.MouseEvent) => {
+      if (e?.metaKey || e?.ctrlKey) {
+        await openNote(noteId);
+        return;
+      }
       const doc = await client.readNote(noteId);
       if (!doc) return;
       setLoadedNotes((prev) => ({ ...prev, [doc.id]: doc }));
       setPeekNoteId(doc.id);
     },
-    [client]
+    [client, openNote]
   );
 
   // Open a Canvas (.canvas) in a VS Code Tab
@@ -5392,7 +5407,7 @@ export const App: React.FC = () => {
                     onSetInkActive={setPrimaryInkActive}
                     onSave={handleSaveCanvas}
                     onRename={handleRenameCanvas}
-                    onOpenNote={openPeekNote}
+                    onOpenNote={openNote}
                     onOpenBase={openDatabase}
                     onTurnIntoPage={handleNavigateWikilink}
                     onUpdateNoteFrontmatter={handleUpdateRecordFrontmatter}
@@ -5780,7 +5795,7 @@ export const App: React.FC = () => {
                           onSetInkActive={setSplitInkActive}
                           onSave={handleSaveCanvas}
                           onRename={handleRenameCanvas}
-                          onOpenNote={openPeekNote}
+                          onOpenNote={openNote}
                           onOpenBase={openDatabase}
                           onTurnIntoPage={handleNavigateWikilink}
                           onUpdateNoteFrontmatter={handleUpdateRecordFrontmatter}

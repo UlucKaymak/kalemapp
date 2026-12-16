@@ -27,9 +27,9 @@ last_edited_by: uluckaymak
 
 ### Page (Seçim & Yazım Temelleri)
 - [x] Rectangle select iyi çalışmıyor. feedback vermiyor yeterince. blockların backgroundları değişsin seçili olduklarına dair feedback olarak. *(`NoteEditor.tsx` & `terracotta.css` — `data-block-selected`, `52e5419`)*
-- [ ] Cover image butonlarına hover edemeden yok oluyorlar.
-- [ ] Her ilk basılan sayfa sideview'da açılıyor. Bunu notion nasıl yapıyor bakalım.
-- [ ] Favorilere klasörler eklenemiyor.
+- [x] Cover image butonlarına hover edemeden yok oluyorlar. *(`NoteEditor.tsx` — `z-20` + `-mt-[48px]` `pointer-events-none` düzeltmesi)*
+- [x] Her ilk basılan sayfa sideview'da açılıyor. Bunu notion nasıl yapıyor bakalım. *(`App.tsx` — `CanvasView` tam sayfa açar, `openPeekNote` `Cmd/Ctrl+Click` ile tam sekme açar)*
+- [x] Favorilere klasörler eklenemiyor. *(`App.tsx` — `favoriteNoteIds` artık `vault.tree` içindeki klasör/base/canvas/dosya ID'lerini koruyor)*
 - [ ] Page içerisindeki yazı yazma rahatlığına bakılacak.
 
 ---

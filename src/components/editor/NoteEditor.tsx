@@ -3971,7 +3971,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
                   onMouseDown={(e) => e.stopPropagation()}
-                  className={`absolute bottom-3 right-5 flex flex-col items-end gap-1 max-w-[min(85%,560px)] transition ${
+                  className={`absolute bottom-3 right-5 z-20 flex flex-col items-end gap-1 max-w-[min(85%,560px)] transition ${
                     repositioningCover || coverHeightDraft !== null
                       ? 'opacity-100'
                       : 'opacity-0 group-hover/cover:opacity-100'
@@ -4184,7 +4184,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       : 74;
 
                 const headerControls = (
-                  <div className="flex items-center gap-0.5 h-6 text-[11.5px] leading-none text-[var(--text-muted)] opacity-0 group-hover/header:opacity-100 focus-within:opacity-100 transition-opacity">
+                  <div className="w-fit flex items-center gap-0.5 h-6 text-[11.5px] leading-none text-[var(--text-muted)] opacity-0 group-hover/header:opacity-100 focus-within:opacity-100 transition-opacity pointer-events-auto">
                     <button
                       type="button"
                       onClick={() => {
@@ -4245,8 +4245,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       className={`relative z-10 ${
                         frontmatter.cover
                           ? compact
-                            ? '-mt-[36px]'
-                            : '-mt-[48px]'
+                            ? '-mt-[36px] pointer-events-none'
+                            : '-mt-[48px] pointer-events-none'
                           : ''
                       }`}
                     >
@@ -4257,7 +4257,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           setShowCoverPicker(false);
                         }}
                         style={{ width: heroBoxSize, height: heroBoxSize }}
-                        className="rounded-lg bg-transparent hover:bg-[var(--kalem-hover)]/45 transition cursor-pointer select-none inline-flex items-center justify-center text-[var(--text-primary)] overflow-hidden shrink-0"
+                        className="pointer-events-auto rounded-lg bg-transparent hover:bg-[var(--kalem-hover)]/45 transition cursor-pointer select-none inline-flex items-center justify-center text-[var(--text-primary)] overflow-hidden shrink-0"
                         title={isEn ? 'Change icon' : 'İkonu değiştir'}
                       >
                         <AppIcon
