@@ -169,9 +169,12 @@ created: ${created}
 coverPosition: 50
 ---
 
-Kalemlique'e hoş geldin!
+**Kalemlique**'i kullandığın için teşekkürler <3
 
-Buradaki her şey doğrudan kendi diskinde yaşar: notların \`.md\`, veritabanların \`.base\`, çalışma tahtaların \`.canvas\`. İnternet olmasa da her şey tam hızında çalışır.
+Buradaki her şey kendi diskinde yaşar:  
+notların \`.md\`,  
+veritabanların \`.base\`,  
+tahtaların ise \`.canvas\` olarak.
 
 ## Nereden başlamalı?
 
@@ -572,9 +575,12 @@ created: ${created}
 coverPosition: 50
 ---
 
-Welcome to **Kalemlique**!
+Thanks for using **Kalemlique** <3
 
-Everything here lives right on your disk: notes as \`.md\`, databases as \`.base\`, and boards as \`.canvas\`. Even offline, everything stays fast and yours.
+Everything here lives on your disk:  
+notes as \`.md\`,  
+databases as \`.base\`,  
+and boards as \`.canvas\`.
 
 ## Where to start
 
