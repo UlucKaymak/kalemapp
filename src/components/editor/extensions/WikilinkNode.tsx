@@ -10,6 +10,7 @@ import {
   findMemberForNote,
   parseWikilinkInner,
   resolveBaseByTarget,
+  resolveCanvasByTarget,
   resolveNoteByTarget,
 } from '@shared/frontmatter';
 import { isMembersBaseSource } from '@shared/membersBase';
@@ -35,7 +36,8 @@ declare module '@tiptap/core' {
 }
 
 const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
-  const { notes, bases, membersBase, members, onOpenMemberPage } = useWorkspace();
+  const { notes, bases, canvases = [], membersBase, members, onOpenMemberPage } =
+    useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const rawTarget = decodeHtmlEntities(String(node.attrs.target || ''));
@@ -79,7 +81,11 @@ const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
     (membersBase && isMembersBaseSource(target, membersBase)
       ? membersBase
       : undefined) || resolveBaseByTarget(bases, target);
-  const resolvedNote = resolvedBase ? undefined : resolveNoteByTarget(notes, target);
+  const resolvedCanvas = resolvedBase
+    ? undefined
+    : resolveCanvasByTarget(canvases, target);
+  const resolvedNote =
+    resolvedBase || resolvedCanvas ? undefined : resolveNoteByTarget(notes, target);
   const matchedMember =
     resolvedBase || heading
       ? undefined
@@ -112,8 +118,12 @@ const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
     );
   }
 
-  const resolved = resolvedBase || resolvedNote;
-  const baseTitle = resolvedBase?.name || resolvedNote?.title || target;
+  const resolved = resolvedBase || resolvedCanvas || resolvedNote;
+  const baseTitle =
+    resolvedBase?.name ||
+    (resolvedCanvas ? resolvedCanvas.name.replace(/\.canvas$/i, '') : undefined) ||
+    resolvedNote?.title ||
+    target;
   const hasCustomLabel = Boolean(label && label !== target && label !== fullTarget);
   const displayTitle = hasCustomLabel
     ? label
@@ -121,7 +131,7 @@ const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
       ? `${baseTitle} › ${heading}`
       : baseTitle;
 
-  const icon = resolvedBase?.icon || resolvedNote?.icon;
+  const icon = resolvedBase?.icon || (resolvedCanvas ? 'layers' : resolvedNote?.icon);
 
   const handleClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -146,11 +156,15 @@ const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
             ? isEn
               ? `Open Base: ${resolvedBase.name}`
               : `Base'i aç: ${resolvedBase.name}`
-            : resolvedNote
-              ? resolvedNote.path
-              : isEn
-                ? `Create new page: ${target}`
-                : `Yeni sayfa oluştur: ${target}`
+            : resolvedCanvas
+              ? isEn
+                ? `Open Canvas: ${resolvedCanvas.name.replace(/\.canvas$/i, '')}`
+                : `Canvas'ı aç: ${resolvedCanvas.name.replace(/\.canvas$/i, '')}`
+              : resolvedNote
+                ? resolvedNote.path
+                : isEn
+                  ? `Create new page: ${target}`
+                  : `Yeni sayfa oluştur: ${target}`
       }
       className={`terracota-wikilink ${resolved ? '' : 'terracota-wikilink-unresolved'}`}
       contentEditable={false}
@@ -161,7 +175,9 @@ const WikilinkView: React.FC<NodeViewProps> = ({ node, extension }) => {
         ) : (
           <AppIcon
             icon={icon}
-            fallback={resolvedBase ? 'database' : 'file-text'}
+            fallback={
+              resolvedBase ? 'database' : resolvedCanvas ? 'layers' : 'file-text'
+            }
             size={13}
           />
         )}

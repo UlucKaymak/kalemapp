@@ -59,6 +59,7 @@ import {
   linkFirstUnlinkedMention,
   normalizeNoteMatchKey,
   resolveBaseByTarget,
+  resolveCanvasByTarget,
   resolveMemberNote,
   resolveNoteByTarget,
   toggleMarkdownTaskAtLine,
@@ -2998,6 +2999,12 @@ export const App: React.FC = () => {
         return;
       }
 
+      const foundCanvas = resolveCanvasByTarget(vault.canvases, lookupTarget);
+      if (foundCanvas) {
+        openCanvas(foundCanvas.id);
+        return;
+      }
+
       const found = resolveNoteByTarget(vault.notes, lookupTarget);
       if (found) {
         await openNote(found.id);
@@ -3027,6 +3034,12 @@ export const App: React.FC = () => {
         return;
       }
 
+      const freshCanvas = resolveCanvasByTarget(freshVault.canvases, lookupTarget);
+      if (freshCanvas) {
+        openCanvas(freshCanvas.id);
+        return;
+      }
+
       const freshNote = resolveNoteByTarget(freshVault.notes, lookupTarget);
       if (freshNote) {
         await openNote(freshNote.id);
@@ -3038,7 +3051,15 @@ export const App: React.FC = () => {
       if (!createTitle) return;
       await handleCreateNote('', createTitle);
     },
-    [vault, client, openDatabase, openNote, handleCreateNote, handleOpenMemberPage]
+    [
+      vault,
+      client,
+      openDatabase,
+      openCanvas,
+      openNote,
+      handleCreateNote,
+      handleOpenMemberPage,
+    ]
   );
 
   const syncMainViewFoldersForNote = useCallback(
@@ -5025,6 +5046,7 @@ export const App: React.FC = () => {
   const workspaceCtxValue = useMemo(
     () => ({
       bases: vault?.bases || [],
+      canvases: vault?.canvases || [],
       membersBase: effectiveMembersBase,
       notes: vault?.notes || [],
       folders: vaultFolders,

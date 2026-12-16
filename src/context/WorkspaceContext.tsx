@@ -2,6 +2,7 @@ import React, { createContext, useContext } from 'react';
 import type {
   AssetPickKind,
   BaseConfig,
+  CanvasSummary,
   LinkPreviewData,
   MemberProfile,
   NoteFrontmatter,
@@ -19,6 +20,7 @@ export interface TeamspaceCollabContext {
 
 export interface WorkspaceContextValue {
   bases: BaseConfig[];
+  canvases?: CanvasSummary[];
   membersBase?: BaseConfig;
   notes: NoteSummary[];
   folders?: string[];

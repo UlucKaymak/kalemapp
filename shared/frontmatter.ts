@@ -304,6 +304,32 @@ export function resolveBaseByTarget<T extends Pick<BaseConfig, 'id' | 'name'>>(
   });
 }
 
+export function resolveCanvasByTarget<
+  T extends { id: string; name: string; path?: string },
+>(canvases: T[], target: string): T | undefined {
+  const key = normalizeNoteMatchKey(target);
+  if (!key) return undefined;
+  const keyNoExt = key.replace(/\.canvas$/i, '');
+  return canvases.find((c) => {
+    const candidates = [
+      normalizeNoteMatchKey(c.id),
+      normalizeNoteMatchKey(c.id.replace(/\.canvas$/i, '')),
+      normalizeNoteMatchKey(c.name),
+      normalizeNoteMatchKey(c.name.replace(/\.canvas$/i, '')),
+    ];
+    if (c.path) {
+      candidates.push(
+        normalizeNoteMatchKey(c.path),
+        normalizeNoteMatchKey(c.path.replace(/\.canvas$/i, ''))
+      );
+    }
+    return (
+      candidates.includes(key) ||
+      (keyNoExt !== '' && candidates.includes(keyNoExt))
+    );
+  });
+}
+
 const FRONTMATTER_REGEX = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 
 function normalizeYamlValue(val: unknown): FrontmatterValue {
