@@ -460,6 +460,13 @@ export function normalizeBaseConfig(
             ),
           }
         : {}),
+      ...(v.boardCardOrder && typeof v.boardCardOrder === 'object'
+        ? { boardCardOrder: v.boardCardOrder }
+        : {}),
+      ...(v.cardPreview === 'cover' ? { cardPreview: 'cover' as const } : {}),
+      ...(v.calendarMode === 'week' || v.calendarMode === 'day'
+        ? { calendarMode: v.calendarMode }
+        : {}),
     }));
   } else {
     const legacyDefault: BaseViewType =

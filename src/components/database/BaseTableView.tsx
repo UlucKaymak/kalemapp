@@ -365,8 +365,15 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   );
 
   const handleTableKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const tag = (e.target as HTMLElement | null)?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    const targetEl = e.target as HTMLElement | null;
+    const tag = targetEl?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+      if (e.key === 'Escape') {
+        targetEl?.blur();
+        e.currentTarget.focus();
+      }
+      return;
+    }
     if (activeEditingId) return;
 
     if (e.key === 'Escape') {
@@ -380,6 +387,62 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     }
 
     if (records.length === 0) return;
+
+    // Spreadsheet-style cell navigation when a <td> or inner button is focused
+    const activeTd = targetEl?.closest('td') as HTMLTableCellElement | null;
+    const activeTr = activeTd?.closest('tr') as HTMLTableRowElement | null;
+    if (
+      activeTd &&
+      activeTr &&
+      (e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight' ||
+        e.key === 'Tab' ||
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown')
+    ) {
+      const cells = Array.from(activeTr.cells);
+      const colIdx = cells.indexOf(activeTd);
+      if (e.key === 'ArrowLeft' || (e.key === 'Tab' && e.shiftKey)) {
+        if (colIdx > 0) {
+          e.preventDefault();
+          const prevTd = cells[colIdx - 1];
+          prevTd.setAttribute('tabindex', '-1');
+          prevTd.focus();
+          return;
+        }
+      } else if (e.key === 'ArrowRight' || (e.key === 'Tab' && !e.shiftKey)) {
+        if (colIdx >= 0 && colIdx < cells.length - 1) {
+          e.preventDefault();
+          const nextTd = cells[colIdx + 1];
+          nextTd.setAttribute('tabindex', '-1');
+          nextTd.focus();
+          return;
+        }
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        const tbody = activeTr.closest('tbody');
+        if (tbody) {
+          const rows = Array.from(tbody.querySelectorAll('tr')).filter(
+            (r) => r.cells.length > 1
+          );
+          const rowIdx = rows.indexOf(activeTr);
+          const nextRowIdx =
+            e.key === 'ArrowUp'
+              ? Math.max(0, rowIdx - 1)
+              : Math.min(rows.length - 1, rowIdx + 1);
+          const nextTr = rows[nextRowIdx];
+          if (nextTr && nextTr !== activeTr) {
+            e.preventDefault();
+            const targetTd = nextTr.cells[Math.min(colIdx, nextTr.cells.length - 1)];
+            targetTd?.setAttribute('tabindex', '-1');
+            targetTd?.focus();
+            const recId = nextTr.getAttribute('data-inline-base-record-id');
+            if (recId) setFocusedRowId(recId);
+            return;
+          }
+        }
+      }
+    }
+
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const idx = focusedRowId ? records.findIndex((r) => r.id === focusedRowId) : -1;
@@ -392,6 +455,19 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
             ? idx - 1
             : records.length - 1;
       setFocusedRowId(records[nextIdx].id);
+    } else if (e.key === 'Enter' && activeTd) {
+      const interactive = activeTd.querySelector<HTMLElement>(
+        'button, [role="button"], a'
+      );
+      if (interactive && interactive !== targetEl) {
+        e.preventDefault();
+        interactive.click();
+        return;
+      }
+      if (focusedRowId) {
+        e.preventDefault();
+        onOpenRecord(focusedRowId);
+      }
     } else if (e.key === 'Enter' && focusedRowId) {
       e.preventDefault();
       onOpenRecord(focusedRowId);

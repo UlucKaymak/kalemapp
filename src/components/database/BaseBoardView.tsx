@@ -36,10 +36,12 @@ import {
   CornerDownRight,
   Eye,
   EyeOff,
+  Image as ImageIcon,
   ListTree,
   Pencil,
   Plus,
 } from 'lucide-react';
+import { resolveHdCoverUrl } from '@/components/editor/metMuseumCovers';
 
 const UNASSIGNED_COL_KEY = '__unassigned__';
 const GROUP_COLORS = ['blue', 'sage', 'ochre', 'plum', 'terracotta', 'crimson'];
@@ -110,13 +112,16 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
   onUpdateBase,
   onChangeView,
 }) => {
-  const { onOpenNote: workspaceOpenNote } = useWorkspace();
+  const { onOpenNote: workspaceOpenNote, resolveAssetUrl } = useWorkspace();
   const { locale } = useI18n();
   const isEn = locale === 'en';
   const unassignedLabel = isEn ? 'Unassigned' : 'Atanmamış';
 
   const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
+  const [dragOverCardId, setDragOverCardId] = useState<string | null>(null);
+  const [draggedColValue, setDraggedColValue] = useState<string | null>(null);
+  const [focusedCardId, setFocusedCardId] = useState<string | null>(null);
   const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
   const [addingColumn, setAddingColumn] = useState(false);
   const [newColumnName, setNewColumnName] = useState('');
@@ -203,9 +208,10 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
 
   const columnsWithCards = useMemo(() => {
     if (!activeGroupProp) return [];
+    const orderMap = view.boardCardOrder || {};
     return allColumns.map((col) => {
       const isUnassigned = col.value === UNASSIGNED_COL_KEY;
-      const cards = records.filter((r) => {
+      const rawCards = records.filter((r) => {
         const raw = r.frontmatter[activeGroupProp.key];
         if (Array.isArray(raw)) {
           const list = toStringList(raw);
@@ -214,9 +220,21 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
         const val = raw ? String(raw) : UNASSIGNED_COL_KEY;
         return val === col.value;
       });
+      const colOrder = orderMap[col.value];
+      const cards =
+        colOrder && colOrder.length > 0
+          ? [...rawCards].sort((a, b) => {
+              const ia = colOrder.indexOf(a.id);
+              const ib = colOrder.indexOf(b.id);
+              if (ia === -1 && ib === -1) return 0;
+              if (ia === -1) return 1;
+              if (ib === -1) return -1;
+              return ia - ib;
+            })
+          : rawCards;
       return { col, isUnassigned, cards };
     });
-  }, [activeGroupProp, allColumns, records]);
+  }, [activeGroupProp, allColumns, records, view.boardCardOrder]);
 
   const hiddenEmptyCount = useMemo(
     () => columnsWithCards.filter((c) => c.cards.length === 0).length,
@@ -245,6 +263,62 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
       ? curr.filter((g) => g !== colValue)
       : [...curr, colValue];
     onChangeView({ hiddenGroups: next });
+  };
+
+  const persistCardOrderInCol = (
+    colValue: string,
+    draggedId: string,
+    targetCardId: string | null,
+    currentCardIds: string[]
+  ) => {
+    const baseIds = currentCardIds.filter((id) => id !== draggedId);
+    if (targetCardId && baseIds.includes(targetCardId)) {
+      const idx = baseIds.indexOf(targetCardId);
+      baseIds.splice(idx, 0, draggedId);
+    } else {
+      baseIds.push(draggedId);
+    }
+    onChangeView({
+      boardCardOrder: {
+        ...(view.boardCardOrder || {}),
+        [colValue]: baseIds,
+      },
+    });
+  };
+
+  const moveCardToColumn = async (
+    noteId: string,
+    targetColValue: string,
+    isUnassigned: boolean
+  ) => {
+    if (!activeGroupProp || readOnly) return;
+    const patchValue = isUnassigned
+      ? null
+      : activeGroupProp.type === 'multi_select'
+        ? [targetColValue]
+        : targetColValue;
+    await onUpdateNoteFrontmatter(noteId, {
+      [activeGroupProp.key]: patchValue,
+      ...(activeGroupProp.type === 'status'
+        ? {
+            done: isUnassigned
+              ? false
+              : isStatusOptionFinished(activeGroupProp.options, targetColValue),
+          }
+        : {}),
+    });
+  };
+
+  const handleReorderBoardColumn = (sourceVal: string, targetVal: string) => {
+    if (!activeGroupProp || readOnly || sourceVal === targetVal) return;
+    if (sourceVal === UNASSIGNED_COL_KEY || targetVal === UNASSIGNED_COL_KEY) return;
+    const opts = [...(activeGroupProp.options || [])];
+    const fromIdx = opts.findIndex((o) => o.value === sourceVal);
+    const toIdx = opts.findIndex((o) => o.value === targetVal);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const [moved] = opts.splice(fromIdx, 1);
+    opts.splice(toIdx, 0, moved);
+    handleUpdateOptions(activeGroupProp.key, opts);
   };
 
   const canAddGroupColumn =
@@ -349,8 +423,99 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
     ? base.properties.find((p) => p.key === editingPropAnchor.key) || null
     : null;
 
+  const handleBoardKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (activeEditingId) return;
+    const target = e.target as HTMLElement;
+    if (
+      target.tagName === 'INPUT' ||
+      target.tagName === 'TEXTAREA' ||
+      target.isContentEditable
+    ) {
+      return;
+    }
+    if (displayedColumns.length === 0) return;
+
+    const findCardPos = () => {
+      if (!focusedCardId) return null;
+      for (let ci = 0; ci < displayedColumns.length; ci += 1) {
+        const ri = displayedColumns[ci].cards.findIndex((c) => c.id === focusedCardId);
+        if (ri !== -1) return { ci, ri };
+      }
+      return null;
+    };
+
+    const pos = findCardPos();
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!pos) {
+        const firstNonEmpty = displayedColumns.find((c) => c.cards.length > 0);
+        if (firstNonEmpty) setFocusedCardId(firstNonEmpty.cards[0].id);
+        return;
+      }
+      const colCards = displayedColumns[pos.ci].cards;
+      const nextRi =
+        e.key === 'ArrowDown'
+          ? Math.min(colCards.length - 1, pos.ri + 1)
+          : Math.max(0, pos.ri - 1);
+      setFocusedCardId(colCards[nextRi].id);
+      return;
+    }
+
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      if (!pos) {
+        const firstNonEmpty = displayedColumns.find((c) => c.cards.length > 0);
+        if (firstNonEmpty) setFocusedCardId(firstNonEmpty.cards[0].id);
+        return;
+      }
+      const step = e.key === 'ArrowRight' ? 1 : -1;
+      for (let c = pos.ci + step; c >= 0 && c < displayedColumns.length; c += step) {
+        if (displayedColumns[c].cards.length > 0) {
+          const nextRi = Math.min(pos.ri, displayedColumns[c].cards.length - 1);
+          setFocusedCardId(displayedColumns[c].cards[nextRi].id);
+          return;
+        }
+      }
+      return;
+    }
+
+    if (!pos) return;
+    const focusedCard = displayedColumns[pos.ci].cards[pos.ri];
+    if (!focusedCard) return;
+
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      onOpenRecord(focusedCard.id);
+      return;
+    }
+
+    if ((e.key === 'e' || e.key === 'E') && canRenameRecord && onRenameRecord) {
+      e.preventDefault();
+      setEditingId(focusedCard.id);
+      return;
+    }
+
+    if ((e.key === ',' || e.key === '.') && !readOnly) {
+      e.preventDefault();
+      const targetCi = e.key === '.' ? pos.ci + 1 : pos.ci - 1;
+      if (targetCi >= 0 && targetCi < displayedColumns.length) {
+        const targetCol = displayedColumns[targetCi];
+        void moveCardToColumn(
+          focusedCard.id,
+          targetCol.col.value,
+          targetCol.isUnassigned
+        );
+      }
+    }
+  };
+
   return (
-    <div className="space-y-2">
+    <div
+      className="space-y-2 outline-none"
+      tabIndex={0}
+      onKeyDown={handleBoardKeyDown}
+    >
       <div
         className={`flex ${inline ? 'gap-2.5 pb-1' : 'gap-4 pb-4 min-h-full'} items-start overflow-x-auto`}
       >
@@ -362,7 +527,7 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
             <div
               key={col.value}
               onDragOver={(e) => {
-                if (readOnly || !draggedNoteId) return;
+                if (readOnly || (!draggedNoteId && !draggedColValue)) return;
                 e.preventDefault();
                 e.dataTransfer.dropEffect = 'move';
                 if (dragOverCol !== col.value) setDragOverCol(col.value);
@@ -375,25 +540,32 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
                 if (readOnly) return;
                 e.preventDefault();
                 setDragOverCol(null);
+                setDragOverCardId(null);
+
+                if (draggedColValue) {
+                  handleReorderBoardColumn(draggedColValue, col.value);
+                  setDraggedColValue(null);
+                  return;
+                }
+
                 const noteId =
-                  draggedNoteId || e.dataTransfer.getData('text/kalem-board-card') || e.dataTransfer.getData('text/plain');
+                  draggedNoteId ||
+                  e.dataTransfer.getData('text/kalem-board-card') ||
+                  e.dataTransfer.getData('text/plain');
                 setDraggedNoteId(null);
                 if (!noteId) return;
-                const patchValue = isUnassigned
-                  ? null
-                  : activeGroupProp.type === 'multi_select'
-                    ? [col.value]
-                    : col.value;
-                await onUpdateNoteFrontmatter(noteId, {
-                  [activeGroupProp.key]: patchValue,
-                  ...(activeGroupProp.type === 'status'
-                    ? {
-                        done: isUnassigned
-                          ? false
-                          : isStatusOptionFinished(activeGroupProp.options, col.value),
-                      }
-                    : {}),
-                });
+
+                persistCardOrderInCol(
+                  col.value,
+                  noteId,
+                  dragOverCardId,
+                  cards.map((c) => c.id)
+                );
+
+                const alreadyInCol = cards.some((c) => c.id === noteId);
+                if (!alreadyInCol) {
+                  await moveCardToColumn(noteId, col.value, isUnassigned);
+                }
               }}
               className={`group/col ${
                 inline ? 'w-[238px] p-2 rounded-lg' : 'w-[276px] p-2.5 rounded-md'
@@ -403,7 +575,22 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
                   : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55'
               }`}
             >
-              <div className="flex items-center justify-between px-1 mb-2">
+              <div
+                draggable={canAddGroupColumn && !isUnassigned}
+                onDragStart={(e) => {
+                  if (!canAddGroupColumn || isUnassigned) return;
+                  e.stopPropagation();
+                  setDraggedColValue(col.value);
+                  e.dataTransfer.effectAllowed = 'move';
+                }}
+                onDragEnd={() => {
+                  setDraggedColValue(null);
+                  setDragOverCol(null);
+                }}
+                className={`flex items-center justify-between px-1 mb-2 ${
+                  canAddGroupColumn && !isUnassigned ? 'cursor-grab active:cursor-grabbing' : ''
+                }`}
+              >
                 <span
                   className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)]/80 bg-[var(--vsc-elevated)] text-[var(--text-primary)] font-medium ${
                     inline ? 'text-[11px]' : 'text-xs'
@@ -450,6 +637,15 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
                   const isCardSubExpanded = Boolean(expandedCards[card.id]);
                   const isEditingCard = canRenameRecord && activeEditingId === card.id;
                   const displayProps = cardProps.filter((p) => hasDisplayValue(card, p));
+                  const coverVal =
+                    view.cardPreview === 'cover'
+                      ? String(card.cover || card.frontmatter.cover || '').trim()
+                      : '';
+                  const isImgCover =
+                    Boolean(coverVal) &&
+                    (coverVal.includes('/') ||
+                      coverVal.startsWith('http') ||
+                      coverVal.startsWith('data:'));
 
                   return (
                     <div
@@ -459,17 +655,25 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
                       draggable={!readOnly && !isEditingCard}
                       onDragStart={(e) => {
                         if (readOnly || isEditingCard) return;
+                        e.stopPropagation();
                         setDraggedNoteId(card.id);
                         e.dataTransfer.setData('text/kalem-board-card', card.id);
                         e.dataTransfer.setData('text/plain', card.id);
                         e.dataTransfer.effectAllowed = 'move';
                       }}
+                      onDragOver={(e) => {
+                        if (readOnly || !draggedNoteId || draggedNoteId === card.id) return;
+                        e.preventDefault();
+                        setDragOverCardId(card.id);
+                      }}
                       onDragEnd={() => {
                         setDraggedNoteId(null);
                         setDragOverCol(null);
+                        setDragOverCardId(null);
                       }}
                       onClick={(e) => {
                         if (isEditingCard) return;
+                        setFocusedCardId(card.id);
                         onOpenRecord(card.id, e);
                       }}
                       onContextMenu={(e) => {
@@ -484,12 +688,32 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
                       className={`rounded-lg border bg-[var(--vsc-elevated)] ${
                         inline ? 'p-2.5' : 'p-3'
                       } hover:border-[var(--accent)] transition cursor-pointer group/card ${
-                        recordMenuTarget?.record.id === card.id
-                          ? 'border-[var(--accent)]'
+                        recordMenuTarget?.record.id === card.id || focusedCardId === card.id
+                          ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/40'
                           : 'border-[var(--vsc-border)]'
+                      } ${
+                        dragOverCardId === card.id && draggedNoteId !== card.id
+                          ? 'border-t-2 border-t-[var(--accent)]'
+                          : ''
                       } ${draggedNoteId === card.id ? 'opacity-45' : ''}`}
                       style={{ boxShadow: 'var(--shadow-sm)' }}
                     >
+                      {coverVal && (
+                        <div
+                          className={`-mx-2.5 -mt-2.5 mb-2 h-24 overflow-hidden rounded-t-lg border-b border-[var(--vsc-border)] ${
+                            !isImgCover ? `cover-${coverVal}` : 'bg-[var(--vsc-sidebar-bg)]'
+                          }`}
+                        >
+                          {isImgCover && (
+                            <img
+                              src={resolveHdCoverUrl(resolveAssetUrl(coverVal))}
+                              alt=""
+                              draggable={false}
+                              className="w-full h-full object-cover"
+                            />
+                          )}
+                        </div>
+                      )}
                       {cardParent && (
                         <button
                           type="button"
@@ -822,6 +1046,27 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
                   : isEn
                     ? `Hide empty (${hiddenEmptyCount})`
                     : `Boşları gizle (${hiddenEmptyCount})`}
+              </span>
+            </button>
+          )}
+
+          {columnsWithCards.length > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                onChangeView({
+                  cardPreview: view.cardPreview === 'cover' ? 'none' : 'cover',
+                })
+              }
+              className={`w-full py-1.5 px-2.5 rounded-md border text-[11px] flex items-center gap-1.5 transition cursor-pointer outline-none ${
+                view.cardPreview === 'cover'
+                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/45 hover:bg-[var(--kalem-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <ImageIcon size={12} />
+              <span className="truncate">
+                {isEn ? 'Card cover' : 'Kart kapağı'}
               </span>
             </button>
           )}

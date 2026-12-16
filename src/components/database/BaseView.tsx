@@ -3,6 +3,7 @@ import { useDismissable } from '@/hooks/useDismissable';
 import type {
   BaseConfig,
   BaseOption,
+  BaseRecordTemplate,
   BaseViewConfig,
   NoteFrontmatter,
   NoteSummary,
@@ -47,8 +48,10 @@ import { useContextMenu, type ContextMenuItem } from '@/context/ContextMenuConte
 import { useI18n } from '@/lib/i18n';
 import { INK_OVERLAY_ENABLED } from '@/lib/featureFlags';
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  FileText,
   Folder,
   GripVertical,
   Image as ImageIcon,
@@ -58,6 +61,7 @@ import {
   Search,
   Settings,
   Smile,
+  Trash2,
 } from 'lucide-react';
 
 interface BaseViewProps {
@@ -123,6 +127,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const sourceContainerRef = useRef<HTMLDivElement | null>(null);
   const [rawYaml, setRawYaml] = useState<string>(() => serializeBaseFileContent(base));
   const [sourceError, setSourceError] = useState<string | null>(null);
+  const [showTemplateMenu, setShowTemplateMenu] = useState(false);
+  const [creatingTemplate, setCreatingTemplate] = useState(false);
+  const [newTemplateName, setNewTemplateName] = useState('');
   const sourceSaveTimerRef = useRef<number | null>(null);
   const pendingSourceSaveRef = useRef<(() => Promise<void>) | null>(null);
   const lastLocalSourceEditRef = useRef<number>(0);
@@ -1159,14 +1166,125 @@ export const BaseView: React.FC<BaseViewProps> = ({
                       </div>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={() => handleQuickAdd()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-semibold transition cursor-pointer outline-none"
-                    >
-                      <Plus size={14} />
-                      {isEn ? 'New Note' : 'Yeni Not'}
-                    </button>
+                    <div className="relative inline-flex items-center">
+                      <button
+                        type="button"
+                        onClick={() => handleQuickAdd()}
+                        className="inline-flex items-center gap-1.5 pl-3 pr-2 py-1.5 rounded-l-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-semibold transition cursor-pointer outline-none"
+                      >
+                        <Plus size={14} />
+                        {isEn ? 'New Note' : 'Yeni Not'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowTemplateMenu((v) => !v)}
+                        title={isEn ? 'Record templates' : 'Kayıt şablonları'}
+                        className="px-1.5 py-1.5 rounded-r-md border-l border-black/15 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs transition cursor-pointer outline-none"
+                      >
+                        <ChevronDown size={13} />
+                      </button>
+
+                      {showTemplateMenu && (
+                        <div
+                          style={{ boxShadow: 'var(--shadow-lg)' }}
+                          className="absolute right-0 top-full mt-1.5 w-60 p-1.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs z-40 space-y-1"
+                        >
+                          <div className="px-2 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                            {isEn ? 'Templates' : 'Şablonlar'}
+                          </div>
+                          {(base.recordTemplates || []).length === 0 ? (
+                            <div className="px-2 py-1.5 text-[11px] text-[var(--text-muted)]">
+                              {isEn ? 'No templates yet' : 'Henüz şablon yok'}
+                            </div>
+                          ) : (
+                            (base.recordTemplates || []).map((tpl) => (
+                              <div
+                                key={tpl.id}
+                                className="group/tpl flex items-center justify-between gap-1 px-1.5 py-1 rounded hover:bg-[var(--vsc-hover)]"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setShowTemplateMenu(false);
+                                    void handleQuickAdd(tpl.frontmatter, tpl.name);
+                                  }}
+                                  className="flex-1 min-w-0 flex items-center gap-1.5 text-left text-[var(--text-primary)] cursor-pointer outline-none"
+                                >
+                                  <FileText size={12} className="shrink-0 text-[var(--accent)]" />
+                                  <span className="truncate">{tpl.name}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nextTemplates = (base.recordTemplates || []).filter(
+                                      (t) => t.id !== tpl.id
+                                    );
+                                    onUpdateBaseConfig({
+                                      ...base,
+                                      recordTemplates: nextTemplates,
+                                    });
+                                  }}
+                                  title={isEn ? 'Delete template' : 'Şablonu sil'}
+                                  className="opacity-0 group-hover/tpl:opacity-100 p-0.5 rounded hover:bg-[var(--crimson-soft)] hover:text-[var(--crimson)] text-[var(--text-muted)] cursor-pointer outline-none"
+                                >
+                                  <Trash2 size={11} />
+                                </button>
+                              </div>
+                            ))
+                          )}
+                          <div className="pt-1 border-t border-[var(--vsc-border)]">
+                            {creatingTemplate ? (
+                              <form
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  const name = newTemplateName.trim();
+                                  if (!name) return;
+                                  const tpl: BaseRecordTemplate = {
+                                    id: `tpl_${Date.now()}`,
+                                    name,
+                                    frontmatter: buildNewRecordFromFilters(
+                                      base.properties,
+                                      activeView.filters
+                                    ).frontmatter,
+                                  };
+                                  onUpdateBaseConfig({
+                                    ...base,
+                                    recordTemplates: [...(base.recordTemplates || []), tpl],
+                                  });
+                                  setNewTemplateName('');
+                                  setCreatingTemplate(false);
+                                }}
+                                className="flex items-center gap-1 px-1"
+                              >
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  value={newTemplateName}
+                                  onChange={(e) => setNewTemplateName(e.target.value)}
+                                  placeholder={isEn ? 'Template name...' : 'Şablon adı...'}
+                                  className="flex-1 min-w-0 px-1.5 py-1 rounded border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-[11px] text-[var(--text-primary)] outline-none"
+                                />
+                                <button
+                                  type="submit"
+                                  className="px-2 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-[11px] font-medium cursor-pointer outline-none"
+                                >
+                                  {isEn ? 'Save' : 'Kaydet'}
+                                </button>
+                              </form>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setCreatingTemplate(true)}
+                                className="w-full flex items-center gap-1.5 px-2 py-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
+                              >
+                                <Plus size={12} />
+                                <span>{isEn ? 'New template' : 'Yeni şablon'}</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>

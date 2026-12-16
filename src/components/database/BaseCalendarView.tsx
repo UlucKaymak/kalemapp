@@ -126,6 +126,8 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
   const [recordMenuTarget, setRecordMenuTarget] =
     useState<BaseRecordContextMenuTarget | null>(null);
   const [internalEditingId, setInternalEditingId] = useState<string | null>(null);
+  const calendarMode: 'month' | 'week' | 'day' = view.calendarMode || 'month';
+  const [focusDate, setFocusDate] = useState<Date>(() => new Date());
 
   const activeEditingId =
     editingRecordId !== undefined ? editingRecordId : internalEditingId;
@@ -318,6 +320,55 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
   const now = new Date();
   const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
+  const toIsoDate = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  const displayedDays = useMemo(() => {
+    if (calendarMode === 'day') {
+      return [
+        {
+          dateStr: toIsoDate(focusDate),
+          dayNum: focusDate.getDate(),
+          inCurrentMonth: focusDate.getMonth() === calMonth,
+        },
+      ];
+    }
+    if (calendarMode === 'week') {
+      const start = new Date(focusDate);
+      const dayOfWeek = (start.getDay() + 6) % 7; // Mon=0..Sun=6
+      start.setDate(start.getDate() - dayOfWeek);
+      return Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(start);
+        d.setDate(start.getDate() + i);
+        return {
+          dateStr: toIsoDate(d),
+          dayNum: d.getDate(),
+          inCurrentMonth: d.getMonth() === calMonth,
+        };
+      });
+    }
+    return calendarDays;
+  }, [calendarMode, focusDate, calMonth, calendarDays]);
+
+  const stepCalendar = (dir: -1 | 1) => {
+    if (calendarMode === 'month') {
+      if (dir === -1) {
+        if (calMonth === 0) onChangeMonth(calYear - 1, 11);
+        else onChangeMonth(calYear, calMonth - 1);
+      } else {
+        if (calMonth === 11) onChangeMonth(calYear + 1, 0);
+        else onChangeMonth(calYear, calMonth + 1);
+      }
+      return;
+    }
+    const next = new Date(focusDate);
+    next.setDate(next.getDate() + (calendarMode === 'week' ? 7 * dir : dir));
+    setFocusDate(next);
+    if (next.getFullYear() !== calYear || next.getMonth() !== calMonth) {
+      onChangeMonth(next.getFullYear(), next.getMonth());
+    }
+  };
+
   return (
     <>
       <div className="rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-elevated)] overflow-hidden">
@@ -333,18 +384,44 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
                 inline ? 'text-sm' : 'text-lg'
               } font-bold text-[var(--text-primary)]`}
             >
-              {months[calMonth]} {calYear}
+              {calendarMode === 'day'
+                ? `${focusDate.getDate()} ${months[focusDate.getMonth()]} ${focusDate.getFullYear()}`
+                : `${months[calMonth]} ${calYear}`}
             </h3>
             <button
               type="button"
               onClick={() => {
                 const t = new Date();
+                setFocusDate(t);
                 onChangeMonth(t.getFullYear(), t.getMonth());
               }}
               className="text-xs px-2 py-0.5 rounded border border-[var(--vsc-border)] hover:border-[var(--accent)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none transition"
             >
               {isEn ? 'Today' : 'Bugün'}
             </button>
+
+            <div className="inline-flex items-center rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] p-0.5 text-[11px]">
+              {(
+                [
+                  { id: 'month', label: isEn ? 'Month' : 'Ay' },
+                  { id: 'week', label: isEn ? 'Week' : 'Hafta' },
+                  { id: 'day', label: isEn ? 'Day' : 'Gün' },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => onChangeView({ calendarMode: m.id })}
+                  className={`px-2 py-0.5 rounded-[3px] transition cursor-pointer outline-none ${
+                    calendarMode === m.id
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
 
             {dateProps.length > 1 && (
               <BaseDropdownSelect
@@ -429,23 +506,17 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
           <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={() => {
-                if (calMonth === 0) onChangeMonth(calYear - 1, 11);
-                else onChangeMonth(calYear, calMonth - 1);
-              }}
+              onClick={() => stepCalendar(-1)}
               className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-              title={isEn ? 'Previous month' : 'Önceki ay'}
+              title={isEn ? 'Previous' : 'Önceki'}
             >
               <ChevronLeft size={inline ? 14 : 16} />
             </button>
             <button
               type="button"
-              onClick={() => {
-                if (calMonth === 11) onChangeMonth(calYear + 1, 0);
-                else onChangeMonth(calYear, calMonth + 1);
-              }}
+              onClick={() => stepCalendar(1)}
               className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-              title={isEn ? 'Next month' : 'Sonraki ay'}
+              title={isEn ? 'Next' : 'Sonraki'}
             >
               <ChevronRight size={inline ? 14 : 16} />
             </button>
@@ -513,22 +584,24 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
         )}
 
         {/* Weekday Headers */}
-        <div className="grid grid-cols-7 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/35">
-          {weekdays.map((day) => (
-            <div
-              key={day}
-              className={`${
-                inline ? 'py-1.5 px-2 text-[10.5px]' : 'py-2 px-3 text-[11px]'
-              } font-semibold uppercase tracking-wider text-[var(--text-muted)] text-center`}
-            >
-              {day}
-            </div>
-          ))}
-        </div>
+        {calendarMode !== 'day' && (
+          <div className="grid grid-cols-7 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/35">
+            {weekdays.map((day) => (
+              <div
+                key={day}
+                className={`${
+                  inline ? 'py-1.5 px-2 text-[10.5px]' : 'py-2 px-3 text-[11px]'
+                } font-semibold uppercase tracking-wider text-[var(--text-muted)] text-center`}
+              >
+                {day}
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Calendar Grid */}
-        <div className="grid grid-cols-7">
-          {calendarDays.map((cell) => {
+        <div className={calendarMode === 'day' ? 'grid grid-cols-1' : 'grid grid-cols-7'}>
+          {displayedDays.map((cell) => {
             const dayItems = byDate.get(cell.dateStr) || [];
             const isToday = cell.dateStr === todayStr;
             const isDropTarget = dropDateStr === cell.dateStr;

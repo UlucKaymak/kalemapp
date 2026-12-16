@@ -220,6 +220,20 @@ export interface BaseViewConfig {
   hideEmptyGroups?: boolean;
   /** Specific group/column values explicitly hidden in Board view */
   hiddenGroups?: string[];
+  /** Manual card ordering per Kanban column value */
+  boardCardOrder?: Record<string, string[]>;
+  /** Card cover preview mode in Board view */
+  cardPreview?: 'none' | 'cover';
+  /** Calendar display mode */
+  calendarMode?: 'month' | 'week' | 'day';
+}
+
+export interface BaseRecordTemplate {
+  id: string;
+  name: string;
+  icon?: string;
+  frontmatter?: Partial<NoteFrontmatter>;
+  content?: string;
 }
 
 export interface BaseConfig {
@@ -245,6 +259,8 @@ export interface BaseConfig {
   googleCalendarSync?: BaseGoogleCalendarSyncConfig;
   properties: BasePropertyDef[];
   views: BaseViewConfig[];
+  /** Optional reusable page templates for new records in this Base */
+  recordTemplates?: BaseRecordTemplate[];
 }
 
 export interface BaseGoogleCalendarSyncConfig {

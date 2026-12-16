@@ -5,7 +5,7 @@ import { stripInlineLinksToPlainText } from '@shared/frontmatter';
 import { useI18n } from '@/lib/i18n';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { INK_OVERLAY_ENABLED } from '@/lib/featureFlags';
-import { ChevronsRight, Code2, Eye, Maximize2, PenTool } from 'lucide-react';
+import { ChevronsRight, Code2, Eye, EyeOff, Maximize2, PenTool } from 'lucide-react';
 
 interface SidePeekPanelProps {
   note: NoteDocument;
@@ -43,7 +43,14 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
   });
   const [mode, setMode] = useState<'rich' | 'source'>('rich');
   const [inkActive, setInkActive] = useState(false);
+  const [hideEmptyProps, setHideEmptyProps] = useState<boolean>(
+    () => localStorage.getItem('terracota_sidepeek_hide_empty_props') === 'true'
+  );
   const resizingRef = useRef(false);
+
+  useEffect(() => {
+    localStorage.setItem('terracota_sidepeek_hide_empty_props', String(hideEmptyProps));
+  }, [hideEmptyProps]);
 
   useEffect(() => {
     if (!inkOverlayEnabled) {
@@ -142,6 +149,31 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          {mode === 'rich' && (
+            <button
+              type="button"
+              onClick={() => setHideEmptyProps((v) => !v)}
+              title={
+                hideEmptyProps
+                  ? isEn
+                    ? 'Show all properties'
+                    : 'Tüm özellikleri göster'
+                  : isEn
+                    ? 'Hide empty properties'
+                    : 'Boş özellikleri gizle'
+              }
+              className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-[11px] cursor-pointer transition outline-none shrink-0 ${
+                hideEmptyProps
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--kalem-hover)]'
+              }`}
+            >
+              {hideEmptyProps ? <EyeOff size={12} /> : <Eye size={12} />}
+              <span className="hidden sm:inline">
+                {isEn ? 'Empty' : 'Boş'}
+              </span>
+            </button>
+          )}
           {inkOverlayEnabled && mode === 'rich' && (
             <button
               type="button"
@@ -198,6 +230,7 @@ export const SidePeekPanel: React.FC<SidePeekPanelProps> = ({
           allNotes={allNotes}
           mode={mode}
           compact
+          hideEmptyProperties={hideEmptyProps}
           inkActive={inkActive}
           onSetInkActive={setInkActive}
           onSave={onSave}

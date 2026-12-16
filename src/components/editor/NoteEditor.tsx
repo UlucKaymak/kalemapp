@@ -184,6 +184,7 @@ interface NoteEditorProps {
   allNotes: NoteSummary[];
   mode: 'rich' | 'source';
   compact?: boolean;
+  hideEmptyProperties?: boolean;
   inkActive?: boolean;
   onSetInkActive?: (active: boolean) => void;
   onSave: (
@@ -247,6 +248,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   allNotes,
   mode,
   compact = false,
+  hideEmptyProperties = false,
   inkActive = false,
   onSetInkActive,
   onSave,
@@ -1148,6 +1150,20 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         const active = triggerRef.current;
         if (!active) {
           const { selection, doc, schema } = view.state;
+          // Cmd/Ctrl+Enter inside a Markdown table exits the table cleanly to a new paragraph below
+          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+            const $from = selection.$from;
+            for (let d = $from.depth; d >= 1; d -= 1) {
+              if ($from.node(d).type.name === 'table') {
+                event.preventDefault();
+                const afterTable = $from.after(d);
+                const tr = view.state.tr.insert(afterTable, schema.nodes.paragraph.create());
+                tr.setSelection(TextSelection.near(tr.doc.resolve(afterTable + 1)));
+                view.dispatch(tr.scrollIntoView());
+                return true;
+              }
+            }
+          }
           const { $from } = selection;
 
           // 0a. Safety guard: if an atom-only document (e.g. sole inlineBase Gallery/Table) has an
@@ -4443,6 +4459,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   note={note}
                   frontmatter={frontmatter}
                   forceShowAddMenu={forcePropertyMenu}
+                  hideEmpty={hideEmptyProperties}
                   onCloseForceAddMenu={() => setForcePropertyMenu(false)}
                   onChange={handleFrontmatterChange}
                   onSelectTag={onSelectTag}
@@ -4895,7 +4912,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       data-table-toolbar="true"
                       onMouseDown={(e) => e.preventDefault()}
                       style={{
-                        top: Math.max(-42, activeTable.top - 38),
+                        top: Math.max(4, activeTable.top - 38),
                         left: activeTable.left,
                         boxShadow: 'var(--shadow-md)',
                       }}
@@ -5128,7 +5145,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     }}
                     style={{
                       top: activeTable.top,
-                      left: activeTable.left + activeTable.width + 4,
+                      left: activeTable.left + activeTable.width + 2,
                       height: activeTable.height,
                     }}
                     title={isEn ? 'Add new column' : 'Yeni sütun ekle'}

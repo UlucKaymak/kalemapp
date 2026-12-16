@@ -1364,20 +1364,26 @@ html[data-app-font='playful'] .terracota-canvas-richtext h2 {
   border-radius: 6px;
 }
 
+.terracota-editor .ProseMirror .tableWrapper {
+  overflow-x: auto;
+  margin: 0.9rem 0;
+  border-radius: 6px;
+  border: 1px solid var(--vsc-border);
+}
+
 .terracota-editor .ProseMirror table:not(.terracota-base-table) {
   border-collapse: collapse;
   table-layout: fixed;
   width: 100%;
   margin: 0;
   overflow: visible;
-  border: 1px solid var(--vsc-border);
 }
 
 .terracota-editor .ProseMirror table:not(.terracota-base-table) td,
 .terracota-editor .ProseMirror table:not(.terracota-base-table) th {
   min-width: 96px;
   border: 1px solid var(--vsc-border);
-  padding: 0.48rem 0.68rem;
+  padding: 0.5rem 0.72rem;
   vertical-align: top;
   position: relative;
   box-sizing: border-box;
@@ -1385,6 +1391,35 @@ html[data-app-font='playful'] .terracota-canvas-richtext h2 {
   line-height: 1.5;
   word-break: break-word;
   overflow-wrap: anywhere;
+  transition: background-color 120ms ease;
+}
+
+.terracota-editor .ProseMirror table:not(.terracota-base-table) tr:first-child td,
+.terracota-editor .ProseMirror table:not(.terracota-base-table) tr:first-child th {
+  border-top: none;
+}
+
+.terracota-editor .ProseMirror table:not(.terracota-base-table) tr:last-child td {
+  border-bottom: none;
+}
+
+.terracota-editor .ProseMirror table:not(.terracota-base-table) tr td:first-child,
+.terracota-editor .ProseMirror table:not(.terracota-base-table) tr th:first-child {
+  border-left: none;
+}
+
+.terracota-editor .ProseMirror table:not(.terracota-base-table) tr td:last-child,
+.terracota-editor .ProseMirror table:not(.terracota-base-table) tr th:last-child {
+  border-right: none;
+}
+
+.terracota-editor .ProseMirror table:not(.terracota-base-table) tbody tr:hover td {
+  background-color: var(--kalem-hover);
+}
+
+.terracota-editor .ProseMirror table:not(.terracota-base-table) td:focus-within,
+.terracota-editor .ProseMirror table:not(.terracota-base-table) th:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 
 .terracota-editor .ProseMirror table:not(.terracota-base-table) td > p,

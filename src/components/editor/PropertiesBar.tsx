@@ -64,6 +64,7 @@ interface PropertiesBarProps {
   note: NoteDocument;
   frontmatter: NoteFrontmatter;
   forceShowAddMenu?: boolean;
+  hideEmpty?: boolean;
   onCloseForceAddMenu?: () => void;
   onChange: (next: NoteFrontmatter) => void;
   onSelectTag?: (tag: string) => void;
@@ -630,6 +631,7 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
   note,
   frontmatter,
   forceShowAddMenu = false,
+  hideEmpty = false,
   onCloseForceAddMenu,
   onChange,
   onSelectTag,
@@ -996,9 +998,32 @@ export const PropertiesBar: React.FC<PropertiesBarProps> = ({
 
   // ---------- MODE 1: PAGE BELONGS TO A BASE (100% Unified with Base Table!) ----------
   if (ownerBase) {
-    const baseProps = ownerBase.properties;
+    const isPropEmpty = (prop: BasePropertyDef): boolean => {
+      if (
+        prop.type === 'created_time' ||
+        prop.type === 'last_edited_time' ||
+        prop.type === 'id' ||
+        prop.type === 'formula' ||
+        prop.type === 'rollup' ||
+        prop.type === 'button' ||
+        prop.type === 'checkbox'
+      ) {
+        return false;
+      }
+      if (prop.type === 'tags') {
+        return !Array.isArray(frontmatter.tags) || frontmatter.tags.length === 0;
+      }
+      const val = frontmatter[prop.key];
+      if (val === undefined || val === null || val === '') return true;
+      if (Array.isArray(val)) return val.length === 0;
+      return false;
+    };
+
+    const baseProps = hideEmpty
+      ? ownerBase.properties.filter((p) => !isPropEmpty(p))
+      : ownerBase.properties;
     const activeEditProp = editingPropMenu
-      ? baseProps.find((p) => p.key === editingPropMenu.key) || null
+      ? ownerBase.properties.find((p) => p.key === editingPropMenu.key) || null
       : null;
 
     return (
