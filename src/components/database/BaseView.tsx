@@ -1547,7 +1547,9 @@ export const BaseView: React.FC<BaseViewProps> = ({
           <BaseCalendarView
             base={base}
             view={activeView}
+            allNotes={allNotes}
             records={visibleRecords}
+            visibleProps={visibleProps}
             calYear={calYear}
             calMonth={calMonth}
             onChangeMonth={(y, m) => {
@@ -1565,6 +1567,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
             onCreateRecord={(overrides, customTitle) =>
               handleQuickAdd(overrides, customTitle)
             }
+            onAddOption={handleAddOptionToProperty}
             onChangeView={patchActiveView}
             onUpdateBaseConfig={onUpdateBaseConfig}
           />

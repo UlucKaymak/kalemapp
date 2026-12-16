@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   BaseConfig,
+  BaseOption,
+  BasePropertyDef,
   BaseViewConfig,
   GoogleCalendarSyncMeta,
   NoteFrontmatter,
@@ -15,7 +17,7 @@ import { getVaultClient } from '@/lib/vaultClient';
 import { AppIcon } from '@/components/common/AppIcon';
 import { BaseDropdownSelect } from './BaseDropdownSelect';
 import { BaseInlineTitleEditor } from './BaseInlineTitleEditor';
-import { BADGE_STYLES, getOptionColors } from './BasePropertyCell';
+import { BADGE_STYLES, BasePropertyCell, getOptionColors } from './BasePropertyCell';
 import { GoogleCalendarSyncPopover } from './GoogleCalendarSyncPopover';
 import {
   BaseRecordContextMenu,
@@ -63,10 +65,31 @@ const EN_MONTHS = [
 const TR_WEEKDAYS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 const EN_WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
+function hasCalendarPropValue(rec: NoteSummary, prop: BasePropertyDef): boolean {
+  if (prop.type === 'checkbox') return true;
+  if (prop.type === 'tags') return rec.tags.length > 0;
+  if (
+    prop.type === 'created_time' ||
+    prop.type === 'last_edited_time' ||
+    prop.type === 'id' ||
+    prop.type === 'formula' ||
+    prop.type === 'rollup' ||
+    prop.type === 'button'
+  ) {
+    return true;
+  }
+  const raw = rec.frontmatter[prop.key];
+  if (raw === undefined || raw === null || raw === '') return false;
+  if (Array.isArray(raw)) return raw.length > 0;
+  return true;
+}
+
 export interface BaseCalendarViewProps {
   base: BaseConfig;
   view: BaseViewConfig;
+  allNotes?: NoteSummary[];
   records: NoteSummary[];
+  visibleProps?: BasePropertyDef[];
   calYear: number;
   calMonth: number;
   onChangeMonth: (year: number, month: number) => void;
@@ -86,6 +109,7 @@ export interface BaseCalendarViewProps {
     overrides?: Partial<NoteFrontmatter>,
     customTitle?: string
   ) => Promise<void>;
+  onAddOption?: (propKey: string, option: BaseOption) => void;
   onChangeView: (patch: Partial<BaseViewConfig>) => void;
   onUpdateBaseConfig?: (config: BaseConfig) => Promise<void>;
 }
@@ -93,7 +117,9 @@ export interface BaseCalendarViewProps {
 export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
   base,
   view,
+  allNotes,
   records,
+  visibleProps = [],
   calYear,
   calMonth,
   onChangeMonth,
@@ -107,6 +133,7 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
   onRenameRecord,
   onUpdateNoteFrontmatter,
   onCreateRecord,
+  onAddOption,
   onChangeView,
 }) => {
   const { onOpenNote: workspaceOpenNote, members, currentUserHandle } =
@@ -824,6 +851,12 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
                         </div>
                       );
                     }
+                    const cardProps = showLabel
+                      ? visibleProps.filter(
+                          (p) =>
+                            p.key !== activeDateKey && hasCalendarPropValue(item, p)
+                        )
+                      : [];
                     return (
                       <button
                         key={item.id}
@@ -858,7 +891,7 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
                           });
                         }}
                         style={{ backgroundColor: c.bg, color: c.fg }}
-                        className={`w-full text-left px-1.5 py-0.5 ${rangeRadiusClass} text-[11px] font-medium truncate hover:brightness-95 transition flex items-center gap-1 outline-none ${
+                        className={`w-full text-left px-1.5 py-0.5 ${rangeRadiusClass} text-[11px] font-medium hover:brightness-95 transition flex flex-col gap-0.5 outline-none ${
                           canMutateDate ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
                         } ${draggedNoteId === item.id ? 'opacity-45' : ''} ${
                           recordMenuTarget?.record.id === item.id
@@ -873,20 +906,44 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
                       >
                         {showLabel ? (
                           <>
-                            <AppIcon
-                              icon={item.icon}
-                              fallback="file-text"
-                              size={10.5}
-                              className="opacity-75 shrink-0"
-                            />
-                            <span className="truncate flex-1">
-                              {stripInlineLinksToPlainText(item.title)}
-                            </span>
-                            {isMultiDay && isRangeStart && (
-                              <span className="text-[9.5px] opacity-75 shrink-0 font-mono-code">
-                                {spanDays}
-                                {isEn ? 'd' : 'g'}
+                            <div className="w-full min-w-0 flex items-center gap-1">
+                              <AppIcon
+                                icon={item.icon}
+                                fallback="file-text"
+                                size={10.5}
+                                className="opacity-75 shrink-0"
+                              />
+                              <span className="truncate flex-1">
+                                {stripInlineLinksToPlainText(item.title)}
                               </span>
+                              {isMultiDay && isRangeStart && (
+                                <span className="text-[9.5px] opacity-75 shrink-0 font-mono-code">
+                                  {spanDays}
+                                  {isEn ? 'd' : 'g'}
+                                </span>
+                              )}
+                            </div>
+                            {cardProps.length > 0 && (
+                              <div
+                                className="w-full flex flex-wrap items-center gap-1 pt-0.5"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {cardProps.map((prop) => (
+                                  <BasePropertyCell
+                                    key={prop.key}
+                                    note={item}
+                                    prop={prop}
+                                    allNotes={allNotes || records}
+                                    compact
+                                    suppressContextMenu
+                                    hideInlineEditButton
+                                    onUpdate={(patch) =>
+                                      onUpdateNoteFrontmatter(item.id, patch)
+                                    }
+                                    onAddOption={onAddOption}
+                                  />
+                                ))}
+                              </div>
                             )}
                           </>
                         ) : (
