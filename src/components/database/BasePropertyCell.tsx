@@ -184,6 +184,17 @@ function formatHumanDate(
   iso: string,
   isEn = false
 ): { label: string; isOverdue: boolean; isToday: boolean } {
+  const rangeMatch = iso.trim().match(/^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/);
+  if (rangeMatch) {
+    const start = formatHumanDate(rangeMatch[1], isEn);
+    const end = formatHumanDate(rangeMatch[2], isEn);
+    if (rangeMatch[1] === rangeMatch[2]) return start;
+    return {
+      label: `${start.label} → ${end.label}`,
+      isOverdue: end.isOverdue,
+      isToday: start.isToday || end.isToday,
+    };
+  }
   const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!match) return { label: iso, isOverdue: false, isToday: false };
   const year = Number(match[1]);

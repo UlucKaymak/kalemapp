@@ -118,6 +118,12 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
 
   const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
   const [dropDateStr, setDropDateStr] = useState<string | null>(null);
+  const [creatingRange, setCreatingRange] = useState<{
+    anchor: string;
+    current: string;
+  } | null>(null);
+  const creatingRangeRef = useRef<{ anchor: string; current: string } | null>(null);
+  creatingRangeRef.current = creatingRange;
   const [showUnscheduled, setShowUnscheduled] = useState(false);
   const [showGcalPopover, setShowGcalPopover] = useState(false);
   const [autoSyncing, setAutoSyncing] = useState(false);
@@ -297,25 +303,79 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
     return cells;
   }, [calYear, calMonth]);
 
+  const parseDateRange = (
+    raw: string
+  ): { start: string; end: string; spanDays: number } | null => {
+    const trimmed = raw.trim();
+    const rangeMatch = trimmed.match(/^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/);
+    if (rangeMatch) {
+      const a = rangeMatch[1];
+      const b = rangeMatch[2];
+      const start = a <= b ? a : b;
+      const end = a <= b ? b : a;
+      const startMs = Date.parse(`${start}T00:00:00Z`);
+      const endMs = Date.parse(`${end}T00:00:00Z`);
+      const spanDays = Math.max(1, Math.round((endMs - startMs) / 86400000) + 1);
+      return { start, end, spanDays };
+    }
+    const iso = trimmed.slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+      return { start: iso, end: iso, spanDays: 1 };
+    }
+    return null;
+  };
+
+  const addDaysIso = (iso: string, delta: number): string => {
+    const [y, m, d] = iso.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + delta));
+    return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+  };
+
   const { byDate, unscheduled } = useMemo(() => {
-    const map = new Map<string, NoteSummary[]>();
+    const map = new Map<
+      string,
+      { note: NoteSummary; start: string; end: string; spanDays: number }[]
+    >();
     const noDate: NoteSummary[] = [];
     for (const rec of records) {
       const rawVal =
         activeDateProp?.type === 'created_time'
           ? String(rec.frontmatter.created || new Date(rec.createdAt).toISOString())
           : String(rec.frontmatter[activeDateKey] || '');
-      const iso = rawVal.trim().slice(0, 10);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
-        const list = map.get(iso) || [];
-        list.push(rec);
-        map.set(iso, list);
+      const parsed = parseDateRange(rawVal);
+      if (parsed) {
+        const count = Math.min(366, parsed.spanDays);
+        for (let i = 0; i < count; i += 1) {
+          const dayIso = addDaysIso(parsed.start, i);
+          const list = map.get(dayIso) || [];
+          list.push({ note: rec, ...parsed });
+          map.set(dayIso, list);
+        }
       } else {
         noDate.push(rec);
       }
     }
     return { byDate: map, unscheduled: noDate };
   }, [records, activeDateKey, activeDateProp?.type]);
+
+  useEffect(() => {
+    if (!creatingRange) return;
+    const handlePointerUp = () => {
+      const curr = creatingRangeRef.current;
+      setCreatingRange(null);
+      if (!curr) return;
+      const start = curr.anchor <= curr.current ? curr.anchor : curr.current;
+      const end = curr.anchor <= curr.current ? curr.current : curr.anchor;
+      const value = start === end ? start : `${start}..${end}`;
+      void onCreateRecord({ [activeDateKey]: value });
+    };
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [creatingRange !== null, activeDateKey, onCreateRecord]);
 
   const now = new Date();
   const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -600,15 +660,50 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
         )}
 
         {/* Calendar Grid */}
-        <div className={calendarMode === 'day' ? 'grid grid-cols-1' : 'grid grid-cols-7'}>
-          {displayedDays.map((cell) => {
+        <div
+          className={`${
+            calendarMode === 'day' ? 'grid grid-cols-1' : 'grid grid-cols-7'
+          } ${creatingRange ? 'select-none' : ''}`}
+        >
+          {displayedDays.map((cell, cellIdx) => {
             const dayItems = byDate.get(cell.dateStr) || [];
             const isToday = cell.dateStr === todayStr;
             const isDropTarget = dropDateStr === cell.dateStr;
+            const rangeStart = creatingRange
+              ? creatingRange.anchor <= creatingRange.current
+                ? creatingRange.anchor
+                : creatingRange.current
+              : null;
+            const rangeEnd = creatingRange
+              ? creatingRange.anchor <= creatingRange.current
+                ? creatingRange.current
+                : creatingRange.anchor
+              : null;
+            const inCreatingRange =
+              Boolean(rangeStart && rangeEnd) &&
+              cell.dateStr >= rangeStart! &&
+              cell.dateStr <= rangeEnd!;
+            const creatingSpanDays =
+              rangeStart && rangeEnd
+                ? Math.max(
+                    1,
+                    Math.round(
+                      (Date.parse(`${rangeEnd}T00:00:00Z`) -
+                        Date.parse(`${rangeStart}T00:00:00Z`)) /
+                        86400000
+                    ) + 1
+                  )
+                : 0;
 
             return (
               <div
                 key={cell.dateStr}
+                onPointerEnter={() => {
+                  if (!creatingRange) return;
+                  setCreatingRange((prev) =>
+                    prev ? { ...prev, current: cell.dateStr } : prev
+                  );
+                }}
                 onDragOver={(e) => {
                   if (!canMutateDate || !draggedNoteId) return;
                   e.preventDefault();
@@ -629,14 +724,22 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
                   setDraggedNoteId(null);
                   setDropDateStr(null);
                   if (!noteId) return;
+                  const existingNote = records.find((r) => r.id === noteId);
+                  const existingRange = existingNote
+                    ? parseDateRange(String(existingNote.frontmatter[activeDateKey] || ''))
+                    : null;
+                  const nextVal =
+                    existingRange && existingRange.spanDays > 1
+                      ? `${cell.dateStr}..${addDaysIso(cell.dateStr, existingRange.spanDays - 1)}`
+                      : cell.dateStr;
                   await onUpdateNoteFrontmatter(noteId, {
-                    [activeDateKey]: cell.dateStr,
+                    [activeDateKey]: nextVal,
                   });
                 }}
                 className={`${
                   inline ? 'min-h-[78px] p-1.5' : 'min-h-[108px] p-2'
                 } border-b border-r border-[var(--vsc-border)]/70 flex flex-col group/day transition-colors ${
-                  isDropTarget
+                  isDropTarget || inCreatingRange
                     ? 'bg-[var(--accent-soft)]/60 ring-1 ring-inset ring-[var(--accent)]'
                     : cell.inCurrentMonth
                       ? 'bg-[var(--vsc-elevated)]'
@@ -644,25 +747,43 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
                 }`}
               >
                 <div className="flex items-center justify-between mb-1">
-                  <span
-                    className={`${
-                      inline ? 'text-[11px] w-5 h-5' : 'text-xs w-6 h-6'
-                    } font-medium rounded-full flex items-center justify-center ${
-                      isToday
-                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-bold'
-                        : 'text-[var(--text-secondary)]'
-                    }`}
-                  >
-                    {cell.dayNum}
-                  </span>
+                  <div className="flex items-center gap-1">
+                    <span
+                      className={`${
+                        inline ? 'text-[11px] w-5 h-5' : 'text-xs w-6 h-6'
+                      } font-medium rounded-full flex items-center justify-center ${
+                        isToday
+                          ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-bold'
+                          : 'text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {cell.dayNum}
+                    </span>
+                    {inCreatingRange && cell.dateStr === rangeEnd && creatingSpanDays > 1 && (
+                      <span className="px-1 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-[9.5px] font-semibold leading-none">
+                        {creatingSpanDays}
+                        {isEn ? 'd' : 'g'}
+                      </span>
+                    )}
+                  </div>
                   {canMutateDate && (
                     <button
                       type="button"
-                      onClick={() =>
-                        void onCreateRecord({ [activeDateKey]: cell.dateStr })
-                      }
+                      onPointerDown={(e) => {
+                        if (e.button !== 0) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setCreatingRange({
+                          anchor: cell.dateStr,
+                          current: cell.dateStr,
+                        });
+                      }}
                       className="opacity-0 group-hover/day:opacity-100 p-0.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer outline-none transition"
-                      title={isEn ? `Add on ${cell.dateStr}` : `${cell.dateStr} tarihine ekle`}
+                      title={
+                        isEn
+                          ? `Click or drag to add (${cell.dateStr})`
+                          : `Tıklayın veya sürükleyerek ekleyin (${cell.dateStr})`
+                      }
                     >
                       <Plus size={12} />
                     </button>
@@ -670,9 +791,23 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
                 </div>
 
                 <div className="space-y-1 flex-1 min-w-0">
-                  {dayItems.map((item) => {
+                  {dayItems.map(({ note: item, start, end, spanDays }) => {
                     const c = getEventColors(item);
                     const isEditingItem = canRenameRecord && activeEditingId === item.id;
+                    const isMultiDay = spanDays > 1;
+                    const isRangeStart = cell.dateStr === start;
+                    const isRangeEnd = cell.dateStr === end;
+                    const isWeekStart = calendarMode !== 'day' && cellIdx % 7 === 0;
+                    const showLabel = !isMultiDay || isRangeStart || isWeekStart;
+                    const rangeRadiusClass = !isMultiDay
+                      ? 'rounded'
+                      : isRangeStart && isRangeEnd
+                        ? 'rounded'
+                        : isRangeStart
+                          ? 'rounded-l rounded-r-none'
+                          : isRangeEnd
+                            ? 'rounded-r rounded-l-none'
+                            : 'rounded-none';
                     if (isEditingItem) {
                       return (
                         <div key={item.id} className="w-full">
@@ -695,9 +830,9 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
                         type="button"
                         data-inline-base-record-id={item.id}
                         data-inline-base-record-kind="chip"
-                        draggable={canMutateDate}
+                        draggable={canMutateDate && !creatingRange}
                         onDragStart={(e) => {
-                          if (!canMutateDate) return;
+                          if (!canMutateDate || creatingRange) return;
                           setDraggedNoteId(item.id);
                           e.dataTransfer.setData('text/kalem-cal-item', item.id);
                           e.dataTransfer.setData('text/plain', item.id);
@@ -723,23 +858,40 @@ export const BaseCalendarView: React.FC<BaseCalendarViewProps> = ({
                           });
                         }}
                         style={{ backgroundColor: c.bg, color: c.fg }}
-                        className={`w-full text-left px-1.5 py-0.5 rounded text-[11px] font-medium truncate hover:brightness-95 transition flex items-center gap-1 outline-none ${
+                        className={`w-full text-left px-1.5 py-0.5 ${rangeRadiusClass} text-[11px] font-medium truncate hover:brightness-95 transition flex items-center gap-1 outline-none ${
                           canMutateDate ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
                         } ${draggedNoteId === item.id ? 'opacity-45' : ''} ${
                           recordMenuTarget?.record.id === item.id
                             ? 'ring-1 ring-[var(--accent)]'
                             : ''
                         }`}
+                        title={
+                          isMultiDay
+                            ? `${stripInlineLinksToPlainText(item.title)} (${start} → ${end})`
+                            : stripInlineLinksToPlainText(item.title)
+                        }
                       >
-                        <AppIcon
-                          icon={item.icon}
-                          fallback="file-text"
-                          size={10.5}
-                          className="opacity-75 shrink-0"
-                        />
-                        <span className="truncate">
-                          {stripInlineLinksToPlainText(item.title)}
-                        </span>
+                        {showLabel ? (
+                          <>
+                            <AppIcon
+                              icon={item.icon}
+                              fallback="file-text"
+                              size={10.5}
+                              className="opacity-75 shrink-0"
+                            />
+                            <span className="truncate flex-1">
+                              {stripInlineLinksToPlainText(item.title)}
+                            </span>
+                            {isMultiDay && isRangeStart && (
+                              <span className="text-[9.5px] opacity-75 shrink-0 font-mono-code">
+                                {spanDays}
+                                {isEn ? 'd' : 'g'}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="opacity-0 select-none text-[11px]">&nbsp;</span>
+                        )}
                       </button>
                     );
                   })}
