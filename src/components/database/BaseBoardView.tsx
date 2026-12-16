@@ -123,6 +123,7 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
   const [dragOverCardId, setDragOverCardId] = useState<string | null>(null);
   const [draggedColValue, setDraggedColValue] = useState<string | null>(null);
+  const [colDropSide, setColDropSide] = useState<'left' | 'right'>('left');
   const [focusedCardId, setFocusedCardId] = useState<string | null>(null);
   const [iconPickerTarget, setIconPickerTarget] = useState<{
     noteId: string;
@@ -316,15 +317,20 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
     });
   };
 
-  const handleReorderBoardColumn = (sourceVal: string, targetVal: string) => {
+  const handleReorderBoardColumn = (
+    sourceVal: string,
+    targetVal: string,
+    side: 'left' | 'right' = 'left'
+  ) => {
     if (!activeGroupProp || readOnly || sourceVal === targetVal) return;
     if (sourceVal === UNASSIGNED_COL_KEY || targetVal === UNASSIGNED_COL_KEY) return;
     const opts = [...(activeGroupProp.options || [])];
     const fromIdx = opts.findIndex((o) => o.value === sourceVal);
-    const toIdx = opts.findIndex((o) => o.value === targetVal);
-    if (fromIdx === -1 || toIdx === -1) return;
+    if (fromIdx === -1) return;
     const [moved] = opts.splice(fromIdx, 1);
-    opts.splice(toIdx, 0, moved);
+    const toIdx = opts.findIndex((o) => o.value === targetVal);
+    if (toIdx === -1) return;
+    opts.splice(side === 'left' ? toIdx : toIdx + 1, 0, moved);
     handleUpdateOptions(activeGroupProp.key, opts);
   };
 
@@ -528,15 +534,28 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
       >
         {displayedColumns.map(({ col, isUnassigned, cards }) => {
           const colColors = getOptionColors(activeGroupProp.options, col.value);
-          const isDropTarget = dragOverCol === col.value;
+          const isCardDropTarget = Boolean(draggedNoteId && dragOverCol === col.value);
+          const isColDropTarget = Boolean(
+            draggedColValue &&
+              draggedColValue !== col.value &&
+              !isUnassigned &&
+              dragOverCol === col.value
+          );
 
           return (
             <div
               key={col.value}
               onDragOver={(e) => {
                 if (readOnly || (!draggedNoteId && !draggedColValue)) return;
+                if (draggedColValue && isUnassigned) return;
                 e.preventDefault();
                 e.dataTransfer.dropEffect = 'move';
+                if (draggedColValue) {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const nextSide: 'left' | 'right' =
+                    e.clientX - rect.left < rect.width / 2 ? 'left' : 'right';
+                  if (colDropSide !== nextSide) setColDropSide(nextSide);
+                }
                 if (dragOverCol !== col.value) setDragOverCol(col.value);
               }}
               onDragLeave={(e) => {
@@ -550,7 +569,7 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
                 setDragOverCardId(null);
 
                 if (draggedColValue) {
-                  handleReorderBoardColumn(draggedColValue, col.value);
+                  handleReorderBoardColumn(draggedColValue, col.value, colDropSide);
                   setDraggedColValue(null);
                   return;
                 }
@@ -574,14 +593,28 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
                   await moveCardToColumn(noteId, col.value, isUnassigned);
                 }
               }}
-              className={`group/col ${
+              className={`group/col relative ${
                 inline ? 'w-[238px] p-2 rounded-lg' : 'w-[276px] p-2.5 rounded-md'
               } shrink-0 transition border ${
-                isDropTarget
+                isCardDropTarget
                   ? 'border-[var(--accent)] bg-[var(--accent-soft)]/70'
                   : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55'
-              }`}
+              } ${draggedColValue === col.value ? 'opacity-50' : ''}`}
             >
+              {isColDropTarget && (
+                <div
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute top-0 bottom-0 w-0.5 rounded-full bg-[var(--accent)] z-20 ${
+                    colDropSide === 'left'
+                      ? inline
+                        ? '-left-[6px]'
+                        : '-left-[9px]'
+                      : inline
+                        ? '-right-[6px]'
+                        : '-right-[9px]'
+                  }`}
+                />
+              )}
               <div
                 draggable={canAddGroupColumn && !isUnassigned}
                 onDragStart={(e) => {
