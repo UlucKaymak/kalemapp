@@ -81,6 +81,7 @@ import {
   syncDocumentFavicon,
 } from '@/lib/appIcon';
 import {
+  getCursorInkColorCode,
   loadInkSettings,
   saveInkSettings,
   type InkToolSettings,
@@ -451,17 +452,19 @@ export const App: React.FC = () => {
   }, []);
 
   const wasInkActiveRef = useRef(false);
+  const cursorColorId = userProfile?.color;
   useEffect(() => {
     const isAnyInkActive = primaryInkActive || splitInkActive;
     if (isAnyInkActive && !wasInkActiveRef.current) {
+      const initialInkColor = getCursorInkColorCode(cursorColorId);
       updateInkSettings({
-        colorCode: 'accent',
-        penColorCode: 'accent',
-        highlighterColorCode: 'accent',
+        colorCode: initialInkColor,
+        penColorCode: initialInkColor,
+        highlighterColorCode: initialInkColor,
       });
     }
     wasInkActiveRef.current = isAnyInkActive;
-  }, [primaryInkActive, splitInkActive, updateInkSettings]);
+  }, [primaryInkActive, splitInkActive, cursorColorId, updateInkSettings]);
 
   const reportInkStrokeCount = useCallback((docKey: string, count: number) => {
     setInkStrokeCounts((prev) => {

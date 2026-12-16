@@ -1,5 +1,6 @@
 import { getStroke } from 'perfect-freehand';
 import type { CanvasStroke, InkStrokeAnchor, InkToolKind } from '@shared/types';
+import { getMemberColorStyle } from './memberUtils';
 
 export interface InkColorOption {
   code: string;
@@ -195,8 +196,28 @@ export function saveInkSettings(settings: InkToolSettings): void {
   }
 }
 
+export function getCursorInkColorCode(cursorColorId?: string): string {
+  const key = (cursorColorId || '').trim().toLowerCase();
+  if (!key || key === 'accent') return 'accent';
+  const style = getMemberColorStyle(key);
+  if (style.dot === 'var(--accent)') return 'accent';
+  return style.dot;
+}
+
 export function getInkColorOption(code?: string): InkColorOption {
-  return INK_COLORS.find((c) => c.code === code) || INK_COLORS[0];
+  const found = INK_COLORS.find((c) => c.code === code);
+  if (found) return found;
+  if (code && /^(#|rgb|hsl|var\()/i.test(code.trim())) {
+    return {
+      code,
+      labelTr: 'İmleç Rengi',
+      labelEn: 'Cursor Color',
+      swatch: code,
+      stroke: code,
+      highlighter: code,
+    };
+  }
+  return INK_COLORS[0];
 }
 
 export function resolveStrokeColor(

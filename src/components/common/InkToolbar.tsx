@@ -246,6 +246,20 @@ export const InkToolbar: React.FC<InkToolbarProps> = ({
           settings.tool === 'eraser' ? 'opacity-45 hover:opacity-100' : ''
         }`}
       >
+        {!INK_COLORS.some((c) => c.code === activeColorCode) &&
+          /^(#|rgb|hsl|var\()/i.test(activeColorCode) && (
+            <button
+              type="button"
+              onClick={() => selectColor(activeColorCode)}
+              title={isEn ? 'Cursor Color' : 'İmleç Rengi'}
+              style={{ backgroundColor: activeColorCode }}
+              className={`w-4 h-4 rounded-full cursor-pointer transition outline-none ${
+                settings.tool !== 'eraser'
+                  ? 'ring-2 ring-offset-2 ring-offset-[var(--vsc-elevated)] ring-[var(--accent)] scale-110'
+                  : 'opacity-80 hover:opacity-100 hover:scale-105'
+              }`}
+            />
+          )}
         {INK_COLORS.map((c) => {
           const isSelected =
             activeColorCode === c.code && settings.tool !== 'eraser';
