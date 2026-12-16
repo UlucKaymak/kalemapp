@@ -4565,11 +4565,11 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           })}
         </div>
 
-        {/* Top-Left Utility Pill: Undo / Redo + Canvas Search (Cmd+F) */}
+        {/* Bottom-Left Utility Pill: Undo / Redo + Canvas Search (Cmd+F) */}
         <div
           onPointerDown={(e) => e.stopPropagation()}
           style={{ boxShadow: 'var(--shadow-sm)' }}
-          className="absolute top-3.5 left-3.5 z-30 flex items-center gap-0.5 p-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]"
+          className="absolute bottom-3.5 left-3.5 z-30 flex items-center gap-0.5 p-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]"
         >
           {!readOnly && (
             <>
@@ -4803,7 +4803,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           <div
             onPointerDown={(e) => e.stopPropagation()}
             style={{ boxShadow: 'var(--shadow-lg)' }}
-            className="absolute top-3.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs max-w-[calc(100%-220px)]"
+            className="absolute top-3.5 left-1/2 -translate-x-1/2 z-30 inline-flex flex-nowrap items-center gap-1.5 whitespace-nowrap max-w-[calc(100%-24px)] overflow-x-auto px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none"
           >
             {selectedNodes.length > 0 ? (
               <>
@@ -4885,7 +4885,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 {selectedNodes.length === 1 && selectedNodes[0].type === 'shape' && (
                   <>
                     <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
-                    <div className="flex items-center gap-0.5">
+                    <div className="flex items-center gap-0.5 rounded-[4px] bg-[var(--vsc-sidebar-bg)] p-0.5 border border-[var(--vsc-border)]">
                       {SHAPE_OPTIONS.map((sh) => (
                         <button
                           key={sh.id}
@@ -4900,26 +4900,25 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                               ),
                             }))
                           }
-                          className={`px-1.5 py-0.5 rounded text-[11px] cursor-pointer transition outline-none ${
+                          className={`px-2 py-0.5 rounded-[3px] text-[11px] cursor-pointer transition outline-none ${
                             selectedNodes[0].shape === sh.id
-                              ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
-                              : 'text-[var(--text-secondary)] hover:bg-[var(--vsc-hover)]'
+                              ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium shadow-xs'
+                              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
                           }`}
                         >
                           {isEn ? sh.labelEn : sh.label}
                         </button>
                       ))}
-                      <span className="w-px h-3.5 bg-[var(--vsc-border)] mx-0.5" />
-                      <button
-                        type="button"
-                        onClick={() => convertNodeKind(selectedNodes[0].id, 'text')}
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition outline-none"
-                        title={isEn ? 'Convert to Freeform Text' : 'Serbest metne dönüştür'}
-                      >
-                        <Type size={11} />
-                        <span>{isEn ? 'Text' : 'Metin'}</span>
-                      </button>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => convertNodeKind(selectedNodes[0].id, 'text')}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition outline-none"
+                      title={isEn ? 'Convert to Freeform Text' : 'Serbest metne dönüştür'}
+                    >
+                      <Type size={11} />
+                      <span>{isEn ? 'Text' : 'Metin'}</span>
+                    </button>
                   </>
                 )}
 
