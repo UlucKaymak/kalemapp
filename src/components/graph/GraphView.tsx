@@ -1501,11 +1501,6 @@ export const GraphView: React.FC<GraphViewProps> = ({
               <span>{isEn ? 'Unresolved' : 'Bekleyen'}</span>
             </span>
           )}
-          <span className="hidden md:inline opacity-70">
-            {isEn
-              ? '· Click to peek · Double-click to open'
-              : '· Tıkla yan panel · Çift tıkla tam sayfa'}
-          </span>
         </div>
 
         {/* Bottom-Right Compact Zoom & Fit Controls */}
