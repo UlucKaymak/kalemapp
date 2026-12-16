@@ -154,12 +154,14 @@ import {
   isExternalFileDrag,
 } from '@/lib/externalDrop';
 import {
-  FrontmatterUndoStack,
   applyFrontmatterDeltas,
   computeFrontmatterDeltas,
-  formatFrontmatterHistoryToast,
   isTextEditableElement,
 } from '@/lib/frontmatterUndo';
+import {
+  WorkspaceUndoStack,
+  formatWorkspaceHistoryToast,
+} from '@/lib/workspaceUndo';
 import {
   FilePlus,
   FolderPlus,
@@ -404,10 +406,10 @@ export const App: React.FC = () => {
   const [loadedNotes, setLoadedNotes] = useState<Record<string, NoteDocument>>({});
   const loadedNotesRef = useRef<Record<string, NoteDocument>>({});
   loadedNotesRef.current = loadedNotes;
-  const frontmatterUndoStackRef = useRef<FrontmatterUndoStack>(
-    new FrontmatterUndoStack(50)
+  const workspaceUndoStackRef = useRef<WorkspaceUndoStack>(
+    new WorkspaceUndoStack(80)
   );
-  const isReplayingFrontmatterHistoryRef = useRef(false);
+  const isReplayingWorkspaceHistoryRef = useRef(false);
   const pendingFrontmatterByNoteRef = useRef<Record<string, NoteFrontmatter>>({});
   const handleEditHistoryActionRef = useRef<(direction: 'undo' | 'redo') => void>(() => {});
   const [loadedCanvases, setLoadedCanvases] = useState<Record<string, CanvasDocument>>({});
@@ -2208,14 +2210,15 @@ export const App: React.FC = () => {
       const prevSummary = !noteId.startsWith('ext::')
         ? vaultRef.current?.notes.find((n) => n.id === noteId)
         : undefined;
-      if (!noteId.startsWith('ext::') && !isReplayingFrontmatterHistoryRef.current) {
+      if (!noteId.startsWith('ext::') && !isReplayingWorkspaceHistoryRef.current) {
         const beforeFm =
           pendingFrontmatterByNoteRef.current[noteId] ??
           loadedNotesRef.current[noteId]?.frontmatter ??
           prevSummary?.frontmatter;
         const deltas = computeFrontmatterDeltas(beforeFm, frontmatter);
         if (deltas.length > 0) {
-          frontmatterUndoStackRef.current.push({
+          workspaceUndoStackRef.current.push({
+            kind: 'frontmatter',
             noteId,
             noteTitle:
               loadedNotesRef.current[noteId]?.title || prevSummary?.title || '',
@@ -2293,8 +2296,20 @@ export const App: React.FC = () => {
 
   const handleRenameNote = useCallback(
     async (noteId: string, newTitle: string) => {
+      const prevSummary = vaultRef.current?.notes.find((n) => n.id === noteId);
+      const prevTitle = prevSummary?.title || loadedNotesRef.current[noteId]?.title || noteId;
       const renamed = await client.renameNote(noteId, newTitle);
       if (!renamed) return;
+      if (!isReplayingWorkspaceHistoryRef.current && renamed.title !== prevTitle) {
+        workspaceUndoStackRef.current.push({
+          kind: 'rename-note',
+          beforeId: noteId,
+          afterId: renamed.id,
+          beforeTitle: prevTitle,
+          afterTitle: renamed.title,
+          timestamp: Date.now(),
+        });
+      }
       if (renamed.id !== noteId) {
         suppressStaleNoteSave(noteId);
       }
@@ -2331,8 +2346,21 @@ export const App: React.FC = () => {
 
   const handleMoveNote = useCallback(
     async (noteId: string, targetFolder: string) => {
+      const prevSummary = vaultRef.current?.notes.find((n) => n.id === noteId);
+      const prevFolder = prevSummary?.folder ?? loadedNotesRef.current[noteId]?.folder ?? '';
       const moved = await client.moveNote(noteId, targetFolder);
       if (!moved || moved.id === noteId) return;
+      if (!isReplayingWorkspaceHistoryRef.current) {
+        workspaceUndoStackRef.current.push({
+          kind: 'move-note',
+          beforeId: noteId,
+          afterId: moved.id,
+          title: moved.title,
+          beforeFolder: prevFolder,
+          afterFolder: moved.folder,
+          timestamp: Date.now(),
+        });
+      }
       suppressStaleNoteSave(noteId);
       suppressedNoteSaveIdsRef.current.delete(moved.id);
       setLoadedNotes((prev) => {
@@ -2399,11 +2427,25 @@ export const App: React.FC = () => {
   const handleDeleteNote = useCallback(
     async (noteId: string) => {
       suppressStaleNoteSave(noteId);
+      const deletingDoc = !isReplayingWorkspaceHistoryRef.current
+        ? await client.readNote(noteId)
+        : null;
       const deletingSummary = vaultRef.current?.notes.find((n) => n.id === noteId);
       if (deletingSummary) {
         await syncTwoWayRelations(deletingSummary, deletingSummary.frontmatter, {});
       }
       await client.deleteNote(noteId);
+      if (!isReplayingWorkspaceHistoryRef.current && deletingDoc) {
+        workspaceUndoStackRef.current.push({
+          kind: 'delete-note',
+          noteId: deletingDoc.id,
+          title: deletingDoc.title,
+          folder: deletingDoc.folder,
+          content: deletingDoc.content,
+          frontmatter: deletingDoc.frontmatter,
+          timestamp: Date.now(),
+        });
+      }
       closeTab(`note:${noteId}`);
       closeSplitTab(`note:${noteId}`);
       setPeekNoteId((curr) => (curr === noteId ? null : curr));
@@ -2953,10 +2995,11 @@ export const App: React.FC = () => {
           mergedFm[k] = v;
         }
       }
-      if (!isReplayingFrontmatterHistoryRef.current) {
+      if (!isReplayingWorkspaceHistoryRef.current) {
         const deltas = computeFrontmatterDeltas(existing.frontmatter, mergedFm);
         if (deltas.length > 0) {
-          frontmatterUndoStackRef.current.push({
+          workspaceUndoStackRef.current.push({
+            kind: 'frontmatter',
             noteId,
             noteTitle: existing.title || '',
             deltas,
@@ -2983,68 +3026,183 @@ export const App: React.FC = () => {
     [client, effectiveAuthorHandle, autoAuthorEnabled, syncTwoWayRelations, syncMainViewFoldersForNote]
   );
 
-  // Clear frontmatter undo/redo history when switching vaults
+  // Clear workspace undo/redo history when switching vaults
   const currentVaultPath = vault?.vaultPath ?? null;
   useEffect(() => {
-    frontmatterUndoStackRef.current.clear();
+    workspaceUndoStackRef.current.clear();
     pendingFrontmatterByNoteRef.current = {};
   }, [currentVaultPath]);
 
-  const handleReplayFrontmatterHistory = useCallback(
+  const handleReplayWorkspaceHistory = useCallback(
     async (direction: 'undo' | 'redo'): Promise<boolean> => {
       if (!canEditContentRef.current) return false;
-      if (isReplayingFrontmatterHistoryRef.current) return false;
-      const stack = frontmatterUndoStackRef.current;
+      if (isReplayingWorkspaceHistoryRef.current) return false;
+      const stack = workspaceUndoStackRef.current;
       const entry = direction === 'undo' ? stack.popUndo() : stack.popRedo();
       if (!entry) return false;
 
-      isReplayingFrontmatterHistoryRef.current = true;
+      isReplayingWorkspaceHistoryRef.current = true;
       try {
-        const existing = await client.readNote(entry.noteId);
-        if (!existing) return false;
+        if (entry.kind === 'frontmatter') {
+          const existing = await client.readNote(entry.noteId);
+          if (!existing) return false;
 
-        const restoredFm = applyFrontmatterDeltas(
-          existing.frontmatter,
-          entry.deltas,
-          direction
-        );
-        const nextFm = applyAutoAuthorOnSave(
-          restoredFm,
-          effectiveAuthorHandle,
-          autoAuthorEnabled
-        );
-        const updated = await client.writeNote(entry.noteId, {
-          content: existing.content,
-          frontmatter: nextFm,
-        });
-        delete pendingFrontmatterByNoteRef.current[entry.noteId];
-        setLoadedNotes((prev) =>
-          prev[entry.noteId] ? { ...prev, [entry.noteId]: updated } : prev
-        );
-        const syncTab = (list: EditorTab[]) =>
-          list.map((t) =>
-            t.id === `note:${entry.noteId}`
-              ? { ...t, title: updated.title, icon: updated.icon }
-              : t
+          const restoredFm = applyFrontmatterDeltas(
+            existing.frontmatter,
+            entry.deltas,
+            direction
           );
-        setOpenTabs(syncTab);
-        setSplitTabs(syncTab);
-        window.dispatchEvent(
-          new CustomEvent('kalemlique:frontmatter-replayed', {
-            detail: {
-              noteId: entry.noteId,
-              frontmatter: updated.frontmatter,
-              raw: updated.raw,
-            },
-          })
-        );
-        await syncTwoWayRelations(updated, existing.frontmatter, updated.frontmatter);
-        const index = await client.scanVault();
-        setVault(index);
-        showShortcutToast(formatFrontmatterHistoryToast(entry, direction, locale));
-        return true;
+          const nextFm = applyAutoAuthorOnSave(
+            restoredFm,
+            effectiveAuthorHandle,
+            autoAuthorEnabled
+          );
+          const updated = await client.writeNote(entry.noteId, {
+            content: existing.content,
+            frontmatter: nextFm,
+          });
+          delete pendingFrontmatterByNoteRef.current[entry.noteId];
+          setLoadedNotes((prev) =>
+            prev[entry.noteId] ? { ...prev, [entry.noteId]: updated } : prev
+          );
+          const syncTab = (list: EditorTab[]) =>
+            list.map((t) =>
+              t.id === `note:${entry.noteId}`
+                ? { ...t, title: updated.title, icon: updated.icon }
+                : t
+            );
+          setOpenTabs(syncTab);
+          setSplitTabs(syncTab);
+          window.dispatchEvent(
+            new CustomEvent('kalemlique:frontmatter-replayed', {
+              detail: {
+                noteId: entry.noteId,
+                frontmatter: updated.frontmatter,
+                raw: updated.raw,
+              },
+            })
+          );
+          await syncTwoWayRelations(updated, existing.frontmatter, updated.frontmatter);
+          const index = await client.scanVault();
+          setVault(index);
+          showShortcutToast(formatWorkspaceHistoryToast(entry, direction, locale));
+          return true;
+        }
+
+        if (entry.kind === 'base-config') {
+          const targetConfig = direction === 'undo' ? entry.before : entry.after;
+          await client.updateDatabaseConfig(targetConfig);
+          const syncDb = (list: EditorTab[]) =>
+            list.map((t) =>
+              t.id === `db:${targetConfig.id}`
+                ? { ...t, title: targetConfig.name, icon: targetConfig.icon }
+                : t
+            );
+          setOpenTabs(syncDb);
+          setSplitTabs(syncDb);
+          const index = await client.scanVault();
+          setVault(index);
+          showShortcutToast(formatWorkspaceHistoryToast(entry, direction, locale));
+          return true;
+        }
+
+        if (entry.kind === 'create-note') {
+          if (direction === 'undo') {
+            await client.deleteNote(entry.noteId);
+            closeTab(`note:${entry.noteId}`);
+            closeSplitTab(`note:${entry.noteId}`);
+            setPeekNoteId((curr) => (curr === entry.noteId ? null : curr));
+            setLoadedNotes((prev) => {
+              const next = { ...prev };
+              delete next[entry.noteId];
+              return next;
+            });
+          } else {
+            const recreated = await client.createNote({
+              folder: entry.folder,
+              title: entry.title,
+              frontmatter: entry.frontmatter,
+              content: entry.content,
+            });
+            entry.noteId = recreated.id;
+            setLoadedNotes((prev) => ({ ...prev, [recreated.id]: recreated }));
+          }
+          const index = await client.scanVault();
+          setVault(index);
+          showShortcutToast(formatWorkspaceHistoryToast(entry, direction, locale));
+          return true;
+        }
+
+        if (entry.kind === 'delete-note') {
+          if (direction === 'undo') {
+            const restored = await client.createNote({
+              folder: entry.folder,
+              title: entry.title,
+              frontmatter: entry.frontmatter,
+              content: entry.content,
+            });
+            entry.noteId = restored.id;
+            setLoadedNotes((prev) => ({ ...prev, [restored.id]: restored }));
+          } else {
+            await client.deleteNote(entry.noteId);
+            closeTab(`note:${entry.noteId}`);
+            closeSplitTab(`note:${entry.noteId}`);
+            setPeekNoteId((curr) => (curr === entry.noteId ? null : curr));
+            setLoadedNotes((prev) => {
+              const next = { ...prev };
+              delete next[entry.noteId];
+              return next;
+            });
+          }
+          const index = await client.scanVault();
+          setVault(index);
+          showShortcutToast(formatWorkspaceHistoryToast(entry, direction, locale));
+          return true;
+        }
+
+        if (entry.kind === 'rename-note') {
+          const fromId = direction === 'undo' ? entry.afterId : entry.beforeId;
+          const toTitle = direction === 'undo' ? entry.beforeTitle : entry.afterTitle;
+          const renamed = await client.renameNote(fromId, toTitle);
+          if (renamed) {
+            if (direction === 'undo') entry.beforeId = renamed.id;
+            else entry.afterId = renamed.id;
+            setLoadedNotes((prev) => {
+              const next = { ...prev };
+              delete next[fromId];
+              next[renamed.id] = renamed;
+              return next;
+            });
+          }
+          const index = await client.scanVault();
+          setVault(index);
+          showShortcutToast(formatWorkspaceHistoryToast(entry, direction, locale));
+          return true;
+        }
+
+        if (entry.kind === 'move-note') {
+          const fromId = direction === 'undo' ? entry.afterId : entry.beforeId;
+          const toFolder = direction === 'undo' ? entry.beforeFolder : entry.afterFolder;
+          const moved = await client.moveNote(fromId, toFolder);
+          if (moved) {
+            if (direction === 'undo') entry.beforeId = moved.id;
+            else entry.afterId = moved.id;
+            setLoadedNotes((prev) => {
+              const next = { ...prev };
+              delete next[fromId];
+              next[moved.id] = moved;
+              return next;
+            });
+          }
+          const index = await client.scanVault();
+          setVault(index);
+          showShortcutToast(formatWorkspaceHistoryToast(entry, direction, locale));
+          return true;
+        }
+
+        return false;
       } finally {
-        isReplayingFrontmatterHistoryRef.current = false;
+        isReplayingWorkspaceHistoryRef.current = false;
       }
     },
     [
@@ -3054,12 +3212,14 @@ export const App: React.FC = () => {
       syncTwoWayRelations,
       showShortcutToast,
       locale,
+      closeTab,
+      closeSplitTab,
     ]
   );
 
   const handleEditHistoryAction = useCallback(
     (direction: 'undo' | 'redo') => {
-      const stack = frontmatterUndoStackRef.current;
+      const stack = workspaceUndoStackRef.current;
       const topEntry = direction === 'undo' ? stack.peekUndo() : stack.peekRedo();
       const focusedTab =
         focusedGroup === 'split'
@@ -3073,7 +3233,8 @@ export const App: React.FC = () => {
         allowFrontmatterFallback?: boolean;
       } = {
         direction,
-        topFrontmatterNoteId: topEntry?.noteId,
+        topFrontmatterNoteId:
+          topEntry?.kind === 'frontmatter' ? topEntry.noteId : undefined,
         activeTabType: focusedTab?.kind,
       };
       const historyEvent = new CustomEvent('kalemlique:edit-history', {
@@ -3093,7 +3254,7 @@ export const App: React.FC = () => {
       }
 
       if (direction === 'undo' ? stack.canUndo() : stack.canRedo()) {
-        void handleReplayFrontmatterHistory(direction);
+        void handleReplayWorkspaceHistory(direction);
       }
     },
     [
@@ -3103,7 +3264,7 @@ export const App: React.FC = () => {
       activeTabId,
       splitTabs,
       splitActiveTabId,
-      handleReplayFrontmatterHistory,
+      handleReplayWorkspaceHistory,
     ]
   );
   handleEditHistoryActionRef.current = handleEditHistoryAction;
@@ -3132,6 +3293,17 @@ export const App: React.FC = () => {
       const { finalIndex, finalNote } = await syncMainViewFoldersForNote(created, index);
       setVault(finalIndex);
       setLoadedNotes((prev) => ({ ...prev, [finalNote.id]: finalNote }));
+      if (!isReplayingWorkspaceHistoryRef.current) {
+        workspaceUndoStackRef.current.push({
+          kind: 'create-note',
+          noteId: finalNote.id,
+          title: finalNote.title,
+          folder: finalNote.folder,
+          content: finalNote.content,
+          frontmatter: finalNote.frontmatter,
+          timestamp: Date.now(),
+        });
+      }
       if (options?.openPeek !== false) {
         setPeekNoteId(finalNote.id);
       }
@@ -3237,6 +3409,17 @@ export const App: React.FC = () => {
 
   const handleUpdateDatabaseConfig = useCallback(
     async (config: DatabaseConfig) => {
+      const prevConfig = vaultRef.current?.bases.find((b) => b.id === config.id);
+      if (!isReplayingWorkspaceHistoryRef.current && prevConfig) {
+        workspaceUndoStackRef.current.push({
+          kind: 'base-config',
+          baseId: config.id,
+          baseName: config.name,
+          before: prevConfig,
+          after: config,
+          timestamp: Date.now(),
+        });
+      }
       await client.updateDatabaseConfig(config);
       const syncDb = (list: EditorTab[]) =>
         list.map((t) =>
