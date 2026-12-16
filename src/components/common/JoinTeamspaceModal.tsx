@@ -195,12 +195,6 @@ export const JoinTeamspaceModal: React.FC<JoinTeamspaceModalProps> = ({
             </div>
           )}
 
-          <div className="rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/60 px-3 py-2 text-[11px] text-[var(--text-muted)] leading-relaxed">
-            {isEn
-              ? 'Local-first sync: All workspace documents are stored directly on your local disk and authenticated with your Ed25519 device identity.'
-              : 'Yerel öncelikli senkronizasyon: Tüm belgeler doğrudan kendi diskinizde saklanır ve Ed25519 cihaz kimliğinizle doğrulanır.'}
-          </div>
-
           {error && (
             <div className="flex items-center gap-1.5 text-xs text-[var(--crimson)]">
               <AlertCircle size={13} className="shrink-0" />
