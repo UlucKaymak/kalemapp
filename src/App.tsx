@@ -6125,6 +6125,8 @@ export const App: React.FC = () => {
                           favoriteNoteIds={favoriteNoteIds}
                           onToggleFavoriteNote={handleToggleFavoriteNote}
                           showStatusBar={showStatusBar}
+                          showHiddenFolders={showHiddenFolders}
+                          onToggleShowHiddenFolders={() => void handleToggleShowHiddenFolders()}
                           bottomPanelOpen={bottomPanelOpen}
                           sidebarOpen={sidebarOpen}
                           interfacePrefs={interfacePrefs}

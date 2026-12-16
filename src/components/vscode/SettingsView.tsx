@@ -1429,7 +1429,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
                 )}
 
-                {onToggleShowHiddenFolders && (
+                {onToggleShowHiddenFolders &&
+                  (!q ||
+                    'show hidden folders gizli klasörleri göster .kalem _assets _'
+                      .includes(q.toLowerCase())) && (
                 <SettingToggleRow
                   title={isEn ? 'Show Hidden Folders (. & _)' : 'Gizli Klasörleri Göster (. ve _)'}
                   description={
