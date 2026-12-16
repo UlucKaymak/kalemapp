@@ -622,8 +622,20 @@ export type GranularPermissionKey =
   | 'canvas.edit'
   | 'members.view'
   | 'members.manage'
+  | 'members.permissions'
   | 'members.approveJoin'
   | 'team.settings';
+
+export interface CustomTeamRole {
+  id: string;
+  name: string;
+  description?: string;
+  color?: string;
+  basePermission: Exclude<MemberPermissionRole, 'owner'>;
+  permissions: Partial<Record<GranularPermissionKey, boolean>>;
+  createdAt: number;
+  updatedAt: number;
+}
 
 export interface MemberProfile {
   id: string; // stable immutable vault membership id, e.g. "mem_..."
@@ -631,6 +643,8 @@ export interface MemberProfile {
   handle: string; // lowercase handle without @, e.g. "uluc"
   name: string;
   permission: MemberPermissionRole;
+  /** Optional custom role ID defined in TeamConfig.customRoles (overrides role preset defaults) */
+  customRoleId?: string;
   /** Discord-like per-area permission overrides (true = allow, false = deny, undefined = inherit from role) */
   permissionOverrides?: Partial<Record<GranularPermissionKey, boolean>>;
   role?: string; // job title / department
@@ -741,6 +755,8 @@ export interface TeamConfig {
   homeserverUrl?: string;
   /** How new users may join via Space ID */
   joinPolicy?: 'invite_only' | 'request_approval' | 'open';
+  /** Custom permission-preset roles created within this Teamspace */
+  customRoles?: CustomTeamRole[];
   /** Last synced monotonic revision in Durable Object */
   lastSyncedRev?: number;
   lastSyncedAt?: number;
@@ -835,6 +851,7 @@ export interface CreateMemberPayload {
   userId?: string;
   handle?: string;
   permission?: MemberPermissionRole;
+  customRoleId?: string;
   permissionOverrides?: Partial<Record<GranularPermissionKey, boolean>>;
   role?: string;
   email?: string;
@@ -852,6 +869,7 @@ export interface UpdateMemberPayload {
   name?: string;
   handle?: string;
   permission?: MemberPermissionRole;
+  customRoleId?: string;
   permissionOverrides?: Partial<Record<GranularPermissionKey, boolean>>;
   role?: string;
   email?: string;

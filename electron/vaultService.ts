@@ -2906,6 +2906,9 @@ export async function readTeamConfig(
         parsed.joinPolicy === 'invite_only' || parsed.joinPolicy === 'request_approval'
           ? parsed.joinPolicy
           : undefined,
+      customRoles: Array.isArray(parsed.customRoles)
+        ? parsed.customRoles
+        : undefined,
       lastSyncedRev:
         typeof parsed.lastSyncedRev === 'number' ? parsed.lastSyncedRev : undefined,
       lastSyncedAt:
@@ -2951,6 +2954,8 @@ export async function writeTeamConfig(
         ? patch.homeserverUrl?.trim() || undefined
         : current.homeserverUrl,
     joinPolicy: patch.joinPolicy !== undefined ? patch.joinPolicy : current.joinPolicy,
+    customRoles:
+      patch.customRoles !== undefined ? patch.customRoles : current.customRoles,
     lastSyncedRev:
       patch.lastSyncedRev !== undefined ? patch.lastSyncedRev : current.lastSyncedRev,
     lastSyncedAt:
@@ -3102,6 +3107,12 @@ export async function createMember(
     handle,
     name: cleanName,
     permission,
+    customRoleId: payload.customRoleId?.trim() || undefined,
+    permissionOverrides:
+      payload.permissionOverrides &&
+      Object.keys(payload.permissionOverrides).length > 0
+        ? { ...payload.permissionOverrides }
+        : undefined,
     role: payload.role?.trim() || undefined,
     email: payload.email?.trim() || undefined,
     color,
@@ -3160,6 +3171,10 @@ export async function updateMember(
     name: nextName,
     handle: nextHandle,
     permission: nextPermission,
+    customRoleId:
+      payload.customRoleId !== undefined
+        ? payload.customRoleId.trim() || undefined
+        : existing.customRoleId,
     permissionOverrides:
       payload.permissionOverrides !== undefined
         ? Object.keys(payload.permissionOverrides).length > 0

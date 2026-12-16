@@ -7,7 +7,7 @@ import {
   roleCan,
 } from '../shared/permissions';
 import { frontmatterPatchToMemberUpdate } from '../shared/membersBase';
-import type { LocalUserProfile, MemberProfile } from '../shared/types';
+import type { CustomTeamRole, LocalUserProfile, MemberProfile } from '../shared/types';
 
 const ALICE_PROFILE: LocalUserProfile = {
   userId: 'usr_alice001',
@@ -127,6 +127,7 @@ describe('Global User Identity & Vault RBAC Permissions', () => {
     expect(ownerId.canManageMembers).toBe(true);
     expect(ownerId.canManageOwners).toBe(true);
     expect(ownerId.canEditTeamSettings).toBe(true);
+    expect(ownerId.canManagePermissions).toBe(true);
     expect(ownerId.canPreviewRoles).toBe(true);
 
     // Editor
@@ -137,6 +138,7 @@ describe('Global User Identity & Vault RBAC Permissions', () => {
     expect(editorId.canDrawInk).toBe(true);
     expect(editorId.canManageMembers).toBe(false);
     expect(editorId.canEditTeamSettings).toBe(false);
+    expect(editorId.canManagePermissions).toBe(false);
     expect(editorId.canPreviewRoles).toBe(false);
 
     // Viewer -> Read-Only!
@@ -152,6 +154,7 @@ describe('Global User Identity & Vault RBAC Permissions', () => {
     expect(viewerId.canDeleteContent).toBe(false);
     expect(viewerId.canDrawInk).toBe(false);
     expect(viewerId.canManageMembers).toBe(false);
+    expect(viewerId.canManagePermissions).toBe(false);
   });
 
   it('opens shared Team Vaults as Read-Only Guest for unknown users, Pending for join requests, and Archived for archived members', () => {
@@ -213,8 +216,62 @@ describe('Global User Identity & Vault RBAC Permissions', () => {
     expect(roleCan('editor', 'content.write')).toBe(true);
     expect(roleCan('editor', 'ink.draw')).toBe(true);
     expect(roleCan('editor', 'members.manage')).toBe(false);
+    expect(roleCan('editor', 'members.permissions')).toBe(false);
     expect(roleCan('viewer', 'content.read')).toBe(true);
     expect(roleCan('viewer', 'content.write')).toBe(false);
+    expect(roleCan('viewer', 'members.permissions')).toBe(false);
+  });
+
+  it('supports custom Teamspace roles with per-member individual permission overrides', () => {
+    const customRoles: CustomTeamRole[] = [
+      {
+        id: 'role_reviewer',
+        name: 'Reviewer',
+        basePermission: 'viewer',
+        permissions: {
+          'content.read': true,
+          'content.write': false,
+          'ink.draw': true,
+          'members.view': true,
+          'members.permissions': false,
+        },
+        createdAt: 1000,
+        updatedAt: 1000,
+      },
+    ];
+
+    const customRoster: MemberProfile[] = [
+      {
+        ...ROSTER[2], // carol
+        permission: 'viewer',
+        customRoleId: 'role_reviewer',
+        permissionOverrides: {
+          'canvas.edit': true,
+          'ink.draw': false,
+        },
+      },
+    ];
+
+    const carolProfile: LocalUserProfile = {
+      ...GUEST_PROFILE,
+      userId: 'usr_carol003',
+      username: 'carol',
+    };
+    const carolId = resolveVaultIdentity('team', carolProfile, customRoster, {
+      customRoles,
+    });
+    expect(carolId.canEditContent).toBe(false);
+    expect(carolId.canEditCanvas).toBe(true); // overridden on person
+    expect(carolId.canDrawInk).toBe(false); // overridden off on person
+    expect(carolId.canManagePermissions).toBe(false);
+
+    const update = frontmatterPatchToMemberUpdate(
+      customRoster[0],
+      { permission: 'Reviewer' },
+      customRoles
+    );
+    expect(update.permission).toBe('viewer');
+    expect(update.customRoleId).toBe('role_reviewer');
   });
 
   it('clears permissionOverrides when changing a member role so roles act as permission presets', () => {

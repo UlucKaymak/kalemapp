@@ -840,8 +840,16 @@ export const App: React.FC = () => {
       resolveVaultIdentity(vaultKind, userProfile, vault?.members || [], {
         legacyHandleFallback: currentUserHandle,
         previewRole: rolePreview,
+        customRoles: vault?.teamConfig?.customRoles,
       }),
-    [vaultKind, userProfile, vault?.members, currentUserHandle, rolePreview]
+    [
+      vaultKind,
+      userProfile,
+      vault?.members,
+      currentUserHandle,
+      rolePreview,
+      vault?.teamConfig?.customRoles,
+    ]
   );
 
   const canEditContentRef = useRef(true);
@@ -5844,6 +5852,7 @@ export const App: React.FC = () => {
                     onUpdateMember={handleUpdateMember}
                     onDeleteMember={handleDeleteMember}
                     onSaveMembersBase={handleSaveMembersBase}
+                    onSaveTeamConfig={handleSaveTeamConfig}
                     onPublishTeamspace={handlePublishTeamspace}
                     onCreateTeamspaceInvite={handleCreateTeamspaceInvite}
                     onListTeamspaceInvites={handleListTeamspaceInvites}
@@ -6263,6 +6272,7 @@ export const App: React.FC = () => {
                           onUpdateMember={handleUpdateMember}
                           onDeleteMember={handleDeleteMember}
                           onSaveMembersBase={handleSaveMembersBase}
+                          onSaveTeamConfig={handleSaveTeamConfig}
                           onPublishTeamspace={handlePublishTeamspace}
                           onCreateTeamspaceInvite={handleCreateTeamspaceInvite}
                           onListTeamspaceInvites={handleListTeamspaceInvites}

@@ -2,6 +2,7 @@ import type {
   BaseConfig,
   BasePropertyDef,
   BaseViewConfig,
+  CustomTeamRole,
   FrontmatterValue,
   GranularPermissionKey,
   MemberPermissionRole,
@@ -232,15 +233,34 @@ export function createDefaultMembersBaseConfig(
 export function ensureMembersBaseSystemDefaults(
   config: BaseConfig,
   locale: ResolvedLocale = 'en',
-  teamName?: string
+  teamName?: string,
+  customRoles?: CustomTeamRole[]
 ): BaseConfig {
   const defaults = createDefaultMembersBaseConfig(locale, teamName);
   const existingPropKeys = new Set(config.properties.map((p) => p.key));
   const missingProps = defaults.properties.filter(
     (p) => !existingPropKeys.has(p.key)
   );
-  const nextProperties =
+  const baseProperties =
     missingProps.length > 0 ? [...config.properties, ...missingProps] : config.properties;
+
+  const nextProperties =
+    customRoles && customRoles.length > 0
+      ? baseProperties.map((prop) => {
+          if (prop.key !== 'permission') return prop;
+          const builtinOptions = (prop.options || []).filter((opt) =>
+            ['owner', 'admin', 'editor', 'viewer'].includes(opt.value)
+          );
+          const customOptions = customRoles.map((r) => ({
+            value: r.name,
+            color: r.color || 'blue',
+          }));
+          return {
+            ...prop,
+            options: [...builtinOptions, ...customOptions],
+          };
+        })
+      : baseProperties;
 
   const missingPermKeys = missingProps
     .map((p) => p.key)
@@ -287,7 +307,8 @@ export function ensureMembersBaseSystemDefaults(
 
 export function memberToVirtualNote(
   member: MemberProfile,
-  linkedNote?: NoteSummary
+  linkedNote?: NoteSummary,
+  customRoles?: CustomTeamRole[]
 ): NoteSummary {
   const joinedIso = new Date(member.joinedAt || Date.now())
     .toISOString()
@@ -302,12 +323,18 @@ export function memberToVirtualNote(
       ? linkedNote.frontmatter.coverPosition
       : undefined;
 
+  const matchedCustomRole =
+    member.customRoleId && member.permission !== 'owner'
+      ? customRoles?.find((r) => r.id === member.customRoleId) || null
+      : null;
+
   const permissionCheckboxes: Record<string, boolean> = {};
   for (const item of GRANULAR_PERMISSION_ITEMS) {
     permissionCheckboxes[permissionKeyToPropertyKey(item.key)] = memberCan(
       member.permission,
       member.permissionOverrides,
-      item.key
+      item.key,
+      matchedCustomRole
     );
   }
 
@@ -318,7 +345,7 @@ export function memberToVirtualNote(
     ...permissionCheckboxes,
     title: member.name,
     handle: member.handle,
-    permission: member.permission,
+    permission: matchedCustomRole ? matchedCustomRole.name : member.permission,
     status: member.status,
     email: member.email || '',
     color: member.color,
@@ -361,27 +388,48 @@ const VALID_STATUSES = new Set<MemberStatus>([
 
 export function frontmatterPatchToMemberUpdate(
   member: MemberProfile,
-  patch: Partial<NoteFrontmatter>
+  patch: Partial<NoteFrontmatter>,
+  customRoles?: CustomTeamRole[]
 ): UpdateMemberPayload {
   const payload: UpdateMemberPayload = { id: member.id };
   let customChanged = false;
   const nextCustom: Record<string, FrontmatterValue> = {
     ...(member.customFields || {}),
   };
+  const rawPermPatch =
+    patch.permission !== undefined ? String(patch.permission ?? '').trim() : undefined;
+  const matchedPatchCustomRole =
+    rawPermPatch !== undefined
+      ? customRoles?.find(
+          (r) =>
+            r.id === rawPermPatch ||
+            r.name.toLowerCase() === rawPermPatch.toLowerCase()
+        ) || null
+      : null;
   const nextPermissionRaw =
-    patch.permission !== undefined
-      ? (String(patch.permission ?? '').trim().toLowerCase() as MemberPermissionRole)
+    rawPermPatch !== undefined
+      ? matchedPatchCustomRole
+        ? matchedPatchCustomRole.basePermission
+        : (rawPermPatch.toLowerCase() as MemberPermissionRole)
       : member.permission;
   const effectiveRole: MemberPermissionRole = VALID_PERMISSIONS.has(nextPermissionRaw)
     ? nextPermissionRaw
     : member.permission;
+  const effectiveCustomRole =
+    rawPermPatch !== undefined
+      ? matchedPatchCustomRole
+      : member.customRoleId && effectiveRole !== 'owner'
+        ? customRoles?.find((r) => r.id === member.customRoleId) || null
+        : null;
   const hasExplicitPermCheckboxes = Object.keys(patch).some((k) =>
     PROPERTY_KEY_TO_PERMISSION_KEY.has(k)
   );
   const roleChanged =
-    patch.permission !== undefined &&
-    VALID_PERMISSIONS.has(nextPermissionRaw) &&
-    nextPermissionRaw !== member.permission;
+    rawPermPatch !== undefined &&
+    ((matchedPatchCustomRole && matchedPatchCustomRole.id !== member.customRoleId) ||
+      (!matchedPatchCustomRole &&
+        VALID_PERMISSIONS.has(nextPermissionRaw) &&
+        (nextPermissionRaw !== member.permission || Boolean(member.customRoleId))));
   let overridesChanged = roleChanged && !hasExplicitPermCheckboxes;
   const nextOverrides: Partial<Record<GranularPermissionKey, boolean>> =
     roleChanged && !hasExplicitPermCheckboxes
@@ -394,7 +442,7 @@ export function frontmatterPatchToMemberUpdate(
     const mappedPermKey = PROPERTY_KEY_TO_PERMISSION_KEY.get(key);
     if (mappedPermKey) {
       const nextBool = Boolean(rawVal);
-      const roleDefault = roleCan(effectiveRole, mappedPermKey);
+      const roleDefault = roleCan(effectiveRole, mappedPermKey, effectiveCustomRole);
       if (nextBool === roleDefault) {
         delete nextOverrides[mappedPermKey];
       } else {
@@ -408,8 +456,16 @@ export function frontmatterPatchToMemberUpdate(
       const clean = sanitizeUsernameInput(String(rawVal ?? ''));
       if (clean) payload.handle = clean;
     } else if (key === 'permission') {
-      const val = String(rawVal ?? '').trim().toLowerCase() as MemberPermissionRole;
-      if (VALID_PERMISSIONS.has(val)) payload.permission = val;
+      if (matchedPatchCustomRole) {
+        payload.permission = matchedPatchCustomRole.basePermission;
+        payload.customRoleId = matchedPatchCustomRole.id;
+      } else {
+        const val = String(rawVal ?? '').trim().toLowerCase() as MemberPermissionRole;
+        if (VALID_PERMISSIONS.has(val)) {
+          payload.permission = val;
+          payload.customRoleId = '';
+        }
+      }
     } else if (key === 'status') {
       const val = String(rawVal ?? '').trim().toLowerCase() as MemberStatus;
       if (VALID_STATUSES.has(val)) payload.status = val;

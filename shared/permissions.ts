@@ -1,4 +1,5 @@
 import type {
+  CustomTeamRole,
   GranularPermissionKey,
   LocalUserProfile,
   MemberPermissionRole,
@@ -36,6 +37,7 @@ export interface EffectiveVaultIdentity {
   canEditBases: boolean;
   canEditCanvas: boolean;
   canManageMembers: boolean;
+  canManagePermissions: boolean;
   canManageOwners: boolean;
   canApproveJoinRequests: boolean;
   canEditTeamSettings: boolean;
@@ -52,6 +54,7 @@ const ROLE_CAPABILITIES: Record<MemberPermissionRole, Set<VaultAction>> = {
     'canvas.edit',
     'members.view',
     'members.manage',
+    'members.permissions',
     'members.manageOwners',
     'members.approveJoin',
     'team.settings',
@@ -65,6 +68,7 @@ const ROLE_CAPABILITIES: Record<MemberPermissionRole, Set<VaultAction>> = {
     'canvas.edit',
     'members.view',
     'members.manage',
+    'members.permissions',
     'members.approveJoin',
     'team.settings',
   ]),
@@ -160,8 +164,17 @@ export const GRANULAR_PERMISSION_ITEMS: GranularPermissionMeta[] = [
     areaTr: 'Ekip ve Üyeler',
     labelEn: 'Manage members & invites',
     labelTr: 'Üyeleri ve davetleri yönetme',
-    descEn: 'Invite members and update member permissions.',
-    descTr: 'Üye davet eder ve üye yetkilerini günceller.',
+    descEn: 'Invite members, update member profiles, and manage membership status.',
+    descTr: 'Üye davet eder, profilleri ve üyelik durumlarını yönetir.',
+  },
+  {
+    key: 'members.permissions',
+    areaEn: 'Team & Members',
+    areaTr: 'Ekip ve Üyeler',
+    labelEn: 'Manage roles & permissions',
+    labelTr: 'Yetki ve rol değiştirme',
+    descEn: 'Change member roles, toggle individual permissions, and create custom roles.',
+    descTr: 'Üyelerin rollerini, tekil yetkilerini ve özel rolleri yönetir.',
   },
   {
     key: 'members.approveJoin',
@@ -185,21 +198,32 @@ export const GRANULAR_PERMISSION_ITEMS: GranularPermissionMeta[] = [
 
 export function roleCan(
   permission: MemberPermissionRole,
-  action: VaultAction
+  action: VaultAction,
+  customRole?: CustomTeamRole | null
 ): boolean {
+  if (
+    customRole &&
+    action !== 'members.manageOwners' &&
+    customRole.permissions &&
+    action in customRole.permissions
+  ) {
+    const val = customRole.permissions[action as GranularPermissionKey];
+    if (typeof val === 'boolean') return val;
+  }
   return ROLE_CAPABILITIES[permission].has(action);
 }
 
 export function memberCan(
   permission: MemberPermissionRole,
   overrides: Partial<Record<GranularPermissionKey, boolean>> | undefined,
-  action: VaultAction
+  action: VaultAction,
+  customRole?: CustomTeamRole | null
 ): boolean {
   if (action !== 'members.manageOwners' && overrides && action in overrides) {
     const val = overrides[action as GranularPermissionKey];
     if (typeof val === 'boolean') return val;
   }
-  return roleCan(permission, action);
+  return roleCan(permission, action, customRole);
 }
 
 /**
@@ -261,6 +285,7 @@ export function resolveVaultIdentity(
   options?: {
     legacyHandleFallback?: string;
     previewRole?: MemberPermissionRole | null;
+    customRoles?: CustomTeamRole[];
   }
 ): EffectiveVaultIdentity {
   const buildFromPermission = (
@@ -274,7 +299,19 @@ export function resolveVaultIdentity(
   ): EffectiveVaultIdentity => {
     const overrides =
       !isPreviewingRole && mode === 'member' ? member?.permissionOverrides : undefined;
-    const canEditContent = memberCan(effectivePermission, overrides, 'content.write');
+    const customRole =
+      !isPreviewingRole &&
+      mode === 'member' &&
+      member?.customRoleId &&
+      effectivePermission !== 'owner'
+        ? options?.customRoles?.find((r) => r.id === member.customRoleId) || null
+        : null;
+    const canEditContent = memberCan(
+      effectivePermission,
+      overrides,
+      'content.write',
+      customRole
+    );
     return {
       mode,
       effectivePermission,
@@ -284,18 +321,50 @@ export function resolveVaultIdentity(
       isPreviewingRole,
       canPreviewRoles,
       canEditContent,
-      canDeleteContent: memberCan(effectivePermission, overrides, 'content.delete'),
-      canDrawInk: memberCan(effectivePermission, overrides, 'ink.draw'),
-      canEditBases: memberCan(effectivePermission, overrides, 'base.edit'),
-      canEditCanvas: memberCan(effectivePermission, overrides, 'canvas.edit'),
-      canManageMembers: memberCan(effectivePermission, overrides, 'members.manage'),
-      canManageOwners: memberCan(effectivePermission, overrides, 'members.manageOwners'),
+      canDeleteContent: memberCan(
+        effectivePermission,
+        overrides,
+        'content.delete',
+        customRole
+      ),
+      canDrawInk: memberCan(effectivePermission, overrides, 'ink.draw', customRole),
+      canEditBases: memberCan(effectivePermission, overrides, 'base.edit', customRole),
+      canEditCanvas: memberCan(
+        effectivePermission,
+        overrides,
+        'canvas.edit',
+        customRole
+      ),
+      canManageMembers: memberCan(
+        effectivePermission,
+        overrides,
+        'members.manage',
+        customRole
+      ),
+      canManagePermissions: memberCan(
+        effectivePermission,
+        overrides,
+        'members.permissions',
+        customRole
+      ),
+      canManageOwners: memberCan(
+        effectivePermission,
+        overrides,
+        'members.manageOwners',
+        customRole
+      ),
       canApproveJoinRequests: memberCan(
         effectivePermission,
         overrides,
-        'members.approveJoin'
+        'members.approveJoin',
+        customRole
       ),
-      canEditTeamSettings: memberCan(effectivePermission, overrides, 'team.settings'),
+      canEditTeamSettings: memberCan(
+        effectivePermission,
+        overrides,
+        'team.settings',
+        customRole
+      ),
       isReadOnly: !canEditContent,
     };
   };
@@ -411,10 +480,11 @@ export function resolveVaultIdentity(
  */
 export function canManageTargetMember(
   actorPermission: MemberPermissionRole,
-  targetMember: Pick<MemberProfile, 'permission'>
+  targetMember: Pick<MemberProfile, 'permission'>,
+  actorCanManagePermissions = false
 ): boolean {
   if (actorPermission === 'owner') return true;
-  if (actorPermission === 'admin') {
+  if (actorPermission === 'admin' || actorCanManagePermissions) {
     return targetMember.permission !== 'owner';
   }
   return false;

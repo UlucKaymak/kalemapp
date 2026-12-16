@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type {
   AuthState,
   BaseConfig,
+  CustomTeamRole,
   GranularPermissionKey,
   InviteMemberPayload,
   LocalUserProfile,
@@ -77,7 +78,9 @@ import {
   Mail,
   MousePointer2,
   Pencil,
+  Plus,
   Send,
+  Shield,
   Trash2,
   UserPlus,
   X,
@@ -101,6 +104,7 @@ interface MembersViewProps {
   onUpdateMember: (payload: UpdateMemberPayload) => Promise<MemberProfile | null>;
   onDeleteMember: (memberId: string) => Promise<boolean>;
   onSaveMembersBase: (config: BaseConfig) => Promise<void>;
+  onSaveTeamConfig?: (patch: Partial<TeamConfig>) => Promise<void>;
   onPublishTeamspace?: () => Promise<{
     ok: boolean;
     space?: ServerlessTeamspaceSummary;
@@ -132,6 +136,7 @@ interface MemberFormState {
   handle: string;
   handleTouched: boolean;
   permission: MemberPermissionRole;
+  customRoleId: string;
   permissionOverrides: Partial<Record<GranularPermissionKey, boolean>>;
   status: MemberStatus;
   email: string;
@@ -144,12 +149,31 @@ const EMPTY_FORM: MemberFormState = {
   handle: '',
   handleTouched: false,
   permission: 'editor',
+  customRoleId: '',
   permissionOverrides: {},
   status: 'active',
   email: '',
   color: 'terracotta',
   avatar: '',
 };
+
+interface CustomRoleFormState {
+  name: string;
+  description: string;
+  color: string;
+  basePermission: Exclude<MemberPermissionRole, 'owner'>;
+  permissions: Partial<Record<GranularPermissionKey, boolean>>;
+}
+
+function buildRolePresetPermissions(
+  basePermission: Exclude<MemberPermissionRole, 'owner'>
+): Partial<Record<GranularPermissionKey, boolean>> {
+  const map: Partial<Record<GranularPermissionKey, boolean>> = {};
+  for (const item of GRANULAR_PERMISSION_ITEMS) {
+    map[item.key] = roleCan(basePermission, item.key);
+  }
+  return map;
+}
 
 export const MembersView: React.FC<MembersViewProps> = ({
   vaultName,
@@ -168,6 +192,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
   onUpdateMember,
   onDeleteMember,
   onSaveMembersBase,
+  onSaveTeamConfig,
   onPublishTeamspace,
   onCreateTeamspaceInvite,
   onListTeamspaceInvites,
@@ -216,10 +241,26 @@ export const MembersView: React.FC<MembersViewProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [copiedUserId, setCopiedUserId] = useState(false);
+  const [roleModalOpen, setRoleModalOpen] = useState(false);
+  const [editingCustomRoleId, setEditingCustomRoleId] = useState<string | null>(null);
+  const [roleForm, setRoleForm] = useState<CustomRoleFormState>({
+    name: '',
+    description: '',
+    color: 'blue',
+    basePermission: 'editor',
+    permissions: buildRolePresetPermissions('editor'),
+  });
+  const [savingRole, setSavingRole] = useState(false);
+  const [roleModalError, setRoleModalError] = useState<string | null>(null);
 
   const teamDisplayName = teamConfig?.teamName?.trim() || vaultName;
+  const customRoles = useMemo(
+    () => teamConfig?.customRoles || [],
+    [teamConfig?.customRoles]
+  );
 
   const canManage = vaultIdentity.canManageMembers;
+  const canManagePermissions = vaultIdentity.canManagePermissions;
   const canManageOwners = vaultIdentity.canManageOwners;
   const canApprove = vaultIdentity.canApproveJoinRequests;
 
@@ -229,15 +270,24 @@ export const MembersView: React.FC<MembersViewProps> = ({
         ? ensureMembersBaseSystemDefaults(
             membersBase,
             locale,
-            teamConfig?.teamName
+            teamConfig?.teamName,
+            customRoles
           )
-        : createDefaultMembersBaseConfig(locale, teamConfig?.teamName),
-    [membersBase, locale, teamConfig?.teamName]
+        : ensureMembersBaseSystemDefaults(
+            createDefaultMembersBaseConfig(locale, teamConfig?.teamName),
+            locale,
+            teamConfig?.teamName,
+            customRoles
+          ),
+    [membersBase, locale, teamConfig?.teamName, customRoles]
   );
 
   const virtualNotes = useMemo(
-    () => members.map((m) => memberToVirtualNote(m, resolveMemberNote(notes, m))),
-    [members, notes]
+    () =>
+      members.map((m) =>
+        memberToVirtualNote(m, resolveMemberNote(notes, m), customRoles)
+      ),
+    [members, notes, customRoles]
   );
 
   const editingMember = useMemo(
@@ -250,8 +300,12 @@ export const MembersView: React.FC<MembersViewProps> = ({
       ? canManage
       : Boolean(
           editingMember &&
-            canManage &&
-            canManageTargetMember(vaultIdentity.effectivePermission, editingMember)
+            (canManage || canManagePermissions) &&
+            canManageTargetMember(
+              vaultIdentity.effectivePermission,
+              editingMember,
+              canManagePermissions
+            )
         );
 
   // Open member page (or Invite / Edit) automatically if navigated directly
@@ -320,6 +374,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
       handle: m.handle,
       handleTouched: true,
       permission: m.permission,
+      customRoleId: m.customRoleId || '',
       permissionOverrides: m.permissionOverrides ? { ...m.permissionOverrides } : {},
       status: m.status,
       email: m.email || '',
@@ -425,10 +480,16 @@ export const MembersView: React.FC<MembersViewProps> = ({
     patch: Partial<NoteFrontmatter>
   ) => {
     setActionError(null);
-    if (!canManage) return;
+    if (!canManage && !canManagePermissions) return;
     const target = members.find((m) => m.id === memberId);
     if (!target) return;
-    if (!canManageTargetMember(vaultIdentity.effectivePermission, target)) {
+    if (
+      !canManageTargetMember(
+        vaultIdentity.effectivePermission,
+        target,
+        canManagePermissions
+      )
+    ) {
       setActionError(
         isEn
           ? 'Only an Owner can modify an Owner.'
@@ -436,7 +497,19 @@ export const MembersView: React.FC<MembersViewProps> = ({
       );
       return;
     }
-    const updatePayload = frontmatterPatchToMemberUpdate(target, patch);
+    const updatePayload = frontmatterPatchToMemberUpdate(target, patch, customRoles);
+    const touchesPermissions =
+      updatePayload.permission !== undefined ||
+      updatePayload.customRoleId !== undefined ||
+      updatePayload.permissionOverrides !== undefined;
+    if (touchesPermissions && !canManagePermissions) {
+      setActionError(
+        isEn
+          ? 'You do not have permission to change member roles or permissions.'
+          : 'Üye rollerini veya yetkilerini değiştirme yetkiniz yok.'
+      );
+      return;
+    }
     if (updatePayload.permission === 'owner' && !canManageOwners) {
       setActionError(
         isEn
@@ -703,8 +776,13 @@ export const MembersView: React.FC<MembersViewProps> = ({
         id: editingMemberId,
         name: cleanName,
         handle: cleanHandle || slugifyHandle(cleanName),
-        permission: form.permission,
-        permissionOverrides: form.permissionOverrides,
+        ...(canManagePermissions
+          ? {
+              permission: form.permission,
+              customRoleId: form.customRoleId,
+              permissionOverrides: form.permissionOverrides,
+            }
+          : {}),
         status: form.status,
         email: form.email.trim(),
         color: form.color,
@@ -770,6 +848,127 @@ export const MembersView: React.FC<MembersViewProps> = ({
     }
   };
 
+  const openCreateRoleModal = () => {
+    if (!canManagePermissions || !onSaveTeamConfig) return;
+    setEditingCustomRoleId(null);
+    setRoleModalError(null);
+    setRoleForm({
+      name: '',
+      description: '',
+      color: 'blue',
+      basePermission: 'editor',
+      permissions: buildRolePresetPermissions('editor'),
+    });
+    setRoleModalOpen(true);
+  };
+
+  const openEditRoleModal = (role: CustomTeamRole) => {
+    if (!canManagePermissions || !onSaveTeamConfig) return;
+    setEditingCustomRoleId(role.id);
+    setRoleModalError(null);
+    setRoleForm({
+      name: role.name,
+      description: role.description || '',
+      color: role.color || 'blue',
+      basePermission: role.basePermission,
+      permissions: {
+        ...buildRolePresetPermissions(role.basePermission),
+        ...role.permissions,
+      },
+    });
+    setRoleModalOpen(true);
+  };
+
+  const handleSaveCustomRole = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManagePermissions || !onSaveTeamConfig) return;
+    const cleanName = roleForm.name.trim();
+    if (!cleanName) {
+      setRoleModalError(isEn ? 'Role name is required.' : 'Rol adı zorunludur.');
+      return;
+    }
+    const lowerName = cleanName.toLowerCase();
+    if (['owner', 'admin', 'editor', 'viewer'].includes(lowerName)) {
+      setRoleModalError(
+        isEn
+          ? 'This name is reserved for a built-in role.'
+          : 'Bu isim yerleşik bir rol için ayrılmıştır.'
+      );
+      return;
+    }
+    const duplicate = customRoles.some(
+      (r) => r.id !== editingCustomRoleId && r.name.trim().toLowerCase() === lowerName
+    );
+    if (duplicate) {
+      setRoleModalError(
+        isEn
+          ? 'A role with this name already exists.'
+          : 'Bu isimde bir rol zaten mevcut.'
+      );
+      return;
+    }
+
+    setSavingRole(true);
+    setRoleModalError(null);
+    try {
+      const now = Date.now();
+      const nextRole: CustomTeamRole = {
+        id:
+          editingCustomRoleId ||
+          `role_${Math.random().toString(36).slice(2, 10)}`,
+        name: cleanName,
+        description: roleForm.description.trim() || undefined,
+        color: roleForm.color,
+        basePermission: roleForm.basePermission,
+        permissions: { ...roleForm.permissions },
+        createdAt:
+          customRoles.find((r) => r.id === editingCustomRoleId)?.createdAt || now,
+        updatedAt: now,
+      };
+      const nextRoles = editingCustomRoleId
+        ? customRoles.map((r) => (r.id === editingCustomRoleId ? nextRole : r))
+        : [...customRoles, nextRole];
+      await onSaveTeamConfig({ customRoles: nextRoles });
+      setRoleModalOpen(false);
+    } catch (err) {
+      setRoleModalError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Could not save role.'
+            : 'Rol kaydedilemedi.'
+      );
+    } finally {
+      setSavingRole(false);
+    }
+  };
+
+  const handleDeleteCustomRole = async (roleId: string) => {
+    if (!canManagePermissions || !onSaveTeamConfig) return;
+    setSavingRole(true);
+    setRoleModalError(null);
+    try {
+      const nextRoles = customRoles.filter((r) => r.id !== roleId);
+      await onSaveTeamConfig({ customRoles: nextRoles });
+      for (const m of members) {
+        if (m.customRoleId === roleId) {
+          await onUpdateMember({ id: m.id, customRoleId: '' });
+        }
+      }
+      setRoleModalOpen(false);
+    } catch (err) {
+      setRoleModalError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Could not delete role.'
+            : 'Rol silinemedi.'
+      );
+    } finally {
+      setSavingRole(false);
+    }
+  };
+
   const activeColorStyle = getMemberColorStyle(form.color);
   const isCustomHex = /^#[0-9a-f]{6}$/i.test(form.color);
 
@@ -790,13 +989,72 @@ export const MembersView: React.FC<MembersViewProps> = ({
         </div>
       )}
 
+      {/* Teamspace Roles Bar */}
+      <div className="shrink-0 px-5 py-2 border-b border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/45 flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mr-1">
+            <Shield size={11.5} className="text-[var(--accent)]" />
+            <span>{isEn ? 'Roles' : 'Roller'}:</span>
+          </span>
+          {MEMBER_PERMISSION_ROLES.map((r) => (
+            <span
+              key={r.id}
+              title={isEn ? r.descEn : r.descTr}
+              style={{ backgroundColor: r.badgeBg, color: r.badgeFg }}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium"
+            >
+              {isEn ? r.labelEn : r.labelTr}
+            </span>
+          ))}
+          {customRoles.map((r) => {
+            const c = getMemberColorStyle(r.color);
+            return (
+              <button
+                key={r.id}
+                type="button"
+                disabled={!canManagePermissions}
+                onClick={() => openEditRoleModal(r)}
+                title={
+                  r.description ||
+                  (canManagePermissions
+                    ? isEn
+                      ? 'Edit custom role'
+                      : 'Özel rolü düzenle'
+                    : r.name)
+                }
+                style={{ backgroundColor: c.bg, color: c.fg }}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium transition ${
+                  canManagePermissions ? 'hover:opacity-85 cursor-pointer' : 'cursor-default'
+                }`}
+              >
+                <span
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{ backgroundColor: c.dot }}
+                />
+                <span>{r.name}</span>
+              </button>
+            );
+          })}
+        </div>
+        {canManagePermissions && onSaveTeamConfig && (
+          <button
+            type="button"
+            onClick={openCreateRoleModal}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] hover:bg-[var(--vsc-hover)] text-[11px] font-medium text-[var(--text-primary)] cursor-pointer transition shrink-0"
+          >
+            <Plus size={12} className="text-[var(--accent)]" />
+            <span>{isEn ? 'New Role' : 'Yeni Rol'}</span>
+          </button>
+        )}
+      </div>
+
       {/* Native Vault-Specific Members Base (Table, Permissions Matrix, Kanban by Role/Status, Gallery, List!) */}
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         <BaseView
           base={resolvedBase}
           allBases={[resolvedBase, ...allBases]}
           allNotes={virtualNotes}
-          readOnlyOverride={!canManage}
+          readOnlyOverride={!canManage && !canManagePermissions}
           onQuickAddOverride={() => openInviteModal()}
           onOpenNote={(memberId, e) => {
             const found = members.find((m) => m.id === memberId);
@@ -1604,30 +1862,61 @@ export const MembersView: React.FC<MembersViewProps> = ({
                   </div>
 
                   <div className="space-y-1">
-                    <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-                      {isEn ? 'Role' : 'Rol'}
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                        {isEn ? 'Role' : 'Rol'}
+                      </label>
+                      {canManagePermissions && onSaveTeamConfig && (
+                        <button
+                          type="button"
+                          onClick={openCreateRoleModal}
+                          className="text-[10.5px] text-[var(--accent)] hover:underline cursor-pointer"
+                        >
+                          {isEn ? '+ New Role' : '+ Yeni Rol'}
+                        </button>
+                      )}
+                    </div>
                     <AppSelect
-                      disabled={!canEditModalTarget}
-                      value={form.permission}
-                      onChange={(val) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          permission: val as MemberPermissionRole,
-                          permissionOverrides: {},
-                        }))
-                      }
+                      disabled={!canEditModalTarget || !canManagePermissions}
+                      value={form.customRoleId || form.permission}
+                      onChange={(val) => {
+                        const matchedCustom = customRoles.find((r) => r.id === val);
+                        if (matchedCustom) {
+                          setForm((prev) => ({
+                            ...prev,
+                            permission: matchedCustom.basePermission,
+                            customRoleId: matchedCustom.id,
+                            permissionOverrides: {},
+                          }));
+                        } else {
+                          setForm((prev) => ({
+                            ...prev,
+                            permission: val as MemberPermissionRole,
+                            customRoleId: '',
+                            permissionOverrides: {},
+                          }));
+                        }
+                      }}
                       className="w-full"
-                      options={MEMBER_PERMISSION_ROLES.filter(
-                        (r) =>
-                          r.id !== 'owner' ||
-                          canManageOwners ||
-                          form.permission === 'owner'
-                      ).map((r) => ({
-                        value: r.id,
-                        label: isEn ? r.labelEn : r.labelTr,
-                        description: isEn ? r.descEn : r.descTr,
-                      }))}
+                      options={[
+                        ...MEMBER_PERMISSION_ROLES.filter(
+                          (r) =>
+                            r.id !== 'owner' ||
+                            canManageOwners ||
+                            form.permission === 'owner'
+                        ).map((r) => ({
+                          value: r.id,
+                          label: isEn ? r.labelEn : r.labelTr,
+                          description: isEn ? r.descEn : r.descTr,
+                        })),
+                        ...customRoles.map((r) => ({
+                          value: r.id,
+                          label: r.name,
+                          description:
+                            r.description ||
+                            (isEn ? 'Custom Teamspace role' : 'Özel Teamspace rolü'),
+                        })),
+                      ]}
                     />
                   </div>
 
@@ -1687,7 +1976,9 @@ export const MembersView: React.FC<MembersViewProps> = ({
                         <label className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                           {isEn ? 'Permissions (Role Preset)' : 'Yetkiler (Rol Şablonu)'}
                         </label>
-                        {Object.keys(form.permissionOverrides).length > 0 && canEditModalTarget && (
+                        {Object.keys(form.permissionOverrides).length > 0 &&
+                          canEditModalTarget &&
+                          canManagePermissions && (
                           <button
                             type="button"
                             onClick={() =>
@@ -1701,13 +1992,27 @@ export const MembersView: React.FC<MembersViewProps> = ({
                       </div>
                       <div className="max-h-52 overflow-y-auto rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 divide-y divide-[var(--vsc-border)]">
                         {GRANULAR_PERMISSION_ITEMS.map((item) => {
-                          const roleDefault = roleCan(form.permission, item.key);
+                          const activeCustomRole =
+                            form.customRoleId && form.permission !== 'owner'
+                              ? customRoles.find((r) => r.id === form.customRoleId) ||
+                                null
+                              : null;
+                          const roleDefault = roleCan(
+                            form.permission,
+                            item.key,
+                            activeCustomRole
+                          );
                           const effective = memberCan(
                             form.permission,
                             form.permissionOverrides,
-                            item.key
+                            item.key,
+                            activeCustomRole
                           );
                           const isOverridden = item.key in form.permissionOverrides;
+                          const isCheckboxDisabled =
+                            !canEditModalTarget ||
+                            !canManagePermissions ||
+                            form.permission === 'owner';
                           return (
                             <div
                               key={item.key}
@@ -1733,7 +2038,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
                               </div>
                               <label
                                 className={`inline-flex items-center justify-center shrink-0 ${
-                                  !canEditModalTarget || form.permission === 'owner'
+                                  isCheckboxDisabled
                                     ? 'opacity-50 cursor-not-allowed'
                                     : 'cursor-pointer'
                                 }`}
@@ -1742,7 +2047,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
                                   type="checkbox"
                                   className="sr-only"
                                   checked={effective}
-                                  disabled={!canEditModalTarget || form.permission === 'owner'}
+                                  disabled={isCheckboxDisabled}
                                   onChange={() => {
                                     const nextVal = !effective;
                                     setForm((prev) => {
@@ -1920,6 +2225,244 @@ export const MembersView: React.FC<MembersViewProps> = ({
                       <span>{isEn ? 'Save' : 'Kaydet'}</span>
                     </button>
                   )}
+                </div>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
+
+      {/* Custom Teamspace Role Creator / Editor Modal */}
+      {roleModalOpen &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[220] flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-4"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setRoleModalOpen(false);
+            }}
+          >
+            <form
+              onSubmit={handleSaveCustomRole}
+              style={{ boxShadow: 'var(--shadow-lg)' }}
+              className="w-full max-w-[520px] rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-[var(--text-primary)] overflow-hidden"
+            >
+              <div className="px-5 py-3.5 border-b border-[var(--vsc-border)] flex items-center justify-between gap-2">
+                <div className="text-sm font-semibold flex items-center gap-2">
+                  <Shield size={15} className="text-[var(--accent)]" />
+                  <span>
+                    {editingCustomRoleId
+                      ? isEn
+                        ? 'Edit Custom Role'
+                        : 'Özel Rolü Düzenle'
+                      : isEn
+                        ? 'Create Teamspace Role'
+                        : 'Yeni Teamspace Rolü Oluştur'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRoleModalOpen(false)}
+                  className="p-1 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                      {isEn ? 'Role Name *' : 'Rol Adı *'}
+                    </label>
+                    <input
+                      autoFocus
+                      type="text"
+                      required
+                      value={roleForm.name}
+                      onChange={(e) =>
+                        setRoleForm((prev) => ({ ...prev, name: e.target.value }))
+                      }
+                      placeholder={isEn ? 'e.g. Reviewer' : 'örn. İnceleyici'}
+                      className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                      {isEn ? 'Base Preset' : 'Başlangıç Şablonu'}
+                    </label>
+                    <AppSelect
+                      value={roleForm.basePermission}
+                      onChange={(val) => {
+                        const base = val as Exclude<MemberPermissionRole, 'owner'>;
+                        setRoleForm((prev) => ({
+                          ...prev,
+                          basePermission: base,
+                          permissions: buildRolePresetPermissions(base),
+                        }));
+                      }}
+                      className="w-full"
+                      options={MEMBER_PERMISSION_ROLES.filter((r) => r.id !== 'owner').map(
+                        (r) => ({
+                          value: r.id,
+                          label: isEn ? r.labelEn : r.labelTr,
+                          description: isEn ? r.descEn : r.descTr,
+                        })
+                      )}
+                    />
+                  </div>
+
+                  <div className="space-y-1 sm:col-span-2">
+                    <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                      {isEn ? 'Description' : 'Açıklama'}
+                    </label>
+                    <input
+                      type="text"
+                      value={roleForm.description}
+                      onChange={(e) =>
+                        setRoleForm((prev) => ({
+                          ...prev,
+                          description: e.target.value,
+                        }))
+                      }
+                      placeholder={
+                        isEn
+                          ? 'Optional short description of this role'
+                          : 'Bu rol için isteğe bağlı kısa açıklama'
+                      }
+                      className="w-full px-2.5 py-1.5 rounded-md border border-[var(--vsc-border-strong)] focus:border-[var(--accent)] bg-[var(--vsc-editor-bg)] text-xs text-[var(--text-primary)] outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1 sm:col-span-2">
+                    <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                      {isEn ? 'Badge Color' : 'Rozet Rengi'}
+                    </label>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {MEMBER_COLOR_OPTIONS.map((c) => {
+                        const active = roleForm.color === c.id;
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() =>
+                              setRoleForm((prev) => ({ ...prev, color: c.id }))
+                            }
+                            title={isEn ? c.labelEn : c.labelTr}
+                            className={`w-6 h-6 rounded-full flex items-center justify-center border transition cursor-pointer ${
+                              active
+                                ? 'border-[var(--text-primary)] scale-110'
+                                : 'border-transparent opacity-80 hover:opacity-100'
+                            }`}
+                            style={{ backgroundColor: c.bg }}
+                          >
+                            <span
+                              className="w-3 h-3 rounded-full"
+                              style={{ backgroundColor: c.dot }}
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    {isEn ? 'Role Permissions' : 'Rol Yetkileri'}
+                  </label>
+                  <div className="max-h-56 overflow-y-auto rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/50 divide-y divide-[var(--vsc-border)]">
+                    {GRANULAR_PERMISSION_ITEMS.map((item) => {
+                      const checked = Boolean(roleForm.permissions[item.key]);
+                      return (
+                        <div
+                          key={item.key}
+                          className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-medium text-[var(--text-primary)] truncate">
+                                {isEn ? item.labelEn : item.labelTr}
+                              </span>
+                              <span className="text-[10px] px-1.5 py-0.2 rounded bg-[var(--vsc-hover)] text-[var(--text-muted)] shrink-0">
+                                {isEn ? item.areaEn : item.areaTr}
+                              </span>
+                            </div>
+                            <div className="text-[10.5px] text-[var(--text-muted)] truncate">
+                              {isEn ? item.descEn : item.descTr}
+                            </div>
+                          </div>
+                          <label className="inline-flex items-center justify-center shrink-0 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              className="sr-only"
+                              checked={checked}
+                              onChange={() =>
+                                setRoleForm((prev) => ({
+                                  ...prev,
+                                  permissions: {
+                                    ...prev.permissions,
+                                    [item.key]: !checked,
+                                  },
+                                }))
+                              }
+                            />
+                            <span
+                              aria-hidden="true"
+                              className={`w-4.5 h-4.5 rounded border flex items-center justify-center transition-colors ${
+                                checked
+                                  ? 'bg-[var(--sage)] border-[var(--sage)] text-white'
+                                  : 'bg-[var(--vsc-editor-bg)] border-[var(--vsc-border-strong)] text-transparent'
+                              }`}
+                            >
+                              <Check size={12} strokeWidth={3} />
+                            </span>
+                          </label>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {roleModalError && (
+                  <div className="text-xs text-[var(--crimson)]">{roleModalError}</div>
+                )}
+              </div>
+
+              <div className="px-5 py-3 border-t border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)]/55 flex items-center justify-between gap-2">
+                <div>
+                  {editingCustomRoleId && (
+                    <button
+                      type="button"
+                      disabled={savingRole}
+                      onClick={() => void handleDeleteCustomRole(editingCustomRoleId)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[var(--crimson)]/40 text-[var(--crimson)] hover:bg-[var(--crimson-soft)] text-xs cursor-pointer transition disabled:opacity-55"
+                    >
+                      <Trash2 size={12} />
+                      <span>{isEn ? 'Delete Role' : 'Rolü Sil'}</span>
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRoleModalOpen(false)}
+                    className="px-3 py-1.5 rounded-md border border-[var(--vsc-border-strong)] hover:bg-[var(--vsc-hover)] text-xs text-[var(--text-secondary)] cursor-pointer transition"
+                  >
+                    {isEn ? 'Cancel' : 'İptal'}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingRole || !roleForm.name.trim()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-55 text-[var(--accent-fg)] text-xs font-medium cursor-pointer transition"
+                  >
+                    {savingRole ? (
+                      <Loader2 size={12.5} className="animate-spin" />
+                    ) : (
+                      <Check size={13} />
+                    )}
+                    <span>{isEn ? 'Save Role' : 'Rolü Kaydet'}</span>
+                  </button>
                 </div>
               </div>
             </form>
