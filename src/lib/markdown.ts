@@ -232,22 +232,28 @@ function preprocessMarkdownSyntax(markdown: string): string {
       continue;
     }
 
-    // Standalone image line: ![alt](src) or ![alt](src "crop=x,y,w,h") (supports spaces in src)
+      // Standalone image line: ![alt](src) or ![alt](src "crop=...;width=...") (supports spaces in src)
     const imgMatch = trimmedLine.match(/^!\[([^\]]*)\]\((.+)\)$/);
     if (imgMatch) {
       let imgSrc = imgMatch[2].trim();
       let cropVal = '';
-      const cropSuffix = imgSrc.match(/^(.*?)\s+"crop=([^"]+)"$/);
-      if (cropSuffix) {
-        imgSrc = cropSuffix[1].trim();
-        cropVal = cropSuffix[2].trim();
+      let widthVal = '';
+      const metaSuffix = imgSrc.match(/^(.*?)\s+"([^"]+)"$/);
+      if (metaSuffix && /(?:^|[;\s])(?:crop|width)=/.test(metaSuffix[2])) {
+        imgSrc = metaSuffix[1].trim();
+        for (const part of metaSuffix[2].split(';')) {
+          const cleanPart = part.trim();
+          if (cleanPart.startsWith('crop=')) cropVal = cleanPart.slice(5).trim();
+          else if (cleanPart.startsWith('width=')) widthVal = cleanPart.slice(6).trim();
+        }
       }
       if (imgSrc.startsWith('<') && imgSrc.endsWith('>')) {
         imgSrc = imgSrc.slice(1, -1).trim();
       }
       const cropAttr = cropVal ? ` data-crop="${escapeAttr(cropVal)}"` : '';
+      const widthAttr = widthVal && Number(widthVal) > 0 ? ` data-width="${escapeAttr(widthVal)}"` : '';
       pushBlockHtml(
-        `<div data-type="image-block" data-alt="${escapeAttr(imgMatch[1])}" data-src="${escapeAttr(imgSrc)}"${cropAttr}></div>`
+        `<div data-type="image-block" data-alt="${escapeAttr(imgMatch[1])}" data-src="${escapeAttr(imgSrc)}"${cropAttr}${widthAttr}></div>`
       );
       i += 1;
       continue;
@@ -1137,8 +1143,17 @@ function serializeBlocks(node: PMNode, indent = ''): string {
         const src = String(child.attrs.src || '');
         const alt = String(child.attrs.alt || '');
         const crop = String(child.attrs.crop || '').trim();
+        const widthNum = Number(child.attrs.width);
+        const metaParts: string[] = [];
+        if (crop) metaParts.push(`crop=${crop}`);
+        if (Number.isFinite(widthNum) && widthNum > 0) {
+          metaParts.push(`width=${Math.round(widthNum)}`);
+        }
         entries.push({
-          body: crop ? `${indent}![${alt}](${src} "crop=${crop}")` : `${indent}![${alt}](${src})`,
+          body:
+            metaParts.length > 0
+              ? `${indent}![${alt}](${src} "${metaParts.join(';')}")`
+              : `${indent}![${alt}](${src})`,
           isFlatList: false,
         });
         break;

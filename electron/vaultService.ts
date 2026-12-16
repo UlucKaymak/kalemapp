@@ -1473,11 +1473,17 @@ export async function saveAssetBuffer(
 ): Promise<{ relativePath: string; fileName: string }> {
   const ext = path.extname(fileName);
   const base = sanitizeFileName(path.basename(fileName, ext)).slice(0, 60);
-  const stamped = `${Date.now().toString(36)}-${base}${ext.toLowerCase()}`;
-  const relativePath = `_assets/${stamped}`;
+  const hash = crypto.createHash('sha256').update(buffer).digest('hex').slice(0, 10);
+  const hashed = `${hash}-${base}${ext.toLowerCase()}`;
+  const relativePath = `_assets/${hashed}`;
   const absPath = ensureInsideVault(vaultPath, relativePath);
-  await atomicWriteFile(absPath, buffer);
-  return { relativePath, fileName: `${base}${ext}` };
+  try {
+    await fs.access(absPath);
+    return { relativePath, fileName: `${base}${ext}` };
+  } catch {
+    await atomicWriteFile(absPath, buffer);
+    return { relativePath, fileName: `${base}${ext}` };
+  }
 }
 
 export function resolveSafeAssetAbsPath(
