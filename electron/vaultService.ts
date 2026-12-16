@@ -774,7 +774,7 @@ async function listAllMarkdownRelPaths(
   for (const entry of entries) {
     if (
       entry.name.startsWith('.') ||
-      entry.name === '_assets' ||
+      (entry.isDirectory() && entry.name.startsWith('_')) ||
       entry.name === 'node_modules'
     ) {
       continue;
