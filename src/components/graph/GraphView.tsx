@@ -1113,45 +1113,6 @@ export const GraphView: React.FC<GraphViewProps> = ({
                 </button>
               )}
             </div>
-
-            <span className="w-px h-4 bg-[var(--vsc-border)]" />
-
-            {/* Segmented Scope Toggle: Global vs Local */}
-            <div className="flex items-center rounded-md bg-[var(--vsc-sidebar-bg)] p-0.5 border border-[var(--vsc-border)]">
-              <button
-                type="button"
-                onClick={() => setLocalOnly(false)}
-                className={`px-2 py-0.5 rounded text-[11px] font-medium transition cursor-pointer outline-none ${
-                  !localOnly
-                    ? 'bg-[var(--vsc-elevated)] text-[var(--text-primary)] shadow-xs'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
-                }`}
-              >
-                {isEn ? 'All Vault' : 'Tüm Vault'}
-              </button>
-              <button
-                type="button"
-                disabled={!activeNoteId}
-                onClick={() => setLocalOnly(true)}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium transition cursor-pointer outline-none disabled:opacity-35 disabled:cursor-not-allowed ${
-                  localOnly
-                    ? 'bg-[var(--vsc-elevated)] text-[var(--text-primary)] shadow-xs'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
-                }`}
-                title={
-                  activeNoteId
-                    ? isEn
-                      ? '1st-degree neighbors of active note'
-                      : 'Aktif notun 1. derece komşuları'
-                    : isEn
-                      ? 'Open a note first'
-                      : 'Önce bir not açın'
-                }
-              >
-                <Crosshair size={10} />
-                <span>{isEn ? 'Local' : 'Yerel'}</span>
-              </button>
-            </div>
           </div>
 
           <div className="px-1 flex flex-col gap-0.5 text-[11px] font-mono-code leading-tight text-[var(--text-muted)]">
