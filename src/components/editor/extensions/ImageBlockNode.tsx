@@ -473,8 +473,8 @@ export const ImageBlockNode = Node.create({
     return {
       insertImageBlock:
         (attrs) =>
-        ({ commands }) => {
-          return commands.insertContent({
+        ({ state, commands }) => {
+          const nodePayload = {
             type: this.name,
             attrs: {
               src: attrs.src,
@@ -482,7 +482,13 @@ export const ImageBlockNode = Node.create({
               crop: attrs.crop || '',
               width: attrs.width ?? null,
             },
-          });
+          };
+          // If an atom/block node (e.g. an existing image) is selected via NodeSelection,
+          // insert the new image after it instead of replacing the selected node.
+          if ('node' in state.selection && state.selection.node) {
+            return commands.insertContentAt(state.selection.to, nodePayload);
+          }
+          return commands.insertContent(nodePayload);
         },
     };
   },
