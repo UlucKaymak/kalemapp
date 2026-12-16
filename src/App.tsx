@@ -343,6 +343,16 @@ export const App: React.FC = () => {
   const [showStatusBar, setShowStatusBar] = useState<boolean>(() => {
     return localStorage.getItem('terracota_show_status_bar') === 'true';
   });
+  const [showHiddenFolders, setShowHiddenFolders] = useState<boolean>(() => {
+    return localStorage.getItem('terracota_show_hidden_folders') === 'true';
+  });
+  const handleToggleShowHiddenFolders = useCallback(async () => {
+    const next = !showHiddenFolders;
+    setShowHiddenFolders(next);
+    localStorage.setItem('terracota_show_hidden_folders', String(next));
+    const index = await client.scanVault({ showHiddenFolders: next });
+    setVault(index);
+  }, [client, showHiddenFolders]);
   const [interfacePrefs, setInterfacePrefs] = useState<InterfacePrefs>(() =>
     loadInterfacePrefs()
   );
@@ -5718,6 +5728,8 @@ export const App: React.FC = () => {
                     favoriteNoteIds={favoriteNoteIds}
                     onToggleFavoriteNote={handleToggleFavoriteNote}
                     showStatusBar={showStatusBar}
+                    showHiddenFolders={showHiddenFolders}
+                    onToggleShowHiddenFolders={() => void handleToggleShowHiddenFolders()}
                     bottomPanelOpen={bottomPanelOpen}
                     sidebarOpen={sidebarOpen}
                     interfacePrefs={interfacePrefs}

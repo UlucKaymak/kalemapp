@@ -2611,7 +2611,19 @@ function resetTeamspaceSessionForVaultSwitch(): void {
     return scanVault(activeVaultPath, activeLocale);
   });
 
-  ipcMain.handle('vault:scan', async () => scanVault(activeVaultPath, activeLocale));
+  let activeShowHiddenFolders = false;
+
+  ipcMain.handle(
+    'vault:scan',
+    async (_event, options?: { showHiddenFolders?: boolean }) => {
+      if (options?.showHiddenFolders !== undefined) {
+        activeShowHiddenFolders = Boolean(options.showHiddenFolders);
+      }
+      return scanVault(activeVaultPath, activeLocale, {
+        showHiddenFolders: activeShowHiddenFolders,
+      });
+    }
+  );
 
   ipcMain.handle('vault:import-documents', async (_event, kind: ImportFileKind) => {
     const filterMap: Record<ImportFileKind, { name: string; extensions: string[] }> = {

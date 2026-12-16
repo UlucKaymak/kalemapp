@@ -1111,7 +1111,7 @@ export interface KalemAPI {
   ) => Promise<VaultProfile[]>;
   pickFolderPath?: () => Promise<string | null>;
   selectVaultFolder: () => Promise<VaultIndex | null>;
-  scanVault: () => Promise<VaultIndex>;
+  scanVault: (options?: { showHiddenFolders?: boolean }) => Promise<VaultIndex>;
   readNote: (noteId: string) => Promise<NoteDocument | null>;
   writeNote: (
     noteId: string,

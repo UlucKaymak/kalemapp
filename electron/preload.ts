@@ -26,7 +26,7 @@ const api: KalemAPI = {
     ipcRenderer.invoke('vault:remove-profile', vaultPath, options),
   pickFolderPath: () => ipcRenderer.invoke('vault:pick-folder-path'),
   selectVaultFolder: () => ipcRenderer.invoke('vault:select-folder'),
-  scanVault: () => ipcRenderer.invoke('vault:scan'),
+  scanVault: (options) => ipcRenderer.invoke('vault:scan', options),
   readNote: (noteId) => ipcRenderer.invoke('note:read', noteId),
   writeNote: (noteId, payload) => ipcRenderer.invoke('note:write', noteId, payload),
   writeNoteRaw: (noteId, raw) => ipcRenderer.invoke('note:write-raw', noteId, raw),

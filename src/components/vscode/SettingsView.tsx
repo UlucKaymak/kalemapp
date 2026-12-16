@@ -124,6 +124,8 @@ interface SettingsViewProps {
   vaultPath: string;
   vaultKind: VaultKind;
   showStatusBar: boolean;
+  showHiddenFolders?: boolean;
+  onToggleShowHiddenFolders?: () => void;
   bottomPanelOpen: boolean;
   sidebarOpen: boolean;
   interfacePrefs: InterfacePrefs;
@@ -259,6 +261,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   vaultPath,
   vaultKind,
   showStatusBar,
+  showHiddenFolders = false,
+  onToggleShowHiddenFolders,
   bottomPanelOpen,
   sidebarOpen,
   interfacePrefs,
@@ -1421,6 +1425,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   description={t('settings.panels.statusBarDesc')}
                   control={
                     <ToggleSwitch checked={showStatusBar} onChange={onToggleStatusBar} />
+                  }
+                />
+                )}
+
+                {onToggleShowHiddenFolders && (
+                <SettingToggleRow
+                  title={isEn ? 'Show Hidden Folders (. & _)' : 'Gizli Klasörleri Göster (. ve _)'}
+                  description={
+                    isEn
+                      ? 'Display system and underscore folders such as .kalem and _assets in the Explorer tree.'
+                      : 'Explorer ağacında .kalem, _assets ve _ / . ile başlayan gizli klasörleri göster.'
+                  }
+                  control={
+                    <ToggleSwitch
+                      checked={showHiddenFolders}
+                      onChange={onToggleShowHiddenFolders}
+                    />
                   }
                 />
                 )}

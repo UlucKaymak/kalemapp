@@ -345,8 +345,10 @@ async function readBaseConfigInFolder(
 
 export async function scanVault(
   vaultPath: string,
-  locale: ResolvedLocale = detectSystemLocale()
+  locale: ResolvedLocale = detectSystemLocale(),
+  options?: { showHiddenFolders?: boolean }
 ): Promise<VaultIndex> {
+  const showHiddenFolders = Boolean(options?.showHiddenFolders);
   await fs.mkdir(vaultPath, { recursive: true });
 
   const resolvedVault = path.resolve(vaultPath);
@@ -375,9 +377,13 @@ export async function scanVault(
 
     for (const entry of dirEntries) {
       if (
-        entry.name.startsWith('.') ||
-        (entry.isDirectory() && entry.name.startsWith('_')) ||
-        entry.name === 'node_modules'
+        entry.name === 'node_modules' ||
+        entry.name === '.git' ||
+        entry.name === '.DS_Store' ||
+        entry.name === 'Thumbs.db' ||
+        (!showHiddenFolders &&
+          (entry.name.startsWith('.') ||
+            (entry.isDirectory() && entry.name.startsWith('_'))))
       ) {
         continue;
       }
