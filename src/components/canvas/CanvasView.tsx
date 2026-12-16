@@ -1032,6 +1032,36 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     [readOnly, selectedNodeIds, commitData]
   );
 
+  const convertNodeKind = useCallback(
+    (nodeId: string, targetKind: 'text' | 'shape') => {
+      if (readOnly) return;
+      commitData((prev) => ({
+        ...prev,
+        nodes: prev.nodes.map((n) => {
+          if (n.id !== nodeId) return n;
+          if (targetKind === 'shape') {
+            return {
+              ...n,
+              type: 'shape',
+              shape: n.shape || 'rounded',
+              color: n.color && n.color !== 'default' ? n.color : '5',
+              width: Math.max(120, n.width),
+              height: Math.max(56, n.height),
+            };
+          }
+          const { shape: _removedShape, ...rest } = n;
+          return {
+            ...rest,
+            type: 'text',
+            sticky: false,
+            color: 'default',
+          };
+        }),
+      }));
+    },
+    [readOnly, commitData]
+  );
+
   const handleNudgeSelection = useCallback(
     (dx: number, dy: number) => {
       if (readOnly || selectedNodeIds.length === 0) return;
@@ -2983,17 +3013,32 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           { kind: 'divider', id: 'div-img' }
         );
       } else if (single) {
-        items.push(
-          {
-            id: 'node-edit',
-            label: isEn ? 'Edit content' : 'İçeriği düzenle',
-            shortcut: '↵',
-            icon: <Pencil size={12} />,
+        items.push({
+          id: 'node-edit',
+          label: isEn ? 'Edit content' : 'İçeriği düzenle',
+          shortcut: '↵',
+          icon: <Pencil size={12} />,
+          disabled: readOnly,
+          onClick: () => beginInlineEdit('node', single.id),
+        });
+        if (single.type === 'text' && !single.sticky) {
+          items.push({
+            id: 'node-to-shape',
+            label: isEn ? 'Convert to Shape' : 'Şekle dönüştür',
+            icon: <Square size={12} />,
             disabled: readOnly,
-            onClick: () => beginInlineEdit('node', single.id),
-          },
-          { kind: 'divider', id: 'div-edit' }
-        );
+            onClick: () => convertNodeKind(single.id, 'shape'),
+          });
+        } else if (single.type === 'shape') {
+          items.push({
+            id: 'node-to-text',
+            label: isEn ? 'Convert to Text' : 'Metne dönüştür',
+            icon: <Type size={12} />,
+            disabled: readOnly,
+            onClick: () => convertNodeKind(single.id, 'text'),
+          });
+        }
+        items.push({ kind: 'divider', id: 'div-edit' });
       }
 
       items.push(
@@ -3420,7 +3465,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
             const isWritingPlainText = isPlainText && isEditing;
             const isPlainTextBlock = isPlainText && !isEditing;
             const isTransparentText =
-              isWritingPlainText && (!node.color || node.color === 'default');
+              isPlainText && (!node.color || node.color === 'default');
             const isTintedText =
               isPlainText && Boolean(node.color && node.color !== 'default');
             const isDiamondShape = isShape && node.shape === 'diamond';
@@ -3454,7 +3499,11 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                       : colorMeta.bg;
 
             const hasSurfaceBorder =
-              isGroup || isFile || isLink || isImage || isPlainTextBlock;
+              isGroup ||
+              isFile ||
+              isLink ||
+              isImage ||
+              (isPlainTextBlock && isTintedText);
             const showHighlightRing =
               isSelected || isConnectTarget || isSearchHit || Boolean(remoteColor);
 
@@ -3497,7 +3546,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   top: node.y,
                   width: node.width,
                   height: node.height,
-                  borderRadius: isPlainTextBlock
+                  borderRadius: isPlainTextBlock && isTintedText
                     ? '8px'
                     : isWritingPlainText
                       ? '6px'
@@ -3520,7 +3569,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                       : undefined
                     : remoteColor && !isSelected
                       ? `0 0 0 2px ${remoteColor}`
-                      : isPlainTextBlock
+                      : isPlainTextBlock && isTintedText
                         ? '0 1px 3px rgba(0, 0, 0, 0.08)'
                         : undefined,
                 }}
@@ -4744,7 +4793,23 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   })}
                 </div>
 
-                {/* Shape Switcher if a Shape Node is Selected */}
+                {/* Text <-> Shape Switcher when a Text or Shape Node is Selected */}
+                {selectedNodes.length === 1 &&
+                  selectedNodes[0].type === 'text' &&
+                  !selectedNodes[0].sticky && (
+                    <>
+                      <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
+                      <button
+                        type="button"
+                        onClick={() => convertNodeKind(selectedNodes[0].id, 'shape')}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition outline-none"
+                        title={isEn ? 'Convert to Shape' : 'Şekle dönüştür'}
+                      >
+                        <Square size={11} />
+                        <span>{isEn ? 'Shape' : 'Şekil'}</span>
+                      </button>
+                    </>
+                  )}
                 {selectedNodes.length === 1 && selectedNodes[0].type === 'shape' && (
                   <>
                     <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
@@ -4772,6 +4837,16 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                           {isEn ? sh.labelEn : sh.label}
                         </button>
                       ))}
+                      <span className="w-px h-3.5 bg-[var(--vsc-border)] mx-0.5" />
+                      <button
+                        type="button"
+                        onClick={() => convertNodeKind(selectedNodes[0].id, 'text')}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer transition outline-none"
+                        title={isEn ? 'Convert to Freeform Text' : 'Serbest metne dönüştür'}
+                      >
+                        <Type size={11} />
+                        <span>{isEn ? 'Text' : 'Metin'}</span>
+                      </button>
                     </div>
                   </>
                 )}
