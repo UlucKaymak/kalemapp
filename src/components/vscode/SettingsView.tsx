@@ -96,7 +96,6 @@ import {
   RotateCcw,
   Search,
   SlidersHorizontal,
-  Star,
   Sun,
   Trash2,
   UserCircle2,
@@ -2184,71 +2183,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                               </div>
                             </div>
 
-                            {isCurrent && onToggleFavoriteNote && (() => {
-                              const favSet = new Set(favoriteNoteIds);
-                              const favList = favoriteNoteIds
-                                .map((id) => notes.find((n) => n.id === id))
-                                .filter((n): n is NoteSummary => Boolean(n));
-                              const otherNotes = notes.filter((n) => !favSet.has(n.id));
-                              return (
-                                <div className="space-y-1.5">
-                                  <label className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-muted)]">
-                                    <Star size={11} fill="currentColor" className="text-[var(--accent)]" />
-                                    <span>
-                                      {isEn ? 'Favorites' : 'Favoriler (Favorites)'}
-                                    </span>
-                                  </label>
-                                  {favList.length > 0 && (
-                                    <div className="flex flex-wrap gap-1.5">
-                                      {favList.map((n) => (
-                                        <span
-                                          key={n.id}
-                                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)]"
-                                        >
-                                          <Star size={10} fill="currentColor" className="text-[var(--accent)] shrink-0" />
-                                          <span className="truncate max-w-[180px]">
-                                            {n.name}
-                                          </span>
-                                          <button
-                                            type="button"
-                                            onClick={() => onToggleFavoriteNote(n.id)}
-                                            className="p-0.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                                            title={isEn ? 'Remove from favorites' : 'Favorilerden çıkar'}
-                                          >
-                                            <X size={10} />
-                                          </button>
-                                        </span>
-                                      ))}
-                                    </div>
-                                  )}
-                                  <AppSelect
-                                    value=""
-                                    onChange={(val) => {
-                                      if (val) onToggleFavoriteNote(val);
-                                    }}
-                                    searchable
-                                    placeholder={
-                                      isEn
-                                        ? '+ Add page to favorites...'
-                                        : '+ Favorilere sayfa ekle...'
-                                    }
-                                    searchPlaceholder={
-                                      isEn ? 'Search pages...' : 'Sayfa ara...'
-                                    }
-                                    emptyText={
-                                      isEn ? 'No matching pages' : 'Eşleşen sayfa yok'
-                                    }
-                                    className="w-full"
-                                    options={otherNotes.map((n) => ({
-                                      value: n.id,
-                                      label: n.name,
-                                      description: n.folder || undefined,
-                                    }))}
-                                  />
-                                </div>
-                              );
-                            })()}
-
                             <div className="flex items-center justify-end gap-1.5 pt-1">
                               <button
                                 type="button"
@@ -2307,31 +2241,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                                       {t('common.active')}
                                     </span>
                                   )}
-                                  {(() => {
-                                    const favs = prof.favoriteNoteIds?.length
-                                      ? prof.favoriteNoteIds
-                                      : prof.pinnedNoteIds?.length
-                                        ? prof.pinnedNoteIds
-                                        : prof.homeNoteId
-                                          ? [prof.homeNoteId]
-                                          : [];
-                                    if (favs.length === 0) return null;
-                                    const label =
-                                      favs.length === 1
-                                        ? favs[0].split('/').pop()?.replace(/\.md$/i, '')
-                                        : isEn
-                                          ? `${favs.length} favorites`
-                                          : `${favs.length} favori`;
-                                    return (
-                                      <span
-                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-[var(--vsc-subtle)] text-[var(--text-secondary)] shrink-0 max-w-[140px] truncate"
-                                        title={favs.join(', ')}
-                                      >
-                                        <Star size={9.5} fill="currentColor" className="text-[var(--accent)] shrink-0" />
-                                        <span className="truncate">{label}</span>
-                                      </span>
-                                    );
-                                  })()}
                                 </div>
                                 <div className="text-[11px] font-mono-code text-[var(--text-muted)] truncate mt-0.5">
                                   {prof.path}
