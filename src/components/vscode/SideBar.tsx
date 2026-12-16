@@ -773,7 +773,7 @@ export const SideBar: React.FC<SideBarProps> = ({
             )}
 
             {(node.isBase || node.isDatabase) && (
-              <span className="text-[9px] font-mono-code px-1 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold">
+              <span className="text-[9px] font-mono-code px-1 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)]">
                 BASE
               </span>
             )}
@@ -1023,7 +1023,7 @@ export const SideBar: React.FC<SideBarProps> = ({
         </span>
         <span className="truncate flex-1 leading-none">{node.name}</span>
         {isBaseFile && (
-          <span className="text-[9px] font-mono-code px-1 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold">
+          <span className="text-[9px] font-mono-code px-1 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)]">
             BASE
           </span>
         )}
@@ -1327,7 +1327,7 @@ export const SideBar: React.FC<SideBarProps> = ({
                           </span>
                           <span className="truncate flex-1">{fav.label}</span>
                           {fav.kind === 'base' && (
-                            <span className="text-[8.5px] font-mono-code px-1 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold shrink-0">
+                            <span className="text-[8.5px] font-mono-code px-1 rounded bg-[var(--vsc-subtle)] text-[var(--text-muted)] shrink-0">
                               BASE
                             </span>
                           )}
