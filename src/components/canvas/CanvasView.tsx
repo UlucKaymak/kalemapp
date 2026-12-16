@@ -4776,7 +4776,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
             <div
               className={`absolute z-30 ${
                 verticalInkBar
-                  ? 'top-3.5 right-3.5'
+                  ? 'top-1/2 -translate-y-1/2 right-3.5'
                   : 'top-3.5 left-1/2 -translate-x-1/2'
               }`}
             >
