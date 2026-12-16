@@ -346,7 +346,6 @@ const SHAPE_OPTIONS: { id: CanvasShapeKind; label: string; labelEn: string }[] =
   { id: 'rect', label: 'Kare', labelEn: 'Square' },
   { id: 'diamond', label: 'Karar', labelEn: 'Decision' },
   { id: 'pill', label: 'Kapsül', labelEn: 'Pill' },
-  { id: 'circle', label: 'Daire', labelEn: 'Circle' },
 ];
 
 export const CanvasView: React.FC<CanvasViewProps> = ({
@@ -3973,8 +3972,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         preserveAspectRatio="none"
                         className="absolute inset-0 w-full h-full pointer-events-none"
                       >
-                        <polygon
-                          points="50,0 100,50 50,100 0,50"
+                        <path
+                          d="M 45 5 Q 50 0 55 5 L 95 45 Q 100 50 95 55 L 55 95 Q 50 100 45 95 L 5 55 Q 0 50 5 45 Z"
                           fill={colorMeta.flatBg}
                         />
                       </svg>
