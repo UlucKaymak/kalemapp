@@ -175,6 +175,7 @@ import {
   requestJoinTeam,
   resolveSafeAssetAbsPath,
   saveAssetBuffer,
+  cleanupUnusedAssets,
   scanVault,
   syncUserProfileToVaultMembers,
   updateDatabaseConfig,
@@ -4129,13 +4130,18 @@ function resetTeamspaceSessionForVaultSwitch(): void {
 
   ipcMain.handle(
     'asset:save',
-    async (_event, payload: { fileName: string; base64Data: string }) => {
+    async (_event, payload: { fileName: string; base64Data: string; contextPath?: string }) => {
       suppressWatchBriefly();
       const cleanBase64 = payload.base64Data.includes(',')
         ? payload.base64Data.split(',')[1]
         : payload.base64Data;
       const buf = Buffer.from(cleanBase64, 'base64');
-      const saved = await saveAssetBuffer(activeVaultPath, payload.fileName, buf);
+      const saved = await saveAssetBuffer(
+        activeVaultPath,
+        payload.fileName,
+        buf,
+        payload.contextPath
+      );
       if (activeVaultKind === 'team') {
         void syncActiveTeamspace({ includeMembers: false, includeAssets: true });
       }
@@ -4145,6 +4151,12 @@ function resetTeamspaceSessionForVaultSwitch(): void {
       };
     }
   );
+
+  ipcMain.handle('vault:cleanup-assets', async () => {
+    if (!activeVaultPath) return { deletedCount: 0, freedBytes: 0 };
+    suppressWatchBriefly();
+    return cleanupUnusedAssets(activeVaultPath);
+  });
 
   ipcMain.handle(
     'asset:pick',

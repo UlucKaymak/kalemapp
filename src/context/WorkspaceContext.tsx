@@ -73,6 +73,7 @@ export interface WorkspaceContextValue {
   saveAsset: (payload: {
     fileName: string;
     base64Data: string;
+    contextPath?: string;
   }) => Promise<{ relativePath: string; fileName: string; url: string }>;
   showEmojiPanel: () => Promise<boolean>;
   inkSettings: InkToolSettings;

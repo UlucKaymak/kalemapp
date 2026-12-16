@@ -1507,6 +1507,7 @@ function createBrowserFallbackAPI(): KalemAPI {
       saveBrowserAsset(rel, dataUrl);
       return { relativePath: rel, fileName, url: dataUrl };
     },
+    cleanupUnusedAssets: async () => ({ deletedCount: 0, freedBytes: 0 }),
     pickAssetFile: async () => null,
     openAsset: async () => false,
     fetchLinkPreview: async (rawUrl: string) => {

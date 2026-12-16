@@ -4929,8 +4929,26 @@ export const App: React.FC = () => {
         client.fetchLinkPreview
           ? client.fetchLinkPreview(url)
           : Promise.resolve({ url, title: url }),
-      saveAsset: (payload: { fileName: string; base64Data: string }) =>
-        client.saveAsset(payload),
+      saveAsset: (payload: {
+        fileName: string;
+        base64Data: string;
+        contextPath?: string;
+      }) => {
+        const focusedTab =
+          focusedGroup === 'split'
+            ? splitTabs.find((t) => t.id === splitActiveTabId)
+            : openTabs.find((t) => t.id === activeTabId);
+        const derivedContext =
+          payload.contextPath ||
+          peekNoteId ||
+          (focusedTab?.id
+            ? focusedTab.id.replace(/^(note|db|canvas|file):/, '')
+            : undefined);
+        return client.saveAsset({
+          ...payload,
+          contextPath: derivedContext,
+        });
+      },
       showEmojiPanel: () =>
         client.showEmojiPanel ? client.showEmojiPanel() : Promise.resolve(false),
       inkSettings,

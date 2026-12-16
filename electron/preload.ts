@@ -155,6 +155,7 @@ const api: KalemAPI = {
   requestJoinTeam: () => ipcRenderer.invoke('team:request-join'),
   saveMembersBase: (config) => ipcRenderer.invoke('team:save-members-base', config),
   saveAsset: (payload) => ipcRenderer.invoke('asset:save', payload),
+  cleanupUnusedAssets: () => ipcRenderer.invoke('vault:cleanup-assets'),
   pickAssetFile: (options) => ipcRenderer.invoke('asset:pick', options),
   openAsset: (relativePath) => ipcRenderer.invoke('asset:open', relativePath),
   fetchLinkPreview: (url) => ipcRenderer.invoke('link:fetch-preview', url),

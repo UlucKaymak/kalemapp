@@ -1296,7 +1296,9 @@ export interface KalemAPI {
   saveAsset: (payload: {
     fileName: string;
     base64Data: string;
+    contextPath?: string;
   }) => Promise<{ relativePath: string; fileName: string; url: string }>;
+  cleanupUnusedAssets?: () => Promise<{ deletedCount: number; freedBytes: number }>;
   pickAssetFile: (options?: {
     kind?: AssetPickKind;
   }) => Promise<{ relativePath: string; fileName: string; url: string } | null>;

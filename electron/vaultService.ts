@@ -1466,16 +1466,36 @@ export async function deleteDatabase(
   }
 }
 
+export function resolveProjectAssetsDir(contextPath?: string): string {
+  const clean = (contextPath || '')
+    .replace(/\\/g, '/')
+    .replace(/^\/+|\/+$/g, '');
+  if (!clean) return '_assets';
+  const parts = clean.split('/').filter(Boolean);
+  // If path points to a file at vault root (e.g. "Home Page.md"), use root _assets
+  if (parts.length <= 1) {
+    return /\.[a-z0-9]+$/i.test(parts[0] || '') ? '_assets' : `${parts[0]}/_assets`;
+  }
+  // If inside a 2-level project/base folder (e.g. "01_Projects/Voidle/Spec.md" or "00_Bases/Base_TaskTracker/...")
+  // group assets under that project/base root folder so they stay neatly separated by project
+  if (parts.length >= 3 || !/\.[a-z0-9]+$/i.test(parts[1])) {
+    return `${parts[0]}/${parts[1]}/_assets`;
+  }
+  return `${parts[0]}/_assets`;
+}
+
 export async function saveAssetBuffer(
   vaultPath: string,
   fileName: string,
-  buffer: Buffer
+  buffer: Buffer,
+  contextPath?: string
 ): Promise<{ relativePath: string; fileName: string }> {
   const ext = path.extname(fileName);
   const base = sanitizeFileName(path.basename(fileName, ext)).slice(0, 60);
   const hash = crypto.createHash('sha256').update(buffer).digest('hex').slice(0, 10);
   const hashed = `${hash}-${base}${ext.toLowerCase()}`;
-  const relativePath = `_assets/${hashed}`;
+  const assetsDir = resolveProjectAssetsDir(contextPath);
+  const relativePath = `${assetsDir}/${hashed}`;
   const absPath = ensureInsideVault(vaultPath, relativePath);
   try {
     await fs.access(absPath);
@@ -1484,6 +1504,64 @@ export async function saveAssetBuffer(
     await atomicWriteFile(absPath, buffer);
     return { relativePath, fileName: `${base}${ext}` };
   }
+}
+
+export async function cleanupUnusedAssets(
+  vaultPath: string
+): Promise<{ deletedCount: number; freedBytes: number }> {
+  const assetFiles: string[] = [];
+  const docFiles: string[] = [];
+
+  const walkDir = async (dir: string, insideAssets: boolean) => {
+    let entries;
+    try {
+      entries = await fs.readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.name === 'node_modules' || entry.name === '.git') continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await walkDir(full, insideAssets || entry.name === '_assets');
+      } else if (insideAssets) {
+        assetFiles.push(full);
+      } else if (/\.(md|canvas|base|json)$/i.test(entry.name)) {
+        docFiles.push(full);
+      }
+    }
+  };
+
+  await walkDir(vaultPath, false);
+  if (assetFiles.length === 0) return { deletedCount: 0, freedBytes: 0 };
+
+  const corpusParts = await Promise.all(
+    docFiles.map((f) => fs.readFile(f, 'utf8').catch(() => ''))
+  );
+  const corpus = corpusParts.join('\n');
+
+  let deletedCount = 0;
+  let freedBytes = 0;
+  for (const abs of assetFiles) {
+    const rel = path.relative(vaultPath, abs).split(path.sep).join('/');
+    const base = path.basename(abs);
+    if (
+      corpus.includes(rel) ||
+      corpus.includes(encodeURI(rel)) ||
+      corpus.includes(base)
+    ) {
+      continue;
+    }
+    try {
+      const stat = await fs.stat(abs);
+      await fs.unlink(abs);
+      deletedCount += 1;
+      freedBytes += stat.size;
+    } catch {
+      // ignore individual unlink errors
+    }
+  }
+  return { deletedCount, freedBytes };
 }
 
 export function resolveSafeAssetAbsPath(
