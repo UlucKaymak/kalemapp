@@ -257,10 +257,10 @@ export const GraphView: React.FC<GraphViewProps> = ({
     localStorage.setItem('terracota_graph_link_thickness', String(linkThickness));
   }, [linkThickness]);
 
-  // Force simulation controls
-  const [repulsion, setRepulsion] = useState(3200);
-  const [linkDistance, setLinkDistance] = useState(110);
-  const [centerGravity, setCenterGravity] = useState(0.01);
+  // Tuned default force simulation constants
+  const repulsion = 5000;
+  const linkDistance = 100;
+  const centerGravity = 0.02;
 
   // UI state
   const [searchQuery, setSearchQuery] = useState('');
@@ -270,12 +270,10 @@ export const GraphView: React.FC<GraphViewProps> = ({
     filters: boolean;
     bases: boolean;
     display: boolean;
-    forces: boolean;
   }>({
     filters: false,
     bases: false,
     display: false,
-    forces: false,
   });
   const [openBaseCards, setOpenBaseCards] = useState<Record<string, boolean>>({});
   const [zoomPercent, setZoomPercent] = useState(100);
@@ -564,9 +562,9 @@ export const GraphView: React.FC<GraphViewProps> = ({
     setShowTags(false);
     setShowUnresolved(true);
     setShowOrphans(true);
-    setRepulsion(3200);
-    setLinkDistance(110);
-    setCenterGravity(0.01);
+    setTextFadeThreshold(GRAPH_LABEL_FADE_ZOOM);
+    setNodeSizeScale(1.0);
+    setLinkThickness(1.0);
     setBaseRules({});
     try {
       localStorage.removeItem(GRAPH_BASE_RULES_STORAGE_KEY);
@@ -1390,46 +1388,6 @@ export const GraphView: React.FC<GraphViewProps> = ({
                     step={0.1}
                     display={`${linkThickness.toFixed(1)}x`}
                     onChange={setLinkThickness}
-                  />
-                </div>
-              </GraphSettingsSection>
-
-              {/* Section 4: Forces */}
-              <GraphSettingsSection
-                title={isEn ? 'Forces' : 'Fizik Kuvvetleri'}
-                open={openSections.forces}
-                onToggle={() =>
-                  setOpenSections((prev) => ({ ...prev, forces: !prev.forces }))
-                }
-                divider
-              >
-                <div className="space-y-2.5 pt-1.5 pb-1 px-1">
-                  <GraphSliderRow
-                    label={isEn ? 'Repel force' : 'İtme kuvveti'}
-                    value={repulsion}
-                    min={1000}
-                    max={7000}
-                    step={200}
-                    display={`${Math.round(repulsion / 100)}`}
-                    onChange={setRepulsion}
-                  />
-                  <GraphSliderRow
-                    label={isEn ? 'Link distance' : 'Bağ uzunluğu'}
-                    value={linkDistance}
-                    min={55}
-                    max={220}
-                    step={5}
-                    display={`${linkDistance}px`}
-                    onChange={setLinkDistance}
-                  />
-                  <GraphSliderRow
-                    label={isEn ? 'Center force' : 'Merkez çekimi'}
-                    value={centerGravity}
-                    min={0.002}
-                    max={0.03}
-                    step={0.002}
-                    display={`${Math.round(centerGravity * 1000)}`}
-                    onChange={setCenterGravity}
                   />
                 </div>
               </GraphSettingsSection>
