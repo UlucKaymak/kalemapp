@@ -1397,45 +1397,50 @@ const BaseInspectorBody: React.FC<{
               />
             </label>
 
-            {(activeView.type === 'table' || activeView.type === 'list') && (
-              <>
-                <label className="flex items-center justify-between gap-2 px-1 py-0.5 cursor-pointer select-none">
-                  <span className="text-[var(--text-secondary)]">
-                    {isEn ? 'Wrap title' : 'Başlığı satıra sığdır'}
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(activeView.wrapTitle)}
-                    onChange={(e) => patchActiveView({ wrapTitle: e.target.checked })}
-                    className="accent-[var(--accent)] cursor-pointer"
-                  />
-                </label>
-
-                {groupableProps.length > 0 && (
-                  <div className="flex items-center justify-between gap-2 px-1 py-0.5">
-                    <span className="text-[var(--text-secondary)] shrink-0">
-                      {isEn ? 'Group by' : 'Grupla'}
-                    </span>
-                    <select
-                      value={activeView.tableGroupBy || ''}
-                      onChange={(e) =>
-                        patchActiveView({
-                          tableGroupBy: e.target.value || undefined,
-                        })
-                      }
-                      className="max-w-[120px] px-1.5 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[11px] text-[var(--text-primary)] outline-none cursor-pointer"
-                    >
-                      <option value="">{isEn ? 'None' : 'Yok'}</option>
-                      {groupableProps.map((p) => (
-                        <option key={p.key} value={p.key}>
-                          {p.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </>
+            {(activeView.type === 'table' ||
+              activeView.type === 'list' ||
+              activeView.type === 'gallery') && (
+              <label className="flex items-center justify-between gap-2 px-1 py-0.5 cursor-pointer select-none">
+                <span className="text-[var(--text-secondary)]">
+                  {isEn ? 'Wrap title' : 'Başlığı satıra sığdır'}
+                </span>
+                <input
+                  type="checkbox"
+                  checked={
+                    activeView.type === 'gallery'
+                      ? activeView.wrapTitle !== false
+                      : Boolean(activeView.wrapTitle)
+                  }
+                  onChange={(e) => patchActiveView({ wrapTitle: e.target.checked })}
+                  className="accent-[var(--accent)] cursor-pointer"
+                />
+              </label>
             )}
+
+            {(activeView.type === 'table' || activeView.type === 'list') &&
+              groupableProps.length > 0 && (
+                <div className="flex items-center justify-between gap-2 px-1 py-0.5">
+                  <span className="text-[var(--text-secondary)] shrink-0">
+                    {isEn ? 'Group by' : 'Grupla'}
+                  </span>
+                  <select
+                    value={activeView.tableGroupBy || ''}
+                    onChange={(e) =>
+                      patchActiveView({
+                        tableGroupBy: e.target.value || undefined,
+                      })
+                    }
+                    className="max-w-[120px] px-1.5 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[11px] text-[var(--text-primary)] outline-none cursor-pointer"
+                  >
+                    <option value="">{isEn ? 'None' : 'Yok'}</option>
+                    {groupableProps.map((p) => (
+                      <option key={p.key} value={p.key}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
             {activeView.type === 'table' && (
               <div className="flex items-center justify-between gap-2 px-1 py-0.5">

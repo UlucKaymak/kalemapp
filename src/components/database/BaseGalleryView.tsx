@@ -101,6 +101,7 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
     base.views.find((v) => v.id === base.activeViewId) || base.views[0];
   const showCardCover = activeView?.cardPreview !== 'none';
   const showPageIcon = activeView?.showPageIcon !== false;
+  const wrapTitle = activeView?.wrapTitle !== false;
 
   const [recordMenuTarget, setRecordMenuTarget] =
     useState<BaseRecordContextMenuTarget | null>(null);
@@ -241,13 +242,13 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
                 )}
 
                 <div className={`${inline ? 'p-2.5' : 'p-3.5'} flex-1 flex flex-col`}>
-                  <div className="flex items-center gap-1.5 mb-2">
+                  <div className="flex items-start gap-1.5 mb-2">
                     {showPageIcon && (
                       <AppIcon
                         icon={card.icon}
                         fallback="file-text"
                         size={inline ? 13 : 14}
-                        className="text-[var(--text-muted)] shrink-0"
+                        className="text-[var(--text-muted)] shrink-0 mt-0.5"
                       />
                     )}
                     {isEditingCard ? (
@@ -278,7 +279,11 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
                           }}
                           className={`flex-1 min-w-0 ${
                             inline ? 'text-xs' : 'text-sm'
-                          } font-semibold text-[var(--text-primary)] group-hover/card:text-[var(--accent)] truncate`}
+                          } font-semibold text-[var(--text-primary)] group-hover/card:text-[var(--accent)] ${
+                            wrapTitle
+                              ? 'whitespace-normal break-words leading-snug'
+                              : 'truncate'
+                          }`}
                         >
                           <InlineLinkedText text={card.title} iconSize={inline ? 12 : 13} />
                         </div>
