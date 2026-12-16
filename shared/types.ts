@@ -222,6 +222,8 @@ export interface BaseViewConfig {
   hiddenGroups?: string[];
   /** Manual card ordering per Kanban column value */
   boardCardOrder?: Record<string, string[]>;
+  /** Manual row ordering in Table view */
+  tableRowOrder?: string[];
   /** Card cover preview mode in Board view */
   cardPreview?: 'none' | 'cover';
   /** Calendar display mode */

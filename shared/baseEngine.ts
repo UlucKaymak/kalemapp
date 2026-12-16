@@ -529,6 +529,13 @@ export function normalizeBaseConfig(
       ...(v.boardCardOrder && typeof v.boardCardOrder === 'object'
         ? { boardCardOrder: v.boardCardOrder }
         : {}),
+      ...(Array.isArray(v.tableRowOrder) && v.tableRowOrder.length > 0
+        ? {
+            tableRowOrder: Array.from(
+              new Set(v.tableRowOrder.map((id) => String(id ?? '').trim()).filter(Boolean))
+            ),
+          }
+        : {}),
       ...(v.cardPreview === 'cover' ? { cardPreview: 'cover' as const } : {}),
       ...(v.calendarMode === 'week' || v.calendarMode === 'day'
         ? { calendarMode: v.calendarMode }

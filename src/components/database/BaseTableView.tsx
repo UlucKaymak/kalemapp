@@ -193,6 +193,7 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   const [dragRowId, setDragRowId] = useState<string | null>(null);
   const dragRowIdRef = useRef<string | null>(null);
   const [dropTargetRowId, setDropTargetRowId] = useState<string | null>(null);
+  const [dropTargetMode, setDropTargetMode] = useState<'above' | 'below' | 'nest'>('nest');
   const [dropTargetGroupVal, setDropTargetGroupVal] = useState<string | null>(null);
   const [dropOnRootActive, setDropOnRootActive] = useState(false);
   const [addingSubForId, setAddingSubForId] = useState<string | null>(null);
@@ -508,8 +509,8 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   );
 
   const {
-    rootRecords,
-    childrenByParent,
+    rootRecords: rawRootRecords,
+    childrenByParent: rawChildrenByParent,
     descendantCountById,
     parentByChildId,
     dimmedIds,
@@ -517,6 +518,32 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     () => buildBaseHierarchy(records, baseNotes, subConfig),
     [records, baseNotes, subConfig]
   );
+
+  const { rootRecords, childrenByParent } = useMemo(() => {
+    const order = view.tableRowOrder;
+    if (!order || order.length === 0 || view.sorts.length > 0) {
+      return { rootRecords: rawRootRecords, childrenByParent: rawChildrenByParent };
+    }
+    const orderIdx = new Map<string, number>();
+    order.forEach((id, i) => orderIdx.set(id, i));
+    const sortByManual = (list: NoteSummary[]) =>
+      [...list].sort((a, b) => {
+        const ia = orderIdx.get(a.id);
+        const ib = orderIdx.get(b.id);
+        if (ia === undefined && ib === undefined) return 0;
+        if (ia === undefined) return 1;
+        if (ib === undefined) return -1;
+        return ia - ib;
+      });
+    const nextChildren = new Map<string, NoteSummary[]>();
+    for (const [k, v] of rawChildrenByParent.entries()) {
+      nextChildren.set(k, sortByManual(v));
+    }
+    return {
+      rootRecords: sortByManual(rawRootRecords),
+      childrenByParent: nextChildren,
+    };
+  }, [rawRootRecords, rawChildrenByParent, view.tableRowOrder, view.sorts.length]);
 
   const isSearching = Boolean(searchQuery.trim());
   const canDragReparent = !readOnly;
@@ -893,6 +920,46 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     await onUpdateNoteFrontmatter(childId, { [targetParentKey]: nextVal });
   };
 
+  const handleReorderRow = async (
+    sourceId: string,
+    targetRec: NoteSummary,
+    position: 'above' | 'below'
+  ) => {
+    if (readOnly || sourceId === targetRec.id) return;
+    const baseIds =
+      view.tableRowOrder && view.tableRowOrder.length > 0
+        ? [
+            ...view.tableRowOrder.filter((id) => records.some((r) => r.id === id)),
+            ...records.map((r) => r.id).filter((id) => !view.tableRowOrder!.includes(id)),
+          ]
+        : records.map((r) => r.id);
+
+    const withoutSource = baseIds.filter((id) => id !== sourceId);
+    const targetIdx = withoutSource.indexOf(targetRec.id);
+    if (targetIdx === -1) {
+      withoutSource.push(sourceId);
+    } else {
+      withoutSource.splice(position === 'above' ? targetIdx : targetIdx + 1, 0, sourceId);
+    }
+
+    onChangeView({
+      tableRowOrder: withoutSource,
+      ...(view.sorts.length > 0 ? { sorts: [] } : {}),
+    });
+
+    // If dragging across hierarchy levels (e.g. sub-item -> sibling of another parent/root), match target's parent
+    if (subConfig.enabled && subConfig.parentKey) {
+      const sourceParentId = parentByChildId.get(sourceId) || null;
+      const targetParentId = parentByChildId.get(targetRec.id) || null;
+      if (sourceParentId !== targetParentId) {
+        const targetParentRec = targetParentId
+          ? (baseNotes || records).find((n) => n.id === targetParentId) || null
+          : null;
+        await handleReparentRow(sourceId, targetParentRec);
+      }
+    }
+  };
+
   const renderRow = (
     rec: NoteSummary,
     depth = 0,
@@ -909,11 +976,15 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
     const isAddingSubHere = addingSubForId === rec.id;
     const isDimmed = dimmedIds.has(rec.id);
     const isDragSource = dragRowId === rec.id;
+    const isDropHere = Boolean(
+      canDragReparent && dragRowId && dragRowId !== rec.id && dropTargetRowId === rec.id
+    );
+    const isDropAbove = isDropHere && dropTargetMode === 'above';
+    const isDropBelow = isDropHere && dropTargetMode === 'below';
     const isValidDropTarget = Boolean(
-      canDragReparent &&
-        dragRowId &&
-        dropTargetRowId === rec.id &&
-        canReparentRecord(dragRowId, rec.id, parentByChildId)
+      isDropHere &&
+        dropTargetMode === 'nest' &&
+        canReparentRecord(dragRowId!, rec.id, parentByChildId)
     );
     const nextAncestors = new Set(ancestors || []);
     nextAncestors.add(rec.id);
@@ -962,11 +1033,23 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
           }}
           onDragOver={(e) => {
             const activeDragId = dragRowIdRef.current || dragRowId;
-            if (!canDragReparent || !activeDragId) return;
-            if (!canReparentRecord(activeDragId, rec.id, parentByChildId)) return;
+            if (!canDragReparent || !activeDragId || activeDragId === rec.id) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            const relY = (e.clientY - rect.top) / Math.max(1, rect.height);
+            const nextMode: 'above' | 'below' | 'nest' =
+              relY < 0.28
+                ? 'above'
+                : relY > 0.72
+                  ? 'below'
+                  : canReparentRecord(activeDragId, rec.id, parentByChildId)
+                    ? 'nest'
+                    : relY < 0.5
+                      ? 'above'
+                      : 'below';
             e.preventDefault();
             e.dataTransfer.dropEffect = 'move';
             if (dropTargetRowId !== rec.id) setDropTargetRowId(rec.id);
+            if (dropTargetMode !== nextMode) setDropTargetMode(nextMode);
           }}
           onDragLeave={(e) => {
             if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
@@ -978,17 +1061,26 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
               dragRowId ||
               e.dataTransfer.getData('text/kalem-row-id') ||
               e.dataTransfer.getData('text/plain');
-            if (!canDragReparent || !sourceId) return;
+            if (!canDragReparent || !sourceId || sourceId === rec.id) return;
             e.preventDefault();
+            const mode = dropTargetMode;
             dragRowIdRef.current = null;
             setDragRowId(null);
             setDropTargetRowId(null);
             setDropOnRootActive(false);
-            if (canReparentRecord(sourceId, rec.id, parentByChildId)) {
+            if (mode === 'above' || mode === 'below') {
+              void handleReorderRow(sourceId, rec, mode);
+            } else if (canReparentRecord(sourceId, rec.id, parentByChildId)) {
               void handleReparentRow(sourceId, rec);
             }
           }}
           className={`group/row border-b border-[var(--vsc-border)]/75 transition-colors ${
+            isDropAbove
+              ? 'border-t-2 border-t-[var(--accent)]'
+              : isDropBelow
+                ? 'border-b-2 border-b-[var(--accent)]'
+                : ''
+          } ${
             isValidDropTarget
               ? 'bg-[var(--accent-soft)] ring-1 ring-inset ring-[var(--accent)]'
               : selectedRowIds.has(rec.id)
