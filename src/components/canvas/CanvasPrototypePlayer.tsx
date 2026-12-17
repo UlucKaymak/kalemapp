@@ -5,11 +5,19 @@ import type {
   CanvasPrototypeInteraction,
 } from '@shared/types';
 import { getAllGroupDescendants } from '@/lib/canvasLayout';
+import {
+  STICKY_PAPER_COLORS,
+  getCanvasColorMeta,
+} from '@/lib/canvasColors';
+import { CroppedImage } from '@/components/common/ImageCropModal';
+import { CanvasRichText } from './CanvasRichTextEditor';
 import { useI18n } from '@/lib/i18n';
 import { openExternalHref } from '@/lib/vaultClient';
 import {
   ArrowLeft,
+  FileText,
   Frame,
+  Link2,
   Play,
   RotateCcw,
   Sparkles,
@@ -22,20 +30,6 @@ interface CanvasPrototypePlayerProps {
   resolveAssetUrl: (rel: string) => string;
   onClose: () => void;
 }
-
-const COLOR_MAP: Record<string, { bg: string; fg: string; border: string }> = {
-  default: {
-    bg: 'var(--vsc-elevated)',
-    fg: 'var(--text-primary)',
-    border: 'var(--vsc-border-strong)',
-  },
-  '1': { bg: '#d96b43', fg: '#ffffff', border: '#c45b36' },
-  '2': { bg: '#d99a3a', fg: '#ffffff', border: '#bd832c' },
-  '3': { bg: '#5f9e75', fg: '#ffffff', border: '#4e8762' },
-  '4': { bg: '#4f86c6', fg: '#ffffff', border: '#3e72af' },
-  '5': { bg: '#946bc9', fg: '#ffffff', border: '#7f57b4' },
-  '6': { bg: '#d45d79', fg: '#ffffff', border: '#bd4a65' },
-};
 
 export const CanvasPrototypePlayer: React.FC<CanvasPrototypePlayerProps> = ({
   nodes,
@@ -131,7 +125,7 @@ export const CanvasPrototypePlayer: React.FC<CanvasPrototypePlayerProps> = ({
       (a, b) => (zIndexMap.get(a.id) ?? 0) - (zIndexMap.get(b.id) ?? 0)
     );
 
-    const frameColor = COLOR_MAP[frame.color || 'default'] || COLOR_MAP.default;
+    const frameColor = getCanvasColorMeta(frame.color);
 
     return (
       <div
@@ -148,27 +142,54 @@ export const CanvasPrototypePlayer: React.FC<CanvasPrototypePlayerProps> = ({
         {sortedDesc.map((node) => {
           const relX = node.x - frame.x;
           const relY = node.y - frame.y;
-          const palette = COLOR_MAP[node.color || 'default'] || COLOR_MAP.default;
+          const colorMeta = getCanvasColorMeta(node.color);
           const interactions = node.interactions || [];
           const clickInt = interactions.find((i) => i.trigger === 'click');
           const hoverInt = interactions.find((i) => i.trigger === 'hover');
           const pressInt = interactions.find((i) => i.trigger === 'press');
           const hasAnyInt = interactions.length > 0;
 
-          const plainText = (node.text || '')
-            .replace(/<[^>]+>/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim();
-
-          const radius =
-            node.type === 'shape' && (node.shape === 'circle' || node.shape === 'pill')
-              ? '9999px'
-              : node.type === 'group'
-                ? '10px'
-                : '6px';
-
+          const isGroup = node.type === 'group';
+          const isShape = node.type === 'shape';
+          const isFile = node.type === 'file';
+          const isLink = node.type === 'link';
+          const isImage = node.type === 'image';
+          const isSticky = Boolean(node.sticky);
+          const isPlainText = node.type === 'text' && !isSticky;
           const isTransparentText =
-            node.type === 'text' && !node.sticky && (!node.color || node.color === 'default');
+            isPlainText && (!node.color || node.color === 'default');
+          const isTintedText =
+            isPlainText && Boolean(node.color && node.color !== 'default');
+          const isDiamondShape = isShape && node.shape === 'diamond';
+          const isFlatFilled = isShape || isTintedText;
+
+          const shapeRadius =
+            isShape && (node.shape === 'circle' || node.shape === 'pill')
+              ? '9999px'
+              : '2px';
+
+          const stickyBg =
+            STICKY_PAPER_COLORS[node.color || '3'] || STICKY_PAPER_COLORS['3'];
+
+          const nodeBg =
+            isSticky || isDiamondShape || isTransparentText
+              ? 'transparent'
+              : isShape || isTintedText
+                ? colorMeta.flatBg
+                : isImage
+                  ? 'var(--vsc-elevated)'
+                  : isGroup
+                    ? node.color && node.color !== 'default'
+                      ? colorMeta.bg
+                      : 'var(--vsc-sidebar-bg)'
+                    : colorMeta.bg;
+
+          const hasSurfaceBorder =
+            isGroup ||
+            isFile ||
+            isLink ||
+            isImage ||
+            isTintedText;
 
           return (
             <div
@@ -191,18 +212,29 @@ export const CanvasPrototypePlayer: React.FC<CanvasPrototypePlayerProps> = ({
                 top: relY,
                 width: node.width,
                 height: node.height,
-                borderRadius: radius,
-                backgroundColor: isTransparentText
-                  ? 'transparent'
-                  : node.type === 'group'
-                    ? node.color && node.color !== 'default'
-                      ? palette.bg
-                      : 'var(--vsc-sidebar-bg)'
-                    : palette.bg,
-                color: isTransparentText ? 'var(--text-primary)' : palette.fg,
-                borderColor: isTransparentText ? 'transparent' : palette.border,
+                borderRadius: isTintedText
+                  ? '8px'
+                  : isDiamondShape
+                    ? '4px'
+                    : isGroup || isFile || isLink || isImage
+                      ? '8px'
+                      : shapeRadius,
+                backgroundColor: nodeBg,
+                color: isFlatFilled ? colorMeta.flatFg : undefined,
+                borderColor: hasSurfaceBorder
+                  ? isTintedText
+                    ? colorMeta.border
+                    : 'var(--vsc-border)'
+                  : 'transparent',
+                boxShadow: isTintedText
+                  ? '0 1px 3px rgba(0, 0, 0, 0.08)'
+                  : undefined,
               }}
-              className={`absolute border transition-transform ${
+              className={`absolute transition-transform ${
+                hasSurfaceBorder ? 'border border-solid' : 'border-0'
+              } ${isSticky ? 'terracota-sticky-note' : ''} ${
+                isFlatFilled ? 'terracota-flat-fill' : ''
+              } ${isGroup ? 'opacity-95' : ''} ${
                 hasAnyInt
                   ? 'cursor-pointer hover:brightness-105 active:scale-[0.985]'
                   : ''
@@ -210,30 +242,101 @@ export const CanvasPrototypePlayer: React.FC<CanvasPrototypePlayerProps> = ({
                 showHotspots && hasAnyInt
                   ? 'ring-2 ring-sky-400 ring-offset-1 ring-offset-transparent'
                   : ''
-              } flex items-center justify-center overflow-hidden`}
+              } overflow-hidden`}
             >
-              {node.type === 'image' && node.src ? (
-                <img
-                  src={resolveAssetUrl(node.src)}
-                  alt={node.caption || ''}
-                  className="w-full h-full object-cover pointer-events-none"
-                />
-              ) : node.type === 'group' ? (
-                <span className="absolute top-1.5 left-2.5 text-[10px] font-semibold opacity-60 pointer-events-none">
+              {isImage && node.src ? (
+                <div className="w-full h-full flex flex-col rounded-lg overflow-hidden bg-[var(--vsc-sidebar-bg)]">
+                  <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
+                    <CroppedImage
+                      src={resolveAssetUrl(node.src)}
+                      alt={node.caption || node.label || ''}
+                      crop={node.crop}
+                      fillContainer
+                      className="pointer-events-none"
+                    />
+                  </div>
+                  {node.caption && (
+                    <div className="shrink-0 px-2.5 py-1.5 border-t border-[var(--vsc-border)] bg-[var(--vsc-elevated)]/90 text-center text-[11.5px] text-[var(--text-secondary)] truncate">
+                      {node.caption}
+                    </div>
+                  )}
+                </div>
+              ) : isGroup ? (
+                <span className="absolute top-1.5 left-2.5 text-[10px] font-semibold text-[var(--text-secondary)] opacity-75 pointer-events-none">
                   {node.label || ''}
                 </span>
-              ) : (
-                <div
-                  className={`w-full h-full p-2.5 text-[13px] leading-snug flex ${
-                    node.type === 'shape'
-                      ? 'items-center justify-center text-center font-medium'
-                      : 'items-start justify-start'
-                  } overflow-hidden`}
-                >
-                  <span className="whitespace-pre-wrap break-words">
-                    {plainText || node.caption || node.url || ''}
+              ) : isLink ? (
+                <div className="w-full h-full p-3 flex flex-col justify-between gap-1.5">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)] truncate">
+                    <Link2 size={12} className="text-[var(--accent)] shrink-0" />
+                    <span className="truncate">{node.label || (isEn ? 'Link' : 'Bağlantı')}</span>
                   </span>
+                  <div className="text-[11px] font-mono-code text-[var(--text-muted)] truncate">
+                    {node.url || ''}
+                  </div>
                 </div>
+              ) : isFile ? (
+                <div className="w-full h-full flex flex-col overflow-hidden rounded-lg">
+                  <div className="px-3 py-2 border-b border-[var(--vsc-border)] flex items-center gap-1.5 bg-[var(--vsc-sidebar-bg)]/60 shrink-0">
+                    <FileText size={13} className="text-[var(--text-secondary)] shrink-0" />
+                    <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                      {node.file?.replace(/\.(md|base)$/i, '') || (isEn ? 'Note' : 'Not')}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {isSticky && (
+                    <div className="terracota-sticky-paper absolute inset-0 pointer-events-none">
+                      <div
+                        className="terracota-sticky-sheet absolute inset-0"
+                        style={{ backgroundColor: stickyBg }}
+                      />
+                      <div
+                        className="terracota-sticky-fold absolute bottom-0 right-0 w-[20px] h-[20px]"
+                        style={{
+                          backgroundColor: stickyBg,
+                          backgroundImage:
+                            'linear-gradient(135deg, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.18) 100%)',
+                        }}
+                      />
+                    </div>
+                  )}
+                  {isDiamondShape && (
+                    <svg
+                      viewBox="0 0 100 100"
+                      preserveAspectRatio="none"
+                      className="absolute inset-0 w-full h-full pointer-events-none"
+                    >
+                      <path
+                        d="M 45 5 Q 50 0 55 5 L 95 45 Q 100 50 95 55 L 55 95 Q 50 100 45 95 L 5 55 Q 0 50 5 45 Z"
+                        fill={colorMeta.flatBg}
+                      />
+                    </svg>
+                  )}
+                  <div
+                    className={`relative z-10 w-full h-full flex ${
+                      isSticky
+                        ? 'px-3.5 pt-5 pb-4'
+                        : isDiamondShape
+                          ? 'px-7 py-5'
+                          : 'p-3'
+                    } ${
+                      isShape
+                        ? 'items-center justify-center text-center'
+                        : 'flex-col items-stretch'
+                    } overflow-hidden pointer-events-none`}
+                  >
+                    <CanvasRichText
+                      value={node.text || ''}
+                      isEditing={false}
+                      centered={isShape}
+                      placeholder=""
+                      onChange={() => {}}
+                      onExitEdit={() => {}}
+                    />
+                  </div>
+                </>
               )}
             </div>
           );
