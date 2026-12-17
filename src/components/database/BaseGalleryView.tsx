@@ -101,10 +101,11 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
     base.views.find((v) => v.id === base.activeViewId) || base.views[0];
   const showCardCover = activeView?.cardPreview !== 'none';
   const cardSize = activeView?.cardSize || 'medium';
+  const isMasonry = Boolean(activeView?.masonry);
   const showPageIcon = activeView?.showPageIcon !== false;
   const wrapTitle = activeView?.wrapTitle !== false;
 
-  const masonryColWidth =
+  const minColWidth =
     cardSize === 'small'
       ? inline
         ? '155px'
@@ -185,10 +186,17 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
         </div>
       ) : (
         <div
-          style={{
-            columnWidth: masonryColWidth,
-            columnGap: inline ? '10px' : '14px',
-          }}
+          style={
+            isMasonry
+              ? {
+                  columnWidth: minColWidth,
+                  columnGap: inline ? '10px' : '14px',
+                }
+              : {
+                  gridTemplateColumns: `repeat(auto-fill, minmax(${minColWidth}, 1fr))`,
+                }
+          }
+          className={isMasonry ? '' : `grid ${inline ? 'gap-2.5' : 'gap-4'}`}
         >
           {records.map((card) => {
             const coverVal = String(card.cover || card.frontmatter.cover || '').trim();
@@ -218,8 +226,8 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
                     y: e.clientY,
                   });
                 }}
-                className={`break-inside-avoid ${
-                  inline ? 'mb-2.5' : 'mb-3.5'
+                className={`${
+                  isMasonry ? `break-inside-avoid ${inline ? 'mb-2.5' : 'mb-3.5'}` : ''
                 } rounded-md border bg-[var(--vsc-elevated)] overflow-hidden hover:border-[var(--accent)] transition cursor-pointer group/card flex flex-col relative ${
                   recordMenuTarget?.record.id === card.id
                     ? 'border-[var(--accent)]'
@@ -230,11 +238,17 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
                 {showCardCover && (
                   <div
                     className={`w-full relative overflow-hidden flex items-center justify-center ${
-                      isImgCover
-                        ? 'bg-[var(--vsc-sidebar-bg)]'
-                        : coverVal
-                          ? `${placeholderCoverHeight} cover-${coverVal}`
-                          : `${placeholderCoverHeight} bg-[var(--vsc-sidebar-bg)]`
+                      isMasonry
+                        ? isImgCover
+                          ? 'bg-[var(--vsc-sidebar-bg)]'
+                          : coverVal
+                            ? `${placeholderCoverHeight} cover-${coverVal}`
+                            : `${placeholderCoverHeight} bg-[var(--vsc-sidebar-bg)]`
+                        : `${placeholderCoverHeight} ${
+                            coverVal && !isImgCover
+                              ? `cover-${coverVal}`
+                              : 'bg-[var(--vsc-sidebar-bg)]'
+                          }`
                     }`}
                   >
                     {isImgCover ? (
@@ -248,7 +262,7 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
                         }}
                         alt={stripInlineLinksToPlainText(card.title)}
                         draggable={false}
-                        className="w-full h-auto block"
+                        className={isMasonry ? 'w-full h-auto block' : 'w-full h-full object-cover'}
                       />
                     ) : !coverVal ? (
                       <AppIcon

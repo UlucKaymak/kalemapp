@@ -228,6 +228,8 @@ export interface BaseViewConfig {
   cardPreview?: 'none' | 'cover';
   /** Card size in Gallery view */
   cardSize?: 'small' | 'medium' | 'large';
+  /** Masonry layout (natural image heights) in Gallery view */
+  masonry?: boolean;
   /** Calendar display mode */
   calendarMode?: 'month' | 'week' | 'day';
 }

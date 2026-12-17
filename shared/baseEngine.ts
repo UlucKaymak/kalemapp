@@ -574,6 +574,7 @@ export function normalizeBaseConfig(
       ...(v.cardSize === 'small' || v.cardSize === 'medium' || v.cardSize === 'large'
         ? { cardSize: v.cardSize }
         : {}),
+      ...(v.masonry === true ? { masonry: true } : {}),
       ...(v.calendarMode === 'week' || v.calendarMode === 'day'
         ? { calendarMode: v.calendarMode }
         : {}),

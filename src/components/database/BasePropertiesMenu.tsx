@@ -359,9 +359,20 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
                 })}
               </div>
               {!readOnly && view.type === 'gallery' && (
-                <div className="pt-2 border-t border-[var(--vsc-border)] space-y-1.5">
-                  <div className="text-[11px] font-medium text-[var(--text-muted)]">
-                    {isEn ? 'Card Size' : 'Kart Boyutu'}
+                <div className="pt-2 border-t border-[var(--vsc-border)] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                      {isEn ? 'Card Size' : 'Kart Boyutu'}
+                    </span>
+                    <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-primary)] cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(view.masonry)}
+                        onChange={(e) => onChangeView({ masonry: e.target.checked })}
+                        className="accent-[var(--accent)] cursor-pointer"
+                      />
+                      <span>Masonry</span>
+                    </label>
                   </div>
                   <div className="flex items-center rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-0.5">
                     {(
