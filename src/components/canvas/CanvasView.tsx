@@ -62,6 +62,7 @@ import {
   getNodesBoundingBox,
   getStrokeIdsInsideGroups,
   groupAndAutoLayout,
+  isNodeInsideGroup,
   matchNodeSizes,
   nudgeNodes,
   reorderNodesZOrder,
@@ -786,14 +787,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         if (!grp) continue;
         for (const candidate of nodes) {
           if (candidate.id === grp.id) continue;
-          const cx = candidate.x + candidate.width / 2;
-          const cy = candidate.y + candidate.height / 2;
-          if (
-            cx >= grp.x &&
-            cx <= grp.x + grp.width &&
-            cy >= grp.y &&
-            cy <= grp.y + grp.height
-          ) {
+          if (isNodeInsideGroup(candidate, grp)) {
             carry.add(candidate.id);
           }
         }
@@ -2871,19 +2865,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     const groups = data.nodes.filter((n) => n.type === 'group' && !n.hidden);
     const nested = new Set<string>();
     for (const g of groups) {
-      const cx = g.x + g.width / 2;
-      const cy = g.y + g.height / 2;
-      if (
-        groups.some(
-          (outer) =>
-            outer.id !== g.id &&
-            outer.width * outer.height > g.width * g.height &&
-            cx >= outer.x &&
-            cx <= outer.x + outer.width &&
-            cy >= outer.y &&
-            cy <= outer.y + outer.height
-        )
-      ) {
+      if (groups.some((outer) => isNodeInsideGroup(g, outer))) {
         nested.add(g.id);
       }
     }

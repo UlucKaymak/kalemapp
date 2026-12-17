@@ -24,6 +24,7 @@ import {
   buildCanvasLayerTree,
   getAllGroupDescendants,
   groupAndAutoLayout,
+  isNodeInsideGroup,
   wrapSelectionInGroup,
   type CanvasAutoLayoutAlign,
 } from '@/lib/canvasLayout';
@@ -1279,13 +1280,7 @@ const CanvasInspectorBody: React.FC<{
       // 1. Reposition coordinates if dropping inside a Group/Frame
       let updatedNodes = [...prev];
       if (position === 'inside' && target.type === 'group') {
-        const cx = dragged.x + dragged.width / 2;
-        const cy = dragged.y + dragged.height / 2;
-        const alreadyInside =
-          cx >= target.x &&
-          cx <= target.x + target.width &&
-          cy >= target.y &&
-          cy <= target.y + target.height;
+        const alreadyInside = isNodeInsideGroup(dragged, target);
         if (!alreadyInside) {
           const pad = target.layout?.padding ?? 20;
           const nextX = Math.round(target.x + pad);

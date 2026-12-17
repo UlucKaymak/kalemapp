@@ -330,26 +330,43 @@ export function wrapSelectionInGroup(
 /**
  * Finds the immediate (smallest-area) parent Group/Frame containing `node`'s center.
  */
+export function isNodeInsideGroup(
+  node: Pick<CanvasNode, 'id' | 'type' | 'x' | 'y' | 'width' | 'height'>,
+  group: Pick<CanvasNode, 'id' | 'type' | 'x' | 'y' | 'width' | 'height'>
+): boolean {
+  if (group.type !== 'group' || group.id === node.id) return false;
+  const nodeArea = Math.max(1, node.width * node.height);
+  const groupArea = group.width * group.height;
+  if (node.type === 'group' && groupArea <= nodeArea) return false;
+
+  const cx = node.x + node.width / 2;
+  const cy = node.y + node.height / 2;
+  if (
+    cx >= group.x &&
+    cx <= group.x + group.width &&
+    cy >= group.y &&
+    cy <= group.y + group.height
+  ) {
+    return true;
+  }
+
+  const overlapW = Math.min(node.x + node.width, group.x + group.width) - Math.max(node.x, group.x);
+  const overlapH = Math.min(node.y + node.height, group.y + group.height) - Math.max(node.y, group.y);
+  if (overlapW <= 0 || overlapH <= 0) return false;
+  const overlapArea = overlapW * overlapH;
+  return overlapArea / nodeArea >= 0.25;
+}
+
 export function findImmediateParentGroup(
   nodes: CanvasNode[],
   node: CanvasNode
 ): CanvasNode | null {
-  const cx = node.x + node.width / 2;
-  const cy = node.y + node.height / 2;
-  const nodeArea = node.width * node.height;
   let best: CanvasNode | null = null;
   let bestArea = Infinity;
   for (const cand of nodes) {
-    if (cand.type !== 'group' || cand.id === node.id) continue;
+    if (!isNodeInsideGroup(node, cand)) continue;
     const candArea = cand.width * cand.height;
-    if (node.type === 'group' && candArea <= nodeArea) continue;
-    if (
-      cx >= cand.x &&
-      cx <= cand.x + cand.width &&
-      cy >= cand.y &&
-      cy <= cand.y + cand.height &&
-      candArea < bestArea
-    ) {
+    if (candArea < bestArea) {
       best = cand;
       bestArea = candArea;
     }
@@ -397,17 +414,7 @@ export function getGroupChildren(
   nodes: CanvasNode[],
   group: CanvasNode
 ): CanvasNode[] {
-  return nodes.filter((n) => {
-    if (n.id === group.id) return false;
-    const cx = n.x + n.width / 2;
-    const cy = n.y + n.height / 2;
-    return (
-      cx >= group.x &&
-      cx <= group.x + group.width &&
-      cy >= group.y &&
-      cy <= group.y + group.height
-    );
-  });
+  return nodes.filter((n) => isNodeInsideGroup(n, group));
 }
 
 export interface CanvasLayerTree {
@@ -1227,14 +1234,7 @@ export function nudgeNodes(
     if (!grp) continue;
     for (const c of nodes) {
       if (c.id === grp.id) continue;
-      const cx = c.x + c.width / 2;
-      const cy = c.y + c.height / 2;
-      if (
-        cx >= grp.x &&
-        cx <= grp.x + grp.width &&
-        cy >= grp.y &&
-        cy <= grp.y + grp.height
-      ) {
+      if (isNodeInsideGroup(c, grp)) {
         carryIds.add(c.id);
       }
     }

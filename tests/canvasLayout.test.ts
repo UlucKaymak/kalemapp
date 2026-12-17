@@ -448,4 +448,31 @@ describe('Canvas Layout Engine (Align, Distribute, Tidy Up, Array, Smart Guides)
     expect(map.get('c2')!.x).toBe(140);
     expect(map.get('c1')!.x).toBe(260);
   });
+
+  it('treats wide items with >=25% overlap inside a Frame as Frame children even if center is outside', () => {
+    const frame: CanvasNode = {
+      id: 'frm',
+      type: 'group',
+      x: 0,
+      y: 0,
+      width: 400,
+      height: 300,
+    };
+    // Wide bar from x=200..700 (width 500, center x=450 > 400): 200px (40%) is inside frame
+    const wideBar = makeNode('bar', 200, 100, 500, 40);
+    // Barely touching item from x=390..590 (width 200): only 10px (5%) inside -> NOT a child
+    const barelyTouching = makeNode('edge', 390, 200, 200, 40);
+
+    const arranged = applyAutoLayout([frame, wideBar, barelyTouching], ['frm'], {
+      direction: 'vertical',
+      gap: 16,
+      padding: 20,
+      fitFrame: false,
+    });
+    const map = new Map(arranged.map((n) => [n.id, n]));
+    // wideBar was recognized as inside and snapped into frame padding (x=20, y=20)
+    expect(map.get('bar')).toMatchObject({ x: 20, y: 20 });
+    // barelyTouching was left untouched
+    expect(map.get('edge')).toMatchObject({ x: 390, y: 200 });
+  });
 });
