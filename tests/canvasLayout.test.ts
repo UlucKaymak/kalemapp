@@ -395,7 +395,7 @@ describe('Canvas Layout Engine (Align, Distribute, Tidy Up, Array, Smart Guides)
     expect(map.get('frm')).toMatchObject({ width: 300, height: 180 });
   });
 
-  it('expands fixed Frame bounds when switching Row to Column so children never spill outside', () => {
+  it('keeps fixed Frame size constant and resizes overflowing items inside when switching Row to Column', () => {
     const frame: CanvasNode = {
       id: 'frm',
       type: 'group',
@@ -408,7 +408,7 @@ describe('Canvas Layout Engine (Align, Distribute, Tidy Up, Array, Smart Guides)
     const c2 = makeNode('c2', 160, 20, 120, 80);
     const c3 = makeNode('c3', 300, 20, 120, 80);
 
-    // Switching to vertical needs 3*80 + 2*16 + 40 = 312px height (> 150px)
+    // Fixed frame innerH = 150 - 40 = 110; gaps = 32; availMain = 78 -> 3 items shrink to 26px height each
     const vertical = applyAutoLayout([frame, c1, c2, c3], ['frm'], {
       direction: 'vertical',
       gap: 16,
@@ -416,9 +416,10 @@ describe('Canvas Layout Engine (Align, Distribute, Tidy Up, Array, Smart Guides)
       fitFrame: false,
     });
     const map = new Map(vertical.map((n) => [n.id, n]));
-    expect(map.get('frm')).toMatchObject({ width: 500, height: 312 });
+    expect(map.get('frm')).toMatchObject({ width: 500, height: 150 });
+    expect(map.get('c1')!.height).toBeLessThan(80);
     expect(map.get('c3')!.y + map.get('c3')!.height).toBeLessThanOrEqual(
-      map.get('frm')!.height
+      map.get('frm')!.height - 20
     );
   });
 });

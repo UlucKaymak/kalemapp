@@ -562,10 +562,28 @@ export function applyAutoLayout(
       rowHeights[r] = Math.max(rowHeights[r], ordered[idx].height);
     }
 
-    if (hostGroup && !fitFrame && align === 'stretch') {
+    if (hostGroup && !fitFrame) {
       const totalColGap = columnGap * Math.max(0, numCols - 1);
-      const evenW = Math.max(40, Math.floor((frameInnerW - totalColGap) / numCols));
-      for (let c = 0; c < numCols; c++) colWidths[c] = evenW;
+      const totalRowGap = rowGap * Math.max(0, numRows - 1);
+      const availW = Math.max(numCols * 24, frameInnerW - totalColGap);
+      const availH = Math.max(numRows * 20, frameInnerH - totalRowGap);
+      const sumColW = colWidths.reduce((a, b) => a + b, 0);
+      const sumRowH = rowHeights.reduce((a, b) => a + b, 0);
+      if (align === 'stretch') {
+        const evenW = Math.max(24, Math.floor(availW / numCols));
+        for (let c = 0; c < numCols; c++) colWidths[c] = evenW;
+      } else if (sumColW > availW && sumColW > 0) {
+        const scaleW = availW / sumColW;
+        for (let c = 0; c < numCols; c++) {
+          colWidths[c] = Math.max(24, Math.floor(colWidths[c] * scaleW));
+        }
+      }
+      if (sumRowH > availH && sumRowH > 0) {
+        const scaleH = availH / sumRowH;
+        for (let r = 0; r < numRows; r++) {
+          rowHeights[r] = Math.max(20, Math.floor(rowHeights[r] * scaleH));
+        }
+      }
     }
 
     const colOffsets = new Array<number>(numCols).fill(originX);
@@ -583,8 +601,8 @@ export function applyAutoLayout(
       const c = idx % numCols;
       const cellW = colWidths[c];
       const cellH = rowHeights[r];
-      const nextW = align === 'stretch' ? cellW : n.width;
-      const nextH = align === 'stretch' ? cellH : n.height;
+      const nextW = align === 'stretch' ? cellW : Math.min(n.width, cellW);
+      const nextH = align === 'stretch' ? cellH : Math.min(n.height, cellH);
       let nextX = colOffsets[c];
       let nextY = rowOffsets[r];
       if (align === 'center') {
@@ -607,20 +625,11 @@ export function applyAutoLayout(
     const totalGridH =
       rowHeights.reduce((a, b) => a + b, 0) + rowGap * Math.max(0, numRows - 1);
 
-    if (hostGroup) {
-      const neededW = Math.round(totalGridW + padX * 2);
-      const neededH = Math.round(totalGridH + padTop + padBottom);
-      if (fitFrame) {
-        groupUpdate = {
-          width: Math.max(80, neededW),
-          height: Math.max(48, neededH),
-        };
-      } else if (neededW > hostGroup.width || neededH > hostGroup.height) {
-        groupUpdate = {
-          width: Math.max(hostGroup.width, neededW),
-          height: Math.max(hostGroup.height, neededH),
-        };
-      }
+    if (hostGroup && fitFrame) {
+      groupUpdate = {
+        width: Math.max(80, Math.round(totalGridW + padX * 2)),
+        height: Math.max(48, Math.round(totalGridH + padTop + padBottom)),
+      };
     }
   } else if (wrap && hostGroup && !autoSizeItems) {
     // Flex Wrap: partition items into lines within frame bounds, applying justify + align per line
@@ -691,21 +700,23 @@ export function applyAutoLayout(
           crossPos += lineCross - itemCross;
         }
         if (isHoriz) {
+          const itemMain = Math.min(n.width, maxMainSpan);
           updates.set(n.id, {
             x: Math.round(mainCursor),
             y: Math.round(crossPos),
-            width: Math.round(n.width),
+            width: Math.round(itemMain),
             height: Math.round(itemCross),
           });
-          mainCursor += n.width + effGap;
+          mainCursor += itemMain + effGap;
         } else {
+          const itemMain = Math.min(n.height, maxMainSpan);
           updates.set(n.id, {
             x: Math.round(crossPos),
             y: Math.round(mainCursor),
             width: Math.round(itemCross),
-            height: Math.round(n.height),
+            height: Math.round(itemMain),
           });
-          mainCursor += n.height + effGap;
+          mainCursor += itemMain + effGap;
         }
       }
 
@@ -723,19 +734,6 @@ export function applyAutoLayout(
             width: Math.max(80, Math.round(totalCrossSpan + padX * 2)),
             height: Math.max(hostGroup.height, Math.round(maxLineMainSpan + padTop + padBottom)),
           };
-    } else {
-      const neededW = isHoriz
-        ? Math.max(hostGroup.width, Math.round(maxLineMainSpan + padX * 2))
-        : Math.round(totalCrossSpan + padX * 2);
-      const neededH = isHoriz
-        ? Math.round(totalCrossSpan + padTop + padBottom)
-        : Math.max(hostGroup.height, Math.round(maxLineMainSpan + padTop + padBottom));
-      if (neededW > hostGroup.width || neededH > hostGroup.height) {
-        groupUpdate = {
-          width: Math.max(hostGroup.width, neededW),
-          height: Math.max(hostGroup.height, neededH),
-        };
-      }
     }
   } else {
     // Standard Flex (no-wrap) with justify-content & align-items
@@ -761,6 +759,11 @@ export function applyAutoLayout(
       0
     );
     const containerMain = direction === 'vertical' ? frameInnerH : frameInnerW;
+    const availMainForItems = Math.max(ordered.length * 20, containerMain - totalGapSpan);
+    const mainShrinkScale =
+      hostGroup && !fitFrame && !autoSizeItems && itemsMainSum > availMainForItems && itemsMainSum > 0
+        ? availMainForItems / itemsMainSum
+        : 1;
     const freeSpace =
       hostGroup && !fitFrame && !autoSizeItems
         ? Math.max(0, containerMain - itemsMainSum - totalGapSpan)
@@ -793,11 +796,15 @@ export function applyAutoLayout(
         const nextW =
           (hostGroup && autoSizeItems) || align === 'stretch'
             ? Math.round(containerCross)
-            : n.width;
+            : hostGroup && !fitFrame
+              ? Math.min(n.width, Math.round(containerCross))
+              : n.width;
         const nextH =
           hostGroup && autoSizeItems
             ? Math.max(28, baseMainSize + (isLast ? mainRemainder : 0))
-            : n.height;
+            : mainShrinkScale < 1
+              ? Math.max(20, Math.floor(n.height * mainShrinkScale))
+              : n.height;
         let nextX = originX;
         if (!(hostGroup && autoSizeItems)) {
           if (align === 'center') {
@@ -818,11 +825,15 @@ export function applyAutoLayout(
         const nextW =
           hostGroup && autoSizeItems
             ? Math.max(40, baseMainSize + (isLast ? mainRemainder : 0))
-            : n.width;
+            : mainShrinkScale < 1
+              ? Math.max(24, Math.floor(n.width * mainShrinkScale))
+              : n.width;
         const nextH =
           (hostGroup && autoSizeItems) || align === 'stretch'
             ? Math.round(containerCross)
-            : n.height;
+            : hostGroup && !fitFrame
+              ? Math.min(n.height, Math.round(containerCross))
+              : n.height;
         let nextY = originY;
         if (!(hostGroup && autoSizeItems)) {
           if (align === 'center') {
@@ -842,31 +853,16 @@ export function applyAutoLayout(
       }
     }
 
-    if (hostGroup) {
-      const neededW =
-        direction === 'vertical'
-          ? Math.round(
-              Math.max(maxW, align === 'stretch' || autoSizeItems ? containerCross : maxW) +
-                padX * 2
-            )
-          : Math.round(totalMain + padX * 2);
-      const neededH =
-        direction === 'vertical'
-          ? Math.round(totalMain + padTop + padBottom)
-          : Math.round(
-              Math.max(maxH, align === 'stretch' || autoSizeItems ? containerCross : maxH) +
-                padTop +
-                padBottom
-            );
-      if (fitFrame) {
+    if (hostGroup && fitFrame) {
+      if (direction === 'vertical') {
         groupUpdate = {
-          width: Math.max(80, neededW),
-          height: Math.max(48, neededH),
+          width: Math.max(80, Math.round(containerCross + padX * 2)),
+          height: Math.max(48, Math.round(totalMain + padTop + padBottom)),
         };
-      } else if (!autoSizeItems && (neededW > hostGroup.width || neededH > hostGroup.height)) {
+      } else {
         groupUpdate = {
-          width: Math.max(hostGroup.width, neededW),
-          height: Math.max(hostGroup.height, neededH),
+          width: Math.max(80, Math.round(totalMain + padX * 2)),
+          height: Math.max(48, Math.round(containerCross + padTop + padBottom)),
         };
       }
     }
