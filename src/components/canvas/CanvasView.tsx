@@ -4003,32 +4003,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         <span className="px-1 py-0.5 text-[11.5px] font-semibold text-[var(--text-secondary)]">
                           {node.label || (isEn ? 'Frame' : 'Çerçeve')}
                         </span>
-                        {node.layout && (
-                          <button
-                            type="button"
-                            onPointerDown={(e) => e.stopPropagation()}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (readOnly) return;
-                              commitData((prev) => ({
-                                ...prev,
-                                nodes: applyAutoLayout(prev.nodes, [node.id], {
-                                  ...node.layout!,
-                                  autoSizeItems: false,
-                                }),
-                              }));
-                            }}
-                            title={
-                              isEn
-                                ? 'Re-apply Auto Layout'
-                                : 'Otomatik Dizilimi Yenile'
-                            }
-                            className="px-1.5 py-0.5 rounded bg-[var(--vsc-elevated)]/90 border border-[var(--vsc-border)] text-[9.5px] font-mono-code text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition cursor-pointer"
-                          >
-                            {node.layout.direction === 'horizontal' ? '↔' : '↕'}{' '}
-                            {node.layout.gap}
-                          </button>
-                        )}
                       </div>
                     )}
                   </div>
