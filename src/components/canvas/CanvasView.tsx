@@ -5164,6 +5164,10 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   </>
                 )}
 
+                {(autoLayoutMeta.enabled || autoLayoutMeta.itemCount >= 2) && (
+                  <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
+                )}
+
                 {/* Z-Order Quick Buttons (Bring to Front / Send to Back) */}
                 <button
                   type="button"
