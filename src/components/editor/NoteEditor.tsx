@@ -2739,13 +2739,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         if (digit !== null && editor && selectedBlockIndicesRef.current.length > 0) {
           e.preventDefault();
           e.stopPropagation();
-          const firstIdx = Math.min(...selectedBlockIndicesRef.current);
+          const sorted = [...selectedBlockIndicesRef.current].sort((a, b) => a - b);
           const offsets = getTopLevelOffsets();
-          const entry = offsets[firstIdx];
-          if (entry) {
+          const firstEntry = offsets[sorted[0]];
+          const lastEntry = offsets[sorted[sorted.length - 1]];
+          if (firstEntry && lastEntry) {
             clearBlockSelection();
-            const pos = Math.min(entry.pos + 1, editor.state.doc.content.size);
-            editor.chain().focus().setTextSelection(pos).run();
+            const docSize = editor.state.doc.content.size;
+            const fromPos = Math.min(firstEntry.pos + 1, docSize);
+            const toPos = Math.max(
+              fromPos,
+              Math.min(lastEntry.pos + lastEntry.size - 1, docSize)
+            );
+            editor.chain().focus().setTextSelection({ from: fromPos, to: toPos }).run();
             applyTurnIntoDigit(editor, digit);
           }
         }
@@ -3571,6 +3577,32 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   // Kalem Left-Gutter "⋮⋮" Block Actions
   const focusHoveredBlock = () => {
     if (!editor || !hoveredBlock) return false;
+    const indices = selectedBlockIndicesRef.current;
+    if (indices.length > 1 && indices.includes(hoveredBlock.index)) {
+      const sorted = [...indices].sort((a, b) => a - b);
+      const offsets = getTopLevelOffsets();
+      const firstEntry = offsets[sorted[0]];
+      const lastEntry = offsets[sorted[sorted.length - 1]];
+      if (firstEntry && lastEntry) {
+        const docSize = editor.state.doc.content.size;
+        const fromPos = Math.min(firstEntry.pos + 1, docSize);
+        const toPos = Math.max(
+          fromPos,
+          Math.min(lastEntry.pos + lastEntry.size - 1, docSize)
+        );
+        editor.chain().focus().setTextSelection({ from: fromPos, to: toPos }).run();
+        return true;
+      }
+    }
+    const { from, to, empty } = editor.state.selection;
+    if (!empty) {
+      const blockStart = hoveredBlock.pos;
+      const blockEnd = hoveredBlock.pos + hoveredBlock.nodeSize;
+      if (from <= blockEnd && to >= blockStart) {
+        editor.chain().focus().run();
+        return true;
+      }
+    }
     editor.chain().focus().setTextSelection(hoveredBlock.pos + 1).run();
     return true;
   };

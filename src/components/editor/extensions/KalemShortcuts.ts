@@ -155,27 +155,62 @@ export const KalemShortcutsExtension = Extension.create<KalemShortcutsOptions>({
           const paragraphType = state.schema.nodes.paragraph;
           if (!toggleType || !paragraphType) return false;
 
-          const { $from } = state.selection;
-          if ($from.depth < 1) return false;
-          const parent = $from.parent;
-          if (!parent.isTextblock) return false;
+          const { from, to, empty } = state.selection;
+          if (empty) {
+            const { $from } = state.selection;
+            if ($from.depth < 1) return false;
+            const parent = $from.parent;
+            if (!parent.isTextblock) return false;
 
-          const blockFrom = $from.before();
-          const blockTo = $from.after();
-          const summary = parent.textContent.trim();
-          const toggleNode = toggleType.create(
-            {
-              summary,
-              ...(parent.attrs?.blockColor ? { blockColor: parent.attrs.blockColor } : {}),
-              ...(parent.attrs?.blockBg ? { blockBg: parent.attrs.blockBg } : {}),
-            },
-            paragraphType.create()
-          );
+            const blockFrom = $from.before();
+            const blockTo = $from.after();
+            const summary = parent.textContent.trim();
+            const toggleNode = toggleType.create(
+              {
+                summary,
+                ...(parent.attrs?.blockColor ? { blockColor: parent.attrs.blockColor } : {}),
+                ...(parent.attrs?.blockBg ? { blockBg: parent.attrs.blockBg } : {}),
+              },
+              paragraphType.create()
+            );
+
+            if (dispatch) {
+              tr.replaceWith(blockFrom, blockTo, toggleNode);
+              tr.setSelection(
+                TextSelection.near(tr.doc.resolve(Math.min(blockFrom + 2, tr.doc.content.size)))
+              );
+              dispatch(tr.scrollIntoView());
+            }
+            return true;
+          }
+
+          const targets: { pos: number; node: import('@tiptap/pm/model').Node }[] = [];
+          state.doc.nodesBetween(from, to, (node, pos) => {
+            if (node.type === toggleType) return false;
+            if (node.isTextblock) {
+              targets.push({ pos, node });
+              return false;
+            }
+            return true;
+          });
+          if (targets.length === 0) return false;
 
           if (dispatch) {
-            tr.replaceWith(blockFrom, blockTo, toggleNode);
+            for (let i = targets.length - 1; i >= 0; i--) {
+              const { pos, node } = targets[i];
+              const summary = node.textContent.trim();
+              const toggleNode = toggleType.create(
+                {
+                  summary,
+                  ...(node.attrs?.blockColor ? { blockColor: node.attrs.blockColor } : {}),
+                  ...(node.attrs?.blockBg ? { blockBg: node.attrs.blockBg } : {}),
+                },
+                paragraphType.create()
+              );
+              tr.replaceWith(pos, pos + node.nodeSize, toggleNode);
+            }
             tr.setSelection(
-              TextSelection.near(tr.doc.resolve(Math.min(blockFrom + 2, tr.doc.content.size)))
+              TextSelection.near(tr.doc.resolve(Math.min(targets[0].pos + 2, tr.doc.content.size)))
             );
             dispatch(tr.scrollIntoView());
           }
