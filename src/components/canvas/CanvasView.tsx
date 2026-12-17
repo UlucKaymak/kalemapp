@@ -425,7 +425,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     gap: 16,
     align: 'start',
     padding: 24,
-    fitFrame: true,
+    fitFrame: false,
     autoSizeItems: false,
   });
   const alignBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -1206,7 +1206,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           gap: autoLayoutConfig.gap,
           align: autoLayoutConfig.align,
           padding: autoLayoutConfig.padding,
-          fitFrame: true,
+          fitFrame: false,
           autoSizeItems: false,
         },
         isEn ? 'Frame' : 'Çerçeve'
@@ -1216,7 +1216,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         ...prev,
         direction,
         autoSizeItems: false,
-        fitFrame: true,
+        fitFrame: false,
       }));
       commitData(() => ({
         ...dataRef.current,
@@ -3054,7 +3054,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       gap: selectedSingleGroupLayout.gap,
       padding: selectedSingleGroupLayout.padding,
       align: selectedSingleGroupLayout.align,
-      fitFrame: selectedSingleGroupLayout.fitFrame ?? true,
+      fitFrame: selectedSingleGroupLayout.fitFrame ?? false,
     }));
   }, [selectedSingleGroupLayout]);
 

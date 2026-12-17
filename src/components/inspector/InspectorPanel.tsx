@@ -1628,7 +1628,7 @@ const CanvasInspectorBody: React.FC<{
           columns: singleSelected.layout?.columns ?? 3,
           columnGap: singleSelected.layout?.columnGap ?? singleSelected.layout?.gap ?? 16,
           rowGap: singleSelected.layout?.rowGap ?? singleSelected.layout?.gap ?? 16,
-          fitFrame: singleSelected.layout?.fitFrame ?? true,
+          fitFrame: singleSelected.layout?.fitFrame ?? false,
         }
       : null;
 
@@ -1669,7 +1669,7 @@ const CanvasInspectorBody: React.FC<{
       columns: patch.columns ?? singleGroupLayout?.columns ?? 3,
       columnGap: patch.columnGap ?? singleGroupLayout?.columnGap ?? 16,
       rowGap: patch.rowGap ?? singleGroupLayout?.rowGap ?? 16,
-      fitFrame: patch.fitFrame ?? singleGroupLayout?.fitFrame ?? true,
+      fitFrame: patch.fitFrame ?? singleGroupLayout?.fitFrame ?? false,
       autoSizeItems: false,
       reverse: Boolean(patch.reverse),
     };
