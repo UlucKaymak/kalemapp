@@ -5609,38 +5609,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               backgroundColor: 'color-mix(in srgb, var(--accent) 12%, transparent)',
               border: '1px solid color-mix(in srgb, var(--accent) 75%, transparent)',
             }}
-          >
-            {(selectedBlockIndices.length > 0 || selectedInlineRecords.length > 0) &&
-              marqueeRect.width > 56 &&
-              marqueeRect.height > 26 && (
-                <span
-                  className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded text-[10.5px] font-medium leading-none shadow-sm whitespace-nowrap"
-                  style={{
-                    backgroundColor: 'var(--accent)',
-                    color: 'var(--accent-fg)',
-                  }}
-                >
-                  {(() => {
-                    const parts: string[] = [];
-                    if (selectedBlockIndices.length > 0) {
-                      parts.push(
-                        isEn
-                          ? `${selectedBlockIndices.length} ${selectedBlockIndices.length === 1 ? 'block' : 'blocks'}`
-                          : `${selectedBlockIndices.length} blok`
-                      );
-                    }
-                    if (selectedInlineRecords.length > 0) {
-                      parts.push(
-                        isEn
-                          ? `${selectedInlineRecords.length} ${selectedInlineRecords.length === 1 ? 'item' : 'items'}`
-                          : `${selectedInlineRecords.length} öğe`
-                      );
-                    }
-                    return parts.join(' · ');
-                  })()}
-                </span>
-              )}
-          </div>,
+          />,
           document.body
         )}
 
