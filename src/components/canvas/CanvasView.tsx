@@ -289,9 +289,9 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const lastCursorWorldRef = useRef<{ x: number; y: number } | null>(null);
 
   const [data, setData] = useState<CanvasData>(canvas.data);
-  const [sourceFormat, setSourceFormat] = useState<SourceFormatOption>('yaml');
+  const [sourceFormat, setSourceFormat] = useState<SourceFormatOption>('json');
   const [rawSource, setRawSource] = useState<string>(() =>
-    serializeCanvasSource(canvas.data, 'yaml')
+    serializeCanvasSource(canvas.data, 'json')
   );
   const [sourceError, setSourceError] = useState<string | null>(null);
   const sourceSaveTimerRef = useRef<number | null>(null);
