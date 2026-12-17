@@ -4253,8 +4253,8 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   </>
                 )}
 
-                {/* 4 Connection Anchor Handles (when enabled or in Prototype mode) */}
-                {(showConnectionDots || prototypeMode) &&
+                {/* 4 Connection Anchor Handles (when Connection Dots are enabled) */}
+                {showConnectionDots &&
                   (!isGroup || prototypeMode) &&
                   !readOnly &&
                   !node.locked &&
@@ -4319,7 +4319,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         { handle: 'ne' as const, cls: '-top-1.5 -right-1.5 cursor-nesw-resize' },
                         { handle: 'sw' as const, cls: '-bottom-1.5 -left-1.5 cursor-nesw-resize' },
                         { handle: 'se' as const, cls: '-bottom-1.5 -right-1.5 cursor-nwse-resize' },
-                        ...(!(showConnectionDots || prototypeMode)
+                        ...(!showConnectionDots
                           ? ([
                               { handle: 'n' as const, cls: '-top-1.5 left-1/2 -translate-x-1/2 cursor-ns-resize' },
                               { handle: 'e' as const, cls: 'top-1/2 -right-1.5 -translate-y-1/2 cursor-ew-resize' },
