@@ -140,6 +140,7 @@ import {
   Bookmark,
   Check,
   CheckSquare,
+  ChevronDown,
   ChevronRight,
   ChevronRightSquare,
   Code,
@@ -164,6 +165,7 @@ import {
   Palette,
   PanelTop,
   Plus,
+  RefreshCw,
   Quote,
   Rows3,
   Search,
@@ -357,6 +359,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     height: number;
   } | null>(null);
   const [multiColorOpen, setMultiColorOpen] = useState(false);
+  const [multiTurnIntoOpen, setMultiTurnIntoOpen] = useState(false);
   const [selectedInlineRecords, setSelectedInlineRecords] = useState<
     { id: string; isMember: boolean }[]
   >([]);
@@ -466,6 +469,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setSelectedBlockIndices([]);
     setSelectedInlineRecords([]);
     setMultiColorOpen(false);
+    setMultiTurnIntoOpen(false);
     setCopiedInlineLinks(false);
     const proseEl = editorContainerRef.current?.querySelector('.ProseMirror');
     if (proseEl) {
@@ -2581,6 +2585,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       }
       view.dispatch(tr);
       setMultiColorOpen(false);
+    setMultiTurnIntoOpen(false);
     },
     [editor, selectedBlockIndices, getTopLevelOffsets]
   );
@@ -3333,6 +3338,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         setBubble(null);
         setBlockMenuOpen(false);
         setMultiColorOpen(false);
+    setMultiTurnIntoOpen(false);
         document.body.style.userSelect = 'none';
       }
 
@@ -3575,6 +3581,26 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   };
 
   // Kalem Left-Gutter "⋮⋮" Block Actions
+  const applyTurnIntoToSelectedBlocks = (
+    runCommand: (ed: NonNullable<typeof editor>) => void
+  ) => {
+    if (!editor || selectedBlockIndicesRef.current.length === 0) return;
+    const sorted = [...selectedBlockIndicesRef.current].sort((a, b) => a - b);
+    const offsets = getTopLevelOffsets();
+    const firstEntry = offsets[sorted[0]];
+    const lastEntry = offsets[sorted[sorted.length - 1]];
+    if (!firstEntry || !lastEntry) return;
+    const docSize = editor.state.doc.content.size;
+    const fromPos = Math.min(firstEntry.pos + 1, docSize);
+    const toPos = Math.max(
+      fromPos,
+      Math.min(lastEntry.pos + lastEntry.size - 1, docSize)
+    );
+    editor.chain().focus().setTextSelection({ from: fromPos, to: toPos }).run();
+    runCommand(editor);
+    clearBlockSelection();
+  };
+
   const focusHoveredBlock = () => {
     if (!editor || !hoveredBlock) return false;
     const indices = selectedBlockIndicesRef.current;
@@ -5628,18 +5654,149 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           style={{ boxShadow: 'var(--shadow-lg)' }}
           className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[145] flex items-center gap-1 px-2 py-1 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] text-xs select-none"
         >
-          <span className="px-2 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] font-semibold text-[11.5px]">
-            {isEn
-              ? `${selectedBlockIndices.length} ${selectedBlockIndices.length === 1 ? 'block' : 'blocks'} selected`
-              : `${selectedBlockIndices.length} blok seçildi`}
-          </span>
-          <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
+          {/* Batch Turn Into Menu */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setMultiTurnIntoOpen((v) => !v);
+                setMultiColorOpen(false);
+              }}
+              className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md transition cursor-pointer outline-none ${
+                multiTurnIntoOpen
+                  ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+              }`}
+              title={
+                isEn
+                  ? 'Turn selected blocks into…'
+                  : 'Seçili blokları dönüştür…'
+              }
+            >
+              <RefreshCw size={13} />
+              <span>{isEn ? 'Turn into' : 'Dönüştür'}</span>
+              <ChevronDown size={11} className="opacity-65" />
+            </button>
+
+            {multiTurnIntoOpen && (
+              <div
+                style={{ boxShadow: 'var(--shadow-lg)' }}
+                className="absolute bottom-full left-0 mb-2 w-52 rounded-lg border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)] p-1 text-xs z-50"
+              >
+                {(
+                  [
+                    {
+                      label: isEn ? 'Text' : 'Metin',
+                      shortcut: '⌘⌥0',
+                      Icon: Type,
+                      run: (ed: NonNullable<typeof editor>) =>
+                        ed.chain().focus().setParagraph().run(),
+                    },
+                    {
+                      label: isEn ? 'Heading 1' : 'Başlık 1',
+                      shortcut: '⌘⌥1',
+                      Icon: Heading1,
+                      run: (ed: NonNullable<typeof editor>) =>
+                        ed.chain().focus().toggleHeading({ level: 1 }).run(),
+                    },
+                    {
+                      label: isEn ? 'Heading 2' : 'Başlık 2',
+                      shortcut: '⌘⌥2',
+                      Icon: Heading2,
+                      run: (ed: NonNullable<typeof editor>) =>
+                        ed.chain().focus().toggleHeading({ level: 2 }).run(),
+                    },
+                    {
+                      label: isEn ? 'Heading 3' : 'Başlık 3',
+                      shortcut: '⌘⌥3',
+                      Icon: Heading3,
+                      run: (ed: NonNullable<typeof editor>) =>
+                        ed.chain().focus().toggleHeading({ level: 3 }).run(),
+                    },
+                    {
+                      label: isEn ? 'To-do list' : 'Yapılacaklar',
+                      shortcut: '⌘⌥4',
+                      Icon: CheckSquare,
+                      run: (ed: NonNullable<typeof editor>) =>
+                        ed.chain().focus().toggleTaskList().run(),
+                    },
+                    {
+                      label: isEn ? 'Bulleted list' : 'Madde Listesi',
+                      shortcut: '⌘⌥5',
+                      Icon: List,
+                      run: (ed: NonNullable<typeof editor>) =>
+                        ed.chain().focus().toggleBulletList().run(),
+                    },
+                    {
+                      label: isEn ? 'Numbered list' : 'Numaralı Liste',
+                      shortcut: '⌘⌥6',
+                      Icon: ListOrdered,
+                      run: (ed: NonNullable<typeof editor>) =>
+                        ed.chain().focus().toggleOrderedList().run(),
+                    },
+                    {
+                      label: isEn ? 'Toggle list' : 'Toggle Bloğu',
+                      shortcut: '⌘⌥7',
+                      Icon: ChevronRightSquare,
+                      run: (ed: NonNullable<typeof editor>) =>
+                        ed.chain().focus().turnIntoToggle().run(),
+                    },
+                    {
+                      label: isEn ? 'Code block' : 'Kod Bloğu',
+                      shortcut: '⌘⌥8',
+                      Icon: Code,
+                      run: (ed: NonNullable<typeof editor>) =>
+                        ed.chain().focus().toggleCodeBlock().run(),
+                    },
+                    {
+                      label: isEn ? 'Quote' : 'Alıntı',
+                      shortcut: '⌘⌥9',
+                      Icon: Quote,
+                      run: (ed: NonNullable<typeof editor>) =>
+                        ed.chain().focus().toggleBlockquote().run(),
+                    },
+                    {
+                      label: 'Callout',
+                      shortcut: '',
+                      Icon: Flame,
+                      run: (ed: NonNullable<typeof editor>) =>
+                        ed
+                          .chain()
+                          .focus()
+                          .setCallout({ calloutType: 'note', title: '' })
+                          .run(),
+                    },
+                  ] as const
+                ).map(({ label, shortcut, Icon, run }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => applyTurnIntoToSelectedBlocks(run)}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md hover:bg-[var(--vsc-hover)] text-[var(--text-primary)] cursor-pointer outline-none"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Icon size={13} className="text-[var(--text-secondary)]" />
+                      {label}
+                    </span>
+                    {shortcut && (
+                      <span className="text-[10px] opacity-55 font-mono">
+                        {shortcut}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
           {/* Batch Color Picker */}
           <div className="relative">
             <button
               type="button"
-              onClick={() => setMultiColorOpen((v) => !v)}
+              onClick={() => {
+                setMultiColorOpen((v) => !v);
+                setMultiTurnIntoOpen(false);
+              }}
               className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md transition cursor-pointer outline-none ${
                 multiColorOpen
                   ? 'bg-[var(--vsc-hover)] text-[var(--text-primary)]'
