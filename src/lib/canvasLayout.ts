@@ -52,9 +52,14 @@ export interface AutoLayoutOptions {
   columnGap?: number;
   rowGap?: number;
   padding?: number;
+  paddingTop?: number;
+  paddingRight?: number;
+  paddingBottom?: number;
+  paddingLeft?: number;
   fitFrame?: boolean;
   autoSizeItems?: boolean;
   reverse?: boolean;
+  reverseOnce?: boolean;
 }
 
 export function getNodesBoundingBox(nodes: CanvasNode[]): BoundingBox | null {
@@ -511,9 +516,14 @@ export function applyAutoLayout(
   const columnGap = Math.max(0, Math.min(400, Math.round(options.columnGap ?? gap)));
   const rowGap = Math.max(0, Math.min(400, Math.round(options.rowGap ?? gap)));
   const padding = Math.max(0, Math.min(160, Math.round(options.padding ?? 24)));
+  const padTopVal = Math.max(0, Math.min(160, Math.round(options.paddingTop ?? padding)));
+  const padRightVal = Math.max(0, Math.min(160, Math.round(options.paddingRight ?? padding)));
+  const padBottomVal = Math.max(0, Math.min(160, Math.round(options.paddingBottom ?? padding)));
+  const padLeftVal = Math.max(0, Math.min(160, Math.round(options.paddingLeft ?? padding)));
   const autoSizeItems = Boolean(options.autoSizeItems);
   const fitFrame = autoSizeItems ? false : (options.fitFrame ?? true);
   const direction = options.direction;
+  const reverse = Boolean(options.reverse);
 
   const selSet = new Set(selectedIds);
   const selected = nodes.filter((n) => selSet.has(n.id));
@@ -521,8 +531,40 @@ export function applyAutoLayout(
 
   const isSingleGroup = selected.length === 1 && selected[0].type === 'group';
   const hostGroup = isSingleGroup ? selected[0] : null;
-  const items = hostGroup ? getDirectGroupChildren(nodes, hostGroup) : selected;
-  if (items.length === 0) return nodes;
+  const rawItems = hostGroup ? getDirectGroupChildren(nodes, hostGroup) : selected;
+  const items = hostGroup
+    ? rawItems.filter((n) => n.layoutPosition !== 'absolute')
+    : rawItems;
+  if (items.length === 0) {
+    if (hostGroup) {
+      return nodes.map((n) =>
+        n.id === hostGroup.id
+          ? {
+              ...n,
+              layout: {
+                mode,
+                direction,
+                gap,
+                padding,
+                ...(options.paddingTop !== undefined ? { paddingTop: padTopVal } : {}),
+                ...(options.paddingRight !== undefined ? { paddingRight: padRightVal } : {}),
+                ...(options.paddingBottom !== undefined ? { paddingBottom: padBottomVal } : {}),
+                ...(options.paddingLeft !== undefined ? { paddingLeft: padLeftVal } : {}),
+                align,
+                justify,
+                wrap,
+                reverse,
+                columns,
+                columnGap,
+                rowGap,
+                fitFrame,
+              },
+            }
+          : n
+      );
+    }
+    return nodes;
+  }
 
   // Sort items deterministically along natural reading/layout order with row/col tolerance
   const ordered = [...items].sort((a, b) => {
@@ -537,26 +579,31 @@ export function applyAutoLayout(
       return a.y - b.y || a.id.localeCompare(b.id);
     }
     if (direction === 'vertical') {
-      return a.y - b.y || a.x - b.x || a.id.localeCompare(b.id);
+      return reverse
+        ? b.y - a.y || a.x - b.x || a.id.localeCompare(b.id)
+        : a.y - b.y || a.x - b.x || a.id.localeCompare(b.id);
     }
-    return a.x - b.x || a.y - b.y || a.id.localeCompare(b.id);
+    return reverse
+      ? b.x - a.x || a.y - b.y || a.id.localeCompare(b.id)
+      : a.x - b.x || a.y - b.y || a.id.localeCompare(b.id);
   });
 
-  if (options.reverse) {
+  if (options.reverseOnce) {
     ordered.reverse();
   }
 
   const maxW = Math.max(...ordered.map((n) => n.width));
   const maxH = Math.max(...ordered.map((n) => n.height));
 
-  const padTop = hostGroup ? padding : 0;
-  const padX = hostGroup ? padding : 0;
-  const padBottom = hostGroup ? padding : 0;
+  const padTop = hostGroup ? padTopVal : 0;
+  const padRight = hostGroup ? padRightVal : 0;
+  const padBottom = hostGroup ? padBottomVal : 0;
+  const padLeft = hostGroup ? padLeftVal : 0;
 
   let originX: number;
   let originY: number;
   if (hostGroup) {
-    originX = hostGroup.x + padX;
+    originX = hostGroup.x + padLeft;
     originY = hostGroup.y + padTop;
   } else {
     const box = getNodesBoundingBox(ordered);
@@ -565,7 +612,7 @@ export function applyAutoLayout(
     originY = box.minY;
   }
 
-  const frameInnerW = hostGroup ? Math.max(40, hostGroup.width - padX * 2) : maxW;
+  const frameInnerW = hostGroup ? Math.max(40, hostGroup.width - padLeft - padRight) : maxW;
   const frameInnerH = hostGroup
     ? Math.max(28, hostGroup.height - padTop - padBottom)
     : maxH;
@@ -629,14 +676,21 @@ export function applyAutoLayout(
       const c = idx % numCols;
       const cellW = colWidths[c];
       const cellH = rowHeights[r];
-      const nextW = align === 'stretch' ? cellW : Math.min(n.width, cellW);
-      const nextH = align === 'stretch' ? cellH : Math.min(n.height, cellH);
+      const effAlign = n.layoutAlignSelf && n.layoutAlignSelf !== 'auto' ? n.layoutAlignSelf : align;
+      const nextW =
+        effAlign === 'stretch' || n.layoutWidth === 'fill'
+          ? cellW
+          : Math.min(n.width, cellW);
+      const nextH =
+        effAlign === 'stretch' || n.layoutHeight === 'fill'
+          ? cellH
+          : Math.min(n.height, cellH);
       let nextX = colOffsets[c];
       let nextY = rowOffsets[r];
-      if (align === 'center') {
+      if (effAlign === 'center') {
         nextX += Math.round((cellW - nextW) / 2);
         nextY += Math.round((cellH - nextH) / 2);
-      } else if (align === 'end') {
+      } else if (effAlign === 'end') {
         nextX += Math.round(cellW - nextW);
         nextY += Math.round(cellH - nextH);
       }
@@ -655,7 +709,7 @@ export function applyAutoLayout(
 
     if (hostGroup && fitFrame) {
       groupUpdate = {
-        width: Math.max(80, Math.round(totalGridW + padX * 2)),
+        width: Math.max(80, Math.round(totalGridW + padLeft + padRight)),
         height: Math.max(48, Math.round(totalGridH + padTop + padBottom)),
       };
     }
@@ -715,16 +769,27 @@ export function applyAutoLayout(
           const slot = (maxMainSpan - lineItemsMain) / line.length;
           startOffset = slot / 2;
           effGap = slot;
+        } else if (justify === 'space-evenly' && line.length > 0) {
+          const slot = (maxMainSpan - lineItemsMain) / (line.length + 1);
+          startOffset = slot;
+          effGap = slot;
         }
       }
 
       let mainCursor = (isHoriz ? originX : originY) + startOffset;
       for (const n of line) {
-        const itemCross = align === 'stretch' ? lineCross : isHoriz ? n.height : n.width;
+        const effAlign = n.layoutAlignSelf && n.layoutAlignSelf !== 'auto' ? n.layoutAlignSelf : align;
+        const fillCross = isHoriz ? n.layoutHeight === 'fill' : n.layoutWidth === 'fill';
+        const itemCross =
+          effAlign === 'stretch' || fillCross
+            ? lineCross
+            : isHoriz
+              ? n.height
+              : n.width;
         let crossPos = crossCursor;
-        if (align === 'center') {
+        if (effAlign === 'center') {
           crossPos += (lineCross - itemCross) / 2;
-        } else if (align === 'end') {
+        } else if (effAlign === 'end') {
           crossPos += lineCross - itemCross;
         }
         if (isHoriz) {
@@ -755,11 +820,11 @@ export function applyAutoLayout(
     if (fitFrame) {
       groupUpdate = isHoriz
         ? {
-            width: Math.max(hostGroup.width, Math.round(maxLineMainSpan + padX * 2)),
+            width: Math.max(hostGroup.width, Math.round(maxLineMainSpan + padLeft + padRight)),
             height: Math.max(48, Math.round(totalCrossSpan + padTop + padBottom)),
           }
         : {
-            width: Math.max(80, Math.round(totalCrossSpan + padX * 2)),
+            width: Math.max(80, Math.round(totalCrossSpan + padLeft + padRight)),
             height: Math.max(hostGroup.height, Math.round(maxLineMainSpan + padTop + padBottom)),
           };
     }
@@ -782,14 +847,38 @@ export function applyAutoLayout(
     const baseMainSize = Math.floor(evenMainTotal / ordered.length);
     const mainRemainder = evenMainTotal - baseMainSize * ordered.length;
 
-    const itemsMainSum = ordered.reduce(
-      (acc, n) => acc + (direction === 'vertical' ? n.height : n.width),
-      0
-    );
+    const getMainMargin = (n: CanvasNode) => {
+      const m = n.layoutMargin;
+      if (!m) return { before: 0, after: 0 };
+      return direction === 'vertical'
+        ? { before: Math.max(0, m.top ?? 0), after: Math.max(0, m.bottom ?? 0) }
+        : { before: Math.max(0, m.left ?? 0), after: Math.max(0, m.right ?? 0) };
+    };
+    const getCrossMargin = (n: CanvasNode) => {
+      const m = n.layoutMargin;
+      if (!m) return { before: 0, after: 0 };
+      return direction === 'vertical'
+        ? { before: Math.max(0, m.left ?? 0), after: Math.max(0, m.right ?? 0) }
+        : { before: Math.max(0, m.top ?? 0), after: Math.max(0, m.bottom ?? 0) };
+    };
+
+    const isFillMain = (n: CanvasNode) =>
+      direction === 'vertical' ? n.layoutHeight === 'fill' : n.layoutWidth === 'fill';
+
+    const fillMainCount =
+      hostGroup && !fitFrame && !autoSizeItems
+        ? ordered.filter(isFillMain).length
+        : 0;
+
+    const itemsMainSum = ordered.reduce((acc, n) => {
+      const mm = getMainMargin(n);
+      const base = isFillMain(n) && fillMainCount > 0 ? 0 : direction === 'vertical' ? n.height : n.width;
+      return acc + base + mm.before + mm.after;
+    }, 0);
     const containerMain = direction === 'vertical' ? frameInnerH : frameInnerW;
     const availMainForItems = Math.max(ordered.length * 20, containerMain - totalGapSpan);
     const mainShrinkScale =
-      hostGroup && !fitFrame && !autoSizeItems && itemsMainSum > availMainForItems && itemsMainSum > 0
+      hostGroup && !fitFrame && !autoSizeItems && fillMainCount === 0 && itemsMainSum > availMainForItems && itemsMainSum > 0
         ? availMainForItems / itemsMainSum
         : 1;
     const freeSpace =
@@ -797,18 +886,26 @@ export function applyAutoLayout(
         ? Math.max(0, containerMain - itemsMainSum - totalGapSpan)
         : 0;
 
+    const fillMainSize =
+      fillMainCount > 0 ? Math.max(24, Math.floor(freeSpace / fillMainCount)) : 0;
+    const remainingFreeSpace = fillMainCount > 0 ? 0 : freeSpace;
+
     let effectiveGap = gap;
     let startOffset = 0;
-    if (freeSpace > 0) {
+    if (remainingFreeSpace > 0) {
       if (justify === 'center') {
-        startOffset = freeSpace / 2;
+        startOffset = remainingFreeSpace / 2;
       } else if (justify === 'end') {
-        startOffset = freeSpace;
+        startOffset = remainingFreeSpace;
       } else if (justify === 'space-between' && ordered.length > 1) {
         effectiveGap = (containerMain - itemsMainSum) / (ordered.length - 1);
       } else if (justify === 'space-around' && ordered.length > 0) {
         const slot = (containerMain - itemsMainSum) / ordered.length;
         startOffset = slot / 2;
+        effectiveGap = slot;
+      } else if (justify === 'space-evenly' && ordered.length > 0) {
+        const slot = (containerMain - itemsMainSum) / (ordered.length + 1);
+        startOffset = slot;
         effectiveGap = slot;
       }
     }
@@ -820,76 +917,87 @@ export function applyAutoLayout(
     for (let i = 0; i < ordered.length; i++) {
       const n = ordered[i];
       const isLast = i === ordered.length - 1;
+      const effAlign = n.layoutAlignSelf && n.layoutAlignSelf !== 'auto' ? n.layoutAlignSelf : align;
+      const mm = getMainMargin(n);
+      const cm = getCrossMargin(n);
+      const availCross = Math.max(20, containerCross - cm.before - cm.after);
+
       if (direction === 'vertical') {
+        const fillCross = n.layoutWidth === 'fill';
         const nextW =
-          (hostGroup && autoSizeItems) || align === 'stretch'
-            ? Math.round(containerCross)
+          (hostGroup && autoSizeItems) || effAlign === 'stretch' || fillCross
+            ? Math.round(availCross)
             : hostGroup && !fitFrame
-              ? Math.min(n.width, Math.round(containerCross))
+              ? Math.min(n.width, Math.round(availCross))
               : n.width;
         const nextH =
           hostGroup && autoSizeItems
             ? Math.max(28, baseMainSize + (isLast ? mainRemainder : 0))
-            : mainShrinkScale < 1
-              ? Math.max(20, Math.floor(n.height * mainShrinkScale))
-              : n.height;
-        let nextX = originX;
+            : isFillMain(n) && fillMainCount > 0
+              ? fillMainSize
+              : mainShrinkScale < 1
+                ? Math.max(20, Math.floor(n.height * mainShrinkScale))
+                : n.height;
+        let nextX = originX + cm.before;
         if (!(hostGroup && autoSizeItems)) {
-          if (align === 'center') {
-            nextX = Math.round(originX + (containerCross - nextW) / 2);
-          } else if (align === 'end') {
-            nextX = Math.round(originX + (containerCross - nextW));
+          if (effAlign === 'center') {
+            nextX = Math.round(originX + cm.before + (availCross - nextW) / 2);
+          } else if (effAlign === 'end') {
+            nextX = Math.round(originX + cm.before + (availCross - nextW));
           }
         }
         updates.set(n.id, {
           x: Math.round(nextX),
-          y: Math.round(cursorY),
+          y: Math.round(cursorY + mm.before),
           width: nextW,
           height: nextH,
         });
-        cursorY += nextH + effectiveGap;
-        totalMain += nextH + (i > 0 ? gap : 0);
+        cursorY += mm.before + nextH + mm.after + effectiveGap;
+        totalMain += mm.before + nextH + mm.after + (i > 0 ? gap : 0);
       } else {
+        const fillCross = n.layoutHeight === 'fill';
         const nextW =
           hostGroup && autoSizeItems
             ? Math.max(40, baseMainSize + (isLast ? mainRemainder : 0))
-            : mainShrinkScale < 1
-              ? Math.max(24, Math.floor(n.width * mainShrinkScale))
-              : n.width;
+            : isFillMain(n) && fillMainCount > 0
+              ? fillMainSize
+              : mainShrinkScale < 1
+                ? Math.max(24, Math.floor(n.width * mainShrinkScale))
+                : n.width;
         const nextH =
-          (hostGroup && autoSizeItems) || align === 'stretch'
-            ? Math.round(containerCross)
+          (hostGroup && autoSizeItems) || effAlign === 'stretch' || fillCross
+            ? Math.round(availCross)
             : hostGroup && !fitFrame
-              ? Math.min(n.height, Math.round(containerCross))
+              ? Math.min(n.height, Math.round(availCross))
               : n.height;
-        let nextY = originY;
+        let nextY = originY + cm.before;
         if (!(hostGroup && autoSizeItems)) {
-          if (align === 'center') {
-            nextY = Math.round(originY + (containerCross - nextH) / 2);
-          } else if (align === 'end') {
-            nextY = Math.round(originY + (containerCross - nextH));
+          if (effAlign === 'center') {
+            nextY = Math.round(originY + cm.before + (availCross - nextH) / 2);
+          } else if (effAlign === 'end') {
+            nextY = Math.round(originY + cm.before + (availCross - nextH));
           }
         }
         updates.set(n.id, {
-          x: Math.round(cursorX),
+          x: Math.round(cursorX + mm.before),
           y: Math.round(nextY),
           width: nextW,
           height: nextH,
         });
-        cursorX += nextW + effectiveGap;
-        totalMain += nextW + (i > 0 ? gap : 0);
+        cursorX += mm.before + nextW + mm.after + effectiveGap;
+        totalMain += mm.before + nextW + mm.after + (i > 0 ? gap : 0);
       }
     }
 
     if (hostGroup && fitFrame) {
       if (direction === 'vertical') {
         groupUpdate = {
-          width: Math.max(80, Math.round(containerCross + padX * 2)),
+          width: Math.max(80, Math.round(containerCross + padLeft + padRight)),
           height: Math.max(48, Math.round(totalMain + padTop + padBottom)),
         };
       } else {
         groupUpdate = {
-          width: Math.max(80, Math.round(totalMain + padX * 2)),
+          width: Math.max(80, Math.round(totalMain + padLeft + padRight)),
           height: Math.max(48, Math.round(containerCross + padTop + padBottom)),
         };
       }
@@ -922,9 +1030,14 @@ export function applyAutoLayout(
           direction,
           gap,
           padding,
+          ...(options.paddingTop !== undefined ? { paddingTop: padTopVal } : {}),
+          ...(options.paddingRight !== undefined ? { paddingRight: padRightVal } : {}),
+          ...(options.paddingBottom !== undefined ? { paddingBottom: padBottomVal } : {}),
+          ...(options.paddingLeft !== undefined ? { paddingLeft: padLeftVal } : {}),
           align,
           justify,
           wrap,
+          reverse,
           columns,
           columnGap,
           rowGap,

@@ -475,4 +475,62 @@ describe('Canvas Layout Engine (Align, Distribute, Tidy Up, Array, Smart Guides)
     // barelyTouching was left untouched
     expect(map.get('edge')).toMatchObject({ x: 390, y: 200 });
   });
+
+  it('supports Penpot Flex Element controls: absolute positioning, fill width/height, align-self, and space-evenly', () => {
+    const frame: CanvasNode = {
+      id: 'frm',
+      type: 'group',
+      x: 0,
+      y: 0,
+      width: 340,
+      height: 200,
+    };
+    const c1: CanvasNode = {
+      ...makeNode('c1', 10, 10, 60, 40),
+      layoutWidth: 'fill',
+      layoutAlignSelf: 'center',
+    };
+    const c2: CanvasNode = {
+      ...makeNode('c2', 100, 10, 80, 40),
+      layoutHeight: 'fill',
+    };
+    const abs: CanvasNode = {
+      ...makeNode('abs', 250, 120, 40, 40),
+      layoutPosition: 'absolute',
+    };
+
+    const arranged = applyAutoLayout([frame, c1, c2, abs], ['frm'], {
+      direction: 'horizontal',
+      gap: 10,
+      padding: 20,
+      paddingTop: 10,
+      paddingBottom: 10,
+      align: 'start',
+      fitFrame: false,
+    });
+    const map = new Map(arranged.map((n) => [n.id, n]));
+    // Inner width = 340 - 40 = 300; c2 takes 80 + gap 10 => c1 fills 210px!
+    expect(map.get('c1')!.width).toBe(210);
+    // c1 has alignSelf: 'center' inside innerHeight=180 (200 - 10 - 10) => y = 10 + (180 - 40)/2 = 80
+    expect(map.get('c1')!.y).toBe(80);
+    // c2 has layoutHeight: 'fill' => height = 180
+    expect(map.get('c2')!.height).toBe(180);
+    // abs is layoutPosition: 'absolute' => untouched
+    expect(map.get('abs')).toMatchObject({ x: 250, y: 120 });
+
+    // space-evenly with fixed-size children
+    const f1 = makeNode('f1', 10, 10, 60, 40);
+    const f2 = makeNode('f2', 100, 10, 60, 40);
+    const evenly = applyAutoLayout([frame, f1, f2], ['frm'], {
+      direction: 'horizontal',
+      gap: 0,
+      padding: 20,
+      justify: 'space-evenly',
+      fitFrame: false,
+    });
+    const emap = new Map(evenly.map((n) => [n.id, n]));
+    // Inner width = 300, items = 120, free = 180 => 3 equal slots of 60px!
+    expect(emap.get('f1')!.x).toBe(20 + 60);
+    expect(emap.get('f2')!.x).toBe(20 + 60 + 60 + 60);
+  });
 });

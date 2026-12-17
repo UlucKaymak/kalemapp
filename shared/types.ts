@@ -481,16 +481,22 @@ export type CanvasFlexJustify =
   | 'center'
   | 'end'
   | 'space-between'
-  | 'space-around';
+  | 'space-around'
+  | 'space-evenly';
 
 export interface CanvasGroupLayout {
   mode?: CanvasLayoutMode;
   direction: 'vertical' | 'horizontal';
   gap: number;
   padding: number;
+  paddingTop?: number;
+  paddingRight?: number;
+  paddingBottom?: number;
+  paddingLeft?: number;
   align: 'start' | 'center' | 'end' | 'stretch';
   justify?: CanvasFlexJustify;
   wrap?: boolean;
+  reverse?: boolean;
   columns?: number;
   columnGap?: number;
   rowGap?: number;
@@ -540,6 +546,17 @@ export interface CanvasNode {
   hidden?: boolean;
   locked?: boolean;
   layout?: CanvasGroupLayout;
+  // Penpot Flex Element (child inside a layout Frame)
+  layoutPosition?: 'static' | 'absolute';
+  layoutWidth?: 'fix' | 'fill' | 'hug';
+  layoutHeight?: 'fix' | 'fill' | 'hug';
+  layoutAlignSelf?: 'auto' | 'start' | 'center' | 'end';
+  layoutMargin?: {
+    top?: number;
+    right?: number;
+    bottom?: number;
+    left?: number;
+  };
   // Penpot-style prototyping
   isFlowStart?: boolean;
   interactions?: CanvasPrototypeInteraction[];

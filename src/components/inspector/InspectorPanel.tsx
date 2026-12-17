@@ -22,9 +22,11 @@ import type {
 import {
   applyAutoLayout,
   buildCanvasLayerTree,
+  findImmediateParentGroup,
   getAllGroupDescendants,
   groupAndAutoLayout,
   isNodeInsideGroup,
+  reflowFramesWithLayout,
   wrapSelectionInGroup,
   type CanvasAutoLayoutAlign,
 } from '@/lib/canvasLayout';
@@ -42,7 +44,10 @@ import { GoogleCalendarSyncPopover } from '@/components/database/GoogleCalendarS
 import {
   ArrowDown,
   ArrowDownLeft,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
+  CornerDownLeft,
   ArrowUpDown,
   ArrowUpRight,
   CalendarOff,
@@ -66,6 +71,7 @@ import {
   Link2,
   ListTree,
   Lock,
+  Minus,
   Network,
   Paperclip,
   Play,
@@ -1129,6 +1135,8 @@ const CanvasInspectorBody: React.FC<{
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameText, setRenameText] = useState('');
   const [inspectorTab, setInspectorTab] = useState<'design' | 'prototype'>('design');
+  const [showIndividualPadding, setShowIndividualPadding] = useState(false);
+  const [showIndividualMargin, setShowIndividualMargin] = useState(false);
 
   useEffect(() => {
     window.dispatchEvent(
@@ -1614,12 +1622,17 @@ const CanvasInspectorBody: React.FC<{
     singleSelected?.type === 'group'
       ? {
           mode: (singleSelected.layout?.mode || 'flex') as CanvasLayoutMode,
-          direction: singleSelected.layout?.direction || ('vertical' as const),
+          direction: singleSelected.layout?.direction || ('horizontal' as const),
           gap: singleSelected.layout?.gap ?? 16,
           padding: singleSelected.layout?.padding ?? 20,
+          paddingTop: singleSelected.layout?.paddingTop ?? singleSelected.layout?.padding ?? 20,
+          paddingRight: singleSelected.layout?.paddingRight ?? singleSelected.layout?.padding ?? 20,
+          paddingBottom: singleSelected.layout?.paddingBottom ?? singleSelected.layout?.padding ?? 20,
+          paddingLeft: singleSelected.layout?.paddingLeft ?? singleSelected.layout?.padding ?? 20,
           align: (singleSelected.layout?.align || 'start') as CanvasAutoLayoutAlign,
           justify: (singleSelected.layout?.justify || 'start') as CanvasFlexJustify,
           wrap: Boolean(singleSelected.layout?.wrap),
+          reverse: Boolean(singleSelected.layout?.reverse),
           columns: singleSelected.layout?.columns ?? 3,
           columnGap: singleSelected.layout?.columnGap ?? singleSelected.layout?.gap ?? 16,
           rowGap: singleSelected.layout?.rowGap ?? singleSelected.layout?.gap ?? 16,
@@ -1628,6 +1641,29 @@ const CanvasInspectorBody: React.FC<{
       : null;
 
   const hasActiveLayout = Boolean(singleSelected?.type === 'group' && singleSelected.layout);
+
+  const parentLayoutFrame = useMemo(() => {
+    if (!singleSelected) return null;
+    const parent = findImmediateParentGroup(nodes, singleSelected);
+    return parent && parent.layout ? parent : null;
+  }, [nodes, singleSelected]);
+
+  const updateFlexChild = (
+    patch: Partial<
+      Pick<
+        CanvasNode,
+        'layoutPosition' | 'layoutWidth' | 'layoutHeight' | 'layoutAlignSelf' | 'layoutMargin'
+      >
+    >
+  ) => {
+    if (!canEdit || !singleSelected || !parentLayoutFrame?.layout) return;
+    onUpdateNodes((prev) => {
+      const updated = prev.map((n) =>
+        n.id === singleSelected.id ? { ...n, ...patch } : n
+      );
+      return reflowFramesWithLayout(updated, new Set([parentLayoutFrame.id]));
+    });
+  };
 
   const clearSingleGroupLayout = () => {
     if (!canEdit || !singleSelected || singleSelected.type !== 'group') return;
@@ -1642,6 +1678,10 @@ const CanvasInspectorBody: React.FC<{
       direction: 'vertical' | 'horizontal';
       gap: number;
       padding: number;
+      paddingTop: number;
+      paddingRight: number;
+      paddingBottom: number;
+      paddingLeft: number;
       align: CanvasAutoLayoutAlign;
       justify: CanvasFlexJustify;
       wrap: boolean;
@@ -1650,14 +1690,19 @@ const CanvasInspectorBody: React.FC<{
       rowGap: number;
       fitFrame: boolean;
       reverse: boolean;
+      reverseOnce: boolean;
     }>
   ) => {
     if (!canEdit || !singleSelected || singleSelected.type !== 'group') return;
     const nextCfg = {
       mode: patch.mode ?? singleGroupLayout?.mode ?? 'flex',
-      direction: patch.direction ?? singleGroupLayout?.direction ?? 'vertical',
+      direction: patch.direction ?? singleGroupLayout?.direction ?? 'horizontal',
       gap: patch.gap ?? singleGroupLayout?.gap ?? 16,
       padding: patch.padding ?? singleGroupLayout?.padding ?? 20,
+      paddingTop: patch.paddingTop ?? singleGroupLayout?.paddingTop,
+      paddingRight: patch.paddingRight ?? singleGroupLayout?.paddingRight,
+      paddingBottom: patch.paddingBottom ?? singleGroupLayout?.paddingBottom,
+      paddingLeft: patch.paddingLeft ?? singleGroupLayout?.paddingLeft,
       align: patch.align ?? singleGroupLayout?.align ?? 'start',
       justify: patch.justify ?? singleGroupLayout?.justify ?? 'start',
       wrap: patch.wrap ?? singleGroupLayout?.wrap ?? false,
@@ -1666,7 +1711,8 @@ const CanvasInspectorBody: React.FC<{
       rowGap: patch.rowGap ?? singleGroupLayout?.rowGap ?? 16,
       fitFrame: patch.fitFrame ?? singleGroupLayout?.fitFrame ?? false,
       autoSizeItems: false,
-      reverse: Boolean(patch.reverse),
+      reverse: patch.reverse ?? singleGroupLayout?.reverse ?? false,
+      reverseOnce: Boolean(patch.reverseOnce),
     };
     onUpdateNodes((prev) => applyAutoLayout(prev, [singleSelected.id], nextCfg));
   };
@@ -1846,202 +1892,493 @@ const CanvasInspectorBody: React.FC<{
                   {/* Penpot Flex & Grid Layout Controls */}
                   {singleSelected.type === 'group' && singleGroupLayout && (
                     <div className="pt-2 border-t border-[var(--vsc-border)] space-y-2">
+                      {/* LAYOUT Header */}
                       <div className="flex items-center justify-between">
                         <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                          {isEn ? 'Layout' : 'Düzen (Layout)'}
+                          {isEn ? 'Layout' : 'Layout'}
                         </span>
                         <div className="flex items-center gap-1">
-                          {hasActiveLayout && (
-                            <button
-                              type="button"
-                              onClick={() => updateSingleGroupLayout({ reverse: true })}
-                              className="p-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] transition cursor-pointer"
-                              title={isEn ? 'Reverse item order' : 'İçerideki sırayı tersine çevir'}
-                            >
-                              <ArrowUpDown size={11} />
-                            </button>
+                          {hasActiveLayout ? (
+                            <>
+                              <div className="flex items-center rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => updateSingleGroupLayout({ mode: 'flex' })}
+                                  className={`px-1.5 py-0.5 rounded-[4px] text-[10px] cursor-pointer transition ${
+                                    singleGroupLayout.mode === 'flex'
+                                      ? 'bg-[var(--vsc-elevated)] text-[var(--accent)] font-semibold shadow-xs'
+                                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                  }`}
+                                >
+                                  Flex
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => updateSingleGroupLayout({ mode: 'grid' })}
+                                  className={`px-1.5 py-0.5 rounded-[4px] text-[10px] cursor-pointer inline-flex items-center gap-0.5 transition ${
+                                    singleGroupLayout.mode === 'grid'
+                                      ? 'bg-[var(--vsc-elevated)] text-[var(--accent)] font-semibold shadow-xs'
+                                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                  }`}
+                                >
+                                  <LayoutGrid size={9.5} />
+                                  <span>Grid</span>
+                                </button>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={clearSingleGroupLayout}
+                                className="w-5 h-5 rounded flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--crimson)] hover:bg-[var(--vsc-hover)] transition cursor-pointer"
+                                title={isEn ? 'Remove layout' : 'Düzeni kaldır'}
+                              >
+                                <Minus size={12} />
+                              </button>
+                            </>
+                          ) : (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => updateSingleGroupLayout({ mode: 'flex' })}
+                                className="px-1.5 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10px] text-[var(--text-secondary)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition cursor-pointer inline-flex items-center gap-0.5"
+                                title={isEn ? 'Add Flex layout (⇧A)' : 'Flex düzeni ekle (⇧A)'}
+                              >
+                                <Plus size={10} />
+                                <span>Flex</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => updateSingleGroupLayout({ mode: 'grid' })}
+                                className="px-1.5 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10px] text-[var(--text-secondary)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition cursor-pointer inline-flex items-center gap-0.5"
+                                title={isEn ? 'Add Grid layout (⌘⇧A)' : 'Grid düzeni ekle (⌘⇧A)'}
+                              >
+                                <Plus size={10} />
+                                <span>Grid</span>
+                              </button>
+                            </div>
                           )}
-                          <div className="flex items-center rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-0.5">
-                          <button
-                            type="button"
-                            onClick={clearSingleGroupLayout}
-                            className={`px-1.5 py-0.5 rounded text-[10px] cursor-pointer ${
-                              !hasActiveLayout
-                                ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
-                                : 'text-[var(--text-muted)]'
-                            }`}
-                          >
-                            {isEn ? 'Off' : 'Yok'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateSingleGroupLayout({ mode: 'flex' })}
-                            className={`px-1.5 py-0.5 rounded text-[10px] cursor-pointer ${
-                              hasActiveLayout && singleGroupLayout.mode === 'flex'
-                                ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
-                                : 'text-[var(--text-muted)]'
-                            }`}
-                          >
-                            Flex
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateSingleGroupLayout({ mode: 'grid' })}
-                            className={`px-1.5 py-0.5 rounded text-[10px] cursor-pointer inline-flex items-center gap-0.5 ${
-                              hasActiveLayout && singleGroupLayout.mode === 'grid'
-                                ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
-                                : 'text-[var(--text-muted)]'
-                            }`}
-                          >
-                            <LayoutGrid size={9.5} />
-                            <span>Grid</span>
-                          </button>
-                        </div>
                         </div>
                       </div>
 
                       {!hasActiveLayout ? (
                         <div className="text-[10.5px] text-[var(--text-muted)]">
                           {isEn
-                            ? 'Select Flex or Grid to arrange frame items automatically.'
-                            : 'Çerçeve öğelerini otomatik dizmek için Flex veya Grid seçin.'}
+                            ? 'Add Flex or Grid to arrange frame items automatically.'
+                            : 'Çerçeve öğelerini otomatik dizmek için Flex veya Grid ekleyin.'}
                         </div>
                       ) : singleGroupLayout.mode === 'flex' ? (
-                        <>
-                          <div className="grid grid-cols-3 gap-1">
-                            <button
-                              type="button"
-                              onClick={() => updateSingleGroupLayout({ direction: 'horizontal' })}
-                              className={`inline-flex items-center justify-center gap-1 py-1 px-1.5 rounded border text-[10.5px] cursor-pointer transition ${
-                                singleGroupLayout.direction === 'horizontal'
-                                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
-                                  : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)]'
-                              }`}
-                            >
-                              <Columns3 size={11} />
-                              <span>{isEn ? 'Row' : 'Yatay'}</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => updateSingleGroupLayout({ direction: 'vertical' })}
-                              className={`inline-flex items-center justify-center gap-1 py-1 px-1.5 rounded border text-[10.5px] cursor-pointer transition ${
-                                singleGroupLayout.direction === 'vertical'
-                                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
-                                  : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)]'
-                              }`}
-                            >
-                              <Rows3 size={11} />
-                              <span>{isEn ? 'Col' : 'Dikey'}</span>
-                            </button>
+                        <div className="space-y-1.5">
+                          {/* Row 1: Align (Start/Center/End) + Direction (→ ← ↓ ↑) + Wrap (↩) */}
+                          <div className="flex items-center gap-1">
+                            {/* Align items 3-button segmented */}
+                            <div className="flex items-center rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-0.5">
+                              {(
+                                [
+                                  {
+                                    id: 'start' as const,
+                                    title: isEn ? 'Align start' : 'Başa hizala',
+                                    icon: (
+                                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+                                        <line x1="2.5" y1="3" x2="13.5" y2="3" />
+                                        <rect x="4.5" y="5.5" width="2.5" height="7" rx="0.6" />
+                                        <rect x="9" y="5.5" width="2.5" height="4.5" rx="0.6" />
+                                      </svg>
+                                    ),
+                                  },
+                                  {
+                                    id: 'center' as const,
+                                    title: isEn ? 'Align center' : 'Ortaya hizala',
+                                    icon: (
+                                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+                                        <line x1="2.5" y1="8" x2="13.5" y2="8" />
+                                        <rect x="4.5" y="4" width="2.5" height="8" rx="0.6" />
+                                        <rect x="9" y="5.2" width="2.5" height="5.6" rx="0.6" />
+                                      </svg>
+                                    ),
+                                  },
+                                  {
+                                    id: 'end' as const,
+                                    title: isEn ? 'Align end' : 'Sona hizala',
+                                    icon: (
+                                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+                                        <line x1="2.5" y1="13" x2="13.5" y2="13" />
+                                        <rect x="4.5" y="3.5" width="2.5" height="7" rx="0.6" />
+                                        <rect x="9" y="6" width="2.5" height="4.5" rx="0.6" />
+                                      </svg>
+                                    ),
+                                  },
+                                ] as const
+                              ).map((opt) => (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => updateSingleGroupLayout({ align: opt.id })}
+                                  title={opt.title}
+                                  className={`w-6 h-6 rounded-[4px] flex items-center justify-center cursor-pointer transition ${
+                                    singleGroupLayout.align === opt.id
+                                      ? 'bg-[var(--vsc-elevated)] text-[var(--accent)] shadow-xs'
+                                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                  }`}
+                                >
+                                  {opt.icon}
+                                </button>
+                              ))}
+                            </div>
+
+                            {/* Direction 4-button segmented: → ← ↓ ↑ */}
+                            <div className="flex items-center rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-0.5 flex-1 justify-between">
+                              {(
+                                [
+                                  {
+                                    key: 'row',
+                                    dir: 'horizontal' as const,
+                                    rev: false,
+                                    title: isEn ? 'Row (→)' : 'Yatay (→)',
+                                    icon: <ArrowRight size={12.5} />,
+                                  },
+                                  {
+                                    key: 'row-rev',
+                                    dir: 'horizontal' as const,
+                                    rev: true,
+                                    title: isEn ? 'Row reverse (←)' : 'Ters yatay (←)',
+                                    icon: <ArrowLeft size={12.5} />,
+                                  },
+                                  {
+                                    key: 'col',
+                                    dir: 'vertical' as const,
+                                    rev: false,
+                                    title: isEn ? 'Column (↓)' : 'Dikey (↓)',
+                                    icon: <ArrowDown size={12.5} />,
+                                  },
+                                  {
+                                    key: 'col-rev',
+                                    dir: 'vertical' as const,
+                                    rev: true,
+                                    title: isEn ? 'Column reverse (↑)' : 'Ters dikey (↑)',
+                                    icon: <ArrowUp size={12.5} />,
+                                  },
+                                ] as const
+                              ).map((opt) => {
+                                const active =
+                                  singleGroupLayout.direction === opt.dir &&
+                                  singleGroupLayout.reverse === opt.rev;
+                                return (
+                                  <button
+                                    key={opt.key}
+                                    type="button"
+                                    onClick={() =>
+                                      updateSingleGroupLayout({
+                                        direction: opt.dir,
+                                        reverse: opt.rev,
+                                      })
+                                    }
+                                    title={opt.title}
+                                    className={`w-6 h-6 rounded-[4px] flex items-center justify-center cursor-pointer transition ${
+                                      active
+                                        ? 'bg-[var(--vsc-elevated)] text-[var(--accent)] shadow-xs'
+                                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                    }`}
+                                  >
+                                    {opt.icon}
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            {/* Wrap toggle button */}
                             <button
                               type="button"
                               onClick={() =>
-                                updateSingleGroupLayout({
-                                  wrap: !singleGroupLayout.wrap,
-                                })
+                                updateSingleGroupLayout({ wrap: !singleGroupLayout.wrap })
                               }
-                              className={`py-1 px-1.5 rounded border text-[10.5px] cursor-pointer transition ${
+                              title={isEn ? 'Wrap items onto multiple lines' : 'Öğeleri alt satıra sar (Wrap)'}
+                              className={`w-7 h-7 rounded-md border flex items-center justify-center cursor-pointer transition shrink-0 ${
                                 singleGroupLayout.wrap
-                                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
-                                  : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)]'
+                                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                                  : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                               }`}
-                              title={isEn ? 'Wrap items onto multiple lines' : 'Taşan öğeleri alt satıra sar'}
                             >
-                              {isEn ? 'Wrap' : 'Sarmala'}
+                              <CornerDownLeft size={12.5} />
                             </button>
                           </div>
 
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <label className="flex items-center justify-between gap-1 px-2 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]">
-                              <span className="text-[var(--text-muted)]">
-                                {isEn ? 'Gap' : 'Boşluk'}
-                              </span>
-                              <input
-                                type="number"
-                                min={0}
-                                max={200}
-                                value={singleGroupLayout.gap}
-                                onChange={(e) => {
-                                  const v = Math.max(0, Number(e.target.value) || 0);
-                                  updateSingleGroupLayout({ gap: v, columnGap: v, rowGap: v });
-                                }}
-                                className="w-10 bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
-                              />
-                            </label>
-                            <label className="flex items-center justify-between gap-1 px-2 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]">
-                              <span className="text-[var(--text-muted)]">
-                                {isEn ? 'Pad' : 'Dolgu'}
-                              </span>
-                              <input
-                                type="number"
-                                min={0}
-                                max={120}
-                                value={singleGroupLayout.padding}
-                                onChange={(e) =>
-                                  updateSingleGroupLayout({
-                                    padding: Math.max(0, Number(e.target.value) || 0),
-                                  })
-                                }
-                                className="w-10 bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
-                              />
-                            </label>
-                          </div>
-
-                          <div className="grid grid-cols-4 gap-1">
-                            {(
-                              [
-                                { id: 'start', label: isEn ? 'Start' : 'Baş' },
-                                { id: 'center', label: isEn ? 'Center' : 'Orta' },
-                                { id: 'end', label: isEn ? 'End' : 'Son' },
-                                { id: 'stretch', label: isEn ? 'Fill' : 'Doldur' },
-                              ] as const
-                            ).map((opt) => (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                onClick={() => updateSingleGroupLayout({ align: opt.id })}
-                                className={`py-1 rounded border text-[10px] cursor-pointer transition ${
-                                  singleGroupLayout.align === opt.id
-                                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
-                                    : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)]'
-                                }`}
-                              >
-                                {opt.label}
-                              </button>
-                            ))}
-                          </div>
-
-                          {!singleGroupLayout.fitFrame && (
-                            <div className="grid grid-cols-4 gap-1">
+                          {/* Row 2: Justify-content 6-button segmented + Hug contents toggle */}
+                          <div className="flex items-center gap-1">
+                            <div className="flex items-center rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-0.5 flex-1 justify-between">
                               {(
                                 [
-                                  { id: 'start', label: 'J:Start' },
-                                  { id: 'center', label: 'J:Mid' },
-                                  { id: 'end', label: 'J:End' },
-                                  { id: 'space-between', label: 'Between' },
+                                  {
+                                    id: 'start' as const,
+                                    title: isEn ? 'Justify start' : 'Başa yasla',
+                                    icon: (
+                                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+                                        <line x1="2.5" y1="3" x2="2.5" y2="13" />
+                                        <rect x="4.8" y="4.5" width="2.4" height="7" rx="0.6" />
+                                        <rect x="8.8" y="4.5" width="2.4" height="7" rx="0.6" />
+                                      </svg>
+                                    ),
+                                  },
+                                  {
+                                    id: 'center' as const,
+                                    title: isEn ? 'Justify center' : 'Ortala',
+                                    icon: (
+                                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+                                        <line x1="8" y1="2.5" x2="8" y2="13.5" />
+                                        <rect x="4" y="4.5" width="2.4" height="7" rx="0.6" />
+                                        <rect x="9.6" y="4.5" width="2.4" height="7" rx="0.6" />
+                                      </svg>
+                                    ),
+                                  },
+                                  {
+                                    id: 'end' as const,
+                                    title: isEn ? 'Justify end' : 'Sona yasla',
+                                    icon: (
+                                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+                                        <line x1="13.5" y1="3" x2="13.5" y2="13" />
+                                        <rect x="4.8" y="4.5" width="2.4" height="7" rx="0.6" />
+                                        <rect x="8.8" y="4.5" width="2.4" height="7" rx="0.6" />
+                                      </svg>
+                                    ),
+                                  },
+                                  {
+                                    id: 'space-between' as const,
+                                    title: isEn ? 'Space between' : 'Araya yay (Space between)',
+                                    icon: (
+                                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+                                        <line x1="2.5" y1="3" x2="2.5" y2="13" />
+                                        <line x1="13.5" y1="3" x2="13.5" y2="13" />
+                                        <rect x="3.5" y="4.5" width="2.3" height="7" rx="0.5" />
+                                        <rect x="10.2" y="4.5" width="2.3" height="7" rx="0.5" />
+                                      </svg>
+                                    ),
+                                  },
+                                  {
+                                    id: 'space-around' as const,
+                                    title: isEn ? 'Space around' : 'Etrafa yay (Space around)',
+                                    icon: (
+                                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+                                        <line x1="2" y1="3" x2="2" y2="13" />
+                                        <line x1="14" y1="3" x2="14" y2="13" />
+                                        <rect x="4.4" y="4.5" width="2.2" height="7" rx="0.5" />
+                                        <rect x="9.4" y="4.5" width="2.2" height="7" rx="0.5" />
+                                      </svg>
+                                    ),
+                                  },
+                                  {
+                                    id: 'space-evenly' as const,
+                                    title: isEn ? 'Space evenly' : 'Eşit dağıt (Space evenly)',
+                                    icon: (
+                                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+                                        <line x1="2" y1="3" x2="2" y2="13" />
+                                        <line x1="14" y1="3" x2="14" y2="13" />
+                                        <rect x="4.8" y="4.5" width="2" height="7" rx="0.5" />
+                                        <rect x="9.2" y="4.5" width="2" height="7" rx="0.5" />
+                                      </svg>
+                                    ),
+                                  },
                                 ] as const
                               ).map((opt) => (
                                 <button
                                   key={opt.id}
                                   type="button"
                                   onClick={() => updateSingleGroupLayout({ justify: opt.id })}
-                                  className={`py-0.5 rounded border text-[9.5px] cursor-pointer transition ${
+                                  title={opt.title}
+                                  className={`w-6 h-6 rounded-[4px] flex items-center justify-center cursor-pointer transition ${
                                     singleGroupLayout.justify === opt.id
-                                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
-                                      : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-muted)]'
+                                      ? 'bg-[var(--vsc-elevated)] text-[var(--accent)] shadow-xs'
+                                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                                   }`}
                                 >
-                                  {opt.label}
+                                  {opt.icon}
                                 </button>
                               ))}
                             </div>
+
+                            {/* Hug contents toggle */}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSingleGroupLayout({
+                                  fitFrame: !singleGroupLayout.fitFrame,
+                                })
+                              }
+                              title={
+                                isEn
+                                  ? 'Hug contents (fit frame to items)'
+                                  : 'İçeriğe sar (çerçeveyi sığdır)'
+                              }
+                              className={`w-7 h-7 rounded-md border flex items-center justify-center cursor-pointer transition shrink-0 ${
+                                singleGroupLayout.fitFrame
+                                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                                  : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+                                <rect x="4.5" y="4.5" width="7" height="7" rx="1.2" />
+                                <path d="M1.5 5.5L3 8L1.5 10.5" />
+                                <path d="M14.5 5.5L13 8L14.5 10.5" />
+                              </svg>
+                            </button>
+                          </div>
+
+                          {/* Row 3: Row Gap & Column Gap */}
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <label
+                              className="flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]"
+                              title={isEn ? 'Row gap' : 'Satır boşluğu'}
+                            >
+                              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" className="text-[var(--text-muted)] shrink-0">
+                                <line x1="3" y1="3.5" x2="13" y2="3.5" />
+                                <line x1="5" y1="8" x2="11" y2="8" />
+                                <line x1="3" y1="12.5" x2="13" y2="12.5" />
+                              </svg>
+                              <input
+                                type="number"
+                                min={0}
+                                max={200}
+                                value={singleGroupLayout.rowGap}
+                                onChange={(e) => {
+                                  const v = Math.max(0, Number(e.target.value) || 0);
+                                  updateSingleGroupLayout({
+                                    rowGap: v,
+                                    ...(singleGroupLayout.direction === 'vertical' ? { gap: v } : {}),
+                                  });
+                                }}
+                                className="w-full bg-transparent font-mono-code text-[var(--text-primary)] outline-none"
+                              />
+                            </label>
+                            <label
+                              className="flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]"
+                              title={isEn ? 'Column gap' : 'Sütun boşluğu'}
+                            >
+                              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" className="text-[var(--text-muted)] shrink-0">
+                                <line x1="3.5" y1="3" x2="3.5" y2="13" />
+                                <line x1="8" y1="5" x2="8" y2="11" />
+                                <line x1="12.5" y1="3" x2="12.5" y2="13" />
+                              </svg>
+                              <input
+                                type="number"
+                                min={0}
+                                max={200}
+                                value={singleGroupLayout.columnGap}
+                                onChange={(e) => {
+                                  const v = Math.max(0, Number(e.target.value) || 0);
+                                  updateSingleGroupLayout({
+                                    columnGap: v,
+                                    ...(singleGroupLayout.direction === 'horizontal' ? { gap: v } : {}),
+                                  });
+                                }}
+                                className="w-full bg-transparent font-mono-code text-[var(--text-primary)] outline-none"
+                              />
+                            </label>
+                          </div>
+
+                          {/* Row 4: Vertical Padding, Horizontal Padding + 4-side toggle */}
+                          <div className="flex items-center gap-1.5">
+                            <label
+                              className="flex-1 flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]"
+                              title={isEn ? 'Vertical padding' : 'Dikey iç boşluk'}
+                            >
+                              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" className="text-[var(--text-muted)] shrink-0">
+                                <line x1="3" y1="2.5" x2="13" y2="2.5" />
+                                <rect x="4.5" y="5" width="7" height="6" rx="0.8" />
+                                <line x1="3" y1="13.5" x2="13" y2="13.5" />
+                              </svg>
+                              <input
+                                type="number"
+                                min={0}
+                                max={120}
+                                value={singleGroupLayout.paddingTop}
+                                onChange={(e) => {
+                                  const v = Math.max(0, Number(e.target.value) || 0);
+                                  updateSingleGroupLayout({
+                                    paddingTop: v,
+                                    paddingBottom: v,
+                                  });
+                                }}
+                                className="w-full bg-transparent font-mono-code text-[var(--text-primary)] outline-none"
+                              />
+                            </label>
+                            <label
+                              className="flex-1 flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]"
+                              title={isEn ? 'Horizontal padding' : 'Yatay iç boşluk'}
+                            >
+                              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" className="text-[var(--text-muted)] shrink-0">
+                                <line x1="2.5" y1="3" x2="2.5" y2="13" />
+                                <rect x="5" y="4.5" width="6" height="7" rx="0.8" />
+                                <line x1="13.5" y1="3" x2="13.5" y2="13" />
+                              </svg>
+                              <input
+                                type="number"
+                                min={0}
+                                max={120}
+                                value={singleGroupLayout.paddingLeft}
+                                onChange={(e) => {
+                                  const v = Math.max(0, Number(e.target.value) || 0);
+                                  updateSingleGroupLayout({
+                                    paddingLeft: v,
+                                    paddingRight: v,
+                                  });
+                                }}
+                                className="w-full bg-transparent font-mono-code text-[var(--text-primary)] outline-none"
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => setShowIndividualPadding((v) => !v)}
+                              title={isEn ? 'Individual padding (Top/Right/Bottom/Left)' : 'Tekil iç boşluklar (Üst/Sağ/Alt/Sol)'}
+                              className={`w-7 h-7 rounded-md border flex items-center justify-center cursor-pointer transition shrink-0 ${
+                                showIndividualPadding
+                                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                                  : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+                                <rect x="4.5" y="4.5" width="7" height="7" rx="0.8" />
+                                <line x1="8" y1="1.5" x2="8" y2="3" />
+                                <line x1="8" y1="13" x2="8" y2="14.5" />
+                                <line x1="1.5" y1="8" x2="3" y2="8" />
+                                <line x1="13" y1="8" x2="14.5" y2="8" />
+                              </svg>
+                            </button>
+                          </div>
+
+                          {showIndividualPadding && (
+                            <div className="grid grid-cols-4 gap-1">
+                              {(
+                                [
+                                  { key: 'paddingTop' as const, label: 'T', val: singleGroupLayout.paddingTop },
+                                  { key: 'paddingRight' as const, label: 'R', val: singleGroupLayout.paddingRight },
+                                  { key: 'paddingBottom' as const, label: 'B', val: singleGroupLayout.paddingBottom },
+                                  { key: 'paddingLeft' as const, label: 'L', val: singleGroupLayout.paddingLeft },
+                                ] as const
+                              ).map((p) => (
+                                <label
+                                  key={p.key}
+                                  className="flex items-center gap-1 px-1.5 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10px]"
+                                >
+                                  <span className="text-[var(--text-muted)] font-mono-code">{p.label}</span>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={120}
+                                    value={p.val}
+                                    onChange={(e) =>
+                                      updateSingleGroupLayout({
+                                        [p.key]: Math.max(0, Number(e.target.value) || 0),
+                                      })
+                                    }
+                                    className="w-full bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
+                                  />
+                                </label>
+                              ))}
+                            </div>
                           )}
-                        </>
+                        </div>
                       ) : (
                         /* Penpot CSS Grid Controls */
-                        <>
+                        <div className="space-y-1.5">
                           <div className="grid grid-cols-2 gap-1.5">
-                            <label className="flex items-center justify-between gap-1 px-2 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]">
+                            <label className="flex items-center justify-between gap-1 px-2 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]">
                               <span className="text-[var(--text-muted)]">
                                 {isEn ? 'Cols' : 'Sütun'}
                               </span>
@@ -2058,7 +2395,7 @@ const CanvasInspectorBody: React.FC<{
                                 className="w-10 bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
                               />
                             </label>
-                            <label className="flex items-center justify-between gap-1 px-2 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]">
+                            <label className="flex items-center justify-between gap-1 px-2 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]">
                               <span className="text-[var(--text-muted)]">
                                 {isEn ? 'Pad' : 'Dolgu'}
                               </span>
@@ -2067,18 +2404,23 @@ const CanvasInspectorBody: React.FC<{
                                 min={0}
                                 max={120}
                                 value={singleGroupLayout.padding}
-                                onChange={(e) =>
+                                onChange={(e) => {
+                                  const v = Math.max(0, Number(e.target.value) || 0);
                                   updateSingleGroupLayout({
-                                    padding: Math.max(0, Number(e.target.value) || 0),
-                                  })
-                                }
+                                    padding: v,
+                                    paddingTop: v,
+                                    paddingRight: v,
+                                    paddingBottom: v,
+                                    paddingLeft: v,
+                                  });
+                                }}
                                 className="w-10 bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
                               />
                             </label>
                           </div>
 
                           <div className="grid grid-cols-2 gap-1.5">
-                            <label className="flex items-center justify-between gap-1 px-2 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]">
+                            <label className="flex items-center justify-between gap-1 px-2 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]">
                               <span className="text-[var(--text-muted)]">Col Gap</span>
                               <input
                                 type="number"
@@ -2093,7 +2435,7 @@ const CanvasInspectorBody: React.FC<{
                                 className="w-10 bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
                               />
                             </label>
-                            <label className="flex items-center justify-between gap-1 px-2 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]">
+                            <label className="flex items-center justify-between gap-1 px-2 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]">
                               <span className="text-[var(--text-muted)]">Row Gap</span>
                               <input
                                 type="number"
@@ -2109,23 +2451,339 @@ const CanvasInspectorBody: React.FC<{
                               />
                             </label>
                           </div>
-                        </>
-                      )}
 
-                      {hasActiveLayout && (
-                        <label className="flex items-center gap-1.5 text-[10.5px] text-[var(--text-secondary)] cursor-pointer select-none">
-                          <input
-                            type="checkbox"
-                            checked={singleGroupLayout.fitFrame}
-                            onChange={(e) =>
-                              updateSingleGroupLayout({ fitFrame: e.target.checked })
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateSingleGroupLayout({ fitFrame: !singleGroupLayout.fitFrame })
                             }
-                            className="accent-[var(--accent)]"
-                          />
-                          <span>
+                            className={`w-full py-1 rounded-md border text-[10.5px] cursor-pointer transition ${
+                              singleGroupLayout.fitFrame
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                                : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)]'
+                            }`}
+                          >
                             {isEn ? 'Hug contents (fit frame)' : 'İçeriğe sar (çerçeveyi sığdır)'}
-                          </span>
-                        </label>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Penpot FLEX ELEMENT Controls (when selected item is inside a Layout Frame) */}
+                  {parentLayoutFrame?.layout && (
+                    <div className="pt-2 border-t border-[var(--vsc-border)] space-y-1.5">
+                      <span className="block text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                        {isEn ? 'Flex Element' : 'Flex Element'}
+                      </span>
+
+                      {/* Row 1: STATIC / ABSOLUTE */}
+                      <div className="flex items-center rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-0.5">
+                        {(
+                          [
+                            { id: 'static' as const, label: 'STATIC' },
+                            { id: 'absolute' as const, label: 'ABSOLUTE' },
+                          ] as const
+                        ).map((pos) => {
+                          const active = (singleSelected.layoutPosition || 'static') === pos.id;
+                          return (
+                            <button
+                              key={pos.id}
+                              type="button"
+                              onClick={() => updateFlexChild({ layoutPosition: pos.id })}
+                              className={`flex-1 py-1 rounded-[4px] text-[10px] font-semibold tracking-wide cursor-pointer transition ${
+                                active
+                                  ? 'bg-[var(--vsc-elevated)] text-[var(--accent)] shadow-xs'
+                                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              {pos.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {(singleSelected.layoutPosition || 'static') === 'static' && (
+                        <>
+                          {/* Row 2: Width Sizing (Fix / Fill / Hug) + Height Sizing (Fix / Fill / Hug) */}
+                          <div className="flex items-center gap-1.5">
+                            <div className="flex-1 flex items-center rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-0.5 justify-between">
+                              {(
+                                [
+                                  {
+                                    id: 'fix' as const,
+                                    title: isEn ? 'Fix width' : 'Sabit genişlik',
+                                    icon: (
+                                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+                                        <line x1="2.5" y1="5" x2="2.5" y2="11" />
+                                        <line x1="2.5" y1="8" x2="13.5" y2="8" />
+                                        <line x1="13.5" y1="5" x2="13.5" y2="11" />
+                                      </svg>
+                                    ),
+                                  },
+                                  {
+                                    id: 'fill' as const,
+                                    title: isEn ? 'Fill width' : 'Genişliği doldur',
+                                    icon: (
+                                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+                                        <path d="M5.5 5L2.5 8L5.5 11" />
+                                        <path d="M10.5 5L13.5 8L10.5 11" />
+                                      </svg>
+                                    ),
+                                  },
+                                  {
+                                    id: 'hug' as const,
+                                    title: isEn ? 'Hug width' : 'İçeriğe sar (genişlik)',
+                                    icon: (
+                                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
+                                        <rect x="3" y="5" width="10" height="6" rx="3" />
+                                      </svg>
+                                    ),
+                                  },
+                                ] as const
+                              ).map((opt) => (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => updateFlexChild({ layoutWidth: opt.id })}
+                                  title={opt.title}
+                                  className={`flex-1 h-6 rounded-[4px] flex items-center justify-center cursor-pointer transition ${
+                                    (singleSelected.layoutWidth || 'fix') === opt.id
+                                      ? 'bg-[var(--vsc-elevated)] text-[var(--accent)] shadow-xs'
+                                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                  }`}
+                                >
+                                  {opt.icon}
+                                </button>
+                              ))}
+                            </div>
+
+                            <div className="flex-1 flex items-center rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-0.5 justify-between">
+                              {(
+                                [
+                                  {
+                                    id: 'fix' as const,
+                                    title: isEn ? 'Fix height' : 'Sabit yükseklik',
+                                    icon: (
+                                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+                                        <line x1="5" y1="2.5" x2="11" y2="2.5" />
+                                        <line x1="8" y1="2.5" x2="8" y2="13.5" />
+                                        <line x1="5" y1="13.5" x2="11" y2="13.5" />
+                                      </svg>
+                                    ),
+                                  },
+                                  {
+                                    id: 'fill' as const,
+                                    title: isEn ? 'Fill height' : 'Yüksekliği doldur',
+                                    icon: (
+                                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+                                        <path d="M5 5.5L8 2.5L11 5.5" />
+                                        <path d="M5 10.5L8 13.5L11 10.5" />
+                                      </svg>
+                                    ),
+                                  },
+                                  {
+                                    id: 'hug' as const,
+                                    title: isEn ? 'Hug height' : 'İçeriğe sar (yükseklik)',
+                                    icon: (
+                                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
+                                        <rect x="5" y="3" width="6" height="10" rx="3" />
+                                      </svg>
+                                    ),
+                                  },
+                                ] as const
+                              ).map((opt) => (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => updateFlexChild({ layoutHeight: opt.id })}
+                                  title={opt.title}
+                                  className={`flex-1 h-6 rounded-[4px] flex items-center justify-center cursor-pointer transition ${
+                                    (singleSelected.layoutHeight || 'fix') === opt.id
+                                      ? 'bg-[var(--vsc-elevated)] text-[var(--accent)] shadow-xs'
+                                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                  }`}
+                                >
+                                  {opt.icon}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          {/* Row 3: Align Self (Start / Center / End) */}
+                          <div className="inline-flex items-center rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-0.5">
+                            {(
+                              [
+                                {
+                                  id: 'start' as const,
+                                  title: isEn ? 'Align self start' : 'Kendini başa hizala',
+                                  icon: (
+                                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+                                      <line x1="2.5" y1="3" x2="2.5" y2="13" />
+                                      <rect x="5" y="6" width="7" height="4" rx="0.8" />
+                                    </svg>
+                                  ),
+                                },
+                                {
+                                  id: 'center' as const,
+                                  title: isEn ? 'Align self center' : 'Kendini ortaya hizala',
+                                  icon: (
+                                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+                                      <line x1="8" y1="2.5" x2="8" y2="13.5" />
+                                      <rect x="4" y="6" width="8" height="4" rx="0.8" />
+                                    </svg>
+                                  ),
+                                },
+                                {
+                                  id: 'end' as const,
+                                  title: isEn ? 'Align self end' : 'Kendini sona hizala',
+                                  icon: (
+                                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+                                      <line x1="13.5" y1="3" x2="13.5" y2="13" />
+                                      <rect x="4" y="6" width="7" height="4" rx="0.8" />
+                                    </svg>
+                                  ),
+                                },
+                              ] as const
+                            ).map((opt) => {
+                              const active = singleSelected.layoutAlignSelf === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() =>
+                                    updateFlexChild({
+                                      layoutAlignSelf: active ? 'auto' : opt.id,
+                                    })
+                                  }
+                                  title={opt.title}
+                                  className={`w-7 h-6 rounded-[4px] flex items-center justify-center cursor-pointer transition ${
+                                    active
+                                      ? 'bg-[var(--vsc-elevated)] text-[var(--accent)] shadow-xs'
+                                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                                  }`}
+                                >
+                                  {opt.icon}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {/* Row 4: Vertical Margin, Horizontal Margin + 4-side toggle */}
+                          <div className="flex items-center gap-1.5">
+                            <label
+                              className="flex-1 flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]"
+                              title={isEn ? 'Vertical margin' : 'Dikey dış boşluk (Margin)'}
+                            >
+                              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" className="text-[var(--text-muted)] shrink-0">
+                                <line x1="3" y1="2.5" x2="13" y2="2.5" />
+                                <rect x="4.5" y="5" width="7" height="6" rx="0.8" />
+                                <line x1="3" y1="13.5" x2="13" y2="13.5" />
+                              </svg>
+                              <input
+                                type="number"
+                                min={0}
+                                max={120}
+                                placeholder="--"
+                                value={singleSelected.layoutMargin?.top ?? ''}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  const v = raw === '' ? 0 : Math.max(0, Number(raw) || 0);
+                                  updateFlexChild({
+                                    layoutMargin: {
+                                      ...(singleSelected.layoutMargin || {}),
+                                      top: v,
+                                      bottom: v,
+                                    },
+                                  });
+                                }}
+                                className="w-full bg-transparent font-mono-code text-[var(--text-primary)] outline-none"
+                              />
+                            </label>
+                            <label
+                              className="flex-1 flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]"
+                              title={isEn ? 'Horizontal margin' : 'Yatay dış boşluk (Margin)'}
+                            >
+                              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" className="text-[var(--text-muted)] shrink-0">
+                                <line x1="2.5" y1="3" x2="2.5" y2="13" />
+                                <rect x="5" y="4.5" width="6" height="7" rx="0.8" />
+                                <line x1="13.5" y1="3" x2="13.5" y2="13" />
+                              </svg>
+                              <input
+                                type="number"
+                                min={0}
+                                max={120}
+                                placeholder="--"
+                                value={singleSelected.layoutMargin?.left ?? ''}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  const v = raw === '' ? 0 : Math.max(0, Number(raw) || 0);
+                                  updateFlexChild({
+                                    layoutMargin: {
+                                      ...(singleSelected.layoutMargin || {}),
+                                      left: v,
+                                      right: v,
+                                    },
+                                  });
+                                }}
+                                className="w-full bg-transparent font-mono-code text-[var(--text-primary)] outline-none"
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => setShowIndividualMargin((v) => !v)}
+                              title={isEn ? 'Individual margins (Top/Right/Bottom/Left)' : 'Tekil dış boşluklar (Üst/Sağ/Alt/Sol)'}
+                              className={`w-7 h-7 rounded-md border flex items-center justify-center cursor-pointer transition shrink-0 ${
+                                showIndividualMargin
+                                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                                  : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+                                <rect x="4.5" y="4.5" width="7" height="7" rx="0.8" />
+                                <line x1="8" y1="1.5" x2="8" y2="3" />
+                                <line x1="8" y1="13" x2="8" y2="14.5" />
+                                <line x1="1.5" y1="8" x2="3" y2="8" />
+                                <line x1="13" y1="8" x2="14.5" y2="8" />
+                              </svg>
+                            </button>
+                          </div>
+
+                          {showIndividualMargin && (
+                            <div className="grid grid-cols-4 gap-1">
+                              {(
+                                [
+                                  { key: 'top' as const, label: 'T', val: singleSelected.layoutMargin?.top ?? 0 },
+                                  { key: 'right' as const, label: 'R', val: singleSelected.layoutMargin?.right ?? 0 },
+                                  { key: 'bottom' as const, label: 'B', val: singleSelected.layoutMargin?.bottom ?? 0 },
+                                  { key: 'left' as const, label: 'L', val: singleSelected.layoutMargin?.left ?? 0 },
+                                ] as const
+                              ).map((m) => (
+                                <label
+                                  key={m.key}
+                                  className="flex items-center gap-1 px-1.5 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10px]"
+                                >
+                                  <span className="text-[var(--text-muted)] font-mono-code">{m.label}</span>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={120}
+                                    value={m.val}
+                                    onChange={(e) =>
+                                      updateFlexChild({
+                                        layoutMargin: {
+                                          ...(singleSelected.layoutMargin || {}),
+                                          [m.key]: Math.max(0, Number(e.target.value) || 0),
+                                        },
+                                      })
+                                    }
+                                    className="w-full bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
+                                  />
+                                </label>
+                              ))}
+                            </div>
+                          )}
+                        </>
                       )}
                     </div>
                   )}
