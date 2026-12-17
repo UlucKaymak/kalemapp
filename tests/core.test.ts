@@ -3702,5 +3702,9 @@ describe('Graph View Base Connections & Coloring Engine', () => {
     expect(computeMainViewFolderMoves(base, [p1, p2, extraInVoidle])).toEqual([
       { noteId: p1.id, targetFolder: 'Base_ProjectFolder/Kalemlique' },
     ]);
+    // Extra notes inside a project's folder must not show up as Base rows
+    expect(noteMatchesBase(p1, base)).toBe(true);
+    expect(noteMatchesBase(p2, base)).toBe(true);
+    expect(noteMatchesBase(extraInVoidle, base)).toBe(false);
   });
 });

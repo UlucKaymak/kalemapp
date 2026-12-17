@@ -54,12 +54,21 @@ export function getBaseSourceFolder(
 }
 
 export function noteMatchesBase(
-  note: Pick<NoteSummary, 'folder'>,
-  base: Pick<BaseConfig, 'id' | 'sourceFolder'>
+  note: Pick<NoteSummary, 'folder'> & { name?: string; title?: string },
+  base: Pick<BaseConfig, 'id' | 'sourceFolder' | 'folderPerRecord'>
 ): boolean {
   const target = getBaseSourceFolder(base);
   if (!target) return true;
-  return note.folder === target || note.folder.startsWith(`${target}/`);
+  if (note.folder === target) return true;
+  if (!note.folder.startsWith(`${target}/`)) return false;
+  if (!base.folderPerRecord) return true;
+  // When folderPerRecord is enabled, only the primary record note (<Record>/<Record>.md)
+  // belongs to the Base; extra notes inside that folder (e.g. Design.md) stay out of Base rows.
+  const lastSeg = note.folder.split('/').pop() || '';
+  if (!lastSeg) return false;
+  const byName = note.name ? sanitizeBaseSubfolderName(note.name) : '';
+  const byTitle = note.title ? sanitizeBaseSubfolderName(note.title) : '';
+  return (byName !== '' && byName === lastSeg) || (byTitle !== '' && byTitle === lastSeg);
 }
 
 export function sanitizeBaseSubfolderName(raw: string): string {
