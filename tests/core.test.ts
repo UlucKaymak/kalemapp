@@ -3659,4 +3659,48 @@ describe('Graph View Base Connections & Coloring Engine', () => {
       { noteId: n2.id, targetFolder: '00_Bases/Base_Tasks' },
     ]);
   });
+
+  it('computes per-record folder moves when folderPerRecord is enabled without touching nested extra notes', () => {
+    const base: BaseConfig = {
+      id: 'ProjectBase.base',
+      name: 'ProjectBase',
+      icon: 'ms:database',
+      sourceFolder: 'Base_ProjectFolder',
+      folderPerRecord: true,
+      properties: [],
+      views: [],
+    };
+
+    const p1: NoteSummary = {
+      id: 'Base_ProjectFolder/Kalemlique.md',
+      path: 'Base_ProjectFolder/Kalemlique.md',
+      folder: 'Base_ProjectFolder',
+      name: 'Kalemlique',
+      title: 'Kalemlique',
+      frontmatter: {},
+      updatedAt: 1,
+    };
+    const p2: NoteSummary = {
+      id: 'Base_ProjectFolder/Voidle/Voidle.md',
+      path: 'Base_ProjectFolder/Voidle/Voidle.md',
+      folder: 'Base_ProjectFolder/Voidle',
+      name: 'Voidle',
+      title: 'Voidle',
+      frontmatter: {},
+      updatedAt: 1,
+    };
+    const extraInVoidle: NoteSummary = {
+      id: 'Base_ProjectFolder/Voidle/Design.md',
+      path: 'Base_ProjectFolder/Voidle/Design.md',
+      folder: 'Base_ProjectFolder/Voidle',
+      name: 'Design',
+      title: 'Design',
+      frontmatter: {},
+      updatedAt: 1,
+    };
+
+    expect(computeMainViewFolderMoves(base, [p1, p2, extraInVoidle])).toEqual([
+      { noteId: p1.id, targetFolder: 'Base_ProjectFolder/Kalemlique' },
+    ]);
+  });
 });

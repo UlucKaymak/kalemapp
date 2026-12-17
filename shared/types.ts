@@ -254,6 +254,8 @@ export interface BaseConfig {
   activeViewId?: string;
   /** Optional view ID whose grouping automatically drives the subfolder structure on disk */
   mainViewId?: string;
+  /** When true, each record is stored inside its own subfolder (<sourceFolder>/<Record>/<Record>.md) */
+  folderPerRecord?: boolean;
   // Legacy single-view fields preserved for smooth migration
   defaultView?: BaseViewType | 'kanban';
   groupBy?: string;

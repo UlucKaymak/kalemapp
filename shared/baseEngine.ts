@@ -83,23 +83,30 @@ export function computeMainViewFolderMoves(
   allNotes: NoteSummary[],
   onlyNoteId?: string
 ): Array<{ noteId: string; targetFolder: string }> {
-  if (!base.mainViewId) return [];
-  const mainView = base.views.find((v) => v.id === base.mainViewId);
-  if (!mainView) return [];
-  const groupKey =
-    mainView.type === 'board'
+  const folderPerRecord = Boolean(base.folderPerRecord);
+  if (!base.mainViewId && !folderPerRecord) return [];
+  const mainView = base.mainViewId
+    ? base.views.find((v) => v.id === base.mainViewId)
+    : undefined;
+  if (!mainView && !folderPerRecord) return [];
+  const groupKey = mainView
+    ? mainView.type === 'board'
       ? mainView.groupBy || base.groupBy
-      : mainView.tableGroupBy;
+      : mainView.tableGroupBy
+    : undefined;
   const secondaryGroupKey =
+    mainView &&
     mainView.type === 'board' &&
     mainView.tableGroupBy &&
     mainView.tableGroupBy !== groupKey &&
     mainView.tableGroupBy !== FOLDER_GROUP_KEY
       ? mainView.tableGroupBy
       : undefined;
-  const subItemKey = mainView.subItemProperty;
+  const subItemKey = mainView?.subItemProperty;
 
-  if ((!groupKey || groupKey === FOLDER_GROUP_KEY) && !subItemKey) return [];
+  if (!folderPerRecord && (!groupKey || groupKey === FOLDER_GROUP_KEY) && !subItemKey) {
+    return [];
+  }
 
   const sourceFolder = getBaseSourceFolder(base);
   if (!sourceFolder) return [];
@@ -163,6 +170,23 @@ export function computeMainViewFolderMoves(
         curr = resolveParentNote(curr);
       }
       segments.push(...ancestorTitles);
+    }
+
+    if (folderPerRecord) {
+      const parentPrefix = segments.join('/');
+      const recSeg = sanitizeBaseSubfolderName(note.title || note.id);
+      if (recSeg) {
+        const alreadyInRecordFolder =
+          note.folder.startsWith(`${parentPrefix}/`) &&
+          note.folder !== parentPrefix &&
+          !onlyNoteId;
+        if (!alreadyInRecordFolder) {
+          segments.push(recSeg);
+        } else {
+          // Keep existing subfolder path (avoid nesting extra notes inside a record folder)
+          continue;
+        }
+      }
     }
 
     const targetFolder = segments.join('/');
@@ -393,6 +417,7 @@ export function serializeBaseFileContent(config: BaseConfig): string {
   if (config.titleDescription) payload.titleDescription = config.titleDescription;
   if (config.activeViewId) payload.activeViewId = config.activeViewId;
   if (config.mainViewId) payload.mainViewId = config.mainViewId;
+  if (config.folderPerRecord) payload.folderPerRecord = true;
   if (config.groupBy) payload.groupBy = config.groupBy;
   if (config.dateProperty) payload.dateProperty = config.dateProperty;
   if (config.googleCalendarSync && config.googleCalendarSync.calendarId) {
@@ -607,6 +632,7 @@ export function normalizeBaseConfig(
     titleDescription: raw.titleDescription,
     activeViewId: raw.activeViewId || views[0].id,
     ...(raw.mainViewId ? { mainViewId: raw.mainViewId } : {}),
+    ...(raw.folderPerRecord === true ? { folderPerRecord: true } : {}),
     groupBy,
     dateProperty,
     ...(raw.googleCalendarSync &&

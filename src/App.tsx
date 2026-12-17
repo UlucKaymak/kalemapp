@@ -3079,7 +3079,7 @@ export const App: React.FC = () => {
       let finalIndex = initialIndex;
       let finalNote = note;
       const matchingMainBases = finalIndex.databases.filter(
-        (b) => b.mainViewId && noteMatchesBase(finalNote, b)
+        (b) => (b.mainViewId || b.folderPerRecord) && noteMatchesBase(finalNote, b)
       );
       if (matchingMainBases.length > 0 && client.moveNote) {
         let movedAny = false;
@@ -3594,7 +3594,7 @@ export const App: React.FC = () => {
       setSplitTabs(syncDb);
       const index = await client.scanVault();
       let finalIndex = index;
-      if (config.mainViewId && client.moveNote) {
+      if ((config.mainViewId || config.folderPerRecord) && client.moveNote) {
         const moves = computeMainViewFolderMoves(config, index.notes);
         if (moves.length > 0) {
           let movedAny = false;
