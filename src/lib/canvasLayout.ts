@@ -54,6 +54,7 @@ export interface AutoLayoutOptions {
   padding?: number;
   fitFrame?: boolean;
   autoSizeItems?: boolean;
+  reverse?: boolean;
 }
 
 export function getNodesBoundingBox(nodes: CanvasNode[]): BoundingBox | null {
@@ -517,6 +518,10 @@ export function applyAutoLayout(
     }
     return a.x - b.x || a.y - b.y || a.id.localeCompare(b.id);
   });
+
+  if (options.reverse) {
+    ordered.reverse();
+  }
 
   const maxW = Math.max(...ordered.map((n) => n.width));
   const maxH = Math.max(...ordered.map((n) => n.height));

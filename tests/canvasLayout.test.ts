@@ -422,4 +422,30 @@ describe('Canvas Layout Engine (Align, Distribute, Tidy Up, Array, Smart Guides)
       map.get('frm')!.height - 20
     );
   });
+
+  it('reverses the order of items inside a Frame when reverse is true', () => {
+    const frame: CanvasNode = {
+      id: 'frm',
+      type: 'group',
+      x: 0,
+      y: 0,
+      width: 500,
+      height: 200,
+    };
+    const c1 = makeNode('c1', 20, 20, 100, 60);
+    const c2 = makeNode('c2', 140, 20, 100, 60);
+    const c3 = makeNode('c3', 260, 20, 100, 60);
+
+    const reversed = applyAutoLayout([frame, c1, c2, c3], ['frm'], {
+      direction: 'horizontal',
+      gap: 20,
+      padding: 20,
+      fitFrame: true,
+      reverse: true,
+    });
+    const map = new Map(reversed.map((n) => [n.id, n]));
+    expect(map.get('c3')!.x).toBe(20);
+    expect(map.get('c2')!.x).toBe(140);
+    expect(map.get('c1')!.x).toBe(260);
+  });
 });

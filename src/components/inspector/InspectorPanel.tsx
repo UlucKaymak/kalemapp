@@ -42,6 +42,7 @@ import {
   ArrowDown,
   ArrowDownLeft,
   ArrowUp,
+  ArrowUpDown,
   ArrowUpRight,
   CalendarOff,
   Check,
@@ -1653,6 +1654,7 @@ const CanvasInspectorBody: React.FC<{
       columnGap: number;
       rowGap: number;
       fitFrame: boolean;
+      reverse: boolean;
     }>
   ) => {
     if (!canEdit || !singleSelected || singleSelected.type !== 'group') return;
@@ -1669,6 +1671,7 @@ const CanvasInspectorBody: React.FC<{
       rowGap: patch.rowGap ?? singleGroupLayout?.rowGap ?? 16,
       fitFrame: patch.fitFrame ?? singleGroupLayout?.fitFrame ?? true,
       autoSizeItems: false,
+      reverse: Boolean(patch.reverse),
     };
     onUpdateNodes((prev) => applyAutoLayout(prev, [singleSelected.id], nextCfg));
   };
@@ -1849,7 +1852,18 @@ const CanvasInspectorBody: React.FC<{
                         <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                           {isEn ? 'Layout' : 'Düzen (Layout)'}
                         </span>
-                        <div className="flex items-center rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-0.5">
+                        <div className="flex items-center gap-1">
+                          {hasActiveLayout && (
+                            <button
+                              type="button"
+                              onClick={() => updateSingleGroupLayout({ reverse: true })}
+                              className="p-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] transition cursor-pointer"
+                              title={isEn ? 'Reverse item order' : 'İçerideki sırayı tersine çevir'}
+                            >
+                              <ArrowUpDown size={11} />
+                            </button>
+                          )}
+                          <div className="flex items-center rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-0.5">
                           <button
                             type="button"
                             onClick={clearSingleGroupLayout}
@@ -1884,6 +1898,7 @@ const CanvasInspectorBody: React.FC<{
                             <LayoutGrid size={9.5} />
                             <span>Grid</span>
                           </button>
+                        </div>
                         </div>
                       </div>
 
