@@ -38,6 +38,7 @@ import {
   snapStraightLineEndpoint,
 } from '@/lib/inkEngine';
 import { CanvasRichText } from './CanvasRichTextEditor';
+import { CanvasPrototypePlayer } from './CanvasPrototypePlayer';
 import {
   CanvasPresenceProvider,
   type CanvasRemotePeer,
@@ -117,6 +118,7 @@ import {
   MoveVertical,
   Pencil,
   PenTool,
+  Play,
   Plus,
   Redo2,
   Rows3,
@@ -410,6 +412,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
   // Canvas search (Cmd+F) & mini-map visibility
   const [searchOpen, setSearchOpen] = useState(false);
+  const [prototypeOpen, setPrototypeOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchMatchIdx, setSearchMatchIdx] = useState(0);
   const [miniMapOpen, setMiniMapOpen] = useState(true);
@@ -963,6 +966,17 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     return () => window.removeEventListener('kalem:canvas-select-nodes', onSelectNodes);
   }, [canvas.id]);
 
+  useEffect(() => {
+    const onOpenProto = (e: Event) => {
+      const detail = (e as CustomEvent<{ canvasId?: string }>).detail;
+      if (!detail || detail.canvasId !== canvas.id) return;
+      setPrototypeOpen(true);
+    };
+    window.addEventListener('kalem:canvas-open-prototype', onOpenProto);
+    return () =>
+      window.removeEventListener('kalem:canvas-open-prototype', onOpenProto);
+  }, [canvas.id]);
+
   // Delete, Smart Duplicate (Figma Cmd+D repeat delta), Copy/Cut/Paste, Z-Order, Nudge
   const deleteSelection = useCallback(() => {
     if (readOnly) return;
@@ -1460,6 +1474,27 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
         const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
         handleNudgeSelection(dx, dy);
+        return;
+      }
+
+      // Penpot Layout Shortcuts: Shift+A (Flex Layout) & Cmd/Ctrl+Shift+A (Grid Layout)
+      if (
+        !readOnly &&
+        selectedNodeIds.length > 0 &&
+        e.shiftKey &&
+        e.key.toLowerCase() === 'a'
+      ) {
+        e.preventDefault();
+        if (e.metaKey || e.ctrlKey) {
+          handleApplyAutoLayout({ mode: 'grid', columns: 3, fitFrame: true });
+        } else if (
+          selectedNodeIds.length === 1 &&
+          dataRef.current.nodes.find((n) => n.id === selectedNodeIds[0])?.type === 'group'
+        ) {
+          handleApplyAutoLayout({ mode: 'flex', direction: 'horizontal', fitFrame: true });
+        } else {
+          handleGroupAndAutoLayout('horizontal');
+        }
         return;
       }
 
@@ -3796,6 +3831,12 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                       />
                     ) : (
                       <div className="inline-flex items-center gap-1.5">
+                        {node.isFlowStart && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/40 text-[9.5px] font-semibold text-sky-400">
+                            <Play size={8.5} className="fill-current" />
+                            <span>Flow</span>
+                          </span>
+                        )}
                         <span className="px-1 py-0.5 text-[11.5px] font-semibold text-[var(--text-secondary)]">
                           {node.label || (isEn ? 'Frame' : 'Çerçeve')}
                         </span>
@@ -4391,6 +4432,44 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 </g>
               );
             })}
+
+            {/* Penpot Prototype Flow Noodles for selected nodes with interactions */}
+            {data.nodes
+              .filter(
+                (n) =>
+                  !n.hidden &&
+                  n.interactions &&
+                  n.interactions.length > 0 &&
+                  selectedNodeIds.includes(n.id)
+              )
+              .flatMap((srcNode) =>
+                (srcNode.interactions || []).map((inter) => {
+                  if (!inter.targetNodeId) return null;
+                  const targetNode = data.nodes.find(
+                    (t) => t.id === inter.targetNodeId && !t.hidden
+                  );
+                  if (!targetNode) return null;
+                  const x1 = srcNode.x + srcNode.width;
+                  const y1 = srcNode.y + srcNode.height / 2;
+                  const x2 = targetNode.x;
+                  const y2 = targetNode.y + targetNode.height / 2;
+                  const dx = Math.max(40, Math.abs(x2 - x1) * 0.45);
+                  const d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+                  return (
+                    <g key={`proto-${srcNode.id}-${inter.id}`} className="pointer-events-none">
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke="#38bdf8"
+                        strokeWidth={2}
+                        strokeDasharray="6 4"
+                      />
+                      <circle cx={x1} cy={y1} r={4} fill="#38bdf8" />
+                      <circle cx={x2} cy={y2} r={4.5} fill="#38bdf8" />
+                    </g>
+                  );
+                })
+              )}
 
             {/* Smart Alignment Guides while dragging nodes */}
             {smartGuides.length > 0 &&
@@ -5979,9 +6058,37 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 <MapIcon size={11.5} />
               </button>
             )}
+            {data.nodes.some((n) => n.type === 'group') && (
+              <>
+                <span className="w-px h-3.5 bg-[var(--vsc-border)] mx-0.5" />
+                <button
+                  type="button"
+                  onClick={() => setPrototypeOpen(true)}
+                  className="inline-flex items-center gap-1 px-2 h-6 rounded text-[11px] font-medium bg-[var(--accent-soft)] text-[var(--accent)] hover:brightness-110 transition cursor-pointer outline-none"
+                  title={isEn ? 'Play Interactive Prototype' : 'Etkileşimli Prototipi Oynat'}
+                >
+                  <Play size={10.5} className="fill-current" />
+                  <span>{isEn ? 'Play' : 'Önizle'}</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>
+
+      {/* Penpot-style Interactive Prototype Player */}
+      {prototypeOpen && (
+        <CanvasPrototypePlayer
+          nodes={data.nodes}
+          initialFrameId={
+            selectedNodes.length === 1 && selectedNodes[0].type === 'group'
+              ? selectedNodes[0].id
+              : null
+          }
+          resolveAssetUrl={resolveAssetUrl}
+          onClose={() => setPrototypeOpen(false)}
+        />
+      )}
 
       {/* Right-Click Context Menu (Canvas / Node / Edge) */}
       <CanvasContextMenu

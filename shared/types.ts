@@ -474,12 +474,45 @@ export interface ImageCropRect {
   h: number; // height % (1..100)
 }
 
+export type CanvasLayoutMode = 'flex' | 'grid';
+
+export type CanvasFlexJustify =
+  | 'start'
+  | 'center'
+  | 'end'
+  | 'space-between'
+  | 'space-around';
+
 export interface CanvasGroupLayout {
+  mode?: CanvasLayoutMode;
   direction: 'vertical' | 'horizontal';
   gap: number;
   padding: number;
   align: 'start' | 'center' | 'end' | 'stretch';
+  justify?: CanvasFlexJustify;
+  wrap?: boolean;
+  columns?: number;
+  columnGap?: number;
+  rowGap?: number;
   fitFrame?: boolean;
+}
+
+export type CanvasPrototypeTrigger = 'click' | 'hover' | 'press';
+export type CanvasPrototypeAction = 'navigate' | 'overlay' | 'back' | 'url';
+export type CanvasPrototypeAnimation =
+  | 'instant'
+  | 'dissolve'
+  | 'slide-left'
+  | 'slide-right'
+  | 'slide-up';
+
+export interface CanvasPrototypeInteraction {
+  id: string;
+  trigger: CanvasPrototypeTrigger;
+  action: CanvasPrototypeAction;
+  targetNodeId?: string;
+  animation?: CanvasPrototypeAnimation;
+  url?: string;
 }
 
 export interface CanvasNode {
@@ -507,6 +540,9 @@ export interface CanvasNode {
   hidden?: boolean;
   locked?: boolean;
   layout?: CanvasGroupLayout;
+  // Penpot-style prototyping
+  isFlowStart?: boolean;
+  interactions?: CanvasPrototypeInteraction[];
 }
 
 export interface CanvasEdge {

@@ -4,7 +4,13 @@ import type {
   BaseConfig,
   CanvasColorCode,
   CanvasDocument,
+  CanvasFlexJustify,
+  CanvasLayoutMode,
   CanvasNode,
+  CanvasPrototypeAction,
+  CanvasPrototypeAnimation,
+  CanvasPrototypeInteraction,
+  CanvasPrototypeTrigger,
   GoogleCalendarSyncMeta,
   NoteDocument,
   NoteFrontmatter,
@@ -53,11 +59,14 @@ import {
   Image as ImageIcon,
   Info,
   Layers,
+  LayoutGrid,
   Link2,
   ListTree,
   Lock,
   Network,
   Paperclip,
+  Play,
+  Plus,
   RefreshCw,
   RotateCcw,
   Rows3,
@@ -1116,6 +1125,7 @@ const CanvasInspectorBody: React.FC<{
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameText, setRenameText] = useState('');
+  const [inspectorTab, setInspectorTab] = useState<'design' | 'prototype'>('design');
 
   useEffect(() => {
     const onSelectionChange = (e: Event) => {
@@ -1447,32 +1457,54 @@ const CanvasInspectorBody: React.FC<{
   };
 
   const singleSelected = selectedNodes.length === 1 ? selectedNodes[0] : null;
+  const frames = useMemo(
+    () => nodes.filter((n) => n.type === 'group' && !n.hidden),
+    [nodes]
+  );
   const singleGroupLayout =
     singleSelected?.type === 'group'
-      ? singleSelected.layout || {
-          direction: 'vertical' as const,
-          gap: 16,
-          padding: 20,
-          align: 'start' as CanvasAutoLayoutAlign,
-          fitFrame: true,
+      ? {
+          mode: (singleSelected.layout?.mode || 'flex') as CanvasLayoutMode,
+          direction: singleSelected.layout?.direction || ('vertical' as const),
+          gap: singleSelected.layout?.gap ?? 16,
+          padding: singleSelected.layout?.padding ?? 20,
+          align: (singleSelected.layout?.align || 'start') as CanvasAutoLayoutAlign,
+          justify: (singleSelected.layout?.justify || 'start') as CanvasFlexJustify,
+          wrap: Boolean(singleSelected.layout?.wrap),
+          columns: singleSelected.layout?.columns ?? 3,
+          columnGap: singleSelected.layout?.columnGap ?? singleSelected.layout?.gap ?? 16,
+          rowGap: singleSelected.layout?.rowGap ?? singleSelected.layout?.gap ?? 16,
+          fitFrame: singleSelected.layout?.fitFrame ?? true,
         }
       : null;
 
   const updateSingleGroupLayout = (
     patch: Partial<{
+      mode: CanvasLayoutMode;
       direction: 'vertical' | 'horizontal';
       gap: number;
       padding: number;
       align: CanvasAutoLayoutAlign;
+      justify: CanvasFlexJustify;
+      wrap: boolean;
+      columns: number;
+      columnGap: number;
+      rowGap: number;
       fitFrame: boolean;
     }>
   ) => {
     if (!canEdit || !singleSelected || singleSelected.type !== 'group') return;
     const nextCfg = {
+      mode: patch.mode ?? singleGroupLayout?.mode ?? 'flex',
       direction: patch.direction ?? singleGroupLayout?.direction ?? 'vertical',
       gap: patch.gap ?? singleGroupLayout?.gap ?? 16,
       padding: patch.padding ?? singleGroupLayout?.padding ?? 20,
       align: patch.align ?? singleGroupLayout?.align ?? 'start',
+      justify: patch.justify ?? singleGroupLayout?.justify ?? 'start',
+      wrap: patch.wrap ?? singleGroupLayout?.wrap ?? false,
+      columns: patch.columns ?? singleGroupLayout?.columns ?? 3,
+      columnGap: patch.columnGap ?? singleGroupLayout?.columnGap ?? 16,
+      rowGap: patch.rowGap ?? singleGroupLayout?.rowGap ?? 16,
       fitFrame: patch.fitFrame ?? singleGroupLayout?.fitFrame ?? true,
       autoSizeItems: false,
     };
@@ -1528,173 +1560,581 @@ const CanvasInspectorBody: React.FC<{
         <div className="border-t border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/60 p-2.5 space-y-2.5 shrink-0">
           {singleSelected ? (
             <>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)] truncate">
                   {getNodeLabel(singleSelected)}
                 </span>
-                <span className="text-[10px] font-mono-code text-[var(--text-muted)]">
-                  {singleSelected.type}
-                </span>
+                <div className="flex items-center rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-0.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setInspectorTab('design')}
+                    className={`px-1.5 py-0.5 rounded text-[10px] cursor-pointer transition ${
+                      inspectorTab === 'design'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {isEn ? 'Design' : 'Tasarım'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInspectorTab('prototype')}
+                    className={`px-1.5 py-0.5 rounded text-[10px] cursor-pointer transition ${
+                      inspectorTab === 'prototype'
+                        ? 'bg-sky-500/15 text-sky-400 font-medium'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {isEn ? 'Prototype' : 'Prototip'}
+                  </button>
+                </div>
               </div>
 
-              {/* Exact X / Y / W / H Box Dimensions */}
-              <div className="grid grid-cols-4 gap-1.5">
-                {(
-                  [
-                    { key: 'x', label: 'X', val: singleSelected.x },
-                    { key: 'y', label: 'Y', val: singleSelected.y },
-                    { key: 'width', label: 'W', val: singleSelected.width },
-                    { key: 'height', label: 'H', val: singleSelected.height },
-                  ] as const
-                ).map((field) => (
-                  <label
-                    key={field.key}
-                    className="flex items-center gap-1 px-1.5 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]"
-                  >
-                    <span className="text-[var(--text-muted)] font-mono-code">
-                      {field.label}
+              {inspectorTab === 'design' ? (
+                <>
+                  {/* Exact X / Y / W / H Box Dimensions */}
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(
+                      [
+                        { key: 'x', label: 'X', val: singleSelected.x },
+                        { key: 'y', label: 'Y', val: singleSelected.y },
+                        { key: 'width', label: 'W', val: singleSelected.width },
+                        { key: 'height', label: 'H', val: singleSelected.height },
+                      ] as const
+                    ).map((field) => (
+                      <label
+                        key={field.key}
+                        className="flex items-center gap-1 px-1.5 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]"
+                      >
+                        <span className="text-[var(--text-muted)] font-mono-code">
+                          {field.label}
+                        </span>
+                        <input
+                          type="number"
+                          value={Math.round(field.val)}
+                          onChange={(e) => {
+                            const num = Number(e.target.value);
+                            if (!Number.isFinite(num)) return;
+                            const clamped =
+                              field.key === 'width'
+                                ? Math.max(24, num)
+                                : field.key === 'height'
+                                  ? Math.max(20, num)
+                                  : num;
+                            onUpdateNodes((prev) =>
+                              prev.map((n) =>
+                                n.id === singleSelected.id
+                                  ? { ...n, [field.key]: Math.round(clamped) }
+                                  : n
+                              )
+                            );
+                          }}
+                          className="w-full bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
+                        />
+                      </label>
+                    ))}
+                  </div>
+
+                  {/* Color Swatches */}
+                  <div className="flex items-center gap-1.5">
+                    {CANVAS_SWATCHES.map((sw) => {
+                      const active = (singleSelected.color || 'default') === sw.code;
+                      return (
+                        <button
+                          key={sw.code}
+                          type="button"
+                          onClick={() => onChangeNodeColor(singleSelected.id, sw.code)}
+                          className={`w-3.5 h-3.5 rounded-full cursor-pointer transition ${
+                            active
+                              ? 'ring-1 ring-offset-1 ring-offset-[var(--vsc-editor-bg)] ring-[var(--accent)] scale-110'
+                              : 'hover:scale-110'
+                          }`}
+                          style={{ backgroundColor: sw.hex }}
+                          title={sw.code}
+                        />
+                      );
+                    })}
+                  </div>
+
+                  {/* Penpot Flex & Grid Layout Controls */}
+                  {singleSelected.type === 'group' && singleGroupLayout && (
+                    <div className="pt-2 border-t border-[var(--vsc-border)] space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                          {isEn ? 'Penpot Layout' : 'Düzen (Layout)'}
+                        </span>
+                        <div className="flex items-center rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-0.5">
+                          <button
+                            type="button"
+                            onClick={() => updateSingleGroupLayout({ mode: 'flex' })}
+                            className={`px-1.5 py-0.5 rounded text-[10px] cursor-pointer ${
+                              singleGroupLayout.mode === 'flex'
+                                ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                                : 'text-[var(--text-muted)]'
+                            }`}
+                          >
+                            Flex
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateSingleGroupLayout({ mode: 'grid' })}
+                            className={`px-1.5 py-0.5 rounded text-[10px] cursor-pointer inline-flex items-center gap-0.5 ${
+                              singleGroupLayout.mode === 'grid'
+                                ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                                : 'text-[var(--text-muted)]'
+                            }`}
+                          >
+                            <LayoutGrid size={9.5} />
+                            <span>Grid</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {singleGroupLayout.mode === 'flex' ? (
+                        <>
+                          <div className="grid grid-cols-3 gap-1">
+                            <button
+                              type="button"
+                              onClick={() => updateSingleGroupLayout({ direction: 'horizontal' })}
+                              className={`inline-flex items-center justify-center gap-1 py-1 px-1.5 rounded border text-[10.5px] cursor-pointer transition ${
+                                singleGroupLayout.direction === 'horizontal'
+                                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                                  : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)]'
+                              }`}
+                            >
+                              <Columns3 size={11} />
+                              <span>{isEn ? 'Row' : 'Yatay'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateSingleGroupLayout({ direction: 'vertical' })}
+                              className={`inline-flex items-center justify-center gap-1 py-1 px-1.5 rounded border text-[10.5px] cursor-pointer transition ${
+                                singleGroupLayout.direction === 'vertical'
+                                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                                  : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)]'
+                              }`}
+                            >
+                              <Rows3 size={11} />
+                              <span>{isEn ? 'Col' : 'Dikey'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSingleGroupLayout({
+                                  wrap: !singleGroupLayout.wrap,
+                                  fitFrame: singleGroupLayout.wrap ? singleGroupLayout.fitFrame : false,
+                                })
+                              }
+                              className={`py-1 px-1.5 rounded border text-[10.5px] cursor-pointer transition ${
+                                singleGroupLayout.wrap
+                                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                                  : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)]'
+                              }`}
+                              title={isEn ? 'Wrap items onto multiple lines' : 'Taşan öğeleri alt satıra sar'}
+                            >
+                              {isEn ? 'Wrap' : 'Sarmala'}
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <label className="flex items-center justify-between gap-1 px-2 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]">
+                              <span className="text-[var(--text-muted)]">
+                                {isEn ? 'Gap' : 'Boşluk'}
+                              </span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={200}
+                                value={singleGroupLayout.gap}
+                                onChange={(e) => {
+                                  const v = Math.max(0, Number(e.target.value) || 0);
+                                  updateSingleGroupLayout({ gap: v, columnGap: v, rowGap: v });
+                                }}
+                                className="w-10 bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
+                              />
+                            </label>
+                            <label className="flex items-center justify-between gap-1 px-2 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]">
+                              <span className="text-[var(--text-muted)]">
+                                {isEn ? 'Pad' : 'Dolgu'}
+                              </span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={120}
+                                value={singleGroupLayout.padding}
+                                onChange={(e) =>
+                                  updateSingleGroupLayout({
+                                    padding: Math.max(0, Number(e.target.value) || 0),
+                                  })
+                                }
+                                className="w-10 bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
+                              />
+                            </label>
+                          </div>
+
+                          <div className="grid grid-cols-4 gap-1">
+                            {(
+                              [
+                                { id: 'start', label: isEn ? 'Start' : 'Baş' },
+                                { id: 'center', label: isEn ? 'Center' : 'Orta' },
+                                { id: 'end', label: isEn ? 'End' : 'Son' },
+                                { id: 'stretch', label: isEn ? 'Fill' : 'Doldur' },
+                              ] as const
+                            ).map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => updateSingleGroupLayout({ align: opt.id })}
+                                className={`py-1 rounded border text-[10px] cursor-pointer transition ${
+                                  singleGroupLayout.align === opt.id
+                                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                                    : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)]'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+
+                          {!singleGroupLayout.fitFrame && (
+                            <div className="grid grid-cols-4 gap-1">
+                              {(
+                                [
+                                  { id: 'start', label: 'J:Start' },
+                                  { id: 'center', label: 'J:Mid' },
+                                  { id: 'end', label: 'J:End' },
+                                  { id: 'space-between', label: 'Between' },
+                                ] as const
+                              ).map((opt) => (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => updateSingleGroupLayout({ justify: opt.id })}
+                                  className={`py-0.5 rounded border text-[9.5px] cursor-pointer transition ${
+                                    singleGroupLayout.justify === opt.id
+                                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                                      : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-muted)]'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        /* Penpot CSS Grid Controls */
+                        <>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <label className="flex items-center justify-between gap-1 px-2 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]">
+                              <span className="text-[var(--text-muted)]">
+                                {isEn ? 'Cols' : 'Sütun'}
+                              </span>
+                              <input
+                                type="number"
+                                min={1}
+                                max={12}
+                                value={singleGroupLayout.columns}
+                                onChange={(e) =>
+                                  updateSingleGroupLayout({
+                                    columns: Math.max(1, Math.min(12, Number(e.target.value) || 1)),
+                                  })
+                                }
+                                className="w-10 bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
+                              />
+                            </label>
+                            <label className="flex items-center justify-between gap-1 px-2 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]">
+                              <span className="text-[var(--text-muted)]">
+                                {isEn ? 'Pad' : 'Dolgu'}
+                              </span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={120}
+                                value={singleGroupLayout.padding}
+                                onChange={(e) =>
+                                  updateSingleGroupLayout({
+                                    padding: Math.max(0, Number(e.target.value) || 0),
+                                  })
+                                }
+                                className="w-10 bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
+                              />
+                            </label>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <label className="flex items-center justify-between gap-1 px-2 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]">
+                              <span className="text-[var(--text-muted)]">Col Gap</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={200}
+                                value={singleGroupLayout.columnGap}
+                                onChange={(e) =>
+                                  updateSingleGroupLayout({
+                                    columnGap: Math.max(0, Number(e.target.value) || 0),
+                                  })
+                                }
+                                className="w-10 bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
+                              />
+                            </label>
+                            <label className="flex items-center justify-between gap-1 px-2 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]">
+                              <span className="text-[var(--text-muted)]">Row Gap</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={200}
+                                value={singleGroupLayout.rowGap}
+                                onChange={(e) =>
+                                  updateSingleGroupLayout({
+                                    rowGap: Math.max(0, Number(e.target.value) || 0),
+                                  })
+                                }
+                                className="w-10 bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
+                              />
+                            </label>
+                          </div>
+                        </>
+                      )}
+
+                      <label className="flex items-center gap-1.5 text-[10.5px] text-[var(--text-secondary)] cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={singleGroupLayout.fitFrame}
+                          onChange={(e) =>
+                            updateSingleGroupLayout({ fitFrame: e.target.checked })
+                          }
+                          className="accent-[var(--accent)]"
+                        />
+                        <span>
+                          {isEn ? 'Hug contents (fit frame)' : 'İçeriğe sar (çerçeveyi sığdır)'}
+                        </span>
+                      </label>
+                    </div>
+                  )}
+                </>
+              ) : (
+                /* Penpot Prototype Tab */
+                <div className="space-y-2">
+                  {singleSelected.type === 'group' && (
+                    <label className="flex items-center justify-between px-2 py-1.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[11px] cursor-pointer">
+                      <span className="text-[var(--text-primary)] font-medium">
+                        {isEn ? 'Flow Starting Point' : 'Akış Başlangıç Noktası'}
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(singleSelected.isFlowStart)}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          onUpdateNodes((prev) =>
+                            prev.map((n) =>
+                              n.id === singleSelected.id
+                                ? { ...n, isFlowStart: checked }
+                                : n
+                            )
+                          );
+                        }}
+                        className="accent-sky-400"
+                      />
+                    </label>
+                  )}
+
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                      {isEn ? 'Interactions' : 'Etkileşimler'}
                     </span>
-                    <input
-                      type="number"
-                      value={Math.round(field.val)}
-                      onChange={(e) => {
-                        const num = Number(e.target.value);
-                        if (!Number.isFinite(num)) return;
-                        const clamped =
-                          field.key === 'width'
-                            ? Math.max(24, num)
-                            : field.key === 'height'
-                              ? Math.max(20, num)
-                              : num;
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const firstTarget = frames.find((f) => f.id !== singleSelected.id)?.id;
+                        const nextInteraction: CanvasPrototypeInteraction = {
+                          id: `int-${Date.now().toString(36)}`,
+                          trigger: 'click',
+                          action: firstTarget ? 'navigate' : 'back',
+                          targetNodeId: firstTarget,
+                          animation: 'dissolve',
+                        };
                         onUpdateNodes((prev) =>
                           prev.map((n) =>
                             n.id === singleSelected.id
-                              ? { ...n, [field.key]: Math.round(clamped) }
+                              ? {
+                                  ...n,
+                                  interactions: [...(n.interactions || []), nextInteraction],
+                                }
                               : n
                           )
                         );
                       }}
-                      className="w-full bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
-                    />
-                  </label>
-                ))}
-              </div>
-
-              {/* Color Swatches */}
-              <div className="flex items-center gap-1.5">
-                {CANVAS_SWATCHES.map((sw) => {
-                  const active = (singleSelected.color || 'default') === sw.code;
-                  return (
-                    <button
-                      key={sw.code}
-                      type="button"
-                      onClick={() => onChangeNodeColor(singleSelected.id, sw.code)}
-                      className={`w-3.5 h-3.5 rounded-full cursor-pointer transition ${
-                        active
-                          ? 'ring-1 ring-offset-1 ring-offset-[var(--vsc-editor-bg)] ring-[var(--accent)] scale-110'
-                          : 'hover:scale-110'
-                      }`}
-                      style={{ backgroundColor: sw.hex }}
-                      title={sw.code}
-                    />
-                  );
-                })}
-              </div>
-
-              {/* Frame / Group Auto Layout Controls */}
-              {singleSelected.type === 'group' && singleGroupLayout && (
-                <div className="pt-2 border-t border-[var(--vsc-border)] space-y-2">
-                  <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                    {isEn ? 'Frame Auto Layout' : 'Çerçeve Dizilimi'}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => updateSingleGroupLayout({ direction: 'horizontal' })}
-                      className={`inline-flex items-center justify-center gap-1 py-1 px-2 rounded border text-[11px] cursor-pointer transition ${
-                        singleGroupLayout.direction === 'horizontal'
-                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
-                          : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                      }`}
+                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] hover:border-sky-400 text-[10.5px] text-sky-400 cursor-pointer"
                     >
-                      <Columns3 size={11.5} />
-                      <span>{isEn ? 'Horizontal' : 'Yan Yana'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => updateSingleGroupLayout({ direction: 'vertical' })}
-                      className={`inline-flex items-center justify-center gap-1 py-1 px-2 rounded border text-[11px] cursor-pointer transition ${
-                        singleGroupLayout.direction === 'vertical'
-                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
-                          : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      <Rows3 size={11.5} />
-                      <span>{isEn ? 'Vertical' : 'Üst Üste'}</span>
+                      <Plus size={10.5} />
+                      <span>{isEn ? 'Add' : 'Ekle'}</span>
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <label className="flex items-center justify-between gap-1 px-2 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]">
-                      <span className="text-[var(--text-muted)]">
-                        {isEn ? 'Gap' : 'Boşluk'}
-                      </span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={200}
-                        value={singleGroupLayout.gap}
-                        onChange={(e) =>
-                          updateSingleGroupLayout({
-                            gap: Math.max(0, Number(e.target.value) || 0),
-                          })
-                        }
-                        className="w-11 bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
-                      />
-                    </label>
-                    <label className="flex items-center justify-between gap-1 px-2 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]">
-                      <span className="text-[var(--text-muted)]">
-                        {isEn ? 'Pad' : 'Dolgu'}
-                      </span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={120}
-                        value={singleGroupLayout.padding}
-                        onChange={(e) =>
-                          updateSingleGroupLayout({
-                            padding: Math.max(0, Number(e.target.value) || 0),
-                          })
-                        }
-                        className="w-11 bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
-                      />
-                    </label>
-                  </div>
+                  {(singleSelected.interactions || []).length === 0 ? (
+                    <div className="py-2 text-[11px] text-[var(--text-muted)] italic">
+                      {isEn
+                        ? 'No interactions yet. Add one to link screens.'
+                        : 'Henüz etkileşim yok. Ekranları bağlamak için ekleyin.'}
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+                      {(singleSelected.interactions || []).map((inter) => {
+                        const updateInter = (
+                          patch: Partial<CanvasPrototypeInteraction>
+                        ) => {
+                          onUpdateNodes((prev) =>
+                            prev.map((n) =>
+                              n.id === singleSelected.id
+                                ? {
+                                    ...n,
+                                    interactions: (n.interactions || []).map((x) =>
+                                      x.id === inter.id ? { ...x, ...patch } : x
+                                    ),
+                                  }
+                                : n
+                            )
+                          );
+                        };
+                        return (
+                          <div
+                            key={inter.id}
+                            className="p-1.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <select
+                                value={inter.trigger}
+                                onChange={(e) =>
+                                  updateInter({
+                                    trigger: e.target.value as CanvasPrototypeTrigger,
+                                  })
+                                }
+                                className="flex-1 px-1.5 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] text-[10.5px] text-[var(--text-primary)] outline-none"
+                              >
+                                <option value="click">
+                                  {isEn ? 'On Click' : 'Tıklayınca'}
+                                </option>
+                                <option value="hover">
+                                  {isEn ? 'On Hover' : 'Üzerine Gelince'}
+                                </option>
+                                <option value="press">
+                                  {isEn ? 'On Press' : 'Basılı Tutunca'}
+                                </option>
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onUpdateNodes((prev) =>
+                                    prev.map((n) =>
+                                      n.id === singleSelected.id
+                                        ? {
+                                            ...n,
+                                            interactions: (n.interactions || []).filter(
+                                              (x) => x.id !== inter.id
+                                            ),
+                                          }
+                                        : n
+                                    )
+                                  )
+                                }
+                                className="p-0.5 text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer"
+                              >
+                                <Trash2 size={10.5} />
+                              </button>
+                            </div>
 
-                  <div className="grid grid-cols-4 gap-1">
-                    {(
-                      [
-                        { id: 'start', label: isEn ? 'Start' : 'Baş' },
-                        { id: 'center', label: isEn ? 'Center' : 'Orta' },
-                        { id: 'end', label: isEn ? 'End' : 'Son' },
-                        { id: 'stretch', label: isEn ? 'Fill' : 'Doldur' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => updateSingleGroupLayout({ align: opt.id })}
-                        className={`py-1 rounded border text-[10px] cursor-pointer transition ${
-                          singleGroupLayout.align === opt.id
-                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
-                            : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
+                            <div className="grid grid-cols-2 gap-1">
+                              <select
+                                value={inter.action}
+                                onChange={(e) =>
+                                  updateInter({
+                                    action: e.target.value as CanvasPrototypeAction,
+                                  })
+                                }
+                                className="px-1.5 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] text-[10.5px] text-[var(--text-primary)] outline-none"
+                              >
+                                <option value="navigate">
+                                  {isEn ? 'Navigate' : 'Git'}
+                                </option>
+                                <option value="overlay">
+                                  {isEn ? 'Overlay' : 'Üst Katman'}
+                                </option>
+                                <option value="back">
+                                  {isEn ? 'Back' : 'Geri'}
+                                </option>
+                                <option value="url">URL</option>
+                              </select>
+
+                              <select
+                                value={inter.animation || 'dissolve'}
+                                onChange={(e) =>
+                                  updateInter({
+                                    animation: e.target.value as CanvasPrototypeAnimation,
+                                  })
+                                }
+                                className="px-1.5 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] text-[10.5px] text-[var(--text-primary)] outline-none"
+                              >
+                                <option value="instant">
+                                  {isEn ? 'Instant' : 'Anında'}
+                                </option>
+                                <option value="dissolve">
+                                  {isEn ? 'Dissolve' : 'Erime'}
+                                </option>
+                                <option value="slide-left">Slide ←</option>
+                                <option value="slide-right">Slide →</option>
+                                <option value="slide-up">Slide ↑</option>
+                              </select>
+                            </div>
+
+                            {(inter.action === 'navigate' || inter.action === 'overlay') && (
+                              <select
+                                value={inter.targetNodeId || ''}
+                                onChange={(e) =>
+                                  updateInter({ targetNodeId: e.target.value || undefined })
+                                }
+                                className="w-full px-1.5 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] text-[10.5px] text-[var(--text-primary)] outline-none"
+                              >
+                                <option value="">
+                                  {isEn ? 'Select target frame…' : 'Hedef çerçeve seç…'}
+                                </option>
+                                {frames.map((f) => (
+                                  <option key={f.id} value={f.id}>
+                                    {f.label || (isEn ? 'Frame' : 'Çerçeve')}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+
+                            {inter.action === 'url' && (
+                              <input
+                                type="url"
+                                value={inter.url || ''}
+                                onChange={(e) => updateInter({ url: e.target.value })}
+                                placeholder="https://..."
+                                className="w-full px-1.5 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] text-[10.5px] text-[var(--text-primary)] outline-none"
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      window.dispatchEvent(
+                        new CustomEvent('kalem:canvas-open-prototype', {
+                          detail: { canvasId: canvas.id },
+                        })
+                      )
+                    }
+                    className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded bg-sky-500/15 border border-sky-400/40 text-sky-400 hover:bg-sky-500/25 text-[11px] font-medium cursor-pointer transition"
+                  >
+                    <Play size={11} className="fill-current" />
+                    <span>{isEn ? 'Preview Prototype' : 'Prototipi Önizle'}</span>
+                  </button>
                 </div>
               )}
             </>
