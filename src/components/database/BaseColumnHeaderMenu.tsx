@@ -16,6 +16,7 @@ import { useI18n } from '@/lib/i18n';
 import { AppIcon } from '@/components/common/AppIcon';
 import {
   computeOptionRenameNotePatches,
+  computePropertyTypeConversion,
   findPairedRelation,
   getBaseSourceFolder,
   isSelfRelationProperty,
@@ -239,6 +240,23 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
         p.key === prop.key ? { ...p, ...patch } : p
       ),
     });
+  };
+
+  const handleChangePropType = (nextType: BasePropertyType) => {
+    if (!prop || nextType === prop.type) return;
+    const affectedNotes = allNotes.filter((n) => noteMatchesBase(n, base));
+    const { nextProp, notePatches } = computePropertyTypeConversion(
+      prop,
+      nextType,
+      affectedNotes
+    );
+    onUpdateBase({
+      ...base,
+      properties: base.properties.map((p) => (p.key === prop.key ? nextProp : p)),
+    });
+    for (const { noteId, patch } of notePatches) {
+      void onUpdateNoteFrontmatter(noteId, patch);
+    }
   };
 
   const insertAdjacentColumn = (side: 'left' | 'right') => {
@@ -579,7 +597,7 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                             key={pt.value}
                             type="button"
                             onClick={() => {
-                              updateProp({ type: pt.value });
+                              handleChangePropType(pt.value);
                               setTypePickerOpen(false);
                             }}
                             className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded text-[11.5px] transition cursor-pointer outline-none ${

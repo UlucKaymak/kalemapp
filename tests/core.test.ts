@@ -58,6 +58,7 @@ import {
   resolveRelationFilterOptions,
   resolveTableColumnOrder,
   computeOptionRenameNotePatches,
+  computePropertyTypeConversion,
   resolveRelationFolder,
   resolveSubItemConfig,
   serializeBaseFileContent,
@@ -2355,6 +2356,66 @@ describe('Base & Property Option Rename Propagation', () => {
     expect(tagPatches).toEqual([
       { noteId: 't1.md', patch: { tags: ['focus', 'Urgent'] } },
       { noteId: 't2.md', patch: { tags: ['focus'] } },
+    ]);
+  });
+
+  it('converts select and multi_select properties to tags (and back) while preserving colors and note values', () => {
+    const selectProp = {
+      key: 'category',
+      label: 'Category',
+      type: 'select' as const,
+      options: [
+        { value: 'Work', color: 'blue' },
+        { value: '#Personal', color: 'sage' },
+      ],
+    };
+    const notes = [
+      { ...makeNote({ category: 'Work', tags: ['urgent'] }), id: 'n1.md' },
+      { ...makeNote({ category: 'Personal' }), id: 'n2.md' },
+      { ...makeNote({}), id: 'n3.md' },
+    ];
+
+    const fromSelect = computePropertyTypeConversion(selectProp, 'tags', notes);
+    expect(fromSelect.nextProp.type).toBe('tags');
+    expect(fromSelect.nextProp.options).toEqual([
+      { value: 'Work', color: 'blue' },
+      { value: 'Personal', color: 'sage' },
+    ]);
+    expect(fromSelect.notePatches).toEqual([
+      { noteId: 'n1.md', patch: { tags: ['urgent', 'Work'], category: null } },
+      { noteId: 'n2.md', patch: { tags: ['Personal'], category: null } },
+    ]);
+
+    const multiProp = {
+      key: 'labels',
+      label: 'Labels',
+      type: 'multi_select' as const,
+      options: [{ value: 'Bug', color: 'crimson' }],
+    };
+    const multiNotes = [
+      { ...makeNote({ labels: ['Bug', '#Feature'], tags: ['bug'] }), id: 'm1.md' },
+    ];
+    const fromMulti = computePropertyTypeConversion(multiProp, 'tags', multiNotes);
+    expect(fromMulti.nextProp.type).toBe('tags');
+    expect(fromMulti.notePatches).toEqual([
+      { noteId: 'm1.md', patch: { tags: ['bug', 'Feature'], labels: null } },
+    ]);
+
+    // Converting tags -> select takes first tag and populates options
+    const tagsProp = {
+      key: 'etiketler',
+      label: 'Etiketler',
+      type: 'tags' as const,
+      options: [{ value: 'focus', color: 'plum' }],
+    };
+    const tagNotes = [
+      { ...makeNote({ tags: ['focus', 'deep'] }), id: 'x1.md', tags: ['focus', 'deep'] },
+    ];
+    const toSelect = computePropertyTypeConversion(tagsProp, 'select', tagNotes);
+    expect(toSelect.nextProp.type).toBe('select');
+    expect(toSelect.nextProp.options?.map((o) => o.value)).toEqual(['focus', 'deep']);
+    expect(toSelect.notePatches).toEqual([
+      { noteId: 'x1.md', patch: { etiketler: 'focus' } },
     ]);
   });
 

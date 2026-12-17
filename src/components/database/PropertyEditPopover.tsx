@@ -11,9 +11,12 @@ import type {
   BaseRollupCalculation,
 } from '@shared/types';
 import {
+  computePropertyTypeConversion,
   getBaseSourceFolder,
+  noteMatchesBase,
   resolveRelationTargetBase,
 } from '@shared/baseEngine';
+import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
 import { useDismissable } from '@/hooks/useDismissable';
 import {
@@ -77,6 +80,7 @@ export const EditPropertyFooterButton: React.FC<{
   onClick: (e: React.MouseEvent<HTMLButtonElement>) => void;
 }> = ({ onClick }) => {
   const { locale } = useI18n();
+  const { notes: allNotes, onUpdateNoteFrontmatter } = useWorkspace();
   const isEn = locale === 'en';
   return (
     <div className="border-t border-[var(--vsc-border)] mt-1 pt-1 px-0.5">
@@ -127,6 +131,7 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
   onClose,
 }) => {
   const { locale } = useI18n();
+  const { notes: allNotes, onUpdateNoteFrontmatter } = useWorkspace();
   const isEn = locale === 'en';
   const popRef = useRef<HTMLDivElement | null>(null);
   const [coords, setCoords] = useState<{
@@ -208,8 +213,17 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
       setPickingType(false);
       return;
     }
+    const targetBase =
+      ownerBase ||
+      bases.find((b) => b.properties.some((p) => p.key === prop.key));
+    const affectedNotes = targetBase
+      ? allNotes.filter((n) => noteMatchesBase(n, targetBase))
+      : allNotes;
+    const { nextProp: convertedProp, notePatches } =
+      computePropertyTypeConversion(prop, nextType, affectedNotes);
+
     const nextDef: BasePropertyDef = {
-      ...prop,
+      ...convertedProp,
       type: nextType,
     };
     if (nextType === 'status' && (!nextDef.options || nextDef.options.length === 0)) {
@@ -238,6 +252,9 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
       nextDef.buttonLabel = nextDef.buttonLabel || prop.label;
     }
     onUpdate(nextDef);
+    for (const { noteId, patch } of notePatches) {
+      void onUpdateNoteFrontmatter(noteId, patch);
+    }
     setPickingType(false);
     setTypeQuery('');
   };

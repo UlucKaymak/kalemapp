@@ -2911,3 +2911,192 @@ export function buildNewRecordFromFilters(
     frontmatter,
   };
 }
+
+const BASE_OPTION_COLOR_CYCLE = [
+  'blue',
+  'ochre',
+  'slate',
+  'crimson',
+  'plum',
+  'terracotta',
+  'sage',
+  'pink',
+  'brown',
+];
+
+function deterministicOptionColor(value: string): string {
+  const clean = normalizeTagToken(value).toLowerCase();
+  let hash = 0;
+  for (let i = 0; i < clean.length; i++) {
+    hash = (hash * 31 + clean.charCodeAt(i)) | 0;
+  }
+  return BASE_OPTION_COLOR_CYCLE[Math.abs(hash) % BASE_OPTION_COLOR_CYCLE.length];
+}
+
+export interface PropertyTypeConversionResult {
+  nextProp: BasePropertyDef;
+  notePatches: { noteId: string; patch: Partial<NoteFrontmatter> }[];
+}
+
+/**
+ * Converts a Base property definition to `nextType` and computes frontmatter patches
+ * for affected notes (e.g. converting `select` / `multi_select` values into `tags`,
+ * or `tags` / `multi_select` into `select`).
+ */
+export function computePropertyTypeConversion(
+  prop: BasePropertyDef,
+  nextType: BasePropertyType,
+  notes: NoteSummary[]
+): PropertyTypeConversionResult {
+  const nextProp: BasePropertyDef = {
+    ...prop,
+    type: nextType,
+  };
+  const notePatches: { noteId: string; patch: Partial<NoteFrontmatter> }[] = [];
+
+  if (nextType === prop.type) {
+    return { nextProp, notePatches };
+  }
+
+  // 1. Converting any choice/text property -> `tags`
+  if (nextType === 'tags') {
+    if (prop.options && prop.options.length > 0) {
+      const seenOpts = new Set<string>();
+      const normalizedOpts: BaseOption[] = [];
+      for (const opt of prop.options) {
+        const cleanVal = normalizeTagToken(opt.value);
+        if (!cleanVal) continue;
+        const lower = cleanVal.toLowerCase();
+        if (seenOpts.has(lower)) continue;
+        seenOpts.add(lower);
+        normalizedOpts.push({ value: cleanVal, color: opt.color });
+      }
+      nextProp.options = normalizedOpts;
+    }
+
+    for (const n of notes) {
+      const rawSource = n.frontmatter[prop.key];
+      const sourceVals = toStringList(rawSource)
+        .map(normalizeTagToken)
+        .filter(Boolean);
+      const existingTags = toStringList(n.frontmatter.tags)
+        .map(normalizeTagToken)
+        .filter(Boolean);
+
+      if (prop.key === 'tags') {
+        // Normalize existing frontmatter.tags to clean array if needed
+        const seen = new Set<string>();
+        const cleaned: string[] = [];
+        for (const t of existingTags) {
+          const lower = t.toLowerCase();
+          if (!seen.has(lower)) {
+            seen.add(lower);
+            cleaned.push(t);
+          }
+        }
+        const prevArr = Array.isArray(rawSource)
+          ? rawSource.map(String)
+          : typeof rawSource === 'string'
+            ? [rawSource]
+            : [];
+        if (
+          cleaned.length !== prevArr.length ||
+          cleaned.some((v, idx) => v !== prevArr[idx])
+        ) {
+          notePatches.push({
+            noteId: n.id,
+            patch: { tags: cleaned },
+          });
+        }
+        continue;
+      }
+
+      if (sourceVals.length === 0 && rawSource === undefined) continue;
+
+      const patch: Partial<NoteFrontmatter> = {};
+      if (sourceVals.length > 0) {
+        const seen = new Set<string>();
+        const merged: string[] = [];
+        for (const t of [...existingTags, ...sourceVals]) {
+          const lower = t.toLowerCase();
+          if (!seen.has(lower)) {
+            seen.add(lower);
+            merged.push(t);
+          }
+        }
+        patch.tags = merged;
+      }
+      if (rawSource !== undefined) {
+        patch[prop.key] = null;
+      }
+      if (Object.keys(patch).length > 0) {
+        notePatches.push({ noteId: n.id, patch });
+      }
+    }
+
+    return { nextProp, notePatches };
+  }
+
+  // 2. Converting `tags` -> `multi_select` or `select`
+  if (prop.type === 'tags' && (nextType === 'multi_select' || nextType === 'select')) {
+    const mergedOpts: BaseOption[] = [...(prop.options || [])];
+    const seenOpts = new Set(mergedOpts.map((o) => o.value.toLowerCase()));
+
+    for (const n of notes) {
+      const noteTags = (n.tags || []).map(normalizeTagToken).filter(Boolean);
+      for (const t of noteTags) {
+        const lower = t.toLowerCase();
+        if (!seenOpts.has(lower)) {
+          seenOpts.add(lower);
+          mergedOpts.push({ value: t, color: deterministicOptionColor(t) });
+        }
+      }
+
+      if (nextType === 'multi_select') {
+        if (prop.key !== 'tags' && noteTags.length > 0 && n.frontmatter[prop.key] === undefined) {
+          notePatches.push({ noteId: n.id, patch: { [prop.key]: noteTags } });
+        }
+      } else {
+        // nextType === 'select'
+        const first = noteTags[0] ?? null;
+        if (first !== null || n.frontmatter[prop.key] !== undefined) {
+          if (n.frontmatter[prop.key] !== first) {
+            notePatches.push({ noteId: n.id, patch: { [prop.key]: first } });
+          }
+        }
+      }
+    }
+
+    if (mergedOpts.length > 0) {
+      nextProp.options = mergedOpts;
+    }
+    return { nextProp, notePatches };
+  }
+
+  // 3. Converting `select` <-> `multi_select`
+  if (prop.type === 'select' && nextType === 'multi_select') {
+    for (const n of notes) {
+      const raw = n.frontmatter[prop.key];
+      if (typeof raw === 'string' && raw.trim()) {
+        notePatches.push({ noteId: n.id, patch: { [prop.key]: [raw.trim()] } });
+      }
+    }
+    return { nextProp, notePatches };
+  }
+
+  if (prop.type === 'multi_select' && nextType === 'select') {
+    for (const n of notes) {
+      const raw = n.frontmatter[prop.key];
+      if (Array.isArray(raw)) {
+        const list = toStringList(raw);
+        notePatches.push({
+          noteId: n.id,
+          patch: { [prop.key]: list[0] ?? null },
+        });
+      }
+    }
+    return { nextProp, notePatches };
+  }
+
+  return { nextProp, notePatches };
+}
