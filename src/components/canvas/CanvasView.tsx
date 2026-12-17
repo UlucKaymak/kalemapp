@@ -1218,38 +1218,55 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const handleApplyAutoLayout = useCallback(
     (patch?: Partial<AutoLayoutOptions>) => {
       if (readOnly || selectedNodeIds.length === 0) return;
-      const nextAutoSize =
-        patch?.autoSizeItems !== undefined
-          ? patch.autoSizeItems
-          : patch?.fitFrame === true
-            ? false
-            : autoLayoutConfig.autoSizeItems;
-      const nextFitFrame =
-        patch?.fitFrame !== undefined
-          ? patch.fitFrame
-          : patch?.autoSizeItems === true
-            ? false
-            : autoLayoutConfig.fitFrame;
-      const nextCfg: AutoLayoutOptions = {
-        direction: patch?.direction ?? autoLayoutConfig.direction,
-        gap: patch?.gap ?? autoLayoutConfig.gap,
-        align: patch?.align ?? autoLayoutConfig.align,
-        padding: patch?.padding ?? autoLayoutConfig.padding,
-        fitFrame: nextFitFrame,
-        autoSizeItems: nextAutoSize,
-      };
-      setAutoLayoutConfig({
-        direction: nextCfg.direction,
-        gap: nextCfg.gap,
-        align: nextCfg.align ?? 'start',
-        padding: nextCfg.padding ?? 24,
-        fitFrame: nextCfg.fitFrame ?? true,
-        autoSizeItems: Boolean(nextCfg.autoSizeItems),
+      commitData((prev) => {
+        const hostFrame =
+          selectedNodeIds.length === 1
+            ? prev.nodes.find(
+                (n) => n.id === selectedNodeIds[0] && n.type === 'group'
+              )
+            : undefined;
+        const base = hostFrame?.layout;
+        const nextAutoSize =
+          patch?.autoSizeItems !== undefined
+            ? patch.autoSizeItems
+            : patch?.fitFrame === true
+              ? false
+              : autoLayoutConfig.autoSizeItems;
+        const nextFitFrame =
+          patch?.fitFrame !== undefined
+            ? patch.fitFrame
+            : patch?.autoSizeItems === true
+              ? false
+              : base?.fitFrame ?? autoLayoutConfig.fitFrame;
+        const nextCfg: AutoLayoutOptions = {
+          mode: patch?.mode ?? base?.mode ?? 'flex',
+          direction: patch?.direction ?? base?.direction ?? autoLayoutConfig.direction,
+          gap: patch?.gap ?? base?.gap ?? autoLayoutConfig.gap,
+          align: patch?.align ?? base?.align ?? autoLayoutConfig.align,
+          justify: patch?.justify ?? base?.justify,
+          wrap: patch?.wrap ?? base?.wrap,
+          columns: patch?.columns ?? base?.columns,
+          columnGap: patch?.columnGap ?? base?.columnGap,
+          rowGap: patch?.rowGap ?? base?.rowGap,
+          padding: patch?.padding ?? base?.padding ?? autoLayoutConfig.padding,
+          fitFrame: nextFitFrame,
+          autoSizeItems: nextAutoSize,
+        };
+        return {
+          ...prev,
+          nodes: applyAutoLayout(prev.nodes, selectedNodeIds, nextCfg),
+        };
       });
-      commitData((prev) => ({
-        ...prev,
-        nodes: applyAutoLayout(prev.nodes, selectedNodeIds, nextCfg),
-      }));
+      if (patch?.direction || patch?.gap !== undefined || patch?.align || patch?.padding !== undefined || patch?.fitFrame !== undefined || patch?.autoSizeItems !== undefined) {
+        setAutoLayoutConfig((prev) => ({
+          direction: patch?.direction ?? prev.direction,
+          gap: patch?.gap ?? prev.gap,
+          align: patch?.align ?? prev.align,
+          padding: patch?.padding ?? prev.padding,
+          fitFrame: patch?.fitFrame ?? prev.fitFrame,
+          autoSizeItems: patch?.autoSizeItems ?? prev.autoSizeItems,
+        }));
+      }
     },
     [readOnly, selectedNodeIds, autoLayoutConfig, commitData]
   );

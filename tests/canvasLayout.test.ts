@@ -336,4 +336,62 @@ describe('Canvas Layout Engine (Align, Distribute, Tidy Up, Array, Smart Guides)
     expect(getStrokeIdsInsideGroups([grp, nonGrp], strokes, ['grp'])).toEqual(['s-in']);
     expect(getStrokeIdsInsideGroups([grp, nonGrp], strokes, ['card'])).toEqual([]);
   });
+
+  it('centers and end-aligns items relative to fixed Frame bounds when fitFrame is false', () => {
+    const frame: CanvasNode = {
+      id: 'frm',
+      type: 'group',
+      x: 0,
+      y: 0,
+      width: 500,
+      height: 400,
+    };
+    const c1 = makeNode('c1', 40, 40, 100, 60);
+    const c2 = makeNode('c2', 40, 120, 140, 60);
+
+    // innerW = 500 - 40 = 460; c1 centered at x = 20 + (460 - 100) / 2 = 200
+    const centered = applyAutoLayout([frame, c1, c2], ['frm'], {
+      direction: 'vertical',
+      gap: 16,
+      padding: 20,
+      align: 'center',
+      fitFrame: false,
+    });
+    const map = new Map(centered.map((n) => [n.id, n]));
+    expect(map.get('c1')).toMatchObject({ x: 200, y: 20 });
+    expect(map.get('c2')).toMatchObject({ x: 180, y: 96 });
+    expect(map.get('frm')).toMatchObject({ width: 500, height: 400 });
+  });
+
+  it('wraps flex items across lines and hugs frame height when wrap + fitFrame are enabled', () => {
+    const frame: CanvasNode = {
+      id: 'frm',
+      type: 'group',
+      x: 0,
+      y: 0,
+      width: 300,
+      height: 400,
+    };
+    const c1 = makeNode('c1', 20, 20, 120, 50);
+    const c2 = makeNode('c2', 160, 20, 120, 70);
+    const c3 = makeNode('c3', 20, 110, 120, 60);
+
+    // innerW = 300 - 40 = 260; row 1 fits c1+10+c2 = 250 <= 260 (lineCross=70); row 2 has c3 (lineCross=60)
+    // totalHeight = 70 + 10 + 60 + 40 = 180
+    const wrapped = applyAutoLayout([frame, c1, c2, c3], ['frm'], {
+      direction: 'horizontal',
+      wrap: true,
+      gap: 10,
+      columnGap: 10,
+      rowGap: 10,
+      padding: 20,
+      align: 'center',
+      fitFrame: true,
+    });
+    const map = new Map(wrapped.map((n) => [n.id, n]));
+    expect(map.get('c1')).toMatchObject({ x: 20, y: 30 }); // centered vertically in 70px line
+    expect(map.get('c2')).toMatchObject({ x: 150, y: 20 });
+    expect(map.get('c3')).toMatchObject({ x: 20, y: 100 });
+    expect(map.get('frm')).toMatchObject({ width: 300, height: 180 });
+  });
 });

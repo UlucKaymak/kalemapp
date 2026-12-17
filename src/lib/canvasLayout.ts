@@ -500,14 +500,23 @@ export function applyAutoLayout(
   const items = hostGroup ? getDirectGroupChildren(nodes, hostGroup) : selected;
   if (items.length === 0) return nodes;
 
-  // Sort items naturally along reading / layout order
-  const ordered = [...items].sort((a, b) =>
-    mode === 'grid'
-      ? a.y - b.y || a.x - b.x || a.id.localeCompare(b.id)
-      : direction === 'vertical'
-        ? a.y - b.y || a.x - b.x || a.id.localeCompare(b.id)
-        : a.x - b.x || a.y - b.y || a.id.localeCompare(b.id)
-  );
+  // Sort items deterministically along natural reading/layout order with row/col tolerance
+  const ordered = [...items].sort((a, b) => {
+    if (mode === 'grid' || (wrap && direction === 'horizontal')) {
+      const rowTol = Math.min(a.height, b.height) * 0.4;
+      if (Math.abs(a.y - b.y) > rowTol) return a.y - b.y;
+      return a.x - b.x || a.id.localeCompare(b.id);
+    }
+    if (wrap && direction === 'vertical') {
+      const colTol = Math.min(a.width, b.width) * 0.4;
+      if (Math.abs(a.x - b.x) > colTol) return a.x - b.x;
+      return a.y - b.y || a.id.localeCompare(b.id);
+    }
+    if (direction === 'vertical') {
+      return a.y - b.y || a.x - b.x || a.id.localeCompare(b.id);
+    }
+    return a.x - b.x || a.y - b.y || a.id.localeCompare(b.id);
+  });
 
   const maxW = Math.max(...ordered.map((n) => n.width));
   const maxH = Math.max(...ordered.map((n) => n.height));
@@ -553,7 +562,6 @@ export function applyAutoLayout(
       rowHeights[r] = Math.max(rowHeights[r], ordered[idx].height);
     }
 
-    // If not fitting frame and stretching, distribute available inner width evenly across columns
     if (hostGroup && !fitFrame && align === 'stretch') {
       const totalColGap = columnGap * Math.max(0, numCols - 1);
       const evenW = Math.max(40, Math.floor((frameInnerW - totalColGap) / numCols));
@@ -605,58 +613,117 @@ export function applyAutoLayout(
         height: Math.max(48, Math.round(totalGridH + padTop + padBottom)),
       };
     }
-  } else if (wrap && hostGroup && !fitFrame && !autoSizeItems) {
-    // Penpot Flex Wrap: wrap items across rows (horizontal) or columns (vertical) within frame bounds
-    if (direction === 'horizontal') {
-      let cursorX = originX;
-      let cursorY = originY;
-      let lineMaxH = 0;
-      const maxRight = originX + frameInnerW;
-      for (const n of ordered) {
-        if (cursorX > originX && cursorX + n.width > maxRight + 1) {
-          cursorX = originX;
-          cursorY += lineMaxH + rowGap;
-          lineMaxH = 0;
-        }
-        updates.set(n.id, {
-          x: Math.round(cursorX),
-          y: Math.round(cursorY),
-          width: n.width,
-          height: n.height,
-        });
-        cursorX += n.width + columnGap;
-        lineMaxH = Math.max(lineMaxH, n.height);
-      }
-    } else {
-      let cursorX = originX;
-      let cursorY = originY;
-      let colMaxW = 0;
-      const maxBottom = originY + frameInnerH;
-      for (const n of ordered) {
-        if (cursorY > originY && cursorY + n.height > maxBottom + 1) {
-          cursorY = originY;
-          cursorX += colMaxW + columnGap;
-          colMaxW = 0;
-        }
-        updates.set(n.id, {
-          x: Math.round(cursorX),
-          y: Math.round(cursorY),
-          width: n.width,
-          height: n.height,
-        });
-        cursorY += n.height + rowGap;
-        colMaxW = Math.max(colMaxW, n.width);
+  } else if (wrap && hostGroup && !autoSizeItems) {
+    // Flex Wrap: partition items into lines within frame bounds, applying justify + align per line
+    const isHoriz = direction === 'horizontal';
+    const maxMainSpan = isHoriz ? frameInnerW : frameInnerH;
+    const mainGap = isHoriz ? columnGap : rowGap;
+    const crossGap = isHoriz ? rowGap : columnGap;
+
+    const lines: CanvasNode[][] = [];
+    let currentLine: CanvasNode[] = [];
+    let currentMain = 0;
+
+    for (const n of ordered) {
+      const itemMain = isHoriz ? n.width : n.height;
+      const nextMain =
+        currentLine.length === 0 ? itemMain : currentMain + mainGap + itemMain;
+      if (currentLine.length > 0 && nextMain > maxMainSpan + 1) {
+        lines.push(currentLine);
+        currentLine = [n];
+        currentMain = itemMain;
+      } else {
+        currentLine.push(n);
+        currentMain = nextMain;
       }
     }
+    if (currentLine.length > 0) lines.push(currentLine);
+
+    let crossCursor = isHoriz ? originY : originX;
+    let totalCrossSpan = 0;
+    let maxLineMainSpan = 0;
+
+    for (let li = 0; li < lines.length; li++) {
+      const line = lines[li];
+      const lineCross = Math.max(
+        ...line.map((n) => (isHoriz ? n.height : n.width))
+      );
+      const lineItemsMain = line.reduce(
+        (acc, n) => acc + (isHoriz ? n.width : n.height),
+        0
+      );
+      const lineMinSpan = lineItemsMain + mainGap * Math.max(0, line.length - 1);
+      maxLineMainSpan = Math.max(maxLineMainSpan, lineMinSpan);
+
+      const freeMain = Math.max(0, maxMainSpan - lineMinSpan);
+      let effGap = mainGap;
+      let startOffset = 0;
+      if (freeMain > 0) {
+        if (justify === 'center') {
+          startOffset = freeMain / 2;
+        } else if (justify === 'end') {
+          startOffset = freeMain;
+        } else if (justify === 'space-between' && line.length > 1) {
+          effGap = (maxMainSpan - lineItemsMain) / (line.length - 1);
+        } else if (justify === 'space-around' && line.length > 0) {
+          const slot = (maxMainSpan - lineItemsMain) / line.length;
+          startOffset = slot / 2;
+          effGap = slot;
+        }
+      }
+
+      let mainCursor = (isHoriz ? originX : originY) + startOffset;
+      for (const n of line) {
+        const itemCross = align === 'stretch' ? lineCross : isHoriz ? n.height : n.width;
+        let crossPos = crossCursor;
+        if (align === 'center') {
+          crossPos += (lineCross - itemCross) / 2;
+        } else if (align === 'end') {
+          crossPos += lineCross - itemCross;
+        }
+        if (isHoriz) {
+          updates.set(n.id, {
+            x: Math.round(mainCursor),
+            y: Math.round(crossPos),
+            width: Math.round(n.width),
+            height: Math.round(itemCross),
+          });
+          mainCursor += n.width + effGap;
+        } else {
+          updates.set(n.id, {
+            x: Math.round(crossPos),
+            y: Math.round(mainCursor),
+            width: Math.round(itemCross),
+            height: Math.round(n.height),
+          });
+          mainCursor += n.height + effGap;
+        }
+      }
+
+      crossCursor += lineCross + crossGap;
+      totalCrossSpan += lineCross + (li > 0 ? crossGap : 0);
+    }
+
+    if (fitFrame) {
+      groupUpdate = isHoriz
+        ? {
+            width: Math.max(hostGroup.width, Math.round(maxLineMainSpan + padX * 2)),
+            height: Math.max(48, Math.round(totalCrossSpan + padTop + padBottom)),
+          }
+        : {
+            width: Math.max(80, Math.round(totalCrossSpan + padX * 2)),
+            height: Math.max(hostGroup.height, Math.round(maxLineMainSpan + padTop + padBottom)),
+          };
+    }
   } else {
-    // Standard Penpot Flex (no-wrap) with justify-content & align-items
-    const crossSpan =
-      direction === 'vertical'
-        ? hostGroup && (autoSizeItems || (!fitFrame && align === 'stretch'))
+    // Standard Flex (no-wrap) with justify-content & align-items
+    const containerCross =
+      hostGroup && !fitFrame
+        ? direction === 'vertical'
           ? frameInnerW
-          : maxW
-        : hostGroup && (autoSizeItems || (!fitFrame && align === 'stretch'))
-          ? frameInnerH
+          : frameInnerH
+        : direction === 'vertical'
+          ? maxW
           : maxH;
 
     const totalGapSpan = gap * Math.max(0, ordered.length - 1);
@@ -703,7 +770,7 @@ export function applyAutoLayout(
       if (direction === 'vertical') {
         const nextW =
           (hostGroup && autoSizeItems) || align === 'stretch'
-            ? Math.round(crossSpan)
+            ? Math.round(containerCross)
             : n.width;
         const nextH =
           hostGroup && autoSizeItems
@@ -712,9 +779,9 @@ export function applyAutoLayout(
         let nextX = originX;
         if (!(hostGroup && autoSizeItems)) {
           if (align === 'center') {
-            nextX = Math.round(originX + (crossSpan - nextW) / 2);
+            nextX = Math.round(originX + (containerCross - nextW) / 2);
           } else if (align === 'end') {
-            nextX = Math.round(originX + (crossSpan - nextW));
+            nextX = Math.round(originX + (containerCross - nextW));
           }
         }
         updates.set(n.id, {
@@ -732,14 +799,14 @@ export function applyAutoLayout(
             : n.width;
         const nextH =
           (hostGroup && autoSizeItems) || align === 'stretch'
-            ? Math.round(crossSpan)
+            ? Math.round(containerCross)
             : n.height;
         let nextY = originY;
         if (!(hostGroup && autoSizeItems)) {
           if (align === 'center') {
-            nextY = Math.round(originY + (crossSpan - nextH) / 2);
+            nextY = Math.round(originY + (containerCross - nextH) / 2);
           } else if (align === 'end') {
-            nextY = Math.round(originY + (crossSpan - nextH));
+            nextY = Math.round(originY + (containerCross - nextH));
           }
         }
         updates.set(n.id, {
@@ -756,13 +823,13 @@ export function applyAutoLayout(
     if (hostGroup && fitFrame) {
       if (direction === 'vertical') {
         groupUpdate = {
-          width: Math.max(80, Math.round(crossSpan + padX * 2)),
+          width: Math.max(80, Math.round(containerCross + padX * 2)),
           height: Math.max(48, Math.round(totalMain + padTop + padBottom)),
         };
       } else {
         groupUpdate = {
           width: Math.max(80, Math.round(totalMain + padX * 2)),
-          height: Math.max(48, Math.round(crossSpan + padTop + padBottom)),
+          height: Math.max(48, Math.round(containerCross + padTop + padBottom)),
         };
       }
     }

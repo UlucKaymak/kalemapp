@@ -1631,6 +1631,15 @@ const CanvasInspectorBody: React.FC<{
         }
       : null;
 
+  const hasActiveLayout = Boolean(singleSelected?.type === 'group' && singleSelected.layout);
+
+  const clearSingleGroupLayout = () => {
+    if (!canEdit || !singleSelected || singleSelected.type !== 'group') return;
+    onUpdateNodes((prev) =>
+      prev.map((n) => (n.id === singleSelected.id ? { ...n, layout: undefined } : n))
+    );
+  };
+
   const updateSingleGroupLayout = (
     patch: Partial<{
       mode: CanvasLayoutMode;
@@ -1843,9 +1852,20 @@ const CanvasInspectorBody: React.FC<{
                         <div className="flex items-center rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-0.5">
                           <button
                             type="button"
+                            onClick={clearSingleGroupLayout}
+                            className={`px-1.5 py-0.5 rounded text-[10px] cursor-pointer ${
+                              !hasActiveLayout
+                                ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                                : 'text-[var(--text-muted)]'
+                            }`}
+                          >
+                            {isEn ? 'Off' : 'Yok'}
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => updateSingleGroupLayout({ mode: 'flex' })}
                             className={`px-1.5 py-0.5 rounded text-[10px] cursor-pointer ${
-                              singleGroupLayout.mode === 'flex'
+                              hasActiveLayout && singleGroupLayout.mode === 'flex'
                                 ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
                                 : 'text-[var(--text-muted)]'
                             }`}
@@ -1856,7 +1876,7 @@ const CanvasInspectorBody: React.FC<{
                             type="button"
                             onClick={() => updateSingleGroupLayout({ mode: 'grid' })}
                             className={`px-1.5 py-0.5 rounded text-[10px] cursor-pointer inline-flex items-center gap-0.5 ${
-                              singleGroupLayout.mode === 'grid'
+                              hasActiveLayout && singleGroupLayout.mode === 'grid'
                                 ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
                                 : 'text-[var(--text-muted)]'
                             }`}
@@ -1867,7 +1887,13 @@ const CanvasInspectorBody: React.FC<{
                         </div>
                       </div>
 
-                      {singleGroupLayout.mode === 'flex' ? (
+                      {!hasActiveLayout ? (
+                        <div className="text-[10.5px] text-[var(--text-muted)]">
+                          {isEn
+                            ? 'Select Flex or Grid to arrange frame items automatically.'
+                            : 'Çerçeve öğelerini otomatik dizmek için Flex veya Grid seçin.'}
+                        </div>
+                      ) : singleGroupLayout.mode === 'flex' ? (
                         <>
                           <div className="grid grid-cols-3 gap-1">
                             <button
@@ -1899,7 +1925,6 @@ const CanvasInspectorBody: React.FC<{
                               onClick={() =>
                                 updateSingleGroupLayout({
                                   wrap: !singleGroupLayout.wrap,
-                                  fitFrame: singleGroupLayout.wrap ? singleGroupLayout.fitFrame : false,
                                 })
                               }
                               className={`py-1 px-1.5 rounded border text-[10.5px] cursor-pointer transition ${
@@ -2074,19 +2099,21 @@ const CanvasInspectorBody: React.FC<{
                         </>
                       )}
 
-                      <label className="flex items-center gap-1.5 text-[10.5px] text-[var(--text-secondary)] cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={singleGroupLayout.fitFrame}
-                          onChange={(e) =>
-                            updateSingleGroupLayout({ fitFrame: e.target.checked })
-                          }
-                          className="accent-[var(--accent)]"
-                        />
-                        <span>
-                          {isEn ? 'Hug contents (fit frame)' : 'İçeriğe sar (çerçeveyi sığdır)'}
-                        </span>
-                      </label>
+                      {hasActiveLayout && (
+                        <label className="flex items-center gap-1.5 text-[10.5px] text-[var(--text-secondary)] cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={singleGroupLayout.fitFrame}
+                            onChange={(e) =>
+                              updateSingleGroupLayout({ fitFrame: e.target.checked })
+                            }
+                            className="accent-[var(--accent)]"
+                          />
+                          <span>
+                            {isEn ? 'Hug contents (fit frame)' : 'İçeriğe sar (çerçeveyi sığdır)'}
+                          </span>
+                        </label>
+                      )}
                     </div>
                   )}
                 </>
