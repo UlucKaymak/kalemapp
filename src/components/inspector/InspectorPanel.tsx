@@ -1856,7 +1856,7 @@ const CanvasInspectorBody: React.FC<{
                     <div className="pt-2 border-t border-[var(--vsc-border)] space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                          {isEn ? 'Penpot Layout' : 'Düzen (Layout)'}
+                          {isEn ? 'Layout' : 'Düzen (Layout)'}
                         </span>
                         <div className="flex items-center rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-0.5">
                           <button
