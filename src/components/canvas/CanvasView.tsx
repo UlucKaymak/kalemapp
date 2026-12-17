@@ -882,14 +882,18 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const deleteSelection = useCallback(() => {
     if (readOnly) return;
     if (selectedNodeIds.length > 0) {
-      const dropSet = new Set(selectedNodeIds);
-      commitData((prev) => ({
-        ...prev,
-        nodes: prev.nodes.filter((n) => !dropSet.has(n.id)),
-        edges: prev.edges.filter(
-          (e) => !dropSet.has(e.fromNode) && !dropSet.has(e.toNode)
-        ),
-      }));
+      commitData((prev) => {
+        const dropSet = new Set(
+          expandIdsWithGroupChildren(prev.nodes, selectedNodeIds)
+        );
+        return {
+          ...prev,
+          nodes: prev.nodes.filter((n) => !dropSet.has(n.id)),
+          edges: prev.edges.filter(
+            (e) => !dropSet.has(e.fromNode) && !dropSet.has(e.toNode)
+          ),
+        };
+      });
       setSelectedNodeIds([]);
       setEditingNodeId(null);
       smartDupRef.current = null;
@@ -901,7 +905,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       setSelectedEdgeId(null);
       setEditingEdgeId(null);
     }
-  }, [readOnly, selectedNodeIds, selectedEdgeId, commitData]);
+  }, [readOnly, selectedNodeIds, selectedEdgeId, expandIdsWithGroupChildren, commitData]);
 
   const duplicateSelection = useCallback(() => {
     if (readOnly || selectedNodeIds.length === 0) return;
