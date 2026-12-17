@@ -318,7 +318,21 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const [prototypeMode, setPrototypeMode] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchMatchIdx, setSearchMatchIdx] = useState(0);
-  const [miniMapOpen, setMiniMapOpen] = useState(true);
+  const [miniMapOpen, setMiniMapOpen] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('kalemlique-canvas-minimap-open');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('kalemlique-canvas-minimap-open', String(miniMapOpen));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [miniMapOpen]);
   const [viewportWidth, setViewportWidth] = useState(1200);
   useEffect(() => {
     const el = viewportRef.current;
