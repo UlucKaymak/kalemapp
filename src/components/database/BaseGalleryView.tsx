@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   BaseConfig,
   BaseOption,
@@ -105,18 +105,50 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
   const showPageIcon = activeView?.showPageIcon !== false;
   const wrapTitle = activeView?.wrapTitle !== false;
 
-  const minColWidth =
+  const minColPx =
     cardSize === 'small'
       ? inline
-        ? '155px'
-        : '175px'
+        ? 155
+        : 175
       : cardSize === 'large'
         ? inline
-          ? '280px'
-          : '320px'
+          ? 280
+          : 320
         : inline
-          ? '205px'
-          : '235px';
+          ? 205
+          : 235;
+  const minColWidth = `${minColPx}px`;
+
+  const galleryContainerRef = useRef<HTMLDivElement | null>(null);
+  const [containerWidth, setContainerWidth] = useState(960);
+
+  useEffect(() => {
+    const el = galleryContainerRef.current;
+    if (!el) return;
+    const update = () => {
+      if (el.clientWidth > 0) setContainerWidth(el.clientWidth);
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isMasonry, records.length]);
+
+  const masonryColumns = useMemo(() => {
+    if (!isMasonry || records.length === 0) return [];
+    const gapPx = inline ? 10 : 14;
+    const maxCols = Math.max(
+      1,
+      Math.floor((containerWidth + gapPx) / (minColPx + gapPx))
+    );
+    const colCount = Math.max(1, Math.min(records.length, maxCols));
+    const cols: NoteSummary[][] = Array.from({ length: colCount }, () => []);
+    records.forEach((rec, idx) => {
+      cols[idx % colCount].push(rec);
+    });
+    return cols;
+  }, [isMasonry, records, containerWidth, minColPx, inline]);
 
   const placeholderCoverHeight =
     cardSize === 'small'
@@ -186,55 +218,56 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
         </div>
       ) : (
         <div
+          ref={galleryContainerRef}
           style={
             isMasonry
-              ? {
-                  columnWidth: minColWidth,
-                  columnGap: inline ? '10px' : '14px',
-                }
+              ? undefined
               : {
-                  gridTemplateColumns: `repeat(auto-fill, minmax(${minColWidth}, 1fr))`,
+                  gridTemplateColumns: `repeat(auto-fit, minmax(${minColWidth}, 1fr))`,
                 }
           }
-          className={isMasonry ? '' : `grid ${inline ? 'gap-2.5' : 'gap-4'}`}
+          className={
+            isMasonry
+              ? `flex items-start ${inline ? 'gap-2.5' : 'gap-3.5'}`
+              : `grid ${inline ? 'gap-2.5' : 'gap-4'}`
+          }
         >
-          {records.map((card) => {
-            const coverVal = String(card.cover || card.frontmatter.cover || '').trim();
-            const isImgCover =
-              Boolean(coverVal) &&
-              (coverVal.includes('/') ||
-                coverVal.startsWith('http') ||
-                coverVal.startsWith('data:'));
-            const isEditingCard = canRenameRecord && activeEditingId === card.id;
-            const displayProps = visibleProps.filter((p) => hasDisplayValue(card, p));
+          {(() => {
+            const renderCard = (card: NoteSummary) => {
+              const coverVal = String(card.cover || card.frontmatter.cover || '').trim();
+              const isImgCover =
+                Boolean(coverVal) &&
+                (coverVal.includes('/') ||
+                  coverVal.startsWith('http') ||
+                  coverVal.startsWith('data:'));
+              const isEditingCard = canRenameRecord && activeEditingId === card.id;
+              const displayProps = visibleProps.filter((p) => hasDisplayValue(card, p));
 
-            return (
-              <div
-                key={card.id}
-                data-inline-base-record-id={card.id}
-                data-inline-base-record-kind="card"
-                onClick={(e) => {
-                  if (isEditingCard) return;
-                  onOpenRecord(card.id, e);
-                }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setRecordMenuTarget({
-                    record: card,
-                    x: e.clientX,
-                    y: e.clientY,
-                  });
-                }}
-                className={`${
-                  isMasonry ? `break-inside-avoid ${inline ? 'mb-2.5' : 'mb-3.5'}` : ''
-                } rounded-md border bg-[var(--vsc-elevated)] overflow-hidden hover:border-[var(--accent)] transition cursor-pointer group/card flex flex-col relative ${
-                  recordMenuTarget?.record.id === card.id
-                    ? 'border-[var(--accent)]'
-                    : 'border-[var(--vsc-border)]'
-                }`}
-                style={{ boxShadow: 'var(--shadow-sm)' }}
-              >
+              return (
+                <div
+                  key={card.id}
+                  data-inline-base-record-id={card.id}
+                  data-inline-base-record-kind="card"
+                  onClick={(e) => {
+                    if (isEditingCard) return;
+                    onOpenRecord(card.id, e);
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setRecordMenuTarget({
+                      record: card,
+                      x: e.clientX,
+                      y: e.clientY,
+                    });
+                  }}
+                  className={`rounded-md border bg-[var(--vsc-elevated)] overflow-hidden hover:border-[var(--accent)] transition cursor-pointer group/card flex flex-col relative ${
+                    recordMenuTarget?.record.id === card.id
+                      ? 'border-[var(--accent)]'
+                      : 'border-[var(--vsc-border)]'
+                  }`}
+                  style={{ boxShadow: 'var(--shadow-sm)' }}
+                >
                 {showCardCover && (
                   <div
                     className={`w-full relative overflow-hidden flex items-center justify-center ${
@@ -388,9 +421,22 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
                     </div>
                   )}
                 </div>
-              </div>
-            );
-          })}
+                </div>
+              );
+            };
+            return isMasonry
+              ? masonryColumns.map((col, colIdx) => (
+                  <div
+                    key={colIdx}
+                    className={`flex-1 min-w-0 flex flex-col ${
+                      inline ? 'gap-2.5' : 'gap-3.5'
+                    }`}
+                  >
+                    {col.map(renderCard)}
+                  </div>
+                ))
+              : records.map(renderCard);
+          })()}
         </div>
       )}
 
