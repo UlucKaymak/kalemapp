@@ -4097,6 +4097,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         isEditing={isEditing}
                         centered={isShape}
                         autoGrow={isEditing && isPlainText}
+                        searchHighlight={searchOpen ? searchQuery : ''}
                         placeholder={
                           node.sticky
                             ? isEn

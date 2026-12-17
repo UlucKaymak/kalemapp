@@ -93,6 +93,7 @@ interface CanvasRichTextProps {
   centered?: boolean;
   autoGrow?: boolean;
   placeholder?: string;
+  searchHighlight?: string;
   onChange: (nextMarkdown: string) => void;
   onContentHeightChange?: (height: number) => void;
   onExitEdit: () => void;
@@ -1097,12 +1098,30 @@ function highlightInlineTagsInHtml(html: string): string {
     .join('');
 }
 
+function highlightSearchInHtml(html: string, query: string): string {
+  const needle = query.trim();
+  if (!needle) return html;
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`(${escaped})`, 'gi');
+  const parts = html.split(/(<[^>]+>)/g);
+  return parts
+    .map((part) => {
+      if (part.startsWith('<')) return part;
+      return part.replace(
+        re,
+        '<mark class="bg-amber-300/65 dark:bg-amber-400/40 text-inherit rounded-[2px] px-[1px]">$1</mark>'
+      );
+    })
+    .join('');
+}
+
 export const CanvasRichText: React.FC<CanvasRichTextProps> = ({
   value,
   isEditing,
   centered = false,
   autoGrow = false,
   placeholder,
+  searchHighlight = '',
   onChange,
   onContentHeightChange,
   onExitEdit,
@@ -1114,10 +1133,13 @@ export const CanvasRichText: React.FC<CanvasRichTextProps> = ({
   const isEn = locale === 'en';
   const effectivePlaceholder = placeholder ?? (isEn ? 'Write text...' : 'Metin yaz...');
 
-  const renderedHtml = useMemo(
-    () => (value && value.trim() ? highlightInlineTagsInHtml(markdownToHtml(value)) : ''),
-    [value]
-  );
+  const renderedHtml = useMemo(() => {
+    if (!value || !value.trim()) return '';
+    const tagged = highlightInlineTagsInHtml(markdownToHtml(value));
+    return searchHighlight.trim()
+      ? highlightSearchInHtml(tagged, searchHighlight)
+      : tagged;
+  }, [value, searchHighlight]);
 
   if (isEditing) {
     return (
