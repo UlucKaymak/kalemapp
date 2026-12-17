@@ -5066,436 +5066,78 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   </>
                 )}
 
-                {/* Multi-Select Arrange Tools: Align, Distribute, Tidy Up */}
-                {selectedNodes.length >= 2 && (
-                  <>
-                    <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
+                {/* Simple Top-Bar Arrange Tools: Vertical/Horizontal & Match Width/Height */}
+                {(autoLayoutMeta.enabled || selectedNodes.length >= 2) && (
+                  <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
+                )}
 
-                    {/* Align & Match Size ViewportPopover Trigger */}
+                {autoLayoutMeta.enabled && (
+                  <>
                     <button
-                      ref={alignBtnRef}
                       type="button"
                       onClick={() =>
-                        setToolbarPopover((curr) => (curr === 'align' ? null : 'align'))
+                        handleApplyAutoLayout({ direction: 'vertical' })
                       }
-                      className={`inline-flex items-center gap-0.5 px-1.5 py-1 rounded transition cursor-pointer outline-none ${
-                        toolbarPopover === 'align'
+                      className={`p-1 rounded transition cursor-pointer outline-none ${
+                        autoLayoutConfig.direction === 'vertical'
                           ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
                       }`}
-                      title={isEn ? 'Align & Match Size' : 'Hizala & Boyut Eşitle'}
-                    >
-                      <AlignStartVertical size={13} />
-                      <ChevronDown size={10} />
-                    </button>
-
-                    {toolbarPopover === 'align' && (
-                      <ViewportPopover
-                        anchorEl={alignBtnRef.current}
-                        width={228}
-                        zIndex={260}
-                        onClose={() => setToolbarPopover(null)}
-                        className="p-2 space-y-2"
-                      >
-                        <div>
-                          <div className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)] px-1 mb-1">
-                            {isEn ? 'Align' : 'Hizala'}
-                          </div>
-                          <div className="grid grid-cols-6 gap-0.5">
-                            {(
-                              [
-                                { id: 'left' as const, label: isEn ? 'Align left' : 'Sola hizala', Icon: AlignStartVertical },
-                                { id: 'center' as const, label: isEn ? 'Align horizontal centers' : 'Yatay ortala', Icon: AlignCenterVertical },
-                                { id: 'right' as const, label: isEn ? 'Align right' : 'Sağa hizala', Icon: AlignEndVertical },
-                                { id: 'top' as const, label: isEn ? 'Align top' : 'Üste hizala', Icon: AlignStartHorizontal },
-                                { id: 'middle' as const, label: isEn ? 'Align vertical centers' : 'Dikey ortala', Icon: AlignCenterHorizontal },
-                                { id: 'bottom' as const, label: isEn ? 'Align bottom' : 'Alta hizala', Icon: AlignEndHorizontal },
-                              ] as const
-                            ).map(({ id, label, Icon }) => (
-                              <button
-                                key={id}
-                                type="button"
-                                onClick={() => handleAlignSelection(id)}
-                                title={label}
-                                className="h-7 rounded-md flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-                              >
-                                <Icon size={14} />
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className="border-t border-[var(--vsc-border)] pt-2">
-                          <div className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)] px-1 mb-1">
-                            {isEn ? 'Match Size' : 'Boyut Eşitle'}
-                          </div>
-                          <div className="grid grid-cols-2 gap-1">
-                            <button
-                              type="button"
-                              onClick={() => handleMatchSizeSelection('width')}
-                              className="inline-flex items-center justify-center gap-1.5 px-2 py-1 rounded-md text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-                              title={
-                                isEn
-                                  ? 'Match all selected cards to widest'
-                                  : 'Tüm seçili kartları en geniş karta eşitle'
-                              }
-                            >
-                              <MoveHorizontal size={12} />
-                              <span>{isEn ? 'Width' : 'Genişlik'}</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleMatchSizeSelection('height')}
-                              className="inline-flex items-center justify-center gap-1.5 px-2 py-1 rounded-md text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-                              title={
-                                isEn
-                                  ? 'Match all selected cards to tallest'
-                                  : 'Tüm seçili kartları en yüksek karta eşitle'
-                              }
-                            >
-                              <MoveVertical size={12} />
-                              <span>{isEn ? 'Height' : 'Yükseklik'}</span>
-                            </button>
-                          </div>
-                        </div>
-                      </ViewportPopover>
-                    )}
-
-                    {/* Distribute Horizontal & Vertical (3+ nodes) */}
-                    <button
-                      type="button"
-                      disabled={selectedNodes.length < 3}
-                      onClick={() => handleDistributeSelection('horizontal')}
-                      className={`p-1 rounded transition outline-none ${
-                        selectedNodes.length >= 3
-                          ? 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer'
-                          : 'text-[var(--text-muted)] opacity-40 cursor-not-allowed'
-                      }`}
                       title={
-                        selectedNodes.length >= 3
-                          ? isEn
-                            ? 'Distribute horizontally'
-                            : 'Yatay eşit dağıt'
-                          : isEn
-                            ? 'Distribute horizontally (select at least 3 items)'
-                            : 'Yatay eşit dağıt (en az 3 öğe seçin)'
+                        isEn
+                          ? 'Arrange vertically'
+                          : 'Dikey diz (Vertical)'
                       }
                     >
-                      <AlignHorizontalSpaceAround size={13} />
+                      <Rows3 size={13} />
                     </button>
                     <button
                       type="button"
-                      disabled={selectedNodes.length < 3}
-                      onClick={() => handleDistributeSelection('vertical')}
-                      className={`p-1 rounded transition outline-none ${
-                        selectedNodes.length >= 3
-                          ? 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] cursor-pointer'
-                          : 'text-[var(--text-muted)] opacity-40 cursor-not-allowed'
+                      onClick={() =>
+                        handleApplyAutoLayout({ direction: 'horizontal' })
+                      }
+                      className={`p-1 rounded transition cursor-pointer outline-none ${
+                        autoLayoutConfig.direction === 'horizontal'
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
                       }`}
                       title={
-                        selectedNodes.length >= 3
-                          ? isEn
-                            ? 'Distribute vertically'
-                            : 'Dikey eşit dağıt'
-                          : isEn
-                            ? 'Distribute vertically (select at least 3 items)'
-                            : 'Dikey eşit dağıt (en az 3 öğe seçin)'
+                        isEn
+                          ? 'Arrange horizontally'
+                          : 'Yatay diz (Horizontal)'
                       }
                     >
-                      <AlignVerticalSpaceAround size={13} />
-                    </button>
-
-                    {/* Tidy Up / Arrange in Grid */}
-                    <button
-                      type="button"
-                      onClick={handleTidyUpSelection}
-                      className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
-                      title={isEn ? 'Tidy up into grid' : 'Izgaraya diz (Tidy Up)'}
-                    >
-                      <LayoutGrid size={13} />
+                      <Columns3 size={13} />
                     </button>
                   </>
                 )}
 
-                <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
-
-                {/* Figma Auto Layout (Vertical / Horizontal Stack for Frame children or multi-selection) */}
-                {autoLayoutMeta.enabled && (
+                {selectedNodes.length >= 2 && (
                   <>
                     <button
-                      ref={autoLayoutBtnRef}
                       type="button"
-                      onClick={() =>
-                        setToolbarPopover((curr) =>
-                          curr === 'autolayout' ? null : 'autolayout'
-                        )
-                      }
-                      className={`inline-flex items-center gap-1 px-1.5 py-1 rounded transition cursor-pointer outline-none ${
-                        toolbarPopover === 'autolayout'
-                          ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-                      }`}
+                      onClick={() => handleMatchSizeSelection('width')}
+                      className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
                       title={
-                        autoLayoutMeta.isFrame
-                          ? isEn
-                            ? 'Auto Layout: arrange items inside frame vertically or horizontally'
-                            : 'Auto Layout: çerçeve içindeki öğeleri dikey/yatay dizi yap'
-                          : isEn
-                            ? 'Auto Layout: arrange selected items vertically or horizontally'
-                            : 'Auto Layout: seçili öğeleri dikey/yatay dizi yap'
+                        isEn
+                          ? 'Match width to widest'
+                          : 'Genişliği eşitle (en genişe)'
                       }
                     >
-                      {autoLayoutConfig.direction === 'horizontal' ? (
-                        <Columns3 size={13} />
-                      ) : (
-                        <Rows3 size={13} />
-                      )}
-                      <span className="text-[11px] hidden sm:inline">
-                        {isEn ? 'Stack' : 'Dizi'}
-                      </span>
-                      <ChevronDown size={10} />
+                      <MoveHorizontal size={13} />
                     </button>
-
-                    {toolbarPopover === 'autolayout' && (
-                      <ViewportPopover
-                        anchorEl={autoLayoutBtnRef.current}
-                        width={252}
-                        align="right"
-                        zIndex={260}
-                        onClose={() => setToolbarPopover(null)}
-                        className="p-2.5 space-y-2.5"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                            {autoLayoutMeta.isFrame
-                              ? isEn
-                                ? `Frame Stack (${autoLayoutMeta.itemCount})`
-                                : `Çerçeve Dizisi (${autoLayoutMeta.itemCount})`
-                              : isEn
-                                ? `Auto Layout (${autoLayoutMeta.itemCount})`
-                                : `Otomatik Dizi (${autoLayoutMeta.itemCount})`}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setToolbarPopover(null)}
-                            className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none"
-                          >
-                            <X size={12} />
-                          </button>
-                        </div>
-
-                        {/* Direction: Vertical vs Horizontal (applies immediately) */}
-                        <div className="grid grid-cols-2 gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleApplyAutoLayout({ direction: 'vertical' })
-                            }
-                            className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md border text-[11px] font-medium transition cursor-pointer outline-none ${
-                              autoLayoutConfig.direction === 'vertical'
-                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                                : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-                            }`}
-                          >
-                            <Rows3 size={12.5} />
-                            <span>{isEn ? 'Vertical' : 'Dikey'}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleApplyAutoLayout({ direction: 'horizontal' })
-                            }
-                            className={`inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md border text-[11px] font-medium transition cursor-pointer outline-none ${
-                              autoLayoutConfig.direction === 'horizontal'
-                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                                : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-                            }`}
-                          >
-                            <Columns3 size={12.5} />
-                            <span>{isEn ? 'Horizontal' : 'Yatay'}</span>
-                          </button>
-                        </div>
-
-                        {/* Cross-Axis Alignment */}
-                        <div className="space-y-1">
-                          <div className="text-[10px] text-[var(--text-muted)]">
-                            {isEn ? 'Cross-axis align' : 'Hizalama'}
-                          </div>
-                          <div className="grid grid-cols-4 gap-1">
-                            {(
-                              [
-                                { id: 'start' as const, label: isEn ? 'Start' : 'Baş' },
-                                { id: 'center' as const, label: isEn ? 'Center' : 'Orta' },
-                                { id: 'end' as const, label: isEn ? 'End' : 'Son' },
-                                { id: 'stretch' as const, label: isEn ? 'Fill' : 'Eşitle' },
-                              ] as const
-                            ).map((opt) => (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                onClick={() =>
-                                  handleApplyAutoLayout({ align: opt.id })
-                                }
-                                className={`py-1 rounded text-[10.5px] transition cursor-pointer outline-none ${
-                                  autoLayoutConfig.align === opt.id
-                                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
-                                    : 'bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
-                                }`}
-                              >
-                                {opt.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* Gap Presets & Custom Gap Input */}
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
-                            <span>{isEn ? 'Gap (px)' : 'Aralık (px)'}</span>
-                            <div className="flex items-center gap-1">
-                              {[8, 16, 24, 32].map((g) => (
-                                <button
-                                  key={g}
-                                  type="button"
-                                  onClick={() => handleApplyAutoLayout({ gap: g })}
-                                  className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono-code transition cursor-pointer outline-none ${
-                                    autoLayoutConfig.gap === g
-                                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
-                                      : 'bg-[var(--vsc-sidebar-bg)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                                  }`}
-                                >
-                                  {g}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                          <div
-                            className={`grid gap-1.5 ${
-                              autoLayoutMeta.isFrame ? 'grid-cols-2' : 'grid-cols-1'
-                            }`}
-                          >
-                            <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-muted)]">
-                              <span>{isEn ? 'Gap' : 'Aralık'}</span>
-                              <input
-                                type="number"
-                                min={0}
-                                max={240}
-                                step={4}
-                                value={autoLayoutConfig.gap}
-                                onChange={(e) => {
-                                  const nextGap = Math.max(
-                                    0,
-                                    Math.min(240, Number(e.target.value) || 0)
-                                  );
-                                  handleApplyAutoLayout({ gap: nextGap });
-                                }}
-                                className="w-full px-2 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs font-mono-code text-[var(--text-primary)] outline-none"
-                              />
-                            </label>
-                            {autoLayoutMeta.isFrame && (
-                              <label className="flex flex-col gap-0.5 text-[10px] text-[var(--text-muted)]">
-                                <span>{isEn ? 'Padding' : 'İç boşluk'}</span>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={120}
-                                  step={4}
-                                  value={autoLayoutConfig.padding}
-                                  onChange={(e) => {
-                                    const nextPad = Math.max(
-                                      0,
-                                      Math.min(120, Number(e.target.value) || 0)
-                                    );
-                                    handleApplyAutoLayout({ padding: nextPad });
-                                  }}
-                                  className="w-full px-2 py-1 rounded bg-[var(--vsc-sidebar-bg)] border border-[var(--vsc-border)] focus:border-[var(--accent)] text-xs font-mono-code text-[var(--text-primary)] outline-none"
-                                />
-                              </label>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Frame Sizing Toggles: Auto-size items vs Hug contents */}
-                        {autoLayoutMeta.isFrame && (
-                          <div className="pt-1.5 border-t border-[var(--vsc-border)] space-y-2">
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={autoLayoutConfig.autoSizeItems}
-                              onClick={() =>
-                                handleApplyAutoLayout({
-                                  autoSizeItems: !autoLayoutConfig.autoSizeItems,
-                                })
-                              }
-                              className="w-full flex items-center justify-between gap-2 text-left cursor-pointer outline-none group"
-                            >
-                              <span className="text-[11px] text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] transition">
-                                {isEn
-                                  ? 'Auto-size items to fill frame'
-                                  : 'Öğeleri çerçeveye otomatik sığdır'}
-                              </span>
-                              <span
-                                className={`relative w-7 h-4 rounded-full transition-colors shrink-0 ${
-                                  autoLayoutConfig.autoSizeItems
-                                    ? 'bg-[var(--accent)]'
-                                    : 'bg-[var(--vsc-subtle)] border border-[var(--vsc-border-strong)]'
-                                }`}
-                              >
-                                <span
-                                  className={`absolute top-[2px] left-[2px] w-2.5 h-2.5 rounded-full transition-transform ${
-                                    autoLayoutConfig.autoSizeItems
-                                      ? 'translate-x-3 bg-[var(--accent-fg)]'
-                                      : 'translate-x-0 bg-[var(--text-muted)]'
-                                  }`}
-                                />
-                              </span>
-                            </button>
-
-                            <AppCheckbox
-                              checked={autoLayoutConfig.fitFrame}
-                              onChange={(checked) =>
-                                handleApplyAutoLayout({ fitFrame: checked })
-                              }
-                              className="text-[11px] text-[var(--text-secondary)] items-center"
-                            >
-                              <span>
-                                {isEn
-                                  ? 'Hug contents (auto-fit frame)'
-                                  : 'İçeriğe sar (çerçeveyi sığdır)'}
-                              </span>
-                            </AppCheckbox>
-                          </div>
-                        )}
-
-                        {!autoLayoutMeta.isFrame && (
-                          <div className="pt-1.5 border-t border-[var(--vsc-border)] space-y-1">
-                            <div className="text-[10px] text-[var(--text-muted)]">
-                              {isEn
-                                ? 'Group & Stack (keeps item sizes)'
-                                : 'Grupla ve Diz (boyutları korur)'}
-                            </div>
-                            <div className="grid grid-cols-2 gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => handleGroupAndAutoLayout('horizontal')}
-                                className="inline-flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[10.5px] font-medium text-[var(--text-secondary)] transition cursor-pointer outline-none"
-                              >
-                                <Columns3 size={11.5} />
-                                <span>{isEn ? 'Row Group' : 'Yan Yana'}</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleGroupAndAutoLayout('vertical')}
-                                className="inline-flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[10.5px] font-medium text-[var(--text-secondary)] transition cursor-pointer outline-none"
-                              >
-                                <Rows3 size={11.5} />
-                                <span>{isEn ? 'Col Group' : 'Üst Üste'}</span>
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </ViewportPopover>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleMatchSizeSelection('height')}
+                      className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+                      title={
+                        isEn
+                          ? 'Match height to tallest'
+                          : 'Yüksekliği eşitle (en yükseğe)'
+                      }
+                    >
+                      <MoveVertical size={13} />
+                    </button>
                   </>
                 )}
 
