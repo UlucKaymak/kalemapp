@@ -1166,31 +1166,42 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         )}
 
                         {base.systemKind !== 'members' && Boolean(base.sourceFolder) && (
-                          <label className="flex items-start gap-2 pt-1 cursor-pointer select-none">
-                            <input
-                              type="checkbox"
-                              checked={Boolean(base.folderPerRecord)}
-                              onChange={(e) =>
+                          <div className="pt-1.5 border-t border-[var(--vsc-border)] flex items-center justify-between gap-2">
+                            <span
+                              className="text-[11px] font-medium text-[var(--text-primary)] truncate"
+                              title={
+                                isEn
+                                  ? `Stores each note inside ${base.sourceFolder}/<Name>/<Name>.md`
+                                  : `Her kaydı ${base.sourceFolder}/<Ad>/<Ad>.md içine yerleştirir`
+                              }
+                            >
+                              {isEn
+                                ? 'Create folder per record'
+                                : 'Her kayıt için klasör aç'}
+                            </span>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={Boolean(base.folderPerRecord)}
+                              onClick={() =>
                                 onUpdateBaseConfig({
                                   ...base,
-                                  folderPerRecord: e.target.checked || undefined,
+                                  folderPerRecord: !base.folderPerRecord || undefined,
                                 })
                               }
-                              className="mt-0.5 accent-[var(--accent)] cursor-pointer"
-                            />
-                            <div className="min-w-0">
-                              <div className="text-[11px] font-medium text-[var(--text-primary)]">
-                                {isEn
-                                  ? 'Create folder per record'
-                                  : 'Her kayıt için klasör oluştur'}
-                              </div>
-                              <div className="text-[10px] text-[var(--text-muted)] leading-snug">
-                                {isEn
-                                  ? `Stores each note inside ${base.sourceFolder}/<Name>/<Name>.md`
-                                  : `Her kaydı ${base.sourceFolder}/<Ad>/<Ad>.md içine yerleştirir`}
-                              </div>
-                            </div>
-                          </label>
+                              className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors cursor-pointer outline-none ${
+                                base.folderPerRecord
+                                  ? 'bg-[var(--accent)]'
+                                  : 'bg-[var(--vsc-border-strong)]'
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-3 w-3 transform rounded-full bg-white shadow-xs transition-transform ${
+                                  base.folderPerRecord ? 'translate-x-3.5' : 'translate-x-0.5'
+                                }`}
+                              />
+                            </button>
+                          </div>
                         )}
                       </div>
                     )}
