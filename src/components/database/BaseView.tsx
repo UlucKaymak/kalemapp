@@ -1166,7 +1166,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                         )}
 
                         {base.systemKind !== 'members' && Boolean(base.sourceFolder) && (
-                          <div className="pt-1.5 border-t border-[var(--vsc-border)]">
+                          <div className="pt-2 border-t border-[var(--vsc-border)]">
                             <button
                               type="button"
                               role="switch"
@@ -1182,7 +1182,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   ? `Stores each note inside ${base.sourceFolder}/<Name>/<Name>.md`
                                   : `Her kaydı ${base.sourceFolder}/<Ad>/<Ad>.md içine yerleştirir`
                               }
-                              className="w-full flex items-center justify-between gap-2 px-1.5 py-1 -mx-1.5 rounded hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none text-left"
+                              className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none text-left"
                             >
                               <span className="text-[11px] font-medium text-[var(--text-primary)] truncate">
                                 {isEn
@@ -1190,15 +1190,15 @@ export const BaseView: React.FC<BaseViewProps> = ({
                                   : 'Her kayıt için klasör aç'}
                               </span>
                               <span
-                                className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                                className={`inline-flex h-4 w-7 shrink-0 items-center rounded-full p-0.5 transition-colors ${
                                   base.folderPerRecord
                                     ? 'bg-[var(--accent)]'
                                     : 'bg-[var(--vsc-border-strong)]'
                                 }`}
                               >
                                 <span
-                                  className={`inline-block h-3 w-3 transform rounded-full bg-white shadow-xs transition-transform ${
-                                    base.folderPerRecord ? 'translate-x-3.5' : 'translate-x-0.5'
+                                  className={`h-3 w-3 rounded-full bg-white shadow-xs transition-transform ${
+                                    base.folderPerRecord ? 'translate-x-3' : 'translate-x-0'
                                   }`}
                                 />
                               </span>
