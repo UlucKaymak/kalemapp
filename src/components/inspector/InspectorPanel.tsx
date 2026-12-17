@@ -2019,7 +2019,13 @@ const CanvasInspectorBody: React.FC<{
                                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                                   }`}
                                 >
-                                  {opt.icon}
+                                  <span
+                                    className={`inline-flex transition-transform ${
+                                      singleGroupLayout.direction === 'vertical' ? '-rotate-90' : ''
+                                    }`}
+                                  >
+                                    {opt.icon}
+                                  </span>
                                 </button>
                               ))}
                             </div>
@@ -2188,7 +2194,13 @@ const CanvasInspectorBody: React.FC<{
                                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                                   }`}
                                 >
-                                  {opt.icon}
+                                  <span
+                                    className={`inline-flex transition-transform ${
+                                      singleGroupLayout.direction === 'vertical' ? 'rotate-90' : ''
+                                    }`}
+                                  >
+                                    {opt.icon}
+                                  </span>
                                 </button>
                               ))}
                             </div>
@@ -2663,7 +2675,13 @@ const CanvasInspectorBody: React.FC<{
                                       : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                                   }`}
                                 >
-                                  {opt.icon}
+                                  <span
+                                    className={`inline-flex transition-transform ${
+                                      parentLayoutFrame.layout?.direction === 'vertical' ? '' : 'rotate-90'
+                                    }`}
+                                  >
+                                    {opt.icon}
+                                  </span>
                                 </button>
                               );
                             })}

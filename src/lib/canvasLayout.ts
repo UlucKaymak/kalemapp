@@ -839,7 +839,8 @@ export function applyAutoLayout(
           ? maxW
           : maxH;
 
-    const totalGapSpan = gap * Math.max(0, ordered.length - 1);
+    const mainGap = direction === 'vertical' ? rowGap : columnGap;
+    const totalGapSpan = mainGap * Math.max(0, ordered.length - 1);
     const evenMainTotal =
       direction === 'vertical'
         ? Math.max(28 * ordered.length, frameInnerH - totalGapSpan)
@@ -890,7 +891,7 @@ export function applyAutoLayout(
       fillMainCount > 0 ? Math.max(24, Math.floor(freeSpace / fillMainCount)) : 0;
     const remainingFreeSpace = fillMainCount > 0 ? 0 : freeSpace;
 
-    let effectiveGap = gap;
+    let effectiveGap = mainGap;
     let startOffset = 0;
     if (remainingFreeSpace > 0) {
       if (justify === 'center') {
@@ -953,7 +954,7 @@ export function applyAutoLayout(
           height: nextH,
         });
         cursorY += mm.before + nextH + mm.after + effectiveGap;
-        totalMain += mm.before + nextH + mm.after + (i > 0 ? gap : 0);
+        totalMain += mm.before + nextH + mm.after + (i > 0 ? mainGap : 0);
       } else {
         const fillCross = n.layoutHeight === 'fill';
         const nextW =
@@ -985,7 +986,7 @@ export function applyAutoLayout(
           height: nextH,
         });
         cursorX += mm.before + nextW + mm.after + effectiveGap;
-        totalMain += mm.before + nextW + mm.after + (i > 0 ? gap : 0);
+        totalMain += mm.before + nextW + mm.after + (i > 0 ? mainGap : 0);
       }
     }
 
