@@ -1127,6 +1127,14 @@ const CanvasInspectorBody: React.FC<{
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameText, setRenameText] = useState('');
   const [inspectorTab, setInspectorTab] = useState<'design' | 'prototype'>('design');
+
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent('kalem:canvas-inspector-tab', {
+        detail: { tab: inspectorTab },
+      })
+    );
+  }, [inspectorTab]);
   const [dragLayerId, setDragLayerId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{
     nodeId: string;
@@ -1502,10 +1510,6 @@ const CanvasInspectorBody: React.FC<{
           </div>
 
           <div className="flex items-center gap-0.5 shrink-0">
-            <span className="hidden group-hover:inline text-[9.5px] font-mono-code text-[var(--text-muted)] mr-0.5">
-              {Math.round(node.width)}×{Math.round(node.height)}
-            </span>
-
             {linkedNote && (
               <button
                 type="button"
@@ -1522,28 +1526,6 @@ const CanvasInspectorBody: React.FC<{
 
             {canEdit && (
               <>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    moveLayerOrder(node.id, 'up');
-                  }}
-                  className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer opacity-0 group-hover:opacity-100"
-                  title={isEn ? 'Bring forward' : 'Öne getir'}
-                >
-                  <ArrowUp size={10.5} />
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    moveLayerOrder(node.id, 'down');
-                  }}
-                  className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer opacity-0 group-hover:opacity-100"
-                  title={isEn ? 'Send backward' : 'Arkaya gönder'}
-                >
-                  <ArrowDown size={10.5} />
-                </button>
                 <button
                   type="button"
                   onClick={(e) => {

@@ -7,6 +7,7 @@ import type {
   CanvasEdge,
   CanvasEdgeSide,
   CanvasNode,
+  CanvasPrototypeInteraction,
   CanvasShapeKind,
   CanvasStroke,
   NoteFrontmatter,
@@ -314,6 +315,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   // Canvas search (Cmd+F) & mini-map visibility
   const [searchOpen, setSearchOpen] = useState(false);
   const [prototypeOpen, setPrototypeOpen] = useState(false);
+  const [prototypeMode, setPrototypeMode] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchMatchIdx, setSearchMatchIdx] = useState(0);
   const [miniMapOpen, setMiniMapOpen] = useState(true);
@@ -418,6 +420,16 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   const presenceRef = useRef<CanvasPresenceProvider | null>(null);
   const dataRef = useRef(data);
   dataRef.current = data;
+
+  useEffect(() => {
+    const onTabChange = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ tab?: string }>).detail;
+      setPrototypeMode(detail?.tab === 'prototype');
+    };
+    window.addEventListener('kalem:canvas-inspector-tab', onTabChange);
+    return () =>
+      window.removeEventListener('kalem:canvas-inspector-tab', onTabChange);
+  }, []);
 
   // Figma Smart Duplicate (Cmd+D repeat transform delta memory)
   const smartDupRef = useRef<{
@@ -2577,6 +2589,38 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
   };
 
   // Dragging a connector arrow from any node port to another node OR empty space (auto-spawns connected card!)
+  const assignPrototypeNavigation = useCallback(
+    (fromNodeId: string, targetFrameId: string) => {
+      if (readOnly || fromNodeId === targetFrameId) return;
+      commitData((prev) => ({
+        ...prev,
+        nodes: prev.nodes.map((n) => {
+          if (n.id !== fromNodeId) return n;
+          const existing = n.interactions || [];
+          const clickIdx = existing.findIndex((i) => i.trigger === 'click');
+          const nextInteraction: CanvasPrototypeInteraction = {
+            id: clickIdx >= 0 ? existing[clickIdx].id : genId('int'),
+            trigger: 'click',
+            action: 'navigate',
+            targetNodeId: targetFrameId,
+            animation:
+              clickIdx >= 0 ? existing[clickIdx].animation || 'dissolve' : 'dissolve',
+          };
+          const nextInteractions =
+            clickIdx >= 0
+              ? existing.map((item, idx) =>
+                  idx === clickIdx ? nextInteraction : item
+                )
+              : [...existing, nextInteraction];
+          return { ...n, interactions: nextInteractions };
+        }),
+      }));
+      setSelectedNodeIds([fromNodeId]);
+      setSelectedEdgeId(null);
+    },
+    [readOnly, commitData]
+  );
+
   const startEdgeDrag = (
     e: React.PointerEvent,
     fromNode: CanvasNode,
@@ -2588,19 +2632,25 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
     const anchor = getAnchorPoint(fromNode, fromSide);
 
-    const findTargetUnderPoint = (pt: { x: number; y: number }) => {
+    const resolveTargetNode = (pt: { x: number; y: number }): CanvasNode | null => {
       const candidates = [...dataRef.current.nodes]
         .reverse()
         .filter(
           (n) =>
+            !n.hidden &&
             n.id !== fromNode.id &&
             pt.x >= n.x - 16 &&
             pt.x <= n.x + n.width + 16 &&
             pt.y >= n.y - 16 &&
             pt.y <= n.y + n.height + 16
         );
+      if (prototypeMode) {
+        return candidates.find((n) => n.type === 'group') || candidates[0] || null;
+      }
       return candidates.find((n) => n.type !== 'group') || candidates[0] || null;
     };
+
+    const findTargetUnderPoint = resolveTargetNode;
 
     setConnecting({
       fromNodeId: fromNode.id,
@@ -2623,10 +2673,70 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       });
     };
 
+    const startClickPickMode = () => {
+      const onPickMove = (ev: PointerEvent) => {
+        const pt = screenToWorld(ev.clientX, ev.clientY);
+        const hovered = findTargetUnderPoint(pt);
+        const hoveredSide = hovered ? findNearestAnchorSide(hovered, pt) : undefined;
+        setConnecting({
+          fromNodeId: fromNode.id,
+          fromSide,
+          cursorX: pt.x,
+          cursorY: pt.y,
+          hoveredTargetId: hovered?.id,
+          hoveredTargetSide: hoveredSide,
+        });
+      };
+
+      const cleanupPick = () => {
+        window.removeEventListener('pointermove', onPickMove);
+        window.removeEventListener('pointerdown', onPickDown, true);
+        window.removeEventListener('keydown', onPickKey);
+        setConnecting(null);
+      };
+
+      const onPickKey = (ev: KeyboardEvent) => {
+        if (ev.key === 'Escape') {
+          ev.preventDefault();
+          cleanupPick();
+        }
+      };
+
+      const onPickDown = (ev: PointerEvent) => {
+        ev.stopPropagation();
+        ev.preventDefault();
+        const pt = screenToWorld(ev.clientX, ev.clientY);
+        const picked = findTargetUnderPoint(pt);
+        cleanupPick();
+        if (picked) {
+          assignPrototypeNavigation(fromNode.id, picked.id);
+        }
+      };
+
+      window.addEventListener('pointermove', onPickMove);
+      window.addEventListener('pointerdown', onPickDown, true);
+      window.addEventListener('keydown', onPickKey);
+    };
+
     const onUp = (ev: PointerEvent) => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       const pt = screenToWorld(ev.clientX, ev.clientY);
+      const dist = Math.hypot(pt.x - anchor.x, pt.y - anchor.y);
+
+      if (prototypeMode) {
+        if (dist < 12) {
+          startClickPickMode();
+          return;
+        }
+        setConnecting(null);
+        const target = findTargetUnderPoint(pt);
+        if (target) {
+          assignPrototypeNavigation(fromNode.id, target.id);
+        }
+        return;
+      }
+
       setConnecting(null);
 
       const target = findTargetUnderPoint(pt);
@@ -4143,8 +4253,12 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   </>
                 )}
 
-                {/* 4 Connection Anchor Handles (when enabled) */}
-                {showConnectionDots && !isGroup && !readOnly && !node.locked && !isWritingPlainText && (
+                {/* 4 Connection Anchor Handles (when enabled or in Prototype mode) */}
+                {(showConnectionDots || prototypeMode) &&
+                  (!isGroup || prototypeMode) &&
+                  !readOnly &&
+                  !node.locked &&
+                  !isWritingPlainText && (
                   <>
                     {(
                       [
@@ -4161,16 +4275,34 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                           key={side}
                           type="button"
                           onPointerDown={(e) => startEdgeDrag(e, node, side)}
-                          title={isEn ? 'Drag to connect (drop on empty space to spawn card)' : 'Bağlantı çek (boş alana bırakınca yeni kart oluşur)'}
+                          title={
+                            prototypeMode
+                              ? isEn
+                                ? 'Click or drag to target frame (Prototype flow)'
+                                : 'Hedef çerçeveye tıkla veya sürükle (Prototip akışı)'
+                              : isEn
+                                ? 'Drag to connect (drop on empty space to spawn card)'
+                                : 'Bağlantı çek (boş alana bırakınca yeni kart oluşur)'
+                          }
                           style={{
                             transform: `scale(${isSnappedPort ? handleScale * 1.35 : handleScale})`,
                           }}
-                          className={`absolute ${cls} w-3 h-3 rounded-full border-2 border-[var(--accent)] transition cursor-crosshair z-20 outline-none ${
+                          className={`absolute ${cls} w-3 h-3 rounded-full border-2 ${
+                            prototypeMode
+                              ? 'border-sky-500'
+                              : 'border-[var(--accent)]'
+                          } transition cursor-crosshair z-20 outline-none ${
                             isSnappedPort
-                              ? 'bg-[var(--accent)] opacity-100 ring-4 ring-[var(--accent)]/35'
+                              ? prototypeMode
+                                ? 'bg-sky-500 opacity-100 ring-4 ring-sky-500/35'
+                                : 'bg-[var(--accent)] opacity-100 ring-4 ring-[var(--accent)]/35'
                               : `bg-[var(--vsc-elevated)] opacity-0 group-hover/node:opacity-100 ${
                                   isSelected || isConnectTarget ? '!opacity-100' : ''
-                                } hover:bg-[var(--accent)]`
+                                } ${
+                                  prototypeMode
+                                    ? 'hover:bg-sky-500'
+                                    : 'hover:bg-[var(--accent)]'
+                                }`
                           }`}
                         />
                       );
@@ -4464,7 +4596,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 <path
                   d={path}
                   fill="none"
-                  stroke="var(--accent)"
+                  stroke={prototypeMode ? '#38bdf8' : 'var(--accent)'}
                   strokeWidth={2}
                   strokeDasharray={hoveredTarget ? undefined : '5 4'}
                   markerEnd="url(#canvas-arrow-accent)"
