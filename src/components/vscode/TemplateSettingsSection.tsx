@@ -210,11 +210,6 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
 
   const now = useMemo(() => new Date(), [selectedTemplate]);
 
-  const preview = useMemo(() => {
-    if (!selectedTemplate) return null;
-    return renderNoteTemplate(selectedTemplate, { now, locale });
-  }, [selectedTemplate, now, locale]);
-
   const updateSelected = (patch: Partial<NoteTemplate>) => {
     if (!selectedTemplate) return;
     onChange({
@@ -1031,81 +1026,6 @@ export const TemplateSettingsSection: React.FC<TemplateSettingsSectionProps> = (
                 className="w-full px-3 py-2 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-editor-bg)] font-mono-code text-[12px] leading-relaxed text-[var(--text-primary)] outline-none focus:border-[var(--accent)] resize-y"
               />
             </div>
-
-            {/* Live Preview */}
-            {preview && (
-              <div className="rounded-lg border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] p-3 space-y-2">
-                <div className="flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Eye size={12} />
-                    <span>{isEn ? 'Live Output Preview' : 'Canlı Çıktı Önizleme'}</span>
-                  </span>
-                  {preview.folder && (
-                    <span className="font-mono-code text-[10px] text-[var(--text-secondary)]">
-                      {preview.folder}/{preview.title}.md
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[var(--text-primary)]">
-                  <AppIcon
-                    icon={selectedTemplate.icon}
-                    fallback="file-text"
-                    size={16}
-                    className="text-[var(--accent)]"
-                  />
-                  <span>{preview.title}</span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                  {preview.frontmatter.created && (
-                    <span className="px-2 py-0.5 rounded bg-[var(--vsc-subtle)] text-[var(--text-secondary)] font-mono-code">
-                      created: {String(preview.frontmatter.created)}
-                    </span>
-                  )}
-                  {Array.isArray(preview.frontmatter.tags) &&
-                    preview.frontmatter.tags.map((tag) => (
-                      <span
-                        key={String(tag)}
-                        className="px-2 py-0.5 rounded-[4px] bg-[var(--accent-soft)] text-[var(--accent)]"
-                      >
-                        #{String(tag)}
-                      </span>
-                    ))}
-                  {selectedTemplate.properties.map((p) => {
-                    const val = preview.frontmatter[p.key];
-                    const display =
-                      val === undefined || val === ''
-                        ? '—'
-                        : typeof val === 'boolean'
-                          ? val
-                            ? isEn
-                              ? 'Yes'
-                              : 'Evet'
-                            : isEn
-                              ? 'No'
-                              : 'Hayır'
-                          : String(val);
-                    return (
-                      <span
-                        key={p.key}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)]"
-                      >
-                        <PropertyTypeIcon type={p.type} size={10} />
-                        <span className="text-[var(--text-muted)]">{p.label}:</span>
-                        <span className="text-[var(--text-primary)]">{display}</span>
-                      </span>
-                    );
-                  })}
-                </div>
-
-                {preview.content.trim() && (
-                  <pre className="mt-1 p-2.5 rounded border border-[var(--vsc-border)]/70 bg-[var(--vsc-sidebar-bg)]/50 text-[11px] font-mono-code text-[var(--text-secondary)] whitespace-pre-wrap max-h-36 overflow-y-auto">
-                    {preview.content.trim()}
-                  </pre>
-                )}
-              </div>
-            )}
           </div>
         )}
       </div>
