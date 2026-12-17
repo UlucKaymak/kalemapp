@@ -458,13 +458,23 @@ export function reflowFramesWithLayout(
   nodes: CanvasNode[],
   targetFrameIds?: Set<string>
 ): CanvasNode[] {
+  // Reflow smallest (innermost) frames first so nested frames settle before outer frames
+  const layoutFrames = nodes
+    .filter(
+      (f) =>
+        f.type === 'group' &&
+        Boolean(f.layout) &&
+        (!targetFrameIds || targetFrameIds.has(f.id))
+    )
+    .sort((a, b) => a.width * a.height - b.width * b.height);
+
   let nextNodes = nodes;
-  for (const frame of nodes) {
-    if (frame.type !== 'group' || !frame.layout) continue;
-    if (targetFrameIds && !targetFrameIds.has(frame.id)) continue;
-    nextNodes = applyAutoLayout(nextNodes, [frame.id], {
-      ...frame.layout,
-      autoSizeItems: Boolean(frame.layout.autoSizeItems),
+  for (const frame of layoutFrames) {
+    const live = nextNodes.find((n) => n.id === frame.id);
+    if (!live || !live.layout) continue;
+    nextNodes = applyAutoLayout(nextNodes, [live.id], {
+      ...live.layout,
+      autoSizeItems: Boolean(live.layout.autoSizeItems),
     });
   }
   return nextNodes;
@@ -1025,7 +1035,16 @@ export function applyAutoLayout(
     }
   }
 
-  return nodes.map((n) => {
+  const resizedNestedFrames: CanvasNode[] = [];
+  for (const item of ordered) {
+    if (item.type !== 'group') continue;
+    const u = updates.get(item.id);
+    if (u && item.layout && (u.width !== item.width || u.height !== item.height)) {
+      resizedNestedFrames.push(item);
+    }
+  }
+
+  let result = nodes.map((n) => {
     if (hostGroup && n.id === hostGroup.id) {
       return {
         ...n,
@@ -1057,6 +1076,19 @@ export function applyAutoLayout(
     if (dd) return { ...n, x: n.x + dd.dx, y: n.y + dd.dy };
     return n;
   });
+
+  // If any nested Frame with its own layout was resized by this parent layout, reflow its children
+  for (const nested of resizedNestedFrames) {
+    const liveNested = result.find((n) => n.id === nested.id);
+    if (liveNested?.layout) {
+      result = applyAutoLayout(result, [liveNested.id], {
+        ...liveNested.layout,
+        autoSizeItems: Boolean(liveNested.layout.autoSizeItems),
+      });
+    }
+  }
+
+  return result;
 }
 
 export function computeSmartGuides(

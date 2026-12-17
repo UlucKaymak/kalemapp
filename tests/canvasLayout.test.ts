@@ -10,6 +10,7 @@ import {
   getStrokeIdsInsideGroups,
   matchNodeSizes,
   nudgeNodes,
+  reflowFramesWithLayout,
   reorderNodesZOrder,
   tidyUpNodes,
   wrapSelectionInGroup,
@@ -532,5 +533,58 @@ describe('Canvas Layout Engine (Align, Distribute, Tidy Up, Array, Smart Guides)
     // Inner width = 300, items = 120, free = 180 => 3 equal slots of 60px!
     expect(emap.get('f1')!.x).toBe(20 + 60);
     expect(emap.get('f2')!.x).toBe(20 + 60 + 60 + 60);
+  });
+
+  it('includes nested Frames in parent Layout sorting and reflows inner Frame children when parent resizes it', () => {
+    const outer: CanvasNode = {
+      id: 'outer',
+      type: 'group',
+      x: 0,
+      y: 0,
+      width: 400,
+      height: 300,
+      layout: {
+        mode: 'flex',
+        direction: 'vertical',
+        gap: 12,
+        padding: 20,
+        align: 'start',
+        fitFrame: false,
+      },
+    };
+    const innerA: CanvasNode = {
+      id: 'innerA',
+      type: 'group',
+      x: 50,
+      y: 160,
+      width: 140,
+      height: 80,
+      layoutWidth: 'fill',
+      layout: {
+        mode: 'flex',
+        direction: 'horizontal',
+        gap: 8,
+        padding: 10,
+        align: 'start',
+        fitFrame: false,
+      },
+    };
+    const innerAChild = { ...makeNode('childA', 60, 170, 50, 40), layoutWidth: 'fill' as const };
+    const innerB: CanvasNode = {
+      id: 'innerB',
+      type: 'group',
+      x: 50,
+      y: 30,
+      width: 140,
+      height: 80,
+    };
+
+    const result = reflowFramesWithLayout([outer, innerA, innerAChild, innerB]);
+    const map = new Map(result.map((n) => [n.id, n]));
+    // innerB was higher (y=30) so it comes first at y=20; innerA comes second at y=20+80+12=112
+    expect(map.get('innerB')).toMatchObject({ x: 20, y: 20 });
+    expect(map.get('innerA')).toMatchObject({ x: 20, y: 112, width: 360 });
+    // innerAChild was inside innerA (width stretched to 360, padding 10 -> innerWidth 340)
+    expect(map.get('childA')).toMatchObject({ x: 30, y: 122, width: 340 });
   });
 });

@@ -1285,26 +1285,53 @@ const CanvasInspectorBody: React.FC<{
         if (descIds.has(target.id)) return prev;
       }
 
-      // 1. Reposition coordinates if dropping inside a Group/Frame
+      // 1. Reposition coordinates if dropping inside a Group/Frame or reordering siblings inside a Layout Frame
       let updatedNodes = [...prev];
+      const targetParent =
+        position !== 'inside' ? findImmediateParentGroup(prev, target) : null;
+      const moveWithDescendants = (
+        list: CanvasNode[],
+        nodeToMove: CanvasNode,
+        nextX: number,
+        nextY: number
+      ) => {
+        const dx = nextX - nodeToMove.x;
+        const dy = nextY - nodeToMove.y;
+        const descIds =
+          nodeToMove.type === 'group'
+            ? new Set(getAllGroupDescendants(list, nodeToMove).map((d) => d.id))
+            : new Set<string>();
+        return list.map((n) => {
+          if (n.id === nodeToMove.id) return { ...n, x: nextX, y: nextY };
+          if (descIds.has(n.id)) return { ...n, x: n.x + dx, y: n.y + dy };
+          return n;
+        });
+      };
+
       if (position === 'inside' && target.type === 'group') {
         const alreadyInside = isNodeInsideGroup(dragged, target);
         if (!alreadyInside) {
           const pad = target.layout?.padding ?? 20;
-          const nextX = Math.round(target.x + pad);
-          const nextY = Math.round(target.y + pad);
-          const dx = nextX - dragged.x;
-          const dy = nextY - dragged.y;
-          const descIds =
-            dragged.type === 'group'
-              ? new Set(getAllGroupDescendants(prev, dragged).map((d) => d.id))
-              : new Set<string>();
-          updatedNodes = updatedNodes.map((n) => {
-            if (n.id === dragged.id) return { ...n, x: nextX, y: nextY };
-            if (descIds.has(n.id)) return { ...n, x: n.x + dx, y: n.y + dy };
-            return n;
-          });
+          updatedNodes = moveWithDescendants(
+            updatedNodes,
+            dragged,
+            Math.round(target.x + pad),
+            Math.round(target.y + pad)
+          );
         }
+      } else if (targetParent?.layout) {
+        const isVert = targetParent.layout.direction === 'vertical';
+        const nextX = isVert
+          ? target.x
+          : position === 'before'
+            ? target.x - 1
+            : target.x + target.width + 1;
+        const nextY = isVert
+          ? position === 'before'
+            ? target.y - 1
+            : target.y + target.height + 1
+          : target.y;
+        updatedNodes = moveWithDescendants(updatedNodes, dragged, nextX, nextY);
       }
 
       // 2. Reorder z-index (Layer panel displays nodes in reverse order: top of list = end of array)
@@ -1323,12 +1350,12 @@ const CanvasInspectorBody: React.FC<{
 
       withoutDragged.splice(insertIdx, 0, movedNode);
 
-      // 3. If dropped inside a Group that has Auto Layout, re-flow that Group!
+      // 3. Re-flow the affected Layout Frame (works for both nested Frames and regular nodes)
       if (position === 'inside' && target.type === 'group' && target.layout) {
-        return applyAutoLayout(withoutDragged, [target.id], {
-          ...target.layout,
-          autoSizeItems: false,
-        });
+        return reflowFramesWithLayout(withoutDragged, new Set([target.id]));
+      }
+      if (targetParent?.layout) {
+        return reflowFramesWithLayout(withoutDragged, new Set([targetParent.id]));
       }
       return withoutDragged;
     });
