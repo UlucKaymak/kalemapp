@@ -18,7 +18,6 @@ import {
   FileText,
   Frame,
   Link2,
-  Play,
   RotateCcw,
   Sparkles,
   X,
@@ -353,102 +352,30 @@ export const CanvasPrototypePlayer: React.FC<CanvasPrototypePlayerProps> = ({
         : '';
 
   return (
-    <div className="fixed inset-0 z-[500] bg-black/80 backdrop-blur-sm flex flex-col">
-      {/* Top Prototype Toolbar */}
-      <div className="h-11 px-4 border-b border-white/10 bg-[#141416] text-white flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <Play size={14} className="text-[var(--accent)] shrink-0" />
-          <span className="text-xs font-semibold tracking-wide">
-            {isEn ? 'Prototype Player' : 'Prototip Oynatıcı'}
-          </span>
-
-          {frames.length > 0 && (
-            <select
-              value={activeFrameId || ''}
-              onChange={(e) => {
-                if (!e.target.value) return;
-                setOverlayFrameId(null);
-                setHistory([e.target.value]);
-              }}
-              className="ml-2 px-2 py-1 rounded bg-white/10 border border-white/15 text-xs text-white outline-none cursor-pointer"
-            >
-              {frames.map((f) => (
-                <option key={f.id} value={f.id} className="bg-[#1e1e22] text-white">
-                  {f.label || (isEn ? 'Frame' : 'Çerçeve')}
-                  {f.isFlowStart ? ' ★' : ''}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            disabled={history.length <= 1 && !overlayFrameId}
-            onClick={() => {
-              if (overlayFrameId) {
-                setOverlayFrameId(null);
-              } else {
-                setHistory((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
-              }
-            }}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs bg-white/10 hover:bg-white/20 disabled:opacity-35 cursor-pointer"
-          >
-            <ArrowLeft size={12} />
-            <span>{isEn ? 'Back' : 'Geri'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setOverlayFrameId(null);
-              if (startFrameId) setHistory([startFrameId]);
-            }}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs bg-white/10 hover:bg-white/20 cursor-pointer"
-          >
-            <RotateCcw size={12} />
-            <span>{isEn ? 'Restart' : 'Yeniden'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowHotspots((v) => !v)}
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs cursor-pointer transition ${
-              showHotspots
-                ? 'bg-sky-500/30 text-sky-300 border border-sky-400/50'
-                : 'bg-white/10 hover:bg-white/20'
-            }`}
-            title={isEn ? 'Highlight interactive elements' : 'Etkileşimli alanları göster'}
-          >
-            <Sparkles size={12} />
-            <span>{isEn ? 'Hotspots' : 'Alanlar'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="ml-2 p-1.5 rounded bg-white/10 hover:bg-white/20 text-white cursor-pointer"
-            title="Esc"
-          >
-            <X size={14} />
-          </button>
-        </div>
-      </div>
-
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-[500] bg-black/55 backdrop-blur-[2px] flex flex-col"
+    >
       {/* Interactive Stage */}
-      <div className="flex-1 overflow-auto flex items-center justify-center p-8 relative">
+      <div className="flex-1 overflow-auto flex items-center justify-center p-8 pb-16 relative">
         {activeFrame ? (
-          <div key={activeFrame.id} className={`relative ${animClass}`}>
+          <div
+            key={activeFrame.id}
+            onClick={(e) => e.stopPropagation()}
+            className={`relative ${animClass}`}
+          >
             {renderFrameContent(activeFrame)}
           </div>
         ) : (
-          <div className="text-center text-white/70 space-y-2 max-w-sm">
-            <Frame size={28} className="mx-auto opacity-60" />
-            <div className="text-sm font-medium">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="text-center text-[var(--text-primary)] bg-[var(--vsc-elevated)] border border-[var(--vsc-border-strong)] rounded-lg px-6 py-5 shadow-lg space-y-2 max-w-sm"
+          >
+            <Frame size={24} className="mx-auto text-[var(--text-muted)]" />
+            <div className="text-xs font-semibold">
               {isEn ? 'No Frames / Boards found' : 'Henüz Çerçeve (Frame) yok'}
             </div>
-            <div className="text-xs text-white/50">
+            <div className="text-[11px] text-[var(--text-muted)]">
               {isEn
                 ? 'Create Frames (F) and add Prototype interactions in the Right Panel to preview interactive flows.'
                 : 'Etkileşimli akışları önizlemek için Çerçeve (F) oluşturup Sağ Panelden Prototip etkileşimleri ekleyin.'}
@@ -459,14 +386,103 @@ export const CanvasPrototypePlayer: React.FC<CanvasPrototypePlayerProps> = ({
         {/* Overlay Modal Frame */}
         {overlayFrame && (
           <div
-            onClick={() => setOverlayFrameId(null)}
-            className="fixed inset-0 top-11 z-20 bg-black/55 flex items-center justify-center p-6"
+            onClick={(e) => {
+              e.stopPropagation();
+              setOverlayFrameId(null);
+            }}
+            className="fixed inset-0 z-20 bg-black/45 flex items-center justify-center p-6"
           >
             <div onClick={(e) => e.stopPropagation()} className="relative">
               {renderFrameContent(overlayFrame)}
             </div>
           </div>
         )}
+      </div>
+
+      {/* Compact Floating Control Bar (matching Canvas bar design) */}
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{ boxShadow: 'var(--shadow-md)' }}
+        className="fixed bottom-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-0.5 p-0.5 rounded-md border border-[var(--vsc-border-strong)] bg-[var(--vsc-elevated)]"
+      >
+        {frames.length > 1 && (
+          <>
+            <select
+              value={activeFrameId || ''}
+              onChange={(e) => {
+                if (!e.target.value) return;
+                setOverlayFrameId(null);
+                setHistory([e.target.value]);
+              }}
+              className="h-6 px-1.5 rounded bg-transparent hover:bg-[var(--vsc-hover)] text-[11px] font-medium text-[var(--text-primary)] outline-none cursor-pointer max-w-[140px] truncate"
+              title={isEn ? 'Switch Frame' : 'Çerçeve Değiştir'}
+            >
+              {frames.map((f) => (
+                <option
+                  key={f.id}
+                  value={f.id}
+                  className="bg-[var(--vsc-elevated)] text-[var(--text-primary)]"
+                >
+                  {f.label || (isEn ? 'Frame' : 'Çerçeve')}
+                  {f.isFlowStart ? ' ★' : ''}
+                </option>
+              ))}
+            </select>
+            <span className="w-px h-3.5 bg-[var(--vsc-border)] mx-0.5" />
+          </>
+        )}
+
+        <button
+          type="button"
+          disabled={history.length <= 1 && !overlayFrameId}
+          onClick={() => {
+            if (overlayFrameId) {
+              setOverlayFrameId(null);
+            } else {
+              setHistory((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
+            }
+          }}
+          className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer outline-none"
+          title={isEn ? 'Back' : 'Geri'}
+        >
+          <ArrowLeft size={12} />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setOverlayFrameId(null);
+            if (startFrameId) setHistory([startFrameId]);
+          }}
+          className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+          title={isEn ? 'Restart flow' : 'Baştan başlat'}
+        >
+          <RotateCcw size={11.5} />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowHotspots((v) => !v)}
+          className={`w-6 h-6 rounded flex items-center justify-center transition cursor-pointer outline-none ${
+            showHotspots
+              ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)]'
+          }`}
+          title={isEn ? 'Highlight interactive elements' : 'Etkileşimli alanları göster'}
+        >
+          <Sparkles size={11.5} />
+        </button>
+
+        <span className="w-px h-3.5 bg-[var(--vsc-border)] mx-0.5" />
+
+        <button
+          type="button"
+          onClick={onClose}
+          className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+          title={isEn ? 'Close (Esc)' : 'Kapat (Esc)'}
+        >
+          <X size={12.5} />
+        </button>
       </div>
     </div>
   );
