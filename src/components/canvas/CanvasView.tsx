@@ -50,9 +50,11 @@ import {
   computeSmartGuides,
   distributeNodes,
   findNearestAnchorSide,
+  getDirectGroupChildren,
   getGroupChildren,
   getNodesBoundingBox,
   getStrokeIdsInsideGroups,
+  groupAndAutoLayout,
   matchNodeSizes,
   nudgeNodes,
   reorderNodesZOrder,
@@ -919,6 +921,48 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     return () => window.removeEventListener('kalem:canvas-focus-node', onFocusNode);
   }, [canvas.id, data.nodes]);
 
+  // Broadcast selection changes to InspectorPanel Layer System & listen for layer selection
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent('kalem:canvas-selection-change', {
+        detail: { canvasId: canvas.id, selectedNodeIds },
+      })
+    );
+  }, [canvas.id, selectedNodeIds]);
+
+  useEffect(() => {
+    const onSelectNodes = (e: Event) => {
+      const detail = (e as CustomEvent<{
+        canvasId?: string;
+        nodeIds?: string[];
+        focus?: boolean;
+      }>).detail;
+      if (!detail || detail.canvasId !== canvas.id || !Array.isArray(detail.nodeIds)) {
+        return;
+      }
+      setSelectedNodeIds(detail.nodeIds);
+      setSelectedEdgeId(null);
+      if (detail.focus && detail.nodeIds.length === 1) {
+        const target = dataRef.current.nodes.find((n) => n.id === detail.nodeIds![0]);
+        if (target) {
+          const rect = viewportRef.current?.getBoundingClientRect();
+          if (rect) {
+            const zoom = Math.max(0.55, Math.min(1.15, cameraRef.current.zoom));
+            const cx = target.x + target.width / 2;
+            const cy = target.y + target.height / 2;
+            setCamera({
+              x: rect.width / 2 - cx * zoom,
+              y: rect.height / 2 - cy * zoom,
+              zoom,
+            });
+          }
+        }
+      }
+    };
+    window.addEventListener('kalem:canvas-select-nodes', onSelectNodes);
+    return () => window.removeEventListener('kalem:canvas-select-nodes', onSelectNodes);
+  }, [canvas.id]);
+
   // Delete, Smart Duplicate (Figma Cmd+D repeat delta), Copy/Cut/Paste, Z-Order, Nudge
   const deleteSelection = useCallback(() => {
     if (readOnly) return;
@@ -1181,6 +1225,40 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     beginInlineEdit('node', wrapped.groupNode.id);
     setToolbarPopover(null);
   }, [readOnly, selectedNodeIds, commitData, isEn, beginInlineEdit]);
+
+  const handleGroupAndAutoLayout = useCallback(
+    (direction: 'vertical' | 'horizontal') => {
+      if (readOnly || selectedNodeIds.length === 0) return;
+      const result = groupAndAutoLayout(
+        dataRef.current.nodes,
+        selectedNodeIds,
+        genId,
+        {
+          direction,
+          gap: autoLayoutConfig.gap,
+          align: autoLayoutConfig.align,
+          padding: autoLayoutConfig.padding,
+          fitFrame: true,
+          autoSizeItems: false,
+        },
+        isEn ? 'Frame' : 'Çerçeve'
+      );
+      if (!result) return;
+      setAutoLayoutConfig((prev) => ({
+        ...prev,
+        direction,
+        autoSizeItems: false,
+        fitFrame: true,
+      }));
+      commitData(() => ({
+        ...dataRef.current,
+        nodes: result.nodes,
+      }));
+      setSelectedNodeIds([result.groupNode.id]);
+      setToolbarPopover(null);
+    },
+    [readOnly, selectedNodeIds, autoLayoutConfig, isEn, commitData]
+  );
 
   // Figma Auto Layout: arrange children inside a selected Frame (or 2+ selected nodes) into a vertical or horizontal stack
   const handleApplyAutoLayout = useCallback(
@@ -2253,7 +2331,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       setSelectedNodeIds(activeIds);
     }
 
-    if (readOnly) return;
+    if (readOnly || node.locked) return;
 
     // If dragging a Group/Frame, automatically carry all nodes & ink strokes inside its bounds!
     const carryIds = new Set(expandIdsWithGroupChildren(data.nodes, activeIds));
@@ -2811,14 +2889,20 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     [searchMatches, searchMatchIdx, focusNodeInViewport]
   );
 
+  const searchMatchesRef = useRef(searchMatches);
+  searchMatchesRef.current = searchMatches;
+
   useEffect(() => {
     setSearchMatchIdx(0);
-  }, [searchQuery]);
+    if (searchOpen && searchMatchesRef.current.length > 0) {
+      focusNodeInViewport(searchMatchesRef.current[0]);
+    }
+  }, [searchQuery, searchOpen, focusNodeInViewport]);
 
   // Whether current selection supports Auto Layout (a Frame/Group with items OR 2+ selected nodes)
   const autoLayoutMeta = useMemo(() => {
     if (selectedNodes.length === 1 && selectedNodes[0].type === 'group') {
-      const childCount = getGroupChildren(data.nodes, selectedNodes[0]).length;
+      const childCount = getDirectGroupChildren(data.nodes, selectedNodes[0]).length;
       return { enabled: childCount > 0, isFrame: true, itemCount: childCount };
     }
     if (selectedNodes.length >= 2) {
@@ -2826,6 +2910,23 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     }
     return { enabled: false, isFrame: false, itemCount: 0 };
   }, [selectedNodes, data.nodes]);
+
+  // Sync Auto Layout UI config when selecting a Frame/Group that has saved layout settings
+  const selectedSingleGroupLayout =
+    selectedNodes.length === 1 && selectedNodes[0].type === 'group'
+      ? selectedNodes[0].layout
+      : undefined;
+  useEffect(() => {
+    if (!selectedSingleGroupLayout) return;
+    setAutoLayoutConfig((prev) => ({
+      ...prev,
+      direction: selectedSingleGroupLayout.direction,
+      gap: selectedSingleGroupLayout.gap,
+      padding: selectedSingleGroupLayout.padding,
+      align: selectedSingleGroupLayout.align,
+      fitFrame: selectedSingleGroupLayout.fitFrame ?? true,
+    }));
+  }, [selectedSingleGroupLayout]);
 
   // Edge geometry lookup (used for both SVG paths and auto-sized HTML label pills / inline editing)
   const edgeGeometries = useMemo(() => {
@@ -3506,6 +3607,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         >
           {/* Nodes Layer */}
           {sortedNodes.map((node) => {
+            if (node.hidden) return null;
             const isSelected = selectedNodeIds.includes(node.id);
             const isEditing = editingNodeId === node.id;
             const isConnectTarget = connecting?.hoveredTargetId === node.id;
@@ -3593,7 +3695,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                     }
                   } else if (isFile && linkedBase) {
                     onOpenBase?.(linkedBase.id);
-                  } else if (!isImage && !readOnly) {
+                  } else if (!isImage && !readOnly && !node.locked) {
                     beginInlineEdit('node', node.id);
                     setSelectedNodeIds([node.id]);
                   }
@@ -3693,9 +3795,37 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         className="px-2 py-0.5 rounded bg-[var(--vsc-elevated)] border border-[var(--accent)] text-xs font-semibold text-[var(--text-primary)] outline-none"
                       />
                     ) : (
-                      <span className="px-1 py-0.5 text-[11.5px] font-semibold text-[var(--text-secondary)]">
-                        {node.label || (isEn ? 'Frame' : 'Çerçeve')}
-                      </span>
+                      <div className="inline-flex items-center gap-1.5">
+                        <span className="px-1 py-0.5 text-[11.5px] font-semibold text-[var(--text-secondary)]">
+                          {node.label || (isEn ? 'Frame' : 'Çerçeve')}
+                        </span>
+                        {node.layout && (
+                          <button
+                            type="button"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (readOnly) return;
+                              commitData((prev) => ({
+                                ...prev,
+                                nodes: applyAutoLayout(prev.nodes, [node.id], {
+                                  ...node.layout!,
+                                  autoSizeItems: false,
+                                }),
+                              }));
+                            }}
+                            title={
+                              isEn
+                                ? 'Re-apply Auto Layout'
+                                : 'Otomatik Dizilimi Yenile'
+                            }
+                            className="px-1.5 py-0.5 rounded bg-[var(--vsc-elevated)]/90 border border-[var(--vsc-border)] text-[9.5px] font-mono-code text-[var(--text-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition cursor-pointer"
+                          >
+                            {node.layout.direction === 'horizontal' ? '↔' : '↕'}{' '}
+                            {node.layout.gap}
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
@@ -3997,13 +4127,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                         value={node.text || ''}
                         isEditing={isEditing}
                         centered={isShape}
-                        autoGrow={
-                          isEditing &&
-                          (isPlainText ||
-                            (isShape &&
-                              node.shape !== 'diamond' &&
-                              node.shape !== 'circle'))
-                        }
+                        autoGrow={isEditing && isPlainText}
                         placeholder={
                           node.sticky
                             ? isEn
@@ -4025,11 +4149,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                           )
                         }
                         onContentHeightChange={
-                          isEditing &&
-                          (isPlainText ||
-                            (isShape &&
-                              node.shape !== 'diamond' &&
-                              node.shape !== 'circle'))
+                          isEditing && isPlainText
                             ? (contentH) => {
                                 const nextH = Math.ceil(contentH + 24);
                                 if (nextH > node.height + 2) {
@@ -4054,7 +4174,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 )}
 
                 {/* 4 Connection Anchor Handles (when enabled) */}
-                {showConnectionDots && !isGroup && !readOnly && !isWritingPlainText && (
+                {showConnectionDots && !isGroup && !readOnly && !node.locked && !isWritingPlainText && (
                   <>
                     {(
                       [
@@ -4089,7 +4209,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 )}
 
                 {/* Photoshop-style Transform Handles (4 corners always; + 4 edge midpoints when Connection Dots are off) */}
-                {!readOnly && !isWritingPlainText && (
+                {!readOnly && !node.locked && !isWritingPlainText && (
                   <>
                     {(
                       [
@@ -5360,6 +5480,34 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                                   : 'İçeriğe sar (çerçeveyi sığdır)'}
                               </span>
                             </AppCheckbox>
+                          </div>
+                        )}
+
+                        {!autoLayoutMeta.isFrame && (
+                          <div className="pt-1.5 border-t border-[var(--vsc-border)] space-y-1">
+                            <div className="text-[10px] text-[var(--text-muted)]">
+                              {isEn
+                                ? 'Group & Stack (keeps item sizes)'
+                                : 'Grupla ve Diz (boyutları korur)'}
+                            </div>
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleGroupAndAutoLayout('horizontal')}
+                                className="inline-flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[10.5px] font-medium text-[var(--text-secondary)] transition cursor-pointer outline-none"
+                              >
+                                <Columns3 size={11.5} />
+                                <span>{isEn ? 'Row Group' : 'Yan Yana'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleGroupAndAutoLayout('vertical')}
+                                className="inline-flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[10.5px] font-medium text-[var(--text-secondary)] transition cursor-pointer outline-none"
+                              >
+                                <Rows3 size={11.5} />
+                                <span>{isEn ? 'Col Group' : 'Üst Üste'}</span>
+                              </button>
+                            </div>
                           </div>
                         )}
                       </ViewportPopover>

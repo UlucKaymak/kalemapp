@@ -680,13 +680,20 @@ const CanvasActiveRichEditor: React.FC<{
   return (
     <div
       className={`terracota-canvas-richtext terracota-editor w-full ${
-        autoGrow ? 'overflow-y-hidden' : 'h-full overflow-y-auto'
+        autoGrow
+          ? 'overflow-y-hidden'
+          : centered
+            ? 'h-full overflow-y-auto flex flex-col items-center justify-center text-center'
+            : 'h-full overflow-y-auto'
       } cursor-text select-text`}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
     >
-      <EditorContent editor={editor} className={autoGrow ? 'w-full' : 'w-full h-full'} />
+      <EditorContent
+        editor={editor}
+        className={autoGrow || centered ? 'w-full max-h-full' : 'w-full h-full'}
+      />
 
       {/* Portaled Slash (/), Mention (@), Wikilink ([[), and Tag (#) Popups */}
       {trigger &&

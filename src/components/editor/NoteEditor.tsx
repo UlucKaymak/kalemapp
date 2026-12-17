@@ -2816,8 +2816,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         const safeIdx = ((targetActiveIdx % offsets.length) + offsets.length) % offsets.length;
         setFindActiveIndex(safeIdx);
         if (shouldScroll && sourceTextareaRef.current) {
+          const ta = sourceTextareaRef.current;
           const match = offsets[safeIdx];
-          sourceTextareaRef.current.setSelectionRange(match.start, match.end);
+          ta.setSelectionRange(match.start, match.end);
+          const textBefore = rawText.slice(0, match.start);
+          const lineIndex = textBefore.split('\n').length - 1;
+          const lineHeight = parseFloat(getComputedStyle(ta).lineHeight) || 21;
+          const targetTop = Math.max(0, lineIndex * lineHeight - ta.clientHeight / 2);
+          ta.scrollTo({ top: targetTop, behavior: 'smooth' });
         }
         return;
       }
@@ -2877,7 +2883,29 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           activeRange.startContainer.nodeType === Node.TEXT_NODE
             ? activeRange.startContainer.parentElement
             : (activeRange.startContainer as HTMLElement | null);
-        parentEl?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        const rangeRect = activeRange.getBoundingClientRect();
+        let scrollContainer: HTMLElement | null = parentEl?.parentElement ?? null;
+        while (scrollContainer) {
+          const style = window.getComputedStyle(scrollContainer);
+          const overflowY = style.overflowY;
+          if (
+            (overflowY === 'auto' || overflowY === 'scroll') &&
+            scrollContainer.scrollHeight > scrollContainer.clientHeight + 4
+          ) {
+            break;
+          }
+          scrollContainer = scrollContainer.parentElement;
+        }
+        if (scrollContainer && (rangeRect.width > 0 || rangeRect.height > 0)) {
+          const cRect = scrollContainer.getBoundingClientRect();
+          const delta =
+            rangeRect.top +
+            rangeRect.height / 2 -
+            (cRect.top + cRect.height / 2);
+          scrollContainer.scrollBy({ top: delta, behavior: 'smooth' });
+        } else {
+          parentEl?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }
       }
     },
     [mode, rawText, clearFindHighlights]

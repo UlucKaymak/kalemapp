@@ -319,6 +319,69 @@ export function wrapSelectionInGroup(
 }
 
 /**
+ * Finds the immediate (smallest-area) parent Group/Frame containing `node`'s center.
+ */
+export function findImmediateParentGroup(
+  nodes: CanvasNode[],
+  node: CanvasNode
+): CanvasNode | null {
+  const cx = node.x + node.width / 2;
+  const cy = node.y + node.height / 2;
+  const nodeArea = node.width * node.height;
+  let best: CanvasNode | null = null;
+  let bestArea = Infinity;
+  for (const cand of nodes) {
+    if (cand.type !== 'group' || cand.id === node.id) continue;
+    const candArea = cand.width * cand.height;
+    if (node.type === 'group' && candArea <= nodeArea) continue;
+    if (
+      cx >= cand.x &&
+      cx <= cand.x + cand.width &&
+      cy >= cand.y &&
+      cy <= cand.y + cand.height &&
+      candArea < bestArea
+    ) {
+      best = cand;
+      bestArea = candArea;
+    }
+  }
+  return best;
+}
+
+/**
+ * Returns all direct child nodes whose immediate parent Group/Frame is `group`.
+ */
+export function getDirectGroupChildren(
+  nodes: CanvasNode[],
+  group: CanvasNode
+): CanvasNode[] {
+  return nodes.filter((n) => findImmediateParentGroup(nodes, n)?.id === group.id);
+}
+
+/**
+ * Returns all descendant nodes (direct children + nested sub-group descendants) of `group`.
+ */
+export function getAllGroupDescendants(
+  nodes: CanvasNode[],
+  group: CanvasNode
+): CanvasNode[] {
+  const result: CanvasNode[] = [];
+  const visited = new Set<string>([group.id]);
+  const walk = (parent: CanvasNode) => {
+    for (const child of getDirectGroupChildren(nodes, parent)) {
+      if (visited.has(child.id)) continue;
+      visited.add(child.id);
+      result.push(child);
+      if (child.type === 'group') {
+        walk(child);
+      }
+    }
+  };
+  walk(group);
+  return result;
+}
+
+/**
  * Returns all non-group child nodes whose visual center lies inside the given Group/Frame.
  */
 export function getGroupChildren(
@@ -336,6 +399,61 @@ export function getGroupChildren(
       cy <= group.y + group.height
     );
   });
+}
+
+export interface CanvasLayerTree {
+  rootNodes: CanvasNode[];
+  childrenByGroupId: Map<string, CanvasNode[]>;
+}
+
+/**
+ * Builds a Figma-style hierarchical layer tree (topmost z-order first).
+ */
+export function buildCanvasLayerTree(nodes: CanvasNode[]): CanvasLayerTree {
+  const childrenByGroupId = new Map<string, CanvasNode[]>();
+  const rootNodes: CanvasNode[] = [];
+
+  // Iterate in reverse z-order so topmost layers appear first
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    const node = nodes[i];
+    const parent = findImmediateParentGroup(nodes, node);
+    if (parent) {
+      const list = childrenByGroupId.get(parent.id) || [];
+      list.push(node);
+      childrenByGroupId.set(parent.id, list);
+    } else {
+      rootNodes.push(node);
+    }
+  }
+
+  return { rootNodes, childrenByGroupId };
+}
+
+/**
+ * Wraps the selected nodes in a new Group/Frame and immediately arranges them
+ * in a vertical or horizontal Auto Layout stack while preserving individual box sizes.
+ */
+export function groupAndAutoLayout(
+  nodes: CanvasNode[],
+  selectedIds: string[],
+  genId: (prefix: string) => string,
+  options: AutoLayoutOptions,
+  label = 'Çerçeve'
+): { nodes: CanvasNode[]; groupNode: CanvasNode } | null {
+  const wrapped = wrapSelectionInGroup(nodes, selectedIds, genId, label);
+  if (!wrapped) return null;
+  const arranged = applyAutoLayout(
+    wrapped.nodes,
+    [wrapped.groupNode.id],
+    {
+      ...options,
+      autoSizeItems: false,
+      fitFrame: options.fitFrame ?? true,
+    }
+  );
+  const updatedGroup =
+    arranged.find((n) => n.id === wrapped.groupNode.id) || wrapped.groupNode;
+  return { nodes: arranged, groupNode: updatedGroup };
 }
 
 /**
@@ -365,7 +483,7 @@ export function applyAutoLayout(
 
   const isSingleGroup = selected.length === 1 && selected[0].type === 'group';
   const hostGroup = isSingleGroup ? selected[0] : null;
-  const items = hostGroup ? getGroupChildren(nodes, hostGroup) : selected;
+  const items = hostGroup ? getDirectGroupChildren(nodes, hostGroup) : selected;
   if (items.length === 0) return nodes;
 
   // Sort items naturally along the primary layout axis
@@ -486,23 +604,52 @@ export function applyAutoLayout(
   if (hostGroup && fitFrame) {
     if (direction === 'vertical') {
       groupUpdate = {
-        width: Math.max(180, Math.round(crossSpan + padX * 2)),
-        height: Math.max(120, Math.round(totalMain + padTop + padBottom)),
+        width: Math.max(80, Math.round(crossSpan + padX * 2)),
+        height: Math.max(48, Math.round(totalMain + padTop + padBottom)),
       };
     } else {
       groupUpdate = {
-        width: Math.max(180, Math.round(totalMain + padX * 2)),
-        height: Math.max(120, Math.round(crossSpan + padTop + padBottom)),
+        width: Math.max(80, Math.round(totalMain + padX * 2)),
+        height: Math.max(48, Math.round(crossSpan + padTop + padBottom)),
       };
     }
   }
 
+  // If any moved item is a nested Group/Frame, shift its descendants by the same delta
+  const descendantDeltas = new Map<string, { dx: number; dy: number }>();
+  for (const item of ordered) {
+    if (item.type !== 'group') continue;
+    const u = updates.get(item.id);
+    if (!u) continue;
+    const dx = u.x - item.x;
+    const dy = u.y - item.y;
+    if (dx === 0 && dy === 0) continue;
+    for (const desc of getAllGroupDescendants(nodes, item)) {
+      if (!updates.has(desc.id)) {
+        descendantDeltas.set(desc.id, { dx, dy });
+      }
+    }
+  }
+
   return nodes.map((n) => {
-    if (hostGroup && groupUpdate && n.id === hostGroup.id) {
-      return { ...n, width: groupUpdate.width, height: groupUpdate.height };
+    if (hostGroup && n.id === hostGroup.id) {
+      return {
+        ...n,
+        ...(groupUpdate ? { width: groupUpdate.width, height: groupUpdate.height } : {}),
+        layout: {
+          direction,
+          gap,
+          padding,
+          align,
+          fitFrame,
+        },
+      };
     }
     const u = updates.get(n.id);
-    return u ? { ...n, x: u.x, y: u.y, width: u.width, height: u.height } : n;
+    if (u) return { ...n, x: u.x, y: u.y, width: u.width, height: u.height };
+    const dd = descendantDeltas.get(n.id);
+    if (dd) return { ...n, x: n.x + dd.dx, y: n.y + dd.dy };
+    return n;
   });
 }
 

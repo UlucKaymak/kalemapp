@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   BacklinkEntry,
   BaseConfig,
@@ -14,6 +14,13 @@ import type {
   VaultTaskEntry,
 } from '@shared/types';
 import {
+  applyAutoLayout,
+  buildCanvasLayerTree,
+  groupAndAutoLayout,
+  wrapSelectionInGroup,
+  type CanvasAutoLayoutAlign,
+} from '@/lib/canvasLayout';
+import {
   extractLocalAssets,
   extractTasks,
   resolveNoteByTarget,
@@ -25,33 +32,43 @@ import { formatEditedAgo } from '@/lib/timeFormat';
 import { AppIcon } from '@/components/common/AppIcon';
 import { GoogleCalendarSyncPopover } from '@/components/database/GoogleCalendarSyncPopover';
 import {
+  ArrowDown,
   ArrowDownLeft,
+  ArrowUp,
   ArrowUpRight,
   CalendarOff,
   Check,
   CheckSquare,
+  ChevronDown,
+  ChevronRight,
+  Columns3,
   Database,
   ExternalLink,
   Eye,
   EyeOff,
   FileText,
   Frame,
+  Group,
   Hash,
   Image as ImageIcon,
   Info,
   Layers,
   Link2,
   ListTree,
+  Lock,
   Network,
   Paperclip,
   RefreshCw,
   RotateCcw,
+  Rows3,
   Search,
   SlidersHorizontal,
   Sparkles,
   Square,
   StickyNote,
+  Trash2,
   Type,
+  Unlock,
   X,
 } from 'lucide-react';
 
@@ -89,6 +106,10 @@ interface InspectorPanelProps {
     canvasId: string,
     nodeId: string,
     color: CanvasColorCode
+  ) => void;
+  onUpdateCanvasNodes?: (
+    canvasId: string,
+    updater: (nodes: CanvasNode[]) => CanvasNode[]
   ) => void;
   onUpdateBaseConfig?: (config: BaseConfig) => void;
   onUpdateNoteFrontmatter?: (
@@ -137,6 +158,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onOpenAsset,
   onFocusCanvasNode,
   onUpdateCanvasNodeColor,
+  onUpdateCanvasNodes,
   onUpdateBaseConfig,
   onUpdateNoteFrontmatter,
   onCreateBaseRecord,
@@ -175,7 +197,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       case 'note':
         return isEn ? 'NOTE INSPECTOR' : 'NOT DENETÇİSİ';
       case 'canvas':
-        return isEn ? 'CANVAS LAYERS' : 'CANVAS DENETÇİSİ';
+        return isEn ? 'LAYERS' : 'KATMANLAR';
       case 'database':
         return isEn ? 'BASE SCHEMA' : 'BASE DENETÇİSİ';
       case 'graph':
@@ -258,6 +280,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           onFocusNode={(nodeId) => onFocusCanvasNode?.(context.canvas.id, nodeId)}
           onChangeNodeColor={(nodeId, color) =>
             onUpdateCanvasNodeColor?.(context.canvas.id, nodeId, color)
+          }
+          onUpdateNodes={(updater) =>
+            onUpdateCanvasNodes?.(context.canvas.id, updater)
           }
           onOpenNote={onOpenNote}
         />
@@ -1058,7 +1083,7 @@ const MiniLocalGraph: React.FC<{
 };
 
 /* ============================================================================
- * 2. CANVAS INSPECTOR (Stats + Searchable Layers + Quick Color + Focus)
+ * 2. CANVAS LAYER SYSTEM & DESIGN INSPECTOR
  * ========================================================================== */
 
 const CanvasInspectorBody: React.FC<{
@@ -1070,6 +1095,7 @@ const CanvasInspectorBody: React.FC<{
   isEn: boolean;
   onFocusNode: (nodeId: string) => void;
   onChangeNodeColor: (nodeId: string, color: CanvasColorCode) => void;
+  onUpdateNodes: (updater: (nodes: CanvasNode[]) => CanvasNode[]) => void;
   onOpenNote: (noteId: string) => void;
 }> = ({
   canvas,
@@ -1078,16 +1104,44 @@ const CanvasInspectorBody: React.FC<{
   onChangeFilter,
   canEdit,
   isEn,
-  onFocusNode,
   onChangeNodeColor,
+  onUpdateNodes,
   onOpenNote,
 }) => {
   const nodes = canvas.data.nodes || [];
   const edges = canvas.data.edges || [];
   const strokes = canvas.data.strokes || [];
 
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameText, setRenameText] = useState('');
+
+  useEffect(() => {
+    const onSelectionChange = (e: Event) => {
+      const detail = (e as CustomEvent<{
+        canvasId?: string;
+        selectedNodeIds?: string[];
+      }>).detail;
+      if (!detail || detail.canvasId !== canvas.id) return;
+      setSelectedIds(Array.isArray(detail.selectedNodeIds) ? detail.selectedNodeIds : []);
+    };
+    window.addEventListener('kalem:canvas-selection-change', onSelectionChange);
+    return () =>
+      window.removeEventListener('kalem:canvas-selection-change', onSelectionChange);
+  }, [canvas.id]);
+
+  const selectOnCanvas = (nextIds: string[], focus = true) => {
+    setSelectedIds(nextIds);
+    window.dispatchEvent(
+      new CustomEvent('kalem:canvas-select-nodes', {
+        detail: { canvasId: canvas.id, nodeIds: nextIds, focus },
+      })
+    );
+  };
+
   const getNodeLabel = (node: CanvasNode): string => {
-    if (node.type === 'group') return node.label || (isEn ? 'Group' : 'Grup');
+    if (node.type === 'group') return node.label || (isEn ? 'Frame' : 'Çerçeve');
     if (node.type === 'file') {
       const resolved = node.file ? resolveNoteByTarget(allNotes, node.file) : null;
       return resolved?.title || node.file || (isEn ? 'Note Card' : 'Not Kartı');
@@ -1133,17 +1187,304 @@ const CanvasInspectorBody: React.FC<{
     }
   };
 
-  const filteredNodes = useMemo(() => {
-    const q = filter.trim().toLowerCase();
-    if (!q) return nodes;
-    return nodes.filter((n) => getNodeLabel(n).toLowerCase().includes(q));
-  }, [nodes, filter, allNotes]);
+  const layerTree = useMemo(() => buildCanvasLayerTree(nodes), [nodes]);
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const selectedNodes = useMemo(
+    () => nodes.filter((n) => selectedSet.has(n.id)),
+    [nodes, selectedSet]
+  );
+
+  const query = filter.trim().toLowerCase();
+  const filteredFlatNodes = useMemo(() => {
+    if (!query) return null;
+    return [...nodes]
+      .reverse()
+      .filter((n) => getNodeLabel(n).toLowerCase().includes(query));
+  }, [nodes, query, allNotes]);
+
+  const moveLayerOrder = (nodeId: string, dir: 'up' | 'down') => {
+    if (!canEdit) return;
+    onUpdateNodes((prev) => {
+      const idx = prev.findIndex((n) => n.id === nodeId);
+      if (idx === -1) return prev;
+      // In layer list (reversed z-order), "up" means higher index (bring forward)
+      const targetIdx = dir === 'up' ? idx + 1 : idx - 1;
+      if (targetIdx < 0 || targetIdx >= prev.length) return prev;
+      const copy = [...prev];
+      const [moved] = copy.splice(idx, 1);
+      copy.splice(targetIdx, 0, moved);
+      return copy;
+    });
+  };
+
+  const commitRename = (node: CanvasNode) => {
+    const trimmed = renameText.trim();
+    setRenamingId(null);
+    if (!canEdit || !trimmed) return;
+    onUpdateNodes((prev) =>
+      prev.map((n) => {
+        if (n.id !== node.id) return n;
+        if (n.type === 'group') return { ...n, label: trimmed };
+        if (n.type === 'image') return { ...n, caption: trimmed };
+        return { ...n, text: trimmed };
+      })
+    );
+  };
+
+  const renderLayerRow = (node: CanvasNode, depth: number) => {
+    const isSelected = selectedSet.has(node.id);
+    const children = layerTree.childrenByGroupId.get(node.id) || [];
+    const isGroup = node.type === 'group';
+    const isCollapsed = Boolean(collapsedGroups[node.id]);
+    const label = getNodeLabel(node);
+    const linkedNote =
+      node.type === 'file' && node.file
+        ? resolveNoteByTarget(allNotes, node.file)
+        : null;
+    const isRenaming = renamingId === node.id;
+
+    return (
+      <React.Fragment key={node.id}>
+        <div
+          onClick={(e) => {
+            const isMulti = e.metaKey || e.ctrlKey || e.shiftKey;
+            if (isMulti) {
+              const next = isSelected
+                ? selectedIds.filter((id) => id !== node.id)
+                : [...selectedIds, node.id];
+              selectOnCanvas(next, false);
+            } else {
+              selectOnCanvas([node.id], true);
+            }
+          }}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            if (!canEdit) return;
+            setRenamingId(node.id);
+            setRenameText(label);
+          }}
+          style={{ paddingLeft: `${8 + depth * 14}px` }}
+          className={`group flex items-center justify-between gap-1 pr-1.5 py-1 rounded text-[11.5px] transition cursor-pointer border ${
+            isSelected
+              ? 'bg-[var(--accent-soft)] border-[var(--accent)]/60 text-[var(--text-primary)] font-medium'
+              : 'border-transparent hover:bg-[var(--vsc-hover)]/70 text-[var(--text-secondary)]'
+          } ${node.hidden ? 'opacity-45' : ''}`}
+        >
+          <div className="flex items-center gap-1 min-w-0 flex-1">
+            {isGroup ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setCollapsedGroups((prev) => ({
+                    ...prev,
+                    [node.id]: !prev[node.id],
+                  }));
+                }}
+                className="p-0.5 rounded hover:bg-[var(--vsc-hover)] text-[var(--text-muted)] shrink-0 cursor-pointer"
+              >
+                {isCollapsed ? (
+                  <ChevronRight size={11} />
+                ) : (
+                  <ChevronDown size={11} />
+                )}
+              </button>
+            ) : (
+              <span className="w-4 shrink-0" />
+            )}
+
+            {renderNodeIcon(node)}
+
+            {isRenaming ? (
+              <input
+                autoFocus
+                type="text"
+                value={renameText}
+                onChange={(e) => setRenameText(e.target.value)}
+                onClick={(e) => e.stopPropagation()}
+                onBlur={() => commitRename(node)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') commitRename(node);
+                  if (e.key === 'Escape') setRenamingId(null);
+                }}
+                className="flex-1 min-w-0 px-1 py-0.5 rounded bg-[var(--vsc-editor-bg)] border border-[var(--accent)] text-[11px] text-[var(--text-primary)] outline-none"
+              />
+            ) : (
+              <span className="truncate">{label}</span>
+            )}
+
+            {isGroup && node.layout && !isRenaming && (
+              <span className="text-[9px] font-mono-code px-1 rounded bg-[var(--vsc-editor-bg)] border border-[var(--vsc-border)] text-[var(--text-muted)] shrink-0">
+                {node.layout.direction === 'horizontal' ? '↔' : '↕'}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-0.5 shrink-0">
+            <span className="hidden group-hover:inline text-[9.5px] font-mono-code text-[var(--text-muted)] mr-0.5">
+              {Math.round(node.width)}×{Math.round(node.height)}
+            </span>
+
+            {linkedNote && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenNote(linkedNote.id);
+                }}
+                className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer opacity-0 group-hover:opacity-100"
+                title={isEn ? 'Open linked note' : 'Bağlı notu aç'}
+              >
+                <ExternalLink size={10.5} />
+              </button>
+            )}
+
+            {canEdit && (
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    moveLayerOrder(node.id, 'up');
+                  }}
+                  className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer opacity-0 group-hover:opacity-100"
+                  title={isEn ? 'Bring forward' : 'Öne getir'}
+                >
+                  <ArrowUp size={10.5} />
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    moveLayerOrder(node.id, 'down');
+                  }}
+                  className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer opacity-0 group-hover:opacity-100"
+                  title={isEn ? 'Send backward' : 'Arkaya gönder'}
+                >
+                  <ArrowDown size={10.5} />
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onUpdateNodes((prev) =>
+                      prev.map((n) =>
+                        n.id === node.id ? { ...n, locked: !n.locked } : n
+                      )
+                    );
+                  }}
+                  className={`p-0.5 rounded cursor-pointer transition ${
+                    node.locked
+                      ? 'text-[var(--accent)] opacity-100'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] opacity-0 group-hover:opacity-100'
+                  }`}
+                  title={
+                    node.locked
+                      ? isEn
+                        ? 'Unlock layer'
+                        : 'Kilidi aç'
+                      : isEn
+                        ? 'Lock layer'
+                        : 'Katmanı kilitle'
+                  }
+                >
+                  {node.locked ? <Lock size={10.5} /> : <Unlock size={10.5} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onUpdateNodes((prev) =>
+                      prev.map((n) =>
+                        n.id === node.id ? { ...n, hidden: !n.hidden } : n
+                      )
+                    );
+                  }}
+                  className={`p-0.5 rounded cursor-pointer transition ${
+                    node.hidden
+                      ? 'text-[var(--text-muted)] opacity-100'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] opacity-0 group-hover:opacity-100'
+                  }`}
+                  title={
+                    node.hidden
+                      ? isEn
+                        ? 'Show layer'
+                        : 'Katmanı göster'
+                      : isEn
+                        ? 'Hide layer'
+                        : 'Katmanı gizle'
+                  }
+                >
+                  {node.hidden ? <EyeOff size={10.5} /> : <Eye size={10.5} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onUpdateNodes((prev) => prev.filter((n) => n.id !== node.id));
+                    if (isSelected) {
+                      selectOnCanvas(
+                        selectedIds.filter((id) => id !== node.id),
+                        false
+                      );
+                    }
+                  }}
+                  className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--crimson)] cursor-pointer opacity-0 group-hover:opacity-100"
+                  title={isEn ? 'Delete layer' : 'Katmanı sil'}
+                >
+                  <Trash2 size={10.5} />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {isGroup &&
+          !isCollapsed &&
+          children.map((child) => renderLayerRow(child, depth + 1))}
+      </React.Fragment>
+    );
+  };
+
+  const singleSelected = selectedNodes.length === 1 ? selectedNodes[0] : null;
+  const singleGroupLayout =
+    singleSelected?.type === 'group'
+      ? singleSelected.layout || {
+          direction: 'vertical' as const,
+          gap: 16,
+          padding: 20,
+          align: 'start' as CanvasAutoLayoutAlign,
+          fitFrame: true,
+        }
+      : null;
+
+  const updateSingleGroupLayout = (
+    patch: Partial<{
+      direction: 'vertical' | 'horizontal';
+      gap: number;
+      padding: number;
+      align: CanvasAutoLayoutAlign;
+      fitFrame: boolean;
+    }>
+  ) => {
+    if (!canEdit || !singleSelected || singleSelected.type !== 'group') return;
+    const nextCfg = {
+      direction: patch.direction ?? singleGroupLayout?.direction ?? 'vertical',
+      gap: patch.gap ?? singleGroupLayout?.gap ?? 16,
+      padding: patch.padding ?? singleGroupLayout?.padding ?? 20,
+      align: patch.align ?? singleGroupLayout?.align ?? 'start',
+      fitFrame: patch.fitFrame ?? singleGroupLayout?.fitFrame ?? true,
+      autoSizeItems: false,
+    };
+    onUpdateNodes((prev) => applyAutoLayout(prev, [singleSelected.id], nextCfg));
+  };
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <div className="p-3 border-b border-[var(--vsc-border)] space-y-2.5 shrink-0">
+      {/* Top Stats & Search */}
+      <div className="p-2.5 border-b border-[var(--vsc-border)] space-y-2 shrink-0">
         <div className="grid grid-cols-3 gap-1.5">
-          <StatCard label={isEn ? 'Nodes' : 'Öğe'} value={String(nodes.length)} />
+          <StatCard label={isEn ? 'Layers' : 'Katman'} value={String(nodes.length)} />
           <StatCard label={isEn ? 'Edges' : 'Ok'} value={String(edges.length)} />
           <StatCard label={isEn ? 'Ink' : 'Çizim'} value={String(strokes.length)} />
         </div>
@@ -1157,87 +1498,288 @@ const CanvasInspectorBody: React.FC<{
             type="text"
             value={filter}
             onChange={(e) => onChangeFilter(e.target.value)}
-            placeholder={isEn ? 'Find canvas item…' : 'Canvas öğesi ara…'}
+            placeholder={isEn ? 'Filter layers…' : 'Katman ara…'}
             className="w-full pl-7 pr-2.5 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
           />
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-2 space-y-1">
-        {filteredNodes.length === 0 ? (
+      {/* Hierarchical Layer Tree */}
+      <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
+        {nodes.length === 0 ? (
           <div className="py-8 text-center text-[11.5px] text-[var(--text-muted)] italic">
-            {nodes.length === 0
-              ? isEn
-                ? 'Canvas is empty.'
-                : 'Canvas henüz boş.'
-              : isEn
-                ? 'No items match your search.'
-                : 'Aramanıza uyan öğe yok.'}
+            {isEn ? 'Canvas is empty.' : 'Canvas henüz boş.'}
           </div>
+        ) : filteredFlatNodes ? (
+          filteredFlatNodes.length === 0 ? (
+            <div className="py-8 text-center text-[11.5px] text-[var(--text-muted)] italic">
+              {isEn ? 'No layers match your search.' : 'Aramanıza uyan katman yok.'}
+            </div>
+          ) : (
+            filteredFlatNodes.map((n) => renderLayerRow(n, 0))
+          )
         ) : (
-          filteredNodes.map((node) => {
-            const label = getNodeLabel(node);
-            const linkedNote =
-              node.type === 'file' && node.file
-                ? resolveNoteByTarget(allNotes, node.file)
-                : null;
-            return (
-              <div
-                key={node.id}
-                onClick={() => onFocusNode(node.id)}
-                className="group p-2 rounded border border-[var(--vsc-border)]/70 hover:border-[var(--accent)] bg-[var(--vsc-editor-bg)]/50 hover:bg-[var(--vsc-hover)]/60 transition cursor-pointer space-y-1.5"
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    {renderNodeIcon(node)}
-                    <span className="text-[11.5px] text-[var(--text-primary)] truncate">
-                      {label}
-                    </span>
-                  </div>
-                  {linkedNote && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenNote(linkedNote.id);
-                      }}
-                      className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer shrink-0"
-                      title={isEn ? 'Open linked note' : 'Bağlı notu aç'}
-                    >
-                      <ExternalLink size={11} />
-                    </button>
-                  )}
-                </div>
-
-                {canEdit && (
-                  <div className="flex items-center gap-1 opacity-70 group-hover:opacity-100 transition">
-                    {CANVAS_SWATCHES.map((sw) => {
-                      const active = (node.color || 'default') === sw.code;
-                      return (
-                        <button
-                          key={sw.code}
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onChangeNodeColor(node.id, sw.code);
-                          }}
-                          className={`w-3 h-3 rounded-full cursor-pointer transition ${
-                            active
-                              ? 'ring-1 ring-offset-1 ring-offset-[var(--vsc-editor-bg)] ring-[var(--accent)] scale-110'
-                              : 'hover:scale-110'
-                          }`}
-                          style={{ backgroundColor: sw.hex }}
-                          title={sw.code}
-                        />
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })
+          layerTree.rootNodes.map((n) => renderLayerRow(n, 0))
         )}
       </div>
+
+      {/* Selected Layer Design & Layout Inspector */}
+      {canEdit && selectedNodes.length > 0 && (
+        <div className="border-t border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)]/60 p-2.5 space-y-2.5 shrink-0">
+          {singleSelected ? (
+            <>
+              <div className="flex items-center justify-between">
+                <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)] truncate">
+                  {getNodeLabel(singleSelected)}
+                </span>
+                <span className="text-[10px] font-mono-code text-[var(--text-muted)]">
+                  {singleSelected.type}
+                </span>
+              </div>
+
+              {/* Exact X / Y / W / H Box Dimensions */}
+              <div className="grid grid-cols-4 gap-1.5">
+                {(
+                  [
+                    { key: 'x', label: 'X', val: singleSelected.x },
+                    { key: 'y', label: 'Y', val: singleSelected.y },
+                    { key: 'width', label: 'W', val: singleSelected.width },
+                    { key: 'height', label: 'H', val: singleSelected.height },
+                  ] as const
+                ).map((field) => (
+                  <label
+                    key={field.key}
+                    className="flex items-center gap-1 px-1.5 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]"
+                  >
+                    <span className="text-[var(--text-muted)] font-mono-code">
+                      {field.label}
+                    </span>
+                    <input
+                      type="number"
+                      value={Math.round(field.val)}
+                      onChange={(e) => {
+                        const num = Number(e.target.value);
+                        if (!Number.isFinite(num)) return;
+                        const clamped =
+                          field.key === 'width'
+                            ? Math.max(24, num)
+                            : field.key === 'height'
+                              ? Math.max(20, num)
+                              : num;
+                        onUpdateNodes((prev) =>
+                          prev.map((n) =>
+                            n.id === singleSelected.id
+                              ? { ...n, [field.key]: Math.round(clamped) }
+                              : n
+                          )
+                        );
+                      }}
+                      className="w-full bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
+                    />
+                  </label>
+                ))}
+              </div>
+
+              {/* Color Swatches */}
+              <div className="flex items-center gap-1.5">
+                {CANVAS_SWATCHES.map((sw) => {
+                  const active = (singleSelected.color || 'default') === sw.code;
+                  return (
+                    <button
+                      key={sw.code}
+                      type="button"
+                      onClick={() => onChangeNodeColor(singleSelected.id, sw.code)}
+                      className={`w-3.5 h-3.5 rounded-full cursor-pointer transition ${
+                        active
+                          ? 'ring-1 ring-offset-1 ring-offset-[var(--vsc-editor-bg)] ring-[var(--accent)] scale-110'
+                          : 'hover:scale-110'
+                      }`}
+                      style={{ backgroundColor: sw.hex }}
+                      title={sw.code}
+                    />
+                  );
+                })}
+              </div>
+
+              {/* Frame / Group Auto Layout Controls */}
+              {singleSelected.type === 'group' && singleGroupLayout && (
+                <div className="pt-2 border-t border-[var(--vsc-border)] space-y-2">
+                  <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                    {isEn ? 'Frame Auto Layout' : 'Çerçeve Dizilimi'}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => updateSingleGroupLayout({ direction: 'horizontal' })}
+                      className={`inline-flex items-center justify-center gap-1 py-1 px-2 rounded border text-[11px] cursor-pointer transition ${
+                        singleGroupLayout.direction === 'horizontal'
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                          : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <Columns3 size={11.5} />
+                      <span>{isEn ? 'Horizontal' : 'Yan Yana'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateSingleGroupLayout({ direction: 'vertical' })}
+                      className={`inline-flex items-center justify-center gap-1 py-1 px-2 rounded border text-[11px] cursor-pointer transition ${
+                        singleGroupLayout.direction === 'vertical'
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                          : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <Rows3 size={11.5} />
+                      <span>{isEn ? 'Vertical' : 'Üst Üste'}</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <label className="flex items-center justify-between gap-1 px-2 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]">
+                      <span className="text-[var(--text-muted)]">
+                        {isEn ? 'Gap' : 'Boşluk'}
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={200}
+                        value={singleGroupLayout.gap}
+                        onChange={(e) =>
+                          updateSingleGroupLayout({
+                            gap: Math.max(0, Number(e.target.value) || 0),
+                          })
+                        }
+                        className="w-11 bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between gap-1 px-2 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[10.5px]">
+                      <span className="text-[var(--text-muted)]">
+                        {isEn ? 'Pad' : 'Dolgu'}
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={120}
+                        value={singleGroupLayout.padding}
+                        onChange={(e) =>
+                          updateSingleGroupLayout({
+                            padding: Math.max(0, Number(e.target.value) || 0),
+                          })
+                        }
+                        className="w-11 bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-1">
+                    {(
+                      [
+                        { id: 'start', label: isEn ? 'Start' : 'Baş' },
+                        { id: 'center', label: isEn ? 'Center' : 'Orta' },
+                        { id: 'end', label: isEn ? 'End' : 'Son' },
+                        { id: 'stretch', label: isEn ? 'Fill' : 'Doldur' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => updateSingleGroupLayout({ align: opt.id })}
+                        className={`py-1 rounded border text-[10px] cursor-pointer transition ${
+                          singleGroupLayout.align === opt.id
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                            : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            /* Multi-selection: Quick Group & Stack */
+            <div className="space-y-2">
+              <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                {isEn
+                  ? `${selectedNodes.length} Selected — Group & Stack`
+                  : `${selectedNodes.length} Öğe Seçili — Grupla & Diz`}
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdateNodes((prev) => {
+                      const res = groupAndAutoLayout(
+                        prev,
+                        selectedIds,
+                        (p) => `${p}-${Date.now().toString(36)}`,
+                        { direction: 'horizontal', gap: 16, padding: 20, align: 'center', fitFrame: true },
+                        isEn ? 'Frame' : 'Çerçeve'
+                      );
+                      if (res) {
+                        setTimeout(() => selectOnCanvas([res.groupNode.id], false), 0);
+                        return res.nodes;
+                      }
+                      return prev;
+                    });
+                  }}
+                  className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[11px] text-[var(--text-primary)] cursor-pointer transition"
+                >
+                  <Columns3 size={12} />
+                  <span>{isEn ? 'Row Group' : 'Yan Yana Grupla'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdateNodes((prev) => {
+                      const res = groupAndAutoLayout(
+                        prev,
+                        selectedIds,
+                        (p) => `${p}-${Date.now().toString(36)}`,
+                        { direction: 'vertical', gap: 16, padding: 20, align: 'start', fitFrame: true },
+                        isEn ? 'Frame' : 'Çerçeve'
+                      );
+                      if (res) {
+                        setTimeout(() => selectOnCanvas([res.groupNode.id], false), 0);
+                        return res.nodes;
+                      }
+                      return prev;
+                    });
+                  }}
+                  className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[11px] text-[var(--text-primary)] cursor-pointer transition"
+                >
+                  <Rows3 size={12} />
+                  <span>{isEn ? 'Col Group' : 'Üst Üste Grupla'}</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateNodes((prev) => {
+                    const res = wrapSelectionInGroup(
+                      prev,
+                      selectedIds,
+                      (p) => `${p}-${Date.now().toString(36)}`,
+                      isEn ? 'Frame' : 'Çerçeve'
+                    );
+                    if (res) {
+                      setTimeout(() => selectOnCanvas([res.groupNode.id], false), 0);
+                      return res.nodes;
+                    }
+                    return prev;
+                  });
+                }}
+                className="w-full inline-flex items-center justify-center gap-1.5 py-1 px-2 rounded border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] hover:border-[var(--accent)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer transition"
+              >
+                <Group size={12} />
+                <span>{isEn ? 'Wrap in Frame' : 'Sadece Çerçeveye Al'}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

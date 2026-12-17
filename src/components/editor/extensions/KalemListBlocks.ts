@@ -643,18 +643,28 @@ export const TodoItemNode = Node.create({
       };
 
       const onCheckboxClick = (e: MouseEvent) => {
-        e.preventDefault();
         e.stopPropagation();
-        if (!editor.isEditable) return;
+        if (!editor.isEditable) {
+          e.preventDefault();
+          return;
+        }
         const pos = typeof getPos === 'function' ? getPos() : undefined;
-        if (typeof pos !== 'number') return;
+        if (typeof pos !== 'number') {
+          e.preventDefault();
+          return;
+        }
         const liveNode = editor.state.doc.nodeAt(pos);
-        if (!liveNode || liveNode.type.name !== 'todoItem') return;
+        if (!liveNode || liveNode.type.name !== 'todoItem') {
+          e.preventDefault();
+          return;
+        }
+        const nextChecked = !liveNode.attrs.checked;
         const tr = editor.state.tr.setNodeMarkup(pos, undefined, {
           ...liveNode.attrs,
-          checked: !liveNode.attrs.checked,
+          checked: nextChecked,
         });
         editor.view.dispatch(tr);
+        checkbox.checked = nextChecked;
       };
 
       checkbox.addEventListener('mousedown', onCheckboxMouseDown);

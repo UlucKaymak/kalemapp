@@ -474,6 +474,14 @@ export interface ImageCropRect {
   h: number; // height % (1..100)
 }
 
+export interface CanvasGroupLayout {
+  direction: 'vertical' | 'horizontal';
+  gap: number;
+  padding: number;
+  align: 'start' | 'center' | 'end' | 'stretch';
+  fitFrame?: boolean;
+}
+
 export interface CanvasNode {
   id: string;
   type: CanvasNodeType;
@@ -495,6 +503,10 @@ export interface CanvasNode {
   caption?: string;
   // group (Canvas Frame / Group)
   label?: string;
+  // layer & auto-layout metadata
+  hidden?: boolean;
+  locked?: boolean;
+  layout?: CanvasGroupLayout;
 }
 
 export interface CanvasEdge {

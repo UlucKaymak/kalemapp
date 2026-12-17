@@ -9,6 +9,7 @@ import type {
   CanvasColorCode,
   CanvasData,
   CanvasDocument,
+  CanvasNode,
   CreateMemberPayload,
   DatabaseConfig,
   DeviceIdentityInfo,
@@ -4979,6 +4980,20 @@ export const App: React.FC = () => {
     [loadedCanvases, handleSaveCanvas]
   );
 
+  const handleUpdateCanvasNodes = useCallback(
+    async (canvasId: string, updater: (nodes: CanvasNode[]) => CanvasNode[]) => {
+      if (!canEditContentRef.current) return;
+      const doc = loadedCanvases[canvasId];
+      if (!doc) return;
+      const nextData: CanvasData = {
+        ...doc.data,
+        nodes: updater(doc.data.nodes || []),
+      };
+      await handleSaveCanvas(canvasId, nextData);
+    },
+    [loadedCanvases, handleSaveCanvas]
+  );
+
   const handleCreateBaseInline = useCallback(
     async (options: { name: string; icon?: string }) => {
       const created = await client.createDatabase(options);
@@ -6674,6 +6689,9 @@ export const App: React.FC = () => {
               onFocusCanvasNode={handleFocusCanvasNode}
               onUpdateCanvasNodeColor={(canvasId, nodeId, color) =>
                 void handleUpdateCanvasNodeColor(canvasId, nodeId, color)
+              }
+              onUpdateCanvasNodes={(canvasId, updater) =>
+                void handleUpdateCanvasNodes(canvasId, updater)
               }
               onUpdateBaseConfig={(cfg) => void handleUpdateDatabaseConfig(cfg)}
               onUpdateNoteFrontmatter={handleUpdateRecordFrontmatter}
