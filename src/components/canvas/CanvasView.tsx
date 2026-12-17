@@ -1118,11 +1118,34 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
   const handleMatchSizeSelection = useCallback(
     (dimension: CanvasSizeMatchDimension) => {
-      if (readOnly || selectedNodeIds.length < 2) return;
-      commitData((prev) => ({
-        ...prev,
-        nodes: matchNodeSizes(prev.nodes, selectedNodeIds, dimension),
-      }));
+      if (readOnly) return;
+      commitData((prev) => {
+        if (selectedNodeIds.length >= 2) {
+          return {
+            ...prev,
+            nodes: matchNodeSizes(prev.nodes, selectedNodeIds, dimension),
+          };
+        }
+        if (selectedNodeIds.length === 1) {
+          const frame = prev.nodes.find(
+            (n) => n.id === selectedNodeIds[0] && n.type === 'group'
+          );
+          if (!frame) return prev;
+          const childIds = getDirectGroupChildren(prev.nodes, frame).map(
+            (c) => c.id
+          );
+          if (childIds.length < 2) return prev;
+          let nextNodes = matchNodeSizes(prev.nodes, childIds, dimension);
+          if (frame.layout) {
+            nextNodes = applyAutoLayout(nextNodes, [frame.id], {
+              ...frame.layout,
+              autoSizeItems: false,
+            });
+          }
+          return { ...prev, nodes: nextNodes };
+        }
+        return prev;
+      });
     },
     [readOnly, selectedNodeIds, commitData]
   );
@@ -4922,7 +4945,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           >
             {selectedNodes.length > 0 ? (
               <>
-                {selectedNodes.length >= 2 && (
+                {autoLayoutMeta.itemCount >= 2 && (
                   <>
                     <span className="px-1.5 py-0.5 rounded-md bg-[var(--vsc-sidebar-bg)] text-[10.5px] font-mono-code text-[var(--text-secondary)] whitespace-nowrap">
                       {selectedNodes.length} {isEn ? 'items' : 'öğe'}
@@ -5112,7 +5135,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                   </>
                 )}
 
-                {selectedNodes.length >= 2 && (
+                {autoLayoutMeta.itemCount >= 2 && (
                   <>
                     <button
                       type="button"
