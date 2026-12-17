@@ -1798,27 +1798,30 @@ const CanvasInspectorBody: React.FC<{
                         <span className="text-[var(--text-muted)] font-mono-code">
                           {field.label}
                         </span>
-                        <input
-                          type="number"
+                        <DimensionNumberInput
                           value={Math.round(field.val)}
-                          onChange={(e) => {
-                            const num = Number(e.target.value);
-                            if (!Number.isFinite(num)) return;
-                            const clamped =
-                              field.key === 'width'
-                                ? Math.max(24, num)
-                                : field.key === 'height'
-                                  ? Math.max(20, num)
-                                  : num;
-                            onUpdateNodes((prev) =>
-                              prev.map((n) =>
+                          min={field.key === 'width' ? 24 : field.key === 'height' ? 20 : undefined}
+                          onCommit={(clamped) => {
+                            onUpdateNodes((prev) => {
+                              let next = prev.map((n) =>
                                 n.id === singleSelected.id
                                   ? { ...n, [field.key]: Math.round(clamped) }
                                   : n
-                              )
-                            );
+                              );
+                              if (
+                                singleSelected.type === 'group' &&
+                                singleSelected.layout &&
+                                !singleSelected.layout.fitFrame &&
+                                (field.key === 'width' || field.key === 'height')
+                              ) {
+                                next = applyAutoLayout(next, [singleSelected.id], {
+                                  ...singleSelected.layout,
+                                  autoSizeItems: false,
+                                });
+                              }
+                              return next;
+                            });
                           }}
-                          className="w-full bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
                         />
                       </label>
                     ))}
@@ -3314,6 +3317,66 @@ const OverviewInspectorBody: React.FC<{
         </div>
       </div>
     </div>
+  );
+};
+
+const DimensionNumberInput: React.FC<{
+  value: number;
+  min?: number;
+  onCommit: (next: number) => void;
+}> = ({ value, min, onCommit }) => {
+  const [draft, setDraft] = useState(String(value));
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) {
+      setDraft(String(value));
+    }
+  }, [value, focused]);
+
+  const commit = () => {
+    const parsed = Number(draft.trim());
+    if (!Number.isFinite(parsed) || draft.trim() === '') {
+      setDraft(String(value));
+      return;
+    }
+    const clamped = min !== undefined ? Math.max(min, parsed) : parsed;
+    const rounded = Math.round(clamped);
+    setDraft(String(rounded));
+    if (rounded !== value) {
+      onCommit(rounded);
+    }
+  };
+
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      value={focused ? draft : String(value)}
+      onFocus={(e) => {
+        setFocused(true);
+        setDraft(String(value));
+        e.currentTarget.select();
+      }}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        setFocused(false);
+        commit();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commit();
+          e.currentTarget.blur();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          setDraft(String(value));
+          setFocused(false);
+          e.currentTarget.blur();
+        }
+      }}
+      className="w-full bg-transparent text-right font-mono-code text-[var(--text-primary)] outline-none"
+    />
   );
 };
 
