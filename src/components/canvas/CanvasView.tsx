@@ -4945,15 +4945,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
           >
             {selectedNodes.length > 0 ? (
               <>
-                {autoLayoutMeta.itemCount >= 2 && (
-                  <>
-                    <span className="px-1.5 py-0.5 rounded-md bg-[var(--vsc-sidebar-bg)] text-[10.5px] font-mono-code text-[var(--text-secondary)] whitespace-nowrap">
-                      {selectedNodes.length} {isEn ? 'items' : 'öğe'}
-                    </span>
-                    <span className="w-px h-4 bg-[var(--vsc-border)] mx-0.5" />
-                  </>
-                )}
-
                 {/* Color Swatches (for plain Text, 'default' = transparent / no background) */}
                 <div className="flex items-center gap-1">
                   {CANVAS_COLORS.map((c) => {
