@@ -607,11 +607,20 @@ export function applyAutoLayout(
     const totalGridH =
       rowHeights.reduce((a, b) => a + b, 0) + rowGap * Math.max(0, numRows - 1);
 
-    if (hostGroup && fitFrame) {
-      groupUpdate = {
-        width: Math.max(80, Math.round(totalGridW + padX * 2)),
-        height: Math.max(48, Math.round(totalGridH + padTop + padBottom)),
-      };
+    if (hostGroup) {
+      const neededW = Math.round(totalGridW + padX * 2);
+      const neededH = Math.round(totalGridH + padTop + padBottom);
+      if (fitFrame) {
+        groupUpdate = {
+          width: Math.max(80, neededW),
+          height: Math.max(48, neededH),
+        };
+      } else if (neededW > hostGroup.width || neededH > hostGroup.height) {
+        groupUpdate = {
+          width: Math.max(hostGroup.width, neededW),
+          height: Math.max(hostGroup.height, neededH),
+        };
+      }
     }
   } else if (wrap && hostGroup && !autoSizeItems) {
     // Flex Wrap: partition items into lines within frame bounds, applying justify + align per line
@@ -714,6 +723,19 @@ export function applyAutoLayout(
             width: Math.max(80, Math.round(totalCrossSpan + padX * 2)),
             height: Math.max(hostGroup.height, Math.round(maxLineMainSpan + padTop + padBottom)),
           };
+    } else {
+      const neededW = isHoriz
+        ? Math.max(hostGroup.width, Math.round(maxLineMainSpan + padX * 2))
+        : Math.round(totalCrossSpan + padX * 2);
+      const neededH = isHoriz
+        ? Math.round(totalCrossSpan + padTop + padBottom)
+        : Math.max(hostGroup.height, Math.round(maxLineMainSpan + padTop + padBottom));
+      if (neededW > hostGroup.width || neededH > hostGroup.height) {
+        groupUpdate = {
+          width: Math.max(hostGroup.width, neededW),
+          height: Math.max(hostGroup.height, neededH),
+        };
+      }
     }
   } else {
     // Standard Flex (no-wrap) with justify-content & align-items
@@ -820,16 +842,31 @@ export function applyAutoLayout(
       }
     }
 
-    if (hostGroup && fitFrame) {
-      if (direction === 'vertical') {
+    if (hostGroup) {
+      const neededW =
+        direction === 'vertical'
+          ? Math.round(
+              Math.max(maxW, align === 'stretch' || autoSizeItems ? containerCross : maxW) +
+                padX * 2
+            )
+          : Math.round(totalMain + padX * 2);
+      const neededH =
+        direction === 'vertical'
+          ? Math.round(totalMain + padTop + padBottom)
+          : Math.round(
+              Math.max(maxH, align === 'stretch' || autoSizeItems ? containerCross : maxH) +
+                padTop +
+                padBottom
+            );
+      if (fitFrame) {
         groupUpdate = {
-          width: Math.max(80, Math.round(containerCross + padX * 2)),
-          height: Math.max(48, Math.round(totalMain + padTop + padBottom)),
+          width: Math.max(80, neededW),
+          height: Math.max(48, neededH),
         };
-      } else {
+      } else if (!autoSizeItems && (neededW > hostGroup.width || neededH > hostGroup.height)) {
         groupUpdate = {
-          width: Math.max(80, Math.round(totalMain + padX * 2)),
-          height: Math.max(48, Math.round(containerCross + padTop + padBottom)),
+          width: Math.max(hostGroup.width, neededW),
+          height: Math.max(hostGroup.height, neededH),
         };
       }
     }

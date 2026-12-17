@@ -394,4 +394,31 @@ describe('Canvas Layout Engine (Align, Distribute, Tidy Up, Array, Smart Guides)
     expect(map.get('c3')).toMatchObject({ x: 20, y: 100 });
     expect(map.get('frm')).toMatchObject({ width: 300, height: 180 });
   });
+
+  it('expands fixed Frame bounds when switching Row to Column so children never spill outside', () => {
+    const frame: CanvasNode = {
+      id: 'frm',
+      type: 'group',
+      x: 0,
+      y: 0,
+      width: 500,
+      height: 150,
+    };
+    const c1 = makeNode('c1', 20, 20, 120, 80);
+    const c2 = makeNode('c2', 160, 20, 120, 80);
+    const c3 = makeNode('c3', 300, 20, 120, 80);
+
+    // Switching to vertical needs 3*80 + 2*16 + 40 = 312px height (> 150px)
+    const vertical = applyAutoLayout([frame, c1, c2, c3], ['frm'], {
+      direction: 'vertical',
+      gap: 16,
+      padding: 20,
+      fitFrame: false,
+    });
+    const map = new Map(vertical.map((n) => [n.id, n]));
+    expect(map.get('frm')).toMatchObject({ width: 500, height: 312 });
+    expect(map.get('c3')!.y + map.get('c3')!.height).toBeLessThanOrEqual(
+      map.get('frm')!.height
+    );
+  });
 });
