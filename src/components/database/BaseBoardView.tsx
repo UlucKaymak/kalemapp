@@ -20,7 +20,7 @@ import {
   resolveSubItemConfig,
   toStringList,
 } from '@shared/baseEngine';
-import { stripInlineLinksToPlainText } from '@shared/frontmatter';
+import { normalizeTagToken, stripInlineLinksToPlainText } from '@shared/frontmatter';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useI18n } from '@/lib/i18n';
 import { AppIcon } from '@/components/common/AppIcon';
@@ -168,7 +168,7 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
   const groupableProps = useMemo(
     () =>
       base.properties.filter((p) =>
-        ['status', 'select', 'priority', 'person', 'relation', 'multi_select'].includes(
+        ['status', 'select', 'priority', 'person', 'relation', 'multi_select', 'tags'].includes(
           p.type
         )
       ),
@@ -192,13 +192,17 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
     }
 
     for (const rec of records) {
-      const raw = rec.frontmatter[activeGroupProp.key];
+      const raw =
+        activeGroupProp.type === 'tags'
+          ? rec.tags
+          : rec.frontmatter[activeGroupProp.key];
       const vals = Array.isArray(raw)
         ? toStringList(raw)
         : raw
           ? [String(raw)]
-          : [UNASSIGNED_COL_KEY];
-      for (const v of vals) {
+          : [];
+      const effectiveVals = vals.length > 0 ? vals : [UNASSIGNED_COL_KEY];
+      for (const v of effectiveVals) {
         if (!seen.has(v)) {
           seen.set(v, {
             value: v,
@@ -220,7 +224,10 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
     return allColumns.map((col) => {
       const isUnassigned = col.value === UNASSIGNED_COL_KEY;
       const rawCards = records.filter((r) => {
-        const raw = r.frontmatter[activeGroupProp.key];
+        const raw =
+          activeGroupProp.type === 'tags'
+            ? r.tags
+            : r.frontmatter[activeGroupProp.key];
         if (Array.isArray(raw)) {
           const list = toStringList(raw);
           return list.length === 0 ? isUnassigned : list.includes(col.value);
@@ -300,13 +307,16 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
     isUnassigned: boolean
   ) => {
     if (!activeGroupProp || readOnly) return;
+    const targetKey =
+      activeGroupProp.type === 'tags' ? 'tags' : activeGroupProp.key;
     const patchValue = isUnassigned
       ? null
-      : activeGroupProp.type === 'multi_select'
+      : activeGroupProp.type === 'multi_select' ||
+          activeGroupProp.type === 'tags'
         ? [targetColValue]
         : targetColValue;
     await onUpdateNoteFrontmatter(noteId, {
-      [activeGroupProp.key]: patchValue,
+      [targetKey]: patchValue,
       ...(activeGroupProp.type === 'status'
         ? {
             done: isUnassigned
@@ -337,7 +347,9 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
   const canAddGroupColumn =
     !readOnly &&
     Boolean(activeGroupProp) &&
-    ['status', 'select', 'multi_select', 'priority'].includes(activeGroupProp!.type);
+    ['status', 'select', 'multi_select', 'priority', 'tags'].includes(
+      activeGroupProp!.type
+    );
 
   const handleUpdateOptions = (propKey: string, nextOptions: BaseOption[]) => {
     onUpdateBase({
@@ -999,9 +1011,12 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
                   type="button"
                   onClick={() =>
                     void onCreateRecord({
-                      [activeGroupProp.key]: isUnassigned
+                      [activeGroupProp.type === 'tags'
+                        ? 'tags'
+                        : activeGroupProp.key]: isUnassigned
                         ? null
-                        : activeGroupProp.type === 'multi_select'
+                        : activeGroupProp.type === 'multi_select' ||
+                            activeGroupProp.type === 'tags'
                           ? [col.value]
                           : col.value,
                     })
@@ -1022,7 +1037,10 @@ export const BaseBoardView: React.FC<BaseBoardViewProps> = ({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  const clean = newColumnName.trim();
+                  const clean =
+                    activeGroupProp?.type === 'tags'
+                      ? normalizeTagToken(newColumnName)
+                      : newColumnName.trim();
                   if (clean && activeGroupProp) {
                     const color =
                       GROUP_COLORS[

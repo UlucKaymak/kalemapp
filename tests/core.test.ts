@@ -2339,6 +2339,23 @@ describe('Base & Property Option Rename Propagation', () => {
       { noteId: 'a.md', patch: { labels: ['Critical', 'Urgent'] } },
       { noteId: 'b.md', patch: { labels: ['Critical'] } },
     ]);
+
+    // Tags rename updates frontmatter.tags case-insensitively and strips leading #
+    const tagNotes = [
+      { ...makeNote({ tags: ['work', 'Urgent'] }), id: 't1.md' },
+      { ...makeNote({ tags: ['#Work'] }), id: 't2.md' },
+    ];
+    const tagPatches = computeOptionRenameNotePatches(
+      tagNotes,
+      'etiketler',
+      'tags',
+      'work',
+      '#focus'
+    );
+    expect(tagPatches).toEqual([
+      { noteId: 't1.md', patch: { tags: ['focus', 'Urgent'] } },
+      { noteId: 't2.md', patch: { tags: ['focus'] } },
+    ]);
   });
 
   it('persists cover, coverPosition, and coverHeight cleanly through .base YAML files', async () => {

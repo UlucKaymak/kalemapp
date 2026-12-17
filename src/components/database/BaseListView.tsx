@@ -166,7 +166,10 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
       groupProp.type === 'tags';
 
     for (const rec of rootRecords) {
-      const raw = rec.frontmatter[groupProp.key];
+      const raw =
+        groupProp.type === 'tags'
+          ? rec.tags
+          : rec.frontmatter[groupProp.key];
       const extracted = isMulti
         ? toStringList(raw)
         : Array.isArray(raw)
@@ -651,8 +654,11 @@ export const BaseListView: React.FC<BaseListViewProps> = ({
                             isEmpty
                               ? {}
                               : {
-                                  [groupProp.key]:
-                                    groupProp.type === 'multi_select'
+                                  [groupProp.type === 'tags'
+                                    ? 'tags'
+                                    : groupProp.key]:
+                                    groupProp.type === 'multi_select' ||
+                                    groupProp.type === 'tags'
                                       ? [grp.value]
                                       : grp.value,
                                 }

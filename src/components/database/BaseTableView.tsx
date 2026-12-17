@@ -47,7 +47,7 @@ import { useContextMenu } from '@/context/ContextMenuContext';
 import { AppIcon } from '@/components/common/AppIcon';
 import { InlineLinkedText } from '@/components/common/InlineLinkedText';
 import { InlineLinkInput } from '@/components/common/InlineLinkAutocomplete';
-import { stripInlineLinksToPlainText } from '@shared/frontmatter';
+import { normalizeTagToken, stripInlineLinksToPlainText } from '@shared/frontmatter';
 import { useI18n } from '@/lib/i18n';
 import {
   BaseCalcPopoverButton,
@@ -620,7 +620,10 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
       tableGroupProp.type === 'tags';
 
     for (const rec of rootRecords) {
-      const raw = rec.frontmatter[tableGroupProp.key];
+      const raw =
+        tableGroupProp.type === 'tags'
+          ? rec.tags
+          : rec.frontmatter[tableGroupProp.key];
       const extracted = isMultiValuedGroup
         ? toStringList(raw)
         : Array.isArray(raw)
@@ -660,13 +663,16 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
   const handleDropRowIntoGroup = async (noteId: string, groupValue: string) => {
     if (readOnly || !tableGroupProp) return;
     const isEmpty = groupValue === EMPTY_GROUP_KEY;
+    const targetKey =
+      tableGroupProp.type === 'tags' ? 'tags' : tableGroupProp.key;
     const nextVal = isEmpty
       ? null
-      : tableGroupProp.type === 'multi_select'
+      : tableGroupProp.type === 'multi_select' ||
+          tableGroupProp.type === 'tags'
         ? [groupValue]
         : groupValue;
     await onUpdateNoteFrontmatter(noteId, {
-      [tableGroupProp.key]: nextVal,
+      [targetKey]: nextVal,
       ...(tableGroupProp.type === 'status'
         ? {
             done: isEmpty
@@ -2056,13 +2062,23 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                       }))}
                       onChange={(val) => {
                         if (!val) return;
-                        if (bulkSelectedProp.type === 'multi_select') {
+                        if (
+                          bulkSelectedProp.type === 'multi_select' ||
+                          bulkSelectedProp.type === 'tags'
+                        ) {
+                          const targetKey =
+                            bulkSelectedProp.type === 'tags'
+                              ? 'tags'
+                              : bulkSelectedProp.key;
                           for (const id of Array.from(selectedRowIds)) {
                             const rec = records.find((r) => r.id === id);
-                            const existing = toStringList(rec?.frontmatter[bulkSelectedProp.key]);
-                            if (!existing.includes(val)) {
+                            const existing =
+                              bulkSelectedProp.type === 'tags'
+                                ? rec?.tags || []
+                                : toStringList(rec?.frontmatter[bulkSelectedProp.key]);
+                            if (!existing.some((e) => e.toLowerCase() === val.toLowerCase())) {
                               void onUpdateNoteFrontmatter(id, {
-                                [bulkSelectedProp.key]: [...existing, val],
+                                [targetKey]: [...existing, val],
                               });
                             }
                           }
@@ -2120,16 +2136,20 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
                       onSubmit={(e) => {
                         e.preventDefault();
                         if (!bulkValueDraft.trim() && bulkSelectedProp.type !== 'text') return;
+                        const targetKey =
+                          bulkSelectedProp.type === 'tags'
+                            ? 'tags'
+                            : bulkSelectedProp.key;
                         const nextVal =
                           bulkSelectedProp.type === 'number'
                             ? Number(bulkValueDraft)
                             : bulkSelectedProp.type === 'tags'
                               ? bulkValueDraft
                                   .split(',')
-                                  .map((s) => s.trim())
+                                  .map((s) => normalizeTagToken(s))
                                   .filter(Boolean)
                               : bulkValueDraft;
-                        applyBulkPatch({ [bulkSelectedProp.key]: nextVal });
+                        applyBulkPatch({ [targetKey]: nextVal });
                         setBulkValueDraft('');
                       }}
                       className="inline-flex items-center gap-1"
@@ -2377,14 +2397,22 @@ export const BaseTableView: React.FC<BaseTableViewProps> = ({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  const clean = newGroupName.trim();
+                  const targetKey =
+                    tableGroupProp.type === 'tags' ? 'tags' : tableGroupProp.key;
+                  const clean =
+                    tableGroupProp.type === 'tags'
+                      ? normalizeTagToken(newGroupName)
+                      : newGroupName.trim();
                   if (clean) {
                     const colors = ['blue', 'sage', 'ochre', 'plum', 'terracotta', 'crimson'];
                     const color = colors[(tableGroupProp.options?.length || 0) % colors.length];
                     onAddOption(tableGroupProp.key, { value: clean, color });
                     void onCreateRecord({
-                      [tableGroupProp.key]:
-                        tableGroupProp.type === 'multi_select' ? [clean] : clean,
+                      [targetKey]:
+                        tableGroupProp.type === 'multi_select' ||
+                        tableGroupProp.type === 'tags'
+                          ? [clean]
+                          : clean,
                     });
                   }
                   setNewGroupName('');

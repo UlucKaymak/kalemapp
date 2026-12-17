@@ -600,11 +600,12 @@ export const BaseColumnHeaderMenu: React.FC<BaseColumnHeaderMenuProps> = ({
                   )}
                 </div>
 
-                {/* Select / Multi-Select / Status / Priority Options Editor */}
+                {/* Select / Multi-Select / Status / Priority / Tags Options Editor */}
                 {(prop.type === 'select' ||
                   prop.type === 'multi_select' ||
                   prop.type === 'status' ||
-                  prop.type === 'priority') && (
+                  prop.type === 'priority' ||
+                  prop.type === 'tags') && (
                   <div className="border-t border-[var(--vsc-border)] pt-2">
                     <PropertyOptionsEditor
                       prop={prop}

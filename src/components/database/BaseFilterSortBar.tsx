@@ -18,6 +18,7 @@ import {
 } from '@shared/baseEngine';
 import {
   BADGE_STYLES,
+  getOptionColors,
   PropertyTypeIcon,
   TagPill,
 } from './BasePropertyCell';
@@ -452,7 +453,7 @@ const FilterRuleValueEditor: React.FC<{
                 }`}
               >
                 {renderCheckbox(selected)}
-                <span className="text-xs text-[var(--text-primary)] truncate">#{tag}</span>
+                <TagPill label={`#${tag}`} colors={getOptionColors(prop.options, tag)} />
               </button>
             );
           })}

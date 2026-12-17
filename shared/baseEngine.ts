@@ -1,5 +1,5 @@
 import YAML from 'yaml';
-import { normalizeNoteMatchKey } from './frontmatter';
+import { normalizeNoteMatchKey, normalizeTagToken } from './frontmatter';
 import type {
   BaseCalculationType,
   BaseConfig,
@@ -2469,6 +2469,28 @@ export function computeOptionRenameNotePatches(
       } else if (typeof raw === 'string' && raw.trim() === oldValue) {
         patches.push({ noteId: n.id, patch: { [propKey]: [trimmed] } });
       }
+    } else if (propType === 'tags') {
+      const targetKey = 'tags';
+      const raw = n.frontmatter[targetKey];
+      const existing = toStringList(raw);
+      const oldClean = normalizeTagToken(oldValue);
+      const newClean = normalizeTagToken(trimmed);
+      if (!oldClean || !newClean) continue;
+      if (!existing.some((item) => normalizeTagToken(item).toLowerCase() === oldClean.toLowerCase())) continue;
+      const seen = new Set<string>();
+      const nextArr: string[] = [];
+      for (const item of existing) {
+        const cleanItem = normalizeTagToken(item);
+        const replaced =
+          cleanItem.toLowerCase() === oldClean.toLowerCase() ? newClean : cleanItem;
+        if (!replaced) continue;
+        const key = replaced.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          nextArr.push(replaced);
+        }
+      }
+      patches.push({ noteId: n.id, patch: { [targetKey]: nextArr } });
     } else if (typeof raw === 'string' && raw === oldValue) {
       patches.push({ noteId: n.id, patch: { [propKey]: trimmed } });
     }

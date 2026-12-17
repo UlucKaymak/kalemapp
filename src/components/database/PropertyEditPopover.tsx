@@ -378,11 +378,12 @@ export const PropertyEditPopover: React.FC<PropertyEditPopoverProps> = ({
             </button>
           )}
 
-          {/* Select / Multi-Select / Status / Priority Options Editor */}
+          {/* Select / Multi-Select / Status / Priority / Tags Options Editor */}
           {(prop.type === 'select' ||
             prop.type === 'multi_select' ||
             prop.type === 'status' ||
-            prop.type === 'priority') && (
+            prop.type === 'priority' ||
+            prop.type === 'tags') && (
             <div className="px-2 py-1.5 border-t border-[var(--vsc-border)]/70">
               <PropertyOptionsEditor
                 prop={prop}

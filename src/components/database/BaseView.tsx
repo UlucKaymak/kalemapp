@@ -490,7 +490,7 @@ export const BaseView: React.FC<BaseViewProps> = ({
   const groupableProps = useMemo(
     () =>
       base.properties.filter((p) =>
-        ['status', 'select', 'priority', 'person', 'relation', 'multi_select'].includes(
+        ['status', 'select', 'priority', 'person', 'relation', 'multi_select', 'tags'].includes(
           p.type
         )
       ),

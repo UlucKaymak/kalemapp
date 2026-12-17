@@ -296,16 +296,30 @@ const DEFAULT_STATUS_OPTIONS: BaseOption[] = [
 
 const COLOR_CYCLE = ['blue', 'ochre', 'slate', 'crimson', 'plum', 'terracotta', 'sage', 'pink', 'brown'];
 
+export function getOptionColorKey(
+  options: BaseOption[] | undefined,
+  value: string
+): string {
+  const clean = value.replace(/^#/, '');
+  const found =
+    options?.find((o) => o.value === value || o.value === clean) ??
+    options?.find(
+      (o) => o.value.replace(/^#/, '').toLowerCase() === clean.toLowerCase()
+    );
+  if (found && BADGE_STYLES[found.color]) return found.color;
+  const hashSrc = clean.toLowerCase();
+  let hash = 0;
+  for (let i = 0; i < hashSrc.length; i++) {
+    hash = (hash * 31 + hashSrc.charCodeAt(i)) | 0;
+  }
+  return COLOR_CYCLE[Math.abs(hash) % COLOR_CYCLE.length];
+}
+
 export function getOptionColors(
   options: BaseOption[] | undefined,
   value: string
 ): { bg: string; fg: string; dot: string } {
-  const found = options?.find((o) => o.value === value);
-  if (found && BADGE_STYLES[found.color]) return BADGE_STYLES[found.color];
-  let hash = 0;
-  for (let i = 0; i < value.length; i++) hash = (hash * 31 + value.charCodeAt(i)) | 0;
-  const key = COLOR_CYCLE[Math.abs(hash) % COLOR_CYCLE.length];
-  return BADGE_STYLES[key];
+  return BADGE_STYLES[getOptionColorKey(options, value)];
 }
 
 interface FloatingPopoverProps {
@@ -617,10 +631,12 @@ export const PropertyOptionsEditor: React.FC<{
   const [overIdx, setOverIdx] = useState<number | null>(null);
 
   const commitRename = (opt: BaseOption) => {
+    const nextDraft =
+      prop.type === 'tags' ? normalizeTagToken(renameDraft) : renameDraft;
     const { nextOptions, newValue, renamed } = renameOptionInList(
       effectiveOptions,
       opt.value,
-      renameDraft
+      nextDraft
     );
     setEditingIdx(null);
     if (renamed) {
@@ -629,13 +645,19 @@ export const PropertyOptionsEditor: React.FC<{
   };
 
   const addNewOption = () => {
-    const trimmed = newOptDraft.trim();
+    const trimmed =
+      prop.type === 'tags'
+        ? normalizeTagToken(newOptDraft)
+        : newOptDraft.trim();
     if (!trimmed) return;
     if (effectiveOptions.some((o) => o.value.toLowerCase() === trimmed.toLowerCase())) {
       setNewOptDraft('');
       return;
     }
-    const color = COLOR_CYCLE[effectiveOptions.length % COLOR_CYCLE.length];
+    const color =
+      prop.type === 'tags'
+        ? getOptionColorKey(effectiveOptions, trimmed)
+        : COLOR_CYCLE[effectiveOptions.length % COLOR_CYCLE.length];
     const nextOpt: BaseOption = isStatus
       ? { value: trimmed, color, group: 'in_progress' }
       : { value: trimmed, color };
@@ -1118,27 +1140,48 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
 
   const recolorOption = (options: BaseOption[], optVal: string, color: string) => {
     if (!onUpdateOptions) return;
-    onUpdateOptions(
-      prop.key,
-      options.map((o) => (o.value === optVal ? { ...o, color } : o))
-    );
+    const baseOpts = prop.options || options;
+    const matches = (o: BaseOption) =>
+      prop.type === 'tags'
+        ? o.value.toLowerCase() === optVal.toLowerCase()
+        : o.value === optVal;
+    const exists = baseOpts.some(matches);
+    const next = exists
+      ? baseOpts.map((o) => (matches(o) ? { ...o, color } : o))
+      : [...baseOpts, { value: optVal, color }];
+    onUpdateOptions(prop.key, next);
     setEditingOptVal(null);
   };
 
   const deleteOption = (options: BaseOption[], optVal: string) => {
     if (!onUpdateOptions) return;
+    const baseOpts = prop.options || options;
     onUpdateOptions(
       prop.key,
-      options.filter((o) => o.value !== optVal)
+      baseOpts.filter((o) =>
+        prop.type === 'tags'
+          ? o.value.toLowerCase() !== optVal.toLowerCase()
+          : o.value !== optVal
+      )
     );
     setEditingOptVal(null);
   };
 
   const renameOption = (options: BaseOption[], oldVal: string, newVal: string) => {
+    const baseOpts = prop.options || options;
+    const cleanedNew = prop.type === 'tags' ? normalizeTagToken(newVal) : newVal;
+    const inBase = baseOpts.some((o) =>
+      prop.type === 'tags'
+        ? o.value.toLowerCase() === oldVal.toLowerCase()
+        : o.value === oldVal
+    );
+    const sourceOpts = inBase
+      ? baseOpts
+      : [...baseOpts, { value: oldVal, color: getOptionColorKey(baseOpts, oldVal) }];
     const { nextOptions, newValue, renamed } = renameOptionInList(
-      options,
+      sourceOpts,
       oldVal,
-      newVal
+      cleanedNew
     );
     setEditingOptVal(null);
     if (!renamed) return;
@@ -1680,9 +1723,15 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
 
   // ---------- MULTI-SELECT & TAGS ----------
   if (prop.type === 'multi_select' || prop.type === 'tags') {
-    const selected = prop.type === 'tags' ? note.tags : toStringList(rawVal);
+    const isTags = prop.type === 'tags';
+    const updateKey = isTags ? 'tags' : prop.key;
+    const selected = isTags ? note.tags : toStringList(rawVal);
     const formatItemLabel = (item: string) =>
-      prop.type === 'tags' ? (hasInlineLinks(item) ? item : `#${item}`) : item;
+      isTags ? (hasInlineLinks(item) ? item : `#${item}`) : item;
+    const isItemSelected = (val: string) =>
+      isTags
+        ? selected.some((v) => v.toLowerCase() === val.toLowerCase())
+        : selected.includes(val);
 
     if (compact) {
       if (selected.length === 0) return null;
@@ -1694,7 +1743,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
               <TagPill
                 key={item}
                 label={formatItemLabel(item)}
-                colors={prop.type === 'tags' ? null : c}
+                colors={c}
               />
             );
           })}
@@ -1703,17 +1752,41 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
     }
 
     const toggleItem = (val: string) => {
-      const next = selected.includes(val)
-        ? selected.filter((v) => v !== val)
+      const next = isItemSelected(val)
+        ? selected.filter((v) =>
+            isTags ? v.toLowerCase() !== val.toLowerCase() : v !== val
+          )
         : [...selected, val];
-      onUpdate({ [prop.key]: next });
+      onUpdate({ [updateKey]: next });
     };
 
-    const q = draftInput.trim().toLowerCase();
-    const filteredOptions = (prop.options || []).filter(
+    const effectiveMultiOptions: BaseOption[] = (() => {
+      const baseOpts = prop.options || [];
+      if (!isTags) return baseOpts;
+      const merged = [...baseOpts];
+      const seen = new Set(baseOpts.map((o) => o.value.toLowerCase()));
+      for (const n of allNotes) {
+        for (const t of n.tags || []) {
+          const clean = normalizeTagToken(t);
+          if (!clean) continue;
+          const lower = clean.toLowerCase();
+          if (!seen.has(lower)) {
+            seen.add(lower);
+            merged.push({
+              value: clean,
+              color: getOptionColorKey(baseOpts, clean),
+            });
+          }
+        }
+      }
+      return merged;
+    })();
+
+    const q = (isTags ? draftInput.replace(/^#/, '') : draftInput).trim().toLowerCase();
+    const filteredOptions = effectiveMultiOptions.filter(
       (o) => !q || o.value.toLowerCase().includes(q)
     );
-    const exactExists = (prop.options || []).some(
+    const exactExists = effectiveMultiOptions.some(
       (o) => o.value.toLowerCase() === q
     );
 
@@ -1738,7 +1811,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                 <TagPill
                   key={item}
                   label={formatItemLabel(item)}
-                  colors={prop.type === 'tags' ? null : c}
+                  colors={c}
                 />
               );
             })
@@ -1759,18 +1832,18 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                     toggleItem(selected[selected.length - 1]);
                   }
                   if (e.key === 'Enter' && draftInput.trim()) {
-                    const clean =
-                      prop.type === 'tags'
-                        ? normalizeTagToken(draftInput)
-                        : draftInput.trim();
+                    const clean = isTags
+                      ? normalizeTagToken(draftInput)
+                      : draftInput.trim();
                     if (!clean) return;
-                    if (prop.type === 'multi_select' && onAddOption) {
-                      const color =
-                        COLOR_CYCLE[(prop.options?.length || 0) % COLOR_CYCLE.length];
+                    if (onAddOption) {
+                      const color = isTags
+                        ? getOptionColorKey(prop.options, clean)
+                        : COLOR_CYCLE[(prop.options?.length || 0) % COLOR_CYCLE.length];
                       onAddOption(prop.key, { value: clean, color });
                     }
-                    if (!selected.includes(clean)) {
-                      onUpdate({ [prop.key]: [...selected, clean] });
+                    if (!isItemSelected(clean)) {
+                      onUpdate({ [updateKey]: [...selected, clean] });
                     }
                     setDraftInput('');
                   }
@@ -1782,7 +1855,7 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    onUpdate({ [prop.key]: [] });
+                    onUpdate({ [updateKey]: [] });
                   }}
                   className="text-[10.5px] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer outline-none shrink-0"
                   title={isEn ? 'Clear all' : 'Tümünü temizle'}
@@ -1797,8 +1870,8 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                 const customGroups =
                   prop.type === 'multi_select' ? prop.optionGroups || [] : [];
                 const renderMultiOptRow = (opt: BaseOption) => {
-                  const active = selected.includes(opt.value);
-                  const c = BADGE_STYLES[opt.color] || BADGE_STYLES.slate;
+                  const active = isItemSelected(opt.value);
+                  const c = BADGE_STYLES[opt.color] || getOptionColors(prop.options, opt.value);
                   return (
                     <div key={opt.value} className="group/opt">
                       <div className="flex items-center hover:bg-[var(--vsc-hover)] transition">
@@ -1811,11 +1884,11 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                             className="w-2 h-2 rounded-full shrink-0"
                             style={{ backgroundColor: c.dot }}
                           />
-                          <span className="truncate flex-1">{opt.value}</span>
+                          <span className="truncate flex-1">{formatItemLabel(opt.value)}</span>
                         </button>
                         <div className="flex items-center gap-1 pr-2 shrink-0">
                           {active && <Check size={12} className="text-[var(--accent)]" />}
-                          {onUpdateOptions && prop.type === 'multi_select' && (
+                          {onUpdateOptions && (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -1833,18 +1906,17 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                         </div>
                       </div>
                       {editingOptVal === opt.value &&
-                        onUpdateOptions &&
-                        prop.options && (
+                        onUpdateOptions && (
                           <div className="px-2 pb-1">
                             <OptionEditDrawer
                               option={opt}
                               onRename={(newVal) =>
-                                renameOption(prop.options!, opt.value, newVal)
+                                renameOption(prop.options || [], opt.value, newVal)
                               }
                               onRecolor={(color) =>
-                                recolorOption(prop.options!, opt.value, color)
+                                recolorOption(prop.options || [], opt.value, color)
                               }
-                              onDelete={() => deleteOption(prop.options!, opt.value)}
+                              onDelete={() => deleteOption(prop.options || [], opt.value)}
                               onClose={() => setEditingOptVal(null)}
                             />
                           </div>
@@ -1901,18 +1973,18 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const clean =
-                      prop.type === 'tags'
-                        ? normalizeTagToken(draftInput)
-                        : draftInput.trim();
+                    const clean = isTags
+                      ? normalizeTagToken(draftInput)
+                      : draftInput.trim();
                     if (!clean) return;
-                    if (prop.type === 'multi_select' && onAddOption) {
-                      const color =
-                        COLOR_CYCLE[(prop.options?.length || 0) % COLOR_CYCLE.length];
+                    if (onAddOption) {
+                      const color = isTags
+                        ? getOptionColorKey(prop.options, clean)
+                        : COLOR_CYCLE[(prop.options?.length || 0) % COLOR_CYCLE.length];
                       onAddOption(prop.key, { value: clean, color });
                     }
-                    if (!selected.includes(clean)) {
-                      onUpdate({ [prop.key]: [...selected, clean] });
+                    if (!isItemSelected(clean)) {
+                      onUpdate({ [updateKey]: [...selected, clean] });
                     }
                     setDraftInput('');
                   }}
@@ -1921,10 +1993,10 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
                   <Plus size={12} />
                   <span>{isEn ? 'Create:' : 'Oluştur:'}</span>
                   <TagPill
-                    label={draftInput.trim()}
+                    label={isTags ? `#${normalizeTagToken(draftInput)}` : draftInput.trim()}
                     colors={
-                      prop.type === 'tags'
-                        ? null
+                      isTags
+                        ? getOptionColors(prop.options, normalizeTagToken(draftInput))
                         : BADGE_STYLES[
                             COLOR_CYCLE[(prop.options?.length || 0) % COLOR_CYCLE.length]
                           ]
@@ -2884,7 +2956,8 @@ export const BasePropertyCell: React.FC<BasePropertyCellProps> = ({
         (tp.type === 'status' ||
           tp.type === 'select' ||
           tp.type === 'multi_select' ||
-          tp.type === 'priority');
+          tp.type === 'priority' ||
+          tp.type === 'tags');
       return (
         <div className="flex items-center gap-1 flex-wrap px-0.5">
           {rollup.values.slice(0, compact ? 3 : 6).map((v, idx) =>
