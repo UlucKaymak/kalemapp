@@ -28,7 +28,7 @@ import {
 } from './BaseRecordContextMenu';
 import { PropertyEditPopover } from './PropertyEditPopover';
 import { slugifyPropertyKey } from './AddPropertyPopover';
-import { Pencil, Plus } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 
 function hasDisplayValue(rec: NoteSummary, prop: BasePropertyDef): boolean {
   if (prop.type === 'checkbox') return true;
@@ -356,19 +356,6 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
               </div>
             );
           })}
-
-          {!readOnly && (
-            <button
-              type="button"
-              onClick={() => void onCreateRecord()}
-              className={`${
-                inline ? 'min-h-[140px]' : 'min-h-[190px]'
-              } rounded-md border border-dashed border-[var(--vsc-border-strong)] hover:border-[var(--accent)] hover:bg-[var(--kalem-hover)] text-[var(--text-muted)] hover:text-[var(--text-primary)] flex flex-col items-center justify-center gap-1.5 text-xs transition cursor-pointer outline-none`}
-            >
-              <Plus size={18} />
-              {isEn ? 'New Card' : 'Yeni Kart'}
-            </button>
-          )}
         </div>
       )}
 
