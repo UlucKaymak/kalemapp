@@ -970,11 +970,19 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
     );
     if (clonedNodes.length === 0) return;
 
-    commitData((prev) => ({
-      ...prev,
-      nodes: [...prev.nodes, ...clonedNodes],
-      edges: [...prev.edges, ...clonedEdges],
-    }));
+    commitData((prev) => {
+      const nextNodes = [...prev.nodes, ...clonedNodes];
+      const affected = new Set<string>();
+      for (const cn of clonedNodes) {
+        const p = findImmediateParentGroup(nextNodes, cn);
+        if (p?.layout) affected.add(p.id);
+      }
+      return {
+        ...prev,
+        nodes: affected.size > 0 ? reflowFramesWithLayout(nextNodes, affected) : nextNodes,
+        edges: [...prev.edges, ...clonedEdges],
+      };
+    });
 
     const nextSelectedIds = selectedNodeIds
       .map((id) => idMap.get(id))
@@ -1036,11 +1044,19 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       );
       if (clonedNodes.length === 0) return false;
 
-      commitData((prev) => ({
-        ...prev,
-        nodes: [...prev.nodes, ...clonedNodes],
-        edges: [...prev.edges, ...clonedEdges],
-      }));
+      commitData((prev) => {
+        const nextNodes = [...prev.nodes, ...clonedNodes];
+        const affected = new Set<string>();
+        for (const cn of clonedNodes) {
+          const p = findImmediateParentGroup(nextNodes, cn);
+          if (p?.layout) affected.add(p.id);
+        }
+        return {
+          ...prev,
+          nodes: affected.size > 0 ? reflowFramesWithLayout(nextNodes, affected) : nextNodes,
+          edges: [...prev.edges, ...clonedEdges],
+        };
+      });
       setSelectedNodeIds(clonedNodes.map((n) => n.id));
       setSelectedEdgeId(null);
       return true;
@@ -1194,10 +1210,16 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
       isEn ? 'Frame' : 'Çerçeve'
     );
     if (!wrapped) return;
-    commitData((prev) => ({
-      ...prev,
-      nodes: [wrapped.groupNode, ...prev.nodes],
-    }));
+    commitData((prev) => {
+      const nextNodes = [wrapped.groupNode, ...prev.nodes];
+      const parent = findImmediateParentGroup(nextNodes, wrapped.groupNode);
+      return {
+        ...prev,
+        nodes: parent?.layout
+          ? reflowFramesWithLayout(nextNodes, new Set([parent.id]))
+          : nextNodes,
+      };
+    });
     setSelectedNodeIds([wrapped.groupNode.id]);
     beginInlineEdit('node', wrapped.groupNode.id);
     setToolbarPopover(null);
@@ -1227,10 +1249,15 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         autoSizeItems: false,
         fitFrame: false,
       }));
-      commitData(() => ({
-        ...dataRef.current,
-        nodes: result.nodes,
-      }));
+      commitData(() => {
+        const parent = findImmediateParentGroup(result.nodes, result.groupNode);
+        return {
+          ...dataRef.current,
+          nodes: parent?.layout
+            ? reflowFramesWithLayout(result.nodes, new Set([parent.id]))
+            : result.nodes,
+        };
+      });
       setSelectedNodeIds([result.groupNode.id]);
       setToolbarPopover(null);
     },
@@ -2119,13 +2146,19 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                 text: '',
               };
 
-        commitData((prev) => ({
-          ...prev,
-          nodes:
+        commitData((prev) => {
+          const nextNodes =
             activeKind === 'group'
               ? [newNode, ...prev.nodes]
-              : [...prev.nodes, newNode],
-        }));
+              : [...prev.nodes, newNode];
+          const parent = findImmediateParentGroup(nextNodes, newNode);
+          return {
+            ...prev,
+            nodes: parent?.layout
+              ? reflowFramesWithLayout(nextNodes, new Set([parent.id]))
+              : nextNodes,
+          };
+        });
         setSelectedNodeIds([newNode.id]);
         setSelectedEdgeId(null);
         setTool('select');
