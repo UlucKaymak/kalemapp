@@ -358,6 +358,39 @@ export const BasePropertiesTrigger: React.FC<BasePropertiesTriggerProps> = ({
                   );
                 })}
               </div>
+              {!readOnly && view.type === 'gallery' && (
+                <div className="pt-2 border-t border-[var(--vsc-border)] space-y-1.5">
+                  <div className="text-[11px] font-medium text-[var(--text-muted)]">
+                    {isEn ? 'Card Size' : 'Kart Boyutu'}
+                  </div>
+                  <div className="flex items-center rounded-md border border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] p-0.5">
+                    {(
+                      [
+                        { id: 'small' as const, label: isEn ? 'Small' : 'Küçük' },
+                        { id: 'medium' as const, label: isEn ? 'Medium' : 'Orta' },
+                        { id: 'large' as const, label: isEn ? 'Large' : 'Büyük' },
+                      ] as const
+                    ).map((sz) => {
+                      const active = (view.cardSize || 'medium') === sz.id;
+                      return (
+                        <button
+                          key={sz.id}
+                          type="button"
+                          onClick={() => onChangeView({ cardSize: sz.id })}
+                          className={`flex-1 py-1 rounded-[4px] text-[11px] cursor-pointer transition ${
+                            active
+                              ? 'bg-[var(--vsc-elevated)] text-[var(--accent)] font-semibold shadow-xs'
+                              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {sz.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {!readOnly && (
                 <button
                   type="button"

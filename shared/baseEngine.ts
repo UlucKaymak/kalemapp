@@ -571,6 +571,9 @@ export function normalizeBaseConfig(
           }
         : {}),
       ...(v.cardPreview === 'cover' ? { cardPreview: 'cover' as const } : {}),
+      ...(v.cardSize === 'small' || v.cardSize === 'medium' || v.cardSize === 'large'
+        ? { cardSize: v.cardSize }
+        : {}),
       ...(v.calendarMode === 'week' || v.calendarMode === 'day'
         ? { calendarMode: v.calendarMode }
         : {}),

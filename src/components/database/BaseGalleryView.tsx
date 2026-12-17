@@ -100,8 +100,31 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
   const activeView =
     base.views.find((v) => v.id === base.activeViewId) || base.views[0];
   const showCardCover = activeView?.cardPreview !== 'none';
+  const cardSize = activeView?.cardSize || 'medium';
   const showPageIcon = activeView?.showPageIcon !== false;
   const wrapTitle = activeView?.wrapTitle !== false;
+
+  const masonryColWidth =
+    cardSize === 'small'
+      ? inline
+        ? '155px'
+        : '175px'
+      : cardSize === 'large'
+        ? inline
+          ? '280px'
+          : '320px'
+        : inline
+          ? '205px'
+          : '235px';
+
+  const placeholderCoverHeight =
+    cardSize === 'small'
+      ? 'h-24'
+      : cardSize === 'large'
+        ? 'h-44'
+        : inline
+          ? 'h-28'
+          : 'h-32';
 
   const [recordMenuTarget, setRecordMenuTarget] =
     useState<BaseRecordContextMenuTarget | null>(null);
@@ -163,11 +186,9 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
       ) : (
         <div
           style={{
-            gridTemplateColumns: inline
-              ? 'repeat(auto-fill, minmax(195px, 1fr))'
-              : 'repeat(auto-fill, minmax(225px, 1fr))',
+            columnWidth: masonryColWidth,
+            columnGap: inline ? '10px' : '14px',
           }}
-          className={`grid ${inline ? 'gap-2.5' : 'gap-4'}`}
         >
           {records.map((card) => {
             const coverVal = String(card.cover || card.frontmatter.cover || '').trim();
@@ -176,10 +197,6 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
               (coverVal.includes('/') ||
                 coverVal.startsWith('http') ||
                 coverVal.startsWith('data:'));
-            const coverPos =
-              typeof card.frontmatter.coverPosition === 'number'
-                ? Math.min(100, Math.max(0, card.frontmatter.coverPosition))
-                : 50;
             const isEditingCard = canRenameRecord && activeEditingId === card.id;
             const displayProps = visibleProps.filter((p) => hasDisplayValue(card, p));
 
@@ -201,7 +218,9 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
                     y: e.clientY,
                   });
                 }}
-                className={`rounded-md border bg-[var(--vsc-elevated)] overflow-hidden hover:border-[var(--accent)] transition cursor-pointer group/card flex flex-col relative ${
+                className={`break-inside-avoid ${
+                  inline ? 'mb-2.5' : 'mb-3.5'
+                } rounded-md border bg-[var(--vsc-elevated)] overflow-hidden hover:border-[var(--accent)] transition cursor-pointer group/card flex flex-col relative ${
                   recordMenuTarget?.record.id === card.id
                     ? 'border-[var(--accent)]'
                     : 'border-[var(--vsc-border)]'
@@ -210,10 +229,12 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
               >
                 {showCardCover && (
                   <div
-                    className={`aspect-video w-full relative overflow-hidden flex items-center justify-center ${
-                      coverVal && !isImgCover
-                        ? `cover-${coverVal}`
-                        : 'bg-[var(--vsc-sidebar-bg)]'
+                    className={`w-full relative overflow-hidden flex items-center justify-center ${
+                      isImgCover
+                        ? 'bg-[var(--vsc-sidebar-bg)]'
+                        : coverVal
+                          ? `${placeholderCoverHeight} cover-${coverVal}`
+                          : `${placeholderCoverHeight} bg-[var(--vsc-sidebar-bg)]`
                     }`}
                   >
                     {isImgCover ? (
@@ -227,8 +248,7 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
                         }}
                         alt={stripInlineLinksToPlainText(card.title)}
                         draggable={false}
-                        style={{ objectPosition: `center ${coverPos}%` }}
-                        className="w-full h-full object-cover"
+                        className="w-full h-auto block"
                       />
                     ) : !coverVal ? (
                       <AppIcon

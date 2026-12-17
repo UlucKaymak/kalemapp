@@ -224,8 +224,10 @@ export interface BaseViewConfig {
   boardCardOrder?: Record<string, string[]>;
   /** Manual row ordering in Table view */
   tableRowOrder?: string[];
-  /** Card cover preview mode in Board view */
+  /** Card cover preview mode in Board / Gallery view */
   cardPreview?: 'none' | 'cover';
+  /** Card size in Gallery view */
+  cardSize?: 'small' | 'medium' | 'large';
   /** Calendar display mode */
   calendarMode?: 'month' | 'week' | 'day';
 }
