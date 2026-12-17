@@ -6010,6 +6010,16 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
             >
               <Spline size={11.5} />
             </button>
+            {data.nodes.some((n) => n.type === 'group') && (
+              <button
+                type="button"
+                onClick={() => setPrototypeOpen(true)}
+                className="w-6 h-6 rounded flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--vsc-hover)] transition cursor-pointer outline-none"
+                title={isEn ? 'Play Interactive Prototype' : 'Etkileşimli Prototipi Oynat'}
+              >
+                <Play size={11} />
+              </button>
+            )}
             <span className="w-px h-3.5 bg-[var(--vsc-border)] mx-0.5" />
             <button
               type="button"
@@ -6057,20 +6067,6 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
               >
                 <MapIcon size={11.5} />
               </button>
-            )}
-            {data.nodes.some((n) => n.type === 'group') && (
-              <>
-                <span className="w-px h-3.5 bg-[var(--vsc-border)] mx-0.5" />
-                <button
-                  type="button"
-                  onClick={() => setPrototypeOpen(true)}
-                  className="inline-flex items-center gap-1 px-2 h-6 rounded text-[11px] font-medium bg-[var(--accent-soft)] text-[var(--accent)] hover:brightness-110 transition cursor-pointer outline-none"
-                  title={isEn ? 'Play Interactive Prototype' : 'Etkileşimli Prototipi Oynat'}
-                >
-                  <Play size={10.5} className="fill-current" />
-                  <span>{isEn ? 'Play' : 'Önizle'}</span>
-                </button>
-              </>
             )}
           </div>
         </div>
