@@ -449,6 +449,22 @@ export function buildCanvasLayerTree(nodes: CanvasNode[]): CanvasLayerTree {
  * Wraps the selected nodes in a new Group/Frame and immediately arranges them
  * in a vertical or horizontal Auto Layout stack while preserving individual box sizes.
  */
+export function reflowFramesWithLayout(
+  nodes: CanvasNode[],
+  targetFrameIds?: Set<string>
+): CanvasNode[] {
+  let nextNodes = nodes;
+  for (const frame of nodes) {
+    if (frame.type !== 'group' || !frame.layout) continue;
+    if (targetFrameIds && !targetFrameIds.has(frame.id)) continue;
+    nextNodes = applyAutoLayout(nextNodes, [frame.id], {
+      ...frame.layout,
+      autoSizeItems: false,
+    });
+  }
+  return nextNodes;
+}
+
 export function groupAndAutoLayout(
   nodes: CanvasNode[],
   selectedIds: string[],

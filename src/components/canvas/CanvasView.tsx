@@ -56,6 +56,7 @@ import {
   cloneSelectionWithOffset,
   computeSmartGuides,
   distributeNodes,
+  findImmediateParentGroup,
   findNearestAnchorSide,
   getDirectGroupChildren,
   getGroupChildren,
@@ -65,6 +66,7 @@ import {
   isNodeInsideGroup,
   matchNodeSizes,
   nudgeNodes,
+  reflowFramesWithLayout,
   reorderNodesZOrder,
   tidyUpNodes,
   wrapSelectionInGroup,
@@ -906,9 +908,22 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         const dropSet = new Set(
           expandIdsWithGroupChildren(prev.nodes, selectedNodeIds)
         );
+        const affectedFrames = new Set<string>();
+        for (const id of dropSet) {
+          const n = prev.nodes.find((item) => item.id === id);
+          if (!n) continue;
+          const parent = findImmediateParentGroup(prev.nodes, n);
+          if (parent && parent.layout && !dropSet.has(parent.id)) {
+            affectedFrames.add(parent.id);
+          }
+        }
+        let nextNodes = prev.nodes.filter((n) => !dropSet.has(n.id));
+        if (affectedFrames.size > 0) {
+          nextNodes = reflowFramesWithLayout(nextNodes, affectedFrames);
+        }
         return {
           ...prev,
-          nodes: prev.nodes.filter((n) => !dropSet.has(n.id)),
+          nodes: nextNodes,
           edges: prev.edges.filter(
             (e) => !dropSet.has(e.fromNode) && !dropSet.has(e.toNode)
           ),
@@ -1699,10 +1714,20 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         };
       }
 
-      commitData((prev) => ({
-        ...prev,
-        nodes: [...prev.nodes, node],
-      }));
+      commitData((prev) => {
+        const nextNodes = [...prev.nodes, node];
+        const parent =
+          node.type !== 'group'
+            ? findImmediateParentGroup(nextNodes, node)
+            : null;
+        return {
+          ...prev,
+          nodes:
+            parent && parent.layout
+              ? reflowFramesWithLayout(nextNodes, new Set([parent.id]))
+              : nextNodes,
+        };
+      });
       setSelectedNodeIds([node.id]);
       setSelectedEdgeId(null);
       beginInlineEdit('node', node.id);
@@ -1724,10 +1749,17 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         height: 165,
         color: 'default',
       };
-      commitData((prev) => ({
-        ...prev,
-        nodes: [...prev.nodes, node],
-      }));
+      commitData((prev) => {
+        const nextNodes = [...prev.nodes, node];
+        const parent = findImmediateParentGroup(nextNodes, node);
+        return {
+          ...prev,
+          nodes:
+            parent && parent.layout
+              ? reflowFramesWithLayout(nextNodes, new Set([parent.id]))
+              : nextNodes,
+        };
+      });
       setSelectedNodeIds([node.id]);
       setSelectedEdgeId(null);
       setNotePickerPos(null);
@@ -2495,8 +2527,32 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         historyRef.current.future = [];
         setHistoryVersion((v) => v + 1);
         setData((latest) => {
-          scheduleSave(latest);
-          return latest;
+          const affectedFrames = new Set<string>();
+          for (const id of activeMovingIds) {
+            const prevNode = snapshotBefore.nodes.find((n) => n.id === id);
+            const nextNode = latest.nodes.find((n) => n.id === id);
+            if (prevNode) {
+              const p1 = findImmediateParentGroup(snapshotBefore.nodes, prevNode);
+              if (p1 && p1.layout && !activeMovingIds.has(p1.id)) {
+                affectedFrames.add(p1.id);
+              }
+            }
+            if (nextNode) {
+              const p2 = findImmediateParentGroup(latest.nodes, nextNode);
+              if (p2 && p2.layout && !activeMovingIds.has(p2.id)) {
+                affectedFrames.add(p2.id);
+              }
+            }
+          }
+          const finalData =
+            affectedFrames.size > 0
+              ? {
+                  ...latest,
+                  nodes: reflowFramesWithLayout(latest.nodes, affectedFrames),
+                }
+              : latest;
+          scheduleSave(finalData);
+          return finalData;
         });
       }
     };
@@ -2603,8 +2659,25 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
         historyRef.current.future = [];
         setHistoryVersion((v) => v + 1);
         setData((latest) => {
-          scheduleSave(latest);
-          return latest;
+          const resized = latest.nodes.find((n) => n.id === node.id);
+          const affectedFrames = new Set<string>();
+          if (resized?.type === 'group' && resized.layout) {
+            affectedFrames.add(resized.id);
+          } else if (resized) {
+            const parent = findImmediateParentGroup(latest.nodes, resized);
+            if (parent && parent.layout) {
+              affectedFrames.add(parent.id);
+            }
+          }
+          const finalData =
+            affectedFrames.size > 0
+              ? {
+                  ...latest,
+                  nodes: reflowFramesWithLayout(latest.nodes, affectedFrames),
+                }
+              : latest;
+          scheduleSave(finalData);
+          return finalData;
         });
       }
     };
