@@ -501,6 +501,7 @@ export interface CanvasGroupLayout {
   columnGap?: number;
   rowGap?: number;
   fitFrame?: boolean;
+  autoSizeItems?: boolean;
 }
 
 export type CanvasPrototypeTrigger = 'click' | 'hover' | 'press';

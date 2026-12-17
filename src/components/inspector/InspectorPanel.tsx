@@ -1637,6 +1637,7 @@ const CanvasInspectorBody: React.FC<{
           columnGap: singleSelected.layout?.columnGap ?? singleSelected.layout?.gap ?? 16,
           rowGap: singleSelected.layout?.rowGap ?? singleSelected.layout?.gap ?? 16,
           fitFrame: singleSelected.layout?.fitFrame ?? false,
+          autoSizeItems: Boolean(singleSelected.layout?.autoSizeItems),
         }
       : null;
 
@@ -1689,11 +1690,24 @@ const CanvasInspectorBody: React.FC<{
       columnGap: number;
       rowGap: number;
       fitFrame: boolean;
+      autoSizeItems: boolean;
       reverse: boolean;
       reverseOnce: boolean;
     }>
   ) => {
     if (!canEdit || !singleSelected || singleSelected.type !== 'group') return;
+    const nextAutoSize =
+      patch.autoSizeItems !== undefined
+        ? patch.autoSizeItems
+        : patch.fitFrame === true
+          ? false
+          : singleGroupLayout?.autoSizeItems ?? false;
+    const nextFitFrame =
+      patch.fitFrame !== undefined
+        ? patch.fitFrame
+        : patch.autoSizeItems === true
+          ? false
+          : singleGroupLayout?.fitFrame ?? false;
     const nextCfg = {
       mode: patch.mode ?? singleGroupLayout?.mode ?? 'flex',
       direction: patch.direction ?? singleGroupLayout?.direction ?? 'horizontal',
@@ -1709,8 +1723,8 @@ const CanvasInspectorBody: React.FC<{
       columns: patch.columns ?? singleGroupLayout?.columns ?? 3,
       columnGap: patch.columnGap ?? singleGroupLayout?.columnGap ?? 16,
       rowGap: patch.rowGap ?? singleGroupLayout?.rowGap ?? 16,
-      fitFrame: patch.fitFrame ?? singleGroupLayout?.fitFrame ?? false,
-      autoSizeItems: false,
+      fitFrame: nextFitFrame,
+      autoSizeItems: nextAutoSize,
       reverse: patch.reverse ?? singleGroupLayout?.reverse ?? false,
       reverseOnce: Boolean(patch.reverseOnce),
     };
@@ -1857,7 +1871,7 @@ const CanvasInspectorBody: React.FC<{
                               ) {
                                 next = applyAutoLayout(next, [singleSelected.id], {
                                   ...singleSelected.layout,
-                                  autoSizeItems: false,
+                                  autoSizeItems: Boolean(singleSelected.layout.autoSizeItems),
                                 });
                               }
                               return next;
@@ -2205,7 +2219,7 @@ const CanvasInspectorBody: React.FC<{
                               ))}
                             </div>
 
-                            {/* Hug contents toggle */}
+                            {/* Hug contents + Fit items to frame */}
                             <button
                               type="button"
                               onClick={() =>
@@ -2216,7 +2230,7 @@ const CanvasInspectorBody: React.FC<{
                               title={
                                 isEn
                                   ? 'Hug contents (fit frame to items)'
-                                  : 'İçeriğe sar (çerçeveyi sığdır)'
+                                  : 'İçeriğe sar (çerçeveyi öğelere sığdır)'
                               }
                               className={`w-7 h-7 rounded-md border flex items-center justify-center cursor-pointer transition shrink-0 ${
                                 singleGroupLayout.fitFrame
@@ -2228,6 +2242,30 @@ const CanvasInspectorBody: React.FC<{
                                 <rect x="4.5" y="4.5" width="7" height="7" rx="1.2" />
                                 <path d="M1.5 5.5L3 8L1.5 10.5" />
                                 <path d="M14.5 5.5L13 8L14.5 10.5" />
+                              </svg>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSingleGroupLayout({
+                                  autoSizeItems: !singleGroupLayout.autoSizeItems,
+                                })
+                              }
+                              title={
+                                isEn
+                                  ? 'Fill frame (stretch items to fit frame)'
+                                  : 'Çerçeveye sığdır (öğeleri çerçeve boyutuna çek)'
+                              }
+                              className={`w-7 h-7 rounded-md border flex items-center justify-center cursor-pointer transition shrink-0 ${
+                                singleGroupLayout.autoSizeItems
+                                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                                  : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                              }`}
+                            >
+                              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+                                <rect x="2" y="2" width="12" height="12" rx="1.2" />
+                                <path d="M6.5 6L4.5 8L6.5 10" />
+                                <path d="M9.5 6L11.5 8L9.5 10" />
                               </svg>
                             </button>
                           </div>
@@ -2464,19 +2502,36 @@ const CanvasInspectorBody: React.FC<{
                             </label>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateSingleGroupLayout({ fitFrame: !singleGroupLayout.fitFrame })
-                            }
-                            className={`w-full py-1 rounded-md border text-[10.5px] cursor-pointer transition ${
-                              singleGroupLayout.fitFrame
-                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
-                                : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)]'
-                            }`}
-                          >
-                            {isEn ? 'Hug contents (fit frame)' : 'İçeriğe sar (çerçeveyi sığdır)'}
-                          </button>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSingleGroupLayout({ fitFrame: !singleGroupLayout.fitFrame })
+                              }
+                              className={`py-1 rounded-md border text-[10px] cursor-pointer transition ${
+                                singleGroupLayout.fitFrame
+                                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                                  : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)]'
+                              }`}
+                            >
+                              {isEn ? 'Hug contents' : 'İçeriğe sar'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSingleGroupLayout({
+                                  autoSizeItems: !singleGroupLayout.autoSizeItems,
+                                })
+                              }
+                              className={`py-1 rounded-md border text-[10px] cursor-pointer transition ${
+                                singleGroupLayout.autoSizeItems
+                                  ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-medium'
+                                  : 'border-[var(--vsc-border)] bg-[var(--vsc-sidebar-bg)] text-[var(--text-secondary)]'
+                              }`}
+                            >
+                              {isEn ? 'Fill frame' : 'Öğeleri sığdır'}
+                            </button>
+                          </div>
                         </div>
                       )}
                     </div>

@@ -464,7 +464,7 @@ export function reflowFramesWithLayout(
     if (targetFrameIds && !targetFrameIds.has(frame.id)) continue;
     nextNodes = applyAutoLayout(nextNodes, [frame.id], {
       ...frame.layout,
-      autoSizeItems: false,
+      autoSizeItems: Boolean(frame.layout.autoSizeItems),
     });
   }
   return nextNodes;
@@ -558,6 +558,7 @@ export function applyAutoLayout(
                 columnGap,
                 rowGap,
                 fitFrame,
+                autoSizeItems,
               },
             }
           : n
@@ -644,7 +645,7 @@ export function applyAutoLayout(
       const availH = Math.max(numRows * 20, frameInnerH - totalRowGap);
       const sumColW = colWidths.reduce((a, b) => a + b, 0);
       const sumRowH = rowHeights.reduce((a, b) => a + b, 0);
-      if (align === 'stretch') {
+      if (autoSizeItems || align === 'stretch') {
         const evenW = Math.max(24, Math.floor(availW / numCols));
         for (let c = 0; c < numCols; c++) colWidths[c] = evenW;
       } else if (sumColW > availW && sumColW > 0) {
@@ -653,7 +654,10 @@ export function applyAutoLayout(
           colWidths[c] = Math.max(24, Math.floor(colWidths[c] * scaleW));
         }
       }
-      if (sumRowH > availH && sumRowH > 0) {
+      if (autoSizeItems) {
+        const evenH = Math.max(20, Math.floor(availH / numRows));
+        for (let r = 0; r < numRows; r++) rowHeights[r] = evenH;
+      } else if (sumRowH > availH && sumRowH > 0) {
         const scaleH = availH / sumRowH;
         for (let r = 0; r < numRows; r++) {
           rowHeights[r] = Math.max(20, Math.floor(rowHeights[r] * scaleH));
@@ -678,11 +682,11 @@ export function applyAutoLayout(
       const cellH = rowHeights[r];
       const effAlign = n.layoutAlignSelf && n.layoutAlignSelf !== 'auto' ? n.layoutAlignSelf : align;
       const nextW =
-        effAlign === 'stretch' || n.layoutWidth === 'fill'
+        autoSizeItems || effAlign === 'stretch' || n.layoutWidth === 'fill'
           ? cellW
           : Math.min(n.width, cellW);
       const nextH =
-        effAlign === 'stretch' || n.layoutHeight === 'fill'
+        autoSizeItems || effAlign === 'stretch' || n.layoutHeight === 'fill'
           ? cellH
           : Math.min(n.height, cellH);
       let nextX = colOffsets[c];
@@ -1043,6 +1047,7 @@ export function applyAutoLayout(
           columnGap,
           rowGap,
           fitFrame,
+          autoSizeItems,
         },
       };
     }
