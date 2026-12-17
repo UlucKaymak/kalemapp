@@ -2845,9 +2845,35 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
 
   // Ordered nodes: Groups always render behind regular nodes
   const sortedNodes = useMemo(() => {
-    const groups = data.nodes.filter((n) => n.type === 'group');
+    // Larger enclosing frames render behind smaller nested frames so inner frames are never hidden
+    const groups = data.nodes
+      .filter((n) => n.type === 'group')
+      .sort((a, b) => b.width * b.height - a.width * a.height);
     const others = data.nodes.filter((n) => n.type !== 'group');
     return [...groups, ...others];
+  }, [data.nodes]);
+
+  const nestedGroupIdSet = useMemo(() => {
+    const groups = data.nodes.filter((n) => n.type === 'group' && !n.hidden);
+    const nested = new Set<string>();
+    for (const g of groups) {
+      const cx = g.x + g.width / 2;
+      const cy = g.y + g.height / 2;
+      if (
+        groups.some(
+          (outer) =>
+            outer.id !== g.id &&
+            outer.width * outer.height > g.width * g.height &&
+            cx >= outer.x &&
+            cx <= outer.x + outer.width &&
+            cy >= outer.y &&
+            cy <= outer.y + outer.height
+        )
+      ) {
+        nested.add(g.id);
+      }
+    }
+    return nested;
   }, [data.nodes]);
 
   const nodeMap = useMemo(
@@ -3705,6 +3731,7 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
             const isResizingThis = resizingDim?.nodeId === node.id;
             const colorMeta = getColorMeta(node.color);
             const isGroup = node.type === 'group';
+            const isNestedGroup = isGroup && nestedGroupIdSet.has(node.id);
             const isShape = node.type === 'shape';
             const isFile = node.type === 'file';
             const isLink = node.type === 'link';
@@ -3744,7 +3771,9 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                     : isGroup
                       ? node.color && node.color !== 'default'
                         ? colorMeta.bg
-                        : 'var(--vsc-sidebar-bg)'
+                        : isNestedGroup
+                          ? 'color-mix(in srgb, var(--vsc-elevated) 78%, transparent)'
+                          : 'var(--vsc-sidebar-bg)'
                       : colorMeta.bg;
 
             const hasSurfaceBorder =
@@ -3810,7 +3839,11 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                       : remoteColor ||
                         (isPlainTextBlock && isTintedText
                           ? colorMeta.border
-                          : 'var(--vsc-border)')
+                          : isGroup
+                            ? node.color && node.color !== 'default'
+                              ? colorMeta.border
+                              : 'var(--vsc-border-strong)'
+                            : 'var(--vsc-border)')
                     : 'transparent',
                   boxShadow: isSticky
                     ? remoteColor && !isSelected
@@ -3820,13 +3853,19 @@ export const CanvasView: React.FC<CanvasViewProps> = ({
                       ? `0 0 0 2px ${remoteColor}`
                       : isPlainTextBlock && isTintedText
                         ? '0 1px 3px rgba(0, 0, 0, 0.08)'
-                        : undefined,
+                        : isNestedGroup
+                          ? '0 0 0 1px rgba(128, 128, 128, 0.18), 0 2px 6px rgba(0, 0, 0, 0.08)'
+                          : undefined,
                 }}
                 className={`group/node absolute pointer-events-auto transition-shadow ${
-                  hasSurfaceBorder ? 'border border-solid' : 'border-0'
+                  hasSurfaceBorder
+                    ? isNestedGroup
+                      ? 'border border-dashed'
+                      : 'border border-solid'
+                    : 'border-0'
                 } ${isSticky ? 'terracota-sticky-note' : ''} ${
                   isFlatFilled ? 'terracota-flat-fill' : ''
-                } ${isGroup ? 'opacity-95' : ''} ${
+                } ${isGroup ? (isNestedGroup ? 'opacity-90' : 'opacity-95') : ''} ${
                   isWritingPlainText
                     ? ''
                     : isSelected
