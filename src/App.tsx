@@ -2144,6 +2144,14 @@ export const App: React.FC = () => {
         e.preventDefault();
         toggleFocusedInkMode();
       } else if ((key === 'g' || code === 'KeyG') && !e.shiftKey && !e.altKey) {
+        const currentTab =
+          focusedGroup === 'split'
+            ? splitTabs.find((t) => t.id === splitActiveTabId)
+            : openTabs.find((t) => t.id === activeTabId);
+        if (currentTab?.kind === 'canvas') {
+          e.preventDefault();
+          return;
+        }
         e.preventDefault();
         openGraphTab(false);
       } else if ((key === 'o' || code === 'KeyO') && !e.shiftKey && !e.altKey) {
@@ -2192,6 +2200,8 @@ export const App: React.FC = () => {
     closeSplitTab,
     activeTabId,
     splitActiveTabId,
+    openTabs,
+    splitTabs,
     focusedGroup,
     toggleFocusedInkMode,
   ]);

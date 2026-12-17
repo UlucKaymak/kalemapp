@@ -22,6 +22,7 @@ import type {
 import {
   applyAutoLayout,
   buildCanvasLayerTree,
+  getAllGroupDescendants,
   groupAndAutoLayout,
   wrapSelectionInGroup,
   type CanvasAutoLayoutAlign,
@@ -1126,6 +1127,11 @@ const CanvasInspectorBody: React.FC<{
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameText, setRenameText] = useState('');
   const [inspectorTab, setInspectorTab] = useState<'design' | 'prototype'>('design');
+  const [dragLayerId, setDragLayerId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{
+    nodeId: string;
+    position: 'before' | 'after' | 'inside';
+  } | null>(null);
 
   useEffect(() => {
     const onSelectionChange = (e: Event) => {
@@ -1241,6 +1247,112 @@ const CanvasInspectorBody: React.FC<{
     );
   };
 
+  const handleLayerDrop = (
+    draggedId: string,
+    targetNode: CanvasNode,
+    position: 'before' | 'after' | 'inside'
+  ) => {
+    setDragLayerId(null);
+    setDropTarget(null);
+    if (!canEdit || draggedId === targetNode.id) return;
+
+    onUpdateNodes((prev) => {
+      const dragged = prev.find((n) => n.id === draggedId);
+      const target = prev.find((n) => n.id === targetNode.id);
+      if (!dragged || !target) return prev;
+
+      // Prevent dropping a group into itself or its own descendants
+      if (dragged.type === 'group') {
+        const descIds = new Set(getAllGroupDescendants(prev, dragged).map((d) => d.id));
+        if (descIds.has(target.id)) return prev;
+      }
+
+      // 1. Reposition coordinates if dropping inside a Group/Frame
+      let updatedNodes = [...prev];
+      if (position === 'inside' && target.type === 'group') {
+        const cx = dragged.x + dragged.width / 2;
+        const cy = dragged.y + dragged.height / 2;
+        const alreadyInside =
+          cx >= target.x &&
+          cx <= target.x + target.width &&
+          cy >= target.y &&
+          cy <= target.y + target.height;
+        if (!alreadyInside) {
+          const pad = target.layout?.padding ?? 20;
+          const nextX = Math.round(target.x + pad);
+          const nextY = Math.round(target.y + pad);
+          const dx = nextX - dragged.x;
+          const dy = nextY - dragged.y;
+          const descIds =
+            dragged.type === 'group'
+              ? new Set(getAllGroupDescendants(prev, dragged).map((d) => d.id))
+              : new Set<string>();
+          updatedNodes = updatedNodes.map((n) => {
+            if (n.id === dragged.id) return { ...n, x: nextX, y: nextY };
+            if (descIds.has(n.id)) return { ...n, x: n.x + dx, y: n.y + dy };
+            return n;
+          });
+        }
+      }
+
+      // 2. Reorder z-index (Layer panel displays nodes in reverse order: top of list = end of array)
+      const movedNode = updatedNodes.find((n) => n.id === draggedId);
+      if (!movedNode) return updatedNodes;
+      const withoutDragged = updatedNodes.filter((n) => n.id !== draggedId);
+      const targetIdx = withoutDragged.findIndex((n) => n.id === targetNode.id);
+      if (targetIdx === -1) return updatedNodes;
+
+      const insertIdx =
+        position === 'before'
+          ? targetIdx + 1 // Higher in UI -> later in array (higher z-index)
+          : position === 'inside'
+            ? targetIdx + 1 // Inside group -> render above group background
+            : targetIdx; // Lower in UI -> earlier in array (lower z-index)
+
+      withoutDragged.splice(insertIdx, 0, movedNode);
+
+      // 3. If dropped inside a Group that has Auto Layout, re-flow that Group!
+      if (position === 'inside' && target.type === 'group' && target.layout) {
+        return applyAutoLayout(withoutDragged, [target.id], {
+          ...target.layout,
+          autoSizeItems: false,
+        });
+      }
+      return withoutDragged;
+    });
+  };
+
+  const handleGroupSelectedLayers = () => {
+    if (!canEdit || selectedIds.length === 0) return;
+    onUpdateNodes((prev) => {
+      const res = wrapSelectionInGroup(
+        prev,
+        selectedIds,
+        (p) => `${p}-${Date.now().toString(36)}`,
+        isEn ? 'Frame' : 'Çerçeve'
+      );
+      if (res) {
+        setTimeout(() => selectOnCanvas([res.groupNode.id], false), 0);
+        return res.nodes;
+      }
+      return prev;
+    });
+  };
+
+  const handleUngroupSelected = () => {
+    if (!canEdit || selectedIds.length === 0) return;
+    onUpdateNodes((prev) => {
+      const groupIdsToRemove = new Set(
+        prev
+          .filter((n) => selectedIds.includes(n.id) && n.type === 'group')
+          .map((n) => n.id)
+      );
+      if (groupIdsToRemove.size === 0) return prev;
+      return prev.filter((n) => !groupIdsToRemove.has(n.id));
+    });
+    selectOnCanvas([], false);
+  };
+
   const renderLayerRow = (node: CanvasNode, depth: number) => {
     const isSelected = selectedSet.has(node.id);
     const children = layerTree.childrenByGroupId.get(node.id) || [];
@@ -1252,10 +1364,59 @@ const CanvasInspectorBody: React.FC<{
         ? resolveNoteByTarget(allNotes, node.file)
         : null;
     const isRenaming = renamingId === node.id;
+    const isDropTarget = dropTarget?.nodeId === node.id;
+    const dropPos = isDropTarget ? dropTarget.position : null;
 
     return (
       <React.Fragment key={node.id}>
         <div
+          draggable={canEdit && !isRenaming}
+          onDragStart={(e) => {
+            if (!canEdit || isRenaming) return;
+            setDragLayerId(node.id);
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', node.id);
+          }}
+          onDragOver={(e) => {
+            if (!canEdit || !dragLayerId || dragLayerId === node.id) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            const rect = e.currentTarget.getBoundingClientRect();
+            const relY = e.clientY - rect.top;
+            const ratio = relY / Math.max(1, rect.height);
+            let pos: 'before' | 'after' | 'inside';
+            if (isGroup && ratio > 0.25 && ratio < 0.75) {
+              pos = 'inside';
+            } else if (ratio < 0.5) {
+              pos = 'before';
+            } else {
+              pos = 'after';
+            }
+            if (!dropTarget || dropTarget.nodeId !== node.id || dropTarget.position !== pos) {
+              setDropTarget({ nodeId: node.id, position: pos });
+            }
+          }}
+          onDragLeave={() => {
+            if (dropTarget?.nodeId === node.id) {
+              setDropTarget(null);
+            }
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const draggedId = dragLayerId || e.dataTransfer.getData('text/plain');
+            const pos = dropTarget?.nodeId === node.id ? dropTarget.position : 'before';
+            if (draggedId) {
+              handleLayerDrop(draggedId, node, pos);
+            } else {
+              setDragLayerId(null);
+              setDropTarget(null);
+            }
+          }}
+          onDragEnd={() => {
+            setDragLayerId(null);
+            setDropTarget(null);
+          }}
           onClick={(e) => {
             const isMulti = e.metaKey || e.ctrlKey || e.shiftKey;
             if (isMulti) {
@@ -1278,7 +1439,17 @@ const CanvasInspectorBody: React.FC<{
             isSelected
               ? 'bg-[var(--accent-soft)] border-[var(--accent)]/60 text-[var(--text-primary)] font-medium'
               : 'border-transparent hover:bg-[var(--vsc-hover)]/70 text-[var(--text-secondary)]'
-          } ${node.hidden ? 'opacity-45' : ''}`}
+          } ${node.hidden ? 'opacity-45' : ''} ${
+            dragLayerId === node.id ? 'opacity-50' : ''
+          } ${
+            dropPos === 'before'
+              ? '!border-t-2 !border-t-[var(--accent)]'
+              : dropPos === 'after'
+                ? '!border-b-2 !border-b-[var(--accent)]'
+                : dropPos === 'inside'
+                  ? 'ring-1 ring-[var(--accent)] bg-[var(--accent-soft)]/70'
+                  : ''
+          }`}
         >
           <div className="flex items-center gap-1 min-w-0 flex-1">
             {isGroup ? (
@@ -1521,18 +1692,42 @@ const CanvasInspectorBody: React.FC<{
           <StatCard label={isEn ? 'Ink' : 'Çizim'} value={String(strokes.length)} />
         </div>
 
-        <div className="relative">
-          <Search
-            size={11.5}
-            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
-          />
-          <input
-            type="text"
-            value={filter}
-            onChange={(e) => onChangeFilter(e.target.value)}
-            placeholder={isEn ? 'Filter layers…' : 'Katman ara…'}
-            className="w-full pl-7 pr-2.5 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
-          />
+        <div className="flex items-center gap-1.5">
+          <div className="relative flex-1">
+            <Search
+              size={11.5}
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+            />
+            <input
+              type="text"
+              value={filter}
+              onChange={(e) => onChangeFilter(e.target.value)}
+              placeholder={isEn ? 'Filter layers…' : 'Katman ara…'}
+              className="w-full pl-7 pr-2.5 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] text-[11.5px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]"
+            />
+          </div>
+          {canEdit && selectedIds.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={handleGroupSelectedLayers}
+                className="p-1.5 rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] hover:border-[var(--accent)] text-[var(--text-secondary)] hover:text-[var(--accent)] cursor-pointer transition shrink-0"
+                title={isEn ? 'Group selection (⌘G)' : 'Seçimi Grupla (⌘G)'}
+              >
+                <Group size={12} />
+              </button>
+              {selectedNodes.some((n) => n.type === 'group') && (
+                <button
+                  type="button"
+                  onClick={handleUngroupSelected}
+                  className="px-1.5 py-1 rounded border border-[var(--vsc-border)] bg-[var(--vsc-editor-bg)] hover:border-[var(--crimson)] text-[10px] text-[var(--text-secondary)] hover:text-[var(--crimson)] cursor-pointer transition shrink-0"
+                  title={isEn ? 'Ungroup frame' : 'Grubu Çöz'}
+                >
+                  {isEn ? 'Ungroup' : 'Çöz'}
+                </button>
+              )}
+            </>
+          )}
         </div>
       </div>
 
