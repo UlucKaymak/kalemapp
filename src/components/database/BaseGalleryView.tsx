@@ -162,11 +162,12 @@ export const BaseGalleryView: React.FC<BaseGalleryViewProps> = ({
         </div>
       ) : (
         <div
-          className={
-            inline
-              ? 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5'
-              : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4'
-          }
+          style={{
+            gridTemplateColumns: inline
+              ? 'repeat(auto-fill, minmax(195px, 1fr))'
+              : 'repeat(auto-fill, minmax(225px, 1fr))',
+          }}
+          className={`grid ${inline ? 'gap-2.5' : 'gap-4'}`}
         >
           {records.map((card) => {
             const coverVal = String(card.cover || card.frontmatter.cover || '').trim();
