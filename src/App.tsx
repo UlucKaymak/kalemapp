@@ -131,6 +131,7 @@ import {
   recordStepOutput,
   resolveActionParams,
   resolveFolderNameTemplate,
+  sanitizeActionButton,
   saveActionButtons,
   type ActionButtonConfig,
   type ButtonAction,
@@ -395,6 +396,7 @@ export const App: React.FC = () => {
   const [actionButtons, setActionButtons] = useState<ActionButtonConfig[]>(() =>
     loadActionButtons('default', resolveLocale(localeSetting, navigator.language))
   );
+  const buttonsHydratedVaultRef = useRef<string | null>(null);
   const [buttonEditorModal, setButtonEditorModal] = useState<{
     editing?: ActionButtonConfig | null;
     presetActionType?: ButtonAction['type'];
@@ -403,12 +405,51 @@ export const App: React.FC = () => {
   const [runningButtonId, setRunningButtonId] = useState<string | null>(null);
 
   useEffect(() => {
-    setActionButtons(loadActionButtons(vaultButtonKey, locale));
-  }, [vaultButtonKey, locale]);
+    let cancelled = false;
+    buttonsHydratedVaultRef.current = null;
+
+    const hydrateButtons = async () => {
+      const localFallback = loadActionButtons(vaultButtonKey, locale);
+      try {
+        if (client.readActionButtons) {
+          const rawDisk = await client.readActionButtons();
+          if (cancelled) return;
+          if (Array.isArray(rawDisk) && rawDisk.length > 0) {
+            const sanitized = rawDisk.map((item) =>
+              sanitizeActionButton(item as Partial<ActionButtonConfig>, locale)
+            );
+            setActionButtons(sanitized);
+            saveActionButtons(sanitized, vaultButtonKey);
+          } else if (localFallback.length > 0) {
+            // Migrate existing localStorage buttons into .kalem/buttons.json
+            setActionButtons(localFallback);
+            await client.writeActionButtons?.(localFallback);
+          } else {
+            setActionButtons([]);
+          }
+        } else {
+          setActionButtons(localFallback);
+        }
+      } catch {
+        if (!cancelled) setActionButtons(localFallback);
+      } finally {
+        if (!cancelled) {
+          buttonsHydratedVaultRef.current = vaultButtonKey;
+        }
+      }
+    };
+
+    void hydrateButtons();
+    return () => {
+      cancelled = true;
+    };
+  }, [client, vaultButtonKey, locale]);
 
   useEffect(() => {
+    if (buttonsHydratedVaultRef.current !== vaultButtonKey) return;
     saveActionButtons(actionButtons, vaultButtonKey);
-  }, [actionButtons, vaultButtonKey]);
+    void client.writeActionButtons?.(actionButtons);
+  }, [client, actionButtons, vaultButtonKey]);
 
   useEffect(() => {
     localStorage.setItem('terracota_show_status_bar', String(showStatusBar));

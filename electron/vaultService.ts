@@ -2672,6 +2672,48 @@ export async function writeInk(
   return doc;
 }
 
+// ============================================================================
+// Action Buttons Vault JSON Storage (.kalem/buttons.json)
+// ============================================================================
+
+export const ACTION_BUTTONS_REL_PATH = '.kalem/buttons.json';
+
+export async function readActionButtonsFile(
+  vaultPath: string
+): Promise<unknown[]> {
+  try {
+    const abs = ensureInsideVault(vaultPath, ACTION_BUTTONS_REL_PATH);
+    const raw = await fs.readFile(abs, 'utf8');
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(parsed)) return parsed;
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      Array.isArray((parsed as { buttons?: unknown[] }).buttons)
+    ) {
+      return (parsed as { buttons: unknown[] }).buttons;
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+export async function writeActionButtonsFile(
+  vaultPath: string,
+  buttons: unknown[]
+): Promise<boolean> {
+  const abs = ensureInsideVault(vaultPath, ACTION_BUTTONS_REL_PATH);
+  await fs.mkdir(path.dirname(abs), { recursive: true });
+  const payload = {
+    version: 1,
+    updatedAt: Date.now(),
+    buttons: Array.isArray(buttons) ? buttons : [],
+  };
+  await atomicWriteFile(abs, `${JSON.stringify(payload, null, 2)}\n`);
+  return true;
+}
+
 export async function moveInkSidecar(
   vaultPath: string,
   oldDocKey: string,

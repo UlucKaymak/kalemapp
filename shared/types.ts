@@ -1290,6 +1290,8 @@ export interface KalemAPI {
   deleteCanvas: (canvasId: string) => Promise<boolean>;
   readInk: (docKey: string) => Promise<InkDocument | null>;
   writeInk: (docKey: string, strokes: CanvasStroke[]) => Promise<InkDocument>;
+  readActionButtons?: () => Promise<unknown[]>;
+  writeActionButtons?: (buttons: unknown[]) => Promise<boolean>;
   getUserProfile?: () => Promise<LocalUserProfile | null>;
   saveUserProfile?: (payload: SaveUserProfilePayload) => Promise<LocalUserProfile>;
   pickUserAvatar?: () => Promise<string | null>;
